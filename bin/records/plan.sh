@@ -151,58 +151,6 @@ set_ledger_for_scope() {   # <scope> <owner> — resolve (and, where legal, crea
   return 0
 }
 
-# ── the scopes (plan 240) — a plan belongs to whoever owns the work ───────────
-seed_shelf_index() {   # <scope> <owner> — the shelf's own index, written once
-  local scope="$1" owner="$2" f="$LEDGER/README.md"
-  [ -f "$f" ] && return 0
-  {
-    case "$scope" in
-      machine)
-        printf '# %s'"'"'s plans — the machine'"'"'s own ledger\n\n' "$owner"
-        printf '**A machine plans for itself here.** Its power, its thermals, its fans, its rail, its repairs —\n'
-        printf 'deliberately *not* a project'"'"'s ledger, because a plan belongs to whoever owns the work.\n\n' ;;
-      realm|company)
-        printf '# %s — the realm'"'"'s plans\n\n' "$owner"
-        printf '**A company (realm) plans for itself here** — strategy, money, the house'"'"'s own work —\n'
-        printf 'deliberately *not* a project'"'"'s ledger (plan 240).\n\n' ;;
-      personal)
-        printf '# The Allfather'"'"'s plans\n\n'
-        printf '**His own working plans live here** — personal work, schedules, errands that belong to no project\n'
-        printf 'and no machine (plan 240).\n\n' ;;
-      *)  printf '# Plans — %s\n\n' "$owner" ;;
-    esac
-    printf '```\nplan[3]{rule,why}:\n'
-    printf '  "numbering is per shelf","%s 001 is this shelf'"'"'s first plan; no number is reused within a shelf"\n' "$owner"
-    printf '  "one index: this file","every plan gets a row here, in the same change that creates it"\n'
-    printf '  "the owner is in the plan header","owner · owner_name, so a plan keeps its provenance if it ever moves"\n'
-    printf '  "the state is in the plan header","Status: open|building|blocked|owed|parked|superseded|done — written at birth, measured by bin/records/plans-state.sh, never guessed from age"\n'
-    printf '```\n\n'
-    printf 'The **State** column below is a reading of each plan'"'"'s header, not a second truth. The door\n'
-    printf '`bin/records/plans-state.sh` reads every shelf the project registry names and answers, per plan,\n'
-    printf 'whether it is done and what proves it; `bin/day/day.sh plans` prints the open ones. A plan whose\n'
-    printf 'state nothing measures is reported open — silence is not finished work.\n\n## The plans\n'
-  } > "$f"
-}
-
-set_ledger_for_scope() {   # <scope> <owner> — resolve (and, where legal, create) the shelf
-  local scope="$1" owner="$2"
-  case "$scope" in
-    project) : ;;                      # resolved above, unchanged, never created here
-    realm|company)
-      [ -n "$owner" ] || { printf 'plan: --scope realm needs --owner <realm>\n' >&2; return 2; }
-      LEDGER="$HOME_DIR/svartalfaheim/$owner/plans" ;;
-    machine)
-      [ -n "$owner" ] || owner="${HOSTNAME%%.*}"
-      LEDGER="$HOME_DIR/hodd/machines/$owner/plans" ;;
-    personal) LEDGER="$HOME_DIR/hodd/plans" ;;
-    *) printf 'plan: unknown scope %s (project|realm|machine|personal)\n' "$scope" >&2; return 2 ;;
-  esac
-  [ "$scope" = project ] && return 0
-  mkdir -p "$LEDGER" 2>/dev/null || { printf 'plan: cannot create %s\n' "$LEDGER" >&2; return 2; }
-  seed_shelf_index "$scope" "${owner:-$REALM}"
-  return 0
-}
-
 # ── Rule 45 — a number is taken from the CURRENT ledger, never from a stale one ──
 # WHY (2026-11-04): this seat sat seven commits behind origin, asked for the next
 # number, and was told 182. The plan was written — but another machine had taken 182
@@ -252,11 +200,28 @@ board_highest() {
   local who="${OWNER:-$PROJECT}"; [ -n "$who" ] || return 0
   timeout "${YMIR_PLAN_BOARD_TIMEOUT:-45}" bash "$ROOT/bin/boards/plan-sync.sh" --project "$who" --highest 2>/dev/null | tail -1 | grep -E '^[0-9]+$' || true
 }
+# NO LEDGER, NO NUMBER (plan 389). With an empty LEDGER every read below answered "nothing", so the board's
+# highest alone became the next number — a taken one — and `new` wrote to the filesystem root.
+require_ledger() {
+  [ -n "$LEDGER" ] && [ -d "$LEDGER" ] && return 0
+  printf 'plan: REFUSED — no ledger directory was resolved (%s); no number is answered and nothing is written\n' "${LEDGER:-empty}" >&2
+  return 2
+}
+# The highest number origin's copy of this shelf holds, as last fetched: a seat that overrides the stale
+# refusal still never takes a number it can already see is taken.
+origin_highest() {
+  local repo rel br
+  repo="$(git -C "$LEDGER" rev-parse --show-toplevel 2>/dev/null)" || return 0
+  rel="$(git -C "$LEDGER" rev-parse --show-prefix 2>/dev/null)"
+  br="$(git -C "$repo" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null)"; br="${br:-origin/main}"
+  git -C "$repo" ls-tree --name-only "$br" "$rel" 2>/dev/null | sed 's#.*/##' | grep -oE '^[0-9]+' | sort -n | tail -1
+}
 next_number() {
-  local a b
+  local a c
   a="$(ls "$LEDGER" 2>/dev/null | grep -oE '^[0-9]+' | sort -n | tail -1)"; a="${a:-0}"
-  b="$(board_highest)"; b="${b:-0}"
-  [ "$b" -gt "$a" ] 2>/dev/null && a="$b"
+  for c in "$(origin_highest)" "$(board_highest)"; do
+    [ -n "$c" ] && [ "$((10#$c))" -gt "$((10#$a))" ] && a="$c"
+  done
   echo $((10#$a + 1))
 }
 
@@ -283,6 +248,7 @@ case "${1:-}" in
       exit 0
     fi
     set_ledger_for_scope "$SCOPE" "${OWNER:-$PROJECT}" || exit 2
+    require_ledger || exit 2
     n="$(next_number)"; printf '%s\n' "${n:-1}" ;;
   list)
     # list [--scope S] [--owner O] [--all]
@@ -327,9 +293,12 @@ case "${1:-}" in
     case "$priority" in urgent|high|medium|low|none) ;; *) printf 'plan: --priority is urgent|high|medium|low|none\n' >&2; exit 2 ;; esac
     [ "$SCOPE" = project ] && OWNER="${OWNER:-$PROJECT}"
     set_ledger_for_scope "$SCOPE" "${OWNER:-}" || exit 2
+    require_ledger || exit 2
     refuse_stale_ledger || exit 1
     n="$(next_number)"; n="${n:-1}"; pad="$(printf '%03d' "$n")"; f="$LEDGER/${pad}-${slug}.md"
     [ -e "$f" ] && { printf 'plan: %s exists\n' "$f" >&2; exit 1; }
+    # noclobber: two callers on one machine can never write the same file (the second one fails here)
+    if ! ( set -C
     {
       printf '# Plan %s - %s\n' "$n" "$title"
       printf 'owner: %s\nowner_name: %s\n' "$SCOPE" "${OWNER:-$PROJECT}"
@@ -339,8 +308,15 @@ case "${1:-}" in
       printf 'Status: open\nPriority: %s\n' "$priority"
       [ -n "$from_meeting" ] && printf 'from_meeting: %s\n' "$from_meeting"
       printf '\n**Opened %s.**\n' "$(bash "$ROOT/bin/time/sol.sh" iso --plain 2>/dev/null | cut -c1-10)"
-    } > "$f"
-    printf '| %s | [%s](%s) | open |\n' "$n" "$title" "$(basename "$f")" >> "$LEDGER/README.md"
+    } > "$f" ); then
+      printf 'plan: FAILED — could not write %s; no plan was created\n' "$f" >&2; exit 1
+    fi
+    # "created" is said only after the file and its index row are read back (plan 389)
+    grep -qF -- "# Plan $n - $title" "$f" 2>/dev/null \
+      || { printf 'plan: FAILED — %s does not hold the plan that was written; no plan was created\n' "$f" >&2; exit 1; }
+    row="$(printf '| %s | [%s](%s) | open |' "$n" "$title" "$(basename "$f")")"
+    { printf '%s\n' "$row" >> "$LEDGER/README.md"; } 2>/dev/null && grep -qxF -- "$row" "$LEDGER/README.md" \
+      || { printf 'plan: FAILED — %s was written but its index row was not added to %s/README.md; add it by hand:\n%s\n' "$f" "$LEDGER" "$row" >&2; exit 1; }
     printf 'created %s\n  shelf: %s (%s)\n' "$f" "$LEDGER" "$SCOPE"
     # the plan's card follows it onto the board, on any seat with a road; a seat without one says so (plan 335)
     bash "$ROOT/bin/boards/plan-card-after.sh" "$f" 2>/dev/null || true ;;
