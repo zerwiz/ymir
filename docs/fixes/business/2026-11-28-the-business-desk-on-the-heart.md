@@ -54,3 +54,7 @@ hall becomes reachable from outside behind a sign-in. The contract text is not a
 **Proof:** `python3 bin/business/tests/test_desk.py` (stand-in Gmail gate, bot and Hermes). `caddy validate` accepted
 a rendered proxy file (`caddy:2-alpine`). The proxy was not run against a real sign-in bridge; no real letter was
 drafted or sent; the `notify/send.sh` hunk was not run.
+
+## CHANGE LOG
+
+- 2026-11-28 — review-mend: added missing heading for #983
