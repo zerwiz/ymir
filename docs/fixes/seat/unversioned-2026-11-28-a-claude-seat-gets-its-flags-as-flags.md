@@ -14,3 +14,7 @@ prompt became `--permission-mode`, and neither `dontAsk` nor the settings file w
 
 `bash bin/seat/tests/test_seat_launch_and_names.sh` runs the typed line against a stand-in `claude` and reads the
 arguments it was given.
+
+## CHANGE LOG
+
+- 2026-11-28 — review-mend: added missing heading for #983
