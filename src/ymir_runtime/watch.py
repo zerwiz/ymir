@@ -107,6 +107,11 @@ ERRAND_ENDED_PREFIXES = ("done:", "resolved:", "failed:", "false-done:")
 ERRAND_PREFIXES = ("stale: errand ", "check: errand ")
 DEFAULT_ERRAND_HORIZON_SECONDS = 86400
 DEFAULT_ERRAND_STALL_SECONDS = 1800
+# A seat that never wrote a status line gets this long to appear in herdr before a
+# missing agent counts: a harness takes a while to register after the pane opens.
+ERRAND_SETTLE_SECONDS = 600
+# herdr's word for an agent waiting on a prompt.
+BLOCKED_AGENT_STATE = "blocked"
 # herdr reports an agent's state; these two mean "sitting at the prompt".
 IDLE_AGENT_STATES = ("idle", "done")
 
@@ -922,13 +927,15 @@ def mark_false_done(paths: ArmPaths, seat_id: str, verdict: str) -> None:
         pass
 
 
-def _errand_epoch(paths: ArmPaths) -> float:
-    """When this house first judged `done:` lines against git (`.arm.errand-epoch`).
+def _errand_epoch(paths: ArmPaths, name: str = ".arm.errand-epoch") -> float:
+    """When this house first made a given errand judgement (the marker `name`).
 
-    A `done:` older than the check was carried by the old roads, and its branch may
-    since have been gathered and merged (and so read as empty); it is never judged.
+    Records older than the judgement were carried by the old roads and are never judged
+    by it: a `done:` whose branch has since been merged would read as empty
+    (`.arm.errand-epoch`), and a backlog of seats that never wrote a status line would
+    all be called dead at once (`.arm.errand-unspoken-epoch`).
     """
-    marker = paths.state / ".arm.errand-epoch"
+    marker = paths.state / name
     value = _cursor(marker)
     if value > 0:
         return value
@@ -940,18 +947,44 @@ def _errand_epoch(paths: ArmPaths) -> float:
     return stamp
 
 
+def errand_left(paths: ArmPaths, seat_id: str, meta: Mapping[str, str], runner: proc.Runner = proc.run) -> str:
+    """Who the worker was and what it left behind: `<role> on <harness>; left <artifacts>`.
+
+    The artifacts are read from git and the report shelf, never from the worker's word.
+    A worktree or a base git cannot read contributes nothing: no count is guessed.
+    """
+    who = " on ".join(value for value in (meta.get("role", ""), meta.get("harness", "")) if value)
+    left: list[str] = []
+    worktree = meta.get("worktree", "")
+    if worktree and os.path.isdir(worktree):
+        base = _base_ref(lambda *a: _git(runner, worktree, *a))
+        ahead = _count(runner, worktree, f"{base}..HEAD") if base else None
+        if ahead is not None:
+            left.append(f"{ahead} commit(s)" if ahead else "no commit")
+    left.append("a report" if (paths.reports / f"{seat_id}.md").is_file() else "no report")
+    return (f"{who}; " if who else "") + "left " + ", ".join(left)
+
+
 def errand_wake(paths: ArmPaths, *, runner: proc.Runner = proc.run, now: float | None = None) -> str:
     """One `stale:`/`check:` line about a dispatched errand, or "" when all is well.
 
     For every `state/<id>.meta` touched inside the horizon:
 
       · DEAD     — the meta names a pane, herdr shows no agent in it, and the status
-                   has not ended: `stale: errand <id> has no agent in <pane> (status: …)`
+                   has not ended: `stale: errand <id> has no agent in <pane> (status: …)`,
+                   followed by who it was and what it left (`errand_left`)
+      · BLOCKED  — herdr says the agent waits on a prompt and the status does not already
+                   say it is waiting: `stale: errand <id> is blocked in <pane>`
       · FALSE DONE — the status says `done:` and git shows nothing committed (or, off
                    the batch road, nothing pushed): `check: errand <id> reported done with …`
       · STALLED  — the status says `working:`, neither record has moved for the stall
                    window, and the pane's agent sits idle:
                    `stale: errand <id> has said nothing for <n> minutes`
+
+    A seat that never wrote a status line is judged too (a launch road may write only the
+    meta): dead after `ERRAND_SETTLE_SECONDS`, blocked at once, and silent once its agent
+    has sat idle for the stall window. One that filed a report is left to the handoff
+    sweep, which delivers it.
 
     Each finding is keyed by (errand, kind) in `.arm.errand-woke` with the fact it saw,
     written BEFORE the line is returned, so the same fact never wakes twice and a new
@@ -976,8 +1009,17 @@ def errand_wake(paths: ArmPaths, *, runner: proc.Runner = proc.run, now: float |
     asked = False
     epoch = _errand_epoch(paths)  # eager, for the reason `terminal_status_wake` gives
 
+    unspoken_epoch = _errand_epoch(paths, ".arm.errand-unspoken-epoch")
+
     def mark(key: str, fact: str) -> bool:
         woke[key] = fact
+        return save()
+
+    def forget(key: str) -> None:
+        if woke.pop(key, None) is not None:
+            save()
+
+    def save() -> bool:
         try:
             temporary = paths.errand_woke.with_name(f"{paths.errand_woke.name}.tmp.{os.getpid()}")
             temporary.write_text(json.dumps(woke, sort_keys=True), encoding="utf-8")
@@ -993,17 +1035,22 @@ def errand_wake(paths: ArmPaths, *, runner: proc.Runner = proc.run, now: float |
         status = paths.state / f"{seat_id}.status"
         status_mtime = _mtime(status)
         meta_mtime = _mtime(meta_file)
-        if not status_mtime:
-            continue
-        if moment - max(status_mtime, meta_mtime) > paths.errand_horizon_seconds:
+        unspoken = not status_mtime
+        newest = max(status_mtime, meta_mtime)
+        if moment - newest > paths.errand_horizon_seconds:
             continue  # an old record is the ledger's business, not the arm's
-        try:
-            lines = status.read_text(encoding="utf-8", errors="replace").splitlines()
-        except OSError:
-            continue
-        last = next((line.strip() for line in reversed(lines) if line.strip()), "")
-        if not last:
-            continue
+        last = ""
+        if unspoken:
+            if newest < unspoken_epoch or (paths.reports / f"{seat_id}.md").is_file():
+                continue
+        else:
+            try:
+                lines = status.read_text(encoding="utf-8", errors="replace").splitlines()
+            except OSError:
+                continue
+            last = next((line.strip() for line in reversed(lines) if line.strip()), "")
+            if not last:
+                continue
         head = last.lower()
         meta = _read_kv(meta_file)
 
@@ -1032,19 +1079,49 @@ def errand_wake(paths: ArmPaths, *, runner: proc.Runner = proc.run, now: float |
             agents, asked = herdr_agents(runner), True
         if agents is None:
             continue  # herdr did not answer: no worker is judged dead or idle on silence
+        said = "no status line was ever written" if unspoken else f"status: {_short(last)}"
         if pane not in agents:
+            if unspoken and moment - meta_mtime < ERRAND_SETTLE_SECONDS:
+                continue
             key, fact = f"{seat_id}|dead", f"{pane}|{last}"
             if woke.get(key) == fact or not mark(key, fact):
                 continue
-            return f"stale: errand {seat_id} has no agent in {pane} (status: {_short(last)})"
-        if head.startswith("working:") and agents.get(pane, "") in IDLE_AGENT_STATES:
-            quiet = moment - max(status_mtime, meta_mtime)
-            if quiet <= paths.errand_stall_seconds:
-                continue
-            key, fact = f"{seat_id}|stall", f"{int(status_mtime)}|{int(meta_mtime)}"
+            left = errand_left(paths, seat_id, meta, runner)
+            return f"stale: errand {seat_id} has no agent in {pane} ({said}) — {left}"
+        state = agents.get(pane, "")
+        if state != BLOCKED_AGENT_STATE:
+            forget(f"{seat_id}|blocked")  # the next block is news again
+        elif not head.startswith(WAITING_PREFIXES):
+            key, fact = f"{seat_id}|blocked", pane
             if woke.get(key) == fact or not mark(key, fact):
                 continue
-            return f"stale: errand {seat_id} has said nothing for {int(quiet // 60)} minutes"
+            left = errand_left(paths, seat_id, meta, runner)
+            return f"stale: errand {seat_id} is blocked in {pane} ({said}) — {left}; read: herdr agent read {pane}"
+        idle_key = f"{seat_id}|idle"
+        if unspoken:
+            # No status line dates the silence: it starts when the agent is first seen idle.
+            if state not in IDLE_AGENT_STATES:
+                forget(idle_key)
+                continue
+            seen_pane, _, since = str(woke.get(idle_key, "")).partition("|")
+            if seen_pane != pane:
+                mark(idle_key, f"{pane}|{moment}")
+                continue
+            quiet, fact = moment - float(since), str(woke[idle_key])
+        elif head.startswith("working:") and state in IDLE_AGENT_STATES:
+            quiet, fact = moment - newest, f"{int(status_mtime)}|{int(meta_mtime)}"
+        else:
+            continue
+        if quiet <= paths.errand_stall_seconds:
+            continue
+        key = f"{seat_id}|stall"
+        if woke.get(key) == fact or not mark(key, fact):
+            continue
+        left = errand_left(paths, seat_id, meta, runner)
+        return (
+            f"stale: errand {seat_id} has said nothing for {int(quiet // 60)} minutes"
+            f" — {left}; read: herdr agent read {pane}"
+        )
     return ""
 
 
