@@ -85,6 +85,8 @@ its page here in the same change (see `AGENTS.md` → *Feature how-tos*).
   [the-seats-and-the-arm.md](the-seats-and-the-arm.md)
 - The helm knows itself — who holds it, what for, which machine, which pin; Rödd on the pin:
   [the-helm-knows-itself.md](the-helm-knows-itself.md)
+- Fleet roads — how seats reach each other, the hand's userspace road, and the red row for a missing road:
+  [fleet-roads.md](fleet-roads.md)
 - Build a fleet — the home, each machine by role, the arm-holder checklist, and how two fleets speak:
   [build-a-fleet.md](build-a-fleet.md)
 - Telegram across the fleet — a bot per machine, and the road between them:
