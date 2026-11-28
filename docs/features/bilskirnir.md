@@ -104,3 +104,30 @@ The first install into the apps home showed two faults on a dev machine.
 
 Fix notes: `docs/fixes/bilskirnir/2026-11-19-the-window-carries-its-own-electron.md` and
 `docs/fixes/bilskirnir/2026-11-19-the-gateway-leaves-hermes-default-port.md`.
+
+## 2026-11-28 — the hall sees the house, asks before it changes, and keeps its chats
+
+These arrive with the hall's release that carries them. Its fix notes are in the hall's own repository, `docs/fixes/`.
+Where this section differs from *What you need* and *Limits* above, this section holds: no model rail key and no local
+model are required, and another device can sign in.
+
+| Where | What you can do |
+|---|---|
+| **The house** (sidebar) | see who holds the arm and every seat on this machine; send a figure out on a task |
+| an approval card | allow or refuse a send-out or any change through the house tools; both are asked every time, and a notice reaches you through `bin/notify` |
+| **Doors** (sidebar) | see which doors answer, what goes missing without each, and the command that raises it |
+| **Errands** | see the home's open to-do under the hall's own errands |
+| the chat menu, **Past conversations** | open and search earlier conversations, export one as a file, write one line of it to the well |
+| the composer | switch thinking off for the open conversation |
+| Agent settings, **Tools** | choose each agent's tools; a new agent starts without a shell and files |
+
+**Your chats and memory stay.** The hall opens the same data home however it is started. If a second hall was made
+earlier, the start names it, and `scripts/hall-merge.py <from> <into>` shows what it would bring in; add `--apply` with
+the hall stopped.
+
+**On a phone.** Put your private network's HTTPS proxy in front of the hall's port, set `BILSKIRNIR_PUBLIC_URL` in the
+hall's `.env`, start it again, and run `scripts/phone-link.sh`. The hall refuses to start if no-sign-in mode would
+listen beyond the machine.
+
+**Not covered yet.** The `ymir`, `well`, `skuld` and `bolthorn` tool doors and an agent's own `terminal` and `file`
+tools do not raise a card. A running errand has no live card yet.
