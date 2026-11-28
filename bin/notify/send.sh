@@ -355,6 +355,18 @@ fi
 
 SAID_RUNE=0; SAID_ARM=0; SAID_DESKTOP=0; SAID_PHONE=0; SAID_OWNER=0; OWNER_TO="-"; ALERT_ID="-"; TG_STATE=0
 
+# ── business notices go to the business desk (plan 392 B-3) ───────────────────
+# Only a source the home lists in config/business.yaml `notices.sources`, only a plain line (a decision with
+# buttons keeps its road). The desk's bot takes it and the arm does not hear it. When the desk cannot take it,
+# the line carries on below: a reminder is never lost to a broken desk.
+if [ "$DRY" = 0 ] && [ "$DECISION" = "send" ] && [ -z "$MARKUP" ] && [ -f "$HOME_R/config/business.yaml" ] \
+   && grep -q '^notices:' "$HOME_R/config/business.yaml" \
+   && bash "$ROOT/bin/business/desk.sh" notice "$SOURCE" "$LINE" >/dev/null 2>&1; then
+  bash "$ROOT/bin/records/runes-append.sh" "$SOURCE" notify --message "taken by the business desk: $SOURCE/$SEVERITY" >/dev/null 2>&1 || true
+  printf 'notify[1]{decision,road}:\n  "send","business-desk"\n'
+  exit 0
+fi
+
 # ── Runes: always, even for a suppressed message (the record is not delivery) ──
 if [ "$DRY" = 0 ]; then
   if [ "$DECISION" = "duplicate" ] || [ "$DECISION" = "silenced" ]; then
