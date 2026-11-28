@@ -12,3 +12,7 @@ as its contract, at that worktree.
 ### Files
 - `bin/seat/seat-surface.sh`
 - `bin/gates/tests/test_seat_check_writes_nothing.sh`
+
+## CHANGE LOG
+
+- 2026-11-28 — review-mend: added missing heading for #983
