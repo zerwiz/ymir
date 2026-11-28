@@ -17,3 +17,7 @@ reported as declared and not yet enforced. With no file, nothing changes.
 - `bin/agents/eindri-review-spawn.sh`
 - `bin/records/tests/test_permissions.sh`
 - `docs/features/permission-settings.md`
+
+## CHANGE LOG
+
+- 2026-11-28 — review-mend: added missing heading for #983
