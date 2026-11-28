@@ -11,6 +11,8 @@
 #   whose-tree.sh --version
 #
 # Exit: 0 a verdict was reached · 1 the tree cannot be read · 2 usage.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'whose-tree.sh — whose code am I standing in?'; exit 0 ;; esac; fi
 set -u
 VER="1.0.0"
 quiet=0

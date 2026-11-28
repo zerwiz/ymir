@@ -11,6 +11,8 @@
 #               filing is a write, and a write is the operator's word or an agent's task.
 #
 # Exit: 0 rows found · 1 no actionable block · 2 usage.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'audit-apply.sh — turn an audit into work, in one door.'; exit 0 ;; esac; fi
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"

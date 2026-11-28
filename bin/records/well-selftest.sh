@@ -25,6 +25,8 @@
 #   7. the policy's own self-test                                  -> PASS
 #
 # Exit: 0 all pass · 1 a check failed · 2 usage.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'well-selftest.sh — prove a keeper can find its own memory, and only its own — and that the well says NO when it should (plan 136).'; exit 0 ;; esac; fi
 set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 MIMIR="$ROOT/bin/records/mimir.sh"

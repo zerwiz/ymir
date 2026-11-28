@@ -31,6 +31,8 @@
 //   · the house asks for 2–6 buttons when a reply leaves a decision
 //   · every wrapper is column zero and complete — a malformed one activates nothing
 
+// --help is answered before anything runs (bin/gates/help-line.py)
+if (["-h", "--help"].includes(process.argv[2])) { console.log("telegram-buttons.mjs — the one place that knows Telegram's button grammar."); process.exit(0); }
 import { readFileSync } from "node:fs";
 
 const MAX_PER_ROW = 8;

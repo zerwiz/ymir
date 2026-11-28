@@ -48,3 +48,14 @@ Corrections are new entries here citing the old one. This rule is not rewritten 
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+
+## Appended 2026-11-28 — help and exit codes
+
+1. **`--help` does nothing but answer.** Every entry script under `bin/` answers `--help` before it reads state,
+   writes or sends. `bin/gates/help-line.py --check` is the gate; its exemptions carry a reason in
+   `bin/gates/registers/help-exempt.tsv`.
+2. **Exit codes:** `0` done · `1` failed, or a finding · `2` wrong usage. A new script uses these. A script that
+   needs a further code names it in its header; the codes callers already read are not changed under them.
+3. **Every script has a header** that says what it is for. The index reads it (`bin/gates/inventory.sh --check`).
+
+- **2026-11-28** — appended: help, exit codes and headers (see the section above).

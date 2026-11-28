@@ -20,6 +20,8 @@
 #        rules-number-guard.sh --list
 #        rules-number-guard.sh --version
 # Exit: 0 clean · 1 a finding · 2 usage.  Root override for a test: YMIR_GUARD_ROOT.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'rules-number-guard.sh — cache: tree — this ward'"'"'s verdict is a pure function of the tracked tree (no $YMIR_HOME read, no service, no clock, no network), so bin…'; exit 0 ;; esac; fi
 set -u
 # the bash floor (RULES/05): macOS ships bash 3.2 — re-run under bash >= 4, or say how to get one
 [ "${BASH_VERSINFO[0]:-0}" -ge 4 ] || { . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../fleet/ymir-platform.sh" && ymir_bash_floor "$@"; }

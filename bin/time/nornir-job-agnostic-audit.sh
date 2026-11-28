@@ -14,6 +14,8 @@
 #   nornir-job-agnostic-audit.sh --ref X     audit another ref (default: origin/main)
 #
 # Exit: 0 clean · 1 the published tree carries a denied word · 2 could not audit
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'nornir-job-agnostic-audit.sh — is what we PUBLISHED still free of the words the operator refuses to publish?'; exit 0 ;; esac; fi
 set -uo pipefail
 
 REPO="${YMIR_REPO:-$HOME/ymir}"

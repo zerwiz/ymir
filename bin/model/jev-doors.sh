@@ -8,6 +8,8 @@
 # The models are not chat models: they answer `POST /v1/systemone` with typed questions.
 # The registry says which door is which, what it may be used for, and its licence — so a
 # gate cannot accidentally pick the non-commercial one.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'jev-doors.sh — where the decision models answer, in one read.'; exit 0 ;; esac; fi
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"

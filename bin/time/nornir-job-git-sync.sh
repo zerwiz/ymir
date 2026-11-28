@@ -15,6 +15,8 @@
 #   BROKK_GIT_SYNC_MODE      fetch | push            (default fetch)
 #   BROKK_GIT_SYNC_REMOTE    remote name             (default origin)
 #   BROKK_GIT_SYNC_TARGETS   colon-separated repo paths (default: auto-discover)
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'nornir-job-git-sync.sh - Yggdrasil, the world-tree kept in order.'; exit 0 ;; esac; fi
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

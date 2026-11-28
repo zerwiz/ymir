@@ -8,6 +8,8 @@
 #
 # Data: $YMIR_HOME/state/broken.md — APPEND-ONLY, one line per finding.
 # A close appends a CLOSING LINE; it never edits the original (RULES/06).
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'broken.sh — the register of broken things (RULES/50).'; exit 0 ;; esac; fi
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"

@@ -12,6 +12,8 @@
 #
 # Only links whose target lies inside the tree are staged; node_modules, .git and .yggdrasil are never
 # touched. PACK_LINKS_MANIFEST overrides where the manifest is kept.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'pack-links.sh — make the tarball carry what the tree'"'"'s symlinks point at.'; exit 0 ;; esac; fi
 set -uo pipefail
 HERE="$(dirname "${BASH_SOURCE[0]}")"
 ROOT="$(realpath "$HERE/../../..")"

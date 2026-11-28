@@ -13,6 +13,8 @@
 # and installed by bin/apps/apps.sh; only apps/hlidskjalf stays.
 #
 # Skips an app that has no package.json and an app with no build script, naming it.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'app-build.sh — app-build — build the in-tree apps (plan 35).'; exit 0 ;; esac; fi
 set -uo pipefail
 
 _root() {

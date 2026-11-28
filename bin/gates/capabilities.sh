@@ -14,6 +14,8 @@
 #   test: bin/gates/tests/test_capability_cards.sh
 #   mcp: ymir_capability
 # end card
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'capabilities.sh — search the capability cards by intent and keep the register.'; exit 0 ;; esac; fi
 export LC_ALL=C
 # capabilities.sh — THE register: what Ymir can do, and the door a caller should use.
 #

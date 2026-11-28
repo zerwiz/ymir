@@ -19,6 +19,8 @@
 #
 # Usage: model-rows-guard.sh check   (guards.sh calls exactly this)
 # Exit: 0 every row resolves (or a clean skip) · 1 a row names a model this machine cannot serve.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'model-rows-guard.sh — every agent row names a model THIS machine can actually serve.'; exit 0 ;; esac; fi
 set -u
 
 _root() {

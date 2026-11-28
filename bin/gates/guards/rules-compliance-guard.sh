@@ -17,6 +17,8 @@
 #
 # Usage: rules-compliance-guard.sh [check] [BASE] [HEAD]
 # Exit: 0 clean or clean-skip · 1 a rule is broken · 3 cannot determine the range
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'rules-compliance-guard.sh — a push proves the house'"'"'s own rules were followed.'; exit 0 ;; esac; fi
 set -u
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd -- "$HERE/../../.." && pwd)

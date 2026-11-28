@@ -9,6 +9,8 @@
 #
 # It can only READ. There is no send, no draft, no modify in this file — the
 # secretary's first law is that the sender does not exist in her hands.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'mail-scan.sh — read-only: the last N hours of a mailbox, as compact JSON.'; exit 0 ;; esac; fi
 set -uo pipefail
 
 ROOT="${YMIR_TREE:-$HOME/ymir}"

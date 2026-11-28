@@ -39,6 +39,8 @@
 #   effect: read
 #   test: .agents/tests/skill-index.test.sh
 # end card
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'skill-find.sh — find the skill you need, without loading any of them.'; exit 0 ;; esac; fi
 set -uo pipefail
 
 _root() {

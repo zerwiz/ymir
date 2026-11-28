@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Valknut's Codex door. Both installation and Gróa use the same deployment/check.
 // Only Codex's own CLI mutates its config; unrelated settings remain its concern.
+// --help is answered before anything runs (bin/gates/help-line.py)
+if (["-h", "--help"].includes(process.argv[2])) { console.log("codex-plugin-install.mjs — Valknut's Codex door."); process.exit(0); }
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';

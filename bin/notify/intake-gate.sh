@@ -7,6 +7,8 @@
 # we are about to make). Options are DESCRIBED: measured twice on this box — bare labels gave
 # confidence 0.47, descriptions 0.998. Below the cut-off the verdict is ADVISORY: it reorders
 # what the operator reads; it never deletes.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'intake-gate.sh — is this message signal, or noise?'; exit 0 ;; esac; fi
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"

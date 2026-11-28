@@ -28,6 +28,8 @@
 #   SNOTRA_LADDER_QUIET=1      no hotline at all
 #
 # Exit: 0 the ladder finished · 1 a step failed (its reason is in the meeting's `.state`) · 2 usage
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'snotra-ladder.sh — the meeting ladder: transcript → minutes → promises → todos, and a stop that says so.'; exit 0 ;; esac; fi
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"

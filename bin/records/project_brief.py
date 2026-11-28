@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """project_brief — the "this project" section of the session-start digest (see project-brief.sh)."""
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print('project_brief.py — project_brief — the "this project" section of the session-start digest (see project-brief.sh).')
+    raise SystemExit(0)
 import glob, os, re, subprocess, sys, tempfile
 
 NOTE_LINES = 40

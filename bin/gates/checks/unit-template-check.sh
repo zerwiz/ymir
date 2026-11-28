@@ -23,6 +23,8 @@
 #
 # Non-systemd hosts (macOS, Windows/WSL without systemd) SKIP cleanly: a platform layer is
 # gated on its host and reports a clean skip elsewhere (Rule 05), never a false failure.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'unit-template-check.sh — every shipped systemd unit template must be a unit systemd will actually READ.'; exit 0 ;; esac; fi
 set -uo pipefail
 _root() {
   local d; d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

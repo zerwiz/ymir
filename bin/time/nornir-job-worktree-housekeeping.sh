@@ -7,6 +7,8 @@
 #
 # It records three numbers that matter: how many worktrees and branches stand, how much is
 # provably reclaimable, and — the loud one — how much work exists ONLY on this machine.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'nornir-job-worktree-housekeeping.sh — the daily reckoning of what the worktrees cost.'; exit 0 ;; esac; fi
 set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do
   [ "$PWD" = / ] && break; cd ..; done; pwd)"

@@ -18,6 +18,8 @@
 #   BROKK_RUNES_DIR   directory holding runes_audit.md and events/ (default: $BROKK_HOME/hodd/memory/runes)
 #
 # Exit: 0 success, 1 error.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'runes-project.sh — the DAG projector, regenerates runes_audit.md from events.'; exit 0 ;; esac; fi
 set -u
 
 _runes_lib_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

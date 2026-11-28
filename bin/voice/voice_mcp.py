@@ -28,6 +28,10 @@ Usage (also importable):
 """
 from __future__ import annotations
 
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print("voice_mcp.py — the voice's MCP adapter: every server this seat knows, as hands.")
+    raise SystemExit(0)
 import json
 import os
 import shutil

@@ -5,6 +5,8 @@
 #
 # Order: classification/hold -> provenance -> private/NDA guard -> access log.
 # A failed gate exits 1 and writes the refusal to the artifact set's access log.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'sensitive-gate.sh — one gate for every external surface of a sensitive artifact set.'; exit 0 ;; esac; fi
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 DIR="${1-}"; shift || true

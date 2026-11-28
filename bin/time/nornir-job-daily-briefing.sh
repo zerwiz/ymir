@@ -17,6 +17,8 @@
 #   BROKK_BRIEF_DIR          explicit output directory override
 #   BROKK_BRIEF_MAX_ORDERS   open orders listed (default 15)
 #   BROKK_BRIEF_MAX_RUNES    today's runes listed (default 12)
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'nornir-job-daily-briefing.sh - the 07:00 Sága daily seeing.'; exit 0 ;; esac; fi
 set -u
 # The ONE resolver (Rule 07): env -> the recorded choice -> the one default.
 if [ -z "${YMIR_HOARD_LIB_LOADED:-}" ]; then

@@ -5,6 +5,8 @@
 #   bin/agents/eindri-control.sh interrupt <agent-or-pane>   # cancel the running turn
 #   bin/agents/eindri-control.sh exit <agent-or-pane>        # stop the agent, keep the pane
 #   bin/agents/eindri-control.sh read <agent-or-pane>        # read its current output
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'eindri-control.sh — the CONTROL plane: allowlisted lifecycle verbs for a seated Eindri, addressed by agent name or pane.'; exit 0 ;; esac; fi
 set -u
 VERB="${1:-}"; TARGET="${2:-}"
 [ -n "$VERB" ] && [ -n "$TARGET" ] || { printf 'error: usage: bin/agents/eindri-control.sh <interrupt|exit|read> <agent-or-pane>\n' >&2; exit 2; }

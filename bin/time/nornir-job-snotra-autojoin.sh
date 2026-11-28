@@ -17,6 +17,8 @@
 # own `joined` list, so a five-minute cadence cannot dispatch the same bot twice.
 #
 # Exit: 0 ran or cleanly skipped · 1 the doors are present and one of them failed
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'nornir-job-snotra-autojoin.sh — the clock that keeps Snotra in the Allfather'"'"'s meetings.'; exit 0 ;; esac; fi
 set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 . "$ROOT/bin/vault/hoard-lib.sh" 2>/dev/null || true

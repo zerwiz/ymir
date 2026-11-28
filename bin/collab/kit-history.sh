@@ -5,6 +5,8 @@
 # changed for itself (a local rule: reported, never replaced). Regenerate it in the release that changes the kit:
 #
 #   bash bin/collab/kit-history.sh            # rewrites bin/collab/kit-history.tsv from this repository's history
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'kit-history.sh — write kit-history.tsv: every file the kit has ever shipped, by path and git blob id.'; exit 0 ;; esac; fi
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(git -C "$here" rev-parse --show-toplevel)"

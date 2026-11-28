@@ -16,6 +16,8 @@
 #   bin/pi/opendesign.sh start    # raise the studio, print where it is
 #   bin/pi/opendesign.sh stop     # lower the studio and sweep its stdio children
 #   bin/pi/opendesign.sh status        # what is up, on both the daemon and the children
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'opendesign.sh — start / stop / status for OpenDesign (the design forge, Hnoss).'; exit 0 ;; esac; fi
 set -uo pipefail
 
 PORT="${OD_PORT:-7456}"

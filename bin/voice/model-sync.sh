@@ -17,6 +17,8 @@
 #
 # The HEAD is never copied: it stays on the rail and is reached over the network
 # (`YMIR_VOICE_HEAD_URL`). Only the small, per-seat stages are synced.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'model-sync.sh — take the voice models over the LOCAL NETWORK, never from the internet.'; exit 0 ;; esac; fi
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HUB="${HF_HOME:-$HOME/.cache/huggingface}/hub"

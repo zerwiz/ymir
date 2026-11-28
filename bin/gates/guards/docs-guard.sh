@@ -5,6 +5,8 @@
 #
 #   bin/gates/guards/docs-guard.sh            # scan the staged change (used as pre-commit)
 #   bin/gates/guards/docs-guard.sh --all      # scan every tracked file
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'docs-guard.sh — docs/ is the PUBLIC, user-facing tree.'; exit 0 ;; esac; fi
 set -u
 # The ONE resolver (Rule 07): env -> the recorded choice -> the one default.
 if [ -z "${YMIR_HOARD_LIB_LOADED:-}" ]; then

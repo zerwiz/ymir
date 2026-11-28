@@ -9,6 +9,8 @@
 #
 # Exit: 0 = allow, 2 = block (stderr carries the reason).
 # Owner: plan 29 (memory/plans/core/29-brokk-distro-runtime.md).
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'syn-arm-pretool-check.sh - PreToolUse seatbelt for watcher-arm bash commands.'; exit 0 ;; esac; fi
 set -u
 
 command_text=""

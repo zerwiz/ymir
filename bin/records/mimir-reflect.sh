@@ -9,6 +9,8 @@
 #
 #   bin/records/mimir-reflect.sh              # the well, with the default seat
 #   YMIR_ROUTER_URL=http://127.0.0.1:8080/v1 YMIR_REFLECT_MODEL=qwen3.6-35b-a3b bin/records/mimir-reflect.sh
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'mimir-reflect.sh — mimir-reflect — smelt the well'"'"'s episodes into facts, through the LLAMA-ROUTER.'; exit 0 ;; esac; fi
 set -euo pipefail
 
 # The well is ONE memory and it lives in the hoard — always (Rule 04/07).

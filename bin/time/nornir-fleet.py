@@ -15,6 +15,10 @@ Last-seen times are kept in state/nornir-fleet-seen.json under the home.
 """
 from __future__ import annotations
 
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print('nornir-fleet.py — the Nornir board for every machine, with an honest row for one that cannot be reached.')
+    raise SystemExit(0)
 import json
 import os
 import subprocess

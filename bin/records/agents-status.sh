@@ -9,6 +9,8 @@
 #
 #   agents-status.sh            human list
 #   agents-status.sh --yaml     the record
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'agents-status.sh — which agents are running, where, on what work, and which are idle.'; exit 0 ;; esac; fi
 set -uo pipefail
 mode="${1:-table}"
 

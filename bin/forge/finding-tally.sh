@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'finding-tally.sh — SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) ROOT="$(CDPATH='"'"''"'"' cd "$SCRIPT_DIR" && while [ !'; exit 0 ;; esac; fi
 set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(CDPATH='' cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do [ "$PWD" = / ] && break; cd ..; done; pwd)"

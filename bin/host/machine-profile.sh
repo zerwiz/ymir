@@ -11,6 +11,8 @@
 #   machine-profile.sh --seat <name>   # any seat's card by name
 #   machine-profile.sh --seats         # the roster of known cards
 # Env: BROKK_HOME (default the private home), BROKK_ROOT_OVERRIDE
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'machine-profile.sh — a body reads its OWN card (wave C, the persona loader).'; exit 0 ;; esac; fi
 set -u
 # The ONE resolver (Rule 07): env -> the recorded choice -> the one default.
 if [ -z "${YMIR_HOARD_LIB_LOADED:-}" ]; then

@@ -16,6 +16,8 @@
 #
 # A new feature adds its OWN entry file (never an edit to a shared line), so two
 # features in two branches touch two files and merge without a conflict.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'weave-features.sh — FEATURES.md is WOVEN from fragments, never hand-edited.'; exit 0 ;; esac; fi
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CAT="$ROOT/docs/features/_catalogue"

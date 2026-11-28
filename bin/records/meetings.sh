@@ -15,6 +15,8 @@
 # THE INDEX IS DERIVED FROM THE FOLDERS, never a second record: delete this door and nothing
 # is lost. Nothing here writes a meeting; a meeting's own record is its folder, and its own
 # state is the `.state` file the ladder writes beside it (plan 228 §3 · F2).
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'meetings.sh — one report over every meeting the house has, whatever recorded it.'; exit 0 ;; esac; fi
 set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do [ "$PWD" = / ] && break; cd ..; done; pwd)"

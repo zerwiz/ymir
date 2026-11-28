@@ -13,6 +13,8 @@
 #   plan-card: off on this seat (YMIR_PLAN_CARD=0)
 # The road is checked in the foreground (fast); the sync itself runs detached, so the tool that called this is not
 # held while the board draws diagrams. The sync is idempotent, so two calls for one plan cost nothing extra.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'plan-card-after.sh — after a plan is made or appended, bring its card on the board up to date (plan 335, item 5).'; exit 0 ;; esac; fi
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"

@@ -12,6 +12,8 @@
 #   syn-asset-pretool-check.sh --note <asset-path>   # record an asset as read
 #   syn-asset-pretool-check.sh --status
 # Exit: 0 = allow, 2 = block (stderr carries the reason).
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'syn-asset-pretool-check.sh — PreToolUse seatbelt for governed paths.'; exit 0 ;; esac; fi
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

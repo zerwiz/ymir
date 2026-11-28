@@ -11,6 +11,8 @@
 #
 #   gimle-tunnels-check.sh            table + exit 1 if any Gimlé surface fails
 #   gimle-tunnels-check.sh --quiet    one line
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'gimle-tunnels-check.sh — every Gimlé surface must be reachable on a tunnel, and we must KNOW it is, not assume it.'; exit 0 ;; esac; fi
 set -uo pipefail
 # The home is resolved, never assumed (RULES/07): the one resolver is bin/vault/hoard-lib.sh.
 _DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

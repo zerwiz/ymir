@@ -12,6 +12,10 @@ A refusal names the file, the line and the matched name — nothing else of the 
 from the operator's home at run time (ndalib.py); with no home the gate says so loudly and cannot judge.
 Exit: 0 clean (or unarmed, said aloud) · 1 a protected name · 2 usage.
 """
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print("nda-guard.py — nda-guard — company, client and NDA-project names never reach Ymir's public repository.")
+    raise SystemExit(0)
 import json, os, re, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ndalib

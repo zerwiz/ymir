@@ -6,6 +6,8 @@
 #
 # Seats /etc/ymir/browserkill.bt (the probe), keeps browserkill-trace.service, and adds
 # browserkill-note.service, which pipes the tracer's journal through browserkill-note.sh.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'browserkill-install.sh — seat the kill tracer and its GPU note (plan 152 / 271).'; exit 0 ;; esac; fi
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BT=/etc/ymir/browserkill.bt; UNIT=/etc/systemd/system/browserkill-note.service

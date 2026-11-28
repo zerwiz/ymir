@@ -12,6 +12,10 @@ Config: YMIR_HOME (the home; default the one home) · NORNIR_CRON_FILE · NORNIR
 """
 from __future__ import annotations
 
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print('nornir-jobs.py — every Nornir job, one row each: its schedule, whose role runs it, when it last ran, how that run ended, and when it runs next.')
+    raise SystemExit(0)
 import datetime as dt
 import json
 import os

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # house-status.sh — the heart's answer: what it hosts, and whether it is up.
 # Reads $YMIR_HOME/config/services.yaml (32 rows) and ~/.cloudflared/config-*.yml.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'house-status.sh — the heart'"'"'s answer: what it hosts, and whether it is up.'; exit 0 ;; esac; fi
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

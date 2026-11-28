@@ -12,6 +12,10 @@ result, a journal or a unit description (RULES/39).
 """
 from __future__ import annotations
 
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print("surfaces.py — read config/surfaces.yaml, the ONE register of Eir's surfaces (plan 278).")
+    raise SystemExit(0)
 import sys
 from pathlib import Path
 

@@ -11,6 +11,8 @@
 #   no scope.doors      — a factory with no door list can reach nothing, and is refused
 #   a wildcard door     — `*` or `all` is not a capability list
 #   a door not in the register (doors.yaml) when the register exists
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'factory-check.sh — a factory may only reach what it NAMES.'; exit 0 ;; esac; fi
 set -u
 FILE="${1-}"; [ -n "$FILE" ] || { printf 'usage: factory-check.sh <factory.yaml> [--json]\n' >&2; exit 2; }
 [ -r "$FILE" ] || { printf 'factory-check: cannot read %s\n' "$FILE" >&2; exit 2; }

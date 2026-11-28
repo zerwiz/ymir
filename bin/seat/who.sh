@@ -17,6 +17,8 @@
 #   who.sh --me           # this seat's own pane and identity
 #
 # Exit: 0 ok · 1 a name that does not resolve to exactly one pane · 2 usage.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'who.sh — WHO IS WHERE: every agent in a pane, its project, its errand, and who holds the lock.'; exit 0 ;; esac; fi
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 

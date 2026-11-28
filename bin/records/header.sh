@@ -5,6 +5,8 @@
 #   header.sh apply [path]      # add a minimal header (never overwrites an existing one)
 #
 # kind · status · verified · verified_by · supersedes · superseded_by
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'header.sh — the declared-truth header of a home document: check, or apply a minimal one.'; exit 0 ;; esac; fi
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 hoard="$(bash "$ROOT/bin/vault/hodd.sh" path 2>/dev/null || true)"; [ -n "$hoard" ] || exit 1

@@ -8,6 +8,8 @@
 #
 # Owned by the Sýn harness extension; wired beside syn-arm-pretool-check.sh.
 # Exit: 0 = allow, 2 = block (stderr carries the reason).
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'syn-guard-pretool-check.sh - PreToolUse seatbelt for the runtime'"'"'s load-bearing invariants.'; exit 0 ;; esac; fi
 set -u
 
 command_text=""

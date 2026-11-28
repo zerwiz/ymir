@@ -1,0 +1,3 @@
+# Scripts known not to parse, so the inventory gate passes while their mend is on its way. Remove a line when mended.
+# path<TAB>reason
+bin/records/registry-audit.sh	mended on a branch not yet merged when the gate was born

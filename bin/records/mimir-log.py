@@ -22,6 +22,10 @@ interpreter owns it).
 
 from __future__ import annotations
 
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print('mimir-log.py — move memory between the engram (the index) and the JSONL log (the append-only truth), so the well syncs by UNION and never by git-merging a bina…')
+    raise SystemExit(0)
 import hashlib
 import json
 import os

@@ -15,6 +15,8 @@
 # letters, gated @dev. Two seats on one box must not both read it (the 2026-09-28 N-sessions fault).
 #
 # Exit 0 always if nothing failed; 1 if a meeting could not be read (the rune still records the attempt).
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'nornir-job-snotra-mail.sh — Snotra listens for the answers.'; exit 0 ;; esac; fi
 set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 . "$ROOT/bin/vault/hoard-lib.sh" 2>/dev/null || true

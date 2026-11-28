@@ -17,6 +17,8 @@
 #   domain.sh stop <domain>
 #
 # Exit: 0 ok · 1 refused/unavailable · 2 usage.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'domain.sh — the ONE door that starts, reports and stops a domain'"'"'s keeper.'; exit 0 ;; esac; fi
 set -uo pipefail
 # the bash floor (RULES/05): macOS ships bash 3.2 — re-run under bash >= 4, or say how to get one
 [ "${BASH_VERSINFO[0]:-0}" -ge 4 ] || { . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../fleet/ymir-platform.sh" && ymir_bash_floor "$@"; }

@@ -10,6 +10,8 @@
 #
 # Why: the four dials live in four files and three shelves, so an operator tunes three and
 # never sees the fourth. This is the read that makes them one thing (plan 199 §5).
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'core-four.sh — the four dials that decide an agent'"'"'s outcome, in ONE read.'; exit 0 ;; esac; fi
 set -u
 JSON=0
 [ "${1-}" = "--json" ] && JSON=1

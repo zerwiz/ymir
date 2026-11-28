@@ -6,6 +6,8 @@
 #
 #   tunnels-status.sh           human table
 #   tunnels-status.sh --yaml    the record (for hodd/machines/<host>/running.yaml)
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'tunnels-status.sh — every public name this machine publishes, whether its tunnel is up, and whether its upstream answers.'; exit 0 ;; esac; fi
 set -uo pipefail
 CD="${CLOUDFLARED_DIR:-$HOME/.cloudflared}"
 mode="${1:-table}"

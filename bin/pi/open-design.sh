@@ -16,6 +16,8 @@
 # House law: config is never hardcoded (Rule 07). Everything resolves from env with
 # one documented default.
 
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'open-design.sh — the Allfather'"'"'s door to OpenDesign (Hnoss) on this seat.'; exit 0 ;; esac; fi
 set -uo pipefail
 
 DEPLOY_DIR="${OD_DEPLOY_DIR:-$HOME/opendesign/deploy}"
