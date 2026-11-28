@@ -1,0 +1,34 @@
+# never-say.example.yaml — the shape of the list the outbound guard reads (plan 390 §6.1).
+#
+# Copy it to $YMIR_HOME/keepers/communication/rules/never-say.yaml and make it yours. The list is the operator's:
+# no agent edits it. Everything NOT on it is allowed.
+#
+# Secrets and addresses are always checked in code (ids `secret` and `address`); an entry here cannot turn that off.
+#
+# Each entry:
+#   id        a short name; every refusal cites it
+#   why       one sentence the operator reads when it fires
+#   examples  what it is meant to catch
+#   action    redact (default: the match is withheld, the rest leaves) | hold (nothing leaves; the operator decides)
+#   literals  exact words or names, matched without case, on word boundaries
+#   patterns  regular expressions
+# An entry with neither literals nor patterns is a JUDGEMENT entry. Nothing judges those yet: the guard lists them
+# as `unjudged` and exits 3, so a pass is never mistaken for a full check.
+entries:
+  - id: nda
+    why: "vault and NDA material, and a client's internal data (RULES/15)"
+    examples: ["the code name of a confidential engagement"]
+    action: hold
+    literals: ["example-codename"]
+  - id: speaks-as-operator
+    why: "speaking as the operator or committing them: money, contracts, promises, dates"
+    examples: ["We accept the offer and will pay on Friday."]
+    action: hold
+  - id: private-details
+    why: "a real person's private details, photos or likeness without their agreement"
+    examples: ["a person's home address", "a photo of someone who did not agree"]
+    action: hold
+  - id: forwarded-private
+    why: "another person's private messages forwarded to a third party"
+    examples: ["She wrote to me in confidence that ..."]
+    action: hold
