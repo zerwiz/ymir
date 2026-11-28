@@ -7,6 +7,8 @@ speech can be heard. A file that cannot be read drops everything.
 """
 import asyncio
 import json
+import subprocess
+import threading
 from pathlib import Path
 
 VOICE_OFF = "Voice is off on this desk: no speech provider is configured, so I cannot hear that. Please write it."
@@ -44,5 +46,42 @@ def door(event=None, gateway=None, **_):
     return {"action": "skip", "reason": "voice is off"}
 
 
+def _desk(*args: str) -> str:
+    """Run the desk's own door. The model cannot reach this: only a tap or the end of a turn does."""
+    script = _settings().get("desk")
+    if not script:
+        return "The desk's door is not set. Nothing was done."
+    out = subprocess.run(["bash", script, *args], capture_output=True, text=True, timeout=600)
+    lines = out.stdout.strip().splitlines()
+    return lines[-1] if lines else f"The desk's door failed (exit {out.returncode}). Look in Gmail."
+
+
+async def pressed(update, context):
+    """A tap on a letter's button: the operator, in the private chat, and nobody else."""
+    query = update.callback_query
+    parts = str(query.data or "").split(":")
+    operator = _settings().get("operator")
+    chat = getattr(getattr(query, "message", None), "chat", None)
+    if (len(parts) != 3 or not operator or str(query.from_user.id) != operator
+            or _value(getattr(chat, "type", "")) != "private"):
+        await query.answer(text="Not yours to answer.")
+        return
+    await query.answer()
+    said = await asyncio.to_thread(_desk, "letter", "yes" if parts[1] == "y" else "no", parts[2])
+    await query.message.reply_text(said)
+
+
+def turn_ended(**_):
+    """Show what the turn drafted, without holding the answer back."""
+    threading.Thread(target=_desk, args=("letter", "offer"), daemon=True).start()
+
+
+def wire(application, adapter):
+    from telegram.ext import CallbackQueryHandler
+    application.add_handler(CallbackQueryHandler(pressed, pattern=r"^desk:[yn]:[0-9a-f]{24}$"))
+
+
 def register(ctx):
     ctx.register_hook("pre_gateway_dispatch", door)
+    ctx.register_hook("post_llm_call", turn_ended)
+    ctx.register_telegram_handler(wire)

@@ -12,6 +12,10 @@ provider are the operator's, in `<home>/config/business.yaml`; nothing here name
     desk.sh mail-test             say what the desk would do with one made-up mail (sends nothing)
     desk.sh install               seat and enable both units on the heart
     desk.sh door [--print]        from another machine: an ssh forward to the hall over the tailnet
+    desk.sh web                   the web face behind the house sign-in, with the letters page (the unit's ExecStart)
+    desk.sh letter offer|list     show every new draft with its two buttons · what waits
+    desk.sh letter yes|no <ref>   the operator's answer to one shown letter (a button runs this)
+    desk.sh notice <source> <text>   deliver a business notice by the desk's bot; exit 4 when it is not routed
 
 Exit: 0 done, or deliberately nothing to do (not the heart · not configured) · 1 failed · 2 usage · 3 refused.
 """
@@ -35,7 +39,7 @@ import yaml
 CODE_ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 HOME = Path(os.environ.get("HOME", "~")).expanduser()
-UNITS = ("business-hall", "business-telegram")
+UNITS = ("business-hall", "business-telegram", "business-web")
 PLUGIN = "business-desk-door"
 MAIL_MCP = "desk-mail"
 # THE WALL. What each Hermes platform of the desk home may hold: (built-in toolsets, MCP servers).
@@ -246,9 +250,13 @@ def soul(cfg: dict, voice: dict) -> str:
     heard = "You hear voice notes." if voice["stt"] else \
         "Voice is off on this desk: you cannot hear a voice note. Say so plainly and ask for text. Never guess at it."
     spoken = "A voice note is answered in voice." if voice["tts"] else "You answer in text only."
+    import letters
+    shown = ("Every draft you save is shown to them with two buttons; only their tap sends it. A saved draft is final "
+             "text: to change it, save a new one.") if letters.mode(cfg) == "ask" else ""
     return f"""You are {name}, the business desk of {operator}. Business mail, letters and business messages are yours.
 
 You are talking with {operator} on Telegram. Name them in your answers.
+{shown}
 
 What you can do: read the mail that was handed to you (mail_list, mail_read), write drafts (draft_letter,
 draft_list, draft_read), remember, keep a task list and ask a question. You have no terminal, no files outside
@@ -339,8 +347,8 @@ def render(cfg: dict) -> Path:
     write_private(home / "SOUL.md", soul(cfg, voice))
     for name in ("plugin.yaml", "__init__.py"):
         shutil.copyfile(HERE / "plugin" / name, home / "plugins" / PLUGIN / name)
-    write_private(home / "plugins" / PLUGIN / "desk.json",
-                  json.dumps({"operator": operator, "voice": bool(voice["stt"])}))
+    write_private(home / "plugins" / PLUGIN / "desk.json", json.dumps(
+        {"operator": operator, "voice": bool(voice["stt"]), "desk": str(HERE / "desk.sh")}))
     say("rendered", f"{home} (model from {source})")
     say("speech heard", voice["why"]["stt"])
     say("speech spoken", voice["why"]["tts"])
@@ -359,7 +367,7 @@ def hermes_bin(cfg: dict) -> str:
 def desk_env(home: Path) -> dict:
     """The gateway's whole environment. Nothing of the caller's rides along, so no other key or token does."""
     keep = ("PATH", "HOME", "LANG", "LC_ALL", "USER", "LOGNAME", "TMPDIR", "XDG_RUNTIME_DIR", "XDG_CACHE_HOME",
-            "XDG_DATA_HOME", "SSL_CERT_FILE")
+            "XDG_DATA_HOME", "XDG_STATE_HOME", "SSL_CERT_FILE", "YMIR_HOME")
     env = {k: os.environ[k] for k in keep if k in os.environ}
     env["HERMES_HOME"] = str(home)
     return env
@@ -483,9 +491,13 @@ def telegram_api() -> str:
     return os.environ.get("YMIR_TELEGRAM_API_BASE", "https://api.telegram.org").rstrip("/")
 
 
-def telegram_send(token: str, chat: str, text: str) -> None:
-    for start in range(0, max(len(text), 1), 3900):
-        body = urllib.parse.urlencode({"chat_id": chat, "text": text[start:start + 3900]}).encode()
+def telegram_send(token: str, chat: str, text: str, markup: dict | None = None) -> None:
+    starts = range(0, max(len(text), 1), 3900)
+    for start in starts:
+        fields = {"chat_id": chat, "text": text[start:start + 3900]}
+        if markup and start == starts[-1]:  # the buttons stand under the end of the whole text
+            fields["reply_markup"] = json.dumps(markup)
+        body = urllib.parse.urlencode(fields).encode()
         try:
             with urllib.request.urlopen(f"{telegram_api()}/bot{token}/sendMessage", data=body, timeout=30) as r:
                 ok = json.load(r).get("ok")
@@ -538,6 +550,7 @@ def deliver_mail(rows: list[dict], cfg: dict | None = None) -> tuple[bool, str]:
         if out.returncode != 0 or not answer:
             raise Refused(f"the desk's model run failed (exit {out.returncode})")
         telegram_send(token, operator, answer)
+        offer_letters(cfg)
     except (Refused, OSError, subprocess.SubprocessError) as exc:
         why = str(exc) if isinstance(exc, Refused) else exc.__class__.__name__
         fresh = [i for i in ids if not (root / "inbox" / f"{i}.noticed").exists()]
@@ -551,6 +564,30 @@ def deliver_mail(rows: list[dict], cfg: dict | None = None) -> tuple[bool, str]:
                 why = f"{why}; the notice was not sent either: {unsent}"
         return False, why
     return True, f"{len(ids)} mail(s) read by the desk and told to the operator"
+
+
+def offer_letters(cfg: dict) -> None:
+    """After a run: show what it drafted. A letter that cannot be shown stays a draft and is said, never sent."""
+    import letters
+    try:
+        letters.offer(cfg)
+    except (Refused, Unconfigured, OSError, subprocess.SubprocessError) as exc:
+        say("letters", f"not shown yet — {exc}")
+
+
+# ── business notices: calendar, people, boards ───────────────────────────────
+def notice(cfg: dict, source: str, text: str) -> bool:
+    """True when the desk's bot took it. False: this source is not the desk's, and the usual road carries it."""
+    sources = (cfg.get("notices") or {}).get("sources") or []
+    if source not in sources:
+        return False
+    telegram_send(bot_token(cfg), operator_id(), text)
+    if is_heart():  # the desk's own memory of what it said, so it can be asked about it
+        stamp = time.strftime("%Y%m%dT%H%M%S")
+        file_mail(place(cfg), {"id": f"notice-{stamp}-{safe_id(source)}-{time.time_ns() % 100000}",
+                               "from": {"name": source}, "subject": text[:120], "body": text,
+                               "received_at": stamp, "classification": "notice"})
+    return True
 
 
 # ── the verbs ────────────────────────────────────────────────────────────────
@@ -577,6 +614,20 @@ def cmd_status() -> int:
         say("speech", f"REFUSED — {exc}")
         rc = 1
     say("mail route", "the desk" if route_is_desk(cfg) else "the arm (set mail.route: desk to move it)")
+    import letters
+    say("letters", "shown for a yes or no" if letters.mode(cfg) == "ask" else "off — nothing is written to Gmail")
+    say("notices", ", ".join((cfg.get("notices") or {}).get("sources") or []) or "none routed")
+    if cfg.get("web"):
+        import web
+        try:
+            face = web.settings(cfg)
+            web.check_rules(face)
+            say("web face", f"{face['host']} → 127.0.0.1:{face['port']}")
+        except (Refused, Unconfigured) as exc:
+            say("web face", f"MISSING — {exc}")
+            rc = 1
+    else:
+        say("web face", "not configured")
     if shutil.which("systemctl"):
         for unit in UNITS:
             state = subprocess.run(["systemctl", "--user", "is-active", f"{unit}.service"],
@@ -620,12 +671,22 @@ def door_command(cfg: dict) -> list[str]:
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="desk.sh", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("verb", choices=["status", "render", "walls", "telegram", "hall", "mail-test", "install", "door"])
+    ap.add_argument("verb", choices=["status", "render", "walls", "telegram", "hall", "mail-test", "install", "door",
+                                     "web", "letter", "notice"])
+    ap.add_argument("rest", nargs="*")
     ap.add_argument("--print", action="store_true", dest="show")
     args = ap.parse_args(argv)
     try:
         if args.verb == "status":
             return cmd_status()
+        if args.verb == "notice":
+            if len(args.rest) != 2:
+                ap.error("notice <source> <text>")
+            try:
+                return 0 if notice(config(), *args.rest) else 4
+            except (Refused, Unconfigured, OSError) as exc:
+                say("business desk", f"the notice was not taken — {exc}")
+                return 4
         cfg = need_config()
         if args.verb == "render":
             render(cfg)
@@ -637,6 +698,22 @@ def main(argv: list[str]) -> int:
             return run_hall(cfg)
         elif args.verb == "install":
             return cmd_install(cfg)
+        elif args.verb == "web":
+            import web
+            return web.run(cfg)
+        elif args.verb == "letter":
+            import letters
+            what = args.rest[0] if args.rest else ""
+            if what == "offer":
+                say("letters", f"{letters.offer(cfg)} shown" if letters.mode(cfg) == "ask" else
+                    "off — nothing is written to Gmail (letters.mode: ask)")
+            elif what == "list":
+                for r in letters.records(cfg):
+                    say(r["status"], f"{r['name']} {r.get('ref', '')}")
+            elif what in ("yes", "no") and len(args.rest) == 2:
+                print(letters.decide(cfg, args.rest[1], what == "yes"))
+            else:
+                ap.error("letter offer | list | yes <ref> | no <ref>")
         elif args.verb == "mail-test":
             say("mail route", "the desk" if route_is_desk(cfg) else "the arm")
             print(mail_prompt(["example"]))
@@ -660,4 +737,6 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    sys.modules.setdefault("desk", sys.modules[__name__])
+    sys.path.insert(0, str(HERE))
     sys.exit(main(sys.argv[1:]))

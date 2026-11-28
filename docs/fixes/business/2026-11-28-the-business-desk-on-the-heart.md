@@ -35,3 +35,22 @@ real bot, a real mailbox or the heart. A hand-written config with an explicit Te
 Hermes v0.22.6 to `clarify`, `memory`, `todo_list`. The same run showed that a platform with no explicit list gets
 many tools, which is why the desk names every platform; those two named lists are not yet resolved by a real Hermes.
 The walls check reads `hermes tools list`, so a tool Hermes does not print there is not seen by it.
+
+## Appended 2026-11-28 — letters, the web face and notices
+
+The sections above stand as written; these three points of "Not done here" are now built.
+
+- **Letters** (`letters.py`): with `letters.mode: ask`, a desk draft goes into Gmail drafts through `mail-send.sh`,
+  is shown whole with two buttons (and on `/letters`), and is sent only after a yes, bound to those bytes by
+  `snotra-approve.sh`. The model cannot call it: a tap or the page does.
+- **Web face** (`web.py`, unit `business-web`): a loopback proxy that asks the team suite's sign-in bridge, admits only
+  the operator's address, refuses `/mcp`, and stays down unless the bridge's rules file names that address alone for
+  the app. The hall stays on loopback; a tunnel dials the proxy.
+- **Notices** (`bin/notify/send.sh`): plain notices from the sources in `notices.sources` go to the desk's bot.
+
+**To settle:** the contract line "no tunnel to a hall port" is kept to the letter (the tunnel dials the proxy), but the
+hall becomes reachable from outside behind a sign-in. The contract text is not amended here.
+
+**Proof:** `python3 bin/business/tests/test_desk.py` (stand-in Gmail gate, bot and Hermes). `caddy validate` accepted
+a rendered proxy file (`caddy:2-alpine`). The proxy was not run against a real sign-in bridge; no real letter was
+drafted or sent; the `notify/send.sh` hunk was not run.

@@ -12,7 +12,9 @@ import sys
 import tempfile
 import threading
 import unittest
+import urllib.error
 import urllib.parse
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
@@ -28,6 +30,8 @@ sys.path.insert(0, str(DESK))
 sys.path.insert(0, str(DESK / "plugin"))
 sys.path.insert(0, str(DESK.parent / "mail"))
 import desk  # noqa: E402
+import letters  # noqa: E402
+import web  # noqa: E402
 import mail_mcp  # noqa: E402
 
 HOME = TMP / "home"
@@ -362,12 +366,211 @@ class Heart(Base):
         self.assertIn("127.0.0.1 yes", calls[0])
 
 
+GATE = TMP / "gate"
+GATE.write_text(r"""#!/usr/bin/env bash
+# a stand-in letters gate: a draft is a file, and `send` demands a word for the current bytes
+d="$FAKE_MAIL"; echo "$*" >>"$d/calls"
+sum() { printf '%s' "$(cat "$d/$1")" | sha256sum | cut -c1-64; }
+case "$1" in
+  draft) printf 'To: %s\nSubject: %s\nContent-Type: text/plain; charset=utf-8\n\n%s\n' "$3" "$5" "$(cat "$7")" >"$d/r0"
+         printf 'draft\tr0\tx.eml\n' ;;
+  raw) cat "$d/$2" ;;
+  send) [ "$(sum "$2")" = "$(cat "$d/$2.ok" 2>/dev/null)" ] || { echo "send refused: no word" >&2; exit 1; }
+        echo "$2" >>"$d/sent"; printf 'sent\tm1\n' ;;
+esac
+""")
+WORD = TMP / "word"
+WORD.write_text(r"""#!/usr/bin/env bash
+d="$FAKE_MAIL"
+case "$1" in
+  approve) h="$(printf '%s' "$(cat "$d/$2")" | sha256sum | cut -c1-64)"; echo "$h" >"$d/$2.ok"
+           printf 'approved\tmail\t%s\t%s\n' "$2" "${h:0:16}" ;;
+  revoke) : >"$d/$2.ok" ;;
+esac
+""")
+MAILBOX = TMP / "mailbox"
+os.environ.update(YMIR_MAIL_SEND=str(GATE), YMIR_MAIL_APPROVE=str(WORD), FAKE_MAIL=str(MAILBOX))
+
+
+class Letters(Base):
+    def setUp(self):
+        super().setUp()
+        shutil.rmtree(MAILBOX, ignore_errors=True)
+        MAILBOX.mkdir()
+        self.cfg = configure(letters={"mode": "ask", "labels": {"yes": "Skicka", "no": "Skicka inte"}})
+        put(TMP / "place/inbox/18abc.json", '{"id": "18abc"}')
+        put(TMP / "place/outbox/one.md", "DRAFT — not sent\nTo: a@example.com\nSubject: Re: hello\n"
+            "Reply-To-Id: 18abc\n\nThe words.\n")
+
+    def sent(self):
+        return (MAILBOX / "sent").read_text().split() if (MAILBOX / "sent").exists() else []
+
+    def offered(self):
+        self.assertEqual(letters.offer(self.cfg), 1)
+        return letters.records(self.cfg)[0]
+
+    def test_off_writes_nothing_to_gmail(self):
+        self.assertEqual(letters.offer(configure()), 0)
+        self.assertEqual(letters.offer(configure(letters={"mode": False})), 0)
+        self.assertFalse((MAILBOX / "calls").exists())
+
+    def test_the_operator_sees_the_letter_and_two_buttons_and_nothing_leaves(self):
+        record = self.offered()
+        said = SENT[-1][1]
+        self.assertIn("To: a@example.com", said["text"][0])
+        self.assertIn("The words.", said["text"][0])
+        keys = json.loads(said["reply_markup"][0])["inline_keyboard"][0]
+        self.assertEqual([k["text"] for k in keys], ["✉️ Skicka", "✋ Skicka inte"])
+        self.assertEqual(keys[0]["callback_data"], f"desk:y:{record['ref']}")
+        self.assertIn("--reply-to 18abc", (MAILBOX / "calls").read_text())
+        self.assertEqual(self.sent(), [])
+        self.assertEqual(letters.offer(self.cfg), 0)
+
+    def test_yes_sends_that_letter_once(self):
+        ref = self.offered()["ref"]
+        self.assertTrue(letters.decide(self.cfg, ref, True).startswith("Sent"))
+        self.assertIn("old or already answered", letters.decide(self.cfg, ref, True))
+        self.assertEqual(self.sent(), ["r0"])
+
+    def test_no_sends_nothing_and_a_later_yes_is_dead(self):
+        ref = self.offered()["ref"]
+        self.assertTrue(letters.decide(self.cfg, ref, False).startswith("Not sent"))
+        letters.decide(self.cfg, ref, True)
+        self.assertEqual(self.sent(), [])
+
+    def test_a_letter_changed_after_it_was_seen_does_not_leave(self):
+        ref = self.offered()["ref"]
+        with open(MAILBOX / "r0", "a") as fh:
+            fh.write("P.S. more\n")
+        self.assertIn("changed", letters.decide(self.cfg, ref, True))
+        self.assertEqual(self.sent(), [])
+        self.assertIn("P.S. more", SENT[-1][1]["text"][0])
+        self.assertTrue(letters.decide(self.cfg, letters.records(self.cfg)[0]["ref"], True).startswith("Sent"))
+
+    def test_only_mail_the_desk_was_handed_can_be_answered(self):
+        self.assertEqual(letters.answered_id(self.cfg, "../../etc"), "")
+        self.assertEqual(letters.answered_id(self.cfg, "unknown"), "")
+
+    def test_a_tap_from_anyone_else_runs_nothing(self):
+        home = desk.render(self.cfg)
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("door2", home / "plugins" / desk.PLUGIN / "__init__.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        ran, replies = [], []
+        module._desk = lambda *a: ran.append(a) or "done"
+
+        def update(user, chat="private"):
+            async def answer(**_):
+                pass
+
+            async def reply(text):
+                replies.append(text)
+            message = SimpleNamespace(chat=SimpleNamespace(type=chat), reply_text=reply)
+            return SimpleNamespace(callback_query=SimpleNamespace(
+                data="desk:y:" + "a" * 24, from_user=SimpleNamespace(id=user), message=message, answer=answer))
+
+        asyncio.run(module.pressed(update(222), None))
+        asyncio.run(module.pressed(update(111111, "group"), None))
+        self.assertEqual(ran, [])
+        asyncio.run(module.pressed(update(111111), None))
+        self.assertEqual((ran, replies), ([("letter", "yes", "a" * 24)], ["done"]))
+
+    def test_the_door_runs_as_a_command(self):
+        out = subprocess.run(["bash", str(DESK / "desk.sh"), "letter", "offer"], capture_output=True, text=True,
+                             timeout=120)
+        self.assertIn("1 shown", out.stdout, out.stderr)
+        ref = letters.records(self.cfg)[0]["ref"]
+        out = subprocess.run(["bash", str(DESK / "desk.sh"), "letter", "no", ref], capture_output=True, text=True,
+                             timeout=120)
+        self.assertIn("Not sent", out.stdout, out.stderr)
+
+
+class WebFace(Base):
+    def setUp(self):
+        super().setUp()
+        self.rules = TMP / "app-rules"
+        put(HOME / "hodd/identity/operator.yaml", "telegram: {user_id: 111111}\nemail: op@example.com\n")
+        self.cfg = configure(web={"host": "hall.example.org", "bridge": "bridge.example:8470",
+                                  "rules": str(self.rules)})
+
+    def test_the_rules_must_name_the_operator_alone(self):
+        s = web.settings(self.cfg)
+        for text in (None, "", "other.example.org: op@example.com\n",
+                     "hall.example.org: op@example.com, x@example.com\n", "hall.example.org: x@example.com\n"):
+            self.rules.unlink(missing_ok=True)
+            if text is not None:
+                put(self.rules, text)
+            with self.assertRaises(desk.Refused, msg=text):
+                web.check_rules(s)
+        put(self.rules, "# mine\nhall.example.org: Op@example.com\n")
+        web.check_rules(s)
+
+    def test_the_proxy_asks_the_house_sign_in_and_listens_on_loopback(self):
+        text = web.caddyfile(web.settings(self.cfg), 8787, "k")
+        for need in ("bind 127.0.0.1", "forward_auth http://bridge.example:8470",
+                     "uri /api/authz?app=hall.example.org", "request_header -Remote-Email",
+                     "@stranger not header Remote-Email op@example.com", "respond /mcp* 403",
+                     "reverse_proxy 127.0.0.1:8787"):
+            self.assertIn(need, text)
+        self.assertLess(text.index("forward_auth"), text.index("reverse_proxy @letters"))
+
+    def test_the_letters_page_answers_only_the_proxy_and_its_own_site(self):
+        s = web.settings(self.cfg)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), web.handler(self.cfg, s, "k"))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        shutil.rmtree(TMP / "place", ignore_errors=True)
+        letters.save(self.cfg, {"name": "n", "status": "offered", "ref": "r1", "draft_id": "r0",
+                                "text": "To: a@example.com\n\n<script>x</script>"})
+        url = f"http://127.0.0.1:{server.server_port}/letters"
+        good = {"X-Desk-Key": "k", "Remote-Email": "op@example.com"}
+
+        def ask(headers, path="", data=None):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url + path, data=data, headers=headers)) as r:
+                    return r.status, r.read().decode()
+            except urllib.error.HTTPError as exc:
+                return exc.code, ""
+
+        for bad in ({}, {"X-Desk-Key": "k"}, {"Remote-Email": "op@example.com"},
+                    {**good, "Remote-Email": "x@example.com"}):
+            self.assertEqual(ask(bad)[0], 403)
+        code, body = ask(good)
+        self.assertEqual(code, 200)
+        self.assertIn("&lt;script&gt;", body)
+        form = b"ref=r1&answer=n"
+        self.assertEqual(ask(good, "/decide", form)[0], 403)
+        self.assertEqual(ask({**good, "Origin": "https://evil.example"}, "/decide", form)[0], 403)
+        code, body = ask({**good, "Origin": "https://hall.example.org"}, "/decide", form)
+        self.assertEqual(code, 200)
+        self.assertIn("Not sent", body)
+
+
+class Notices(Base):
+    def test_a_listed_source_goes_to_the_desks_bot(self):
+        configure(notices={"sources": ["calendar"]})
+        self.assertEqual(desk.main(["notice", "calendar", "Meeting in five minutes"]), 0)
+        self.assertEqual(SENT[-1][1]["text"], ["Meeting in five minutes"])
+        self.assertEqual(len(list((TMP / "place/inbox").glob("notice-*.json"))), 1)
+
+    def test_an_unlisted_source_is_not_the_desks(self):
+        self.assertEqual(desk.main(["notice", "ward", "x"]), 4)
+        self.assertEqual(SENT, [])
+
+    def test_a_broken_desk_leaves_the_line_to_the_usual_road(self):
+        configure(notices={"sources": ["calendar"]})
+        put(HOME / "hodd/secrets/business.env", "OTHER=1\n")
+        self.assertEqual(desk.main(["notice", "calendar", "x"]), 4)
+
+
 class Units(unittest.TestCase):
     def test_both_services_are_registered_for_the_heart(self):
         import yaml
         register = yaml.safe_load((DESK.parents[1] / ".agents/config/units.yaml").read_text())
         rows = {u["name"]: u for u in register["units"] if u["name"].startswith("business-")}
-        self.assertEqual(sorted(rows), ["business-hall", "business-telegram"])
+        self.assertEqual(sorted(rows), ["business-hall", "business-telegram", "business-web"])
         for row in rows.values():
             self.assertEqual((row["roles"], row["gate"], row["restart"]), (["heart"], "heart", "on-failure"))
 

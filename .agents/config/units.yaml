@@ -200,6 +200,20 @@ units:
     unit_extra: ["After=network-online.target"]
     wanted_by: default.target
 
+  - name: business-web
+    mode: render
+    kind: service
+    roles: [heart]
+    gate: heart
+    description: "business hall web face — behind the house sign-in, with the letters page"
+    workdir: "."
+    exec: "/usr/bin/env bash bin/business/desk.sh web"
+    env: { PATH: "@HOME@/.local/bin:@HOME@/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
+    restart: on-failure
+    extra: ["RestartSec=60", "RestartPreventExitStatus=3", "TimeoutStopSec=60"]
+    unit_extra: ["After=network-online.target"]
+    wanted_by: default.target
+
   # ── adopted: written by their own installers, moved onto the pin here ────────
   - { name: bifrost,           mode: adopt, kind: service, roles: all }
   - { name: calendar-watch,    mode: adopt, kind: service, roles: all }
