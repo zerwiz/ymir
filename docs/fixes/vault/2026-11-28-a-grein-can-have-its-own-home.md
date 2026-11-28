@@ -15,3 +15,7 @@ and what a domain learns has no place of its own.
 
 ### Still owed
 - No lead is seated, no wake queue exists for a Grein, and no harness has been started in a seeded home.
+
+## CHANGE LOG
+
+- 2026-11-28 — review-mend: added missing heading for #983
