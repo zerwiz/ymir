@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-﻿import importlib.util,json,subprocess,sys,tempfile,threading,unittest
+"""test_mimir_bridge_health.py — the memory health follows the serving engine, and fails closed."""
+import importlib.util,json,subprocess,sys,tempfile,threading,unittest
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 ROOT=Path(__file__).resolve().parents[2]
