@@ -301,7 +301,7 @@ if [ "$stranded_total" -gt 0 ]; then
 fi
 
 if [ "$n_rows" = 0 ]; then
-  add "clean" "nothing is waiting: every worker branch older than ${MIN_HOURS}h has a PR or is merged, and no local commit is stranded" \
+  add "clean" "nothing is waiting: every worker branch older than ${MIN_HOURS}h has a PR or is merged, and no commit on a branch here is unpushed (bin/forge/stranded.py list looks across the errand clones)" \
     "checked $worker_n worker branch(es) against $REMOTE/$BASE ($young younger than ${MIN_HOURS}h, not judged yet)"
 fi
 
