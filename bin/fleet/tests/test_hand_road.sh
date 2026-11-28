@@ -94,7 +94,7 @@ bash "$UP" --role hand check --at-login >/dev/null 2>&1; bash "$UP" --role hand 
 [ "$(grep -c 'road-up.sh" --role hand up' "$YMIR_LOGIN_PROFILE")" = 1 ] && grep -q '^export KEEP=1$' "$YMIR_LOGIN_PROFILE" \
   && ok "the login block is written once and the rest is kept" || bad "the login block" "$(cat "$YMIR_LOGIN_PROFILE")"
 
-has "the ssh block carries the proxy""$(bash "$ROOT/bin/fleet/roads.sh" docs 2>&1)" "ProxyCommand '"
+has "the ssh block carries the proxy" "$(bash "$ROOT/bin/fleet/roads.sh" docs 2>&1)" "ProxyCommand '"
 
 bash "$UP" --role dev >/dev/null 2>&1; [ $? = 2 ] && ok "a non-hand role is refused" || bad "a non-hand role is refused"
 pid="$(cat "$WORK/ts/tailscaled.pid")"
