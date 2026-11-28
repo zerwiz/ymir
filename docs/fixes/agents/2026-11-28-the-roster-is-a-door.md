@@ -15,3 +15,7 @@ declares nothing itself; it joins `.agents/roles.yaml`, the cards, `agents-confi
 ## Proof
 
 `bin/agents/tests/test_figures.sh`.
+
+## CHANGE LOG
+
+- 2026-11-28 — review-mend: added missing heading for #983
