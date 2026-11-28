@@ -16,6 +16,7 @@ from __future__ import annotations
 import datetime as _dt
 import os
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -28,7 +29,11 @@ except ImportError:  # pragma: no cover - the one production dependency
         "The door is useless without it, so it refuses rather than half-starts."
     )
 
-ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pin_root import PinRoot  # noqa: E402  (next to this file)
+
+# the tree whose doors are run: asked at every use, so a release flip is followed without a restart (plan 395 item 3)
+ROOT = PinRoot(Path(__file__).resolve().parents[2])
 
 def _home() -> Path:
     """The private home, through the house's resolver — never a guess (Rule 07)."""
