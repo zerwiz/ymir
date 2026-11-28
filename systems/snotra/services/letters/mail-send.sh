@@ -26,12 +26,13 @@
 #   mail-send.sh discard <draft-id>
 #   mail-send.sh status
 #   mail-send.sh --self-test           # prove the gate refuses, sends once, and refuses a replay
-#
+#   (a seat with NO grant borrows one over the fleet road, mail-borrow.sh, and says so in the same line;
+#    YMIR_MAIL_BORROW=off refuses instead)
 # Endpoint configuration (Rule 07): YMIR_GMAIL_API_BASE · YMIR_OAUTH_TOKEN_URL.
 set -euo pipefail
 VERSION="1.1.0"
 case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  -h|--help|"") sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+  -h|--help|"") sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 ACTION="${1:-draft}"; shift || true
 ROOT="$(d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; s="$d"; while [ "$d" != / ] && { [ ! -d "$d/RULES" ] || [ ! -d "$d/.agents" ]; }; do d="$(dirname "$d")"; done; { [ -d "$d/RULES" ] && [ -d "$d/.agents" ]; } || d="$s"; printf '%s' "$d")"
 if [ -z "${YMIR_HOARD_LIB_LOADED:-}" ]; then . "$ROOT/bin/vault/hoard-lib.sh" 2>/dev/null || true; fi
@@ -45,7 +46,22 @@ OAUTH_URL="${YMIR_OAUTH_TOKEN_URL:-https://oauth2.googleapis.com/token}"
 VAL="$(age -d -i "$SEC/age.key" "$SEC/platform.env.age" 2>/dev/null || true)"
 get(){ printf '%s\n' "$VAL" | sed -n "s/^$1=//p" | head -1 | sed "s/^['\"]//; s/['\"]$//"; }
 CID="$(get GOOGLE_MCP_CLIENT_ID)"; CSEC="$(get GOOGLE_MCP_CLIENT_SECRET)"; RT="$(get SNOTRA_GOOGLE_REFRESH_TOKEN)"
-[ -n "$CID" ] && [ -n "$CSEC" ] && [ -n "$RT" ] || die "google credentials missing"
+# ── the borrowed grant (plan 393 P2) ─────────────────────────────────────────────────────────────
+# A seat with no grant of its own borrows one over the fleet road: the LETTER travels, never the token. A draft
+# made that way lives on the lender, so its verbs keep going there even after this seat gets a grant.
+GRANT=1; [ -n "$CID" ] && [ -n "$CSEC" ] && [ -n "$RT" ] || GRANT=0
+case "$ACTION" in
+  draft|raw|send|discard|status)
+    if [ "${YMIR_MAIL_BORROW:-on}" != off ]; then
+      borrowed=0
+      if [ "$ACTION" != draft ] && printf '%s' "${1-}" | grep -qE '^[A-Za-z0-9_-]+$' \
+         && [ -e "${XDG_STATE_HOME:-$HOME/.local/state}/ymir/mail-borrowed/${1}" ]; then borrowed=1; fi
+      if [ "$GRANT" = 0 ] || [ "$borrowed" = 1 ]; then
+        exec bash "$ROOT/systems/snotra/services/letters/mail-borrow.sh" "$ACTION" "$@"
+      fi
+    fi ;;
+esac
+[ "$GRANT" = 1 ] || die "no mailbox grant on this seat — give it one: bin/mail/connect.sh google"
 TOKEN="$(curl -sS -m 20 -X POST "$OAUTH_URL" -d "client_id=$CID" -d "client_secret=$CSEC" -d "refresh_token=$RT" -d "grant_type=refresh_token" | python3 -c "import json,sys;print(json.load(sys.stdin).get('access_token',''))")"
 [ -n "$TOKEN" ] || die "token refresh failed"
 gmail(){
