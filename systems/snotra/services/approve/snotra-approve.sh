@@ -115,6 +115,31 @@ case "${1:-check}" in
     rm -f "$(spent_of "$key")"   # a fresh word replaces a spent one, deliberately
     write_record "$kind" "$key" "$h"
     ;;
+  word-of)
+    # the content hash the standing word is bound to (plan 393 P2: a borrowing seat carries it to the lender)
+    key="${2-}"; [ -n "$key" ] && [ -r "$(record_of "$key")" ] || exit 1
+    h="$(sed -n 's/.*"sha256":"\([a-f0-9]\{64\}\)".*/\1/p' "$(record_of "$key")")"
+    [ -n "$h" ] || exit 1
+    printf '%s\n' "$h"
+    ;;
+  approve-bytes)
+    # THE LENDER'S CHECK of a word given on another seat (plan 393 P2). It is bound to the hash the operator
+    # approved there, and it holds only if the bytes HERE are those bytes. A spent word is never renewed by it.
+    key="${2-}"; want="${3-}"; seat="${4-}"
+    [ -n "$key" ] && [[ "$want" =~ ^[a-f0-9]{64}$ ]] && [ -n "$seat" ] \
+      || { echo "usage: snotra-approve.sh approve-bytes <draft-id> <sha256> <seat>" >&2; exit 2; }
+    if [ -r "$(spent_of "$key")" ]; then
+      carve gate-refused "REFUSED mail ${key}: ALREADY SENT — a word from ${seat} cannot renew a spent one"
+      echo "ALREADY SENT — this approval was spent; a second send needs a new word" >&2; exit 1
+    fi
+    h="$(hash_of mail "$key")" || { echo "approve: cannot read the bytes of $key" >&2; exit 2; }
+    if [ "$h" != "$want" ]; then
+      carve gate-refused "REFUSED mail ${key}: STALE — the word given on ${seat} is for other bytes"
+      echo "STALE — the content here differs from what was approved on ${seat}; approve it again" >&2; exit 1
+    fi
+    write_record mail "$key" "$h"
+    carve gate-borrowed "WORD mail ${key} given on ${seat}"
+    ;;
   check|check-mail)
     key="${2-}"; [ -n "$key" ] || { echo "check: a draft id is required" >&2; exit 2; }
     verdict mail "$key" || exit 1

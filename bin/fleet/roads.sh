@@ -15,10 +15,18 @@ if [ -z "${YMIR_HOME:-}" ]; then
 fi
 REG="$YMIR_HOME/hodd/data/fleet.json"
 
-python3 - "$REG" "$@" <<'PY'
+# A userspace seat (a phone) reaches the tailnet only through `tailscale nc`; the one owner of that fact is
+# road-lib.sh, and the generated block carries it so a plain `ssh <seat>` works there too (plan 393 P0).
+# shellcheck source=road-lib.sh
+. "$ROOT/bin/fleet/road-lib.sh"
+PROXY="$(road_proxy_command)"
+
+python3 - "$REG" "$PROXY" "$@" <<'PY'
 import json, sys, subprocess, os
 reg=sys.argv[1]
-args=sys.argv[2:]
+proxy=sys.argv[2]
+via=["-o", f"ProxyCommand={proxy}"] if proxy else []
+args=sys.argv[3:]
 cmd=args[0] if args else "docs"
 d=json.load(open(reg))
 hosts=d.get("hosts",{})
@@ -40,6 +48,7 @@ if cmd=="docs":
         print(f"  User {h['user']}")
         print("  IdentityFile ~/.ssh/id_ed25519")
         print("  IdentitiesOnly yes")
+        if proxy: print(f"  ProxyCommand {proxy}")
         print()
 
 elif cmd=="check":
@@ -51,11 +60,11 @@ elif cmd=="check":
             continue
         addr=h["tailnet"]; user=h["user"]
         try:
-            r=subprocess.run(["ssh","-o","StrictHostKeyChecking=no","-o","ConnectTimeout=5","-o","BatchMode=yes",
+            r=subprocess.run(["ssh","-o","StrictHostKeyChecking=no","-o","ConnectTimeout=5","-o","BatchMode=yes",*via,
                               f"{user}@{addr}","hostname"],capture_output=True,text=True,timeout=10)
             out=r.stdout.strip()
             if r.returncode==0 and out:
-                print(f"{name}: up (tailnet) {out}")
+                print(f"{name}: up ({'tailnet-userspace' if proxy else 'tailnet'}) {out}")
             else:
                 print(f"{name}: DARK")
         except Exception:
@@ -79,11 +88,11 @@ elif cmd=="status":
             else:
                 addr=h["tailnet"]; user=h["user"]
                 try:
-                    r=subprocess.run(["ssh","-o","StrictHostKeyChecking=no","-o","ConnectTimeout=5","-o","BatchMode=yes",
+                    r=subprocess.run(["ssh","-o","StrictHostKeyChecking=no","-o","ConnectTimeout=5","-o","BatchMode=yes",*via,
                                       f"{user}@{addr}","hostname"],capture_output=True,text=True,timeout=10)
                     out=r.stdout.strip()
                     if r.returncode==0 and out:
-                        print(f"{role} {name}: up (tailnet) {out}")
+                        print(f"{role} {name}: up ({'tailnet-userspace' if proxy else 'tailnet'}) {out}")
                     else:
                         print(f"{role} {name}: DARK")
                 except Exception:
@@ -98,6 +107,7 @@ elif cmd=="install":
         block.append(f"  User {h['user']}")
         block.append("  IdentityFile ~/.ssh/id_ed25519")
         block.append("  IdentitiesOnly yes")
+        if proxy: block.append(f"  ProxyCommand {proxy}")
     block.append(MARKER_END)
     block_text="\n".join(block)+"\n"
     cfg=os.path.expanduser("~/.ssh/config")
