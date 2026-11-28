@@ -24,6 +24,15 @@
 # then PATH, then the documented install channels below. It is REPORTED, never
 # installed, and the operator's PATH, rc and npm config are never edited — the same
 # boundary bin/pi/pi-ensure.sh drew on 2026-09-30.
+
+# card:
+#   id: model-catalog
+#   does: list every model this machine can serve
+#   when: which models are available; can this machine serve a model
+#   run: bin/model/catalog.sh
+#   effect: read
+#   test: bin/seat/tests/test_doors_fleet_path.sh
+# end card
 set -euo pipefail
 
 usage() { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; }

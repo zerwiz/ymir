@@ -16,6 +16,17 @@
 # The surfaces, their order, their roles and their risk class come from config/surfaces.yaml (plan 278),
 # read by bin/agents/surfaces.py — the same rows Gróa reads. Without the register Eir falls back to its own
 # list and treats every mend as `ask`.
+
+# card:
+#   id: doctor
+#   name: Eir
+#   does: check every surface of the install and mend what is broken
+#   when: repair the install; diagnose the system; health check
+#   run: bin/agents/eir-doctor.sh check
+#   effect: read, write
+#   test: bin/agents/tests/test_eir_register.sh
+#   mcp: ymir_heal
+# end card
 set -u
 # the bash floor (RULES/05): macOS ships bash 3.2 — re-run under bash >= 4, or say how to get one
 [ "${BASH_VERSINFO[0]:-0}" -ge 4 ] || { . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../fleet/ymir-platform.sh" && ymir_bash_floor "$@"; }
@@ -55,7 +66,7 @@ fi
 app_dir sessrumnir APP_SESSRUMNIR || APP_SESSRUMNIR=""
 
 
-case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;; -h|--help|"") sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;; -h|--help|"") sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 ACTION="${1:-check}"; shift || true
 # `fix` takes --safe and surface names (plan 278); `check` takes none.
 FIX_SAFE=0; FIX_ONLY=""

@@ -492,6 +492,8 @@ head_needs() {  # what needs the Allfather: counts first, then the newsiest line
     [ -n "$newest_wake" ] && printf '  newest wake: %s\n' "$(printf '%s' "$newest_wake" | tr '\t' ' ' | cut -c1-150)"
     printf '  the arm drains and acks them: --section wake\n'
   fi
+  # plan 388: an open decision is shown with its recommendation, not only as a count
+  [ "$decisions" -gt 0 ] 2>/dev/null && DECISION_STATE="$STATE" timeout 4 bash "$SCRIPT_DIR/../agents/decision.sh" head 3 2>/dev/null
   [ "$questions" -gt 0 ] 2>/dev/null && printf '  questions filed for the helm: %s — %s\n' "$questions" "$(ls "$STATE/eindri-questions" 2>/dev/null | head -3 | tr '\n' ' ')"
   return 0
 }

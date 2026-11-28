@@ -4,8 +4,10 @@
 #   reply.sh "<text>"                      answer the last stamped message that reached this pane
 #   reply.sh --to <stamp|pane|machine:pane> "<text>"   answer a named sender
 #   reply.sh --errand <id> "<text>"        send to whoever sent that errand (recorded by sender.sh at dispatch)
-#   reply.sh --ask [--errand <id>] "<q>"   file the question under eindri-questions AND send it to that sender
-#   reply.sh --turn-end                    harness hook: {"session","answer","messages":[{"id","text","since"}]} on stdin
+#   reply.sh --ask [--errand <id>] "<q>"   file the question under eindri-questions AND send it to that sender;
+#                                          one the decisions ledger holds is answered or pointed at its id instead
+#                                          (bin/agents/decision.sh) · --new asks it all the same
+#   reply.sh --turn-end                   harness hook: {"session","answer","messages":[{"id","text","since"}]} on stdin
 #   reply.sh --claude-stop                 Claude Code Stop hook: its own JSON on stdin
 #   reply.sh --owe                         the wake drain: queue lines on stdin whose senders the holder owes an answer
 #   reply.sh --parse "<line>"              print the road a stamp names; send nothing
@@ -26,6 +28,15 @@
 # Every answer is stamped "[reply from …]", and a reply is never answered automatically.
 # Env: YMIR_REPLY_AUTO=0 stops the automatic answers · YMIR_REPLY_STATE moves the ledger.
 # Exit: 0 delivered, or nothing to do for a hook · 1 not delivered · 2 usage · 3 no way back.
+
+# card:
+#   id: reply
+#   does: answer whoever sent you a message, or ask them a question and wait
+#   when: answer the sender; ask my sender a question; send the result back
+#   run: bin/agents/reply.sh --errand <id> "<result>"
+#   effect: write, network
+#   test: bin/agents/tests/test_reply.sh
+# end card
 set -u
 HERE="$(CDPATH='' cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 case "${1-}" in -h|--help|"") sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;; esac

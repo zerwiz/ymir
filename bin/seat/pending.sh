@@ -35,6 +35,17 @@ try:
 except Exception:
     pass
 
+# 1b · open decisions, each with its recommendation (bin/agents/decision.sh, plan 388)
+try:
+    out = subprocess.run(["bash", os.path.join(root, "bin/agents/decision.sh"), "list", "--json"],
+                         env={**os.environ, "DECISION_STATE": state},
+                         capture_output=True, text=True, timeout=25).stdout
+    for d in json.loads(out or "[]"):
+        add("decision", f'{d["id"]} {d["question"][:90]} → recommended: {d["recommend"][:60]}', "decision.sh show",
+            d.get("at", "")[:10])
+except Exception:
+    pass
+
 # 2 · the wake queue — a line in it is a message the seat has not answered yet.
 # The age is the LINE'S OWN when it carries one (many do: `at=2026-11-06T…`, or a
 # run id `ask-20261106T204447Z`), never a guess from the file's mtime — every line

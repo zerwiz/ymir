@@ -25,6 +25,15 @@
 # Env: YMIR_HOME (via hoard-lib) · HOME_SYNC_REMOTE (origin) · HOME_SYNC_BRANCH (main)
 #      HOME_SYNC_TRIES (5) · YMIR_OFFLINE=1 (a stated skip of the fetch, Rule 25)
 # Exit: 0 ok · 1 failed · 2 usage · 3 conflict refused (the tree is left as it was)
+
+# card:
+#   id: home-sync
+#   does: edit the private home: pull first, then commit named paths and push
+#   when: edit the home; ship a plan; commit private files
+#   run: bin/vault/home-sync.sh ship "<msg>" <path>
+#   effect: write, network
+#   test: bin/vault/tests/test_home_redaction_filter.sh
+# end card
 set -uo pipefail
 
 VERSION="1.0.0"

@@ -264,6 +264,7 @@ fi
 if command -v claude >/dev/null 2>&1; then
   copy_tree "$ROOT/.claude/hooks" "$HOME/.claude/hooks" "claude-hooks" || true
   # (plus the reply-back Stop hook, below: a turn's answer returns to its sender)
+  # (and find-before-forge.sh, PreToolUse Write: a new script is shown the closest capability cards)
   # FIVE user-scope hooks, each wired as ONE NAMED entry in ~/.claude/settings.json, so they
   # serve EVERY project on the machine and never a single repo:
   #   SessionStart  saga-session.sh    Sága's ONE digest: it resolves the CURRENT home (project, then pin)
@@ -308,6 +309,10 @@ desired = [
         "matcher": "Write|Edit|MultiEdit",
         "hooks": [{"type": "command",
                    "command": 'bash "$HOME/.claude/hooks/nda-write.sh"', "timeout": 10}]}),
+    ("claude-find-before-forge", "PreToolUse", "find-before-forge.sh", {
+        "matcher": "Write",
+        "hooks": [{"type": "command",
+                   "command": 'bash "$HOME/.claude/hooks/find-before-forge.sh"', "timeout": 10}]}),
     ("claude-errand-stop", "Stop", "errand-stop.sh", {
         "hooks": [{"type": "command",
                    "command": 'bash "$HOME/.claude/hooks/errand-stop.sh"', "timeout": 30}]}),

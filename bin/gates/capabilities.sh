@@ -4,6 +4,16 @@
 # reproducibility bugs, all ordering or collation). LC_ALL=C pins the collation of git's
 # output, of `sort`, and of grep's character classes; under a UTF-8 locale the same tree
 # rendered a different register, which is why CI kept calling a current file stale.
+
+# card:
+#   id: capability-find
+#   does: search the capability cards by intent and keep the register
+#   when: is there already a tool for this; find a capability; which script does this job
+#   run: bin/gates/capabilities.sh find "<words>"
+#   effect: read
+#   test: bin/gates/tests/test_capability_cards.sh
+#   mcp: ymir_capability
+# end card
 export LC_ALL=C
 # capabilities.sh — THE register: what Ymir can do, and the door a caller should use.
 #
@@ -13,7 +23,9 @@ export LC_ALL=C
 # cannot drift from the tree the way a hand-written register did (twice, in one evening).
 #
 #   bin/gates/capabilities.sh            # write .agents/assets/agents/capabilities.md
-#   bin/gates/capabilities.sh --check    # fail when the register is stale (wired into ci-verify)
+#   bin/gates/capabilities.sh --check    # fail when the register is stale or a card is malformed (wired into ci-verify)
+#   bin/gates/capabilities.sh find "<words>"        # the capability cards, searched by intent
+#   bin/gates/capabilities.sh cards|audit|before-write <path>   # see bin/gates/capability_cards.py
 set -uo pipefail
 
 # Walk UP until we find the repo, rather than assuming one level. `bin/gates/capabilities.sh` and
@@ -31,6 +43,12 @@ _root() {
 }
 ROOT="$(_root)"
 cd "$ROOT" || exit 2
+# THE CARDS (plan 385): the same door answers "what already does this job?". The card verbs are read
+# live from the scripts, so they run before any of the register's own work.
+case "${1:-}" in
+  find|cards|audit|before-write) exec python3 "$ROOT/bin/gates/capability_cards.py" "$@" ;;
+  --check) python3 "$ROOT/bin/gates/capability_cards.py" check || exit 1 ;;
+esac
 OUT=".agents/assets/agents/capabilities.md"
 MODE="${1:-write}"
 

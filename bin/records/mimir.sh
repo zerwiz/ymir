@@ -25,6 +25,17 @@
 #   mimir.sh timeline [--entity X]
 #   mimir.sh policy [--self-test]              # prove the gate, types, chain and grading
 #   mimir.sh --version
+
+# card:
+#   id: memory
+#   name: Mímir
+#   does: recall what was learned, or record a new lesson
+#   when: recall a lesson; remember this; what did we learn
+#   run: bin/records/mimir.sh recall "<words>"
+#   effect: read, write
+#   test: .agents/tests/well-policy.test.sh
+#   mcp: ymir_recall
+# end card
 set -u
 # The ONE resolver (Rule 07): env -> the recorded choice -> the one default.
 if [ -z "${YMIR_HOARD_LIB_LOADED:-}" ]; then
@@ -70,7 +81,7 @@ _cloth_u="$-"; . "$SCRIPT_DIR/../desktop/ymir-style.sh"; style_init; case "$_clo
 # Agents and hooks call this door all day; the title is for a person at a terminal only.
 [ "$STYLE_ON" = 1 ] && style_title "mimir" "the memory well — ${1:-help}"
 
-usage() { sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; }
 
 CMD="${1-}"; shift || true
 case "$CMD" in
@@ -282,7 +293,7 @@ except (ValueError, KeyError):
         --store|--type) STORE_TYPE=${2-}; shift 2 ;;
         --task) TASK=${2-}; shift 2 ;;
         --archived) ARCHIVED=1; shift ;;
-        -h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) printf 'error: unknown flag %s\nhelp: recall <query> [--k N] [--mode hybrid|cosine|spreading] [--tag T] [--store TYPE] [--task T] [--actor A] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--archived]\n' "$1" >&2; exit 2 ;;
       esac
     done
