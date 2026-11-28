@@ -301,6 +301,19 @@ def file_question(errand: str, shelf: str, question: str) -> Path:
     return path
 
 
+def already_asked(errand: str, question: str) -> str:
+    """A decision is asked once (bin/agents/decision.sh): the ledger's word on this question, with this errand added
+    to what it blocks, else ''. A ledger that cannot be read never swallows a question."""
+    ledger = door("YMIR_REPLY_DECISION", "agents/decision.sh")
+    try:
+        r = subprocess.run(["bash", ledger, "ask", question, "--blocks", errand, "--by", errand],
+                           capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    # 0 answered, 3 open; a question the ledger does not hold is refused (2) because it carries no recommendation
+    return r.stdout.strip() if r.returncode in (0, 3) and r.stdout.startswith("D-") else ""
+
+
 def report(rows: list[tuple[str, str, bool, str]]) -> None:
     q = lambda s: '"' + flat(str(s)).replace('"', "'") + '"'  # noqa: E731
     print(f"reply[{len(rows)}]{{road,to,delivered,why}}:")
@@ -561,7 +574,7 @@ def main(argv: list[str]) -> int:
         except (OSError, ValueError, KeyError, AttributeError) as exc:
             print(f"reply: the turn could not be read, so nothing was answered — {exc}", file=sys.stderr)
             return 1
-    to, errand, ask, text, i = "", "", False, [], 0
+    to, errand, ask, text, i, anew = "", "", False, [], 0, False
     while i < len(argv):
         if argv[i] in ("--to", "--errand") and i + 1 < len(argv):
             if argv[i] == "--to":
@@ -572,6 +585,9 @@ def main(argv: list[str]) -> int:
             continue
         if argv[i] == "--ask":
             ask, i = True, i + 1
+            continue
+        if argv[i] == "--new":  # ask although the ledger holds a question that reads the same
+            anew, i = True, i + 1
             continue
         text.append(argv[i])
         i += 1
@@ -587,6 +603,11 @@ def main(argv: list[str]) -> int:
             print("reply: no sender is recorded for this errand — name it with --errand <id>. Nothing was sent.",
                   file=sys.stderr)
             return 3
+        known = "" if anew else already_asked(errand, body)
+        if known:
+            print(f"reply: not filed and not sent — the decisions ledger already holds it:\n{known}\n"
+                  f"If yours is a different question, ask it again with --new.")
+            return 0
         try:
             filed = file_question(errand, record.get("shelf") or str(state()), body)
         except OSError as exc:

@@ -4,8 +4,10 @@
 #   reply.sh "<text>"                      answer the last stamped message that reached this pane
 #   reply.sh --to <stamp|pane|machine:pane> "<text>"   answer a named sender
 #   reply.sh --errand <id> "<text>"        send to whoever sent that errand (recorded by sender.sh at dispatch)
-#   reply.sh --ask [--errand <id>] "<q>"   file the question under eindri-questions AND send it to that sender
-#   reply.sh --turn-end                    harness hook: {"session","answer","messages":[{"id","text","since"}]} on stdin
+#   reply.sh --ask [--errand <id>] "<q>"   file the question under eindri-questions AND send it to that sender;
+#                                          one the decisions ledger holds is answered or pointed at its id instead
+#                                          (bin/agents/decision.sh) · --new asks it all the same
+#   reply.sh --turn-end                   harness hook: {"session","answer","messages":[{"id","text","since"}]} on stdin
 #   reply.sh --claude-stop                 Claude Code Stop hook: its own JSON on stdin
 #   reply.sh --owe                         the wake drain: queue lines on stdin whose senders the holder owes an answer
 #   reply.sh --parse "<line>"              print the road a stamp names; send nothing
@@ -37,7 +39,7 @@
 # end card
 set -u
 HERE="$(CDPATH='' cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-case "${1-}" in -h|--help|"") sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;; esac
+case "${1-}" in -h|--help|"") sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;; esac
 if [ "${1-}" != --parse ]; then
   # shellcheck source=bin/agents/msg-origin.sh
   . "$HERE/msg-origin.sh"
