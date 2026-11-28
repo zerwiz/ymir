@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 # stranded-work — the delivery keeper finds work that never reached a remote, and rescues commits.
 #
 # PLAN 391 — a commit on a detached head in a second clone was seen by nothing. The keeper looks in

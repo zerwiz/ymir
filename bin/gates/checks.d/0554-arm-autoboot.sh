@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 # arm-autoboot — the heart's arm comes back by itself, and is watched from outside.
 #
 # PLAN 392 step 1 — the unit stands on the heart only (a machine with no fleet is its own heart), the

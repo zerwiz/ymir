@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 # grein-home — a Grein's home is laid out whole, its private half stays in the user's home.
 #
 # PLAN 383 (the layout only) — the seed is dry by default, overwrites nothing, and names a private
