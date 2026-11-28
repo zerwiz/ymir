@@ -491,7 +491,7 @@ class WebFace(Base):
         super().setUp()
         self.rules = TMP / "app-rules"
         put(HOME / "hodd/identity/operator.yaml", "telegram: {user_id: 111111}\nemail: op@example.com\n")
-        self.cfg = configure(web={"host": "hall.example.org", "bridge": "bridge.example:8470",
+        self.cfg = configure(web={"host": "hall.example.org", "bridge": "127.0.0.1:8470",
                                   "rules": str(self.rules)})
 
     def test_the_rules_must_name_the_operator_alone(self):
@@ -506,9 +506,15 @@ class WebFace(Base):
         put(self.rules, "# mine\nhall.example.org: Op@example.com\n")
         web.check_rules(s)
 
+    def test_the_sign_in_bridge_must_be_on_this_machine(self):
+        for bridge in ("192.0.2.10:8470", "0.0.0.0:8470"):
+            cfg = configure(web={"host": "hall.example.org", "bridge": bridge, "rules": str(self.rules)})
+            with self.assertRaisesRegex(desk.Refused, "this machine", msg=bridge):
+                web.settings(cfg)
+
     def test_the_proxy_asks_the_house_sign_in_and_listens_on_loopback(self):
         text = web.caddyfile(web.settings(self.cfg), 8787, "k")
-        for need in ("bind 127.0.0.1", "forward_auth http://bridge.example:8470",
+        for need in ("bind 127.0.0.1", "forward_auth 127.0.0.1:8470",
                      "uri /api/authz?app=hall.example.org", "request_header -Remote-Email",
                      "@stranger not header Remote-Email op@example.com", "respond /mcp* 403",
                      "reverse_proxy 127.0.0.1:8787"):

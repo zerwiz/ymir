@@ -113,7 +113,7 @@ login of its own. The hall stays on loopback.
 ```yaml
 web:
   host: hall.example.org                 # the hall's own name
-  bridge: <bridge host>:<port>           # the sign-in bridge, as its other apps reach it
+  bridge: <address>:<port>               # the sign-in bridge, at an address of this same machine
   rules: ~/path/to/app-rules             # the bridge's per-app rules file
 ```
 

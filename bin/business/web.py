@@ -14,6 +14,7 @@ import re
 import secrets
 import shutil
 import signal
+import socket
 import subprocess
 import threading
 import urllib.parse
@@ -21,6 +22,20 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import desk
 import letters
+
+
+def on_this_machine(host: str) -> bool:
+    """True when every address the name gives can be bound here, so nothing sent to it leaves the machine."""
+    try:
+        found = {row[4][0] for row in socket.getaddrinfo(host, None, socket.AF_INET, socket.SOCK_STREAM)}
+        for address in found:
+            if address == "0.0.0.0":
+                return False
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+                probe.bind((address, 0))
+    except OSError:
+        return False
+    return bool(found)
 
 
 def settings(cfg: dict) -> dict:
@@ -34,6 +49,8 @@ def settings(cfg: dict) -> dict:
         raise desk.Refused("web.host must be the app's own host name")
     if not re.fullmatch(r"[A-Za-z0-9.\-]+:\d{1,5}", bridge):
         raise desk.Refused("web.bridge must be the sign-in bridge as host:port")
+    if not on_this_machine(bridge.rsplit(":", 1)[0]):
+        raise desk.Refused("web.bridge must be an address of this machine: the question to it is not encrypted")
     if not rules:
         raise desk.Refused("web.rules must name the sign-in bridge's per-app rules file")
     operator = desk.read_yaml(desk.ymir_home() / "hodd" / "identity" / "operator.yaml")
@@ -69,7 +86,7 @@ def caddyfile(web: dict, hall_port: int, key: str) -> str:
 	admin off
 	auto_https off
 }}
-http://:{web['port']} {{
+:{web['port']} {{
 	bind 127.0.0.1
 	route {{
 		# a caller never names itself
@@ -79,7 +96,7 @@ http://:{web['port']} {{
 		request_header -Remote-Email
 		request_header -X-Desk-Key
 		# the house sign-in decides; the app's name is fixed here so no request can name another app
-		forward_auth http://{web['bridge']} {{
+		forward_auth {web['bridge']} {{
 			uri {web['auth_path']}?app={host}
 			copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
 			header_up X-Forwarded-Method {{method}}
