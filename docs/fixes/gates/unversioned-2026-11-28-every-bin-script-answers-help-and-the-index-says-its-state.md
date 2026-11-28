@@ -18,3 +18,7 @@ code.
 ### Proof
 
 `bash bin/gates/tests/test_bin_help_and_state.sh`.
+
+## CHANGE LOG
+
+- 2026-11-28 — review-mend: added missing heading for #983
