@@ -15,3 +15,7 @@ claim that could not be asked is marked unchecked, never passed.
 - `bin/fleet/arm-send.sh`
 - `bin/agents/tests/test_claim_check.sh`
 - `docs/features/claim-check.md`
+
+## CHANGE LOG
+
+- 2026-11-28 — review-mend: added missing heading for #983
