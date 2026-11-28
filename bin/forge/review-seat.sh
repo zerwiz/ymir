@@ -432,20 +432,8 @@ install_units() {
   # plan 290 rule 1: seating is the operator's decision for THIS machine, not the door's.
   warden_seat_allowed review-seat || exit 3
   mkdir -p "$UNIT_DIR" || die "cannot create $UNIT_DIR"
-  cat >"$UNIT_DIR/herdr-server.service" <<UNIT
-[Unit]
-Description=herdr server — the panes outlive every client (the review seat lives in one)
-
-[Service]
-Type=simple
-# A server already running is not a fault: the guard sleeps instead of starting a second one.
-ExecStart=/bin/bash -lc 'herdr status server >/dev/null 2>&1 && exec sleep infinity || exec herdr server'
-Restart=on-failure
-RestartSec=15
-
-[Install]
-WantedBy=default.target
-UNIT
+  . "$ROOT/bin/seat/herdr-unit-lib.sh" || die "bin/seat/herdr-unit-lib.sh is missing"
+  herdr_server_unit_write "$UNIT_DIR" || die "cannot write $UNIT_DIR/herdr-server.service"
   # the keeper unit is the register's (config/units.yaml: review-seat); the herdr server above is not a
   # Ymir tree and stays as written. The writer renders against the PINNED runtime (plan 269).
   bash "$ROOT/bin/engine/units.sh" write review-seat --set "CLONE=$clone" --set "PRIMARY=${primary:+ --primary}" --no-restart >/dev/null \

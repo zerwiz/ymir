@@ -1,0 +1,248 @@
+#!/usr/bin/env bash
+# test_arm_autoboot.sh — the heart's arm comes back by itself (plan 392 step 1), proved with stand-ins.
+#
+#   1. who is the heart: no fleet file, a fleet of one, a fleet (heart · dev), an unreadable registry
+#   2. install by role on a fresh scratch HOME: the heart gets ymir-arm.service (and the herdr server),
+#      every other machine gets ymir-arm-watch.timer; a machine that changes sides has the old one off
+#   3. seating: lock holder parked and restored, pi seated once, channel connected, a second run changes
+#      nothing, a live foreign channel or lock holder is never robbed, no channel configured is fine
+#   4. the watch ends non-zero when the arm is lost, so the unit seats it again
+#   5. the outside watcher: skipped on the heart and on a single machine; two bad checks → one message,
+#      recovery → one message, an unsent message is tried again
+#
+# Everything runs in a temp HOME with fake herdr, systemctl, loginctl and ssh. A "pi" is a sleeping
+# process. No real unit, pane, lock, bot or machine is touched.
+set -u
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+# a clean environment: a seat's own BROKK_*/YMIR_*/XDG_* must never reach the doors under test
+if [ -z "${ARM_TEST_CLEAN:-}" ]; then
+  exec env -i ARM_TEST_CLEAN=1 PATH="$PATH" LANG="${LANG:-C.UTF-8}" bash "${BASH_SOURCE[0]}" "$@"
+fi
+T="$(mktemp -d)"
+cleanup() { for f in "$T"/pids/*; do [ -e "$f" ] && kill "$(basename "$f")" 2>/dev/null; done; rm -rf "$T"; }
+trap cleanup EXIT
+
+pass=0; fail=0
+ok()  { pass=$((pass+1)); printf 'ok   %s\n' "$1"; }
+bad() { fail=$((fail+1)); printf 'FAIL %s\n     %s\n' "$1" "${2:-}"; }
+t()   { local name=$1; shift; if "$@"; then ok "$name"; else bad "$name" "${OUT:-}"; fi; }
+has() { case "$OUT" in *"$1"*) ok "$2" ;; *) bad "$2" "want '$1' in: $(printf '%s' "$OUT" | tail -4 | tr '\n' ' ')" ;; esac; }
+count() { local n; n="$(grep -c -- "$1" "$2" 2>/dev/null)"; printf '%s' "${n:-0}"; }
+
+export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" XDG_STATE_HOME="$T/home/.local/state" XDG_CACHE_HOME="$T/home/.cache"   # allow-home-default: the test fences HOME in a temp dir
+export YMIR_HOME="$T/ymirhome" YMIR_STATE_DIR="$T/state" YMIR_HOST=box
+export YMIR_UNIT_DIR="$T/units" YMIR_APPLICATIONS_DIR="$T/apps" YMIR_AUTOSTART_DIR="$T/autostart"
+export YMIR_RUNTIME_DIR="$T/pin" BROKK_MACHINE_STATE_DIR="$T/machine" YMIR_ARM_NAP=0
+REG="$YMIR_HOME/hodd/data/fleet.json"
+mkdir -p "$HOME" "$YMIR_HOME/hodd/data" "$YMIR_STATE_DIR" "$T/pin/.git" "$T/pids" "$T/herdr" "$T/stubs" "$BROKK_MACHINE_STATE_DIR"
+
+# ── the stand-ins ────────────────────────────────────────────────────────────
+cat >"$T/stubs/herdr" <<'STUB'
+#!/usr/bin/env bash
+S="$STUB_T/herdr"; echo "herdr $*" >>"$STUB_T/calls"
+case "$1 $2" in
+  "status server") echo "status: running" ;;
+  "workspace list") if [ -e "$S/ws" ]; then echo '{"result":{"workspaces":[{"label":"arm","workspace_id":"wA"}]}}'
+                    else echo '{"result":{"workspaces":[]}}'; fi ;;
+  "workspace create") : >"$S/ws"; echo '{"result":{"root_pane":{"pane_id":"wA:p1"}}}' ;;
+  "pane list") echo '{"result":{"panes":[{"pane_id":"wA:p1"}]}}' ;;
+  "pane process-info")
+    p="$(cat "$S/pi" 2>/dev/null)"
+    if [ -n "$p" ] && kill -0 "$p" 2>/dev/null; then
+      echo "{\"result\":{\"process_info\":{\"foreground_processes\":[{\"pid\":$p,\"name\":\"pi\",\"argv\":[\"pi\"]}]}}}"
+    else echo '{"result":{"process_info":{"foreground_processes":[{"pid":1,"name":"bash","argv":["bash"]}]}}}'; fi ;;
+  "pane run")
+    case "$4" in
+      /telegram-connect) [ -e "$STUB_T/deaf" ] || "$STUB_T/stubs/hold-channel" "$(cat "$S/pi")" ;;
+      *) sleep 120 >/dev/null 2>&1 & p=$!; : >"$STUB_T/pids/$p"; echo "$p" >"$S/pi"
+         # the session start of a real pi takes the lock when it is free
+         [ -s "$BROKK_MACHINE_STATE_DIR/brokk.lock" ] || echo "$p" >"$BROKK_MACHINE_STATE_DIR/brokk.lock" ;;
+    esac ;;
+esac
+STUB
+cat >"$T/stubs/hold-channel" <<'STUB'
+#!/usr/bin/env bash
+mkdir -p "$HOME/.pi/agent/tmp/pi-telegram"
+printf '{"profiles":{"default":{"transport":{"pid":%s}}}}\n' "$1" >"$HOME/.pi/agent/tmp/pi-telegram/state.json"
+STUB
+cat >"$T/stubs/systemctl" <<'STUB'
+#!/usr/bin/env bash
+echo "systemctl $*" >>"$STUB_T/calls"
+case "$*" in
+  *"cat ymir-seat-lock.service"*) [ -e "$STUB_T/has-lock-unit" ] ;;
+  *is-active*) echo inactive ;;
+  *is-enabled*) echo enabled ;;
+esac
+STUB
+cat >"$T/stubs/loginctl" <<'STUB'
+#!/usr/bin/env bash
+echo "loginctl $*" >>"$STUB_T/calls"
+case "$1" in show-user) cat "$STUB_T/linger" 2>/dev/null || echo "Linger=no" ;; enable-linger) echo "Linger=yes" >"$STUB_T/linger" ;; esac
+STUB
+cat >"$T/stubs/ssh" <<'STUB'
+#!/usr/bin/env bash
+echo "ssh $*" >>"$STUB_T/calls"
+[ -e "$STUB_T/heart-reply" ] || exit 255
+cat "$STUB_T/heart-reply"
+STUB
+cat >"$T/stubs/send" <<'STUB'
+#!/usr/bin/env bash
+[ -e "$STUB_T/send-fails" ] && exit 1
+printf '%s\n' "$1" >>"$STUB_T/sent"
+STUB
+printf '#!/usr/bin/env bash\nexit 0\n' >"$T/stubs/pi"
+chmod +x "$T/stubs"/*
+export STUB_T="$T" PATH="$T/stubs:$PATH"
+
+ROLE="$ROOT/bin/fleet/role.sh"; ARM="$ROOT/bin/seat/arm-seat.sh"; WATCH="$ROOT/bin/seat/arm-watch.sh"
+fleet() { printf '%s\n' "$1" >"$REG"; }
+FLEET_HEART='{"heart":"box","hosts":{"box":{"roles":["heart"]},"other":{"roles":["dev"]}}}'
+FLEET_DEV='{"heart":"other","hosts":{"box":{"roles":["dev"]},"other":{"roles":["heart"],"user":"u","tailnet":"other.example"}}}'
+
+# ── 1 · who is the heart ─────────────────────────────────────────────────────
+rm -f "$REG"; OUT="$(bash "$ROLE" is-heart)"; t "no fleet file: this machine is the heart" [ $? -eq 0 ]
+has "single machine" "no fleet file: the reason is named"
+fleet '{"heart":"","hosts":{"box":{"roles":["dev"]}}}'
+OUT="$(bash "$ROLE" is-heart)"; t "a fleet of one (installed as dev) is its own heart" [ $? -eq 0 ]
+OUT="$(YMIR_ROLE=dev bash "$ROLE" is-heart)"; t "a fleet of one stays heart under the installer's YMIR_ROLE=dev" [ $? -eq 0 ]
+fleet "$FLEET_HEART"; OUT="$(bash "$ROLE" is-heart)"; t "role heart: yes" [ $? -eq 0 ]
+fleet "$FLEET_DEV"; OUT="$(bash "$ROLE" is-heart)"; t "role dev in a fleet: no" [ $? -eq 1 ]
+t "the heart is named" [ "$(bash "$ROLE" heart)" = other ]
+fleet '{"hosts":'; OUT="$(bash "$ROLE" is-heart)"; t "an unreadable registry is 'cannot tell', never a guess" [ $? -eq 2 ]
+
+# ── 2 · install by role on a fresh scratch HOME ──────────────────────────────
+U="$YMIR_UNIT_DIR"; reset() { rm -rf "$U"; : >"$T/calls"; rm -f "$T/linger"; }
+
+reset; rm -f "$REG"
+OUT="$(bash "$ARM" install 2>&1)"; t "no fleet: install succeeds" [ $? -eq 0 ]
+t "no fleet: ymir-arm.service runs the pin" grep -q "^ExecStart=/usr/bin/env bash $T/pin/bin/seat/arm-seat.sh run" "$U/ymir-arm.service"
+t "no fleet: it restarts on failure, with the limit" bash -c 'grep -q ^Restart=on-failure "$0" && grep -q ^RestartSec=60 "$0" && grep -q ^StartLimitBurst=4 "$0" && grep -q ^WantedBy=default.target "$0"' "$U/ymir-arm.service"
+t "no fleet: the herdr server unit is seated" [ -f "$U/herdr-server.service" ]
+t "no fleet: the watcher is not written" [ ! -e "$U/ymir-arm-watch.timer" ]
+t "no fleet: enabled, never started by the install" bash -c 'grep -q "enable ymir-arm.service" "$0" && ! grep -qE "(start|--now).*ymir-arm.service" "$0"' "$T/calls"
+t "no fleet: linger is enabled for the boot" grep -q "loginctl enable-linger" "$T/calls"
+has "watcher of the heart does not run on the heart" "no fleet: the watcher says it is skipped"
+echo "# the operator's own" >"$U/herdr-server.service"; bash "$ARM" install >/dev/null 2>&1
+t "a herdr unit already there is never overwritten" grep -q "operator's own" "$U/herdr-server.service"
+
+OUT="$(bash "$ROOT/bin/engine/units.sh" list --restart 2>&1)"
+t "an update never restarts (or raises) the arm" bash -c '! printf "%s\n" "$0" | grep -qx ymir-arm.service' "$OUT"
+t "…while the register still owes it here" bash -c 'bash "$0" list --names | grep -qx ymir-arm.service' "$ROOT/bin/engine/units.sh"
+
+reset; fleet "$FLEET_HEART"; OUT="$(bash "$ARM" install 2>&1)"
+t "role heart: the arm unit, no watcher" bash -c '[ -f "$0/ymir-arm.service" ] && [ ! -e "$0/ymir-arm-watch.timer" ]' "$U"
+
+fleet "$FLEET_DEV"; : >"$T/calls"; OUT="$(bash "$ARM" install 2>&1)"; t "role dev: install succeeds" [ $? -eq 0 ]
+t "role dev: the watcher timer is written and enabled" bash -c 'grep -q ^OnUnitActiveSec=10min "$0/ymir-arm-watch.timer" && grep -q "enable --now ymir-arm-watch.timer" "$1"' "$U" "$T/calls"
+t "moved off the heart: the old arm unit is turned off, its file kept" bash -c '[ -f "$0/ymir-arm.service" ] && grep -q "disable --now ymir-arm.service" "$1"' "$U" "$T/calls"
+t "role dev: the arm unit is never enabled" bash -c '! grep -q " enable ymir-arm.service" "$0"' "$T/calls"
+reset; OUT="$(bash "$ARM" install 2>&1)"
+t "role dev on a fresh HOME: no arm unit at all" bash -c '[ ! -e "$0/ymir-arm.service" ] && [ -f "$0/ymir-arm-watch.service" ]' "$U"
+OUT="$(bash "$ROOT/bin/engine/units.sh" write ymir-arm 2>&1)"; t "asked for by name, the gate still holds" [ ! -e "$U/ymir-arm.service" ]
+
+reset; fleet '{"hosts":'; OUT="$(bash "$ARM" install 2>&1)"; t "unreadable registry: refused" [ $? -eq 1 ]
+t "unreadable registry: nothing written" [ ! -e "$U/ymir-arm.service" ]
+
+# ── 3 · seating ──────────────────────────────────────────────────────────────
+LOCK="$BROKK_MACHINE_STATE_DIR/brokk.lock"
+channel() { mkdir -p "$HOME/.pi/agent"; echo '{"profiles":{"default":{"botToken":"x","allowedUserId":1}}}' >"$HOME/.pi/agent/telegram.json"; }
+clear_seat() {
+  for f in "$T"/pids/*; do [ -e "$f" ] && kill "$(basename "$f")" 2>/dev/null; done
+  rm -rf "$T/pids"/* "$T/herdr"/* "$LOCK" "$LOCK.starttime" "$HOME/.pi" "$T/deaf" "$T/has-lock-unit"; : >"$T/calls"
+}
+# pi-launcher needs a seat tree (a worktree hides its own): the house under test is a stand-in
+export YMIR_ARM_HOUSE="$T/house"; mkdir -p "$YMIR_ARM_HOUSE/.pi/extensions/one"; : >"$YMIR_ARM_HOUSE/.pi/extensions/one/index.ts"
+fleet "$FLEET_DEV"; clear_seat; OUT="$(bash "$ARM" ensure 2>&1)"; t "not the heart: a clean skip" [ $? -eq 0 ]
+t "not the heart: herdr is never touched" [ ! -s "$T/calls" ]
+
+rm -f "$REG"; clear_seat; channel; : >"$T/has-lock-unit"
+OUT="$(bash "$ARM" ensure 2>&1)"; rc=$?; t "heart: the arm is seated" [ $rc -eq 0 ]
+PI="$(cat "$T/herdr/pi" 2>/dev/null)"
+t "heart: pi holds the lock" [ "$(cat "$LOCK" 2>/dev/null)" = "$PI" ]
+has "channel connected to pid $PI" "heart: the channel is connected"
+t "heart: the lock holder is parked before pi and started again after" bash -c 'grep -nE "stop ymir-seat-lock|pane run|start --no-block ymir-seat-lock" "$0" | head -3 | tr "\n" " " | grep -q "stop ymir-seat-lock.*pane run.*start --no-block"' "$T/calls"
+t "heart: the pane runs the launcher of the house" grep -q "house/\.pi/extensions/one" "$XDG_CACHE_HOME/ymir/arm-launch.sh"
+OUT="$(bash "$ARM" status 2>&1)"; t "status: whole" [ $? -eq 0 ]
+: >"$T/calls"; OUT="$(bash "$ARM" ensure 2>&1)"; has "already seated" "a second run changes nothing"
+t "a second run types nothing and parks nothing" bash -c '! grep -qE "pane run|stop ymir-seat-lock" "$0"' "$T/calls"
+
+# ── 4 · the watch ────────────────────────────────────────────────────────────
+OUT="$(YMIR_ARM_CHECKS=3 bash "$ARM" run 2>&1)"; t "run: a whole arm is watched quietly" [ $? -eq 0 ]
+rm -rf "$HOME/.pi/agent/tmp"
+OUT="$(YMIR_ARM_CHECKS=1 bash "$ARM" run 2>&1)"; has "channel connected" "run: a lost channel is connected again"
+kill "$PI"; rm -f "$LOCK"
+# the watcher itself, on an arm that dies under it
+OUT="$(YMIR_ARM_CHECKS=1 bash "$ARM" run 2>&1)"; PI2="$(cat "$T/herdr/pi")"
+t "run: a dead arm is seated again" [ "$PI2" != "$PI" ]
+YMIR_ARM_NAP=1 timeout 60 bash "$ARM" run >"$T/watch.log" 2>&1 & W=$!
+for _ in $(seq 40); do grep -q "watching pid" "$T/watch.log" 2>/dev/null && break; sleep 0.5; done
+kill "$PI2"; wait "$W"; rc=$?; OUT="$(cat "$T/watch.log")"
+t "run: losing the arm ends the unit non-zero (systemd restarts it)" [ $rc -eq 1 ]
+has "the arm is lost" "run: the loss is named"
+
+clear_seat; channel; sleep 60 >/dev/null 2>&1 & O=$!; : >"$T/pids/$O"; "$T/stubs/hold-channel" "$O"
+OUT="$(bash "$ARM" ensure 2>&1)"; t "a live foreign channel holder: refused" [ $? -eq 1 ]
+has "not taking it" "a live foreign channel holder: named"
+t "a live foreign channel holder: no pi is started" [ ! -e "$T/herdr/pi" ]
+
+clear_seat; channel; : >"$T/has-lock-unit"; sleep 60 >/dev/null 2>&1 & O=$!; : >"$T/pids/$O"; echo "$O" >"$LOCK"
+OUT="$(bash "$ARM" ensure 2>&1)"; t "a live foreign lock holder: refused" [ $? -eq 1 ]
+t "a live foreign lock holder: no pi, the lock stays theirs" bash -c '[ ! -e "$0" ] && [ "$(cat "$1")" = "$2" ]' "$T/herdr/pi" "$LOCK" "$O"
+t "a live foreign lock holder: the holder unit is started again" grep -q "start --no-block ymir-seat-lock" "$T/calls"
+
+clear_seat; channel; : >"$T/deaf"
+OUT="$(bash "$ARM" ensure 2>&1)"; t "a channel that never connects fails the unit" [ $? -eq 1 ]
+t "…after five tries" [ "$(count '/telegram-connect' "$T/calls")" = 5 ]
+
+clear_seat
+OUT="$(bash "$ARM" ensure 2>&1)"; t "no channel configured: the arm is seated all the same" [ $? -eq 0 ]
+t "no channel configured: nothing is typed to connect" [ "$(count '/telegram-connect' "$T/calls")" = 0 ]
+clear_seat
+
+# ── 5 · the outside watcher ──────────────────────────────────────────────────
+export YMIR_ARM_WATCH_SEND="$T/stubs/send" YMIR_ARM_WATCH_STATE="$T/watch.state"
+GOOD=$'channel=yes\n  "default","42","yes","held by a live session"\n  "/x/brokk.lock","42","yes"'
+DOWN=$'channel=yes\n  "default","","no","none — the mouth is free"\n  "/x/brokk.lock","none","no"'
+SPLIT=$'channel=yes\n  "default","42","yes","held by a live session"\n  "/x/brokk.lock","77","yes"'
+look() { OUT="$(bash "$WATCH" check 2>&1)"; }
+sent() { count . "$T/sent"; }
+
+fleet "$FLEET_HEART"; : >"$T/calls"; look; has "does not run on the heart" "watcher: skipped on the heart"
+rm -f "$REG"; look; has "single machine" "watcher: skipped on a single machine, and says so"
+t "watcher: a skip never reaches out" [ "$(count '^ssh' "$T/calls")" = 0 ]
+
+fleet "$FLEET_DEV"; rm -f "$T/sent" "$T/watch.state"; printf '%s\n' "$GOOD" >"$T/heart-reply"
+look; has "ok=yes" "watcher: a whole arm reads ok"
+t "watcher: it asks the registry's road" grep -q "u@other.example" "$T/calls"
+t "watcher: silent while all is well" [ "$(sent)" = 0 ]
+printf '%s\n' "$DOWN" >"$T/heart-reply"
+look; t "watcher: one bad check says nothing" [ "$(sent)" = 0 ]
+look; t "watcher: the second bad check sends one message" [ "$(sent)" = 1 ]
+t "watcher: it names the heart and the reason" grep -q "arm on other is down. no live session holds Telegram" "$T/sent"
+look; look; t "watcher: it does not repeat itself" [ "$(sent)" = 1 ]
+printf '%s\n' "$GOOD" >"$T/heart-reply"
+look; look; t "watcher: one message when it returns" [ "$(sent)" = 2 ]
+t "watcher: the return is named" grep -q "arm on other is back" "$T/sent"
+
+printf '%s\n' "$SPLIT" >"$T/heart-reply"; look; printf '%s\n' "$GOOD" >"$T/heart-reply"; look
+t "watcher: a single blip is forgotten" [ "$(sent)" = 2 ]
+rm -f "$T/heart-reply"; : >"$T/send-fails"; look; look; t "watcher: an unsent alert fails the run" bash -c '! bash "$0" check >/dev/null 2>&1' "$WATCH"
+rm -f "$T/send-fails"; look; t "watcher: and is sent at the next check" [ "$(sent)" = 3 ]
+t "watcher: unreachable is named" grep -q "cannot be reached" "$T/sent"
+printf '%s\n' "$GOOD" >"$T/heart-reply"; : >"$T/send-fails"; look; rm -f "$T/send-fails"; look
+t "watcher: an unsent return is sent later" [ "$(sent)" = 4 ]
+printf 'channel=no\n  "absent","","nothing holds the mouth"\n  "/x/brokk.lock","42","yes"\n' >"$T/heart-reply"
+look; has "ok=yes" "watcher: a heart with no channel is judged by its lock"
+
+# the remote command itself, run here against real doors: its three lines must parse
+cat >"$T/stubs/ssh" <<'STUB'
+#!/usr/bin/env bash
+YMIR_RUNTIME_DIR="$STUB_ROOT" bash -c "${!#}"
+STUB
+rm -f "$REG"; fleet "$FLEET_DEV"; clear_seat; channel; sleep 60 >/dev/null 2>&1 & O=$!; : >"$T/pids/$O"
+"$T/stubs/hold-channel" "$O"; echo "$O" >"$LOCK"
+OUT="$(STUB_ROOT="$ROOT" bash "$WATCH" check 2>&1)"; has "ok=yes" "watcher: the real doors on the far side parse as whole"
+
+printf '\n%s passed, %s failed\n' "$pass" "$fail"
+[ "$fail" -eq 0 ]

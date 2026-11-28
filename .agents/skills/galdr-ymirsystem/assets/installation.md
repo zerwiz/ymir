@@ -1554,3 +1554,13 @@ Fix note: `docs/fixes/apps/2026-11-19-every-app-gets-its-own-home.md`.
 ## 2026-11-24 — the install asks the work road's two questions (plan 365)
 
 `step_work` runs `bin/fleet/work.py init`: where the road runs (`solo`, `fleet`, `offline`) and which models do the work (free by default). Non-interactive installs take the defaults. The answer is written to the one dispatch config in the home.
+
+## Appended 2026-11-28 — `step_arm` brings the arm back after a boot
+
+`step_arm` (after `step_autoboot`) runs `bin/seat/arm-seat.sh install`. The side is
+`bin/fleet/role.sh is-heart`, not the installer's role list: a machine with no fleet, or a fleet of one,
+is its own heart even when it installed as `dev`. The heart gets `ymir-arm.service` (and
+`herdr-server.service` when none stands), enabled and not started, with Linger enabled. Every other
+machine gets `ymir-arm-watch.timer`. Both units are in `config/units.yaml` with a `gate:`, so
+`units.sh write` seats only the side a machine is on and turns the other off. `--check` and
+`--skip-services` change nothing. How-to: `docs/features/the-arm-comes-back-after-a-boot.md`.
