@@ -16,3 +16,7 @@ Python and tool list stay those it started with.
 ## Proof
 
 `bin/mcp/tests/test_pin_root.py`.
+
+## CHANGE LOG
+
+- 2026-11-28 — review-mend: added missing heading for #983
