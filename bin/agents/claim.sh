@@ -12,9 +12,13 @@
 #   claim.sh heartbeat <key> [--role <r>]       # keep a claim fresh (ships at most every 20 min)
 #   claim.sh release <key> [--role <r>]         # the holder's seat lets go (file kept, state=released)
 #   claim.sh list [--fleet] [--all]             # --fleet pulls the home first and shows every seat
+#   claim.sh open <job key> --field k=v…        # a shared job's piece, recorded unheld (bin/fleet/job.sh)
+#   claim.sh set <key> --field k=v…             # change a piece's job fields; the holder is untouched
+#   claim.sh finish <job key> --field proof=…   # the receiver checked the artifact: state=done, never retaken
 #
 # Keys (the one grammar):
 #   pr:<owner>/<repo>#<n>         plan:<n>.<step>         branch:<owner>/<repo>:<name>
+#   job:<job id>.<piece>          one piece of a job shared between machines (plan 386)
 #
 # Rules:
 #   - A claim is per (key, role). A judge and a coder may hold the same PR; two coders may not.
@@ -45,7 +49,7 @@ ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 STALE="${CLAIM_STALE_SECONDS:-7200}"
 SHIP_EVERY="${CLAIM_SHIP_EVERY:-1200}"
 
-usage() { sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; }
 case "${1-}" in ""|-h|--help) usage; [ -n "${1-}" ] && exit 0; exit 2 ;; -v|-V|--version) echo "$VERSION"; exit 0 ;; esac
 
 now() { printf '%s' "${CLAIM_NOW:-$(date +%s)}"; }
@@ -80,6 +84,9 @@ normalise() {
       [[ "$rest" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+:[^[:space:]:]+$ ]] || return 2
       o="${rest%%:*}"
       printf 'branch:%s:%s' "$(printf '%s' "$o" | tr 'A-Z' 'a-z')" "${rest#*:}" ;;
+    job)
+      [[ "$rest" =~ ^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$ ]] || return 2
+      printf 'job:%s' "$rest" ;;
     *) return 2 ;;
   esac
 }
@@ -95,11 +102,12 @@ valid_role() { case "$1" in coder|judge|shipper) return 0 ;; *) return 1 ;; esac
 f_get() { grep -m1 "^$2=" "$1" 2>/dev/null | cut -d= -f2-; }
 claim_file() { printf '%s/%s/%s' "$CLAIMS" "$(key_dir "$1")" "$2"; }
 
-# verdict <file> → free | held | stale  (a released or missing claim is free)
+# verdict <file> → free | held | stale | done  (a released, open or missing claim is free)
 verdict() {
   local f="$1" st hb
   [ -f "$f" ] || { echo free; return; }
   st="$(f_get "$f" state)"
+  [ "$st" != done ] || { echo done; return; }
   [ "$st" = held ] || { echo free; return; }
   hb="$(epoch "$(f_get "$f" heartbeat)")"
   if [ $(( $(now) - hb )) -gt "$STALE" ]; then echo stale; else echo held; fi
@@ -136,9 +144,25 @@ undo_local() {  # <canonical key> <role> <message> — drop OUR unpushed commit 
   sync_in
 }
 
+# the fields a job's piece carries through every rewrite of its claim
+JOB_FIELDS="owner item artifact after assigned pace opened reported refused stall_told proof verified_by finished"
+set_field() {  # <file> <name> <value> — replace or append one line
+  local f="$1" k="$2" v="$3" tmp
+  tmp="$(mktemp)"; { grep -v "^$k=" "$f" 2>/dev/null; printf '%s=%s\n' "$k" "$v"; } >"$tmp"; cat "$tmp" >"$f"; rm -f "$tmp"
+}
+apply_fields() {  # <file> — the --field pairs, refused when the name is not a job field
+  local pair k
+  for pair in ${FIELDS[@]+"${FIELDS[@]}"}; do
+    k="${pair%%=*}"
+    case " $JOB_FIELDS " in *" $k "*) set_field "$1" "$k" "$(printf '%s' "${pair#*=}" | tr '\n\r' '  ')" ;;
+      *) echo "claim: '$k' is not a job field ($JOB_FIELDS)" >&2; return 2 ;; esac
+  done
+}
+
 write_claim() {  # <file> <key> <role> <errand> <head> <extra-note>
-  local f="$1" t; t="$(now)"
+  local f="$1" t kept=""; t="$(now)"
   mkdir -p "$(dirname "$f")"
+  [ -f "$f" ] && kept="$(grep -E "^($(printf '%s' "$JOB_FIELDS" | tr ' ' '|'))=" "$f" 2>/dev/null)"
   {
     printf 'key=%s\n' "$2"
     printf 'role=%s\n' "$3"
@@ -149,17 +173,19 @@ write_claim() {  # <file> <key> <role> <errand> <head> <extra-note>
     printf 'started=%s\n' "$(iso "$t")"
     printf 'heartbeat=%s\n' "$(iso "$t")"
     [ -n "${6:-}" ] && printf 'note=%s\n' "$6"
+    [ -n "$kept" ] && printf '%s\n' "$kept"
   } >"$f"
 }
 
 # ── commands ──────────────────────────────────────────────────────────────────
 cmd="$1"; shift
-KEY=""; ROLE="coder"; ERRAND=""; HEAD=""; ADOPT=0; FLEET=0; ALL=0; SYNC=0
+KEY=""; ROLE="coder"; ERRAND=""; HEAD=""; ADOPT=0; FLEET=0; ALL=0; SYNC=0; FIELDS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --role) ROLE="${2-}"; shift 2 ;;
     --errand) ERRAND="${2-}"; shift 2 ;;
     --head) HEAD="${2-}"; shift 2 ;;
+    --field) FIELDS+=("${2-}"); shift 2 ;;
     --adopt-stale) ADOPT=1; shift ;;
     --fleet) FLEET=1; shift ;;
     --all) ALL=1; shift ;;
@@ -171,8 +197,8 @@ done
 valid_role "$ROLE" || { echo "claim: role must be coder|judge|shipper (got $ROLE)" >&2; exit 2; }
 
 need_key() {
-  [ -n "$KEY" ] || { echo "claim: $cmd needs a key (pr:<o>/<r>#<n> | plan:<n>.<step> | branch:<o>/<r>:<name>)" >&2; exit 2; }
-  KEY="$(normalise "$KEY")" || { echo "claim: bad key — use pr:<owner>/<repo>#<n>, plan:<n>.<step> or branch:<owner>/<repo>:<name>" >&2; exit 2; }
+  [ -n "$KEY" ] || { echo "claim: $cmd needs a key (pr:<o>/<r>#<n> | plan:<n>.<step> | branch:<o>/<r>:<name> | job:<id>.<piece>)" >&2; exit 2; }
+  KEY="$(normalise "$KEY")" || { echo "claim: bad key — use pr:<owner>/<repo>#<n>, plan:<n>.<step>, branch:<owner>/<repo>:<name> or job:<id>.<piece>" >&2; exit 2; }
 }
 
 case "$cmd" in
@@ -180,6 +206,9 @@ case "$cmd" in
     need_key; [ -n "$ERRAND" ] || ERRAND="${YMIR_ERRAND:-$ROLE-$$}"
     sync_in || echo "claim: the home could not be pulled — taking on the local view (UNVERIFIED)" >&2
     f="$(claim_file "$KEY" "$ROLE")"; v="$(verdict "$f")"; note=""
+    if [ "$v" = done ]; then
+      printf 'claim: %s is done (checked by %s) — a finished piece is not taken again\n' "$KEY" "$(f_get "$f" verified_by)" >&2; exit 1
+    fi
     if [ "$v" != free ]; then
       hseat="$(f_get "$f" seat)"; herr="$(f_get "$f" errand)"
       if [ "$hseat" = "$SEAT" ] && { [ "$herr" = "$ERRAND" ] || [ "$v" = stale ]; }; then
@@ -210,6 +239,28 @@ case "$cmd" in
     fi
     [ "$rc" = 4 ] && echo "claim: $KEY is claimed here but NOT shared — the home could not be pushed; other seats cannot see it yet" >&2
     printf 'claim[1]{key,role,seat,errand,state}:\n  "%s","%s","%s","%s","%s"\n' "$KEY" "$ROLE" "$SEAT" "$ERRAND" "$([ "$rc" = 0 ] && echo shared || echo local-only)"
+    ;;
+
+  open|set|finish)
+    need_key
+    case "$KEY" in job:*) ;; *) echo "claim: $cmd is for a job's piece (job:<id>.<piece>)" >&2; exit 2 ;; esac
+    sync_in || echo "claim: the home could not be pulled — writing on the local view (UNVERIFIED)" >&2
+    f="$(claim_file "$KEY" "$ROLE")"
+    if [ "$cmd" = open ]; then
+      [ ! -f "$f" ] || { echo "claim: $KEY already exists — a piece is opened once" >&2; exit 1; }
+      mkdir -p "$(dirname "$f")"
+      printf 'key=%s\nrole=%s\nstate=open\nopened=%s\n' "$KEY" "$ROLE" "$(iso "$(now)")" >"$f"
+    else
+      [ -f "$f" ] || { echo "claim: $KEY was never opened" >&2; exit 1; }
+      [ "$(verdict "$f")" != done ] || { echo "claim: $KEY is done — its record is closed" >&2; exit 1; }
+    fi
+    apply_fields "$f" || exit 2
+    if [ "$cmd" = finish ]; then
+      set_field "$f" state done; set_field "$f" finished "$(iso "$(now)")"; set_field "$f" verified_by "$SEAT"
+    fi
+    ship_claim "$KEY" "$ROLE" "claims: $SEAT ${cmd}s $KEY"; rc=$?
+    [ "$rc" = 0 ] || echo "claim: $KEY is written here but NOT shared (home-sync exit $rc)" >&2
+    printf 'claim[1]{key,role,state,shared}:\n  "%s","%s","%s","%s"\n' "$KEY" "$ROLE" "$(f_get "$f" state)" "$([ "$rc" = 0 ] && echo yes || echo no)"
     ;;
 
   show)
@@ -247,6 +298,7 @@ case "$cmd" in
     need_key; sync_in || true
     f="$(claim_file "$KEY" "$ROLE")"
     [ -f "$f" ] || { printf 'claim[1]{key,role,state}:\n  "%s","%s","free"\n' "$KEY" "$ROLE"; exit 0; }
+    [ "$(verdict "$f")" != done ] || { printf 'claim[1]{key,role,state}:\n  "%s","%s","done"\n' "$KEY" "$ROLE"; exit 0; }
     if [ "$(f_get "$f" state)" = held ] && [ "$(f_get "$f" seat)" != "$SEAT" ]; then
       printf 'claim: %s is held by another seat — only its holder releases it: %s\n' "$KEY" "$(holder_line "$f")" >&2; exit 1
     fi
@@ -262,7 +314,7 @@ case "$cmd" in
     if [ -d "$CLAIMS" ]; then
       while IFS= read -r f; do
         v="$(verdict "$f")"
-        [ "$v" = free ] && [ "$ALL" = 0 ] && continue
+        { [ "$v" = free ] || [ "$v" = done ]; } && [ "$ALL" = 0 ] && continue
         [ "$FLEET" = 0 ] && [ "$(f_get "$f" seat)" != "$SEAT" ] && continue
         [ "$v" = free ] && v=released
         printf '  "%s","%s","%s","%s","%s","%s"\n' "$(f_get "$f" key)" "$(f_get "$f" role)" "$(f_get "$f" seat)" \
