@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """A Grein home is laid out whole, keeps its private half in the user's home, and overwrites nothing."""
 
 import os
