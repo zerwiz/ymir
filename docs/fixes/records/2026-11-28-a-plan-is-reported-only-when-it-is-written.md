@@ -16,3 +16,7 @@ printed `created`. `next` and `list` for a project were wrong the same way. Its 
 ### Files
 - `bin/records/plan.sh`
 - `tests/test_plan_finds_the_shelf.sh`
+
+## CHANGE LOG
+
+- 2026-11-28 — review-mend: added missing heading for #983
