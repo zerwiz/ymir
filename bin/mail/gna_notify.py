@@ -31,6 +31,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gna_import  # noqa: E402
 import gna_store  # noqa: E402
 
+sys.path.insert(1, str(Path(__file__).resolve().parents[1] / "business"))  # desk.py, the business route
+
 TREE = Path(os.environ.get("YMIR_TREE", Path.home() / "ymir"))
 
 
@@ -257,6 +259,41 @@ def nudge(text):
         return False, f"cannot write {q}: {exc}"
 
 
+def split_for_the_desk(rows):
+    """(house rows the arm keeps, business rows the desk takes). With no desk route, the arm keeps all.
+
+    Plan 392 B-3: business mail is the business desk's. A configuration that cannot be read is a failure
+    said aloud, never a quiet fall back to the arm."""
+    import desk
+    if not desk.route_is_desk():
+        return rows, []
+    house = gna_store.house_addresses()  # mail the house itself sends stays a house wake
+    own = [r for r in rows if str((r.get("from") or {}).get("email") or "").strip().lower() in house]
+    return own, [r for r in rows if r not in own]
+
+
+def to_the_desk(rows) -> bool:
+    """Hand business mail to the desk. Marks only what the desk read and told. The arm gets no mail text."""
+    import desk
+    if not desk.is_heart():
+        print(f"gna_notify: {len(rows)} business mail(s) left for the heart's desk, not marked")
+        return True
+    ok, detail = desk.deliver_mail(rows)
+    stamp = gna_store.ymir_home() / "state" / "business-desk.failing"
+    if ok:
+        mark_notified(rows)
+        stamp.unlink(missing_ok=True)
+        print(f"gna_notify: the desk took it — {detail}")
+        return True
+    print(f"gna_notify: FAIL the business desk could not take {len(rows)} mail(s): {detail}", file=sys.stderr)
+    if not stamp.exists():  # one house wake per failing spell, carrying no mail
+        said, _ = nudge(f"house: the business desk cannot take new mail ({detail}) — mend it: bin/business/desk.sh status")
+        if said:
+            stamp.parent.mkdir(parents=True, exist_ok=True)
+            stamp.write_text(detail + "\n", encoding="utf-8")
+    return False
+
+
 def main():
     ap = argparse.ArgumentParser(add_help=True)
     ap.add_argument("--pending", action="store_true", help="print what would be said")
@@ -268,6 +305,20 @@ def main():
     if not rows:
         print("gna_notify: nothing new to tell the arm")
         return 0
+
+    try:
+        rows, business = split_for_the_desk(rows)
+    except Exception as exc:  # an unreadable desk config must not hand business mail to the arm
+        print(f"gna_notify: FAIL the business route cannot be read: {exc}", file=sys.stderr)
+        return 1
+    desk_ok = True
+    if business:
+        if args.nudge:
+            desk_ok = to_the_desk(business)
+        else:
+            print(f"would hand the desk> {len(business)} business mail(s)")
+    if not rows:
+        return 0 if desk_ok else 1
 
     lines = []
     if args.limit and args.limit > 0:
@@ -311,7 +362,7 @@ def main():
         if blind:
             gna_import.mark_gap_spoken()
             print("gna_notify: the gap was said aloud — the next notice opens with the news instead")
-        return 0
+        return 0 if desk_ok else 1
     return 1
 
 
