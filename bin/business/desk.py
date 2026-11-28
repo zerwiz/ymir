@@ -128,7 +128,7 @@ def place(cfg: dict) -> Path:
     raw = cfg.get("place") or os.environ.get("YMIR_BUSINESS_PLACE")
     if raw:
         return Path(os.path.expandvars(str(raw))).expanduser()
-    return Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local" / "state") / "ymir" / "business-desk"
+    return Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") / "ymir" / "business-desk"
 
 
 def secret(ref: str, key: str) -> str:
@@ -350,7 +350,7 @@ def render(cfg: dict) -> Path:
 # ── the walls, as Hermes itself reads them ───────────────────────────────────
 def hermes_bin(cfg: dict) -> str:
     wanted = str(cfg.get("hermes") or os.environ.get("HERMES_BIN") or "hermes")
-    found = shutil.which(wanted) or shutil.which(wanted, path=f"{HOME / '.local' / 'bin'}")
+    found = shutil.which(wanted) or shutil.which(wanted, path=str(HOME / ".local/bin"))
     if not found:
         raise Refused(f"no '{wanted}' on this machine — install Hermes, or set `hermes:` in config/business.yaml")
     return found

@@ -98,3 +98,7 @@ systemctl --user disable --now business-telegram business-hall
 ```
 
 Remove `mail.route` to give business mail back to the arm.
+
+## CHANGE LOG
+
+- 2026-11-28 — first written.

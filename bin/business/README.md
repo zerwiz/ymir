@@ -12,3 +12,7 @@ Page: [docs/features/the-business-desk.md](../../docs/features/the-business-desk
 | `tests/test_desk.py` | the proofs, against a throwaway home, a stand-in Hermes and a stand-in Telegram |
 
 Which app, bot, model and speech provider are used is the operator's, in `<home>/config/business.yaml`.
+
+## CHANGE LOG
+
+- 2026-11-28 — first written.

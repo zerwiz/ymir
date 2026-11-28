@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """The desk's door, seated into its Hermes home by bin/business/desk.sh.
 
 Runs before Hermes's own authorization, so it decides nothing in the sender's favour: it only drops, or
