@@ -19,6 +19,15 @@
 # --from "<who>" names the sender, as eindri-send.sh does (default: "the helm").
 #
 # Exit: 0 answered · 1 the send or the record failed (the question stays open) · 2 usage · 3 no such question.
+
+# card:
+#   id: errand-answer
+#   does: answer a worker's open question and close it
+#   when: answer a worker question; list open questions
+#   run: bin/agents/eindri-answer.sh <id> "<answer>"
+#   effect: write
+#   test: tests/test_question_wake.sh
+# end card
 set -u
 SCRIPT_DIR="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 if [ -z "${YMIR_HOARD_LIB_LOADED:-}" ] && [ -r "$SCRIPT_DIR/../vault/hoard-lib.sh" ]; then
@@ -31,7 +40,7 @@ eindri_helm_state STATE "$YMIR_STATE_DIR"
 QDIR="$STATE/eindri-questions"
 SEND="${EINDRI_ANSWER_SEND:-$SCRIPT_DIR/eindri-send.sh}"
 
-usage() { sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; }
 
 FROM="the helm"; RECORD_ONLY=0; ID=""; TEXT=""
 while [ $# -gt 0 ]; do

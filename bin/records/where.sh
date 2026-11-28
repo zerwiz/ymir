@@ -15,6 +15,15 @@
 # door says so — the ward (`bin/gates/guards/subsystem-docs-guard.sh`) checks the map itself.
 #
 # Exit: 0 found/clean · 1 no row / a stale map · 2 usage.
+
+# card:
+#   id: where
+#   name: Sága
+#   does: say which book, rule and asset own a path or a subsystem
+#   when: which doc owns this path; what to read before editing; owner of a file
+#   run: bin/records/where.sh <path>
+#   effect: read
+# end card
 set -uo pipefail
 VERSION="1.0.0"
 _root() {
@@ -30,7 +39,7 @@ MAP="$ROOT/.agents/assets/agents/subsystem-docs.md"
 
 case "${1-}" in
   -v|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  -h|--help|"") sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; [ -n "${1-}" ] && exit 0 || exit 2 ;;
+  -h|--help|"") sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; [ -n "${1-}" ] && exit 0 || exit 2 ;;
 esac
 [ -r "$MAP" ] || { printf 'where: the map is missing: %s\n' "${MAP#"$ROOT"/}" >&2; exit 1; }
 

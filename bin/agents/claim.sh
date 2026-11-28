@@ -28,6 +28,15 @@
 # Env: YMIR_SEAT (the seat's name; default: short hostname) · CLAIM_STALE_SECONDS · CLAIM_NOW (epoch,
 #      tests) · CLAIM_NO_SYNC=1 (do not touch git; a stated skip, Rule 25) · CLAIM_SHIP_EVERY (1200)
 # Exit: 0 ok · 1 refused (held by another seat) · 2 usage · 3 the home could not be reached/written
+
+# card:
+#   id: claim
+#   does: take, show and release the one holder of a task across the fleet
+#   when: who holds this task; claim a pull request; avoid doing the same work twice
+#   run: bin/agents/claim.sh take <key> --role coder --errand <id>
+#   effect: write, network
+#   test: tests/test_claims_ledger.sh
+# end card
 set -uo pipefail
 
 VERSION="1.0.0"
@@ -36,7 +45,7 @@ ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 STALE="${CLAIM_STALE_SECONDS:-7200}"
 SHIP_EVERY="${CLAIM_SHIP_EVERY:-1200}"
 
-usage() { sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; }
 case "${1-}" in ""|-h|--help) usage; [ -n "${1-}" ] && exit 0; exit 2 ;; -v|-V|--version) echo "$VERSION"; exit 0 ;; esac
 
 now() { printf '%s' "${CLAIM_NOW:-$(date +%s)}"; }

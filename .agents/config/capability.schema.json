@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/zerwiz/ymir/config/capability.schema.json",
+  "title": "capability card",
+  "description": "One card per capability, written as a comment block in the head of the script it describes ('# card:' to '# end card'). Read by bin/gates/capability_cards.py; the registry is built from the cards on every read and never stored.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "does", "when", "run", "effect"],
+  "effects": ["read", "write", "network", "gpu", "operator"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "name": { "type": "string", "description": "the lore name, per the naming law" },
+    "does": { "type": "string", "description": "one line" },
+    "when": { "type": "string", "description": "the words a task uses when it needs this, separated by ';'" },
+    "run": { "type": "string", "description": "the exact command, with its arguments" },
+    "effect": { "type": "string", "description": "what running it touches, separated by ',': read, write, network, gpu, operator (needs the operator)" },
+    "test": { "type": "string", "description": "the test that proves it, relative to the root of its shelf" },
+    "markers": { "type": "string", "description": "what a good run prints" },
+    "mcp": { "type": "string", "description": "the MCP tool that already exposes it" },
+    "house": { "type": "string", "description": "the owning house or keeper" },
+    "inputs": { "type": "string" },
+    "outputs": { "type": "string" },
+    "reason": { "type": "string", "description": "why this exists beside the closest existing capability" }
+  }
+}

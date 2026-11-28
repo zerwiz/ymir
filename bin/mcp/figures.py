@@ -135,7 +135,7 @@ def project_rules(proj: Path | None) -> dict:
 # ── the tools ────────────────────────────────────────────────────────────────────────────────
 
 READ_TOOLS = ("ymir_where", "ymir_rule", "ymir_find", "ymir_recall", "ymir_figure", "ymir_veil",
-              "well_recall", "ymir_context", "ymir_pending")
+              "well_recall", "ymir_context", "ymir_pending", "ymir_capability")
 
 
 def tools_for(card: dict, all_tools: list[str]) -> list[str]:

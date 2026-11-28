@@ -53,6 +53,15 @@
 #
 # Exit: 0 delivered · 2 usage · 3 refused (the box holds text, or no agent stands there)
 #       4 the send itself failed · 5 sent, but the worker never showed it was working.
+
+# card:
+#   id: pane-send
+#   does: type a signed line into an agent's pane
+#   when: brief a worker pane; type into an agent pane
+#   run: bin/agents/eindri-send.sh <pane> "<line>"
+#   effect: write
+#   test: bin/agents/tests/test_eindri_send.sh
+# end card
 set -u
 SELF="$(basename "$0")"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

@@ -236,6 +236,14 @@ def ymir_core_four() -> str:
     return _run(["bash", str(ROOT / "bin" / "seat" / "core-four.sh")], 60)
 
 @mcp.tool()
+def ymir_capability(words: str = "") -> str:
+    """Sága — Find before you forge: what Ymir can already do, searched by intent in the capability cards
+    (the same registry `bin/gates/capabilities.sh find` reads). Empty `words` lists every card. Ask this
+    before writing a new script."""
+    door = ["bash", str(ROOT / "bin" / "gates" / "capabilities.sh")]
+    return _run(door + (["find", words, "--door", "mcp"] if words.strip() else ["cards"]), 60)
+
+@mcp.tool()
 def ymir_pending() -> str:
     """Urðr — Everything blocked on the operator, in one list: open pull requests, wake lines,
     mail drafts, and the status lines that say 'needs the operator'."""

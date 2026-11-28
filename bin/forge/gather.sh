@@ -36,6 +36,15 @@
 #      GATHER_SKIP_WELL=1 (tests) · GATHER_GATES (default .githooks/pre-push in the worktree)
 #
 # Exit: 0 gathered (or would, on --dry-run) · 1 a fault · 2 usage · 3 a merge conflict (named).
+
+# card:
+#   id: gather
+#   does: gather finished errand branches into one push and one pull request
+#   when: gather a batch; open one pull request for several errands
+#   run: bin/forge/gather.sh --finished
+#   effect: write, network
+#   test: .agents/tests/gather.test.sh
+# end card
 set -u
 # the bash floor (RULES/05): macOS ships bash 3.2 — re-run under bash >= 4, or say how to get one
 [ "${BASH_VERSINFO[0]:-0}" -ge 4 ] || { . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../fleet/ymir-platform.sh" && ymir_bash_floor "$@"; }
@@ -57,7 +66,7 @@ ARGS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-    -h|--help) sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     --dry-run) DRY=1 ;;
     --no-pr) NOPR=1 ;;
     --finished) FINISHED=1 ;;

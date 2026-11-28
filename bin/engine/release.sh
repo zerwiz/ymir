@@ -26,6 +26,15 @@
 #   YMIR_RELEASE_KEEP   3 — releases kept beside current
 # State a running Ymir writes inside its tree (.run, state, .a2a, .yggdrasil, opencode.json, …) lives ONCE in shared/
 # and is linked into each release, so a flip never loses it. Private data stays in $YMIR_HOME (RULES/04).
+
+# card:
+#   id: release
+#   does: build, prove and switch the pinned runtime
+#   when: build a release; update the pin; roll back the runtime
+#   run: bin/engine/release.sh build --ref main
+#   effect: write, network, operator
+#   test: tests/test_release_ref.sh
+# end card
 set -uo pipefail
 # Portable shims (RULES/05, 2026-11-16): `mv -T`, `date -Is` and /proc are GNU/Linux. On a Mac the release road failed
 # at its first step (adopt), and in_use() saw no process at all, so a release still running could have been pruned.

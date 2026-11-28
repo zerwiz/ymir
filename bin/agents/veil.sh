@@ -36,13 +36,23 @@
 # Env: VEIL_RECEIPT_S (120) · VEIL_RED_S (600) · VEIL_STATE (default <state>/veil) ·
 #      VEIL_TELL_DOOR · VEIL_PANE_DOOR · VEIL_REPLY_DOOR (the three roads; tests point them elsewhere).
 # Exit: 0 ok · 1 the road failed · 2 usage · 3 no such item · 4 wait timed out.
+
+# card:
+#   id: veil
+#   name: Veil
+#   does: give a report an id and say it was received, accepted or sent back
+#   when: acknowledge a report; receipt for a message; reports not yet received
+#   run: bin/agents/veil.sh pending
+#   effect: read, write
+#   test: bin/agents/tests/test_veil.sh
+# end card
 set -u
 VERSION="1.0.0"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 case "${1:-}" in
   -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  -h|--help|'') sed -n '2,39p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help|'') sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   --self-test|self-test) exec bash "$ROOT/bin/agents/tests/test_veil.sh" ;;
 esac
 if [ -z "${VEIL_STATE:-}" ]; then

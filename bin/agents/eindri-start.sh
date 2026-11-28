@@ -28,6 +28,17 @@
 #   --sender "<origin>" (or $YMIR_SENDER) names who sent the worker when that is not this session — a dispatch
 #   carried in from another machine. The worker answers them (bin/agents/sender.sh).
 #   eindri-start.sh --version
+
+# card:
+#   id: errand-start
+#   name: Eindri
+#   does: send out a worker on its own worktree
+#   when: start a worker; dispatch an errand; delegate a task
+#   run: bin/agents/eindri-start.sh "<request>" --id <id> --project <path>
+#   effect: write
+#   test: bin/agents/tests/test_sender_direct.sh
+#   mcp: ymir_errand
+# end card
 set -u
 
 # A CHILD DOES NOT INHERIT ITS PARENT'S PANE (2026-11-14, plan 275's stamp fault).
@@ -66,7 +77,7 @@ STATE="${BROKK_STATE_OVERRIDE:-$YMIR_STATE_DIR}"
 SEATS="$STATE/herdr-seats"
 SESSION="${YMIR_HERDR_SESSION:-brokk}"
 
-case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;; -h|--help|"") sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;; -h|--help|"") sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 
 REQ=""; ROLE=""; ROLE_GIVEN=""; SEAT=""; MODEL=""; EFFORT=""; KIND="${YMIR_HERDR_KIND:-pi}"; MAIN=""; TASK_ID=""; PROJECT_DIR=""; PROJECT_EXPLICIT=""; DRY=0; KIND_EXPLICIT=""; MODEL_EXPLICIT=""; CLAIM_PR=""; CLAIM_PLAN=""; SENDER_ARG=""
 while [ $# -gt 0 ]; do

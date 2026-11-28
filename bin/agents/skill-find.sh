@@ -30,6 +30,15 @@
 #   bin/agents/skill-find.sh --list              # every skill and its one-line purpose
 #   bin/agents/skill-find.sh --where <name>      # the exact path of one skill
 #   bin/agents/skill-find.sh --check             # is the index fresh and complete?
+
+# card:
+#   id: skill-find
+#   does: find the skill for a task without loading every skill
+#   when: find a skill; which skill fits; how do we do this craft
+#   run: bin/agents/skill-find.sh "<words>"
+#   effect: read
+#   test: .agents/tests/skill-index.test.sh
+# end card
 set -uo pipefail
 
 _root() {
