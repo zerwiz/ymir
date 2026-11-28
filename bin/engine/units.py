@@ -111,6 +111,32 @@ def owed(entry: dict, roles: set[str]) -> bool:
     return want == "all" or not roles or bool(roles & set(want))
 
 
+_HEART: list = []
+
+
+def is_heart() -> bool | None:
+    """The one answer of `bin/fleet/role.sh is-heart`: True, False, or None when it cannot tell."""
+    if not _HEART:
+        door = CODE_ROOT / "bin" / "fleet" / "role.sh"
+        try:
+            rc = subprocess.run(["bash", str(door), "is-heart"], capture_output=True, text=True, timeout=20).returncode
+        except (OSError, subprocess.SubprocessError):
+            rc = 2
+        _HEART.append({0: True, 1: False}.get(rc))
+    return _HEART[0]
+
+
+def gate_open(entry: dict) -> bool | None:
+    """An entry's `gate:` (`heart` · `not-heart`): a unit that stands on exactly one side of the fleet."""
+    want = entry.get("gate")
+    if not want:
+        return True
+    heart = is_heart()
+    if heart is None or want not in ("heart", "not-heart"):
+        return None
+    return heart if want == "heart" else not heart
+
+
 def outward_doors() -> dict[str, bool]:
     """Every door that acts outside this machine, and whether THIS machine names it on.
 
@@ -447,7 +473,7 @@ def have_systemd() -> bool:
     return not os.environ.get("YMIR_UNITS_NO_SYSTEMCTL") and shutil.which("systemctl") is not None
 
 
-def retire_unit(name: str, dry: bool) -> str:
+def retire_unit(name: str, dry: bool, why: str = "this machine's wardens.yaml does not name it") -> str:
     """Turn a unit OFF where an install once seated it. Returns what was done, in one phrase.
 
     Plan 290 §3 (the Allfather, 2026-11-14): a door its machine does not name must not run. Skipping the
@@ -468,7 +494,7 @@ def retire_unit(name: str, dry: bool) -> str:
             continue
         systemctl("disable", "--now", u)
         unit = u
-    return f"turned off — this machine's wardens.yaml does not name it (unit file kept, {unit})"
+    return f"turned off — {why} (unit file kept, {unit})"
 
 
 def systemctl(*args: str) -> subprocess.CompletedProcess:
@@ -558,6 +584,19 @@ def cmd_write(args: argparse.Namespace) -> int:
             continue
         if not want and not owed(e, roles):  # a unit asked for BY NAME is owed; the role gates the sweep
             run.row(e["name"], e["kind"], "skipped", "not this seat's role")
+            continue
+        # a gated unit holds even when asked for by name: a second arm, or a heart watching itself, is the
+        # fault the gate stops. A machine that changed sides has the old unit turned off (its file kept).
+        gate = gate_open(e)
+        if gate is None:
+            run.row(e["name"], e["kind"], "skipped", "cannot tell whether this machine is the heart (bin/fleet/role.sh is-heart)")
+            continue
+        if not gate:
+            why = f"the unit belongs {'on' if e['gate'] == 'heart' else 'off'} the heart"
+            if any((udir / f"{e['name']}.{x}").exists() for x in ("service", "timer")):
+                run.row(e["name"], e["kind"], "not-seated", retire_unit(e["name"], args.dry_run, why))
+            else:
+                run.row(e["name"], e["kind"], "skipped", why)
             continue
         # a unit another installer already wrote (the fleet renders gna-desk from its own template) keeps its
         # shape: the writer moves its paths and never reformats it, so two writers cannot flip-flop
@@ -737,7 +776,7 @@ def cmd_check(args: argparse.Namespace) -> int:
             else:
                 run.row(label, "unit", "UNREGISTERED", "names a Ymir tree but is not in config/units.yaml", bad=True)
     for e in reg["units"]:
-        if owed(e, roles) and e["mode"] == "render":
+        if owed(e, roles) and e["mode"] == "render" and gate_open(e):
             if not (udir / f"{e['name']}.service").exists():
                 run.row(e["name"], e["kind"], "absent", "not installed here (units.sh write seats it)")
     for d in launcher_dirs():
@@ -769,7 +808,7 @@ def cmd_list(args: argparse.Namespace) -> int:
     if args.names or args.restart:
         out = []
         for e in reg["units"]:
-            if not owed(e, roles):
+            if not owed(e, roles) or not gate_open(e):
                 continue
             if args.restart and e.get("restart") is False:
                 continue
