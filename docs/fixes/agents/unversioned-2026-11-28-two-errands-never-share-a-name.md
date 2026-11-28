@@ -13,3 +13,7 @@ the same words took one name, so they shared one worktree and sender record, and
 
 `bash bin/seat/tests/test_seat_launch_and_names.sh` starts two requests with the same opening words, then one of
 them again, and reads three names and the briefs.
+
+## CHANGE LOG
+
+- 2026-11-28 — review-mend: added missing heading for #983
