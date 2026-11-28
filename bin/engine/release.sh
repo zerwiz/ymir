@@ -26,6 +26,8 @@
 #   YMIR_RELEASE_KEEP   3 — releases kept beside current
 # State a running Ymir writes inside its tree (.run, state, .a2a, .yggdrasil, opencode.json, …) lives ONCE in shared/
 # and is linked into each release, so a flip never loses it. Private data stays in $YMIR_HOME (RULES/04).
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'release.sh — Ymir runs from a RELEASE: a complete, built, proved copy behind one link (plan 275 S9; plans 80 and 226).'; exit 0 ;; esac; fi
 set -uo pipefail
 # Portable shims (RULES/05, 2026-11-16): `mv -T`, `date -Is` and /proc are GNU/Linux. On a Mac the release road failed
 # at its first step (adopt), and in_use() saw no process at all, so a release still running could have been pruned.

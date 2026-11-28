@@ -15,6 +15,8 @@
 #   skill-vendor-sync.sh mattpocock-skills
 #   skill-vendor-sync.sh --check         # report packs whose upstream moved
 #   skill-vendor-sync.sh --list          # the packs and their provenance
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'skill-vendor-sync.sh — keep imported third-party skill packs current.'; exit 0 ;; esac; fi
 set -uo pipefail
 
 _root() {

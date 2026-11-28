@@ -14,6 +14,8 @@
 //   (default)             soak an app: baseline → pages × N → idle → samples → judge
 //
 // Node's own WebSocket and fetch are used: no dependency is added to the house for this.
+// --help is answered before anything runs (bin/gates/help-line.py)
+if (["-h", "--help"].includes(process.argv[2])) { console.log('cdp.mjs — the DevTools driver behind bin/gates/soak.sh (plan 286 P1, P2, P5).'); process.exit(0); }
 import * as fs from 'node:fs'
 import net from 'node:net'
 import crypto from 'node:crypto'

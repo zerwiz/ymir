@@ -7,6 +7,8 @@
 # A host that answers ssh is "seen"; the stamp is kept in <state>/.forge-seen/<host>. A host never seen by
 # this seat counts from the registry's `dark_since`. The verdict is cached for 10 minutes so the scheduler
 # can ask every tick. With no forge host in the registry the answer is "not dark": nothing owns those jobs.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'forge-dark.sh — has the forge been dark for more than 24 hours?'; exit 0 ;; esac; fi
 set -u
 STATE="${BROKK_STATE_OVERRIDE:-${XDG_STATE_HOME:-$HOME/.local/state}/ymir}"; HOURS=24
 while [ $# -gt 0 ]; do

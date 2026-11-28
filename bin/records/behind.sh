@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # behind.sh — the arithmetic of being behind: opened/closed this week, net, stale-30d, unbuilt phases.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'behind.sh — the arithmetic of being behind: opened/closed this week, net, stale-30d, unbuilt phases.'; exit 0 ;; esac; fi
 set -uo pipefail
 _root() { local d; d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; while [ "$d" != "/" ]; do [ -d "$d/.pi" ] && [ -d "$d/RULES" ] && { printf '%s' "$d"; return 0; }; d="$(dirname "$d")"; done; printf '%s' "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"; }
 ROOT="$(_root)"

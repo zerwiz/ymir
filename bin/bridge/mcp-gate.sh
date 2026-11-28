@@ -7,6 +7,8 @@
 # Usage:   mcp-gate.sh <arm|disarm> <server>
 #          mcp-gate.sh status                 what the seat's boot table holds
 # Env:     PI_MCP_JSON — the config (default ~/.pi/agent/mcp-adapter.json)
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'mcp-gate.sh — arm/disarm an on-call MCP server in the seat'"'"'s pi mcp-adapter.json.'; exit 0 ;; esac; fi
 set -u
 
 CFG="${PI_MCP_JSON:-$HOME/.pi/agent/mcp-adapter.json}"

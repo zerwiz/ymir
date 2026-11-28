@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'roster.sh — HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd) ROOT="$(cd -- "$HERE/../.." && pwd) export ROSTER_MODE="${1:-list} export ROSTER_ROOT="$R…'; exit 0 ;; esac; fi
 set -uo pipefail
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd -- "$HERE/../.." && pwd)"

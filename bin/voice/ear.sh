@@ -12,6 +12,8 @@
 #
 # Usage: ear.sh <audio-file> [--model base|small|medium] [--json]
 # Exit: 0 words printed · 1 no engine (named) · 2 usage · 3 the file has NO AUDIO (measured, not guessed).
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'ear.sh — turn a recording into words, with whichever engine this machine has.'; exit 0 ;; esac; fi
 set -uo pipefail
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(CDPATH='' cd "$SELF_DIR/../.." && pwd)"

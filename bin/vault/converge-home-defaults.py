@@ -14,6 +14,10 @@ hand and not by a blind sed. What it does, per file:
 
 Usage:  converge-home-defaults.py --dry-run | --apply [path...]
 """
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print('converge-home-defaults.py — converge every private home default on the one resolver.')
+    raise SystemExit(0)
 import re
 import subprocess
 import sys

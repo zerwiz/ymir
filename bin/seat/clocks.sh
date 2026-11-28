@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # bin/seat/clocks.sh — seat the three loops: plan-watch, ship-watch, update-loop.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'clocks.sh — bin/seat/clocks.sh — seat the three loops: plan-watch, ship-watch, update-loop.'; exit 0 ;; esac; fi
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"

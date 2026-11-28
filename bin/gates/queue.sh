@@ -13,6 +13,8 @@
 # SOURCES (the only places a row is ever added):
 #   register.md    §1 the asks        — state: done | blocked | owed | open
 #   questions.md   the questions      — kind: BLOCKING | SEALED | OWED
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'queue.sh — THE work queue, and it is DERIVED, never authored.'; exit 0 ;; esac; fi
 set -uo pipefail
 
 _root() {

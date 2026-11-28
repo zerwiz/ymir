@@ -13,6 +13,10 @@ Run:  python3 bin/mcp/ymir-mcp.py        (stdio transport)
 """
 from __future__ import annotations
 
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print("ymir-mcp.py — Ymir's own doors over MCP: the tools Pi has as extensions, for every harness (Hermes, OpenCode, Codex, Claude, Cursor…).")
+    raise SystemExit(0)
 import datetime as _dt
 import os
 import subprocess

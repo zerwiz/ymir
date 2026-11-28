@@ -1,0 +1,23 @@
+# Entry scripts bin/gates/help-line.py does not require --help of. One line each, with the reason.
+# path<TAB>reason
+bin/agents/claim_check.py	new on a branch not yet merged when this gate was born; stamp it after that merges
+bin/agents/reply.py	being edited on another branch when this gate was born; stamp it after that merges
+bin/business/mail_mcp.py	new on a branch not yet merged when this gate was born; stamp it after that merges
+bin/desktop/ymir-style.sh	sourced as a library
+bin/fleet/roads.sh	being edited on another branch when this gate was born; stamp it after that merges
+bin/fleet/roads_record.py	new on a branch not yet merged when this gate was born; stamp it after that merges
+bin/fleet/ymir-platform.sh	seated byte for byte in app repositories by bin/gates/pack.sh
+bin/forge/maker-names.py	seated byte for byte in app repositories by bin/gates/pack.sh
+bin/forge/merge-method.sh	sourced as a library
+bin/forge/pr-patterns.sh	seated byte for byte in app repositories by bin/gates/pack.sh
+bin/gates/guards/areas-guard.sh	carried unchanged by the collaboration kit
+bin/gates/guards/maker-guard.sh	carried unchanged by the collaboration kit
+bin/gates/guards/pr-identity-guard.sh	seated byte for byte in app repositories by bin/gates/pack.sh
+bin/gates/guards/private-guard.py	seated byte for byte in app repositories by bin/gates/pack.sh
+bin/gates/guards/public-data-guard.sh	seated byte for byte in app repositories by bin/gates/pack.sh
+bin/gates/guards/public-guard.sh	seated byte for byte in app repositories by bin/gates/pack.sh
+bin/gates/pack/tree/.githooks/pre-commit	seated byte for byte in app repositories by bin/gates/pack.sh
+bin/gates/pack/tree/.githooks/pre-push	seated byte for byte in app repositories by bin/gates/pack.sh
+bin/gates/pack/tree/bin/gates/install-hooks.sh	seated byte for byte in app repositories by bin/gates/pack.sh
+bin/gates/pack/tree/bin/gates/run-gates.sh	seated byte for byte in app repositories by bin/gates/pack.sh
+bin/gates/pack/tree/bin/gates/vendor-sync.sh	seated byte for byte in app repositories by bin/gates/pack.sh

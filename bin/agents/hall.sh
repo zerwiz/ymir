@@ -2,6 +2,8 @@
 # hall.sh — the whole house in ONE read: the seat, the doors, the queue, the last runes.
 #
 #   hall.sh [--runes N]
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'hall.sh — the whole house in ONE read: the seat, the doors, the queue, the last runes.'; exit 0 ;; esac; fi
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 hoard="$(bash "$ROOT/bin/vault/hodd.sh" path 2>/dev/null || true)"; HOME_DIR="$(dirname "${hoard:-/}")"

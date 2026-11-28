@@ -11,6 +11,8 @@
 # A platform with no user service manager is a clean skip, named (RULES/25).
 #
 #   renewal-check.sh [--detail]      exit 0 healthy or a clean skip · 1 red; --detail prints one line
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'renewal-check.sh — is the nightly pair seated, and did its last night end well?'; exit 0 ;; esac; fi
 set -u
 DETAIL=0; [ "${1:-}" = --detail ] && DETAIL=1
 UNITS="${RENEWAL_UNIT_DIR:-$HOME/.config/systemd/user}"

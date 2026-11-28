@@ -17,6 +17,8 @@
 #   bin/gates/update-notes.sh --since v0.1.50    # since a ref
 #   bin/gates/update-notes.sh --since 3d          # since N days ago
 #   bin/gates/update-notes.sh --all               # the whole record, newest first
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'update-notes.sh — WHAT CHANGED FOR YOU, since your last update.'; exit 0 ;; esac; fi
 set -uo pipefail
 
 _root() {

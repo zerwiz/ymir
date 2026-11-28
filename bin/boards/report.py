@@ -8,6 +8,10 @@ Reads $CARDS_LEDGER (else $YMIR_HOME/hodd/state/boards/cards.jsonl). Read-only.
 """
 from __future__ import annotations
 
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print('report.py — report.sh — what the card ledger says (gimle plan 328.5): per board, the cards made, the refusals, the fields each board could not hold, and the ca…')
+    raise SystemExit(0)
 import collections
 import datetime as dt
 import json

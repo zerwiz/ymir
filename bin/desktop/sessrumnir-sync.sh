@@ -21,6 +21,8 @@
 #
 # Exits 0 on a clean, gated sync; 2 on merge conflicts left for the operator;
 # 1 on any hard failure.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'sessrumnir-sync.sh — pull a new pi-desktop release into the Sessrúmnir fork without losing the Ymir delta.'; exit 0 ;; esac; fi
 set -euo pipefail
 
 _root() {

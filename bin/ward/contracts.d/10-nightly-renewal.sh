@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # The nightly renewal ran, and finished, on this machine: Gróa's unit is not failed, and Eir's last night is recent
 # and did not fail (plan 350 C). Caught on 2026-11-22: the renewal failed on three machines, unseen.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' '10-nightly-renewal.sh — The nightly renewal ran, and finished, on this machine: Gróa'"'"'s unit is not failed, and Eir'"'"'s last night is recent and did not fail (pla…'; exit 0 ;; esac; fi
 command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1 || { echo "skip: no user service manager here"; exit 0; }
 systemctl --user cat groa-agent.timer >/dev/null 2>&1 || { echo "red: Gróa's nightly timer is not seated — bash bin/agents/groa-agent/seat.sh"; exit 1; }
 if [ "$(systemctl --user is-failed groa-agent.service 2>/dev/null)" = failed ]; then

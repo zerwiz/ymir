@@ -2,6 +2,10 @@
 """veil.py — the Veil's ledger and its roads (bin/agents/veil.sh is the door; read its header)."""
 from __future__ import annotations
 
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print("veil.py — the Veil's ledger and its roads (bin/agents/veil.sh is the door; read its header).")
+    raise SystemExit(0)
 import fcntl
 import json
 import os

@@ -16,6 +16,10 @@ machine members) and `members_place` (a place in the workspace whose members are
 """
 from __future__ import annotations
 
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print('arm_members.py — arm_members — every arm holder is a member of the board, named so nobody takes a seat for a colleague (plan 327).')
+    raise SystemExit(0)
 import json
 import re
 import subprocess

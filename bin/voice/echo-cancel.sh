@@ -18,6 +18,8 @@
 # that source when it exists, and from the plain microphone when it does not.
 #
 # Settings (RULES/07): YMIR_EC_SOURCE (ymir-echo-cancel), YMIR_EC_UNIT (ymir-echo-cancel).
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'echo-cancel.sh — Ymir'"'"'s own microphone without the speakers in it (plan 275 S22).'; exit 0 ;; esac; fi
 set -u
 SRC="${YMIR_EC_SOURCE:-ymir-echo-cancel}"
 UNIT="${YMIR_EC_UNIT:-ymir-echo-cancel}"

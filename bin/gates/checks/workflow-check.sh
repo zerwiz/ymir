@@ -13,6 +13,8 @@
 #   bin/gates/checks/workflow-check.sh --quiet  # only report failures
 #
 # Non-fatal if python3 lacks PyYAML: it then checks the two structural rules it can see.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'workflow-check.sh — every GitHub Actions workflow must PARSE, before CI is asked to run.'; exit 0 ;; esac; fi
 set -uo pipefail
 _root() {
   local d; d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

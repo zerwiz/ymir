@@ -9,6 +9,8 @@
 #
 #   registry-check.sh           human report; exit 1 on any incoherence
 #   registry-check.sh --quiet   one line
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'registry-check.sh — is the fleet'"'"'s registry coherent with itself, with the machine folders, and with reality?'; exit 0 ;; esac; fi
 set -uo pipefail
 # The home is resolved, never assumed (RULES/07): the one resolver is bin/vault/hoard-lib.sh.
 _DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

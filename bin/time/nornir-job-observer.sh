@@ -19,6 +19,8 @@
 #
 # Environment:
 #   BROKK_YGGDRASIL_ROOT  external worktree root to observe (default ~/.treehouse)
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'nornir-job-observer.sh - Huginn, the raven of observation.'; exit 0 ;; esac; fi
 set -u
 # The ONE resolver (Rule 07): env -> the recorded choice -> the one default.
 if [ -z "${YMIR_HOARD_LIB_LOADED:-}" ]; then

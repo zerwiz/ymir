@@ -10,6 +10,8 @@
 #
 # Exit 0 when every unit that names the tree names a PINNED checkout, and that checkout stands on the default
 # branch. A seat with no user units (a hand, a CI runner) SKIPs at exit 0 — a clean skip is a pass (RULES/25).
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'runtime-pinned-guard.sh — a unit that executes from a WORKING tree is a machine running whatever branch the last agent left checked out.'; exit 0 ;; esac; fi
 set -uo pipefail
 
 ROOT="$(CDPATH='' cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

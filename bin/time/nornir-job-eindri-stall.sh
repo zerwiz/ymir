@@ -14,6 +14,8 @@
 #
 # Exit: 0 the fleet is moving (or nothing was readable to judge) · 3 an errand is stuck
 #       (the sweep already woke, steered and, when due, told the operator) · 1 the door failed.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'nornir-job-eindri-stall.sh — the arm'"'"'s ten-minute question: is a WORKING errand still MOVING?'; exit 0 ;; esac; fi
 set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="${BROKK_ROOT_OVERRIDE:-$(CDPATH='' cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do [ "$PWD" = / ] && break; cd ..; done; pwd)}"

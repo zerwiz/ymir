@@ -25,6 +25,8 @@
 #
 # Usage: nornir-job-groa-update.sh [--dry] [--no-agent]
 # Exit: 0 ran (including every honest skip) · 1 a hard failure · 3 disabled by this machine
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'nornir-job-groa-update.sh — every installation keeps itself current, and it decides HOW from its own home.'; exit 0 ;; esac; fi
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="${BROKK_ROOT_OVERRIDE:-$(CDPATH='' cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do

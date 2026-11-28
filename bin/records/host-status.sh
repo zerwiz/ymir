@@ -6,6 +6,8 @@
 #
 #   host-status.sh            one screen
 #   host-status.sh --json     machine-readable
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'host-status.sh — CPU, memory and GPU of this machine, in one read.'; exit 0 ;; esac; fi
 set -uo pipefail
 json=0; [ "${1:-}" = "--json" ] && json=1
 

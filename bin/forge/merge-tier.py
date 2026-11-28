@@ -10,6 +10,10 @@ Prints `T0|T1|T2<TAB>reason<TAB>act` where act is `merge` (arm the merge) or `wa
   T2  rules, config, gates, secrets, identity, releases, deletions  always waits for the Allfather
 The switches live in the one dispatch config (`ymir work`), never here.
 """
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print('merge-tier.py — which merge tier does a pull request fall in?')
+    raise SystemExit(0)
 import json
 import os
 import re

@@ -9,6 +9,8 @@
 #   journalctl -fu browserkill-trace -o cat | bin/ward/browserkill-note.sh      (the unit does this)
 #
 # Env: YMIR_NVIDIA_SMI (default nvidia-smi) · YMIR_NOTE_DEBOUNCE_S (default 5) · YMIR_NOTE_SCOPES=0 skips the scope log
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'browserkill-note.sh — at every browser/Discord death, write down the GPU'"'"'s side of it (plan 271 piece 5).'; exit 0 ;; esac; fi
 set -u
 SMI="${YMIR_NVIDIA_SMI:-nvidia-smi}"; DEB="${YMIR_NOTE_DEBOUNCE_S:-5}"; last=0
 gpu_now() {

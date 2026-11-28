@@ -8,6 +8,8 @@
 #
 # Measured 2026-10-22: three of four collaborators had NO address in the registry, so no invitation and
 # no mail could be sent — the capability was ready and the book was empty.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'who.sh — the address book, and the one question that blocks everything: has this person an email?'; exit 0 ;; esac; fi
 set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"

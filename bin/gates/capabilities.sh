@@ -4,6 +4,8 @@
 # reproducibility bugs, all ordering or collation). LC_ALL=C pins the collation of git's
 # output, of `sort`, and of grep's character classes; under a UTF-8 locale the same tree
 # rendered a different register, which is why CI kept calling a current file stale.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'capabilities.sh — A GENERATED FILE MUST BE A FUNCTION OF CONTENT ALONE (0.1.94/0.1.95/0.1.97 — three reproducibility bugs, all ordering or collation).'; exit 0 ;; esac; fi
 export LC_ALL=C
 # capabilities.sh — THE register: what Ymir can do, and the door a caller should use.
 #

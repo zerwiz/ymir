@@ -8,6 +8,8 @@
 # the question came from a channel that can answer back — says so there.
 #
 # Exit: 0 approved · 1 declined · 2 nothing to answer.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'approve.sh — one gesture answers one question.'; exit 0 ;; esac; fi
 set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"

@@ -18,6 +18,8 @@
 //
 // Exit: 0 ok, 1 refusal, 2 usage. Every refusal names the field or check.
 
+// --help is answered before anything runs (bin/gates/help-line.py)
+if (["-h", "--help"].includes(process.argv[2])) { console.log('constellation-tool.mjs — the machine half of the constellation road.'); process.exit(0); }
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";

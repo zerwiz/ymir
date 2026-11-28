@@ -7,6 +7,8 @@
 # died without a reporter still leaves a fresh HANDOFF.md behind. Stateless:
 # trigger, record a rune, exit. Best-effort: a missing asken is a skip, never a
 # failure, and the job always exits 0 so one absent tool cannot fail the schedule.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'nornir-job-asken-handoff.sh — the rollover, on the schedule.'; exit 0 ;; esac; fi
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

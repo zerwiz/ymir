@@ -44,6 +44,10 @@ A signal that cannot be measured here is SKIP with its reason, never a guess and
 """
 from __future__ import annotations
 
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print('trouble.py — the house says it is in trouble before it is asked (plan 339.5, 339.6, 341.4).')
+    raise SystemExit(0)
 import json
 import os
 import re

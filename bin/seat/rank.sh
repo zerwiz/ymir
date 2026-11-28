@@ -20,6 +20,8 @@
 #                             would take 95 s, so it is the ESCALATION judge, not the default
 #   jev-julia-1               fastest (7.86/sec) and WRONG on that same case (shipping 0.85)
 # The answer names which door spoke, so a score can always be traced to its judge.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'rank.sh — ask a jev judge to score items on jev'"'"'s three categories.'; exit 0 ;; esac; fi
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"

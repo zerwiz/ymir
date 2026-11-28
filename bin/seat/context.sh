@@ -18,6 +18,8 @@
 #
 # The window comes from bin/seat/core-four.sh (which asks the provider registry, or the
 # model catalog for a hosted model). No second table of windows exists here.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'context.sh — what the agent'"'"'s context ACTUALLY holds, right now.'; exit 0 ;; esac; fi
 set -u
 JSON=0; SESSION=""; WINDOW=""
 while [ $# -gt 0 ]; do case "$1" in

@@ -6,6 +6,8 @@
 # exits 2 so the harness extension can re-prompt instead of ending the turn.
 # Inert until the first successful arm (state/.supervision-armed). Ported from
 # the upstream agent-distro reference, retargeted for plan 29.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'syn-turnend-guard.sh - refuse to let a Brokk turn end blind.'; exit 0 ;; esac; fi
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

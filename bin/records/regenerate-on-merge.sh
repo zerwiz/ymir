@@ -4,6 +4,8 @@
 # git calls it as:  <driver> %O %A %B %L %P   (base · ours=output · theirs · marker · path)
 # A woven document has no hand-kept content: the answer to any conflict is to
 # WEAVE it again from the fragments the merge just combined.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'regenerate-on-merge.sh — the merge driver for WOVEN documents (Þættir, plan 174).'; exit 0 ;; esac; fi
 set -uo pipefail
 # git hands the driver its inputs as `.merge_file_XXXXXX` temp files in the worktree root and
 # unlinks them itself when the driver returns normally. A driver that is killed or interrupted

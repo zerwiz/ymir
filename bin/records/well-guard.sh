@@ -22,6 +22,8 @@
 #     silent half-loss.
 #
 # Exit: 0 whole · 1 a loss/junk/unindexed · 2 usage.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'well-guard.sh — the WARD behind RULES/20-the-well-appends.md.'; exit 0 ;; esac; fi
 set -u
 
 VERSION="1.0.0"

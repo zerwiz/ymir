@@ -29,6 +29,10 @@ Logs go to ~/Library/Logs/ymir/<unit>.log. Exit codes follow systemctl: 0 yes/ok
 """
 from __future__ import annotations
 
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print("launchd-user.py — `systemctl --user` on a Mac: Ymir's systemd user units, run by launchd.")
+    raise SystemExit(0)
 import os
 import plistlib
 import re

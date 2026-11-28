@@ -6,6 +6,10 @@
 #
 # Replaces the hand-rolled server. Protocol/Agent Card/JSON-RPC are the SDK's;
 # our only job is the executor below.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print("a2a-serve.py — a real A2A 1.0 server (a2a-sdk) whose agent is a seated Eindri: it injects the task into the agent's chat via herdr and returns the reply.")
+    raise SystemExit(0)
 import asyncio
 import os
 import subprocess

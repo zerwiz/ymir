@@ -2,6 +2,8 @@
 # The review watcher hands one head to review once. Caught on 2026-11-22: the same head was handed again and again.
 # Reads the lines that hand a review (`review <owner/repo>#<n> head <sha>`) in the wake queue and the held-reviews
 # log, over the last REVIEW_REPEAT_WINDOW_H (24) hours; more than REVIEW_REPEAT_MAX (2) for one head is red.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' '30-review-once-per-head.sh — The review watcher hands one head to review once.'; exit 0 ;; esac; fi
 python3 - "$YMIR_STATE" "${REVIEW_REPEAT_WINDOW_H:-24}" "${REVIEW_REPEAT_MAX:-2}" <<'PY'
 import os, re, sys, time
 from datetime import datetime

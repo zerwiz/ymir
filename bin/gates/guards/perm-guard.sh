@@ -5,6 +5,8 @@
 #
 #   bin/gates/guards/perm-guard.sh            # report (exit 0)
 #   bin/gates/guards/perm-guard.sh --strict   # exit 1 if any flat bash allowance exists
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'perm-guard.sh — flag agent profiles whose permissions are self-defeating.'; exit 0 ;; esac; fi
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

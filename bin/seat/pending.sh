@@ -6,6 +6,8 @@
 # Near-the-loop only works if the operator can see, in one place, what is blocked on him.
 # Today that knowledge is scattered across four truthful-but-separate shelves. This door
 # reads them and prints one list; it never decides anything, and it never writes.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'pending.sh — everything that is waiting on the operator, in ONE list.'; exit 0 ;; esac; fi
 set -u
 JSON=0
 [ "${1-}" = "--json" ] && JSON=1

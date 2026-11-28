@@ -2,6 +2,8 @@
 # essence-fetch.sh — the npm world's self-heal: npm's packer refuses dotfolders
 # (the .agents/RULES law), so when this tree lacks them, fetch them from the
 # public repo — the architecture materializes regardless of install road.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'essence-fetch.sh — the npm world'"'"'s self-heal: npm'"'"'s packer refuses dotfolders (the .agents/RULES law), so when this tree lacks them, fetch them from the public…'; exit 0 ;; esac; fi
 set -u
 ROOT="${BROKK_ROOT_OVERRIDE:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 MISSING=0

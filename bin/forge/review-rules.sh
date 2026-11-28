@@ -11,6 +11,8 @@
 #                                               # a refusal in the house's own shape: rule, file, line
 #
 # Exit: 0 the floor is complete · 1 a source is missing (the refusal names it) · 2 usage.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'review-rules.sh — the rules floor: load what a reviewer MUST know, or refuse to review.'; exit 0 ;; esac; fi
 set -uo pipefail
 REPO="${1-}"; shift || true
 Q=0; QUOTE=""; FINDING=""

@@ -16,6 +16,8 @@
 #
 # Config: env vars (see below) or $YMIR_HOME/config/marketing-stack.env.
 # OSS engines only — Mautic 7 (Apache), Postiz, Activepieces, Forgejo.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'ymir-marketing-stack.sh — the marketing stack, provisionable on ANY computer.'; exit 0 ;; esac; fi
 set -u
 # The ONE resolver (Rule 07): env -> the recorded choice -> the one default.
 if [ -z "${YMIR_HOARD_LIB_LOADED:-}" ]; then

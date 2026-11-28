@@ -14,6 +14,8 @@
 // No dependency: node's own fetch and global WebSocket (node >= 22) do the work. Loopback only — the port
 // is never dialled on any other interface, and nothing is sent to a model or the network.
 'use strict'
+// --help is answered before anything runs (bin/gates/help-line.py)
+if (["-h", "--help"].includes(process.argv[2])) { console.log('devtools.cjs — look into a running Ymir window over the Chrome DevTools Protocol (plan 275 items 10, 19).'); process.exit(0); }
 
 const USAGE = 'usage: devtools.cjs targets|ask|perf <port>'
 const [cmd, portArg] = process.argv.slice(2)

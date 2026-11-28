@@ -9,6 +9,8 @@
 #   bin/gates/guards/mcp-parity-guard.sh              judge this tree
 #   bin/gates/guards/mcp-parity-guard.sh --repo DIR   judge another tree
 # Exit: 0 every door has its tool · 1 a door is missing its tool.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'mcp-parity-guard.sh — every door in bin/mcp/doors.yaml has its MCP tool (plan 358, 2026-11-22).'; exit 0 ;; esac; fi
 set -uo pipefail
 HERE="${BASH_SOURCE[0]%/*}"
 ROOT="$(readlink -f "$HERE/../../..")"

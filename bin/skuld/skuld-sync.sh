@@ -2,6 +2,8 @@
 # skuld-sync.sh — the fleet mirror: the instances pull the heart's whole book.
 # The heart (whynot) is the primary store; each seat keeps a local snapshot for
 # the offline law and the cold glance. Seated by fleet-ensure / the nornir list.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'skuld-sync.sh — the fleet mirror: the instances pull the heart'"'"'s whole book.'; exit 0 ;; esac; fi
 set -u
 HEART="${SKULD_HEART:-http://192.0.2.111:8320}"
 MIRROR="${SKULD_MIRROR:-$HOME/.fleet/skuld-snapshot.json}"

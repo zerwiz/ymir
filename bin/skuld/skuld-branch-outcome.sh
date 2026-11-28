@@ -41,6 +41,8 @@
 #     true, and mark every unread row read. Prints nothing when nothing visible
 #     is unread, so a home that never ran the branch stays silent. Run it only
 #     when the session holds the lock (saga-session-start.sh owns the call site).
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'skuld-branch-outcome.sh - the durable outcome store for the Pi supervision branch (docs/pi-supervision-branch.md).'; exit 0 ;; esac; fi
 set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

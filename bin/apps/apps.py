@@ -26,6 +26,10 @@ and installs nothing — its own slice brings its installer.
 
 from __future__ import annotations
 
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print('apps.py — one door over every app: list · install · update · check · rollback · remove.')
+    raise SystemExit(0)
 import json
 import os
 import re

@@ -14,6 +14,8 @@
 #   --dry-run print what would be created, and create nothing
 #
 # Google sends the invitation itself when an attendee is on the event, so one command is a real invite.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'meet.sh — one command: "put a meeting with <person> in the calendar, with a Meet link".'; exit 0 ;; esac; fi
 set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"

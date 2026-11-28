@@ -3,6 +3,8 @@
 #
 #   gate-verdict.sh record <sha> PASS|FAIL "why"
 #   gate-verdict.sh show   <sha>
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'gate-verdict.sh — record the verdict for one sha.'; exit 0 ;; esac; fi
 set -uo pipefail
 # the ONE resolver says where the home is (Rule 07); a home it cannot name is a refusal, not a guess
 _h="${YMIR_HOME:-}"

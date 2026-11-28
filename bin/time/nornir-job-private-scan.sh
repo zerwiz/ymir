@@ -33,6 +33,8 @@
 # Exit: 0 ran (whether or not there were findings — a finding is WORK IN THE QUEUE, not a broken job)
 #       1 ran, and --fail-on-findings was asked for and there are findings
 #       2 could not scan (no home, no repository) · 3 this machine cannot be named
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'nornir-job-private-scan.sh — the twice-daily sweep of the Ymir repository for things that belong in the home.'; exit 0 ;; esac; fi
 set -uo pipefail
 
 # The tree and the home are RESOLVED, never guessed (Rule 07). Until 2026-11-14 this line carried

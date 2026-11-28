@@ -50,6 +50,10 @@ Usage (through the shell face):
 """
 from __future__ import annotations
 
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print('mcp-config-seat.py — seat ONE MCP server set into every harness on this host.')
+    raise SystemExit(0)
 import copy
 import datetime as _dt
 import json
