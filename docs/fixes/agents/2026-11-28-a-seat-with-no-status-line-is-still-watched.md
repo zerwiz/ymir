@@ -28,3 +28,7 @@ was not raised either. The line for a dead worker did not say who it was or what
 - A worker that herdr calls `working` while it prints nothing is not raised by the arm. `bin/agents/eindri-stall.sh`
   covers a frozen pane.
 - Not proven with the arm service running this code, and not on a second machine.
+
+## CHANGE LOG
+
+- 2026-11-28 — review-mend: added missing heading for #983
