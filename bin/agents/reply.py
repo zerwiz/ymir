@@ -185,15 +185,28 @@ def to_holder(r: dict, line: str, origin: str) -> tuple[bool, str]:
     return (True, "the arm holder's wake queue") if rc == 0 else (False, f"the arm did not take it: {out}")
 
 
+def claims_note(answer: str) -> str:
+    """What the answer claims, checked on the artifact before it is passed on (plan 387). It never stops a reply."""
+    try:
+        done = subprocess.run([sys.executable, "-I", str(ROOT / "bin/agents/claim_check.py"), "note", answer],
+                              capture_output=True, text=True, timeout=150, stdin=subprocess.DEVNULL)
+        if done.returncode == 0:
+            return flat(done.stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        pass
+    return "[claims unchecked: the check did not run]"
+
+
 def deliver(r: dict, answer: str) -> tuple[bool, str]:
     body = flat(answer)
+    checked = claims_note(answer)
     if len(body) > CAP:
         keep = state() / "long" / (hashlib.sha256(body.encode()).hexdigest()[:16] + ".md")
         keep.parent.mkdir(parents=True, exist_ok=True)
         keep.write_text(answer + "\n", encoding="utf-8")
         body = f"{body[:CAP]} … (the whole answer: {keep} on {me()})"
     origin = flat(os.environ.get("YMIR_REPLY_ORIGIN") or f"agent in a session · {me()}").replace("]", ")")
-    line = f"[reply from {origin}] {body}"
+    line = f"[reply from {origin}] {body}" + (f" {checked}" if checked else "")
     here = r["machine"] == me()
     kind = r["road"]
     if kind == "arm":

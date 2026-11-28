@@ -37,32 +37,25 @@ if [ -z "${YMIR_HOME:-}" ] && [ -r "$_ROOT/bin/vault/hoard-lib.sh" ]; then
 fi
 [ -n "${YMIR_HOME:-}" ] || { printf '%s: the home could not be resolved (bin/vault/hoard-lib.sh, RULES/07)\n' "$(basename "$0")" >&2; exit 2; }
 HOME_DIR="${YMIR_HOME}"
-REG="$HOME_DIR/hodd/identity/services.yaml"
-quiet=0
+# One parser for every verb. --registry beats the environment, which beats the home's own registry.
+REG="${YMIR_SERVICES_REGISTRY:-$HOME_DIR/hodd/identity/services.yaml}"
+mode=report; answer_id=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --quiet) quiet=1 ;;
+    --quiet) mode=quiet ;;
+    --list) mode=list ;;
+    --answer) mode=answer; answer_id="${2:-}"; [ -n "$answer_id" ] || { printf 'registry-audit: --answer needs a row id\n' >&2; exit 2; }; shift ;;
     --registry) shift; [ $# -gt 0 ] || { printf 'registry-audit: --registry needs a path\n' >&2; exit 2; }; REG="$1" ;;
     --registry=*) REG="${1#--registry=}" ;;
-    -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    *) printf 'registry-audit: unknown argument %s\n' "$1" >&2; exit 2 ;;
+    -h|--help) sed -n '2,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) printf 'registry-audit: unknown argument: %s (try --help)\n' "$1" >&2; exit 2 ;;
   esac
   shift
 done
-REG="${YMIR_SERVICES_REGISTRY:-$HOME_DIR/hodd/identity/services.yaml}"
 SCHEMA="$_ROOT/config/services.schema.json"
 [ -f "$REG" ] || { printf 'registry-audit: no registry at %s\n' "$REG" >&2; exit 2; }
 [ -f "$SCHEMA" ] || { printf 'registry-audit: no row shape at %s — the registry cannot be judged (plan 312)\n' "$SCHEMA" >&2; exit 2; }
 
-mode=report; answer_id=""
-case "${1:-}" in
-  --quiet) mode=quiet ;;
-  --list) mode=list ;;
-  --answer) mode=answer; answer_id="${2:-}"; [ -n "$answer_id" ] || { printf 'registry-audit: --answer needs a row id\n' >&2; exit 2; } ;;
-  "") ;;
-  -h|--help) sed -n '2,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
-  *) printf 'registry-audit: unknown argument: %s (try --help)\n' "$1" >&2; exit 2 ;;
-esac
 
 exec python3 - "$mode" "$answer_id" "$REG" "$SCHEMA" "$HOME_DIR" "$_ROOT" <<'PY'
 import json, os, subprocess, sys, socket, datetime
@@ -404,31 +397,3 @@ for checks, why in skips:
 print("RESULT   %s" % ("RED — %d finding(s), each named above" % len(findings) if findings else "green"))
 sys.exit(1 if findings else 0)
 PY
-)"
-running="$(docker ps --format '{{.Names}}' 2>/dev/null | sort)"
-
-unnamed="$(comm -23 <(printf '%s\n' "$running") <(printf '%s\n' "$named" | sort -u) | grep -v '^$' || true)"
-missing="$(comm -13 <(printf '%s\n' "$running") <(printf '%s\n' "$named" | sort -u) | grep -v '^$' || true)"
-
-quiet_line="$quiet"
-n_running=$(printf '%s\n' "$running" | grep -c . || true)
-n_named=$(printf '%s\n' "$named" | sort -u | grep -c . || true)
-n_unnamed=$(printf '%s\n' "$unnamed" | grep -c . || true)
-n_missing=$(printf '%s\n' "$missing" | grep -c . || true)
-
-if [ "$quiet" -eq 1 ]; then
-  printf 'registry-audit: %s running · %s named · %s unnamed · %s named-but-not-running\n' "$n_running" "$n_named" "$n_unnamed" "$n_missing"
-  [ "$n_unnamed" -eq 0 ] && exit 0 || exit 1
-fi
-
-printf 'REGISTRY AUDIT — %s\n\n' "$(date -u +%FT%TZ)"
-printf 'running containers: %s   named entries in the registry: %s\n\n' "$n_running" "$n_named"
-
-printf '== RUNNING BUT NOT NAMED (%s) — each is a fault: write its entry, or stop it\n' "$n_unnamed"
-[ "$n_unnamed" -eq 0 ] && printf '   none — every running container is known\n' || printf '%s\n' "$unnamed" | sed 's/^/   /'
-
-printf '\n== NAMED BUT NOT RUNNING (%s) — dormant, stopped, or a promise nobody kept\n' "$n_missing"
-[ "$n_missing" -eq 0 ] && printf '   none\n' || printf '%s\n' "$missing" | sed 's/^/   /'
-
-[ "$n_unnamed" -eq 0 ] && exit 0 || exit 1
-

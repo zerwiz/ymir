@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/zerwiz/ymir/config/permissions.schema.json",
+  "title": "<home>/config/permissions.yaml",
+  "description": "One permission-settings file per user (plan 394), read only by bin/records/permissions.py. It lives in the user's private home; the public tree ships this shape and an example, never a policy. A section that no door reads yet is reported as such by `permissions.sh check`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version"],
+  "properties": {
+    "version": { "const": 1 },
+    "tools": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "what an agent may do with files and commands",
+      "properties": {
+        "default": { "$ref": "#/$defs/mode" },
+        "projects": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "mode": { "$ref": "#/$defs/mode" },
+              "extra_roots": { "$ref": "#/$defs/strings" },
+              "secret_paths": { "$ref": "#/$defs/strings" }
+            }
+          }
+        }
+      }
+    },
+    "merge": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "how a pull request is merged, by the project's lifecycle stage",
+      "properties": {
+        "default_stage": { "$ref": "#/$defs/stage" },
+        "stages": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "dev": { "$ref": "#/$defs/rule" },
+            "stable": { "$ref": "#/$defs/rule" },
+            "archived": { "$ref": "#/$defs/rule" }
+          }
+        },
+        "projects": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": { "stage": { "$ref": "#/$defs/stage" }, "rule": { "$ref": "#/$defs/rule" } }
+          }
+        }
+      }
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "who judges a pull request, and with what",
+      "properties": {
+        "role": { "type": "string", "minLength": 1, "description": "the machine role that reviews" },
+        "harness": { "$ref": "#/$defs/word" },
+        "model": { "$ref": "#/$defs/word" },
+        "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] }
+      }
+    },
+    "autonomy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "stop": { "type": "boolean", "description": "true: every agent asks before acting" },
+        "default": { "$ref": "#/$defs/autonomy" },
+        "agents": { "type": "object", "additionalProperties": { "$ref": "#/$defs/autonomy" } }
+      }
+    },
+    "outbound": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "default": { "$ref": "#/$defs/autonomy" },
+        "senders": { "type": "object", "additionalProperties": { "$ref": "#/$defs/strings" } },
+        "never_say": { "$ref": "#/$defs/strings" }
+      }
+    },
+    "models": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "roles": { "type": "object", "additionalProperties": { "$ref": "#/$defs/seat" } },
+        "machines": {
+          "type": "object",
+          "additionalProperties": { "type": "object", "additionalProperties": { "$ref": "#/$defs/seat" } }
+        }
+      }
+    },
+    "people": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "talk_to": { "$ref": "#/$defs/strings" },
+          "merge": { "type": "boolean" },
+          "sees": { "$ref": "#/$defs/strings" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "mode": { "enum": ["read-only", "ask", "auto-edit", "full"] },
+    "stage": { "enum": ["dev", "stable", "archived"] },
+    "rule": {
+      "enum": ["keeper", "click", "never"],
+      "description": "keeper: the reviewing machine merges on green gates and the judge's approval · click: the judge approves and the user merges · never: nothing merges"
+    },
+    "autonomy": { "enum": ["alone", "ask", "never"] },
+    "strings": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "word": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/+-]*$" },
+    "seat": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "harness": { "$ref": "#/$defs/word" }, "model": { "$ref": "#/$defs/word" } }
+    }
+  }
+}

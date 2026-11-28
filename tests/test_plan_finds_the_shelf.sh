@@ -54,4 +54,34 @@ printf '%s\n' "$out" | grep -q '"acme","widget","svartalfaheim/acme/projects/wid
 out="$(run list --project widget)"
 case "$out" in *"#1 First"*) ok "list reads the named project's shelf";; *) bad "list: $out";; esac
 
+# ── the taken number and the plan never written (plan 389) ────────────────────
+out="$(run next --project widget)"
+[ "$(printf '%s\n' "$out" | tail -1)" = 2 ] && ok "next answers after the named shelf's highest" || bad "next: $out"
+printf '| # | Plan | State |\n|---|---|---|\n' > "$S/beta/workspace/tool/plans/README.md"
+chmod a-w "$S/beta/workspace/tool/plans"
+if [ -w "$S/beta/workspace/tool/plans" ]; then ok "unwritable-shelf case skipped: this user writes anywhere"; else
+  out="$(run new w --title "W" --project tool)"; rc=$?
+  { [ "$rc" != 0 ] && ! printf '%s' "$out" | grep -q '^created '; } && ok "a plan that cannot be written is never reported created" || bad "rc=$rc: $out"
+fi
+chmod u+w "$S/beta/workspace/tool/plans"
+chmod a-w "$S/beta/workspace/tool/plans/README.md"
+if [ -w "$S/beta/workspace/tool/plans/README.md" ]; then ok "unwritable-index case skipped: this user writes anywhere"; else
+  out="$(run new v --title "V" --project tool)"; rc=$?
+  { [ "$rc" != 0 ] && ! printf '%s' "$out" | grep -q '^created ' && printf '%s' "$out" | grep -q 'index row'; } \
+    && ok "a missing index row fails loudly with the row to add" || bad "rc=$rc: $out"
+fi
+chmod u+w "$S/beta/workspace/tool/plans/README.md"
+
+# a seat behind origin that overrides the stale refusal still skips a number origin already holds
+G="$T/git"; mkdir -p "$G"
+gitq() { git -c user.name=t -c user.email=t@example.invalid -c init.defaultBranch=main "$@" >/dev/null 2>&1; }
+gitq init --bare "$G/origin.git"; gitq clone "$G/origin.git" "$G/home"
+L="$G/home/svartalfaheim/acme/projects/widget/plans"; mkdir -p "$L" "$G/home/hodd"
+printf '# l\n' > "$L/README.md"; : > "$L/004-a.md"
+gitq -C "$G/home" add -A; gitq -C "$G/home" commit -m a; gitq -C "$G/home" push origin HEAD:main
+: > "$L/005-b.md"; gitq -C "$G/home" add -A; gitq -C "$G/home" commit -m b; gitq -C "$G/home" push origin HEAD:main
+gitq -C "$G/home" reset --hard HEAD~1
+out="$(YMIR_HOME="$G/home" YMIR_HOARD="$G/home/hodd" YMIR_ALLOW_STALE_LEDGER=1 YMIR_PLAN_BOARD_CHECK=0 bash "$P" new c --title "C" --project widget 2>&1)"
+[ -f "$L/006-c.md" ] && ok "a number origin already holds is never taken" || bad "stale override took a taken number: $out"
+
 exit "$fail"
