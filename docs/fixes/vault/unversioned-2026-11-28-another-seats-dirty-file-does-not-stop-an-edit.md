@@ -16,3 +16,7 @@ message, and a failed merge was always aborted, including a merge another agent 
 ### Proof
 
 `bash bin/vault/tests/test_home_sync_dirty_tree.sh` and `bash bin/vault/tests/test_home_redaction_filter.sh`.
+
+## CHANGE LOG
+
+- 2026-11-28 — review-mend: added missing heading for #983
