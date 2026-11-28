@@ -20,3 +20,7 @@ committed were not looked at at all.
 - The session digest does not run the keeper: one run took about 15 seconds across that machine's clones.
 - Nothing runs it on a clock, and it opens no pull request: gathering stays a hand's act.
 - The cross-repository pull request queue, the shared Actions and the stale-branch recommendations are not built.
+
+## CHANGE LOG
+
+- 2026-11-28 — review-mend: added missing heading for #983
