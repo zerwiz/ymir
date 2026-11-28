@@ -33,3 +33,7 @@ Give paths after the options to scan only those files.
 
 A finding is a place to read, not a proven bug. The last line is `script-audit: OK scanned=<n> findings=<n>`. A
 reader checks for that line; the absence of errors alone proves nothing. The scan exits 2 when it finds no script.
+
+## CHANGE LOG
+
+- **2026-11-28** — written with the change it describes.

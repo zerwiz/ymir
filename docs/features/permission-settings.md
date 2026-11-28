@@ -34,3 +34,7 @@ Setting `merge.rule: never` today does **not** stop a merge.
 | a project's stage | the file's project entry, then the project registry's lifecycle, then `merge.default_stage`, then `stable` |
 | anything unset | the cautious value: tools `ask`, autonomy `ask`, outbound `ask`, merge `click` |
 | the judge | `YMIR_REVIEW_*` for one run, then this file, then the agent roster |
+
+## CHANGE LOG
+
+- **2026-11-28** — written with the change it describes.

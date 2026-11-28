@@ -29,3 +29,7 @@ holds one back.
 `bin/agents/claim_check.py check "pushed <commit>"` exits 0 when borne out, 1 when not, 3 when unchecked.
 
 It looks in the repository you stand in, the runtime tree, and every path in `YMIR_CLAIM_REPOS`.
+
+## CHANGE LOG
+
+- **2026-11-28** — written with the change it describes.
