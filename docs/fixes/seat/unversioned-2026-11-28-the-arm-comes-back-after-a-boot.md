@@ -38,3 +38,7 @@ tied to one fleet's names.
 
 `bin/seat/tests/test_arm_autoboot.sh`: stand-ins for herdr, systemctl, loginctl, ssh and pi on a scratch
 HOME. **Not proved: a real reboot.** That is the first thing to do after merge.
+
+## CHANGE LOG
+
+- 2026-11-28 — review-mend: added missing heading for #983
