@@ -11,3 +11,7 @@ Found by `bin/gates/script-audit.py`; `tests/test_registry_answers.sh` passes ag
 
 ### Files
 - `bin/records/registry-audit.sh`
+
+## CHANGE LOG
+
+- 2026-11-28 — review-mend: added missing heading for #983
