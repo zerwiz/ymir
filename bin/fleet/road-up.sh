@@ -95,6 +95,18 @@ if [ -z "$state" ]; then
 fi
 printf 'daemon: up (userspace)\n'
 printf 'state: %s\n' "$DIR"
+# a phone often calls itself "localhost"; every other fact here is looked up by the registry name
+if reg="$(road_registry)" && [ -r "$reg" ] && ! python3 -c 'import json,sys
+h=(json.load(open(sys.argv[1])).get("hosts") or {}).get(sys.argv[2]) or {}
+sys.exit(0 if "hand" in (h.get("roles") or []) else 1)' "$reg" "$ME" 2>/dev/null; then
+  printf 'name: this machine answers to "%s", which the registry gives no hand role — set YMIR_HOST to its registry name\n' "$ME"
+fi
+
+# signed in but switched off: switching on needs no operator
+if [ "$ACTION" = up ] && [ "$state" = Stopped ]; then
+  timeout 20 "$TS" --socket="$SOCK" up --timeout=10s >/dev/null 2>&1
+  state="$(road_backend_state)"
+fi
 
 if [ "$state" != Running ]; then
   cmd="$TS --socket=$SOCK up --hostname=$ME"

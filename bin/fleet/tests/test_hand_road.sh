@@ -63,6 +63,10 @@ has "the second run says it was already handed over" "$out" "sign-in: OWED — h
 case "$out" in *login.example*) bad "the link is handed over once" "$out" ;; *) ok "the link is handed over once" ;; esac
 [ "$(grep -c . "$FAKE_LOG")" = 1 ] && ok "a second run starts no second daemon" || bad "a second run starts no second daemon" "$(cat "$FAKE_LOG")"
 
+out="$(YMIR_HOST=localhost bash "$UP" --role hand check 2>&1)"
+has "an unregistered name is said" "$out" 'set YMIR_HOST to its registry name'
+case "$(bash "$UP" --role hand check 2>&1)" in *"set YMIR_HOST"*) bad "a registered name is not warned about" ;; *) ok "a registered name is not warned about" ;; esac
+
 : > "$FAKE_SIGNED_IN"
 out="$(bash "$UP" --role hand check 2>&1)"; rc=$?
 has "a reached seat names the userspace road" "$out" "seat seat-heart: up (tailnet-userspace) · measured"
