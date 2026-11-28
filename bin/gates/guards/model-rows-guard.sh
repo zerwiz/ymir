@@ -69,8 +69,11 @@ servable="$(timeout 180 "$CATALOG" 2>/dev/null | sed -n 's/^  "\([^"]*\)","\([^"
 #   hnoss:   { model: "provider/model", primary: true }
 # The shared file is read first and the per-host overlay second, and the overlay WINS per agent —
 # the same precedence the resolver applies, so this ward judges what the seat will actually run.
+# A row run by the Claude harness (`harness: claude`) names a Claude alias such as `opus`, which
+# Claude Code resolves itself; it is not in the rail's catalogue and is not judged here.
 rows_of() {
   grep -nE '(^|[[:space:]])model:[[:space:]]*"?[^"}]*"?' "$1" 2>/dev/null \
+    | grep -vE 'harness:[[:space:]]*"?claude' \
     | sed -E 's/^[0-9]+:[[:space:]]*([A-Za-z0-9_.-]+):.*model:[[:space:]]*"?([^",}]*)"?.*/\1\t\2/' \
     | awk -F'\t' 'NF==2 {gsub(/"/,"",$2); gsub(/^[[:space:]]+|[[:space:]]+$/,"",$2);
                     if ($2!="" && tolower($2)!="default") print $1"\t"$2}'

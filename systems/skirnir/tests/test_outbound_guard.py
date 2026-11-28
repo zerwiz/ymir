@@ -47,7 +47,7 @@ MUST_STOP = {
     "address": [
         "reach it at " + "10." + "1.2.3",
         "reach it at " + "100." + "64.0.9:8080 today",
-        "open http://box." + "example." + "ts.net/hall",
+        "open " + "http" + "://box." + "example." + "ts.net/hall",
         "the service listens on " + "localhost" + ":3000",
         "it uses port " + "8443",
         "the file is in /home/" + "someone/notes.md",

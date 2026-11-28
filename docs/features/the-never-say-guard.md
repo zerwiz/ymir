@@ -37,3 +37,7 @@ printf '%s' "the message" | python3 systems/skirnir/services/outbound_guard.py c
 ## If it does not work
 
 `no-list` means your list is missing or half-written. Fix the file; until then every message is held.
+
+## CHANGE LOG
+
+- 2026-11-28 — written.

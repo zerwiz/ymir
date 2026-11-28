@@ -47,3 +47,7 @@ own header.
 - **The `bin-help` gate fails.** Run the `--write` command above for the file it names, or add the file to
   `bin/gates/registers/help-exempt.tsv` with the reason.
 - **The `inventory` gate fails.** It names the file: add a header, or mend the syntax.
+
+## CHANGE LOG
+
+- 2026-11-28 — written.

@@ -136,6 +136,12 @@ contract:
     door: bin/engine/home-seed.sh
     required: false
     why: "the exterior worktree roots the reaper also sweeps (plan 339.4); absent, only the house's own .yggdrasil/ worktrees are reaped"
+  - path: config/permissions.yaml
+    kind: seeded
+    template: .agents/config/permissions.yaml.example
+    door: bin/engine/home-seed.sh
+    required: false
+    why: "the operator's one permissions file, read by bin/records/permissions.py (plan 394); absent, every door keeps its cautious default"
   - path: config/voice.env
     kind: seeded
     template: .agents/config/voice.env.example

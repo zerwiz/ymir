@@ -46,3 +46,7 @@ against the bytes it is about to send, and refuses if they differ.
 | `its release has no borrow door` | the seat runs an older Ymir | update that seat |
 | `NOT APPROVED` / `STALE` | no word, or the letter changed | approve the draft again |
 | `the letter MAY have left` | the road broke during the send | look in the lender's sent mail before approving anything |
+
+## CHANGE LOG
+
+- 2026-11-28 — written.

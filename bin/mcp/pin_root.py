@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """pin_root.py — the tree the MCP runs the house's doors from, asked at every use (plan 395 item 3).
 
 A server started from a release kept running that release's scripts after `release.sh flip`, until the harness was
