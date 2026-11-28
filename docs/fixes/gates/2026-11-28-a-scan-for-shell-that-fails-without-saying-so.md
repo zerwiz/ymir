@@ -12,3 +12,7 @@ nothing and changes nothing. It is a report, not yet a gate.
 - `bin/gates/script-audit.py`
 - `bin/gates/tests/test_script_audit.sh`
 - `docs/features/script-audit.md`
+
+## CHANGE LOG
+
+- 2026-11-28 — review-mend: added missing heading for #983
