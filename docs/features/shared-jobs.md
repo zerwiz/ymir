@@ -1,0 +1,53 @@
+# Shared jobs: one job on several machines
+
+## What it is
+
+A job is a list of pieces. Each piece says what it must leave behind: a file, a line in a log, or a commit. One
+machine can make pieces while another uses them, or a list can be divided between machines. A piece counts as done
+only when the machine that needs it has checked that the result is there.
+
+## What you need
+
+- A home shared by git between the machines (the pieces travel in `state/claims/`).
+- `fleet-tell` set up, if stalls should reach other machines.
+
+## The commands
+
+```sh
+bin/fleet/job.sh new episode --owner host-a --pace 600 \
+  --piece "stills=file:~/work/stills/01.png" \
+  --piece "clip=file:~/work/clips/01.mp4" --after clip=stills
+bin/fleet/job.sh split episode --seat host-a=2 --seat host-b=1   # run again to re-balance
+bin/fleet/job.sh next episode                                    # what this machine can start now
+bin/fleet/job.sh claim episode                                   # take the next ready piece
+bin/fleet/job.sh report episode stills --at ~/work/stills/01.png # the maker says where it is
+bin/fleet/job.sh done episode stills                             # the receiver checks it
+bin/fleet/job.sh stalls --tell                                   # what is stuck, told once
+bin/fleet/job.sh show                                            # every job and piece
+```
+
+Which machine can run a piece:
+
+```sh
+bin/fleet/machine-record.sh write                         # measure this machine
+bin/fleet/machine-record.sh fit vram=8000 harness=pi      # the machines that meet the needs
+```
+
+## Limits
+
+- Nothing moves files between machines. You, or a sync you already run, put the result where the receiver looks.
+- Nothing runs `done`, `stalls` or `write` on a timer yet; run them yourself or from your own schedule.
+- A machine record stays on the machine that wrote it unless your home shares `state/fleet/`.
+- A stall is judged by the pace you gave, else by the job's own finished pieces, else one hour.
+- Names of jobs and pieces use letters, digits, `-` and `_`.
+
+## If it does not work
+
+- `NOT shared`: the home could not be pushed. Fix the home, then run the command again.
+- `the receiver runs job.sh done`: run `done` on the machine that needs the piece.
+- `older than the job`: the commit named is not this piece's work. Push the new commit and report it.
+- A held piece whose worker died: `bin/agents/claim.sh take job:<id>.<piece> --errand <id> --adopt-stale`.
+
+## CHANGE LOG
+
+- 2026-11-28 — opened with plan 386.

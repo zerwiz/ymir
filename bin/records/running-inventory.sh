@@ -15,6 +15,8 @@
 #
 # Written to: $YMIR_HOME/hodd/machines/<host>/running.{yaml,md}
 # The yaml is the record (parsed by other doors); the markdown is the page a person reads.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'running-inventory.sh — what is actually running on this machine, generated rather than remembered, with the restart count of every container and every unit.'; exit 0 ;; esac; fi
 set -uo pipefail
 
 # The home is resolved, never assumed (RULES/07): the one resolver is bin/vault/hoard-lib.sh.

@@ -12,6 +12,8 @@
 #
 #   bin/pi/pi-model-agnostic.sh            # report and prune
 #   bin/pi/pi-model-agnostic.sh --dry-run  # report only
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'pi-model-agnostic.sh — pi-model-agnostic — pi must not EXPECT any model.'; exit 0 ;; esac; fi
 set -euo pipefail
 
 CFG="${PI_MODELS_JSON:-$HOME/.pi/agent/models.json}"

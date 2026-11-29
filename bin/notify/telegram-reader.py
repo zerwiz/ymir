@@ -8,6 +8,10 @@ holder's harness is only given the bot once no other reader is left. A token is 
 """
 from __future__ import annotations
 
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print('telegram-reader.py — telegram-reader — one bot per machine, read by the harness of whoever holds the arm.')
+    raise SystemExit(0)
 import fcntl
 import json
 import os

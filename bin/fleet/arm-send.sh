@@ -55,7 +55,11 @@ case "${1:-}" in
     from="$seat ($me)"   # with the sender's proved pane, so bin/agents/reply.sh can answer it
     . "$ROOT/bin/agents/msg-origin.sh" 2>/dev/null && pane="$(_pane_of_self)"
     [ -n "${pane:-}" ] && from="agent $from · herdr pane $pane · $me"
-    door "$host" tell --from "$from" "$text — $back"
+    # what the line claims is checked here, before it is passed on (plan 387); the note never stops a line
+    checked="$(timeout 150 python3 -I "$ROOT/bin/agents/claim_check.py" note "$text" </dev/null)" \
+      || checked="[claims unchecked: the check did not run]"
+    [ -z "$checked" ] || printf 'arm-send\tclaims\t%s\n' "$checked"
+    door "$host" tell --from "$from" "$text${checked:+ $checked} — $back"
     rc=$?
     case "$rc" in
       0) printf 'arm-send\thanded\t%s\tto the arm holder on %s; it is delivered when they answer (RULES/49)\n' "$seat" "$host" ;;

@@ -14,6 +14,8 @@
 # Usage (as the seam):  FM_WEDGE_ALARM_EXEC=bin/gates/wedge-notify.sh
 #   bin/gates/wedge-notify.sh <channel> <summary>
 # Exit: 0 fired (or discarded), 1 could not fire at all.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'wedge-notify.sh — the Ymir wedge-alarm notifier.'; exit 0 ;; esac; fi
 set -u
 
 CHANNEL="${1:-unknown}"

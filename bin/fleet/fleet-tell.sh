@@ -34,6 +34,17 @@
 #
 # Nothing hangs: every ssh and every remote command runs under `timeout`. A tell is HANDED, not done,
 # until the agent answers (RULES/49). Exit: 0 every target reached (handed or typed) · 1 one or more not · 2 usage.
+
+# card:
+#   id: fleet-tell
+#   name: Gná
+#   does: send one line to any agent on any machine, or steer, answer or stop a worker
+#   when: tell the other machine; message an agent; steer a worker; send to another seat
+#   run: bin/fleet/fleet-tell.sh --to <target> -- "<line>"
+#   effect: write, network
+#   test: bin/fleet/tests/test_fleet_tell.sh
+#   mcp: gna_fleet_tell
+# end card
 set -u
 ROOT="$(CDPATH='' cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 . "$ROOT/bin/vault/hoard-lib.sh" 2>/dev/null || true
@@ -45,7 +56,7 @@ seat="$(sed -n 's/^primary=//p' "$HOME/.pi/agent/extensions/.ymir-seat" 2>/dev/n
 SEAT="${YMIR_SEAT_NAME:-${seat:-$ME}}"
 SIGN=""
 
-usage() { sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; }
 die() { printf 'fleet-tell: %s\n' "$*" >&2; exit 2; }
 
 VERB=tell; ALL=0; DRY=0; MODE=both; RECORD=0; TARGETS=(); LINE=""

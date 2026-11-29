@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'ssh-roads-guard.sh — FILE="${1:-${SSH_CONFIG:-$HOME/.ssh/config}} if [ !'; exit 0 ;; esac; fi
 set -u
 FILE="${1:-${SSH_CONFIG:-$HOME/.ssh/config}}"
 if [ ! -e "$FILE" ]; then

@@ -9,6 +9,8 @@
 # silent worker is woken once, not every poll.
 #
 # Usage: bin/agents/eindri-acclaim-silent.sh <agent>
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'eindri-acclaim-silent.sh — action half of the Eindri silence bridge.'; exit 0 ;; esac; fi
 set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="${BROKK_ROOT_OVERRIDE:-$(CDPATH='' cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do [ "$PWD" = / ] && break; cd ..; done; pwd)}"

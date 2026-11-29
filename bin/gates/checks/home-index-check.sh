@@ -10,6 +10,8 @@
 #
 #   bin/gates/checks/home-index-check.sh            # report
 #   bin/gates/checks/home-index-check.sh --strict   # non-zero when any shelf has no index or a stale one
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'home-index-check.sh — every shelf in the home has an index, and the index is honest.'; exit 0 ;; esac; fi
 set -uo pipefail
 
 _root() {

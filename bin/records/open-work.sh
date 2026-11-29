@@ -7,6 +7,8 @@
 # what a door reads. A human does not read TOON on a phone — so this door renders the
 # SAME record as a plain list: one line per item, its state in words, its owner, and
 # the proof that closes it. `--write` refreshes the companion `.md` beside the source.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'open-work.sh — the open work, rendered for a HUMAN, from the record the doors read.'; exit 0 ;; esac; fi
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"

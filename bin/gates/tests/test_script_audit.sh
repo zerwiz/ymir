@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# test_script_audit.sh — each planted silent-death shape is found, clean shell is not, nothing is changed (plan 389).
+set -u
+ROOT="$(CDPATH='' command cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+A="$ROOT/bin/gates/script-audit.py"
+T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+fail=0; ok() { printf 'ok   %s\n' "$1"; }; bad() { printf 'FAIL %s\n' "$1"; fail=1; }
+
+cat > "$T/planted.sh" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+one() { :; }
+one() { :; }
+grep needle haystack
+SH
+cat > "$T/loose.sh" <<'SH'
+#!/usr/bin/env bash
+set -u
+echo x >> "$STATE_FILE"
+echo "parked: $1" >> "$out"
+SH
+cat > "$T/broken.sh" <<'SH'
+#!/usr/bin/env bash
+if true; then
+SH
+cat > "$T/clean.sh" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+trap 'echo "failed at line $LINENO" >&2' ERR
+one() { :; }
+grep -q needle haystack || true
+cat <<'EOF'
+one() { :; }
+grep inside a heredoc
+EOF
+SH
+before="$(cksum "$T"/*.sh)"
+out="$(python3 "$A" --root "$T" --list all)"; rc=$?
+[ "$rc" = 0 ] && ok "the scan runs and exits 0 with findings" || bad "rc=$rc"
+for want in $'duplicate-function\tplanted.sh:4' $'errexit-no-trap\tplanted.sh:2' $'fatal-bare-grep\tplanted.sh:5' \
+            $'unguarded-state-write\tloose.sh:3' $'parks-without-notify\tloose.sh:4' $'syntax-error\tbroken.sh:0'; do
+  printf '%s\n' "$out" | grep -qF "$want" && ok "found ${want/$'\t'/ }" || bad "missed ${want/$'\t'/ }"
+done
+printf '%s\n' "$out" | grep -q 'clean\.sh' && bad "clean shell was reported: $(printf '%s\n' "$out" | grep clean.sh)" || ok "clean shell reports nothing"
+[ "$(printf '%s\n' "$out" | tail -1 | grep -cE '^script-audit: OK scanned=4 findings=[0-9]+$')" = 1 ] && ok "the last line is a marker with counts" || bad "no marker"
+[ "$(cksum "$T"/*.sh)" = "$before" ] && ok "no scanned file changed" || bad "a file changed"
+mkdir "$T/empty"; python3 "$A" --root "$T/empty" >/dev/null 2>&1; [ $? = 2 ] && ok "nothing to scan is not a pass" || bad "empty tree passed"
+python3 "$A" --root "$ROOT" bin/records/plan.sh --list duplicate-function | grep -q 'plan.sh:' && bad "plan.sh defines a function twice" || ok "plan.sh defines each function once"
+exit "$fail"

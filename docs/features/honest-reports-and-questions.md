@@ -2,7 +2,7 @@
 
 ## What it is
 
-Two things the arm now watches for you, so a fault is raised before you have to ask.
+Things the arm watches for you, so a fault is raised before you have to ask.
 
 **A done report must carry its record.** When a worker says *done*, its report carries the commit,
 the files it changed, `git status`, and where the commit is (`pushed`, `parked` or `local only`).
@@ -16,6 +16,15 @@ the report says *pushed*, the errand's status turns to `false-done` and the helm
 - after **one hour** you get one line on your phone, with buttons to answer it or read it.
 
 An answer clears both steps before they fire.
+
+**A worker that stopped is named.** The arm wakes the helm once when a worker:
+
+- has no agent left in its pane;
+- is blocked on a prompt;
+- has sat idle for 30 minutes without ending its errand.
+
+The line says who the worker was and what it left, for example
+`sindri on claude; left 2 commit(s), no report`. This holds for a worker that never wrote a status line.
 
 ## What you need
 
@@ -62,6 +71,10 @@ Any one of these:
 
 ## Limits
 
+- A worker with no status line gets 10 minutes to appear before it can be called dead.
+- A worker that reads as working but prints nothing is not raised by the arm; `bin/agents/eindri-stall.sh` covers a
+  frozen pane.
+- The idle window is `BROKK_WATCH_ERRAND_STALL_SECONDS` (1800).
 - A machine that does not answer over ssh proves nothing: no `false-done` is raised on silence.
 - A report with no commit is honest when it says **nothing committed** and the branch agrees, or
   when the errand was a scout, review or recon.
@@ -81,3 +94,4 @@ Any one of these:
 ## CHANGE LOG
 
 - **2026-11-20** — written: the reporting contract enters every brief, the arm verifies a done claim, and the unanswered question wakes the helm and then the operator (plan 339.2 and 339.3).
+- **2026-11-28** — a worker with no status line is watched too; a blocked worker is raised; the line names the worker and what it left (plan 384).

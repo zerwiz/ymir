@@ -10,6 +10,8 @@
 #   4 publish (token from the SEALED hoard into a throwaway userconfig, never echoed)   5 wait for the registry to settle
 #   6 clean-HOME install proof.   It stops on the first red row and says which.
 # Exit: 0 done (or a clean dry run) · 1 stopped on a red row · 2 usage.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'release-npm.sh — `ymir release npm <version>`: the npm runbook as one door (plan 365 phase 5).'; exit 0 ;; esac; fi
 set -u
 HERE="$(CDPATH='' command cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(CDPATH='' command cd -- "$HERE/../../.." && pwd)"

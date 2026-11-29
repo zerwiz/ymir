@@ -8,6 +8,8 @@
 # the pane the holder named) and then PROVES the answer: the pane must be listed by `herdr agent list` as an
 # AGENT pane. A pane that is a plain shell, a dead pane or a remembered ghost is never returned, so nothing
 # is ever typed into one.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'arm-holder-pane.sh — which herdr pane holds this machine'"'"'s arm?'; exit 0 ;; esac; fi
 set -u
 ROOT="$(CDPATH='' cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 NOTIFY="${ARM_HOLDER_NOTIFY:-$ROOT/bin/agents/eindri-notify.sh}"

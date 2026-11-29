@@ -5,6 +5,8 @@
 #
 # nýr (fresh) · eldri (aging, over --eldri days) · forn (old, over --forn days) · safn (archive:
 # declares a successor). Nothing is deleted for being old — an old document MOVES (Rule 11).
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'grade.sh — Dellingr: how fresh is a document?'; exit 0 ;; esac; fi
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 hoard="$(bash "$ROOT/bin/vault/hodd.sh" path 2>/dev/null || true)"; [ -n "$hoard" ] || exit 1

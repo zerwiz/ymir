@@ -24,6 +24,15 @@
 #   bin/gates/fixes.sh components                  # just the names
 #
 # Exit: 0 ok, 1 error, 2 usage.
+
+# card:
+#   id: fix-notes
+#   does: record, list and read fix notes by component
+#   when: write a fix note; what was fixed before
+#   run: bin/gates/fixes.sh list <component>
+#   effect: read, write
+#   test: bin/gates/tests/test_fixes_validate.sh
+# end card
 set -u
 
 VERSION="1.0.0"

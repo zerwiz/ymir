@@ -49,6 +49,10 @@ cannot disagree about whether a seat is standing.
 Usage: herdr-agents.py [--json] [--tsv] [--panes] [--find [--cwd P] [--pane P]]
                        [--verdict|--pane-room --pane P] [--room --label L]
 """
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print('herdr-agents.py — list the agents standing in this herdr session, as TOON.')
+    raise SystemExit(0)
 import json
 import subprocess
 import sys

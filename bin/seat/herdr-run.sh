@@ -719,7 +719,11 @@ $PROMPT" ;;
         brief_dir="$STATE_DIR/eindri-briefs"; mkdir -p "$brief_dir"
         brief_file="$brief_dir/$NAME.md"; printf '%s\n' "$PROMPT" >"$brief_file"
         launch="cd $(printf '%q' "$SEAT_CWD") && $(printf '%q' "$KIND")"
-        for (( _i=0; _i<${#MODEL_ARGS[@]}; _i++ )); do launch+=" $(printf '%q' "${MODEL_ARGS[$_i]}")"; done
+        # MODEL_ARGS may open with `--`: that is herdr's separator on the `agent start` road, never the
+        # harness's. Typed into the pane it ends the harness's own options, so the first flag
+        # ("--permission-mode") became the worker's prompt and the profile was never applied.
+        _i=0; [ "${MODEL_ARGS[0]:-}" = -- ] && _i=1
+        for (( ; _i<${#MODEL_ARGS[@]}; _i++ )); do launch+=" $(printf '%q' "${MODEL_ARGS[$_i]}")"; done
         launch+=" -- \"\$(cat $(printf '%q' "$brief_file"))\""
         if hdr pane run "$pane" "$launch" >/dev/null 2>&1; then
           seat_form="0.7 pane-run"

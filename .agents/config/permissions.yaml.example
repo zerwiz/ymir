@@ -1,0 +1,37 @@
+# permissions.yaml — one file, your permissions (plan 394). Copy it to <home>/config/permissions.yaml and edit it.
+# Shape: config/permissions.schema.json. Check it: bin/records/permissions.sh check
+# Every name below is an example. The values are the cautious ones; widen them only on purpose.
+# Today only the `review` section changes what a door does; `check` names every section nothing reads yet.
+version: 1
+
+tools:
+  default: ask                 # read-only · ask · auto-edit · full
+  projects:
+    example-app:
+      mode: auto-edit
+      extra_roots: []
+      secret_paths: [".env"]
+
+merge:
+  default_stage: stable        # dev · stable · archived — for a project with no stage of its own
+  stages:
+    dev: keeper                # the reviewing machine merges on green gates and the judge's approval
+    stable: click              # the judge approves, you merge
+    archived: never
+  projects:
+    example-app:
+      stage: dev
+
+# review:                      # leave a key out and the door keeps its current setting
+#   role: heart                # the machine role that reviews
+#   harness: claude
+#   model: claude/claude-opus-5-5
+#   effort: high
+
+autonomy:
+  stop: false                  # true: every agent asks before acting
+  default: ask                 # alone · ask · never
+
+outbound:
+  default: ask
+  never_say: []

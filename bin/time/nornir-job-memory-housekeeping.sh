@@ -18,6 +18,8 @@
 #   BROKK_MIMIR_DB       vector/engram db path to inspect
 #   BROKK_MEMORY_PRUNE   set 1 to enable pruning after a successful backup
 #   BROKK_MEMORY_PRUNE_DAYS  age threshold for pruning (default 7)
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'nornir-job-memory-housekeeping.sh - Muninn, the raven of memory.'; exit 0 ;; esac; fi
 set -u
 # The ONE resolver (Rule 07): env -> the recorded choice -> the one default.
 if [ -z "${YMIR_HOARD_LIB_LOADED:-}" ]; then

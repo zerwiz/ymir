@@ -34,6 +34,10 @@ Prints one TOON row per commit and a verdict line. Exit: 0 carries · 1 does not
 """
 from __future__ import annotations
 
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print("judge-carry.py — may the judge's approval of one head carry over to a newer head?")
+    raise SystemExit(0)
 import re
 import subprocess
 import sys

@@ -20,6 +20,8 @@
 #
 # Stateless: read sources → scrape → write markdown under the marketing
 # workspace → carve one Rune → exit.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'nornir-job-bragi-scrape.sh — Bragi, on the loom: the scheduled scrape round.'; exit 0 ;; esac; fi
 set -u
 # The ONE resolver (Rule 07): env -> the recorded choice -> the one default.
 if [ -z "${YMIR_HOARD_LIB_LOADED:-}" ]; then

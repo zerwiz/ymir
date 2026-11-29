@@ -14,6 +14,8 @@
 #
 # Usage: pr-watch.sh [--dry-run] [--hours N] [--status]
 # Exit: 0 ran · 1 a fault (named) · 2 usage.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'pr-watch.sh — TELL HIM a PR arrived.'; exit 0 ;; esac; fi
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(CDPATH='' cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do [ "$PWD" = / ] && break; cd ..; done; pwd)"

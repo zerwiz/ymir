@@ -12,6 +12,8 @@
 # The list lives in $YMIR_HOME/config/guardian.yaml under `canary:`, because a path is the
 # operator's, not a script's (Rule 07). A miss is CRITICAL and goes to the arm — a deleted canary
 # is not a warning, it is a recovery.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'garmr-canary.sh — the deletion tripwire: files that must never vanish.'; exit 0 ;; esac; fi
 set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"

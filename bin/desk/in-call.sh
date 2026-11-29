@@ -28,6 +28,8 @@
 #
 # A server or a hand seat has no desk: the guard reports free there (a clean skip, said).
 # Exit: 0 free · 3 held · 2 usage.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'in-call.sh — the one door that says whether the operator is in a call (plan 271).'; exit 0 ;; esac; fi
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"

@@ -185,15 +185,28 @@ def to_holder(r: dict, line: str, origin: str) -> tuple[bool, str]:
     return (True, "the arm holder's wake queue") if rc == 0 else (False, f"the arm did not take it: {out}")
 
 
+def claims_note(answer: str) -> str:
+    """What the answer claims, checked on the artifact before it is passed on (plan 387). It never stops a reply."""
+    try:
+        done = subprocess.run([sys.executable, "-I", str(ROOT / "bin/agents/claim_check.py"), "note", answer],
+                              capture_output=True, text=True, timeout=150, stdin=subprocess.DEVNULL)
+        if done.returncode == 0:
+            return flat(done.stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        pass
+    return "[claims unchecked: the check did not run]"
+
+
 def deliver(r: dict, answer: str) -> tuple[bool, str]:
     body = flat(answer)
+    checked = claims_note(answer)
     if len(body) > CAP:
         keep = state() / "long" / (hashlib.sha256(body.encode()).hexdigest()[:16] + ".md")
         keep.parent.mkdir(parents=True, exist_ok=True)
         keep.write_text(answer + "\n", encoding="utf-8")
         body = f"{body[:CAP]} … (the whole answer: {keep} on {me()})"
     origin = flat(os.environ.get("YMIR_REPLY_ORIGIN") or f"agent in a session · {me()}").replace("]", ")")
-    line = f"[reply from {origin}] {body}"
+    line = f"[reply from {origin}] {body}" + (f" {checked}" if checked else "")
     here = r["machine"] == me()
     kind = r["road"]
     if kind == "arm":
@@ -299,6 +312,19 @@ def file_question(errand: str, shelf: str, question: str) -> Path:
         fh.write(f"{question}\n" if new else f"\n{question}\n")
         fh.write(f"\n(asked {datetime.now().astimezone().isoformat(timespec='seconds')})\n")
     return path
+
+
+def already_asked(errand: str, question: str) -> str:
+    """A decision is asked once (bin/agents/decision.sh): the ledger's word on this question, with this errand added
+    to what it blocks, else ''. A ledger that cannot be read never swallows a question."""
+    ledger = door("YMIR_REPLY_DECISION", "agents/decision.sh")
+    try:
+        r = subprocess.run(["bash", ledger, "ask", question, "--blocks", errand, "--by", errand],
+                           capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    # 0 answered, 3 open; a question the ledger does not hold is refused (2) because it carries no recommendation
+    return r.stdout.strip() if r.returncode in (0, 3) and r.stdout.startswith("D-") else ""
 
 
 def report(rows: list[tuple[str, str, bool, str]]) -> None:
@@ -561,7 +587,7 @@ def main(argv: list[str]) -> int:
         except (OSError, ValueError, KeyError, AttributeError) as exc:
             print(f"reply: the turn could not be read, so nothing was answered — {exc}", file=sys.stderr)
             return 1
-    to, errand, ask, text, i = "", "", False, [], 0
+    to, errand, ask, text, i, anew = "", "", False, [], 0, False
     while i < len(argv):
         if argv[i] in ("--to", "--errand") and i + 1 < len(argv):
             if argv[i] == "--to":
@@ -572,6 +598,9 @@ def main(argv: list[str]) -> int:
             continue
         if argv[i] == "--ask":
             ask, i = True, i + 1
+            continue
+        if argv[i] == "--new":  # ask although the ledger holds a question that reads the same
+            anew, i = True, i + 1
             continue
         text.append(argv[i])
         i += 1
@@ -587,6 +616,11 @@ def main(argv: list[str]) -> int:
             print("reply: no sender is recorded for this errand — name it with --errand <id>. Nothing was sent.",
                   file=sys.stderr)
             return 3
+        known = "" if anew else already_asked(errand, body)
+        if known:
+            print(f"reply: not filed and not sent — the decisions ledger already holds it:\n{known}\n"
+                  f"If yours is a different question, ask it again with --new.")
+            return 0
         try:
             filed = file_question(errand, record.get("shelf") or str(state()), body)
         except OSError as exc:

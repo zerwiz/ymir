@@ -12,6 +12,8 @@
 #
 # Usage: syn-spawn-pretool-check.sh --command <bash command>
 # Exit:  0 = allow, 2 = block (stderr carries the reason and the remedy)
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'syn-spawn-pretool-check.sh - PreToolUse seatbelt for spawning and for typing.'; exit 0 ;; esac; fi
 set -u
 
 command_text=""

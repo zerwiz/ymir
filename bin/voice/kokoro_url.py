@@ -13,6 +13,10 @@ as it always did; it may name the base or the full speech endpoint.
 """
 from __future__ import annotations
 
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print('kokoro_url.py — the Python face of bin/voice/kokoro-lib.sh (plan 326.0, Rule 07).')
+    raise SystemExit(0)
 import os
 import subprocess
 from pathlib import Path

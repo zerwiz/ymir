@@ -9,6 +9,8 @@
 #
 # What is measured here: the config file, the tunnel id it declares, its hostnames, its upstreams, and whether a process
 # is running with that config. Whether each name ANSWERS is measured separately by tunnels-status.sh.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'tunnels-registry.sh — emit the registry'"'"'s `tunnels:` block from the cloudflared configs that actually exist.'; exit 0 ;; esac; fi
 set -uo pipefail
 CD="${CLOUDFLARED_DIR:-$HOME/.cloudflared}"
 # The home is resolved, never assumed (RULES/07): the one resolver is bin/vault/hoard-lib.sh.

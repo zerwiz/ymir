@@ -9,6 +9,8 @@
 #
 #   cron-registry.sh           human list
 #   cron-registry.sh --yaml    the record
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'cron-registry.sh — every scheduled thing on this machine: the Nornir rows, the system timers, the user timers.'; exit 0 ;; esac; fi
 set -uo pipefail
 mode="${1:-table}"
 # The home is resolved, never assumed (RULES/07): the one resolver is bin/vault/hoard-lib.sh.

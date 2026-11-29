@@ -33,6 +33,7 @@
 #
 # Config (Rule 07 — env with one documented default):
 #   YMIR_AUTO_REVIEW    on|off              default on
+#   Harness, model and effort come first from the permissions file (bin/records/permissions.sh, plan 394).
 #   YMIR_REVIEW_HARNESS pi|...              default from the roster (Forseti), else pi
 #   YMIR_REVIEW_MODEL   provider/model      default: resolved by bin/model/agent-model.sh forseti
 #   YMIR_REVIEW_EFFORT  low..max            default high
@@ -143,6 +144,25 @@ fi
 REVIEW_ID="${ID:+$ID-review}"
 AUTO="${YMIR_AUTO_REVIEW:-on}"
 HARNESS="${YMIR_REVIEW_HARNESS:-}"
+# THE USER'S PERMISSIONS FILE (plan 394): its `review` section names the judge's harness, model and effort.
+# One run's YMIR_REVIEW_* still wins; no file or no key leaves the roster below in charge; an invalid file
+# seats no judge, because a setting that cannot be read is never guessed.
+_perm_err="$(mktemp)"
+perm_review() {  # <key> <result-var>
+  local _pv _prc=0
+  [ -f "$SCRIPT_DIR/../records/permissions.sh" ] || { printf -v "$2" '%s' ""; return 0; }
+  _pv="$(bash "$SCRIPT_DIR/../records/permissions.sh" get "review.$1" 2>"$_perm_err")" || _prc=$?
+  case "$_prc" in
+    0) printf -v "$2" '%s' "$_pv" ;;
+    3) printf -v "$2" '%s' "" ;;
+    *) cat "$_perm_err" >&2; rm -f "$_perm_err"; printf 'error: the permissions file cannot be read, so no judge is seated\nhelp: bin/records/permissions.sh check\n' >&2; exit 1 ;;
+  esac
+}
+perm_review harness PERM_HARNESS
+perm_review model PERM_MODEL
+perm_review effort PERM_EFFORT
+rm -f "$_perm_err"
+HARNESS="${HARNESS:-$PERM_HARNESS}"
 # The judge's model is RESOLVED for THIS seat (plan 206 §11, the Allfather: "all users and
 # computers have different models and capabilities"). The code names no model id: the fleet
 # declares its choice in the private home, the seat's own catalogue says whether it can serve
@@ -166,11 +186,11 @@ _cfg_model=""
 _unpin=(env)
 [ -n "$_cfg_model" ] && _unpin=(env -u YMIR_FORSETI_MODEL)
 _model_err="$(mktemp)"
-MODEL="${YMIR_REVIEW_MODEL:-$("${_unpin[@]}" bash "$ROOT/bin/model/agent-model.sh" forseti --plain --harness "$HARNESS" 2>"$_model_err" || true)}"
+MODEL="${YMIR_REVIEW_MODEL:-${PERM_MODEL:-$("${_unpin[@]}" bash "$ROOT/bin/model/agent-model.sh" forseti --plain --harness "$HARNESS" 2>"$_model_err" || true)}}"
 unset _cfg_model _unpin
 [ -n "$MODEL" ] || { printf 'error: no model resolved for the judge on this seat\n' >&2; grep 'REFUSED' "$_model_err" >&2; rm -f "$_model_err"; printf 'help: bin/model/agent-model.sh forseti --explain (a model this seat cannot serve is a refusal, not a fallback)\n' >&2; exit 1; }
 rm -f "$_model_err"
-EFFORT="${YMIR_REVIEW_EFFORT:-high}"
+EFFORT="${YMIR_REVIEW_EFFORT:-${PERM_EFFORT:-high}}"
 BACKEND="${YMIR_REVIEW_BACKEND:-herdr}"
 # YMIR_REVIEW_DRY=1 behaves exactly as --dry-run: resolve and print the spawn
 # line without seating the judge. It lets the whole spine be proved (the acclaim

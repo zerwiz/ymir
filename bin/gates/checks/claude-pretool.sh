@@ -8,6 +8,8 @@
 #
 # Inert for any tool but Bash and for an empty command. Never blocks on its own failure: a
 # malformed payload or a missing check exits 0 (a broken seatbelt must not stop the hall).
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'claude-pretool.sh — Claude Code'"'"'s PreToolUse seam onto the house'"'"'s pre-tool checks (plan 239 P2).'; exit 0 ;; esac; fi
 set -uo pipefail
 ROOT="${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 payload="$(cat)"

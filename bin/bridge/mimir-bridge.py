@@ -34,6 +34,10 @@ No secrets here; the store is in the hoard. Stdlib only (plus the engine).
 
 from __future__ import annotations
 
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print('mimir-bridge.py — the HTTP face of the well (Mimirsbrunn / engram, :4602).')
+    raise SystemExit(0)
 import hashlib
 import importlib.util
 import inspect as _inspect

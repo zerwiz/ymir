@@ -14,6 +14,8 @@ its page here in the same change (see `AGENTS.md` → *Feature how-tos*).
 | Unlock the vault (Hnitbjörg) with your phone | [unlock-the-vault-with-your-phone.md](unlock-the-vault-with-your-phone.md) |
 | The TUI frame check (`pi` renders inside the terminal) | [the-tui-frame-check.md](the-tui-frame-check.md) |
 | The outbound gate (nothing leaves until you have read it) | [the-outbound-gate.md](the-outbound-gate.md) |
+| The never-say guard (what must never leave, stopped precisely; not yet wired) | [the-never-say-guard.md](the-never-say-guard.md) |
+| Borrow a mailbox grant (a letter leaves when the grant is on another seat) | [borrow-a-mailbox-grant.md](borrow-a-mailbox-grant.md) |
 | The collaboration doors (who is with us, and how far) | [the-collaboration-doors.md](the-collaboration-doors.md) |
 
 **Built 2026-11-28:**
@@ -85,6 +87,8 @@ its page here in the same change (see `AGENTS.md` → *Feature how-tos*).
   [the-seats-and-the-arm.md](the-seats-and-the-arm.md)
 - The helm knows itself — who holds it, what for, which machine, which pin; Rödd on the pin:
   [the-helm-knows-itself.md](the-helm-knows-itself.md)
+- Fleet roads — how seats reach each other, the hand's userspace road, and the red row for a missing road:
+  [fleet-roads.md](fleet-roads.md)
 - Build a fleet — the home, each machine by role, the arm-holder checklist, and how two fleets speak:
   [build-a-fleet.md](build-a-fleet.md)
 - Telegram across the fleet — a bot per machine, and the road between them:

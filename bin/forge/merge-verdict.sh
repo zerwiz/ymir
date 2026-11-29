@@ -9,6 +9,8 @@
 #
 #   merge-verdict.sh <pr>          exit 0 = may merge, 1 = may not, 2 = could not tell
 # Anything it cannot measure is a NO. Silence is never consent in a merge.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'merge-verdict.sh — may this PR be merged right now?'; exit 0 ;; esac; fi
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 pr="${1:-}"

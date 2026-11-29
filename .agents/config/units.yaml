@@ -17,6 +17,10 @@
 # discovered from apps/*/{electron,resources}/*.desktop.in and *.service.in, so a new app joins by
 # shipping its template. `units.sh list` prints every app under apps/ and what it seats.
 #
+# gate: `heart` or `not-heart` — the unit stands on exactly that side of the fleet, judged by
+# `bin/fleet/role.sh is-heart` (a machine with no fleet is its own heart). A gate holds even when the
+# unit is asked for by name, and an installed unit on the wrong side is turned off (its file is kept).
+#
 # roles: the fleet roles the unit belongs on (heart forge dev hand), or `all`. A seat whose role
 # is not resolved owes everything (a clean install owes before it knows).
 version: 1
@@ -168,6 +172,80 @@ units:
     workdir: "."
     exec: "/usr/bin/env bash bin/time/nornir-job-dispatch.sh"
     timer: { description: "dispatcher — every 10 minutes: read the queues, propose at most DISPATCH_MAX, record the run", boot: 6min, every: 10min, accuracy: 30s }
+
+  # the arm comes back by itself after a boot (plan 392 step 1): seated in herdr with the session lock
+  # and its channel, then supervised; a lost arm ends the unit non-zero and systemd seats it again
+  - name: ymir-arm
+    mode: render
+    kind: service
+    roles: all
+    gate: heart
+    description: "Ymir arm — the primary agent in herdr with the lock and its channel, seated at boot and supervised"
+    workdir: "."
+    exec: "/usr/bin/env bash bin/seat/arm-seat.sh run"
+    # `restart: false` keeps it off the update's restart list: an update runs inside a live session, where a
+    # raised arm rightly refuses to seat, and the update would read that as a broken release and roll back
+    restart: false
+    extra: ["Restart=on-failure", "RestartSec=60"]
+    unit_extra: ["After=herdr-server.service ymir-seat-lock.service", "Wants=herdr-server.service", "StartLimitIntervalSec=900", "StartLimitBurst=4"]
+    wanted_by: default.target
+
+  # plan 392 rule 5: the watcher of the heart does not run on the heart
+  - name: ymir-arm-watch
+    mode: render
+    kind: timer
+    roles: all
+    gate: not-heart
+    description: "ymir-arm-watch — is the heart's arm alive and on its channel; one message when it breaks, one when it returns"
+    workdir: "."
+    exec: "/usr/bin/env bash bin/seat/arm-watch.sh check"
+    extra: ["TimeoutStartSec=180"]
+    timer: { description: "ymir-arm-watch — every 10 minutes", boot: 3min, every: 10min, accuracy: 1min }
+
+  # the business desk (plan 392, B-1 and B-2): the business hall headless, and its own walled Telegram bot.
+  # Written on the heart; enabled by `bin/business/desk.sh install`. Both end cleanly (and stay down) while the
+  # home holds no config/business.yaml or no bot token.
+  - name: business-hall
+    mode: render
+    kind: service
+    roles: [heart]
+    gate: heart
+    description: "business hall — raised headless on loopback and watched"
+    workdir: "."
+    exec: "/usr/bin/env bash bin/business/desk.sh hall"
+    env: { PATH: "@HOME@/.local/bin:@HOME@/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
+    restart: on-failure
+    extra: ["RestartSec=30", "TimeoutStopSec=60", "RestartPreventExitStatus=3"]
+    unit_extra: ["After=network-online.target"]
+    wanted_by: default.target
+
+  - name: business-telegram
+    mode: render
+    kind: service
+    roles: [heart]
+    gate: heart
+    description: "business desk — its own Telegram bot, behind its walls"
+    workdir: "."
+    exec: "/usr/bin/env bash bin/business/desk.sh telegram"
+    env: { PATH: "@HOME@/.local/bin:@HOME@/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
+    restart: on-failure
+    extra: ["RestartSec=60", "RestartPreventExitStatus=3"]
+    unit_extra: ["After=network-online.target"]
+    wanted_by: default.target
+
+  - name: business-web
+    mode: render
+    kind: service
+    roles: [heart]
+    gate: heart
+    description: "business hall web face — behind the house sign-in, with the letters page"
+    workdir: "."
+    exec: "/usr/bin/env bash bin/business/desk.sh web"
+    env: { PATH: "@HOME@/.local/bin:@HOME@/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
+    restart: on-failure
+    extra: ["RestartSec=60", "RestartPreventExitStatus=3", "TimeoutStopSec=60"]
+    unit_extra: ["After=network-online.target"]
+    wanted_by: default.target
 
   # ── adopted: written by their own installers, moved onto the pin here ────────
   - { name: bifrost,           mode: adopt, kind: service, roles: all }

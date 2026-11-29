@@ -38,6 +38,10 @@ Usage: house-colour-guard.py check ROOT [file ...]   (no files: every tracked te
        house-colour-guard.py --fix ROOT file ...
 Exit:  0 clean · 1 a finding outside the allow list · 2 usage
 """
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print('house-colour-guard.py — the engine behind house-colour-guard.sh (RULES/54).')
+    raise SystemExit(0)
 import colorsys
 import fnmatch
 import os

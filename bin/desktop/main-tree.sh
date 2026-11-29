@@ -15,6 +15,8 @@
 #   main-tree.sh --check    # 0 when the tree in $PWD is already canonical, 1 when it is a worktree
 #
 # Exit: 0 resolved · 1 cannot resolve (a caller must refuse rather than guess)
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'main-tree.sh — THE TREE THE LAUNCHERS POINT AT, which is never a worktree.'; exit 0 ;; esac; fi
 set -uo pipefail
 check=0; tree="${PWD}"
 for a in "$@"; do case "$a" in --check) check=1 ;; *) tree="$a" ;; esac; done

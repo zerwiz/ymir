@@ -13,7 +13,15 @@
 #   role.sh validate           # every role in the roster is known (exit 1 if not)
 #   role.sh resolve [--host h] # the roles to install with, strongest source first
 #   role.sh resolve --why      # the same, plus which source answered (tab-separated)
+#   role.sh heart              # the host the registry names as the heart (empty when none)
+#   role.sh is-heart [--host h]    # is this machine the heart? exit 0 yes · 1 no · 2 cannot tell
 #   role.sh --version
+#
+# `is-heart` is the one answer to "does the arm live here". A machine with NO fleet — no registry
+# file, or a registry that holds only this machine and names no other heart — holds every role, so it
+# is its own heart. In a fleet the heart is the machine the registry's `heart` names, or one whose
+# roles hold `heart` when no heart is named; $YMIR_ROLE speaks first, as it does for `resolve`. A
+# registry that cannot be read is exit 2: nothing is seated or turned off on a guess.
 #
 # `resolve` is the READ road the installer gates its component set on: an
 # explicit $YMIR_ROLE wins, then this registry by hostname, then the machine's
@@ -24,7 +32,7 @@ set -u
 
 VERSION="1.0.0"
 case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  -h|--help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+  -h|--help) sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="${BROKK_ROOT_OVERRIDE:-$(CDPATH='' cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do [ "$PWD" = / ] && break; cd ..; done; pwd)}"
@@ -41,7 +49,7 @@ REGISTRY="${YMIR_FLEET_REGISTRY:-$YMIR_HOME_ROOT/hodd/data/fleet.json}"
 HOST="${YMIR_HOST:-$(hostname -s 2>/dev/null | tr 'A-Z' 'a-z')}"
 KNOWN="heart forge dev hand"
 
-usage() { printf 'error: %s\nhelp: role.sh show [host] | set <host> <roles> | rm <host> | validate | resolve [--host h] [--why]\n' "$1" >&2; exit 2; }
+usage() { printf 'error: %s\nhelp: role.sh show [host] | set <host> <roles> | rm <host> | validate | resolve [--host h] [--why] | heart | is-heart [--host h]\n' "$1" >&2; exit 2; }
 
 case "${1-show}" in
   show)
@@ -113,6 +121,58 @@ if heart and heart not in (doc.get("hosts") or {}): print(f"role: heart {heart} 
 if bad:
     print("role: UNKNOWN roles -> " + ", ".join(bad)); raise SystemExit(1)
 print("role: all roles known")
+PY
+    ;;
+  heart)
+    python3 - "$REGISTRY" <<'PY'
+import json, sys
+try: doc = json.load(open(sys.argv[1]))
+except FileNotFoundError: doc = {}
+except Exception: sys.exit(2)
+named = doc.get("heart") or ""
+if not named:
+    holders = [h for h, v in (doc.get("hosts") or {}).items() if "heart" in ((v or {}).get("roles") or [])]
+    named = holders[0] if len(holders) == 1 else ""
+print(named)
+PY
+    ;;
+  is-heart)
+    shift; H_HOST="$HOST"
+    while [ $# -gt 0 ]; do
+      case "$1" in --host) H_HOST="${2-}"; shift 2 ;; *) usage "is-heart: unknown flag $1" ;; esac
+    done
+    python3 - "$REGISTRY" "$H_HOST" "${YMIR_ROLE:-}" <<'PY'
+import json, sys
+reg, host, env_role = sys.argv[1:4]
+
+def say(code, why):
+    print(("yes" if code == 0 else "no" if code == 1 else "unknown") + "\t" + why)
+    sys.exit(code)
+
+env = [r for r in env_role.split(",") if r]
+if "heart" in env:
+    say(0, "YMIR_ROLE names heart")
+try:
+    with open(reg) as fh:
+        doc = json.load(fh)
+    hosts = doc.get("hosts") or {}
+    named = doc.get("heart") or ""
+    mine = (hosts.get(host) or {}).get("roles") or []
+except FileNotFoundError:
+    say(0, "no fleet file: a single machine holds every role")
+except Exception:
+    say(2, f"the fleet registry cannot be read ({reg})")
+if not [h for h in hosts if h != host] and named in ("", host):
+    say(0, "a fleet of one: this machine is its own heart")
+if env:
+    say(1, f"YMIR_ROLE is {env_role}, without heart")
+if named:
+    if named == host:
+        say(0, "the registry names this machine the heart")
+    say(1, f"the heart is {named}")
+if "heart" in mine:
+    say(0, "this machine's roles hold heart")
+say(1, "no heart is named for this machine")
 PY
     ;;
   resolve)

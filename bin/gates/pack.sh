@@ -22,6 +22,8 @@
 # (one owner/repo per line) for repositories that are not apps.
 #
 # Exit: 0 done / current · 1 a refusal, or a repository not current · 2 usage.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'pack.sh — Ymir'"'"'s gate pack: one set of gates, kept here, seated byte for byte in every app repository.'; exit 0 ;; esac; fi
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PACK="$ROOT/bin/gates/pack"

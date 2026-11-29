@@ -15,6 +15,8 @@
 #   bin/forge/verdict-watch.sh --status   # what has been delivered, and when
 #
 # Exit: 0 ran (delivered N) · 1 a delivery failed loudly · 2 usage.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'verdict-watch.sh — EVERY report is delivered, because the ARTEFACT is watched, not the agent.'; exit 0 ;; esac; fi
 set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(CDPATH='' cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do

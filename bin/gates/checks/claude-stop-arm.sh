@@ -17,6 +17,8 @@
 #      room — and exits 2, which wakes Claude even while idle.
 #
 # Inert outside a checkout with bin/pi/syn-watch-arm.sh. Exit: 0 inert/healthy · 2 wake.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'claude-stop-arm.sh — Claude Code'"'"'s Stop-hook arm: ONE client per session, only for the helm, and a wake that arrives with its instruction (plan 239 P4, proven…'; exit 0 ;; esac; fi
 set -uo pipefail
 ROOT="${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 cat >/dev/null 2>&1 || true            # drain the hook payload; we never block on it

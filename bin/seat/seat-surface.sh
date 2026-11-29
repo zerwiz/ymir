@@ -194,7 +194,9 @@ link() {
 case "${1:-}" in
   -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//;s/^$//' | head -14; exit 0 ;;
   --check)
-    render || exit 1
+    # A CHECK WRITES NOTHING (plan 389). It rendered first, so a check run from any tree (a worktree's test)
+    # re-pointed the live seat files, and every harness's contract with them, at that tree.
+    [ -r "$SEAT" ] || { printf 'seat-surface: %s is not rendered — run bin/seat/seat-surface.sh\n' "$SEAT"; exit 1; }
     NAME="$(bash "$SID" "$HOST" 2>/dev/null)"
     bad=0
     head1="$(sed -n '4p' "$SEAT" 2>/dev/null)"

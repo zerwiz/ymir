@@ -23,6 +23,8 @@
 #
 # It checks the SOURCE shelf (.pi/shared/extensions). The seat copies it; verify-seat proves the
 # copy parses. Copying the mistake faithfully is not a new mistake.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'extension-api-check.sh — a Ymir extension must speak Pi'"'"'s ACTUAL tool API.'; exit 0 ;; esac; fi
 set -uo pipefail
 
 _root() {

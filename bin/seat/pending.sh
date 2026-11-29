@@ -6,6 +6,8 @@
 # Near-the-loop only works if the operator can see, in one place, what is blocked on him.
 # Today that knowledge is scattered across four truthful-but-separate shelves. This door
 # reads them and prints one list; it never decides anything, and it never writes.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'pending.sh — everything that is waiting on the operator, in ONE list.'; exit 0 ;; esac; fi
 set -u
 JSON=0
 [ "${1-}" = "--json" ] && JSON=1
@@ -32,6 +34,17 @@ try:
                          capture_output=True, text=True, timeout=25).stdout
     for p in json.loads(out or "[]"):
         add("pull request", f'#{p["number"]} {p["title"][:70]}', "github", p.get("createdAt", "")[:10])
+except Exception:
+    pass
+
+# 1b · open decisions, each with its recommendation (bin/agents/decision.sh, plan 388)
+try:
+    out = subprocess.run(["bash", os.path.join(root, "bin/agents/decision.sh"), "list", "--json"],
+                         env={**os.environ, "DECISION_STATE": state},
+                         capture_output=True, text=True, timeout=25).stdout
+    for d in json.loads(out or "[]"):
+        add("decision", f'{d["id"]} {d["question"][:90]} → recommended: {d["recommend"][:60]}', "decision.sh show",
+            d.get("at", "")[:10])
 except Exception:
     pass
 

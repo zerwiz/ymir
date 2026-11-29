@@ -15,6 +15,8 @@
 # errand's own record (<shelf>/<errand>.sender), and sender= sender_road= sender_address= sender_machine= in the
 # errand's meta when --meta names a file that exists. <shelf> is where the errand's question is filed.
 # Exit: 0 ok · 1 nothing recorded · 2 usage.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'sender.sh — who sent a worker out, kept with the errand, and what the worker is told about answering them.'; exit 0 ;; esac; fi
 set -u
 HERE="$(CDPATH='' cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MARKER='<!-- eindri-sender:v1 -->'

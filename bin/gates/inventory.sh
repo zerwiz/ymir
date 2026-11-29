@@ -26,11 +26,16 @@
 #   verdict     tested · wired · internal · orphan        (liveness, strongest first)
 #   disposition keep · migrate → src/ymir_runtime/<mod> · retire · provenance
 #   called-by   the doors that invoke it
+#   state       broken · forward · copy · no-caller · tested · unproven
+#   help        how --help is answered (bin/gates/help-line.py)
 #
 #   bin/gates/inventory.sh            # write bin/README.md, bin/INDEX.md, bin/<folder>/INDEX.md,
 #                                     #   .agents/backend/README.md — and nothing else
-#   bin/gates/inventory.sh --check    # judge the SOURCES: a door no index can see, or one
-#                                     #   with no header to index it, is refused
+#   bin/gates/inventory.sh --check    # judge the SOURCES: a door no index can see, one with
+#                                     #   no header to index it, or a bin script that does not
+#                                     #   parse (bin/gates/registers/broken-known.tsv) is refused
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'inventory.sh — the honest index of the two shelves nobody can read.'; exit 0 ;; esac; fi
 set -uo pipefail
 
 # Walk UP until we find the repo, rather than assuming one level. `bin/gates/capabilities.sh` and
@@ -50,7 +55,8 @@ ROOT="$(_root)"
 MODE="${1:-write}"
 
 python3 - "$ROOT" "$MODE" <<'PY'
-import os, re, subprocess, sys, json
+import importlib.util, os, re, subprocess, sys, json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT, MODE = Path(sys.argv[1]), sys.argv[2]
@@ -155,6 +161,86 @@ BIN_TRACKED = (
 )
 
 
+# ---- state: what the tree itself can prove about a script ---------------------
+def script_lang(text):
+    first = text.split("\n", 1)[0]
+    if not first.startswith("#!"):
+        return None
+    if "python" in first:
+        return "py"
+    if re.search(r"\bbash\b", first):
+        return "bash"
+    if re.search(r"\b(sh|dash)\b", first):
+        return "sh"
+    return None
+
+BASH_NEW = subprocess.run(["bash", "-c", "[ ${BASH_VERSINFO[0]} -ge 4 ]"]).returncode == 0
+
+def parse_fault(path):
+    """The first line of why this script does not parse, or ''. Nothing is run."""
+    text = read(path, 2_000_000)
+    lang = script_lang(text)
+    if lang == "py":
+        try:
+            compile(path.read_bytes(), str(path), "exec")
+        except (SyntaxError, ValueError) as exc:
+            return str(exc)
+    elif lang == "sh" or (lang == "bash" and BASH_NEW):
+        got = subprocess.run([lang, "-n", str(path)], capture_output=True, text=True, errors="replace")
+        if got.returncode:
+            return (got.stderr.strip().splitlines() or ["syntax error"])[0].split(": ", 1)[-1]
+    return ""
+
+SCRIPTS = [ROOT / p for p in tracked if p.startswith("bin/") and tracked_modes[p] != b"120000"]
+with ThreadPoolExecutor(8) as pool:
+    FAULTS = {p.relative_to(ROOT).as_posix(): f for p, f in zip(SCRIPTS, pool.map(parse_fault, SCRIPTS)) if f}
+
+# who names each script, outside tests, fix notes and the indexes themselves
+NAMED_BY = {}
+for p in tracked:
+    if not p.endswith(TEXTY + (".service", ".timer", ".cjs", "pre-commit", "pre-push")):
+        continue
+    if p.startswith(("docs/fixes/", "docs/contract-history/")) or p.endswith(("INDEX.md", "bin/README.md", ".agents/backend/README.md")):
+        continue
+    if "/tests/" in p or ".test." in p or p.rsplit("/", 1)[-1].startswith("test_"):
+        continue
+    for token in set(re.findall(r"[\w.-]+\.(?:sh|py|mjs|cjs)\b", read(ROOT / p))):
+        NAMED_BY.setdefault(token, set()).add(p)
+
+FIRST_COPY = {}
+for p in sorted(p for p in tracked if p.startswith("bin/") and p.endswith((".sh", ".py", ".mjs"))):
+    body = (ROOT / p).read_bytes() if (ROOT / p).is_file() else b""
+    if body:
+        FIRST_COPY.setdefault(body, []).append(p)
+COPY_OF = {}
+for paths in FIRST_COPY.values():
+    original = next((p for p in paths if "/collab/kit/" not in p), paths[0])
+    COPY_OF.update({p: original for p in paths if p != original})
+
+_spec = importlib.util.spec_from_file_location("help_line", ROOT / "bin/gates/help-line.py")
+help_line = None
+if _spec and (ROOT / "bin/gates/help-line.py").is_file():
+    sys.dont_write_bytecode = True
+    help_line = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(help_line)
+HELP_EXEMPT = help_line.exemptions(ROOT) if help_line else {}
+
+def state_of(rel, name, text, tested):
+    if rel in FAULTS:
+        return "broken"
+    if script_lang(text) and text.count("\n") <= 25 and re.search(r"forwarding stub|RETIRED SHIM|thin pointer|thin shim", text, re.I):
+        return "forward"
+    if rel in COPY_OF:
+        return "copy"
+    if script_lang(text) is None:
+        return "-"
+    if (name.endswith((".sh", ".py", ".mjs", ".cjs")) and "/checks.d/" not in rel and "/tests/" not in rel
+            and not name.startswith(("test_", "fm-")) and ".test." not in name
+            and not (NAMED_BY.get(name, set()) - {rel})
+            and not (name.endswith(".py") and re.search(r"(import|from)\s+[\w.]*\b" + re.escape(name[:-3]) + r"\b", CORPUS))):
+        return "no-caller"
+    return "tested" if tested else "unproven"
+
 def analyse(path: Path, shelf: str):
     name = path.name
     # README.md is the inventory's OWN output: emitting its line count makes the
@@ -207,17 +293,25 @@ def analyse(path: Path, shelf: str):
 
     kind = "provenance" if name.startswith("fm-") else (
         "lib" if "-lib" in name else "tool" if is_exec else "data")
-    return dict(file=name, path=path.relative_to(ROOT).as_posix(), does=first_sentence(text), kind=kind, verdict=verdict,
+    rel = path.relative_to(ROOT).as_posix()
+    does = first_sentence(text)
+    # a script's first CODE line is not a description of it
+    if script_lang(text) and not name.startswith("fm-") and not any(
+            re.match(r"""\s*(#(?!!)[# ]*\S{3}|//|/\*|[ru]?(\"\"\"|'''))""", ln) for ln in text.splitlines()[:15]):
+        does = "(no header)"
+    helps = help_line.state(rel, text, HELP_EXEMPT) if help_line and shelf == "bin" else "-"
+    return dict(file=name, path=rel, does=does, kind=kind, verdict=verdict,
+                state=state_of(rel, name, text, tested), help="-" if helps == "not-entry" else helps,
                 disposition=disp, callers=len(called_by),
                 lines=("-" if self_indexed else text.count("\n") + 1))
 
 def table(rows, title_cols):
-    out = [f'{title_cols}[{len(rows)}]{{file,does,kind,verdict,disposition,callers,lines}}:']
+    out = [f'{title_cols}[{len(rows)}]{{file,does,kind,verdict,disposition,callers,lines,state,help}}:']
     for r in sorted(rows, key=lambda x: x["file"]):
         esc = lambda s: str(s).replace('"', "'").replace("\n", " ").strip()
-        out.append('  "%s","%s","%s","%s","%s",%s,%s' % (
+        out.append('  "%s","%s","%s","%s","%s",%s,%s,"%s","%s"' % (
             esc(r["file"]), esc(r["does"]), esc(r["kind"]), esc(r["verdict"]),
-            esc(r["disposition"]), r["callers"], r["lines"]))
+            esc(r["disposition"]), r["callers"], r["lines"], r["state"], r["help"]))
     return "\n".join(out)
 
 def tally(rows, key):
@@ -285,7 +379,14 @@ HEADER = (
     "doors call it · `orphan` = nothing outside `bin/` names it · `provenance` = a\n"
     "vendored `fm-*` script kept byte-comparable to upstream on purpose.\n"
     "`disposition` says what happens to it: `keep`, `migrate → src/…` where the\n"
-    "Python runtime already has the module, `retire` for orphans, `provenance`.\n\n"
+    "Python runtime already has the module, `retire` for orphans, `provenance`.\n"
+    "`state` is read from the source and nothing is run: `broken` = does not parse ·\n"
+    "`forward` = a stub to the new home · `copy` = byte-identical to another file ·\n"
+    "`no-caller` = nothing outside tests and fix notes names it (a candidate, not proof) ·\n"
+    "`tested` = a test names it (not that the test passed) · `unproven` = no test names it.\n"
+    "`help`: `own` · `stamped` · `forwards` · `exempt` (with its reason in\n"
+    "`bin/gates/registers/help-exempt.tsv`) · `none`. Exit codes: `0` done · `1` failed or\n"
+    "a finding · `2` wrong usage (RULES/12).\n\n"
     "## CHANGE LOG\n\n"
     "Every run rewrites this file from the tree; there is no hand-kept content here.\n"
     "The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one\n"
@@ -326,6 +427,8 @@ for shelf, rows in shelves.items():
             g.append(f"**Tally.** verdict: {tally(frag_rows,'verdict')}")
             g.append("")
             g.append(f"**Tally.** disposition: {tally(frag_rows,'disposition')}")
+            g.append("")
+            g.append(f"**Tally.** state: {tally(frag_rows,'state')}")
             body = "\n".join(g) + "\n"
             written.append((target, body, len(frag_rows)))
 
@@ -439,12 +542,22 @@ for shelf, shelf_dir in (("bin", "bin"), (".agents/backend", ".agents/backend"))
         findings.append(("a row for a file git does not track", f"{shelf_dir}/{p}",
                          "the register would name something no clone has — the row is stale from a previous tree"))
     for r in rows:
-        if not str(r.get("does") or "").strip():
+        if str(r.get("does") or "").strip() in ("", "(no header)"):
             findings.append(("a door with an empty header", f"{shelf_dir}/{r['path']}",
                              "the index has nothing to say about it"))
 
 if not written:
     findings.append(("the register rendered nothing", "bin", "a generator that emits no file is not a register"))
+
+known = {}
+_known = ROOT / "bin/gates/registers/broken-known.tsv"
+if _known.exists():
+    for line in _known.read_text(encoding="utf-8").splitlines():
+        if line.strip() and not line.startswith("#"):
+            known[line.split("\t")[0].strip()] = line
+for rel, why in sorted(FAULTS.items()):
+    if rel not in known:
+        findings.append(("a script that does not parse", rel, why))
 
 if findings:
     print(f"inventory --check: {len(findings)} source finding(s) — this is the TREE, not a stale copy", file=sys.stderr)

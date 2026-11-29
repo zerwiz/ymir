@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # arm-talk.sh — the heart speaks into every seat's pane, over that seat's own road (plan 234 P1).
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'arm-talk.sh — the heart speaks into every seat'"'"'s pane, over that seat'"'"'s own road (plan 234 P1).'; exit 0 ;; esac; fi
 set -uo pipefail
 
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

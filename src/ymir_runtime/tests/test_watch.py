@@ -656,7 +656,7 @@ class ErrandWakeTest(ArmTestCase):
         runner = self.herdr({"wA:p1": "working"})
         self.assertEqual(
             watch.raise_line(self.paths, runner=runner),
-            "stale: errand probe has no agent in wX:p1 (status: working: busy)",
+            "stale: errand probe has no agent in wX:p1 (status: working: busy) — left no report",
         )
         self.assertEqual(watch.raise_line(self.paths, runner=runner), "", "the same fact never wakes twice")
 
@@ -680,7 +680,8 @@ class ErrandWakeTest(ArmTestCase):
         self.errand("probe", "working: thinking", age=45 * 60, window="wX:p1")
         runner = self.herdr({"wX:p1": "idle"})
         self.assertEqual(
-            watch.raise_line(self.paths, runner=runner), "stale: errand probe has said nothing for 45 minutes"
+            watch.raise_line(self.paths, runner=runner),
+            "stale: errand probe has said nothing for 45 minutes — left no report; read: herdr agent read wX:p1",
         )
         self.assertEqual(watch.raise_line(self.paths, runner=runner), "")
 
@@ -748,6 +749,91 @@ class ErrandWakeTest(ArmTestCase):
         self.assertEqual(watch.raise_line(self.paths, runner=runner), "")
         last = (self.paths.state / "probe.status").read_text(encoding="utf-8").splitlines()[-1]
         self.assertTrue(last.startswith("false-done: "), last)
+
+
+class UnspokenAndBlockedTest(ArmTestCase):
+    """Plan 384: a seat with no status line is judged, and a dead or blocked one is named."""
+
+    herdr = ErrandWakeTest.herdr
+    errand = ErrandWakeTest.errand
+    repo = ErrandWakeTest.repo
+
+    def setUp(self) -> None:
+        super().setUp()
+        (self.paths.state / ".arm.errand-unspoken-epoch").write_text("1\n", encoding="utf-8")
+
+    def unspoken(self, seat_id: str = "probe", *, age: float = 3600, **meta: str) -> None:
+        fields = {"id": seat_id, "backend": "herdr", "seat_pane": "wX:p1", **meta}
+        meta_file = self.paths.state / f"{seat_id}.meta"
+        meta_file.write_text("".join(f"{k}={v}\n" for k, v in fields.items()), encoding="utf-8")
+        stamp = time.time() - age
+        os.utime(meta_file, (stamp, stamp))
+
+    def test_a_dead_seat_with_no_status_is_named_once(self) -> None:
+        work = self.repo(commits=2, push=False)
+        self.unspoken(worktree=str(work), role="sindri", harness="claude")
+        runner = self.herdr({})
+        # git runs for real here; only herdr is a stand-in
+        both = lambda argv, **kw: runner(argv, **kw) if argv[0] == "herdr" else proc.run(argv, **kw)  # noqa: E731
+        self.assertEqual(
+            watch.errand_wake(self.paths, runner=both),
+            "stale: errand probe has no agent in wX:p1 (no status line was ever written)"
+            " — sindri on claude; left 2 commit(s), no report",
+        )
+        self.assertEqual(watch.errand_wake(self.paths, runner=both), "")
+
+    def test_a_seat_still_settling_is_not_dead(self) -> None:
+        self.unspoken(age=30)
+        self.assertEqual(watch.errand_wake(self.paths, runner=self.herdr({})), "")
+
+    def test_a_filed_report_is_left_to_the_handoff(self) -> None:
+        self.unspoken()
+        self.paths.reports.mkdir(parents=True, exist_ok=True)
+        (self.paths.reports / "probe.md").write_text("done\n", encoding="utf-8")
+        self.assertEqual(watch.errand_wake(self.paths, runner=self.herdr({})), "")
+
+    def test_the_backlog_before_the_first_scan_is_not_judged(self) -> None:
+        (self.paths.state / ".arm.errand-unspoken-epoch").unlink()
+        self.unspoken()
+        self.assertEqual(watch.errand_wake(self.paths, runner=self.herdr({})), "")
+
+    def test_a_working_seat_with_no_status_is_quiet(self) -> None:
+        self.unspoken()
+        self.assertEqual(watch.errand_wake(self.paths, runner=self.herdr({"wX:p1": "working"})), "")
+
+    def test_silence_is_counted_from_the_first_idle_sight(self) -> None:
+        self.unspoken()
+        idle = self.herdr({"wX:p1": "done"})
+        start = time.time()
+        self.assertEqual(watch.errand_wake(self.paths, runner=idle, now=start), "")
+        self.assertEqual(watch.errand_wake(self.paths, runner=idle, now=start + 60), "")
+        self.assertEqual(
+            watch.errand_wake(self.paths, runner=idle, now=start + 31 * 60),
+            "stale: errand probe has said nothing for 31 minutes — left no report; read: herdr agent read wX:p1",
+        )
+        self.assertEqual(watch.errand_wake(self.paths, runner=idle, now=start + 32 * 60), "")
+
+    def test_work_between_two_idles_restarts_the_count(self) -> None:
+        self.unspoken()
+        idle, busy = self.herdr({"wX:p1": "idle"}), self.herdr({"wX:p1": "working"})
+        start = time.time()
+        watch.errand_wake(self.paths, runner=idle, now=start)
+        watch.errand_wake(self.paths, runner=busy, now=start + 20 * 60)
+        watch.errand_wake(self.paths, runner=idle, now=start + 25 * 60)
+        self.assertEqual(watch.errand_wake(self.paths, runner=idle, now=start + 40 * 60), "")
+
+    def test_a_blocked_seat_wakes_once_per_block(self) -> None:
+        self.unspoken()
+        blocked, busy = self.herdr({"wX:p1": "blocked"}), self.herdr({"wX:p1": "working"})
+        line = watch.errand_wake(self.paths, runner=blocked)
+        self.assertTrue(line.startswith("stale: errand probe is blocked in wX:p1"), line)
+        self.assertEqual(watch.errand_wake(self.paths, runner=blocked), "")
+        self.assertEqual(watch.errand_wake(self.paths, runner=busy), "")
+        self.assertEqual(watch.errand_wake(self.paths, runner=blocked), line)
+
+    def test_a_status_that_already_says_waiting_is_not_raised_twice(self) -> None:
+        self.errand("probe", "needs-decision: which base?", window="wX:p1")
+        self.assertEqual(watch.errand_wake(self.paths, runner=self.herdr({"wX:p1": "blocked"})), "")
 
 
 class HonestReportTest(ArmTestCase):

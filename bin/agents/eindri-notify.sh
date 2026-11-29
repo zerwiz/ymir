@@ -20,6 +20,8 @@
 #
 # Refuses loudly when it cannot inject, and says which of the three links broke: a silent success would
 # be the same fault it exists to fix. Exit: 0 injected · 1 could not inject · 2 usage.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'eindri-notify.sh — the ARM-HOLDER'"'"'S INBOX: inject one line into the session that holds the lock.'; exit 0 ;; esac; fi
 set -uo pipefail
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SELF/../.." && pwd)"

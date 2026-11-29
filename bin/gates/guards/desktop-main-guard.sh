@@ -17,6 +17,8 @@
 # are no entries — a machine that installs nothing desktop-side is not a fault (RULES/25).
 #
 # Exit: 0 clean or skipped · 1 a launcher points into a worktree · 2 usage
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'desktop-main-guard.sh — cache: tree — this ward'"'"'s verdict is a pure function of the tracked tree (no $YMIR_HOME read, no service, no clock, no network), so bin…'; exit 0 ;; esac; fi
 set -uo pipefail
 shelf="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 shopt -s nullglob

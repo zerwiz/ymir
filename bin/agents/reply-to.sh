@@ -12,6 +12,8 @@
 # The address comes from, in order: --reply-to, $YMIR_REPLY_TO, the caller's own identity ($HERMES_SESSION_ID,
 # $HERDR_PANE_ID). With none of them the ask is refused: a worker that cannot say who to answer ends in silence.
 # Works solo: the sender and the worker are on one machine and `herdr:` or `issue:` answer there.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'reply-to.sh — every ask carries its return address (plan 365 R1).'; exit 0 ;; esac; fi
 set -u
 STATE="${YMIR_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/ymir}"
 KINDS='hermes|herdr|arm|seat|telegram|issue'

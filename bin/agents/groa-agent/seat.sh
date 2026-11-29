@@ -13,6 +13,8 @@
 #   starts after it on success and on failure (plan 350 C); on macOS one launch agent runs both in turn;
 #   with no user service manager it says so and skips (RULES/05)
 # - runs one `check` to prove the leash works
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'seat.sh — seat Gróa on THIS machine, once.'; exit 0 ;; esac; fi
 set -euo pipefail
 QUIET=0
 for a in "$@"; do [ "$a" = "--quiet" ] && QUIET=1; done

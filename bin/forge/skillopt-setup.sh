@@ -11,6 +11,8 @@
 #
 # Does NOT install model API keys — those come from the
 # operator's config (config/agents.yaml, .env.local).
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'skillopt-setup.sh — one-time SkillOpt installation for Ymir.'; exit 0 ;; esac; fi
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

@@ -12,6 +12,10 @@ Nothing here writes a file into a project.
 """
 from __future__ import annotations
 
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print('figures.py — the figures served through the MCP, never copied into a project (plan 358, 2026-11-22 13:25).')
+    raise SystemExit(0)
 import datetime
 import json
 import os
@@ -135,7 +139,7 @@ def project_rules(proj: Path | None) -> dict:
 # ── the tools ────────────────────────────────────────────────────────────────────────────────
 
 READ_TOOLS = ("ymir_where", "ymir_rule", "ymir_find", "ymir_recall", "ymir_figure", "ymir_veil",
-              "well_recall", "ymir_context", "ymir_pending")
+              "well_recall", "ymir_context", "ymir_pending", "ymir_capability")
 
 
 def tools_for(card: dict, all_tools: list[str]) -> list[str]:

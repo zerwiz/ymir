@@ -17,6 +17,8 @@
 #                          no machine updated itself for five days and nothing said so.
 #   agent                — the old road: a leashed OpenCode model types the commands (GROA_MODEL).
 # A failed update exits non-zero and files a dated fault under $YMIR_HOME/state/groa/faults/.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'groa-agent.sh — Gróa'"'"'s body on a schedule: the updater, leashed, one per install.'; exit 0 ;; esac; fi
 set -uo pipefail
 
 # The tree Gróa runs from is the tree she installs into: the PIN (what every icon and unit runs), never the

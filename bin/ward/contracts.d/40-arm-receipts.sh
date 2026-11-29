@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # A report handed to the arm gets its RECEIVED (plan 350 B): none waits past VEIL_RED_S (600) seconds.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' '40-arm-receipts.sh — A report handed to the arm gets its RECEIVED (plan 350 B): none waits past VEIL_RED_S (600) seconds.'; exit 0 ;; esac; fi
 [ -x "$YMIR_ROOT/bin/agents/veil.sh" ] || { echo "skip: the Veil is not in this tree"; exit 0; }
 bash "$YMIR_ROOT/bin/agents/veil.sh" pending --json 2>/dev/null | python3 -c '
 import json, os, sys

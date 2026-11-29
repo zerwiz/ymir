@@ -33,6 +33,8 @@
 #        app-folder-guard.sh --list-apps
 #        app-folder-guard.sh --version
 # Exit: 0 clean · 1 a finding · 2 usage.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'app-folder-guard.sh — cache: tree — this ward'"'"'s verdict is a pure function of the tracked tree (no $YMIR_HOME read, no service, no clock, no network), so bin/g…'; exit 0 ;; esac; fi
 set -u
 
 VERSION="1.0.0"

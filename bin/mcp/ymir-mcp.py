@@ -13,9 +13,14 @@ Run:  python3 bin/mcp/ymir-mcp.py        (stdio transport)
 """
 from __future__ import annotations
 
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print("ymir-mcp.py — Ymir's own doors over MCP: the tools Pi has as extensions, for every harness (Hermes, OpenCode, Codex, Claude, Cursor…).")
+    raise SystemExit(0)
 import datetime as _dt
 import os
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -28,7 +33,11 @@ except ImportError:  # pragma: no cover - the one production dependency
         "The door is useless without it, so it refuses rather than half-starts."
     )
 
-ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pin_root import PinRoot  # noqa: E402  (next to this file)
+
+# the tree whose doors are run: asked at every use, so a release flip is followed without a restart (plan 395 item 3)
+ROOT = PinRoot(Path(__file__).resolve().parents[2])
 
 def _home() -> Path:
     """The private home, through the house's resolver — never a guess (Rule 07)."""
@@ -234,6 +243,14 @@ def ymir_core_four() -> str:
     """Andhrímnir — The four dials that decide an agent's outcome, in one read: model, context window
     and compaction thresholds, the prompt surfaces in force, and the tool counts."""
     return _run(["bash", str(ROOT / "bin" / "seat" / "core-four.sh")], 60)
+
+@mcp.tool()
+def ymir_capability(words: str = "") -> str:
+    """Sága — Find before you forge: what Ymir can already do, searched by intent in the capability cards
+    (the same registry `bin/gates/capabilities.sh find` reads). Empty `words` lists every card. Ask this
+    before writing a new script."""
+    door = ["bash", str(ROOT / "bin" / "gates" / "capabilities.sh")]
+    return _run(door + (["find", words, "--door", "mcp"] if words.strip() else ["cards"]), 60)
 
 @mcp.tool()
 def ymir_pending() -> str:

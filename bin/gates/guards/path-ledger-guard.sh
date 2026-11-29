@@ -18,6 +18,8 @@
 #   path-ledger-guard.sh --version
 #
 # Exit: 0 clean · 1 a stale reference · 2 usage.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'path-ledger-guard.sh — Rule 25: a path that MOVED may not be referenced again.'; exit 0 ;; esac; fi
 set -u
 
 VERSION="1.0.0"

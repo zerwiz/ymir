@@ -4,6 +4,8 @@
 # One entry point for the daily row: what is restartable, which tunnels answer, who is working, what is scheduled.
 # Kept separate from running-inventory.sh because that one is about containers and takes longer; this one is the four
 # questions an operator actually asks at the start of a day.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'registries-refresh.sh — write the four measured registries for this host into the home.'; exit 0 ;; esac; fi
 set -uo pipefail
 HOST="${HOSTNAME:-$(hostname -s 2>/dev/null || hostname)}"
 # The home is resolved, never assumed (RULES/07): the one resolver is bin/vault/hoard-lib.sh.

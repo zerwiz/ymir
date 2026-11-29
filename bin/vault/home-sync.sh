@@ -7,7 +7,9 @@
 # 2026-11-10. So every edit is a short window: BEGIN (fetch + merge origin) → edit →
 # SHIP (commit named paths, merge origin again, push, retry on a lost race).
 #
-#   home-sync.sh begin                   # fetch + merge origin/main; refuse on a real conflict
+#   home-sync.sh begin                   # fetch + merge origin/main; refuse on a real conflict. Another
+#                                        #   seat's uncommitted file in the way is NAMED, and begin goes on
+#                                        #   with the tree behind: it never stashes or touches that file
 #   home-sync.sh ship "<msg>" <path>…    # begin, stage NAMED paths, commit, push (retries)
 #   home-sync.sh ship --dry-run "<msg>" <path>…   # show what would be staged; touch nothing
 #   home-sync.sh status                  # ahead / behind / dirty, one TOON row
@@ -19,12 +21,23 @@
 #   - never delete a tracked file (Rule 11) and never force-push (Rule 45)
 #   - append-only records merge by UNION through .gitattributes (Rule 06) — never by hand
 #   - a real conflict is refused with the names, never resolved silently
+#   - only the named paths are committed, whatever another seat has staged; when their dirty files
+#     keep this tree from merging, the merge and the push are made in a temporary clean worktree
 #   - the mail spine is REDACTED by a clean filter, and git config does not travel: `setup` seats
 #     it and `ship` REFUSES the spine on a seat without it (plan 116 §18, RULES/24)
 #
 # Env: YMIR_HOME (via hoard-lib) · HOME_SYNC_REMOTE (origin) · HOME_SYNC_BRANCH (main)
 #      HOME_SYNC_TRIES (5) · YMIR_OFFLINE=1 (a stated skip of the fetch, Rule 25)
 # Exit: 0 ok · 1 failed · 2 usage · 3 conflict refused (the tree is left as it was)
+
+# card:
+#   id: home-sync
+#   does: edit the private home: pull first, then commit named paths and push
+#   when: edit the home; ship a plan; commit private files
+#   run: bin/vault/home-sync.sh ship "<msg>" <path>
+#   effect: write, network
+#   test: bin/vault/tests/test_home_redaction_filter.sh
+# end card
 set -uo pipefail
 
 VERSION="1.0.0"
@@ -34,7 +47,7 @@ REMOTE="${HOME_SYNC_REMOTE:-origin}"
 BRANCH="${HOME_SYNC_BRANCH:-main}"
 TRIES="${HOME_SYNC_TRIES:-5}"
 
-usage() { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; }
 case "${1-}" in "") usage >&2; exit 2 ;; -h|--help) usage; exit 0 ;; -v|--version) echo "$VERSION"; exit 0 ;; esac
 
 hoard="$(bash "$ROOT/bin/vault/hodd.sh" path 2>/dev/null || true)"
@@ -97,9 +110,14 @@ merge_origin() {
   # One merge, not a rebase: a rebase replays every local commit and can hit the same
   # append-only file N times; a merge resolves it once, and union attributes make most
   # of those resolutions automatic.
-  local behind; behind="$(g rev-list --count "HEAD..$REMOTE/$BRANCH" 2>/dev/null || echo 0)"
+  local behind said; behind="$(g rev-list --count "HEAD..$REMOTE/$BRANCH" 2>/dev/null || echo 0)"
   [ "$behind" -gt 0 ] || return 0
-  if ! g merge -q --no-edit "$REMOTE/$BRANCH" >/dev/null 2>&1; then
+  # A merge someone else has open is theirs: aborting it would throw their resolution away.
+  if g rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
+    echo "home-sync: a merge is already open in $HOME_DIR — refused, left as it is. Finish it (git commit) and retry." >&2
+    return 3
+  fi
+  if ! said="$(LC_ALL=C git -C "$HOME_DIR" merge -q --no-edit "$REMOTE/$BRANCH" 2>&1)"; then
     local conflicted; conflicted="$(g diff --name-only --diff-filter=U 2>/dev/null)"
     if [ -n "$conflicted" ]; then
       g merge --abort >/dev/null 2>&1 || true
@@ -108,13 +126,48 @@ merge_origin() {
       printf 'home-sync: %s behind and the merge conflicts — refused, tree unchanged. Resolve by the conflict law (union append-only, regenerate generated, renumber numbers) and retry.\n' "$behind" >&2
       return 3
     fi
-    echo "home-sync: merge of $REMOTE/$BRANCH failed (a dirty file overlaps the incoming change?)" >&2
     g merge --abort >/dev/null 2>&1 || true
+    case "$said" in
+      *"would be overwritten by merge"*)
+        # git refused before it changed anything: uncommitted work stands in the way
+        printf 'home-sync[stale]{behind,why}:\n  %s,"uncommitted files stand in the way of the merge"\n' "$behind" >&2
+        printf '%s\n' "$said" | sed -n 's/^\t/  in the way: /p' >&2
+        return 4 ;;
+    esac
+    printf 'home-sync: merge of %s/%s failed:\n%s\n' "$REMOTE" "$BRANCH" "$said" >&2
     return 1
   fi
 }
 
-begin() { setup; fetch || true; merge_origin; }
+begin() {
+  setup; fetch || true
+  local rc=0; merge_origin || rc=$?
+  [ "$rc" = 4 ] || return "$rc"
+  echo "home-sync: begin goes on with the tree behind — read the newest copy with 'git show $REMOTE/$BRANCH:<path>'; ship merges your named paths in a clean worktree" >&2
+  return 0
+}
+
+# push_clean — merge this seat's HEAD onto origin in a throwaway worktree and push that, leaving the
+# home's working tree exactly as it was. For the tree another seat's dirty files keep from merging.
+# 0 pushed · 1 lost the race or failed (retry) · 3 conflict refused
+push_clean() {
+  local tmp rc=0 conflicted
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/home-sync.XXXXXX")" || return 1
+  if ! g worktree add -q --detach "$tmp/tree" "$REMOTE/$BRANCH" >/dev/null 2>&1; then rmdir "$tmp"; return 1; fi
+  if git -C "$tmp/tree" merge -q --no-edit "$(g rev-parse HEAD)" >/dev/null 2>&1; then
+    git -C "$tmp/tree" push -q "$REMOTE" "HEAD:$BRANCH" 2>/dev/null || rc=1
+  else
+    conflicted="$(git -C "$tmp/tree" diff --name-only --diff-filter=U 2>/dev/null)"
+    if [ -n "$conflicted" ]; then
+      printf 'home-sync[conflict]{file}:\n' >&2
+      printf '%s\n' "$conflicted" | sed 's/^/  "/;s/$/"/' >&2
+      rc=3
+    else rc=1; fi
+  fi
+  g worktree remove --force "$tmp/tree" >/dev/null 2>&1   # clobber-ok: this function's own temporary worktree
+  rmdir "$tmp" 2>/dev/null || true
+  return "$rc"
+}
 
 status() {
   fetch >/dev/null 2>&1 || true
@@ -154,14 +207,23 @@ ship() {
     printf 'help: run `home-sync.sh setup` (it seats filter.%s from %s), then ship again\n' "$REDACT_NAME" "$REDACT_SCRIPT" >&2
     exit 1
   fi
-  begin; local rc=$?; [ "$rc" = 0 ] || exit "$rc"
+  local rc=0
+  begin || rc=$?; [ "$rc" = 0 ] || exit "$rc"
   g add -- "$@" || { echo "home-sync: git add failed" >&2; exit 1; }
-  if g diff --cached --quiet; then echo "home-sync: nothing staged in the named paths"; else
-    g commit -q -m "$msg" || { echo "home-sync: commit refused (a guard?) — see above" >&2; exit 1; }
+  if g diff --cached --quiet -- "$@"; then echo "home-sync: nothing staged in the named paths"; else
+    # `-- "$@"`: another seat's staged files stay staged and out of this commit
+    g commit -q -m "$msg" -- "$@" || { echo "home-sync: commit refused (a guard?) — see above" >&2; exit 1; }
   fi
   local i=1
+  local clean=0 pushed
   while [ "$i" -le "$TRIES" ]; do
-    if g push -q "$REMOTE" "HEAD:$BRANCH" 2>/dev/null; then
+    pushed=0
+    if [ "$clean" = 1 ]; then
+      rc=0; push_clean || rc=$?
+      case "$rc" in 0) pushed=1 ;; 3) echo "home-sync: the commit is local; resolve the conflict and ship again" >&2; exit 3 ;; esac
+    elif g push -q "$REMOTE" "HEAD:$BRANCH" 2>/dev/null; then pushed=1
+    fi
+    if [ "$pushed" = 1 ]; then
       printf 'home-sync: shipped %s path(s) to %s/%s (try %s)\n' "$#" "$REMOTE" "$BRANCH" "$i"
       # a shipped plan's card follows it onto the board (plan 335); paths that are not plans are ignored there
       ( cd "$HOME_DIR" && YMIR_HOME="$HOME_DIR" bash "$ROOT/bin/boards/plan-card-after.sh" "$@" ) 2>/dev/null || true
@@ -170,7 +232,8 @@ ship() {
     # Lost the race: another seat pushed between our fetch and our push. Merge, retry.
     sleep "$(( (RANDOM % 3) + i ))"
     fetch || true
-    merge_origin; rc=$?; [ "$rc" = 0 ] || exit "$rc"
+    rc=0; merge_origin || rc=$?
+    case "$rc" in 0) clean=0 ;; 4) clean=1 ;; *) exit "$rc" ;; esac
     i=$((i+1))
   done
   echo "home-sync: push still rejected after $TRIES tries — the commit is local; run 'home-sync.sh ship' again" >&2

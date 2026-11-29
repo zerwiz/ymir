@@ -9,6 +9,8 @@
 #
 # Prints one line:  <n> providers / <m> models · <first four providers>
 # Exits 1 with no output when the file is absent or does not parse.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'models-report.sh — models-report — the user'"'"'s OWN models, read from the ROOT pi home.'; exit 0 ;; esac; fi
 set -uo pipefail
 file="${1:-$HOME/.pi/agent/models.json}"
 [ -r "$file" ] || exit 1

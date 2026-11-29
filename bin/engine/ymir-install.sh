@@ -1195,6 +1195,25 @@ step_autoboot() {
   add autoboot OK "Linger=$v — boot is role-gated and proven (bin/engine/ymir-autoboot.sh verify)"
 }
 
+# ── 3f2. the arm (plan 392 step 1) ───────────────────────────────────────────
+# The heart's arm comes back by itself after a boot; every other machine watches it from outside.
+# The side is bin/fleet/role.sh is-heart — a machine with no fleet is its own heart — so this step is
+# NOT role-gated: a lone `dev` machine owes the arm too. The arm's unit is enabled here, never
+# started: this install may be running inside the session that holds the lock.
+step_arm() {
+  local door="$SCRIPT_DIR/../seat/arm-seat.sh" out
+  [ -x "$door" ] || { add arm SKIP "no bin/seat/arm-seat.sh in this tree"; return; }
+  have systemctl || { add arm SKIP "no systemd on this host — the arm's unit is a platform layer's business (Rule 05)"; return; }
+  [ "$SKIP_SERVICES" = 1 ] && { add arm SKIP "--skip-services"; return; }
+  if [ "$CHECK" = 1 ]; then
+    if bash "$SCRIPT_DIR/../fleet/role.sh" is-heart >/dev/null 2>&1; then add arm OK "the heart: a real run enables ymir-arm.service"
+    else add arm OK "not the heart: a real run enables ymir-arm-watch.timer"; fi
+    return
+  fi
+  if out="$(bash "$door" install 2>&1)"; then add arm OK "$(printf '%s' "$out" | tail -1 | sed 's/^ymir-arm: //' | tr -d '"')"
+  else add arm WARN "$(printf '%s' "$out" | tail -1 | sed 's/^ymir-arm: //' | tr -d '"') — bin/seat/arm-seat.sh install"; fi
+}
+
 # ── 4. sandbox image ─────────────────────────────────────────────────────────
 step_sandbox() {
   role_gate sandbox forge,dev "Utgard — the build/farm sandbox" || return 0
@@ -1986,6 +2005,7 @@ run_step step_role "role"
 run_step step_heimdall "the warden"
 run_step step_fleet "fleet services"
 run_step step_autoboot "autoboot"
+run_step step_arm "the arm"
 run_step step_groa "Gróa, the updater"
 run_step step_sandbox "sandbox"
 run_step step_memory "memory"

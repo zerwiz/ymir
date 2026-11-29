@@ -20,6 +20,8 @@
 # output across runs, environments, and fleet states.
 #
 # Usage: skuld-branch-prompt.sh   (stdout is the complete system prompt)
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'skuld-branch-prompt.sh - emit the supervision branch'"'"'s system prompt (docs/pi-supervision-branch.md) to stdout.'; exit 0 ;; esac; fi
 set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

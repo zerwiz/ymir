@@ -18,6 +18,8 @@
 #
 # Usage: vor-crew-state.sh <task-id>
 # Exits 0 on any successful read regardless of state; exit 2 on a usage error.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'vor-crew-state.sh - deterministic read of an Eindri worker'"'"'s CURRENT state.'; exit 0 ;; esac; fi
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

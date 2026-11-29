@@ -28,6 +28,17 @@
 #   --sender "<origin>" (or $YMIR_SENDER) names who sent the worker when that is not this session — a dispatch
 #   carried in from another machine. The worker answers them (bin/agents/sender.sh).
 #   eindri-start.sh --version
+
+# card:
+#   id: errand-start
+#   name: Eindri
+#   does: send out a worker on its own worktree
+#   when: start a worker; dispatch an errand; delegate a task
+#   run: bin/agents/eindri-start.sh "<request>" --id <id> --project <path>
+#   effect: write
+#   test: bin/agents/tests/test_sender_direct.sh
+#   mcp: ymir_errand
+# end card
 set -u
 
 # A CHILD DOES NOT INHERIT ITS PARENT'S PANE (2026-11-14, plan 275's stamp fault).
@@ -66,7 +77,7 @@ STATE="${BROKK_STATE_OVERRIDE:-$YMIR_STATE_DIR}"
 SEATS="$STATE/herdr-seats"
 SESSION="${YMIR_HERDR_SESSION:-brokk}"
 
-case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;; -h|--help|"") sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;; -h|--help|"") sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 
 REQ=""; ROLE=""; ROLE_GIVEN=""; SEAT=""; MODEL=""; EFFORT=""; KIND="${YMIR_HERDR_KIND:-pi}"; MAIN=""; TASK_ID=""; PROJECT_DIR=""; PROJECT_EXPLICIT=""; DRY=0; KIND_EXPLICIT=""; MODEL_EXPLICIT=""; CLAIM_PR=""; CLAIM_PLAN=""; SENDER_ARG=""
 while [ $# -gt 0 ]; do
@@ -100,7 +111,14 @@ if [ -z "$ROLE" ] && [ -x "$SCRIPT_DIR/eindri-role.sh" ]; then
   ROLE="$("$SCRIPT_DIR/eindri-role.sh" choose "$REQ" 2>/dev/null | sed -n '2p' | sed -E 's/^ *"([^"]+)".*/\1/')"
 fi
 ROLE="${ROLE:-eindri}"
-SLUG="$(printf '%s' "$REQ" | tr 'A-Z' 'a-z' | tr -cs 'a-z0-9' '-' | sed -E 's/^-|-$//g' | cut -c1-24)"
+SLUG_FULL="$(printf '%s' "$REQ" | tr 'A-Z' 'a-z' | tr -cs 'a-z0-9' '-' | sed -E 's/^-|-$//g')"
+SLUG="${SLUG_FULL:0:24}"
+# TWO ERRANDS NEVER SHARE A NAME. The label names the worktree, the brief file and the sender record. A cut slug
+# gave every errand with the same opening words one name, and each overwrote the last one's brief. So a slug that
+# was cut carries a checksum of the whole request; a short one stays as the caller wrote it.
+if [ "${#SLUG_FULL}" -gt 24 ]; then
+  SLUG="${SLUG%-}-$(printf '%s' "$REQ" | cksum | awk '{printf "%08x", $1}')"
+fi
 LABEL="${ROLE}-${SLUG:-task}"
 
 # 2b. WHICH MODEL — resolved for the ROLE, by the one resolver, and never silently.
@@ -146,6 +164,23 @@ case "$MODEL_SOURCE" in
   *explicit*)            MODEL_NOTE="the operator's --model" ;;
   *)                     MODEL_NOTE="$MODEL_SOURCE" ;;
 esac
+
+# 2b'. The same words asked again are a new errand: a label whose brief is already kept takes the next number.
+#      The name is reserved by creating its marker (noclobber), so two starts at once cannot take one name.
+#      An errand named with --id keeps that name (the caller owns it); --dry-run reserves nothing.
+if [ -z "$TASK_ID" ]; then
+  _base="$LABEL"; _n=1
+  [ "$DRY" = 1 ] || mkdir -p "$STATE/eindri-briefs"
+  while :; do
+    if [ ! -e "$STATE/eindri-briefs/$LABEL.md" ] && [ ! -e "$STATE/eindri-briefs/$LABEL.name" ]; then
+      [ "$DRY" = 1 ] && break
+      ( set -C; : >"$STATE/eindri-briefs/$LABEL.name" ) 2>/dev/null && break
+      [ -e "$STATE/eindri-briefs/$LABEL.name" ] || break   # the state shelf cannot be written: seat under this name
+    fi
+    _n=$((_n+1)); LABEL="$_base-$_n"
+  done
+  unset _base _n
+fi
 
 # 2c. WHERE THE ERRAND LIVES — the project, its clone, and the folder the worker sits in
 #     (plan 291 part 3, at the Allfather's word: *"when we sending workers for diffrent projects

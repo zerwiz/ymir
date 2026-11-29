@@ -7,6 +7,8 @@
 # carries its own undo command in the plan output, which is asserted here.
 #
 # Exit: 0 all pass · 1 a failure
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'garmr-bite-test.sh — the laws of the bite, proven offline (no real bite is ever taken here).'; exit 0 ;; esac; fi
 set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"

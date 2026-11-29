@@ -19,6 +19,8 @@
 #   seat-wake.sh <errand-id> adopted  [--pane P] [--worktree W] [--why TEXT]
 #
 # Exit: 0 written (or already written) · 2 usage. It never blocks a seat.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'seat-wake.sh — the seat'"'"'s word to the ARM, not to a desktop.'; exit 0 ;; esac; fi
 set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="${BROKK_ROOT_OVERRIDE:-$(CDPATH='' cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do [ "$PWD" = / ] && break; cd ..; done; pwd)}"

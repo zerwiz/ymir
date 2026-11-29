@@ -15,6 +15,8 @@
 #   bin/gates/checks/usage-ratchet.sh --strict   # non-zero when any shelf has grown its unused pile
 #   bin/gates/checks/usage-ratchet.sh --accept N # a deliberate, recorded step DOWN: the pile may only
 #                                   # shrink, and shrinking it is an explicit act, not a drift
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'usage-ratchet.sh — PROVE the doors are used, and fail when the unused pile grows.'; exit 0 ;; esac; fi
 set -uo pipefail
 
 _root() {

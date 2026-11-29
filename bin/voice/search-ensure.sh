@@ -15,6 +15,8 @@
 # secret, the JSON format turned on) live in ~/.config/ymir/searxng, never in this repository.
 #
 # If YMIR_SEARCH_URL points at another machine's instance, nothing is raised here. No docker: a loud skip, exit 3.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'search-ensure.sh — keep the house'"'"'s own web search standing: a SearXNG container on loopback (plan 275).'; exit 0 ;; esac; fi
 set -u
 NAME="${YMIR_SEARCH_CONTAINER:-ymir-searxng}"
 URL="${YMIR_SEARCH_URL:-http://127.0.0.1:8899}"

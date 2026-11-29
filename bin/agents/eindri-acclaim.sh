@@ -27,6 +27,15 @@
 # sweep reads them again). VEIL_EVIDENCE=off is the loud override; VEIL_EVIDENCE_TIMEOUT (900 s)
 # bounds each command. Every report carries a Veil id (bin/agents/veil.sh) the holder answers with
 # RECEIVED. Exit 5 when the act ended unproven.
+
+# card:
+#   id: errand-acclaim
+#   does: close an errand as done, failed or needing a decision, with evidence
+#   when: finish an errand; report done; prove a build
+#   run: bin/agents/eindri-acclaim.sh <id> --terminal done --line "<text>" --evidence "<command>"
+#   effect: write
+#   test: bin/agents/tests/test_acclaim_evidence.sh
+# end card
 set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="${BROKK_ROOT_OVERRIDE:-$(CDPATH='' cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do [ "$PWD" = / ] && break; cd ..; done; pwd)}"

@@ -487,11 +487,19 @@ head_needs() {  # what needs the Allfather: counts first, then the newsiest line
   [ -r "$SCRIPT_DIR/../mail/connect.sh" ] && \
     mail_line="$(timeout 4 bash "$SCRIPT_DIR/../mail/connect.sh" line --cached 2>/dev/null | head -1)"
   [ -n "$mail_line" ] && printf '%s\n' "$mail_line"
+  # plan 393 P1: a declared seat with no road is red HERE, not a cell in a table nobody opens. Read from the
+  # last measurement (bin/fleet/fleet-status.sh writes it), so the head never waits on the network.
+  local roads_record="${YMIR_FLEET_ROADS_FILE:-$STATE/fleet-roads.json}" roads_line=""
+  [ -r "$roads_record" ] && \
+    roads_line="$(timeout 4 python3 "$SCRIPT_DIR/../fleet/roads_record.py" alarm "$roads_record" 2>/dev/null | head -1)"
+  [ -n "$roads_line" ] && printf '%s\n' "$(printf '%s' "$roads_line" | cut -c1-240)"
   if [ "$wakes" -gt 0 ] 2>/dev/null; then
     newest_wake="$([ -s "$wq" ] && tail -n1 "$wq" 2>/dev/null || tail -n1 "$fmq" 2>/dev/null)"
     [ -n "$newest_wake" ] && printf '  newest wake: %s\n' "$(printf '%s' "$newest_wake" | tr '\t' ' ' | cut -c1-150)"
     printf '  the arm drains and acks them: --section wake\n'
   fi
+  # plan 388: an open decision is shown with its recommendation, not only as a count
+  [ "$decisions" -gt 0 ] 2>/dev/null && DECISION_STATE="$STATE" timeout 4 bash "$SCRIPT_DIR/../agents/decision.sh" head 3 2>/dev/null
   [ "$questions" -gt 0 ] 2>/dev/null && printf '  questions filed for the helm: %s — %s\n' "$questions" "$(ls "$STATE/eindri-questions" 2>/dev/null | head -3 | tr '\n' ' ')"
   return 0
 }

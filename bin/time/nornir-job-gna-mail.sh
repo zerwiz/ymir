@@ -14,6 +14,8 @@
 # state. The one law it carries: ABSENCE IS A FAILURE, NOT AN EMPTY LIST — an
 # unreadable mailbox or a desk that does not answer is reported as such, in Runes
 # and on stdout, and never rendered as "no mail".
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'nornir-job-gna-mail.sh — the desk'"'"'s own clock: import, then prove the desk answers.'; exit 0 ;; esac; fi
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
