@@ -9,8 +9,8 @@
 
 - **generated $FRAG_STAMP** — rows for this folder, from the tree, by bin/gates/capabilities.sh.
 | exec-bits.sh | exec-bits.sh — a new door leaves the errand executable, or the errand  | tested | keep (a human or a cron row must run it) |
-| finding-log.sh | The home is RESOLVED, never assumed (the defaults guard's rule): the one | tested | keep (a human or a cron row must run it) |
-| finding-tally.sh | The home is RESOLVED, never assumed (the defaults guard's rule): the one | tested | keep (a human or a cron row must run it) |
+| finding-log.sh | --help is answered before anything runs (bin/gates/help-line.py) | tested | keep (a human or a cron row must run it) |
+| finding-tally.sh | --help is answered before anything runs (bin/gates/help-line.py) | tested | keep (a human or a cron row must run it) |
 | gather-notice.sh | gather-notice.sh — when the LAST errand of a batch finishes, the helm  | tested+named | keep (a human or a cron row must run it) |
 | gather.sh | gather.sh — gather a batch of errand branches into ONE push and ONE PR | tested+named | keep (a human or a cron row must run it) |
 | github-deploy.sh | github-deploy.sh — zero-trust deploys (W0035). Sync secrets from the l | tested+named | keep (a human or a cron row must run it) |
@@ -35,7 +35,7 @@
 | pr-pretest.sh | pr-pretest.sh — the PR-time gate: a REAL npm installation, locally, be | tested+named | keep (a human or a cron row must run it) |
 | release-npm.sh | release-npm.sh — `ymir release npm <version>`: the npm runbook as one  | tested | keep (a human or a cron row must run it) |
 | park.sh | park.sh — the SURVIVAL push: an errand's commits leave this disk witho | tested | keep (a human or a cron row must run it) |
-| pr-open.sh | (no header line) | tested | keep (a human or a cron row must run it) |
+| pr-open.sh | --help is answered before anything runs (bin/gates/help-line.py) | tested | keep (a human or a cron row must run it) |
 | pr-patterns.sh | pr-patterns.sh — the ONE place the forbidden-pattern list lives. | tested | keep (a human or a cron row must run it) |
 | pr-watch.sh | pr-watch.sh — TELL HIM a PR arrived. A watcher that only queues a wake | tested | keep (a human or a cron row must run it) |
 | queue-warden.sh | queue-warden.sh — PR HYGIENE: five open at most, the stale ones named, | tested | keep (a human or a cron row must run it) |
@@ -55,6 +55,7 @@
 | test_judge_merge.sh | test_judge_merge.sh — the judge's verdict is the seal (RULES/08, its s | tested+named | keep (a human or a cron row must run it) |
 | test_review_seat_keeper.sh | test_review_seat_keeper.sh — the keeper: the reviewer's seat says WHY  | tested | keep (a human or a cron row must run it) |
 | test_smith_gh.sh | test_smith_gh.sh — the smith's gh refuses every road to a merge, and l | tested | keep (a human or a cron row must run it) |
+| test_stranded.sh | test_stranded.sh — the delivery keeper finds work that never reached a | uncalled | **decide** — unnamed and untested: move it to src/ or hodd/reference/ (Rule 11), never delete |
 | test_yggdrasil_slim.sh | test_yggdrasil_slim.sh — the slimmer worktree is opt-in, and the defau | tested | keep (a human or a cron row must run it) |
 | utgard-box.sh | utgard-box.sh — a whole computer for one run, outside the wall. | tested+named | keep (a human or a cron row must run it) |
 | utgard-lane.sh | utgard-lane.sh — best of N: one brief, many boxes, one board. | tested+named | keep (a human or a cron row must run it) |

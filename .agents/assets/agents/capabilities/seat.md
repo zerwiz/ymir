@@ -11,7 +11,9 @@
 | agent-ready.sh | agent-ready.sh — one answer per target: ready · working · blocked: < | tested+named | keep (a human or a cron row must run it) |
 | agent-scope.sh | agent-scope.sh — every errand's hand stands in its own cgroup, so a ki | tested+named | keep (a human or a cron row must run it) |
 | agent-state-lib.sh | agent-state-lib.sh — herdr's own word on where an agent stands, and wh | tested+named | keep (a human or a cron row must run it) |
+| arm-seat.sh | arm-seat.sh — the arm comes back by itself: seat the primary agent on  | uncalled+named | keep (a human or a cron row must run it) |
 | arm-talk.sh | arm-talk.sh — the heart speaks into every seat's pane, over that seat' | tested | keep (a human or a cron row must run it) |
+| arm-watch.sh | arm-watch.sh — the OUTSIDE watcher of the heart's arm (plan 392 rule 5 | uncalled | **decide** — unnamed and untested: move it to src/ or hodd/reference/ (Rule 11), never delete |
 | armpin.sh | armpin.sh — does every surface that SUPERVISES run the pin, and is the | tested+named | keep (a human or a cron row must run it) |
 | backend.sh | backend.sh — the six verbs, for whichever backend a target names. | tested+named | keep (a human or a cron row must run it) |
 | broken.sh | broken.sh — the register of broken things (RULES/50). | tested | keep (a human or a cron row must run it) |
@@ -31,6 +33,7 @@
 | helm-identity.sh | helm-identity.sh — WHO holds this helm, WHAT it is for, WHICH machine  | tested+named | keep (a human or a cron row must run it) |
 | herdr-ensure.sh | herdr-ensure.sh — Þjazi: guarantee the terminal backend Ymir needs. | tested+named | keep (a human or a cron row must run it) |
 | herdr-run.sh | herdr-run.sh — raise an Eindri in herdr, by the grain that fits the er | tested+named | keep (a human or a cron row must run it) |
+| herdr-unit-lib.sh | herdr-unit-lib.sh — the ONE text of the herdr server's user unit, for  | uncalled | **decide** — unnamed and untested: move it to src/ or hodd/reference/ (Rule 11), never delete |
 | hermes-seat.sh | hermes-seat.sh — a one-line launcher: the Hermes seat is src/ymir_runt | tested+named | keep (a human or a cron row must run it) |
 | hermes-session-hook.sh | hermes-session-hook.sh — a one-line launcher: Hermes' session side (th | tested+named | keep (a human or a cron row must run it) |
 | hermes-telegram.sh | hermes-telegram.sh — seat THIS machine's Telegram bot into the Hermes  | tested+named | keep (a human or a cron row must run it) |
@@ -42,7 +45,7 @@
 | pi-launcher.sh | pi-launcher.sh — the ONE launcher generator for a pi seat. | tested+named | keep (a human or a cron row must run it) |
 | playwright-mcp-launch.sh | playwright-mcp-launch.sh — the browser door: Microsoft's Playwright MC | tested | keep (a human or a cron row must run it) |
 | rank.sh | rank.sh — ask a jev judge to score items on jev's three categories. | tested+named | keep (a human or a cron row must run it) |
-| roster.sh | (no header line) | tested | keep (a human or a cron row must run it) |
+| roster.sh | --help is answered before anything runs (bin/gates/help-line.py) | tested | keep (a human or a cron row must run it) |
 | runtime-root.sh | runtime-root.sh — the ONE door to the runtime a root agent loads, and  | tested+named | keep (a human or a cron row must run it) |
 | seat-adopt.sh | seat-adopt.sh — a late boot is still a seat. | tested+named | keep (a human or a cron row must run it) |
 | seat-audit.sh | seat-audit.sh — one line per agent pane: is its work safe, landed, and | tested+named | keep (a human or a cron row must run it) |
@@ -56,6 +59,7 @@
 | sessrumnir-wire.sh | sessrumnir-wire.sh — the seat wire: talk to a Sessrúmnir seat, and re | tested | keep (a human or a cron row must run it) |
 | test_agent_ready.sh | test_agent_ready.sh — the ready-check answers in ONE vocabulary, for b | tested+named | keep (a human or a cron row must run it) |
 | test_agent_state.sh | test_agent_state.sh — the launcher reads herdr's own word before and a | tested+named | keep (a human or a cron row must run it) |
+| test_arm_autoboot.sh | test_arm_autoboot.sh — the heart's arm comes back by itself (plan 392  | uncalled | **decide** — unnamed and untested: move it to src/ or hodd/reference/ (Rule 11), never delete |
 | test_arm_pin.sh | test_arm_pin.sh — plan 257 H6: the helm runs the PINNED code, never a  | tested | keep (a human or a cron row must run it) |
 | test_arm_pin_board.sh | test_arm_pin_board.sh — plan 257 H8: the pin's age and reach as one fa | tested | keep (a human or a cron row must run it) |
 | test_backend_door.sh | test_backend_door.sh — six verbs, one resolver, and a recovery that sh | tested+named | keep (a human or a cron row must run it) |
@@ -74,6 +78,7 @@
 | test_roots_load_the_runtime.sh | The ward for plan 248 P2 + P3 — every root agent loads the PINNED runt | tested+named | keep (a human or a cron row must run it) |
 | test_seat_audit.sh | The ward for "the audit says, in one line, whether a seat's work can be  | tested | keep (a human or a cron row must run it) |
 | test_seat_find.sh | test_seat_find.sh — the finder names the pane whose WORK printed the w | tested | keep (a human or a cron row must run it) |
+| test_seat_launch_and_names.sh | test_seat_launch_and_names.sh — what a seat is launched with, and what | uncalled | **decide** — unnamed and untested: move it to src/ or hodd/reference/ (Rule 11), never delete |
 | test_seat_reap.sh | The ward for "the arm closes finished Eindri seats" (2026-11-10). | tested | keep (a human or a cron row must run it) |
 | test_seat_reap_one_digest_hook.sh | test_seat_reap_one_digest_hook.sh — seat-reap accepts the house's one  | tested | keep (a human or a cron row must run it) |
 | test_seat_reap_tabs.sh | The ward for "the reaper sees hand-seated tabs, not only `eindri-*` work | tested | keep (a human or a cron row must run it) |
