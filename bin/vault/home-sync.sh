@@ -209,7 +209,17 @@ ship() {
   fi
   local rc=0
   begin || rc=$?; [ "$rc" = 0 ] || exit "$rc"
-  g add -- "$@" || { echo "home-sync: git add failed" >&2; exit 1; }
+  # A TRACKED file under an ignored folder (the vault, hodd/secrets/platform.env.age) is added on purpose: it is
+  # already in the home's history, and a sign-in that cannot ship it leaves a grant on one machine (2026-11-30).
+  # An UNTRACKED ignored path is still refused — nothing new under an ignored folder enters the home by this door.
+  local p
+  for p in "$@"; do
+    if g ls-files --error-unmatch -- "$p" >/dev/null 2>&1; then
+      g add -f -- "$p" || { echo "home-sync: git add failed: $p" >&2; exit 1; }
+    else
+      g add -- "$p" || { echo "home-sync: git add failed: $p" >&2; exit 1; }
+    fi
+  done
   if g diff --cached --quiet -- "$@"; then echo "home-sync: nothing staged in the named paths"; else
     # `-- "$@"`: another seat's staged files stay staged and out of this commit
     g commit -q -m "$msg" -- "$@" || { echo "home-sync: commit refused (a guard?) — see above" >&2; exit 1; }
