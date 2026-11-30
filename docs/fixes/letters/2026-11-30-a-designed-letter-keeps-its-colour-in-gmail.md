@@ -29,3 +29,7 @@ Two faults in the house letter design, found on a real draft:
   stays dark and the title readable, and every list has bullets.
 - Two older failures remain in the self-test (the made-by line); they fail the same way without this change and are
   not touched here.
+
+## CHANGE LOG
+
+- 2026-11-30 — review-mend: added missing heading for #984
