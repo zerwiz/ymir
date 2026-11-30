@@ -32,3 +32,7 @@ choose.
 ## Not done here
 
 Adding a new address to the send-as list, or connecting a second mailbox, is plan 397's later steps.
+
+## CHANGE LOG
+
+- 2026-11-30 — review-mend: added missing heading for #984
