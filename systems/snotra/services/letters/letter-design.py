@@ -198,13 +198,13 @@ def para_lines(lines: list[str], t: dict) -> str:
 
 def render_block(kind: str, arg: str, lines: list[str], t: dict) -> str:
     if kind == "callout":
-        return box(para_lines(lines, t), t["callout_bg"], f"border-left:4px solid {t['accent']};", t)
+        return box(render_inner(lines, t), t["callout_bg"], f"border-left:4px solid {t['accent']};", t)
     if kind in ("note", "warning"):
         color = t["warn"] if kind == "warning" else t["accent"]
         bg, line = (t["warn_bg"], t["warn_line"]) if kind == "warning" else (t["note_bg"], t["note_line"])
         head = (f'<div style="font-family:{SANS};font-size:12px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;'
                 f'color:{color};margin-bottom:4px;">{E(arg)}</div>') if arg else ""
-        return box(head + para_lines(lines, t), bg, f"border:1px solid {line};", t)
+        return box(head + render_inner(lines, t), bg, f"border:1px solid {line};", t)
     if kind == "card":
         parts = [p.strip() for p in arg.split("|")] + ["", "", ""]
         num, owner, title = parts[0], parts[1], parts[2]
@@ -230,10 +230,39 @@ def render_block(kind: str, arg: str, lines: list[str], t: dict) -> str:
     return render_inner(lines, t)
 
 
+def _line_kind(l: str) -> str:
+    if re.match(r"^\s*[-*]\s+", l):
+        return "ul"
+    if re.match(r"^\s*\d+[.)]\s+", l):
+        return "ol"
+    if l.strip().startswith("|"):
+        return "table"
+    if l.startswith(">"):
+        return "quote"
+    return "text"
+
+
 def render_inner(lines: list[str], t: dict) -> str:
-    """Lists, numbered rows, tables and paragraphs — used for top-level blocks and inside cards."""
+    """Lists, numbered rows, tables and paragraphs — used for top-level blocks and inside cards, notes and callouts.
+
+    MIXED BLOCKS (2026-11-30): a card that opens with a sentence and then lists its points used to print the dashes
+    raw, because a block was read as a list only when EVERY line was one. Lines are now grouped into runs of one kind
+    and each run is rendered as what it is.
+    """
     if not lines:
         return ""
+    runs: list[list[str]] = []
+    for l in lines:
+        if runs and _line_kind(runs[-1][-1]) == _line_kind(l):
+            runs[-1].append(l)
+        else:
+            runs.append([l])
+    if len(runs) > 1:
+        return "".join(_render_run(r, t) for r in runs)
+    return _render_run(lines, t)
+
+
+def _render_run(lines: list[str], t: dict) -> str:
     if all(re.match(r"^\s*[-*]\s+", l) for l in lines):
         items = "".join(f'<li style="margin:3px 0;">{inline(re.sub(r"^\s*[-*]\s+", "", l), t)}</li>' for l in lines)
         return text_cell(f'<ul style="margin:6px 0 6px 20px;padding:0;">{items}</ul>', t)
@@ -314,6 +343,42 @@ def parse(text: str) -> tuple[dict, list]:
     return meta, blocks
 
 
+# GMAIL DROPS A GRADIENT (2026-11-30). A theme may paint its band with `linear-gradient(...)` (the home's company
+# themes do), and Gmail, Outlook and most webmail clients strip a gradient background entirely. The band then fell to
+# white while its title stayed white: the letter arrived with no colour and an invisible heading. So every gradient
+# background is given a solid colour underneath it: `bgcolor` on the tag and `background-color` in the style, with the
+# gradient kept as `background-image` for the clients that draw it. The solid is the gradient's last colour.
+_TAG = re.compile(r'<([a-zA-Z][a-zA-Z0-9]*)([^>]*?)\sstyle="([^"]*)"([^>]*)>')
+_COLOR = re.compile(r'#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b|rgba?\([^)]*\)')
+
+
+def gradient_solid(value: str) -> str:
+    colors = _COLOR.findall(value)
+    return colors[-1] if colors else ""
+
+
+def mail_safe(html_: str) -> str:
+    def fix(m: re.Match) -> str:
+        tag, before, style, after = m.group(1), m.group(2), m.group(3), m.group(4)
+        if "gradient(" not in style:
+            return m.group(0)
+        decls, solid = [], ""
+        for d in style.split(";"):
+            k, _, v = d.partition(":")
+            if k.strip().lower() in ("background", "background-image") and "gradient(" in v:
+                solid = solid or gradient_solid(v)
+                if solid:
+                    decls.append(f"background-color:{solid}")
+                decls.append(f"background-image:{v.strip()}")
+            elif d.strip():
+                decls.append(d.strip())
+        attrs = before + after
+        if solid and "bgcolor=" not in attrs and solid.startswith("#"):
+            before = f' bgcolor="{solid}"' + before
+        return f'<{tag}{before} style="{";".join(decls)};"{after}>'
+    return _TAG.sub(fix, html_)
+
+
 def render(text: str, theme: str | None = None) -> str:
     meta, blocks = parse(text)
     all_t = themes()
@@ -358,7 +423,7 @@ def render(text: str, theme: str | None = None) -> str:
     except OSError:
         _digest = "unknown"
     stamp = f"<!-- letter: house-{meta.get('theme') or 'ymir'} · sha256:{_digest} -->"
-    return (stamp + f'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+    return mail_safe(stamp + f'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<meta name="color-scheme" content="{"dark" if t["dark"] else "light"}"><title>{E(title or kicker)}</title>{fonts}</head>'
             f'<body style="margin:0;padding:0;background:{t["page"]};">'
             f'<div style="display:none;max-height:0;overflow:hidden;opacity:0;">{E(pre)}</div>'
@@ -497,6 +562,17 @@ def self_test() -> int:
     if "Made with Ymir" in render("---\ntheme: plain\ntitle: t\nmade_by: off\n---\nHi", None):
         failures.append("made_by: off does not remove the line")
     del os.environ["YMIR_AGENT_NAME"]
+    for name in themes():
+        h = render("---\ntitle: t\nkicker: k\n---\nHi", name)
+        for style in re.findall(r'style="([^"]*)"', h):
+            if "gradient(" in style and "background-color:" not in style:
+                failures.append(f"{name}: a gradient background with no solid colour under it (Gmail drops gradients)")
+    mixed = render("---\ntitle: t\n---\n::: card 1 | A | T\nA sentence.\n- first point\n- second point\n:::\n\n::: note N\n- a note point\n:::", None)
+    if "- first point" in mixed or "- a note point" in mixed or mixed.count("<li style") != 3:
+        failures.append("a list inside a card or a note after a sentence printed raw dashes")
+    g = mail_safe('<td style="background:linear-gradient(135deg,#14110c 0%,#57411a 100%);padding:1px;">x</td>')
+    if 'bgcolor="#57411a"' not in g or "background-color:#57411a" not in g or "background-image:linear-gradient" not in g:
+        failures.append(f"mail_safe did not put a solid colour under a gradient: {g}")
     y = themes()["ymir"]
     if y["accent"].lower() != ymir_tokens()["bronze"].lower():
         failures.append("the ymir theme does not read its bronze from the design tokens")
