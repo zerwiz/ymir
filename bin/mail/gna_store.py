@@ -74,6 +74,16 @@ def declared_accounts() -> dict[str, dict]:
     return out
 
 
+def pending_accounts() -> dict[str, dict]:
+    """Rows under `pending:` — an account whose keys are named but whose sign-in has not happened.
+
+    It is NOT declared: no reader imports it and the status line does not call it dead. Only the
+    connect door and the letters door look here, to learn which keys the account will use. The
+    sign-in inserts the declared row; the pending one stays as written (Rule 06)."""
+    rows = _yaml(ACCOUNTS).get("pending") or []
+    return {str(r["id"]).strip().lower(): r for r in rows if isinstance(r, dict) and r.get("id")}
+
+
 def house_addresses() -> set[str]:
     """The addresses that are the house itself. A row is a bare address (the
     2026-10-23 shape) or a mapping carrying its route — both read here."""
