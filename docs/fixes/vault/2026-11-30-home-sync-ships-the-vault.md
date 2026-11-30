@@ -18,3 +18,7 @@ enters the home by this door. A failure names the path.
 
 `bin/vault/tests/test_home_sync_tracked_ignored.sh`: a tracked file under an ignored folder reaches origin, and an
 untracked one is refused and does not. `test_home_sync_dirty_tree.sh` still passes.
+
+## CHANGE LOG
+
+- 2026-11-30 — review-mend: added missing heading for #987
