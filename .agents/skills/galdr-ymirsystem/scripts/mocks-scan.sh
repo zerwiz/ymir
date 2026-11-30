@@ -63,7 +63,8 @@
 #   · `bin/business/desk.py` lines that quote `"todo"` — the name of an agent engine's own TOOLSET in the
 #     desk's per-surface toolset table. Data, matched on the quoted word only, so a stub elsewhere is caught.
 #   · `bin/gates/inventory.sh` lines that name the register's STATE words (`forwarding stub`, `a stub to the
-#     new home`) — the bin index's own vocabulary for a forwarding file, matched on those phrases only.
+#     new home`) — the bin index's own vocabulary for a forwarding file, matched on those phrases only. The
+#     page it writes, `bin/README.md`, carries the same legend and is excused on that phrase alone.
 #   · `bin/voice/voice_tools.py` — the voice fills the operator's letter templates (`placeholder` is the
 #     template's own word) and calls the ledger's verbs.
 #
@@ -95,7 +96,8 @@ hits="$(grep -rnE '\b(mock|stub|placeholder|todo)\b' "$ROOT/bin" 2>/dev/null \
   | grep -vE '\btodo\.sh\b|todo_board\.py' \
   | grep -vE '^[^:]*bin/boards/(cardlib|board_adapters)\.py:[0-9]+:.*"todo"' \
   | grep -vE '^[^:]*bin/business/desk\.py:[0-9]+:.*"todo"' \
-  | grep -vE '^[^:]*bin/gates/inventory\.sh:[0-9]+:.*(forwarding stub|a stub to the new home)' || true)"
+  | grep -vE '^[^:]*bin/gates/inventory\.sh:[0-9]+:.*(forwarding stub|a stub to the new home)' \
+  | grep -vE '^[^:]*bin/README\.md:[0-9]+:.*a stub to the new home' || true)"
 
 
 if [ -z "$hits" ]; then
