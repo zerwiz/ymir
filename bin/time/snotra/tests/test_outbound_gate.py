@@ -81,6 +81,12 @@ class Api:
         self.events: list[dict] = []
         self.cancels: list[dict] = []
         self.tokens = 0
+        # the mailbox's send-as list (plan 397): its own address, an accepted alias, one still pending
+        self.send_as: list[dict] = [
+            {"sendAsEmail": "operator@example.com", "displayName": "The Operator", "isPrimary": True},
+            {"sendAsEmail": "operator@second.example", "displayName": "The Operator", "verificationStatus": "accepted"},
+            {"sendAsEmail": "pending@third.example", "verificationStatus": "pending"},
+        ]
 
 
 def make_server(api: Api) -> ThreadingHTTPServer:
@@ -147,6 +153,8 @@ def make_server(api: Api) -> ThreadingHTTPServer:
                     return self._json(404, {"error": {"message": "message not found"}})
                 return self._json(200, {"id": mm.group(1), "threadId": msg["threadId"],
                                         "payload": {"headers": [{"name": k, "value": v} for k, v in msg["headers"].items()]}})
+            if u.path == "/gmail/v1/users/me/settings/sendAs":
+                return self._json(200, {"sendAs": api.send_as})
             if u.path == "/gmail/v1/users/me/profile":
                 return self._json(200, {"emailAddress": "operator@example.com"})
             return self._empty(404)
@@ -381,6 +389,28 @@ class MailGate(Case):
                             "--plain", "--undressed", "a test note needs no typeface (plan 322)", "--reply-to", "m-missing")
         self.assertNotEqual(r.returncode, 0, "a reply to a message that does not exist was drafted")
         self.assertIn("could not be read", r.stderr)
+
+    def test_9_from_sends_as_an_accepted_address_and_refuses_any_other(self):
+        """--from (plan 397): the sender is one Gmail lists as sendable, or the letter is not drafted."""
+        body = self.tmp / "from.md"
+        body.write_text("From the second address.\n", encoding="utf-8")
+        plain = ("--plain", "--undressed", "a test note needs no typeface (plan 322)")
+        raw = self._drafted("--to", "partner@letters.test", "--subject", "Sent as the alias",
+                            "--body", str(body), *plain, "--from", "operator@second.example")
+        message = BytesParser(policy=policy.default).parsebytes(raw)
+        self.assertEqual(message["From"], "The Operator <operator@second.example>")
+        raw = self._drafted("--to", "partner@letters.test", "--subject", "Named by hand",
+                            "--body", str(body), *plain, "--from", "Ops Desk <OPERATOR@example.com>")
+        self.assertEqual(BytesParser(policy=policy.default).parsebytes(raw)["From"], "Ops Desk <operator@example.com>")
+        raw = self._drafted("--to", "partner@letters.test", "--subject", "No sender named",
+                            "--body", str(body), *plain)
+        self.assertIsNone(BytesParser(policy=policy.default).parsebytes(raw)["From"], "a From appeared that nobody asked for")
+        for bad, why in (("stranger@elsewhere.example", "may not send as"), ("pending@third.example", "waiting for confirmation")):
+            r = self.run_script(MAIL, "draft", "--to", "partner@letters.test", "--subject", "Refused",
+                                "--body", str(body), *plain, "--from", bad, "--dry-run")
+            self.assertNotEqual(r.returncode, 0, f"a letter was drafted as {bad}")
+            self.assertIn(why, r.stderr)
+            self.assertIn("operator@second.example", r.stderr, "the refusal did not list the addresses it may send as")
 
     def test_4_the_gate_is_a_verb_of_the_door_not_a_caller_habit(self):
         """`send` must not depend on anyone remembering to call `check` first."""

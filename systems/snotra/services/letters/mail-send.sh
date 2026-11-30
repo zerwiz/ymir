@@ -15,6 +15,9 @@
 #       [--html FILE | --template NAME | --plain] [--footer LINE] \
 #       (a --body that opens with a `theme:` header is rendered by letter-design.py — the house letter design)
 #       [--attach FILE ...] [--record ID] [--reply-to ID|last:<addr>|q:<search>] [--new-thread] [--dry-run]
+#       [--from ADDR|"Name <ADDR>"]
+#       (--from picks the sender. ADDR must be one the mailbox may send as: its own address, or a send-as
+#        address Gmail lists as accepted. Anything else is refused with the list. Without it, Gmail's default.)
 #       (--reply-to answers INSIDE that message's thread: In-Reply-To + References + the threadId,
 #        and --subject defaults to "Re: <its subject>")
 #       (a --subject that OPENS "Re:" is a claim the door must prove: exactly one message in the
@@ -32,7 +35,7 @@
 set -euo pipefail
 VERSION="1.1.0"
 case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  -h|--help|"") sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+  -h|--help|"") sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 ACTION="${1:-draft}"; shift || true
 ROOT="$(d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; s="$d"; while [ "$d" != / ] && { [ ! -d "$d/RULES" ] || [ ! -d "$d/.agents" ]; }; do d="$(dirname "$d")"; done; { [ -d "$d/RULES" ] && [ -d "$d/.agents" ]; } || d="$s"; printf '%s' "$d")"
 if [ -z "${YMIR_HOARD_LIB_LOADED:-}" ]; then . "$ROOT/bin/vault/hoard-lib.sh" 2>/dev/null || true; fi
@@ -100,6 +103,43 @@ print(re.sub(r"\s+"," ",s).strip().lower())'
 # Does this subject say it answers a message?
 is_reply_subject(){ printf '%s' "${1-}" | grep -qiE '^[[:space:]]*re[[:space:]]*:'; }
 
+# ── the sender ward (plan 397 step 1) ───────────────────────────────────────────────────────────
+# A letter may name its sender, but only one the mailbox is allowed to send as. Gmail does not refuse
+# an unknown From: it quietly rewrites it to the account's own address, so a letter the operator meant
+# to send as one address would leave as another. So the door asks Gmail's own send-as list first and
+# refuses anything not on it. Prints the From line to use.
+resolve_sender(){
+  local want="${1-}" out code
+  out="$(gmail GET "/users/me/settings/sendAs")"; code="${out##*$'\n'}"; out="${out%$'\n'*}"
+  [ "$code" = 200 ] || die "REFUSED — the mailbox's send-as list could not be read (HTTP $code), so --from cannot be proven"
+  python3 - "$want" "$out" <<'PY'
+import json, sys
+from email.utils import parseaddr, formataddr
+want_name, want_addr = parseaddr(sys.argv[1]); want_addr = want_addr.strip().lower()
+rows = json.loads(sys.argv[2] or "{}").get("sendAs") or []
+ok = {}
+for r in rows:
+    addr = str(r.get("sendAsEmail") or "").strip().lower()
+    if not addr: continue
+    status = r.get("verificationStatus")
+    if r.get("isPrimary") or status in (None, "", "accepted"):
+        ok[addr] = r
+    else:
+        ok.setdefault("#pending", []).append(f"{addr} ({status})")
+pending = ok.pop("#pending", [])
+if not want_addr or "@" not in want_addr:
+    sys.stderr.write(f"mail-send: REFUSED — --from needs an address, got: {sys.argv[1]!r}\n"); sys.exit(1)
+if want_addr not in ok:
+    sys.stderr.write(f"mail-send: REFUSED — this mailbox may not send as {want_addr}\n")
+    sys.stderr.write("  Gmail would rewrite the sender to the account's own address, so the letter is not drafted\n")
+    sys.stderr.write("  it may send as: " + (", ".join(sorted(ok)) or "(none listed)") + "\n")
+    if pending: sys.stderr.write("  waiting for confirmation: " + ", ".join(pending) + "\n")
+    sys.exit(1)
+name = want_name or str(ok[want_addr].get("displayName") or "")
+print(formataddr((name, want_addr)) if name else want_addr)
+PY
+}
+
 guard_recipients(){
   local to="${1-}" rc=0 addr domain
   [ -n "$to" ] || return 0
@@ -121,7 +161,7 @@ guard_recipients(){
 }
 
 draft(){
-  local to="" subject="" body="" html="" dry=0 record="" from_record="" meeting_dir="" plain=0 template="leemunroe-simple" footer="" reply_to="" new_thread=0 undressed=""; local attaches=()
+  local to="" subject="" body="" html="" dry=0 record="" from_record="" meeting_dir="" plain=0 template="leemunroe-simple" footer="" reply_to="" new_thread=0 undressed="" from=""; local attaches=()
   while [ $# -gt 0 ]; do case "$1" in
     --to) to="${2-}"; shift 2 ;;
     --subject) subject="${2-}"; shift 2 ;;
@@ -137,6 +177,7 @@ draft(){
     --from-record) from_record="${2-}"; shift 2 ;;
     --reply-to) reply_to="${2-}"; shift 2 ;;
     --new-thread) new_thread=1; shift ;;
+    --from) from="${2-}"; [ -n "$from" ] || die "--from needs an address"; shift 2 ;;
     --dry-run) dry=1; shift ;;
     *) die "unknown option: $1" ;; esac; done
   # A reply joins the thread it answers (2026-11-12): Gmail threads a message by its threadId, and every
@@ -299,6 +340,7 @@ PY
   fi
   [ -n "$to" ] || die "draft needs --to or --from-record with participant emails"
   guard_recipients "$to" || die "refused: a recipient domain cannot receive mail (see above)"
+  if [ -n "$from" ]; then from="$(resolve_sender "$from")" || exit 1; printf 'from\t%s\n' "$from" >&2; fi
   # Rule 26 + Rule 27: the sensitive gate first, then the private guard.
   if [ -n "$meeting_dir" ] && [ -x "$ROOT/bin/gates/guards/sensitive-gate.sh" ]; then
     "$ROOT/bin/gates/guards/sensitive-gate.sh" "$meeting_dir" --surface email --to "$to" >/dev/null 2>&1 || die "sensitive gate refused this meeting for email"
@@ -311,16 +353,18 @@ PY
     for a in "${attaches[@]:-}"; do [ -f "$a" ] && { "$guard" check --surface email --to "$to" "$a" >/dev/null 2>&1 || die "private-guard refused attachment: $(basename "$a")"; }; done
   fi
   local eml; eml="$(mktemp --suffix=.eml)"
-  python3 - "$to" "$subject" "$body" "$eml" "$html" "$reply_mid" "$reply_refs" "$letter_mark" "${attaches[@]}" <<'PY'
+  python3 - "$to" "$subject" "$body" "$eml" "$html" "$reply_mid" "$reply_refs" "$letter_mark" "$from" "${attaches[@]}" <<'PY'
 import sys, os, mimetypes
 from email.message import EmailMessage
-to,subject,body,out,html,reply_mid,reply_refs,letter_mark,*att=sys.argv[1:]
+to,subject,body,out,html,reply_mid,reply_refs,letter_mark,sender,*att=sys.argv[1:]
 import re as _re
 # The plain half is what a reader on a text-only client sees: the words, never the markup. The letters door
 # writes its body in Markdown for the template's sake, so the same emphasis markers are unwrapped here —
 # measured 2026-11-19: eighteen stray "**" in the plain alternative of a nine-bold letter.
 body=_re.sub(r"\*\*([^*\n]+)\*\*", r"\1", body)
-m=EmailMessage(); m["To"]=to; m["Subject"]=subject
+m=EmailMessage()
+if sender: m["From"]=sender
+m["To"]=to; m["Subject"]=subject
 if letter_mark: m["X-Ymir-Letter"]=letter_mark
 if reply_mid: m["In-Reply-To"]=reply_mid
 if reply_refs: m["References"]=reply_refs
