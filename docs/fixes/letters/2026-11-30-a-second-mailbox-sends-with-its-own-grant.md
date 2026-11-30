@@ -45,3 +45,7 @@ second organisation, could not send: the door read one fixed set of vault keys. 
 - A draft of a second mailbox is known only to the seat that made it, or to the borrower of it. Another seat with its
   own grant cannot open it by id.
 - An alias that exists only on a second mailbox's send-as list is not found through `--from`.
+
+## CHANGE LOG
+
+- 2026-11-30 — review-mend: added missing heading for #986
