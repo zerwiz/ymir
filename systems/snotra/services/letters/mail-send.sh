@@ -16,8 +16,11 @@
 #       (a --body that opens with a `theme:` header is rendered by letter-design.py — the house letter design)
 #       [--attach FILE ...] [--record ID] [--reply-to ID|last:<addr>|q:<search>] [--new-thread] [--dry-run]
 #       [--from ADDR|"Name <ADDR>"]
-#       (--from picks the sender. ADDR must be one the mailbox may send as: its own address, or a send-as
-#        address Gmail lists as accepted. Anything else is refused with the list. Without it, Gmail's default.)
+#       (--from picks the sender. When ADDR is its own account in hodd/memory/mail/accounts.yaml, the letter is
+#        drafted in THAT mailbox with that row's grant keys; otherwise in the default mailbox. Either way ADDR
+#        must be one the mailbox may send as: its own address, or a send-as address Gmail lists as accepted.
+#        Anything else is refused with the list. Without --from, the default mailbox and Gmail's default.)
+#       (raw · send · discard reach the mailbox the draft was made in: the door records it per draft id)
 #       (--reply-to answers INSIDE that message's thread: In-Reply-To + References + the threadId,
 #        and --subject defaults to "Re: <its subject>")
 #       (a --subject that OPENS "Re:" is a claim the door must prove: exactly one message in the
@@ -35,7 +38,7 @@
 set -euo pipefail
 VERSION="1.1.0"
 case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  -h|--help|"") sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+  -h|--help|"") sed -n '2,37p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 ACTION="${1:-draft}"; shift || true
 ROOT="$(d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; s="$d"; while [ "$d" != / ] && { [ ! -d "$d/RULES" ] || [ ! -d "$d/.agents" ]; }; do d="$(dirname "$d")"; done; { [ -d "$d/RULES" ] && [ -d "$d/.agents" ]; } || d="$s"; printf '%s' "$d")"
 if [ -z "${YMIR_HOARD_LIB_LOADED:-}" ]; then . "$ROOT/bin/vault/hoard-lib.sh" 2>/dev/null || true; fi
@@ -48,17 +51,66 @@ GMAIL_API="${YMIR_GMAIL_API_BASE:-https://gmail.googleapis.com/gmail/v1}"
 OAUTH_URL="${YMIR_OAUTH_TOKEN_URL:-https://oauth2.googleapis.com/token}"
 VAL="$(age -d -i "$SEC/age.key" "$SEC/platform.env.age" 2>/dev/null || true)"
 get(){ printf '%s\n' "$VAL" | sed -n "s/^$1=//p" | head -1 | sed "s/^['\"]//; s/['\"]$//"; }
-CID="$(get GOOGLE_MCP_CLIENT_ID)"; CSEC="$(get GOOGLE_MCP_CLIENT_SECRET)"; RT="$(get SNOTRA_GOOGLE_REFRESH_TOKEN)"
+DEF_RT_KEY=SNOTRA_GOOGLE_REFRESH_TOKEN; DEF_CID_KEY=GOOGLE_MCP_CLIENT_ID; DEF_CSEC_KEY=GOOGLE_MCP_CLIENT_SECRET
+BORROWED="${XDG_STATE_HOME:-$HOME/.local/state}/ymir/mail-borrowed"
+OWNED="${XDG_STATE_HOME:-$HOME/.local/state}/ymir/mail-drafts"   # <draft-id> holds the account it was made in
+# ── which mailbox (plan 397) ─────────────────────────────────────────────────────────────────────
+# `draft --from ADDR` names it; raw · send · discard read it back from the draft's record. An empty ACCT is
+# the default mailbox, whose keys and behaviour do not change.
+from_address(){  # the bare address `draft` was given with --from, if any (the last one wins, as in draft)
+  local want=""
+  while [ $# -gt 0 ]; do case "$1" in
+    --plain|--new-thread|--dry-run) shift ;;
+    *) [ "$1" = --from ] && want="${2-}"; shift; [ $# -gt 0 ] && shift ;; esac; done
+  [ -n "$want" ] || return 0
+  python3 -c 'import sys;from email.utils import parseaddr;print(parseaddr(sys.argv[1])[1].strip().lower())' "$want"
+}
+ACCT=""; RECORDED=0; RT_KEY="$DEF_RT_KEY"; CID_KEY="$DEF_CID_KEY"; CSEC_KEY="$DEF_CSEC_KEY"
+case "$ACTION" in
+  draft) ACCT="$(from_address "$@")" ;;
+  raw|send|discard)
+    if printf '%s' "${1-}" | grep -qE '^[A-Za-z0-9_-]+$' && [ -e "$OWNED/${1}" ]; then
+      ACCT="$(cat "$OWNED/${1}")" || die "draft ${1}: its mailbox record cannot be read"
+      [ -n "$ACCT" ] || die "draft ${1}: its mailbox record is empty, so the door will not guess a mailbox"
+      RECORDED=1
+    fi ;;
+esac
+if [ -n "$ACCT" ]; then
+  rc=0; row="$(YMIR_HOME="$YMIR_HOME" YMIR_TREE="$ROOT" python3 "$ROOT/bin/mail/gna_connect.py" keys --account "$ACCT")" || rc=$?
+  case "$rc" in
+    0)
+      IFS=$'\t' read -r transport RT_KEY CID_KEY CSEC_KEY _ <<<"$row"
+      case "$transport" in google|gmail) ;; *) die "REFUSED — $ACCT is read over $transport; the door sends only through a Google mailbox" ;; esac
+      for k in "$RT_KEY" "$CID_KEY" "$CSEC_KEY"; do
+        [[ "$k" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || die "REFUSED — the account register names an unusable vault key for $ACCT"
+      done ;;
+    3)  # not an account of its own: an alias of the default mailbox, or unknown (the sender ward decides)
+      [ "$RECORDED" = 0 ] || die "this draft was made in $ACCT, which the account register no longer names; nothing was done"
+      ACCT="" ;;
+    *) die "REFUSED — the account register could not be read, so the mailbox for $ACCT is unknown" ;;
+  esac
+fi
+# a row that names the default grant IS the default mailbox
+if [ "$RT_KEY" = "$DEF_RT_KEY" ] && [ "$CID_KEY" = "$DEF_CID_KEY" ]; then ACCT=""; RECORDED=0; fi
+CID="$(get "$CID_KEY")"; CSEC="$(get "$CSEC_KEY")"; RT="$(get "$RT_KEY")"
 # ── the borrowed grant (plan 393 P2) ─────────────────────────────────────────────────────────────
 # A seat with no grant of its own borrows one over the fleet road: the LETTER travels, never the token. A draft
 # made that way lives on the lender, so its verbs keep going there even after this seat gets a grant.
 GRANT=1; [ -n "$CID" ] && [ -n "$CSEC" ] && [ -n "$RT" ] || GRANT=0
+# A seat that holds the default grant but not this account's names the sign-in that is owed. It never borrows
+# past that, and never falls back to another mailbox. A seat with no grant at all still borrows.
+if [ -n "$ACCT" ] && [ "$GRANT" = 0 ]; then
+  if [ "$RECORDED" = 1 ] || [ "${YMIR_MAIL_BORROW:-on}" = off ] \
+     || { [ -n "$(get "$DEF_RT_KEY")" ] && [ -n "$(get "$DEF_CID_KEY")" ]; }; then
+    die "REFUSED — no grant for $ACCT (the vault lacks $RT_KEY, $CID_KEY or $CSEC_KEY) — sign it in: bin/mail/connect.sh setup --account $ACCT"
+  fi
+fi
 case "$ACTION" in
   draft|raw|send|discard|status)
     if [ "${YMIR_MAIL_BORROW:-on}" != off ]; then
       borrowed=0
       if [ "$ACTION" != draft ] && printf '%s' "${1-}" | grep -qE '^[A-Za-z0-9_-]+$' \
-         && [ -e "${XDG_STATE_HOME:-$HOME/.local/state}/ymir/mail-borrowed/${1}" ]; then borrowed=1; fi
+         && [ -e "$BORROWED/${1}" ]; then borrowed=1; fi
       if [ "$GRANT" = 0 ] || [ "$borrowed" = 1 ]; then
         exec bash "$ROOT/systems/snotra/services/letters/mail-borrow.sh" "$ACTION" "$@"
       fi
@@ -132,6 +184,7 @@ if not want_addr or "@" not in want_addr:
 if want_addr not in ok:
     sys.stderr.write(f"mail-send: REFUSED — this mailbox may not send as {want_addr}\n")
     sys.stderr.write("  Gmail would rewrite the sender to the account's own address, so the letter is not drafted\n")
+    sys.stderr.write("  a mailbox of its own is added with: bin/mail/connect.sh setup --account " + want_addr + "\n")
     sys.stderr.write("  it may send as: " + (", ".join(sorted(ok)) or "(none listed)") + "\n")
     if pending: sys.stderr.write("  waiting for confirmation: " + ", ".join(pending) + "\n")
     sys.exit(1)
@@ -393,10 +446,13 @@ if sys.argv[1]: m["threadId"]=sys.argv[1]
 print(json.dumps({"message":m}))' "$reply_thread")"
   local out code body2; out="$(gmail POST "/users/me/drafts" "$payload")"; code="${out##*$'\n'}"; body2="${out%$'\n'*}"
   case "$code" in 200|201) ;; *) die "draft failed (HTTP $code): $body2" ;; esac
-  python3 - "$body2" "$eml" <<'PY'
-import json,sys
-d=json.loads(sys.argv[1]); print(f'draft\t{d.get("id")}\t{sys.argv[2]}')
-PY
+  local did; did="$(python3 -c 'import json,sys;print(json.loads(sys.argv[1]).get("id") or "")' "$body2")"
+  if [ -n "$ACCT" ]; then
+    # without this record, raw and send would look in the default mailbox
+    { [[ "$did" =~ ^[A-Za-z0-9_-]+$ ]] && mkdir -p "$OWNED" && printf '%s\n' "$ACCT" > "$OWNED/$did"; } \
+      || die "draft $did was made in $ACCT, but this seat could not record where it lives"
+  fi
+  printf 'draft\t%s\t%s\n' "$did" "$eml"
 }
 send(){
   local id="${1-}"; [ -n "$id" ] || die "send needs a draft id"
@@ -462,6 +518,7 @@ discard(){
 '}"; body="${out%$'
 '*}"
   case "$code" in 200|204) printf 'discarded\t%s\n' "$id" ;; 404) printf 'gone\t%s\n' "$id" ;; *) die "discard failed (HTTP $code): $body" ;; esac
+  rm -f "$OWNED/$id"
 }
 raw(){
   # the draft's exact RFC822 bytes, base64url-decoded — what snotra-approve.sh hashes. Without this an

@@ -81,6 +81,8 @@ class Api:
         self.events: list[dict] = []
         self.cancels: list[dict] = []
         self.tokens = 0
+        # a second mailbox of its own (plan 397), reached only with its own grant
+        self.second: "Api | None" = None
         # the mailbox's send-as list (plan 397): its own address, an accepted alias, one still pending
         self.send_as: list[dict] = [
             {"sendAsEmail": "operator@example.com", "displayName": "The Operator", "isPrimary": True},
@@ -113,21 +115,33 @@ def make_server(api: Api) -> ThreadingHTTPServer:
             self.send_header("Content-Length", "0")
             self.end_headers()
 
+        def _box(self) -> Api:
+            """The mailbox the bearer token opens: each grant sees only its own drafts."""
+            if api.second and self.headers.get("Authorization") == "Bearer second-token":
+                return api.second
+            return api
+
         def do_POST(self):
             u = urlparse(self.path)
             body = self._body()
             if u.path == "/token":
                 api.tokens += 1
+                form = parse_qs(body.decode())
+                if form.get("refresh_token") == ["second-refresh"]:
+                    if form.get("client_id") != ["second-client"] or form.get("client_secret") != ["second-secret"]:
+                        return self._json(401, {"error": "unauthorized_client"})
+                    return self._json(200, {"access_token": "second-token", "expires_in": 3600})
                 return self._json(200, {"access_token": "fake-token", "expires_in": 3600})
+            box = self._box()
             if u.path == "/gmail/v1/users/me/drafts/send":
-                api.sends.append(json.loads(body or b"{}").get("id", ""))
-                return self._json(200, {"id": "m-" + api.sends[-1]})
+                box.sends.append(json.loads(body or b"{}").get("id", ""))
+                return self._json(200, {"id": "m-" + box.sends[-1]})
             if u.path == "/gmail/v1/users/me/drafts":
                 payload = json.loads(body or b"{}")
                 raw = (payload.get("message") or {}).get("raw") or ""
-                did = f"r-auto-{len(api.drafts) + 1}"
-                api.drafts[did] = base64.urlsafe_b64decode(raw) if raw else b""
-                api.draft_threads[did] = (payload.get("message") or {}).get("threadId") or ""
+                did = f"{'s' if box is api.second else 'r'}-auto-{len(box.drafts) + 1}"
+                box.drafts[did] = base64.urlsafe_b64decode(raw) if raw else b""
+                box.draft_threads[did] = (payload.get("message") or {}).get("threadId") or ""
                 return self._json(200, {"id": did, "message": {"id": "m-" + did}})
             if u.path == "/calendar/v3/calendars/primary/events":
                 q = parse_qs(u.query)
@@ -139,28 +153,32 @@ def make_server(api: Api) -> ThreadingHTTPServer:
 
         def do_GET(self):
             u = urlparse(self.path)
+            box = self._box()
             m = re.match(r"^/gmail/v1/users/me/drafts/([^/]+)$", u.path)
             if m:
                 did = unquote(m.group(1))
-                if did not in api.drafts:
+                if did not in box.drafts:
                     return self._json(404, {"error": {"message": "draft not found"}})
-                raw = base64.urlsafe_b64encode(api.drafts[did]).decode()
+                raw = base64.urlsafe_b64encode(box.drafts[did]).decode()
                 return self._json(200, {"id": did, "message": {"raw": raw}})
             mm = re.match(r"^/gmail/v1/users/me/messages/([^/]+)$", u.path)
             if mm:
-                msg = api.messages.get(unquote(mm.group(1)))
+                msg = box.messages.get(unquote(mm.group(1)))
                 if not msg:
                     return self._json(404, {"error": {"message": "message not found"}})
                 return self._json(200, {"id": mm.group(1), "threadId": msg["threadId"],
                                         "payload": {"headers": [{"name": k, "value": v} for k, v in msg["headers"].items()]}})
             if u.path == "/gmail/v1/users/me/settings/sendAs":
-                return self._json(200, {"sendAs": api.send_as})
+                return self._json(200, {"sendAs": box.send_as})
             if u.path == "/gmail/v1/users/me/profile":
                 return self._json(200, {"emailAddress": "operator@example.com"})
             return self._empty(404)
 
         def do_DELETE(self):
             u = urlparse(self.path)
+            d = re.match(r"^/gmail/v1/users/me/drafts/([^/]+)$", u.path)
+            if d:
+                return self._empty(204 if self._box().drafts.pop(unquote(d.group(1)), None) is not None else 404)
             m = re.match(r"^/calendar/v3/calendars/primary/events/([^/]+)$", u.path)
             if m:
                 q = parse_qs(u.query)
@@ -419,6 +437,137 @@ class MailGate(Case):
         self.assertIn("gate mail", send_body, "the approval check is not inside the send door")
         self.assertLess(send_body.index("gate mail"), send_body.index("drafts/send"),
                         "the door asks for the send before it asks for the word")
+
+
+# ── a second mailbox of its own (plan 397 step 2) ────────────────────────────────────
+
+
+class SecondMailbox(Case):
+    """An address that is its own account in the register is drafted, read, sent and discarded there."""
+
+    ADDR = "operator@other.example"
+    ROW = ("  - id: operator@other.example\n    grant: OTHER_GRANT\n"
+           "    client: OTHER_CLIENT\n    client_secret: OTHER_SECRET\n")
+    DEFAULT_ROW = ("  - id: operator@example.com\n    grant: SNOTRA_GOOGLE_REFRESH_TOKEN\n"
+                   "    client: GOOGLE_MCP_CLIENT_ID\n    client_secret: GOOGLE_MCP_CLIENT_SECRET\n")
+    PLAIN = ("--plain", "--undressed", "a test note needs no typeface (plan 322)")
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.api.second = Api()
+        self.api.second.send_as = [{"sendAsEmail": self.ADDR, "displayName": "Other Desk", "isPrimary": True}]
+        self.vault(second=True)
+        self.register("accounts:\n" + self.DEFAULT_ROW + self.ROW)
+        self.body = self.tmp / "note.md"
+        self.body.write_text("A note.\n", encoding="utf-8")
+
+    def vault(self, second: bool, default: bool = True) -> None:
+        sec = self.home / "hodd/secrets"
+        recipient = subprocess.run(["age-keygen", "-y", str(sec / "age.key")], check=True,
+                                   capture_output=True, text=True).stdout.strip()
+        plain = ""
+        if default:
+            plain += ("GOOGLE_MCP_CLIENT_ID=fake-client\nGOOGLE_MCP_CLIENT_SECRET=fake-secret\n"
+                      "SNOTRA_GOOGLE_REFRESH_TOKEN=fake-refresh\n")
+        if second:
+            plain += "OTHER_CLIENT=second-client\nOTHER_SECRET=second-secret\nOTHER_GRANT=second-refresh\n"
+        subprocess.run(["age", "-e", "-r", recipient, "-o", str(sec / "platform.env.age")],
+                       input=(plain or "UNRELATED=1\n").encode(), check=True)
+
+    def register(self, text: str) -> None:
+        path = self.home / "hodd/memory/mail/accounts.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def make(self, subject: str, *extra: str) -> subprocess.CompletedProcess:
+        return self.run_script(MAIL, "draft", "--to", "partner@letters.test", "--subject", subject,
+                               "--body", str(self.body), *self.PLAIN, *extra)
+
+    def made(self, subject: str, *extra: str) -> str:
+        r = self.make(subject, *extra)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.split("\t")[1]
+
+    def record(self, did: str) -> Path:
+        return self.state / "ymir/mail-drafts" / did
+
+    def nothing_drafted(self) -> None:
+        self.assertEqual((self.api.drafts, self.api.second.drafts), ({}, {}))
+
+    def test_1_a_letter_from_each_account_lands_in_that_mailbox(self):
+        first = self.made("From the default", "--from", "operator@example.com")
+        bare = self.made("No sender named")
+        other = self.made("From the other", "--from", self.ADDR)
+        self.assertEqual(sorted(self.api.drafts), sorted([first, bare]))
+        self.assertEqual(list(self.api.second.drafts), [other])
+        message = BytesParser(policy=policy.default).parsebytes(self.api.second.drafts[other])
+        self.assertEqual(message["From"], f"Other Desk <{self.ADDR}>")
+        self.assertEqual(self.record(other).read_text().strip(), self.ADDR)
+        self.assertFalse(self.record(first).exists(), "the default mailbox needs no record")
+        self.assertFalse(self.record(bare).exists())
+
+    def test_2_raw_approve_send_and_discard_reach_the_drafts_own_mailbox(self):
+        did = self.made("Approve me", "--from", self.ADDR)
+        raw = self.run_script(MAIL, "raw", did)
+        self.assertEqual(raw.returncode, 0, raw.stderr)
+        self.assertIn("Subject: Approve me", raw.stdout)
+        refused = self.run_script(MAIL, "send", did)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertEqual(self.api.second.sends, [], "sent without the word")
+        self.assertEqual(self.approve(did).returncode, 0)
+        sent = self.run_script(MAIL, "send", did)
+        self.assertEqual(sent.returncode, 0, sent.stderr)
+        self.assertEqual((self.api.second.sends, self.api.sends), ([did], []))
+        again = self.run_script(MAIL, "send", did)
+        self.assertIn("ALREADY SENT", again.stderr)
+
+        gone = self.made("Throw me away", "--from", self.ADDR)
+        r = self.run_script(MAIL, "discard", gone)
+        self.assertTrue(r.stdout.startswith("discarded\t"), r.stdout + r.stderr)
+        self.assertNotIn(gone, self.api.second.drafts)
+        self.assertFalse(self.record(gone).exists())
+
+    def test_3_an_unknown_account_is_refused_and_nothing_is_drafted(self):
+        r = self.make("Refused", "--from", "operator@nowhere.example")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("may not send as operator@nowhere.example", r.stderr)
+        self.assertIn("connect.sh setup --account operator@nowhere.example", r.stderr)
+        self.nothing_drafted()
+
+    def test_4_an_account_waiting_for_its_sign_in_is_refused_never_replaced(self):
+        self.register("accounts:\n" + self.DEFAULT_ROW + "pending:\n" + self.ROW)
+        self.vault(second=False)
+        r = self.make("Too early", "--from", self.ADDR)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn(f"connect.sh setup --account {self.ADDR}", r.stderr)
+        self.assertIn("OTHER_GRANT", r.stderr)
+        self.nothing_drafted()
+        self.vault(second=True)  # the sign-in happened: the pending row's keys now answer
+        did = self.made("Now it works", "--from", self.ADDR)
+        self.assertEqual(list(self.api.second.drafts), [did])
+
+    def test_5_a_draft_whose_account_cannot_be_reached_never_falls_back(self):
+        did = self.made("Mine", "--from", self.ADDR)
+        self.register("accounts:\n" + self.DEFAULT_ROW)
+        r = self.run_script(MAIL, "raw", did)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("no longer names", r.stderr)
+        self.register("accounts:\n" + self.DEFAULT_ROW + self.ROW)
+        self.vault(second=False)
+        r = self.run_script(MAIL, "discard", did)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("no grant for", r.stderr)
+
+    def test_6_an_unreadable_register_and_an_imap_account_are_refused(self):
+        self.register("accounts:\n  - id: [unclosed\n")
+        r = self.make("Broken", "--from", self.ADDR)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("register could not be read", r.stderr)
+        self.register("accounts:\n  - id: operator@other.example\n    transport: imap\n")
+        r = self.make("Read only", "--from", self.ADDR)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("read over imap", r.stderr)
+        self.nothing_drafted()
 
 
 # ── hole 2: the calendar door ────────────────────────────────────────────────────────

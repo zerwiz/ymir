@@ -162,6 +162,46 @@ otherwise send the letter under your main address without telling you.
 
 Leave out `--from` and the letter goes out from your mailbox's default address, as before.
 
+## Send from a second mailbox (added 2026-11-30)
+
+An address with its own inbox, for example in a second organisation, signs in once and then works with the same
+`--from`.
+
+1. Name the account's keys in your mail register, `hodd/memory/mail/accounts.yaml` in your home. The names are yours
+   to choose. No secret goes in this file.
+
+   ```yaml
+   pending:
+     - id: you@second.example
+       grant: SECOND_GOOGLE_REFRESH_TOKEN
+       client: SECOND_GOOGLE_CLIENT_ID
+       client_secret: SECOND_GOOGLE_CLIENT_SECRET
+   ```
+
+2. Run the guided sign-in and follow its four steps:
+
+   ```bash
+   bin/mail/connect.sh setup --account you@second.example
+   ```
+
+   It asks for the Google OAuth client of that account (you create it once, signed in as that address), stores it in
+   the vault under your key names, and opens one Google sign-in. Pick that same address; any other is refused.
+   If the address is not in a Google Workspace, publish the app: one left in "Testing" loses its sign-in after seven
+   days.
+
+3. Write the letter:
+
+   ```bash
+   systems/snotra/services/letters/mail-send.sh draft --to you@second.example --subject "Test" \
+     --body letter.md --from you@second.example
+   ```
+
+The draft appears in the second mailbox. Approving, sending and discarding it use the same mailbox by themselves.
+Before the sign-in, the door refuses the letter and names the command to run. It never sends it from your other
+address instead.
+
+Once signed in, the account is also one your mail desk reads.
+
 ## If it does not work
 
 - **The draft is refused** with a `private-guard` finding: the letter carries something private (a machine path, an
@@ -173,6 +213,7 @@ Leave out `--from` and the letter goes out from your mailbox's default address, 
 ## CHANGE LOG
 
 - **2026-11-30** — `--from` names the sender, checked against the mailbox's own send-as list.
+- **2026-11-30** — a second mailbox signs in with `connect.sh setup --account` and sends with its own grant.
 
 - **2026-11-17** — a subject that opens `Re:` is proved against the mailbox: one match joins the thread by itself,
 none or several are refused with the reason and the candidates named, and `--new-thread` starts a conversation
