@@ -240,12 +240,18 @@ def slug(address: str) -> str:
     return re.sub(r"[^A-Z0-9]+", "_", address.strip().upper()).strip("_")
 
 
+def account_row(address: str) -> dict:
+    """The row that names an account's keys: the declared one, else a pending one, else nothing."""
+    key = address.strip().lower()
+    return gna_store.declared_accounts().get(key) or gna_store.pending_accounts().get(key) or {}
+
+
 def keys_for(address: str) -> dict[str, str]:
     """The KEY NAMES this account's material lives under.
 
-    A declared row names them (its measured history is not rewritten); an address the register has
-    never seen gets derived names, so two accounts on one machine cannot collide."""
-    row = gna_store.declared_accounts().get(address.strip().lower()) or {}
+    A declared or pending row names them (its measured history is not rewritten); an address the
+    register has never seen gets derived names, so two accounts on one machine cannot collide."""
+    row = account_row(address)
     derived = {
         "grant": f"GNA_GRANT_{slug(address)}",
         "host": f"GNA_IMAP_HOST_{slug(address)}",
@@ -268,7 +274,7 @@ def keys_for(address: str) -> dict[str, str]:
 
 
 def transport_of(address: str) -> str:
-    row = gna_store.declared_accounts().get(address.strip().lower()) or {}
+    row = account_row(address)
     return str(row.get("transport") or ("imap" if isinstance(row.get("imap"), dict) else "google")).lower()
 
 
@@ -285,7 +291,8 @@ def register_row(address: str, transport: str, keys: dict[str, str]) -> str:
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
         text = "accounts:\n"
-    if re.search(rf'^\s*-\s*id:\s*"?{re.escape(address)}"?\s*$', text, re.M | re.I):
+    # only a row under `accounts:` is declared: a `pending:` row of the same address is not
+    if address.strip().lower() in gna_store.declared_accounts():
         return "declared"
 
     stamp = now_iso()
@@ -735,7 +742,15 @@ def cmd_google(address: str = "", port: int | None = None, timeout: float = DEFA
         print("connect: the code was exchanged but /users/me/profile named no address — nothing written")
         return 1
 
+    if address and account != address.strip().lower():
+        print(f"connect: asked to sign in {address.strip().lower()}, but Google answered for {account} — "
+              "nothing written\nhelp: run it again and pick the asked account on Google's page")
+        return 1
     keys = keys_for(account)
+    if str(env.get(keys["client"]) or "") != client_id:
+        print(f"connect: {account} names its own OAuth client ({keys['client']}) and this sign-in used another "
+              f"— nothing written\nhelp: bin/mail/connect.sh google --account {account}")
+        return 1
     vault_put(keys["grant"], str(token["refresh_token"]))
     log_event("google", account, "google", "ok", keys=[keys["grant"], keys["client"], keys["client_secret"]])
     added = register_row(account, "google", keys)
@@ -755,7 +770,8 @@ def cmd_google(address: str = "", port: int | None = None, timeout: float = DEFA
     if keys["grant"] == gate_grant_key():
         print("gate: this is the grant our gate sends with (systems/snotra/services/letters/mail-send.sh)")
     else:
-        print(f"gate: sends stay on {gate_grant_key()} — this connect door cannot send")
+        print(f"gate: letters leave as this account with mail-send.sh draft --from {account} — "
+              "this connect door cannot send")
     print(f"scopes: {' '.join(state_row['scopes']) or 'unmeasured'}")
     return 0
 
@@ -976,6 +992,8 @@ def cmd_status(address: str = "", offline: bool = False) -> int:
             sendable = "yes (our gate)"
         elif grant_key == gate_grant_key():
             sendable = "no — the grant carries no gmail.send"
+        elif live and SCOPE_GMAIL_SEND in scopes_:
+            sendable = "yes — through the gate with --from"
         else:
             sendable = f"no — sends stay on {gate_grant_key()}"
         deliverable, why = deliverability(account)
@@ -1126,12 +1144,20 @@ def _open(url: str, enabled: bool) -> None:
         pass
 
 
-def _client_guide(redirect_uri: str) -> None:
-    print("  The house needs one Google OAuth client. It is made once, by the operator, in five pages:")
-    print(f"    1. Create a project inside your Workspace organisation:  {CONSOLE['project']}")
+def _client_guide(redirect_uri: str, own_for: str = "") -> None:
+    if own_for:
+        print(f"  {own_for} has an OAuth client of its own. Make it while signed in to Google as {own_for}.")
+        print("  Audience: 'Internal' if the address is in a Google Workspace; otherwise 'External', then "
+              "'Publish app'")
+        print("  (an app left in Testing loses its sign-in after seven days). Five pages:")
+    else:
+        print("  The house needs one Google OAuth client. It is made once, by the operator, in five pages:")
+    where = "for that account (see above)" if own_for else "inside your Workspace organisation"
+    audience = "as above" if own_for else "Internal"
+    print(f"    1. Create a project {where}:  {CONSOLE['project']}")
     print(f"    2. Turn on the Gmail API:                               {CONSOLE['gmail_api']}")
     print(f"       and the Google Calendar API:                         {CONSOLE['calendar_api']}")
-    print(f"    3. Consent screen (Branding), then Audience → Internal:  {CONSOLE['consent']}")
+    print(f"    3. Consent screen (Branding), then Audience → {audience}:  {CONSOLE['consent']}")
     print(f"    4. Create the client: type 'Web application':          {CONSOLE['client']}")
     print(f"    5. On that client, under 'Authorized redirect URIs', add exactly:  {redirect_uri}")
     print("  Google then shows a Client ID and a Client secret. Paste them here; they go straight into the vault.")
@@ -1177,22 +1203,29 @@ def cmd_setup(address: str = "", port: int | None = None, timeout: float = DEFAU
     # ── 1. the client ────────────────────────────────────────────────────────────────────────────
     print("step 1 of 4 · the OAuth client in the vault")
     env = vault_env()
-    client_id = str(env.get(DEFAULT_CLIENT_KEY) or "")
-    have = bool(client_id and env.get(DEFAULT_CLIENT_SECRET_KEY))
+    # an account whose row names its own client is set up with THAT pair; every other uses the house's
+    named = keys_for(address) if address else {}
+    client_key = named.get("client") or DEFAULT_CLIENT_KEY
+    secret_key = named.get("client_secret") or DEFAULT_CLIENT_SECRET_KEY
+    own_for = address.strip().lower() if client_key != DEFAULT_CLIENT_KEY else ""
+    again_cmd = "bin/mail/connect.sh setup" + (f" --account {own_for}" if own_for else "")
+    client_id = str(env.get(client_key) or "")
+    have = bool(client_id and env.get(secret_key))
     if have and not new_client:
-        _say("✔", f"{DEFAULT_CLIENT_KEY} and {DEFAULT_CLIENT_SECRET_KEY} are in the vault")
+        _say("✔", f"{client_key} and {secret_key} are in the vault")
     elif check_only:
-        _say("✗", f"the vault holds no {DEFAULT_CLIENT_KEY} / {DEFAULT_CLIENT_SECRET_KEY}")
-        _client_guide(redirect_uri)
-        print("result: NOT READY — run `bin/mail/connect.sh setup` in a terminal to add the client")
+        _say("✗", f"the vault holds no {client_key} / {secret_key}")
+        _client_guide(redirect_uri, own_for)
+        print(f"result: NOT READY — run `{again_cmd}` in a terminal to add the client")
         return 3
     else:
-        _client_guide(redirect_uri)
+        _client_guide(redirect_uri, own_for)
         for page in ("project", "gmail_api", "calendar_api", "consent", "client"):
-            _open(CONSOLE[page], open_browser)
+            hint = "?" + urllib.parse.urlencode({"authuser": own_for}) if own_for else ""
+            _open(CONSOLE[page] + hint, open_browser)
         got = _read_client(client_stdin)
         if got is None:
-            print("result: WAITING — no terminal to ask in. Run `bin/mail/connect.sh setup` in a terminal, "
+            print(f"result: WAITING — no terminal to ask in. Run `{again_cmd}` in a terminal, "
                   "or pipe the two values: printf '%s\\n%s\\n' ID SECRET | connect.sh setup --client-stdin")
             return 3
         new_id, new_secret = got
@@ -1202,15 +1235,15 @@ def cmd_setup(address: str = "", port: int | None = None, timeout: float = DEFAU
         if not new_secret or re.search(r"\s", new_secret):
             print("  ✗ the client secret is empty or has spaces in it — nothing stored")
             return 2
-        vault_put(DEFAULT_CLIENT_KEY, new_id)
-        vault_put(DEFAULT_CLIENT_SECRET_KEY, new_secret)
+        vault_put(client_key, new_id)
+        vault_put(secret_key, new_secret)
         env = vault_env()
-        if env.get(DEFAULT_CLIENT_KEY) != new_id or env.get(DEFAULT_CLIENT_SECRET_KEY) != new_secret:
+        if env.get(client_key) != new_id or env.get(secret_key) != new_secret:
             print("  ✗ the vault did not give the client back after storing it — stop and check bin/vault/hodd.sh")
             return 1
         client_id = new_id
-        log_event("setup-client", "", "google", "ok", keys=[DEFAULT_CLIENT_KEY, DEFAULT_CLIENT_SECRET_KEY])
-        _say("✔", f"sealed in the vault as {DEFAULT_CLIENT_KEY} and {DEFAULT_CLIENT_SECRET_KEY} (read back, not printed)")
+        log_event("setup-client", own_for, "google", "ok", keys=[client_key, secret_key])
+        _say("✔", f"sealed in the vault as {client_key} and {secret_key} (read back, not printed)")
 
     # ── 2. the redirect address ──────────────────────────────────────────────────────────────────
     print("step 2 of 4 · the sign-in's return address is registered on the client")
@@ -1309,6 +1342,7 @@ def usage() -> None:
     print("""connect.sh — one button to a signed-in mailbox, and the honest line per account
 
   connect.sh setup [--account ADDR] [--check] [--again] [--new-client] [--no-browser] [--client-stdin]
+      (an account whose row names its own client keys is set up with that client)
       the first run, guided: the OAuth client into the vault (it opens the five console pages and
       asks for the two values), its return address registered, one sign-in, Gmail and Calendar
       answering. Each step is measured before the next. --check measures and changes nothing.
@@ -1849,9 +1883,10 @@ def self_test(only: str = "") -> int:
               status.returncode == 0 and status.stdout.count("guest") >= 2
               and "readable" in status.stdout and "deliverable" in status.stdout,
               status.stdout.strip().splitlines()[0] if status.stdout else status.stderr[:120])
-        check("a non-gate account is never called sendable",
-              "yes (our gate)" not in status.stdout,
-              "sendable says where the gate is instead")
+        check("a non-gate account is never called the gate's default sender",
+              "yes (our gate)" not in status.stdout
+              and "yes — through the gate with --from" in status.stdout,
+              "a second Google account sends only when --from names it")
 
         # ── 8. revoke is a verb, and the door goes dark ─────────────────────────────────────
         section[0] = "revoke"
@@ -1870,6 +1905,70 @@ def self_test(only: str = "") -> int:
         check("a second revoke says already dark, and does not fail",
               twice.returncode == 0 and "already dark" in twice.stdout,
               twice.stdout.strip().splitlines()[0] if twice.stdout else "")
+
+        # ── 8b. an account with a client of its own (plan 397) ─────────────────────────────
+        section[0] = "google"
+        own = "own@example.net"
+        register = home / "hodd" / "memory" / "mail" / "accounts.yaml"
+        register.write_text(register.read_text(encoding="utf-8").rstrip("\n") +
+                            f"\npending:\n  - id: {own}\n    grant: OWN_GRANT\n    client: OWN_CLIENT\n"
+                            "    client_secret: OWN_SECRET\n", encoding="utf-8")
+        named = run(["keys", "--account", own])
+        check("keys names a pending account's own key names, never a value",
+              named.returncode == 0 and named.stdout.split() == ["google", "OWN_GRANT", "OWN_CLIENT",
+                                                                 "OWN_SECRET", "pending"],
+              named.stdout.strip())
+        check("keys answers 3 for an address the register does not name",
+              run(["keys", "--account", "nobody@example.net"]).returncode == 3, "exit 3")
+        listed = run(["google", "--check"])
+        check("a pending account is not measured as a dead mailbox",
+              own not in listed.stdout, "google --check leaves it out")
+        owed = run(["setup", "--account", own, "--check", "--no-browser"])
+        check("setup --account names that account's own client keys and its own command",
+              owed.returncode == 3 and "OWN_CLIENT / OWN_SECRET" in owed.stdout
+              and f"connect.sh setup --account {own}" in owed.stdout,
+              (owed.stdout.strip().splitlines() or ["no output"])[-1][:140])
+
+        def sign_in(args: list[str], signed_as: str, extra: dict) -> tuple[int, str]:
+            url_path = work / f"consent-url-own-{len(http_fixture.requests)}.txt"
+            child = subprocess.Popen([sys.executable, str(Path(__file__)), *args, "--no-browser",
+                                      "--consent-url-out", str(url_path)], stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                     env={**env, **extra}, cwd=str(TREE))
+            http_fixture.ADDRESS = signed_as
+            child.stdin.write("456-own.apps.googleusercontent.com\nown-client-secret\n")
+            child.stdin.close()
+            child.stdin = None
+            consent = _await_file(url_path, 30.0)
+            if consent:
+                asked = urllib.parse.parse_qs(urllib.parse.urlparse(consent).query)
+                back = asked["redirect_uri"][0]
+                try:
+                    urllib.request.urlopen(f"{back}?code=fixture-code&state={asked['state'][0]}", timeout=20).read()
+                except Exception:  # noqa: BLE001 — the proof below judges the outcome
+                    pass
+            said, erred = child.communicate(timeout=120)
+            http_fixture.ADDRESS = _FixtureHttp.ADDRESS
+            return child.returncode, said + erred
+
+        port = {"YMIR_OAUTH_LOOPBACK_PORT": str(registered_port)}
+        code, text = sign_in(["setup", "--account", own, "--client-stdin"], "someone-else@example.net", port)
+        check("signing in as another address than the one asked for writes no grant",
+              code == 1 and "nothing written" in text and vault_get("OWN_GRANT") == ""
+              and vault_get("GNA_GRANT_SOMEONE_ELSE_EXAMPLE_NET") == "",
+              (text.strip().splitlines() or ["no output"])[-1][:140])
+        check("setup --account seals the pasted client under that account's keys, not the house's",
+              vault_get("OWN_CLIENT") == "456-own.apps.googleusercontent.com"
+              and vault_get(DEFAULT_CLIENT_KEY) == "fixture-client-id",
+              "OWN_CLIENT sealed; the house client is unchanged")
+        code, text = sign_in(["google", "--account", own], own, port)
+        rows = gna_store._yaml(register)
+        declared = [r for r in rows.get("accounts") or [] if r.get("id") == own]
+        check("the sign-in declares the pending account with its own keys and keeps the pending row",
+              code == 0 and "grant live" in text and vault_get("OWN_GRANT") == _FixtureHttp.REFRESH
+              and len(declared) == 1 and declared[0].get("client") == "OWN_CLIENT"
+              and declared[0].get("grant") == "OWN_GRANT" and len(rows.get("pending") or []) == 1,
+              (text.strip().splitlines() or ["no output"])[0][:140])
 
         # ── 9. the gate law: this file cannot send ─────────────────────────────────────────
         section[0] = "common"
@@ -1980,6 +2079,16 @@ def main(argv: list[str]) -> int:
                          client_stdin=flag("--client-stdin"), again=flag("--again"),
                          check_only=flag("--check"), new_client=flag("--new-client"),
                          consent_url_out=opt("--consent-url-out"))
+
+    if verb == "keys":
+        # the letters door asks which keys an address sends with: key NAMES only, never a value
+        address = opt("--account").strip().lower()
+        if not account_row(address):
+            return 3
+        k = keys_for(address)
+        state = "declared" if address in gna_store.declared_accounts() else "pending"
+        print("\t".join([transport_of(address), k["grant"], k["client"], k["client_secret"], state]))
+        return 0
 
     if verb == "line":
         if flag("--self-test") or flag("self-test"):
