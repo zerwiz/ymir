@@ -147,6 +147,21 @@ company name. Use it for letters you send as yourself rather than for a company.
 
 Agents find all of this through the skill `snotra-letters`.
 
+## Send from another of your addresses (added 2026-11-30)
+
+A letter can name its sender:
+
+```bash
+systems/snotra/services/letters/mail-send.sh draft --to someone@example.org --subject "Hello" \
+  --body letter.md --from "Your Name <you@second.example>"
+```
+
+The address must be one your mailbox is allowed to send as: its own address, or an alias Gmail lists as confirmed.
+Any other address is refused, and the message lists the addresses you can use. This is on purpose: Gmail would
+otherwise send the letter under your main address without telling you.
+
+Leave out `--from` and the letter goes out from your mailbox's default address, as before.
+
 ## If it does not work
 
 - **The draft is refused** with a `private-guard` finding: the letter carries something private (a machine path, an
@@ -156,6 +171,8 @@ Agents find all of this through the skill `snotra-letters`.
   send.
 
 ## CHANGE LOG
+
+- **2026-11-30** — `--from` names the sender, checked against the mailbox's own send-as list.
 
 - **2026-11-17** — a subject that opens `Re:` is proved against the mailbox: one match joins the thread by itself,
 none or several are refused with the reason and the candidates named, and `--new-thread` starts a conversation
