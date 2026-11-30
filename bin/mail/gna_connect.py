@@ -203,6 +203,54 @@ def vault_put(key: str, value: str) -> None:
                          f"{(proc.stderr or proc.stdout).strip().splitlines()[-1:] or 'no reason given'}")
 
 
+# ── every machine holds the key (2026-11-30) ───────────────────────────────────────────────────────
+# The Allfather: "i need to be able to use the emails from every machine. if one machine are down."
+# A sign-in used to write the grant into THIS machine's copy of the vault and stop there. Another machine
+# then had no grant of its own and borrowed one over the fleet road, which fails exactly when the lender
+# is down. So a successful sign-in now pulls the home first and ships the vault and the mail register
+# through the home's one road (bin/vault/home-sync.sh), and every machine that pulls the home holds the
+# grant itself. The vault file is age-encrypted; only machines holding the home's key can open it.
+SHARED_PATHS = ("hodd/secrets/platform.env.age", "hodd/memory/mail/accounts.yaml")
+
+
+def _home_sync(args: list[str]) -> tuple[int, str]:
+    door = env_str("YMIR_HOME_SYNC_DOOR", "") or str(TREE / "bin" / "vault" / "home-sync.sh")
+    home = Path(env_str("YMIR_HOME", str(Path.home() / "Documents" / "ymirhome")))
+    if not env_str("YMIR_HOME_SYNC_DOOR", "") and not (home / ".git").exists():
+        return 2, "the home is not a git repository, so there is no fleet to share with"
+    if env_str("YMIR_MAIL_SHARE_VAULT", "on").lower() == "off":
+        return 2, "YMIR_MAIL_SHARE_VAULT=off"
+    try:
+        proc = subprocess.run(["bash", door, *args], capture_output=True, text=True, timeout=300, check=False)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 1, str(exc)
+    out = (proc.stdout + proc.stderr).strip().splitlines()
+    return proc.returncode, (out[-1] if out else "")
+
+
+def home_begin() -> None:
+    """Pull the home before the vault is written, so the write never lands on a stale copy."""
+    rc, detail = _home_sync(["begin"])
+    if rc == 1:
+        print(f"share: the home could not be pulled first ({detail}); the sign-in goes on, the ship below says if it lands")
+
+
+def share_with_fleet(account: str) -> bool:
+    """Ship the vault and the register. Loud when it fails: a grant on one machine only is a fleet that
+    stops sending when that machine is off."""
+    rc, detail = _home_sync(["ship", f"mail: {account} signed in, grant shared with the fleet", *SHARED_PATHS])
+    if rc == 0:
+        print(f"share: the grant is in the home for every machine ({detail or 'shipped'})")
+        return True
+    if rc == 2:
+        print(f"share: not shared — {detail}")
+        return False
+    print(f"share: NOT shared — {detail or 'home-sync refused'}\n"
+          f"help: bin/vault/home-sync.sh ship \"mail: {account} grant\" {' '.join(SHARED_PATHS)}\n"
+          "help: until it is shipped, only this machine can send as that account")
+    return False
+
+
 def vault_delete(key: str) -> bool:
     """Darken ONE key. `--del` removes it outright (a key set to an empty value is a stale shadow
     waiting to be read as a value), and it refuses to empty the vault file. Returns False when the
@@ -751,6 +799,7 @@ def cmd_google(address: str = "", port: int | None = None, timeout: float = DEFA
         print(f"connect: {account} names its own OAuth client ({keys['client']}) and this sign-in used another "
               f"— nothing written\nhelp: bin/mail/connect.sh google --account {account}")
         return 1
+    home_begin()
     vault_put(keys["grant"], str(token["refresh_token"]))
     log_event("google", account, "google", "ok", keys=[keys["grant"], keys["client"], keys["client_secret"]])
     added = register_row(account, "google", keys)
@@ -773,6 +822,7 @@ def cmd_google(address: str = "", port: int | None = None, timeout: float = DEFA
         print(f"gate: letters leave as this account with mail-send.sh draft --from {account} — "
               "this connect door cannot send")
     print(f"scopes: {' '.join(state_row['scopes']) or 'unmeasured'}")
+    share_with_fleet(account)
     return 0
 
 
@@ -916,6 +966,7 @@ def cmd_imap(address: str, host: str = "", port: str = "", tls: str = "",
         except Exception:  # noqa: BLE001
             pass
 
+    home_begin()
     vault_put(keys["host"], host)
     vault_put(keys["port"], str(port_no))
     vault_put(keys["tls"], tls_mode)
@@ -932,6 +983,7 @@ def cmd_imap(address: str, host: str = "", port: str = "", tls: str = "",
     print(f"  {q('port')},{q(keys['port'])}")
     print(f"register: {added} in {gna_store.ACCOUNTS}")
     print("send: refused here by design — a guest's mail is READ; sending stays on our gate")
+    share_with_fleet(address)
     return 0
 
 
@@ -1618,6 +1670,12 @@ def self_test(only: str = "") -> int:
     })
     env.pop("GNA_SECRETS_FILE", None)
     env.pop("GNA_CONNECT_PORT", None)
+    # the home road is a stand-in that records what it was asked: no self-test pushes a real home
+    sync_log = work / "home-sync.log"
+    fake_sync = work / "home-sync-fake.sh"
+    fake_sync.write_text(f'#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "{sync_log}"\necho shipped\n')
+    env["YMIR_HOME_SYNC_DOOR"] = str(fake_sync)
+    env.pop("YMIR_MAIL_SHARE_VAULT", None)
     env["YMIR_OAUTH_LOOPBACK_PORT"] = "0"        # the fixture's fake Google takes any loopback port
 
     # One loopback port the fixture's Google treats as REGISTERED on the client, and one it does not.
@@ -1696,6 +1754,11 @@ def self_test(only: str = "") -> int:
         check("a signed-in grant is reported as: account · grant live · expires",
               proc.returncode == 0 and "account guest@example.org · grant live · expires " in out,
               (out or err).strip().splitlines()[0] if (out or err) else "no output")
+        synced = sync_log.read_text() if sync_log.exists() else ""
+        check("a sign-in pulls the home first and ships the vault and the register for every machine",
+              synced.startswith("begin") and "ship mail: guest@example.org signed in" in synced
+              and all(p in synced for p in SHARED_PATHS) and "share: the grant is in the home" in out,
+              synced.replace("\n", " | ")[:160])
         check("the refresh token was written to the vault BY KEY",
               vault_get("GNA_GRANT_GUEST_EXAMPLE_ORG") == _FixtureHttp.REFRESH,
               "GNA_GRANT_GUEST_EXAMPLE_ORG resolves through hodd-set.sh --get")
