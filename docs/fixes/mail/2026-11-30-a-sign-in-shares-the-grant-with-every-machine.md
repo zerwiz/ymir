@@ -30,3 +30,7 @@ so when the machine that signed in was off, no other machine could draft or send
 
 A machine only receives the grant when it pulls the home. The hourly pull (`bin/vault/home-sync-clock.sh
 --install-timer`) is installed on the heart only; the other machines pull when a session edits the home.
+
+## CHANGE LOG
+
+- 2026-11-30 — review-mend: added missing heading for #986
