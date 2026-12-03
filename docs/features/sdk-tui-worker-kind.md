@@ -44,3 +44,7 @@ bin/seat/sdk-tui-launcher.sh check --kind mykind  # the program is there and off
   brief; the automatic turn-end answer works on the program's own agent.
 
 Fix note: `docs/fixes/harness/2026-12-03-a-home-kind-is-seated-by-the-sdk-tui-adapter.md`.
+
+## CHANGE LOG
+
+- **2026-12-03** — written with the change it describes (a kind the home names is seated by the sdk-tui adapter).
