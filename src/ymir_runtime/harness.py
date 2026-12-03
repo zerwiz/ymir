@@ -23,6 +23,10 @@ from . import paths, proc
 
 VERIFIED = ("claude", "opencode", "pi", "pi-signed")
 
+# The public adapters that seat a kind the HOME names (bin/seat/harness-kind.sh, `config/harness-kinds`). The
+# kind's own name is private and never written in this tree; an adapter seats every kind mapped to it.
+ADAPTERS = ("sdk-tui",)
+
 LOCAL_PROVIDER_HINTS = ("llama", "apodex")
 
 Catalog = Callable[[], Iterable[str]]
@@ -37,6 +41,7 @@ class HarnessSelection:
     provenance: str
     model_provenance: str
     raw_launch: str = ""
+    adapter: str = ""
 
     @property
     def is_raw(self) -> bool:
@@ -44,7 +49,7 @@ class HarnessSelection:
 
     @property
     def is_verified(self) -> bool:
-        return self.name in VERIFIED
+        return self.name in VERIFIED or self.adapter in ADAPTERS
 
     @property
     def is_local(self) -> bool:
@@ -163,6 +168,33 @@ def resolve(
         if not effort and cfg_effort:
             effort = cfg_effort
 
+    adapter = kind_adapter(harness, runner=runner) if harness and harness not in VERIFIED else ""
+    if adapter == "sdk-tui":
+        # The sdk-tui launcher is the one judge of what its kind serves (a Claude model on the Claude Code road, an
+        # OpenCode token the catalogue lists and the allow-list allows); a refusal carries its reason.
+        argv = [str(sdk_tui_launcher_door()), "model", "--kind", harness]
+        if model and model != "default":
+            argv.append(model)
+        if effort and effort != "default":
+            argv += ["--effort", effort]
+        judged = runner(argv)
+        if not proc.ok(judged):
+            raise ValueError(
+                (judged.stderr or judged.stdout or "").strip()
+                or f"harness '{harness}' cannot serve model '{model or 'its default'}'"
+            )
+        return HarnessSelection(
+            name=harness,
+            model=model if model != "default" else "",
+            effort=effort if effort != "default" else "",
+            provenance=prov or "explicit flag (--harness)",
+            model_provenance=(
+                "explicit flag (--model)" if explicit_model else "errand weight — the launcher picks sonnet or opus"
+            )
+            + f" -> {(judged.stdout or '').strip().replace(chr(9), ' ')}",
+            adapter=adapter,
+        )
+
     if harness == "claude":
         # Claude serves Anthropic models only (this plan's "not a gap"): a machine-wide
         # model from config/eindri-harness, or any `provider/model` token, belongs to
@@ -246,6 +278,23 @@ def resolve(
     )
 
 
+def kind_adapter(kind: str, *, runner: proc.Runner = proc.run) -> str:
+    """The public adapter of a kind the home names (bin/seat/harness-kind.sh), or '' when it names none."""
+    door = Path(__file__).resolve().parents[2] / "bin" / "seat" / "harness-kind.sh"
+    if not kind or not door.is_file():
+        return ""
+    answer = runner([str(door), "adapter", kind])
+    if not proc.ok(answer):
+        return ""
+    adapter = (answer.stdout or "").strip()
+    return adapter if adapter in ADAPTERS else ""
+
+
+def sdk_tui_launcher_door() -> Path:
+    """The sdk-tui adapter's ONE launch door — bin/seat/sdk-tui-launcher.sh."""
+    return Path(__file__).resolve().parents[2] / "bin" / "seat" / "sdk-tui-launcher.sh"
+
+
 def free_models_door() -> Path:
     """The free-model picker — bin/model/free-models.sh, beside the tree's bin/."""
     return Path(__file__).resolve().parents[2] / "bin" / "model" / "free-models.sh"
@@ -272,6 +321,8 @@ def build_launch_command(
     launch_cwd: str | Path | None = None,
     *,
     runner: proc.Runner = proc.run,
+    seat_cwd: str | Path | None = None,
+    errand_id: str = "",
 ) -> str:
     """The exact worker line — composed by the ONE generator, never here.
 
@@ -295,6 +346,30 @@ def build_launch_command(
         if selection.model and selection.model != "default"
         else ""
     )
+    if selection.adapter == "sdk-tui":
+        # The launcher writes the brief as a one-run template that runs at start, trusts the worktree and confirms
+        # Auto there, grants the house extension, and prints the line. The line opens with `env`, so it runs both as
+        # it stands and after the seat writer's `exec`; the errand's name joins it for the stop hook and the doors.
+        argv = [
+            str(sdk_tui_launcher_door()), "print", "--kind", selection.name,
+            "--cwd", str(seat_cwd or launch_cwd or Path.cwd()), "--brief", brief_ref,
+            "--name", Path(brief_ref).stem,
+        ]
+        if selection.model:
+            argv += ["--model", selection.model]
+        if selection.effort:
+            argv += ["--effort", selection.effort]
+        completed = runner(argv)
+        if not proc.ok(completed):
+            raise ValueError(
+                f"the {selection.name} launcher refused this seat: "
+                + ((completed.stderr or completed.stdout or "").strip() or "no reason given")
+            )
+        line = completed.stdout.strip()
+        if errand_id and line.startswith("env "):
+            quoted = proc.shell_quote(errand_id)
+            line = f"env YMIR_ERRAND_ID={quoted} YMIR_SEAT_NAME={quoted} {line[len('env '):]}"
+        return line
     if selection.name in ("pi", "pi-signed"):
         door = launcher_door()
         if not door.is_file():

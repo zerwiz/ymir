@@ -552,7 +552,9 @@ def seat(
     # The allow-list (2026-11-12): only the models this operator approved may run as an
     # Eindri. A refusal is an EngineError, not the strangler's hinge — the old road must
     # not run a model the list refused. It is asked before the worktree is made.
-    if not selection.is_raw:
+    # A kind the home names was already judged by its adapter's launcher in harness.resolve (the catalogue and the
+    # allow-list, the same doors): its model is not a `provider/model` token this list could read.
+    if not selection.is_raw and not selection.adapter:
         verdict = allow.enforce(selection.model, harness=selection.name, task=seat_id, env=environ)
         if not verdict.ok:
             raise EngineError(
@@ -649,7 +651,9 @@ def seat(
             claude_seat.trust(tree.path, environ)
         except (ImportError, OSError, ValueError, TimeoutError):
             pass
-    launch_cmd = harness.build_launch_command(selection, str(prompt_path), launch_cwd=pins_root, runner=runner)
+    launch_cmd = harness.build_launch_command(
+        selection, str(prompt_path), launch_cwd=pins_root, runner=runner, seat_cwd=tree.path, errand_id=seat_id
+    )
     script = _launch_script(roots, seat_id, tree.path, launch_cmd, lock=errand.lock)
     pane_cmd = f"bash {proc.shell_quote(str(script))}"
 

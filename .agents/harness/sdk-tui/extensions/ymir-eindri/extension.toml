@@ -1,0 +1,21 @@
+# ymir.eindri — what a worker of the `sdk-tui` adapter needs at the end of a turn (bin/seat/sdk-tui-launcher.sh).
+# The same two acts Claude Code's Stop hooks do for a Claude worker (.claude/hooks/errand-stop.sh, reply-back.sh):
+#   1. an errand may not end until its report is written and its answer handed (bin/agents/answer.sh guard);
+#      the hook exits 2 and its reason becomes the worker's next prompt, once per turn;
+#   2. a turn opened by a stamped message answers its sender (bin/agents/reply.sh --turn-end).
+# The house is found from this folder, never from a path written here.
+[extension]
+id = "ymir.eindri"
+version = "1.0.0"
+name = "Ymir worker"
+description = "Keeps an errand open until its report is filed, and answers the worker's sender at the end of each turn"
+publisher = "Ymir"
+
+[[hooks]]
+event = "stop"
+handler = { kind = "command", path = "hooks/stop.py" }
+on_error = "open"
+timeout_ms = 60000
+
+[permissions]
+effects = ["Read", "Write", "Execute", "Network"]
