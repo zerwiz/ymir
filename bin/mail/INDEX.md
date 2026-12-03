@@ -15,7 +15,7 @@ vendored `fm-*` script kept byte-comparable to upstream on purpose.
 `disposition` says what happens to it: `keep`, `migrate → src/…` where the
 Python runtime already has the module, `retire` for orphans, `provenance`.
 `state` is read from the source and nothing is run: `broken` = does not parse ·
-`forward` = a stub to the new home · `copy` = byte-identical to another file ·
+`forward` = a forwarding shim to the new home · `copy` = byte-identical to another file ·
 `no-caller` = nothing outside tests and fix notes names it (a candidate, not proof) ·
 `tested` = a test names it (not that the test passed) · `unproven` = no test names it.
 `help`: `own` · `stamped` · `forwards` · `exempt` (with its reason in
@@ -31,9 +31,9 @@ folder rewrites one file instead of colliding on every branch.
 bin[22]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "README.md","Gná — the one mail desk (production)","data","tested","keep",73,-,"-","-"
   "addresses.sh","addresses.sh — THE register of the mail addresses the house uses, and whether mail can reach them.","tool","wired","keep",5,61,"unproven","own"
-  "connect.sh","card:","tool","wired","keep",10,89,"unproven","own"
+  "connect.sh","connect.sh — THE connect door: one button to a signed-in mailbox, and the honest line per account.","tool","wired","keep",10,89,"unproven","own"
   "draft-age.sh","draft-age.sh — a draft cannot grow old quietly.","tool","wired","keep",4,501,"unproven","own"
-  "gdoc.sh","card:","tool","wired","keep",2,23,"unproven","forwards"
+  "gdoc.sh","gdoc.sh — read a Google Doc, every tab, with no browser (plan 398 F2).","tool","wired","keep",2,23,"unproven","forwards"
   "gna_addresses.py","'''Gná's register: the addresses the house USES, and whether mail can reach them.","tool","wired","keep",2,973,"unproven","own"
   "gna_connect.py","'''Gná's connect door — one button to a signed-in mailbox, and the honest line per account.","tool","wired","keep",3,2293,"unproven","own"
   "gna_desk.py","'''Gná's desk — read-only, loopback, one account per request.","tool","wired","keep",3,269,"unproven","own"

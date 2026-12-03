@@ -15,7 +15,7 @@ vendored `fm-*` script kept byte-comparable to upstream on purpose.
 `disposition` says what happens to it: `keep`, `migrate → src/…` where the
 Python runtime already has the module, `retire` for orphans, `provenance`.
 `state` is read from the source and nothing is run: `broken` = does not parse ·
-`forward` = a stub to the new home · `copy` = byte-identical to another file ·
+`forward` = a forwarding shim to the new home · `copy` = byte-identical to another file ·
 `no-caller` = nothing outside tests and fix notes names it (a candidate, not proof) ·
 `tested` = a test names it (not that the test passed) · `unproven` = no test names it.
 `help`: `own` · `stamped` · `forwards` · `exempt` (with its reason in
@@ -83,7 +83,7 @@ bin[91]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "seat-audit.sh","seat-audit.sh — one line per agent pane: is its work safe, landed, and correct?","tool","wired","keep",4,403,"unproven","own"
   "seat-find.sh","seat-find.sh — find the agent by its WORK, not by its tab title.","tool","wired","keep",1,130,"unproven","own"
   "seat-prove.sh","seat-prove.sh — a spawn is not a seat until the agent list shows it.","tool","tested","keep",5,110,"tested","own"
-  "seat-reap.sh","card:","tool","wired","keep",17,1156,"unproven","own"
+  "seat-reap.sh","seat-reap.sh — the hand that closes a finished seat.","tool","wired","keep",17,1156,"unproven","own"
   "seat-surface.sh","seat-surface.sh — render THIS seat's own name into the AGENTS.md every harness reads.","tool","tested","keep",8,269,"tested","own"
   "seat-wake.sh","seat-wake.sh — the seat's word to the ARM, not to a desktop.","tool","wired","keep",3,85,"unproven","stamped"
   "seat-wire.sh","seat-wire.sh — one seat speaks into another seat's live pane, and says who it is.","tool","wired","keep",2,395,"unproven","own"

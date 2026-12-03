@@ -15,7 +15,7 @@ vendored `fm-*` script kept byte-comparable to upstream on purpose.
 `disposition` says what happens to it: `keep`, `migrate → src/…` where the
 Python runtime already has the module, `retire` for orphans, `provenance`.
 `state` is read from the source and nothing is run: `broken` = does not parse ·
-`forward` = a stub to the new home · `copy` = byte-identical to another file ·
+`forward` = a forwarding shim to the new home · `copy` = byte-identical to another file ·
 `no-caller` = nothing outside tests and fix notes names it (a candidate, not proof) ·
 `tested` = a test names it (not that the test passed) · `unproven` = no test names it.
 `help`: `own` · `stamped` · `forwards` · `exempt` (with its reason in
@@ -52,7 +52,7 @@ bin[69]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "nornir-job-dispatch.sh","nornir-job-dispatch.sh — the dispatcher's clock: one run, one record, one verdict.","tool","wired","keep",2,70,"unproven","own"
   "nornir-job-doctor.sh","nornir-job-doctor.sh — Eir, the healer, on the schedule.","tool","wired","keep",0,37,"unproven","stamped"
   "nornir-job-eindri-stall.sh","nornir-job-eindri-stall.sh — the arm's ten-minute question: is a WORKING errand still MOVING?","tool","wired","keep",0,54,"unproven","stamped"
-  "nornir-job-fleet-jobs.sh","card:","tool","wired","keep",0,21,"unproven","stamped"
+  "nornir-job-fleet-jobs.sh","nornir-job-fleet-jobs.sh — the fleet's shared-work tick (plan 386, phase 4): what this machine can run is measured","tool","wired","keep",0,21,"unproven","stamped"
   "nornir-job-forgejo-git.sh","nornir-job-forgejo-git.sh — the local git round: issues and PRs on the forge.","tool","wired","keep",0,89,"unproven","stamped"
   "nornir-job-git-sync.sh","nornir-job-git-sync.sh - Yggdrasil, the world-tree kept in order.","tool","wired","keep",2,178,"unproven","stamped"
   "nornir-job-gna-mail.sh","nornir-job-gna-mail.sh — the desk's own clock: import, then prove the desk answers.","tool","wired","keep",1,193,"unproven","stamped"

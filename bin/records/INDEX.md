@@ -15,7 +15,7 @@ vendored `fm-*` script kept byte-comparable to upstream on purpose.
 `disposition` says what happens to it: `keep`, `migrate → src/…` where the
 Python runtime already has the module, `retire` for orphans, `provenance`.
 `state` is read from the source and nothing is run: `broken` = does not parse ·
-`forward` = a stub to the new home · `copy` = byte-identical to another file ·
+`forward` = a forwarding shim to the new home · `copy` = byte-identical to another file ·
 `no-caller` = nothing outside tests and fix notes names it (a candidate, not proof) ·
 `tested` = a test names it (not that the test passed) · `unproven` = no test names it.
 `help`: `own` · `stamped` · `forwards` · `exempt` (with its reason in
@@ -66,7 +66,7 @@ bin[85]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "permissions.sh","permissions.sh — read the one permission-settings file (plan 394).","tool","wired","keep",4,10,"unproven","forwards"
   "plan-board.sh","plan-board.sh — how many plans are done and not done, what to work on next, and which old","tool","wired","keep",1,303,"unproven","own"
   "plan-state.sh","plan-state.sh — read and write the Status/Owner header of every plan in the ledger.","tool","wired","keep",4,92,"unproven","own"
-  "plan.sh","card:","tool","tested","keep",11,367,"tested","own"
+  "plan.sh","plan.sh — the plan ledger: create the NEXT numbered plan and its index row.","tool","tested","keep",11,367,"tested","own"
   "plans-state.sh","plans-state.sh — the plans, as data: every shelf the registry names, read once (plan 298 §2.1).","tool","wired","keep",3,41,"unproven","forwards"
   "plans_state.py","'''plans_state.py — the plans, as data: every shelf the registry names, read once (plan 298 §2.1).","tool","wired","keep",2,848,"unproven","own"
   "project-brief.sh","project-brief.sh — 'this project', for any session in any harness (Claude Code, Pi, OpenCode, Hermes).","tool","wired","keep",1,21,"unproven","forwards"

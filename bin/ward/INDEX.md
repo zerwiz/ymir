@@ -15,7 +15,7 @@ vendored `fm-*` script kept byte-comparable to upstream on purpose.
 `disposition` says what happens to it: `keep`, `migrate → src/…` where the
 Python runtime already has the module, `retire` for orphans, `provenance`.
 `state` is read from the source and nothing is run: `broken` = does not parse ·
-`forward` = a stub to the new home · `copy` = byte-identical to another file ·
+`forward` = a forwarding shim to the new home · `copy` = byte-identical to another file ·
 `no-caller` = nothing outside tests and fix notes names it (a candidate, not proof) ·
 `tested` = a test names it (not that the test passed) · `unproven` = no test names it.
 `help`: `own` · `stamped` · `forwards` · `exempt` (with its reason in

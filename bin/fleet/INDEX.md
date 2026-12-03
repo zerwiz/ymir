@@ -15,7 +15,7 @@ vendored `fm-*` script kept byte-comparable to upstream on purpose.
 `disposition` says what happens to it: `keep`, `migrate → src/…` where the
 Python runtime already has the module, `retire` for orphans, `provenance`.
 `state` is read from the source and nothing is run: `broken` = does not parse ·
-`forward` = a stub to the new home · `copy` = byte-identical to another file ·
+`forward` = a forwarding shim to the new home · `copy` = byte-identical to another file ·
 `no-caller` = nothing outside tests and fix notes names it (a candidate, not proof) ·
 `tested` = a test names it (not that the test passed) · `unproven` = no test names it.
 `help`: `own` · `stamped` · `forwards` · `exempt` (with its reason in
@@ -39,7 +39,7 @@ bin[37]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "fleet-status.sh","fleet-status.sh — the fleet, in one answer: every machine, the road that reached it, and its state (plan 232 R6,","tool","wired","keep",4,83,"unproven","own"
   "fleet-tell.sh","fleet-tell.sh — ONE road for talking to, and steering, any agent on any machine of the fleet.","tool","wired","keep",13,251,"unproven","own"
   "fleet-version.sh","fleet-version.sh — is the fleet on ONE version?","tool","tested","keep",1,99,"tested","own"
-  "fleet-view.sh","card:","tool","tested","keep",3,66,"tested","own"
+  "fleet-view.sh","fleet-view.sh — the fleet in one read (plan 386, phase 4; the start of Gladsheim).","tool","tested","keep",3,66,"tested","own"
   "hamr-harness.sh","hamr-harness.sh - detect the agent harness (Hamr) this process tree runs on.","tool","wired","keep",1,249,"unproven","stamped"
   "huginn-research-worker.sh","huginn-research-worker — Apodex-powered research worker (Eindri).","tool","wired","keep",0,136,"unproven","own"
   "huginn-web.sh","huginn-web.sh — Huginn's eyes on the web: Firecrawl, SearXNG and the headless browser (plan 373).","tool","wired","keep",4,164,"unproven","own"

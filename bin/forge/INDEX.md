@@ -15,7 +15,7 @@ vendored `fm-*` script kept byte-comparable to upstream on purpose.
 `disposition` says what happens to it: `keep`, `migrate → src/…` where the
 Python runtime already has the module, `retire` for orphans, `provenance`.
 `state` is read from the source and nothing is run: `broken` = does not parse ·
-`forward` = a stub to the new home · `copy` = byte-identical to another file ·
+`forward` = a forwarding shim to the new home · `copy` = byte-identical to another file ·
 `no-caller` = nothing outside tests and fix notes names it (a candidate, not proof) ·
 `tested` = a test names it (not that the test passed) · `unproven` = no test names it.
 `help`: `own` · `stamped` · `forwards` · `exempt` (with its reason in
@@ -31,7 +31,7 @@ folder rewrites one file instead of colliding on every branch.
 bin[73]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "conflict-errand.md","conflict-errand.md — the brief a SMITH is handed when a PR cannot merge (plan 203 + 206 §12).","data","wired","keep",1,56,"-","-"
   "delivery-queue.py","card:","tool","wired","keep",1,216,"unproven","own"
-  "delivery-queue.sh","card:","tool","wired","keep",2,14,"unproven","forwards"
+  "delivery-queue.sh","delivery-queue.sh — every open PR in the fleet, and every stranded branch with a recommendation (plan 391).","tool","wired","keep",2,14,"unproven","forwards"
   "essence-fetch.sh","essence-fetch.sh — the npm world's self-heal: npm's packer refuses dotfolders","tool","wired","keep",2,20,"unproven","stamped"
   "exec-bits.sh","exec-bits.sh — a new door leaves the errand executable, or the errand says so before the push.","tool","wired","keep",2,62,"unproven","own"
   "finding-log.sh","--help is answered before anything runs (bin/gates/help-line.py)","tool","wired","keep",1,69,"unproven","stamped"
@@ -51,7 +51,7 @@ bin[73]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "intake.py","'''intake.py — read every registered repo once, and say honestly what could not be read.","tool","wired","keep",2,433,"unproven","own"
   "issue-watch.sh","issue-watch.sh — READ THE ISSUES, and close the ones that are already solved.","tool","wired","keep",0,108,"unproven","stamped"
   "judge-carry.py","'''judge-carry.py — may the judge's approval of one head carry over to a newer head?","tool","wired","keep",2,177,"unproven","stamped"
-  "judge-merge.sh","card:","tool","tested","keep",5,465,"tested","own"
+  "judge-merge.sh","judge-merge.sh — the judge's verdict is the seal: APPROVE merges at once, NEEDS-REWORK goes home.","tool","tested","keep",5,465,"tested","own"
   "maker-names.py","'''maker-names.py — the ONE matcher for model, model-maker and agent-harness names in prose (RULES/53).","tool","wired","keep",13,155,"unproven","exempt"
   "merge-method.sh","merge-method.sh — which `gh pr merge` flag a pull request takes (RULES/08, batch road).","tool","wired","keep",7,58,"unproven","exempt"
   "merge-tier.py","'''merge-tier.py — which merge tier does a pull request fall in?","tool","wired","keep",1,78,"unproven","stamped"
@@ -64,7 +64,7 @@ bin[73]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "pack-links.sh","pack-links.sh — make the tarball carry what the tree's symlinks point at.","tool","wired","keep",0,65,"unproven","stamped"
   "packaged-gate.sh","packaged-gate.sh — prove the PUBLISHED artifact, not the tree.","tool","wired","keep",0,103,"unproven","own"
   "park.sh","park.sh — the SURVIVAL push: an errand's commits leave this disk without paying the whole gate.","tool","wired","keep",1,111,"unproven","own"
-  "pr-open.sh","card:","tool","tested","keep",6,87,"tested","stamped"
+  "pr-open.sh","--help is answered before anything runs (bin/gates/help-line.py)","tool","tested","keep",6,87,"tested","stamped"
   "pr-patterns.sh","pr-patterns.sh — the ONE place the forbidden-pattern list lives.","tool","wired","keep",8,102,"unproven","exempt"
   "pr-pretest.sh","pr-pretest.sh — the PR-time gate: a REAL npm installation, locally, before","tool","wired","keep",2,59,"unproven","own"
   "pr-watch.sh","pr-watch.sh — TELL HIM a PR arrived.","tool","wired","keep",1,119,"unproven","stamped"
