@@ -19,3 +19,7 @@ Verified live on 2026-12-03 with one such program.
 | Exit command | `/quit` (Ctrl+D on an empty prompt). |
 | Turn end | The `ymir.eindri` extension's `stop` hook (`.agents/harness/sdk-tui/extensions/`): the report guard and `reply.sh --turn-end`. It fires on the program's own agent only; the Claude Code road loads no extension. |
 | Process name | The program's, and the program a launcher script `exec`s (`harness-kind.sh comms`). |
+
+## CHANGE LOG
+
+- **2026-12-03** — written with the change it describes (a kind the home names is seated by the sdk-tui adapter).
