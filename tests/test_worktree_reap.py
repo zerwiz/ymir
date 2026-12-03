@@ -40,6 +40,7 @@ class Reaper(unittest.TestCase):
         self.env = {
             **os.environ,
             "HOME": str(t / "home"),
+            "XDG_STATE_HOME": str(t / "xdg-state"),
             "YMIR_HOME": str(t / "home" / "ymirhome"),
             "YMIR_WORKTREE_LEDGER": str(t / "ledger"),
             "YMIR_WORKTREE_ROOTS": str(t / "roots.yaml"),
@@ -158,6 +159,42 @@ class Reaper(unittest.TestCase):
         out = self.run_reaper("sweep", "--apply")
         self.assertIn("dry-run (YMIR_WORKTREE_REAP=off)", out)
         self.assertTrue(wt.exists())
+
+    # ── the second fault (2026-12-03): 174 seats under the shared .yggdrasil, none reaped ──
+    def test_status_on_the_seats_own_shelf_is_read(self):
+        wt = self.errand("seated", commit=True)
+        sh("git", "push", "-q", "origin", "eindri/seated", cwd=wt)
+        shelf = Path(self.tmp.name) / "xdg-state" / "ymir" / "seats" / "seated"
+        shelf.mkdir(parents=True)
+        (shelf / "seated.status").write_text("working: launched\ndone: pushed\n")
+        self.assertIn('"reap:done-pushed","seated"', self.run_reaper("sweep"))
+
+    def test_a_stale_checkout_fetches_main_before_judging(self):
+        wt = self.errand("stale", commit=True, status="done: committed")
+        other = Path(self.tmp.name) / "other"
+        sh("git", "clone", "-q", str(self.origin), str(other))
+        sh("git", "fetch", "-q", str(self.repo), "eindri/stale", cwd=other)
+        sh("git", "merge", "-q", "--ff-only", "FETCH_HEAD", cwd=other)
+        sh("git", "push", "-q", "origin", "main", cwd=other)  # main moved; this checkout never fetched
+        self.assertIn('"reap:done-merged","stale"', self.run_reaper("sweep"))
+        self.assertTrue(wt.exists())
+
+    def test_a_squash_merged_branch_is_merged_by_content(self):
+        wt = self.errand("squashed", commit=True, status="done: committed")
+        (wt / "second.txt").write_text("two\n")
+        sh("git", "add", "second.txt", cwd=wt)
+        sh("git", *GIT_ID, "commit", "-q", "-m", "second", cwd=wt)
+        other = Path(self.tmp.name) / "other"
+        sh("git", "clone", "-q", str(self.origin), str(other))
+        sh("git", "fetch", "-q", str(self.repo), "eindri/squashed", cwd=other)
+        sh("git", "merge", "-q", "--squash", "FETCH_HEAD", cwd=other)
+        sh("git", *GIT_ID, "commit", "-q", "-m", "squash (#1)", cwd=other)
+        sh("git", "push", "-q", "origin", "main", cwd=other)
+        self.assertIn('"reap:done-merged","squashed"', self.run_reaper("sweep"))
+        self.env["YMIR_WORKTREE_FETCH"] = "off"  # the old blindness, for contrast: main never fetched
+        fresh = self.errand("unfetched", commit=True, status="done: committed")
+        self.assertIn('"keep:done-unlanded","unfetched"', self.run_reaper("sweep"))
+        self.assertTrue(fresh.exists())
 
     def test_record_keeps_owner_errand_and_road(self):
         self.errand("recorded")
