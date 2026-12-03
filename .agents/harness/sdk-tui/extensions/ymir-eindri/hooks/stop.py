@@ -57,7 +57,7 @@ def errand_of(cwd: str, env: dict[str, str]) -> str:
 def state_dir(env: dict[str, str]) -> Path:
     if env.get("YMIR_STATE_DIR"):
         return Path(env["YMIR_STATE_DIR"])
-    base = env.get("XDG_STATE_HOME") or str(Path(env.get("HOME", "~")).expanduser() / ".local" / "state")
+    base = env.get("XDG_STATE_HOME") or str(Path(env.get("HOME", "~")).expanduser() / ".local/state")
     return Path(base) / "ymir"
 
 
