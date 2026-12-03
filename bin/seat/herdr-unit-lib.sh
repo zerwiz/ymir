@@ -7,6 +7,8 @@ herdr_server_unit_write() {  # <unit-dir>
   cat >"$1/herdr-server.service" <<UNIT
 [Unit]
 Description=herdr server — the panes outlive every client (the house's seats live in them)
+StartLimitIntervalSec=600
+StartLimitBurst=5
 
 [Service]
 Type=simple

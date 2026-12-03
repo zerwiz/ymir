@@ -11,6 +11,8 @@
 [Unit]
 Description=Ymir A2A front — the token ward in front of the collaborator door
 After=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
 
 [Service]
 Type=simple
