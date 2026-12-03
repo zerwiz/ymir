@@ -14,6 +14,13 @@ doors call it · `orphan` = nothing outside `bin/` names it · `provenance` = a
 vendored `fm-*` script kept byte-comparable to upstream on purpose.
 `disposition` says what happens to it: `keep`, `migrate → src/…` where the
 Python runtime already has the module, `retire` for orphans, `provenance`.
+`state` is read from the source and nothing is run: `broken` = does not parse ·
+`forward` = a stub to the new home · `copy` = byte-identical to another file ·
+`no-caller` = nothing outside tests and fix notes names it (a candidate, not proof) ·
+`tested` = a test names it (not that the test passed) · `unproven` = no test names it.
+`help`: `own` · `stamped` · `forwards` · `exempt` (with its reason in
+`bin/gates/registers/help-exempt.tsv`) · `none`. Exit codes: `0` done · `1` failed or
+a finding · `2` wrong usage (RULES/12).
 
 ## CHANGE LOG
 
@@ -21,31 +28,33 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[23]{file,does,kind,verdict,disposition,callers,lines}:
-  "arm-pin-lib.sh","arm-pin-lib.sh — where the ARM's code lives: the pinned runtime, never a working tree.","lib","wired","keep",10,113
-  "arm-pin.sh","arm-pin.sh — the pin's age and reach, as one fact on the board (plan 257 H8).","tool","wired","keep",2,130
-  "arm.sh","arm.sh — the Gná arm, honestly: what the watch is, and whether THIS harness can arm it.","tool","tested","keep",79,227
-  "hnoss-ensure.sh","hnoss-ensure.sh — seat and check the Hnoss (OpenDesign) MCP bridge on a machine.","tool","tested","keep",3,201
-  "hnoss-mcp-launch.sh","hnoss-mcp-launch.sh — the door that seats the Hnoss (OpenDesign) MCP bridge on the","tool","tested","keep",1,234
-  "logretta-council.sh","logretta-council.sh — the council's MODES: who divides the work, who is sent out, who rules.","tool","wired","keep",0,309
-  "logretta-debate.sh","logretta-debate.sh — the council's second round: seats answering SEATS, not the Allfather.","tool","wired","keep",1,118
-  "logretta-ensure.sh","logretta-ensure.sh — seat the council's roster on this machine.","tool","tested","keep",6,117
-  "logretta-panes.sh","logretta-panes.sh — the council, in herdr: one pane per seat, so it can be watched.","tool","wired","keep",0,118
-  "logretta-report.sh","logretta-report.sh — the council's chain: every seat reports to the CHAIR, the chair rules.","tool","wired","keep",1,216
-  "open-design.sh","open-design.sh — the Allfather's door to OpenDesign (Hnoss) on this seat.","tool","wired","keep",1,93
-  "opendesign.sh","opendesign.sh — start / stop / status for OpenDesign (the design forge, Hnoss).","tool","wired","keep",1,88
-  "pi-agent.sh","pi-agent.sh — run a Ymir agent on a LOCAL model with ITS OWN persona/mission","tool","wired","keep",0,83
-  "pi-ensure.sh","pi-ensure.sh — ensure the Pi packages Ymir depends on.","tool","wired","keep",5,165
-  "pi-local.sh","pi-local.sh — run a Pi agent on a LOCAL model, reusable.","tool","wired","keep",0,53
-  "pi-model-agnostic.sh","pi-model-agnostic — pi must not EXPECT any model.","tool","wired","keep",0,72
-  "pi-model-wire.sh","pi-model-wire.sh — wire a chosen local model into the operator's pi.","tool","wired","keep",1,152
-  "pi-seat.sh","pi-seat.sh — seat a Pi agent in a VISIBLE herdr pane, optionally on a local","tool","wired","keep",1,116
-  "syn-supervisor.sh","syn-supervisor.sh — Sýn's MIND: the supervisor loop, measure → judge → act → prove → record.","tool","wired","keep",1,47
-  "syn-watch-arm.sh","syn-watch-arm.sh — the ARM as a SERVICE, and this is its thin client.","tool","tested","keep",18,356
-  "syn-watch.sh","syn-watch.sh — Sýn as a SERVICE: one supervision watcher per home, seated","tool","tested","keep",10,54
-  "test_lease_fields.sh","test_lease_fields.sh — the arm lease carries many key=value fields after state= (seat= charter= host=","tool","wired","keep",0,31
-  "tui-frame-check.sh","tui-frame-check.sh — prove that what the TUI writes to the terminal fits the terminal.","tool","wired","keep",0,162
+bin[23]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+  "arm-pin-lib.sh","arm-pin-lib.sh — where the ARM's code lives: the pinned runtime, never a working tree.","lib","wired","keep",10,113,"unproven","-"
+  "arm-pin.sh","arm-pin.sh — the pin's age and reach, as one fact on the board (plan 257 H8).","tool","wired","keep",2,130,"unproven","own"
+  "arm.sh","arm.sh — the Gná arm, honestly: what the watch is, and whether THIS harness can arm it.","tool","tested","keep",81,227,"tested","own"
+  "hnoss-ensure.sh","hnoss-ensure.sh — seat and check the Hnoss (OpenDesign) MCP bridge on a machine.","tool","tested","keep",3,201,"tested","own"
+  "hnoss-mcp-launch.sh","hnoss-mcp-launch.sh — the door that seats the Hnoss (OpenDesign) MCP bridge on the","tool","tested","keep",1,234,"tested","forwards"
+  "logretta-council.sh","logretta-council.sh — the council's MODES: who divides the work, who is sent out, who rules.","tool","wired","keep",0,309,"no-caller","own"
+  "logretta-debate.sh","logretta-debate.sh — the council's second round: seats answering SEATS, not the Allfather.","tool","wired","keep",1,118,"unproven","own"
+  "logretta-ensure.sh","logretta-ensure.sh — seat the council's roster on this machine.","tool","tested","keep",6,117,"tested","own"
+  "logretta-panes.sh","logretta-panes.sh — the council, in herdr: one pane per seat, so it can be watched.","tool","wired","keep",0,118,"no-caller","own"
+  "logretta-report.sh","logretta-report.sh — the council's chain: every seat reports to the CHAIR, the chair rules.","tool","wired","keep",1,216,"unproven","own"
+  "open-design.sh","open-design.sh — the Allfather's door to OpenDesign (Hnoss) on this seat.","tool","wired","keep",1,95,"unproven","stamped"
+  "opendesign.sh","opendesign.sh — start / stop / status for OpenDesign (the design forge, Hnoss).","tool","wired","keep",1,90,"unproven","stamped"
+  "pi-agent.sh","pi-agent.sh — run a Ymir agent on a LOCAL model with ITS OWN persona/mission","tool","wired","keep",0,83,"unproven","own"
+  "pi-ensure.sh","pi-ensure.sh — ensure the Pi packages Ymir depends on.","tool","wired","keep",5,165,"unproven","own"
+  "pi-local.sh","pi-local.sh — run a Pi agent on a LOCAL model, reusable.","tool","wired","keep",0,53,"unproven","own"
+  "pi-model-agnostic.sh","pi-model-agnostic — pi must not EXPECT any model.","tool","wired","keep",0,74,"no-caller","stamped"
+  "pi-model-wire.sh","pi-model-wire.sh — wire a chosen local model into the operator's pi.","tool","wired","keep",1,152,"unproven","own"
+  "pi-seat.sh","pi-seat.sh — seat a Pi agent in a VISIBLE herdr pane, optionally on a local","tool","wired","keep",1,116,"unproven","own"
+  "syn-supervisor.sh","syn-supervisor.sh — Sýn's MIND: the supervisor loop, measure → judge → act → prove → record.","tool","wired","keep",1,47,"unproven","own"
+  "syn-watch-arm.sh","syn-watch-arm.sh — the ARM as a SERVICE, and this is its thin client.","tool","tested","keep",18,356,"tested","own"
+  "syn-watch.sh","syn-watch.sh — Sýn as a SERVICE: one supervision watcher per home, seated","tool","tested","keep",10,54,"tested","own"
+  "test_lease_fields.sh","test_lease_fields.sh — the arm lease carries many key=value fields after state= (seat= charter= host=","tool","wired","keep",0,31,"unproven","-"
+  "tui-frame-check.sh","tui-frame-check.sh — prove that what the TUI writes to the terminal fits the terminal.","tool","wired","keep",0,162,"unproven","own"
 
 **Tally.** verdict: wired=17, tested=6
 
 **Tally.** disposition: keep=23
+
+**Tally.** state: unproven=14, tested=6, no-caller=3

@@ -1,0 +1,6 @@
+# Folders whose shell scripts must stop loudly (plan 389, phase 5).
+# A new or changed script here that runs under `set -e` must carry an ERR trap — source
+# bin/gates/loud-stop.sh right after `set -e` — and must parse. Read by
+# bin/gates/guards/script-hardening-guard.sh. One path prefix per line, relative to the repository root.
+systems/snotra/services/
+bin/seat/clocks.sh

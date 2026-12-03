@@ -38,3 +38,12 @@ Setting `merge.rule: never` today does **not** stop a merge.
 ## CHANGE LOG
 
 - **2026-11-28** — written with the change it describes.
+
+## 2026-12-03 — the merge rule is obeyed, and the file is yours alone (plan 394)
+
+- **`merge.rule` now acts.** On a valid approval, the judge's merge door reads the project's rule. `keeper` merges.
+  `click` leaves the merge to you, and the PR says so. `never` merges nothing. With no file, today's road holds.
+- **Set `merge.default_stage: dev`** if your projects are in development and the heart should keep merging them. The
+  example file says `stable`, which means you click.
+- **No agent writes this file.** A Claude Code write to it is denied, and the agent is told to raise a decision
+  (`bin/agents/decision.sh ask …`) for you to answer.

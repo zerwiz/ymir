@@ -1,4 +1,12 @@
 #!/usr/bin/env bash
+# card:
+#   id: errand-watchers
+#   does: arm, list and retire the per-errand watchers, and name the stale ones
+#   when: stale watchers; retire watchers; per-errand watch; when sources
+#   run: bin/agents/eindri-watch.sh stale
+#   effect: read, write
+#   test: bin/agents/tests/test_eindri_watch_stale.sh
+# end card
 # eindri-watch.sh — the control door on the Eindri→Brokk wake bridge.
 #
 # One when-source per seated smith, spun on the Norns' loom (.agents/backend/
@@ -12,6 +20,12 @@
 #   bin/agents/eindri-watch.sh retire <agent>
 #   bin/agents/eindri-watch.sh list
 #   bin/agents/eindri-watch.sh reconcile
+#   bin/agents/eindri-watch.sh stale [--days N]                 the watchers whose errand is over (plan 384), read-only
+#   bin/agents/eindri-watch.sh stale --retire --yes [--days N]  retire them — only at the operator's word
+#
+# Sýn (src/ymir_runtime/watch.py, the arm's own watcher) owns liveness now: it judges every errand record whether a
+# watcher was armed or not. A per-errand watcher whose errand ended (done · failed · resolved · false-done), whose
+# record is gone, or whose record has not moved for N days (default 7) is stale; `stale` lists them with the reason.
 set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="${BROKK_ROOT_OVERRIDE:-$(CDPATH='' cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do [ "$PWD" = / ] && break; cd ..; done; pwd)}"
@@ -46,7 +60,8 @@ fi
 # report sat unnoticed (2026-09-23). Pin it to the hoard, and the runner reads
 # the same place wherever it was started from.
 if [ -z "${YMIR_HOARD_LIB_LOADED:-}" ]; then
-  for _c in "$SCRIPT_DIR/../vault/hoard-lib.sh" "$SCRIPT_DIR/../vault/hoard-lib.sh" "$SCRIPT_DIR/../../vault/hoard-lib.sh"; do
+  # SCRIPT_DIR is bin/agents in a release, and bin/ once re-pinned to the main tree from a worktree (above)
+  for _c in "$SCRIPT_DIR/../vault/hoard-lib.sh" "$SCRIPT_DIR/vault/hoard-lib.sh" "$SCRIPT_DIR/../../vault/hoard-lib.sh"; do
     [ -r "$_c" ] && { . "$_c"; YMIR_HOARD_LIB_LOADED=1; break; }
   done
 fi
@@ -127,5 +142,53 @@ except Exception: pass
     ;;
   list) "$RUNNER" list ;;
   reconcile) "$RUNNER" reconcile ;;
-  *) echo "unknown command: $cmd (arm|arm-silence|retire|list|reconcile)" >&2; exit 2 ;;
+  stale)
+    days=7; retire=0; yes=0
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --days) days="${2-}"; shift 2 ;;
+        --retire) retire=1; shift ;;
+        --yes) yes=1; shift ;;
+        *) echo "usage: eindri-watch.sh stale [--days N] [--retire --yes]" >&2; exit 2 ;;
+      esac
+    done
+    case "$days" in ''|*[!0-9]*) echo "error: --days takes a number" >&2; exit 2 ;; esac
+    if [ "$retire" = 1 ] && [ "$yes" != 1 ]; then
+      echo "refused: retiring watchers is the operator's word — add --yes when he has given it" >&2; exit 2
+    fi
+    _ST="${_HS:-}"
+    # an inherited YMIR_HOARD_LIB_LOADED can leave the door unread in this shell: read it here, never guess the path
+    if [ -z "$_ST" ] && [ -r "$SCRIPT_DIR/../vault/hoard-lib.sh" ]; then
+      . "$SCRIPT_DIR/../vault/hoard-lib.sh" && hoard_state_dir _ST 2>/dev/null || _ST=""
+    fi
+    now=$(date +%s); n=0; out=""
+    while read -r src _rest; do
+      case "$src" in when-*) ;; *) continue ;; esac
+      id="${src#when-}"; id="${id%-silent}"
+      status="${_ST:+$_ST/$id.status}"; meta="${_ST:+$_ST/$id.meta}"
+      why=""
+      if [ -z "$_ST" ] || { [ ! -e "$status" ] && [ ! -e "$meta" ]; }; then
+        why="no errand record"
+      else
+        last="$(tail -n 1 "$status" 2>/dev/null | tr -d '\r')"
+        case "$last" in
+          done:*|failed:*|resolved:*|false-done:*) why="the errand ended (${last%%:*})" ;;
+        esac
+        if [ -z "$why" ]; then
+          newest=0
+          for f in "$status" "$meta"; do
+            [ -e "$f" ] && { t=$(stat -c %Y "$f"); [ "$t" -gt "$newest" ] && newest=$t; }
+          done
+          [ $(( (now - newest) / 86400 )) -ge "$days" ] && why="no movement for $(( (now - newest) / 86400 )) days"
+        fi
+      fi
+      [ -n "$why" ] || continue
+      n=$((n + 1))
+      out="$out  \"$src\",\"$why\""$'\n'
+      if [ "$retire" = 1 ]; then "$WHEN" retire "$src" >/dev/null 2>&1 || true; fi
+    done < <("$RUNNER" list 2>/dev/null | tail -n +2)
+    printf 'stale-watchers[%s]{source,why}:\n%s' "$n" "$out"
+    if [ "$retire" = 1 ]; then echo "retired: $n"; else echo "read-only: nothing retired (retire with: eindri-watch.sh stale --retire --yes)"; fi
+    ;;
+  *) echo "unknown command: $cmd (arm|arm-silence|retire|list|reconcile|stale)" >&2; exit 2 ;;
 esac

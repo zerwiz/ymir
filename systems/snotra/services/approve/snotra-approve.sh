@@ -28,6 +28,7 @@
 #
 # The record lives OUTSIDE git, in the state dir: an approval is an act, not a document.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/bin/gates/loud-stop.sh" "snotra-approve.sh" snotra  # plan 389: a stop says where
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 MAIL="$ROOT/systems/snotra/services/letters/mail-send.sh"
 RUNES="$ROOT/bin/records/runes-append.sh"

@@ -47,3 +47,10 @@ A worker that asks with `bin/agents/reply.sh --ask` is checked against the ledge
 ## CHANGE LOG
 
 - 2026-11-28 — opened with plan 388.
+
+## 2026-12-03 — a worker's question is checked against the ledger first (plan 388)
+
+When a worker ends with `needs-decision`, its question goes through the ledger before anyone is woken. If it is
+already answered, the worker gets the answer at once. If it is open, the worker waits on that decision with the
+others. If it is new and the worker wrote `recommend: …` and `why: …` lines, it is recorded. Ask workers to end every
+question with those two lines.

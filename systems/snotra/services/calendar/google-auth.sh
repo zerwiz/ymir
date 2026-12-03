@@ -14,6 +14,7 @@
 # bin/vault/hodd-set.sh, never to the tree. One grant per person: pass a
 # distinct --grant-key for each account (default SNOTRA_GOOGLE_REFRESH_TOKEN).
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/bin/gates/loud-stop.sh" "google-auth.sh" snotra  # plan 389: a stop says where
 
 MODE="${1:---url}"; shift || true
 case "$MODE" in --url|--store) ;; *) sed -n '2,19p' "$0"; exit 2 ;; esac

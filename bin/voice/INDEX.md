@@ -14,6 +14,13 @@ doors call it · `orphan` = nothing outside `bin/` names it · `provenance` = a
 vendored `fm-*` script kept byte-comparable to upstream on purpose.
 `disposition` says what happens to it: `keep`, `migrate → src/…` where the
 Python runtime already has the module, `retire` for orphans, `provenance`.
+`state` is read from the source and nothing is run: `broken` = does not parse ·
+`forward` = a stub to the new home · `copy` = byte-identical to another file ·
+`no-caller` = nothing outside tests and fix notes names it (a candidate, not proof) ·
+`tested` = a test names it (not that the test passed) · `unproven` = no test names it.
+`help`: `own` · `stamped` · `forwards` · `exempt` (with its reason in
+`bin/gates/registers/help-exempt.tsv`) · `none`. Exit codes: `0` done · `1` failed or
+a finding · `2` wrong usage (RULES/12).
 
 ## CHANGE LOG
 
@@ -21,45 +28,47 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[37]{file,does,kind,verdict,disposition,callers,lines}:
-  "ear.sh","ear.sh — turn a recording into words, with whichever engine this machine has.","tool","wired","keep",1,57
-  "echo-cancel.sh","echo-cancel.sh — Ymir's own microphone without the speakers in it (plan 275 S22).","tool","wired","keep",0,76
-  "head-proxy.py","'''head-proxy.py — a loopback OpenAI-compatible door in front of an online head.","tool","wired","keep",1,245
-  "hermes-arm-wake.sh","hermes-arm-wake.sh — wake a Hermes session that holds the Gná arm, and show it the wakes.","tool","wired","keep",3,50
-  "house.css","/* house.css — Rödd's face, in the Allfather's hall.","data","wired","keep",1,54
-  "kokoro-lib.sh","kokoro-lib.sh — where the Kokoro speech engine listens: ONE value, read by the unit and every client","lib","wired","keep",3,93
-  "kokoro_url.py","'''kokoro_url.py — the Python face of bin/voice/kokoro-lib.sh (plan 326.0, Rule 07).","tool","wired","keep",0,55
-  "mic-check.sh","mic-check.sh — what the microphone gives the machine, measured, never guessed (plan 326.6).","tool","wired","keep",1,98
-  "model-sync.sh","model-sync.sh — take the voice models over the LOCAL NETWORK, never from the internet.","tool","wired","keep",0,99
-  "rodd-arm.sh","rodd-arm.sh — Rödd knocks on the arm, and hears the answer.","tool","tested","keep",28,705
-  "rodd-head.py","'''rodd-head.py — whose mind answers in Rödd's window, and where that key lives.","tool","tested","keep",3,234
-  "rodd-helm.sh","rodd-helm.sh — Nanna's duty loop: she holds the helm and carries its five duties.","tool","wired","keep",3,231
-  "rodd-room.sh","rodd-room.sh — the ARM HOLDER's half of Rödd's room: the one writer of <state>/rodd/room.jsonl.","tool","wired","keep",4,47
-  "rodd-tell-deadline.sh","rodd-tell-deadline.sh — a tell that nobody answers does not wait forever: it escalates.","tool","wired","keep",1,158
-  "search-ensure.sh","search-ensure.sh — keep the house's own web search standing: a SearXNG container on loopback (plan 275).","tool","wired","keep",0,60
-  "test_arm_wake_harness.sh","test_arm_wake_harness.sh — plan 369 item 1: a tell says honestly how (and whether) the holder is woken.","tool","wired","keep",0,36
-  "test_mic_check.sh","test_mic_check.sh — the level door tells a steady voice from a pumping one, and names its band.","tool","wired","keep",0,39
-  "test_rodd_arm.sh","test_rodd_arm.sh — Rödd may knock on the arm, and only on a LIVE arm: the whole point of","tool","wired","keep",2,249
-  "test_rodd_helm.sh","test_rodd_helm.sh — Nanna's duty loop and the one-client role claim, headless (plan 254).","tool","wired","keep",1,199
-  "test_rodd_pin.sh","test_rodd_pin.sh — plan 257 H7: Rödd runs the PINNED runtime, never a working tree.","tool","wired","keep",0,61
-  "test_todo_write_race.sh","test_todo_write_race.sh — two writers of the to-do list no longer collide on one temp file (2026-11-19).","tool","wired","keep",0,42
-  "test_todos_digest.sh","test_todos_digest.sh — the session digest counts HIS list, and names the halves apart.","tool","wired","keep",1,111
-  "test_voice_beside_call.sh","test_voice_beside_call.sh — plan 271 pieces 1 and 2, proven on stand-ins, nothing raised.","tool","wired","keep",0,48
-  "test_voice_idle.sh","test_voice_idle.sh — the voice engine lets the card go when nobody is on the line.","tool","wired","keep",1,117
-  "test_voice_vad_model.sh","test_voice_vad_model.sh — the voice's detector weights: ONE answer for where they live, and a","tool","wired","keep",3,150
-  "test_voices.sh","test_voices.sh — the voices door lists, resolves by name, refuses an ambiguous name and writes its catalogue.","tool","wired","keep",0,66
-  "todos.sh","todos.sh — the Allfather's to-do, READ by anyone who must know it (the arm holder first).","tool","wired","keep",8,129
-  "voice-door.sh","voice-door.sh — the real-time voice door: speak to Ymir on whatever seat you are at.","tool","wired","keep",5,542
-  "voice-ensure.sh","voice-ensure.sh — ensure the voice engines: whisper.cpp (speech → text),","tool","wired","keep",6,225
-  "voice-idle.sh","voice-idle.sh — the voice engine lets the card go when nobody is on the line.","tool","wired","keep",3,138
-  "voice-model-lib.sh","voice-model-lib.sh — WHERE THE VOICE'S MODEL WEIGHTS LIVE, and the one pinned upstream.","lib","wired","keep",3,72
-  "voice-toolbox.py","'''voice-toolbox.py — the house's hands for a browser face.","tool","wired","keep",1,434
-  "voice_mcp.py","'''voice_mcp.py — the voice's MCP adapter: every server this seat knows, as hands.","tool","wired","keep",0,407
-  "voice_tools.py","'''voice-tools.py — the hands of the voice.","tool","tested","keep",5,3338
-  "voices.py","'''voices.py — every Kokoro voice this machine holds, by id and by name (plan 326.1–326.5).","tool","wired","keep",1,371
-  "voices.sh","voices.sh — the door to every Kokoro voice on this machine (plan 326.1–326.5).","tool","wired","keep",3,41
-  "ymir-vad.py","'''","tool","wired","keep",3,183
+bin[37]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+  "ear.sh","ear.sh — turn a recording into words, with whichever engine this machine has.","tool","wired","keep",1,59,"unproven","stamped"
+  "echo-cancel.sh","echo-cancel.sh — Ymir's own microphone without the speakers in it (plan 275 S22).","tool","wired","keep",0,78,"no-caller","stamped"
+  "head-proxy.py","'''head-proxy.py — a loopback OpenAI-compatible door in front of an online head.","tool","wired","keep",1,245,"unproven","own"
+  "hermes-arm-wake.sh","hermes-arm-wake.sh — wake a Hermes session that holds the Gná arm, and show it the wakes.","tool","wired","keep",3,50,"unproven","own"
+  "house.css","/* house.css — Rödd's face, in the Allfather's hall.","data","wired","keep",1,54,"-","-"
+  "kokoro-lib.sh","kokoro-lib.sh — where the Kokoro speech engine listens: ONE value, read by the unit and every client","lib","wired","keep",3,93,"unproven","-"
+  "kokoro_url.py","'''kokoro_url.py — the Python face of bin/voice/kokoro-lib.sh (plan 326.0, Rule 07).","tool","wired","keep",0,59,"unproven","stamped"
+  "mic-check.sh","mic-check.sh — what the microphone gives the machine, measured, never guessed (plan 326.6).","tool","wired","keep",1,98,"unproven","own"
+  "model-sync.sh","model-sync.sh — take the voice models over the LOCAL NETWORK, never from the internet.","tool","wired","keep",0,101,"no-caller","stamped"
+  "rodd-arm.sh","rodd-arm.sh — Rödd knocks on the arm, and hears the answer.","tool","tested","keep",30,730,"tested","own"
+  "rodd-head.py","'''rodd-head.py — whose mind answers in Rödd's window, and where that key lives.","tool","tested","keep",3,234,"tested","own"
+  "rodd-helm.sh","rodd-helm.sh — Nanna's duty loop: she holds the helm and carries its five duties.","tool","wired","keep",3,231,"unproven","own"
+  "rodd-room.sh","rodd-room.sh — the ARM HOLDER's half of Rödd's room: the one writer of <state>/rodd/room.jsonl.","tool","wired","keep",4,47,"unproven","own"
+  "rodd-tell-deadline.sh","rodd-tell-deadline.sh — a tell that nobody answers does not wait forever: it escalates.","tool","wired","keep",1,158,"unproven","own"
+  "search-ensure.sh","search-ensure.sh — keep the house's own web search standing: a SearXNG container on loopback (plan 275).","tool","wired","keep",1,62,"unproven","stamped"
+  "test_arm_wake_harness.sh","test_arm_wake_harness.sh — plan 369 item 1: a tell says honestly how (and whether) the holder is woken.","tool","wired","keep",0,36,"unproven","-"
+  "test_mic_check.sh","test_mic_check.sh — the level door tells a steady voice from a pumping one, and names its band.","tool","wired","keep",0,39,"unproven","-"
+  "test_rodd_arm.sh","test_rodd_arm.sh — Rödd may knock on the arm, and only on a LIVE arm: the whole point of","tool","wired","keep",3,249,"unproven","-"
+  "test_rodd_helm.sh","test_rodd_helm.sh — Nanna's duty loop and the one-client role claim, headless (plan 254).","tool","wired","keep",1,199,"unproven","-"
+  "test_rodd_pin.sh","test_rodd_pin.sh — plan 257 H7: Rödd runs the PINNED runtime, never a working tree.","tool","wired","keep",0,61,"unproven","-"
+  "test_todo_write_race.sh","test_todo_write_race.sh — two writers of the to-do list no longer collide on one temp file (2026-11-19).","tool","wired","keep",0,42,"unproven","-"
+  "test_todos_digest.sh","test_todos_digest.sh — the session digest counts HIS list, and names the halves apart.","tool","wired","keep",1,111,"unproven","-"
+  "test_voice_beside_call.sh","test_voice_beside_call.sh — plan 271 pieces 1 and 2, proven on stand-ins, nothing raised.","tool","wired","keep",0,48,"unproven","-"
+  "test_voice_idle.sh","test_voice_idle.sh — the voice engine lets the card go when nobody is on the line.","tool","wired","keep",1,117,"unproven","-"
+  "test_voice_vad_model.sh","test_voice_vad_model.sh — the voice's detector weights: ONE answer for where they live, and a","tool","wired","keep",3,150,"unproven","-"
+  "test_voices.sh","test_voices.sh — the voices door lists, resolves by name, refuses an ambiguous name and writes its catalogue.","tool","wired","keep",0,66,"unproven","-"
+  "todos.sh","todos.sh — the Allfather's to-do, READ by anyone who must know it (the arm holder first).","tool","wired","keep",8,129,"unproven","own"
+  "voice-door.sh","voice-door.sh — the real-time voice door: speak to Ymir on whatever seat you are at.","tool","wired","keep",5,542,"unproven","own"
+  "voice-ensure.sh","voice-ensure.sh — ensure the voice engines: whisper.cpp (speech → text),","tool","wired","keep",6,225,"unproven","own"
+  "voice-idle.sh","voice-idle.sh — the voice engine lets the card go when nobody is on the line.","tool","wired","keep",3,138,"unproven","own"
+  "voice-model-lib.sh","voice-model-lib.sh — WHERE THE VOICE'S MODEL WEIGHTS LIVE, and the one pinned upstream.","lib","wired","keep",3,72,"unproven","-"
+  "voice-toolbox.py","'''voice-toolbox.py — the house's hands for a browser face.","tool","wired","keep",1,434,"unproven","own"
+  "voice_mcp.py","'''voice_mcp.py — the voice's MCP adapter: every server this seat knows, as hands.","tool","wired","keep",0,411,"unproven","stamped"
+  "voice_tools.py","'''voice-tools.py — the hands of the voice.","tool","tested","keep",5,3338,"tested","-"
+  "voices.py","'''voices.py — every Kokoro voice this machine holds, by id and by name (plan 326.1–326.5).","tool","wired","keep",1,371,"unproven","own"
+  "voices.sh","voices.sh — the door to every Kokoro voice on this machine (plan 326.1–326.5).","tool","wired","keep",3,41,"unproven","own"
+  "ymir-vad.py","'''","tool","wired","keep",3,187,"unproven","stamped"
 
 **Tally.** verdict: wired=34, tested=3
 
 **Tally.** disposition: keep=37
+
+**Tally.** state: unproven=31, tested=3, no-caller=2, -=1

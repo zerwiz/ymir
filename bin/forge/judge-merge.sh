@@ -1,4 +1,12 @@
 #!/usr/bin/env bash
+# card:
+#   id: judge-merge
+#   does: carry out the judge's verdict: merge on a valid APPROVE, comment and wake on rework, void a verdict that read the story
+#   when: act on a review verdict; merge after review; judge approved
+#   run: bin/forge/judge-merge.sh act <review-id>
+#   effect: write, network
+#   test: bin/forge/tests/test_judge_merge.sh
+# end card
 # judge-merge.sh — the judge's verdict is the seal: APPROVE merges at once, NEEDS-REWORK goes home.
 #
 # WHY (RULES/08, its sections appended 2026-11-21, at the Allfather's word): *"We need to have a
@@ -253,6 +261,76 @@ may_act() {  # <owner/repo> → 0 when the repository is kept AND this gh hand c
   esac
 }
 
+# THE VOID CHECK (plan 387, phase 2). The judge sees the result, never the story: the request, the diff, the checks
+# it ran itself and the rules from main. An approval is VOID — nothing merges, and the PR says why — when
+#   · the judge's report cites the worker's own report or status file (it graded the story), or
+#   · the PR's diff carries a worker artifact (a REPORT.md, PLAN.md, NOTES.md or brief.md, or anything under .eindri/),
+#     which would sit in the judge's working tree beside the code.
+# Prints the reason and returns 0 when the verdict is void.
+verdict_void() {  # <report> <task> <repo> <n>
+  local report="$1" task="$2" repo="$3" n="$4" files hit
+  VOID_WHY=""
+  if [ -n "$task" ] && grep -qE "eindri-reports/${task}\.md|/${task}\.status|/${task}/(report|notes|plan)\.md" "$report" 2>/dev/null; then
+    VOID_WHY="the judge's report cites the worker's own report or status — it read the story, not the result"
+    return 0
+  fi
+  # THE RAW OUTPUT BEATS THE VERDICT (plan 387, phase 3): an APPROVE whose own report carries a failed run — a test
+  # runner's FAIL line, a failure count above zero, a red marker — is void. The judge may add reasons to block; it can
+  # never talk one away.
+  hit="$(grep -nE '^\s*(FAIL|not ok)\b|✖|\b(failed|fail|failures|errors)[=: ]+[1-9][0-9]*\b|\b[1-9][0-9]* (failed|failing)\b|result: (FAIL|RED)\b' "$report" 2>/dev/null | head -2 | tr '\n' ' ')"
+  if [ -n "$hit" ]; then
+    VOID_WHY="the judge's own run output shows a failure (${hit:0:160}) — raw output beats the verdict"
+    return 0
+  fi
+  files="$(gh pr view "$n" --repo "$repo" --json files -q '.files[].path' 2>/dev/null || true)"
+  hit="$(printf '%s\n' "$files" | grep -E '(^|/)(REPORT|PLAN|NOTES|brief)\.md$|(^|/)\.eindri/' | head -3 | tr '\n' ' ')"
+  if [ -n "$hit" ]; then
+    VOID_WHY="the pull request carries worker artifacts ($hit) — they would sit in the judge's tree"
+    return 0
+  fi
+  return 1
+}
+
+# THE MERGE RULE FROM THE OPERATOR'S OWN FILE (plan 394, step 2). `bin/records/permissions.sh effective --project <id>`
+# answers the project's `merge.rule`: keeper (this door merges on a valid approval — today's road), click (the judge
+# approves and the operator merges), never (nothing merges). No permissions file (exit 3) keeps today's road. An
+# INVALID file answers nothing, so nothing merges on it. Prints the rule; returns 0 to merge, 1 to hold.
+project_id_of() {  # <owner/repo> → the registry id, or nothing
+  python3 - "${PROJECTS_YAML:-$FLEET_HOME/hodd/identity/projects.yaml}" "$1" <<'PY2' 2>/dev/null
+import sys, yaml
+try: doc = yaml.safe_load(open(sys.argv[1])) or {}
+except Exception: doc = {}
+for row in doc.get("projects") or []:
+    g = (row or {}).get("git") or {}
+    if f"{g.get('owner','')}/{g.get('repo','')}".lower() == sys.argv[2].lower():
+        print(row.get("id") or ""); break
+PY2
+}
+merge_rule_allows() {  # <owner/repo> — sets MERGE_RULE and MERGE_RULE_FROM
+  local repo="$1" pid out rc door="${YMIR_PERMISSIONS_DOOR:-$ROOT/bin/records/permissions.sh}"
+  MERGE_RULE=keeper; MERGE_RULE_FROM="no permissions file: today's road"
+  [ -x "$door" ] || [ -r "$door" ] || return 0
+  pid="$(project_id_of "$repo")"
+  out="$(bash "$door" effective ${pid:+--project "$pid"} 2>&1)"; rc=$?
+  case "$rc" in
+    3) return 0 ;;
+    0) ;;
+    *)
+      # a machine that cannot JUDGE the file (its validator is not installed) is not a file that is wrong: today's
+      # road holds, and the refusal is said — every merge on the house must not stop for a missing python module
+      if printf '%s' "$out" | grep -q 'is not installed'; then
+        MERGE_RULE=keeper; MERGE_RULE_FROM="the permissions file could not be judged here ($(printf '%s' "$out" | tail -1 | cut -c1-120)); today's road"
+        printf 'judge-merge: WARNING — %s\n' "$MERGE_RULE_FROM" >&2
+        return 0
+      fi
+      MERGE_RULE=invalid; MERGE_RULE_FROM="the permissions file could not be read ($(printf '%s' "$out" | tail -1 | cut -c1-120))"; return 1 ;;
+  esac
+  MERGE_RULE="$(printf '%s\n' "$out" | sed -n 's/^  "merge.rule","\([^"]*\)","\([^"]*\)".*/\1/p' | head -1)"
+  MERGE_RULE_FROM="$(printf '%s\n' "$out" | sed -n 's/^  "merge.rule","\([^"]*\)","\([^"]*\)".*/\2/p' | head -1)"
+  [ -n "$MERGE_RULE" ] || { MERGE_RULE=keeper; MERGE_RULE_FROM="the file names no merge rule: today's road"; }
+  [ "$MERGE_RULE" = keeper ]
+}
+
 act() {  # <review-id>
   local rid="$1" side report v result count items named repo n head task settled out rc cond detail
   side="$REVIEWED/$rid.judged"
@@ -300,6 +378,28 @@ act() {  # <review-id>
       # which head it read, so it merges nothing (review of #863, 2026-11-21)
       if [ "$named" != "$head" ]; then
         say "judge-merge: $rid — APPROVE names no judged-head (want ${head:0:12}); nothing merges on an approval that cannot say what it read"
+        return 0
+      fi
+      if verdict_void "$report" "$task" "$repo" "$n"; then
+        say "judge-merge: $rid — APPROVE is VOID: $VOID_WHY; nothing merges"
+        if [ "$DRY" != 1 ]; then
+          say_once "$REVIEWED/$rid.$head.said-void" "$repo" "$n" \
+            "The judge approved head \`${head:0:12}\`, but the verdict is **void**: $VOID_WHY. A fresh judge must look at the result alone."
+          printf 'void: %s\n' "$VOID_WHY" >"$settled"
+        fi
+        return 0
+      fi
+      if ! merge_rule_allows "$repo"; then
+        say "judge-merge: $rid — APPROVE, but merge.rule is $MERGE_RULE for $repo ($MERGE_RULE_FROM); this door does not merge it"
+        if [ "$DRY" != 1 ]; then
+          case "$MERGE_RULE" in
+            click) say_once "$REVIEWED/$rid.$head.said-click" "$repo" "$n" \
+                     "The judge approved head \`${head:0:12}\`. This project's merge rule is **click** ($MERGE_RULE_FROM): the merge is yours." ;;
+            never) say_once "$REVIEWED/$rid.$head.said-never" "$repo" "$n" \
+                     "The judge approved head \`${head:0:12}\`, but this project's merge rule is **never** ($MERGE_RULE_FROM): nothing merges." ;;
+          esac
+          printf 'rule %s: %s\n' "$MERGE_RULE" "$MERGE_RULE_FROM" >"$settled"
+        fi
         return 0
       fi
       if tier_holds "$n" "$repo" "$rid"; then return 0; fi

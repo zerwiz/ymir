@@ -15,6 +15,7 @@
 #   wrong gh identity       → refused, no merge
 #   a stale report          → a report older than the judged record is never read as approval
 #   not the house's repo    → refused, no merge
+#   a void approval       → it read the worker's report, or the PR carries worker notes: no merge (plan 387)
 #
 # Hermetic: the home, the state, the registry, gh and the ledger door are temp files this test writes.
 # Usage: test_judge_merge.sh        Exit: 0 all pass · 1 a failure.
@@ -55,6 +56,7 @@ case "$1 $2" in
     case " $* " in
       *" mergeCommit "*) echo "feedbeef00000000000000000000000000000000" ;;
       *" -q .body "*) python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("body",""))' "$F/pr.json" ;;
+      *" -q .files"*) python3 -c 'import json,sys;[print(f["path"]) for f in json.load(open(sys.argv[1])).get("files",[])]' "$F/pr.json" ;;
       *) cat "$F/pr.json" ;;
     esac ;;
   "pr merge") printf 'MERGE %s\n' "$*" >>"$GHLOG"; printf '%s\n' "$@" >"$GHLOG.lastargs" ;;
@@ -176,6 +178,50 @@ PY
 "$JM" act pr-7-review >/dev/null 2>&1
 grep -q 'coder errand' "$WAKELOG.rodd" 2>/dev/null && grep -q 'coder errand' "$WAKELOG.notify" 2>/dev/null \
   && ok "a local opener is reached by the arm wire and in its herdr pane" || bad "local rework roads" "$(ls "$T"/wake.* 2>/dev/null)"
+
+# 6b · the void check (plan 387 phase 2): an approval that read the story, or a PR carrying worker notes, merges nothing
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+printf '\nI read state/eindri-reports/pr-7.md and agree with the worker.\n' >>"$T/home/state/eindri-reports/pr-7-review.md"
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'VOID' && grep -q 'void' "$GHLOG" 2>/dev/null \
+  && ok "an approval that cites the worker's own report is void, and the PR says so" || bad "void on the story" "$out $(cat "$GHLOG" 2>/dev/null)"
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+python3 - "$FIX/pr.json" <<'PY3'
+import json, sys; p = json.load(open(sys.argv[1])); p["files"] = [{"path": "src/hinge.py"}, {"path": "notes/REPORT.md"}]; json.dump(p, open(sys.argv[1], "w"))
+PY3
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'worker artifacts' \
+  && ok "a PR carrying a worker's REPORT.md voids the approval" || bad "void on an artifact" "$out"
+
+# 6c · raw output beats the verdict (plan 387 phase 3): an APPROVE over a failed run merges nothing
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+printf '\nbash bin/forge/tests/test_hinge.sh\n  FAIL the hinge closes\n' >>"$T/home/state/eindri-reports/pr-7-review.md"
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'raw output beats the verdict' \
+  && ok "an APPROVE whose own run shows a FAIL line is void" || bad "raw output beats the verdict" "$out"
+
+# 6d · the operator's merge rule (plan 394): click and never hold an approval; keeper and no file merge
+if ! python3 -c 'import jsonschema' 2>/dev/null; then
+  printf '  skip the merge-rule cases: python3 has no jsonschema here, so no permissions file can be judged\n'
+else
+printf 'version: 1\nmerge:\n  default_stage: dev\n  stages: {dev: keeper, stable: click, archived: never}\n  projects:\n    widget: {stage: stable}\n' >"$T/perm-click.yaml"
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+out="$(YMIR_PERMISSIONS="$T/perm-click.yaml" "$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'merge.rule is click' && grep -q 'merge is yours' "$GHLOG" 2>/dev/null \
+  && ok "merge.rule click: the approval waits for the operator's merge, and the PR says so" || bad "click" "$out"
+sed 's/widget: {stage: stable}/widget: {stage: archived}/' "$T/perm-click.yaml" >"$T/perm-never.yaml"
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+out="$(YMIR_PERMISSIONS="$T/perm-never.yaml" "$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'merge.rule is never' && ok "merge.rule never: nothing merges" || bad "never" "$out"
+sed 's/widget: {stage: stable}/widget: {stage: dev}/' "$T/perm-click.yaml" >"$T/perm-keeper.yaml"
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+YMIR_PERMISSIONS="$T/perm-keeper.yaml" "$JM" act pr-7-review >/dev/null 2>&1
+[ "$(merges)" = 1 ] && ok "merge.rule keeper: the approval merges, as today" || bad "keeper"
+printf 'version: 1\nmerge: {nonsense: true}\n' >"$T/perm-bad.yaml"
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+out="$(YMIR_PERMISSIONS="$T/perm-bad.yaml" "$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'merge.rule is invalid' && ok "an invalid permissions file merges nothing" || bad "invalid file" "$out"
+fi
 
 # 7 · hold label and draft → no merge
 fresh "$APPROVE"; pr_json "$HEAD_A" green false '[{"name":"hold"}]'

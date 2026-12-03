@@ -8,6 +8,7 @@
 #   calendar-attendees.sh find --start ISO --title TEXT [--window-min 90]
 #   calendar-attendees.sh event <event-id>
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/bin/gates/loud-stop.sh" "calendar-attendees.sh" snotra  # plan 389: a stop says where
 VERSION="1.0.0"
 case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
   -h|--help|"") sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac

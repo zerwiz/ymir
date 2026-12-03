@@ -12,6 +12,7 @@
 # person has confirmed; Grade A needs everyone, Grade B the approver and affected owners,
 # Grade C accepts silence after two business days. The Chair signs last.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/bin/gates/loud-stop.sh" "snotra-signoff.sh" snotra  # plan 389: a stop says where
 ACTION="${1:-status}"; DIR="${2-}"; shift 2 2>/dev/null || true
 [ -n "$DIR" ] && [ -d "$DIR" ] || { echo "usage: snotra-signoff.sh init|record|ask|render|status <meeting-dir>" >&2; exit 2; }
 ROOT="$(d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; s="$d"; while [ "$d" != / ] && { [ ! -d "$d/RULES" ] || [ ! -d "$d/.agents" ]; }; do d="$(dirname "$d")"; done; { [ -d "$d/RULES" ] && [ -d "$d/.agents" ]; } || d="$s"; printf '%s' "$d")"

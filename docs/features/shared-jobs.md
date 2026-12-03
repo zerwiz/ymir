@@ -51,3 +51,16 @@ bin/fleet/machine-record.sh fit vram=8000 harness=pi      # the machines that me
 ## CHANGE LOG
 
 - 2026-11-28 — opened with plan 386.
+
+## 2026-12-03 — the fleet in one read, and the tick (plan 386, phase 4)
+
+```bash
+bin/fleet/fleet-view.sh          # machines · workers on this machine · shared jobs · what is stuck
+bin/fleet/fleet-view.sh --json
+```
+
+Add this row to your home's `config/cron.yaml` so every machine re-measures itself and says each stalled piece once:
+
+```text
+@every:15 bin/time/nornir-job-fleet-jobs.sh
+```

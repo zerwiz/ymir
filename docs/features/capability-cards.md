@@ -58,3 +58,12 @@ count most in the search.
 ## CHANGE LOG
 
 - 2026-11-28 — opened with plan 385.
+
+## 2026-12-03 — more doors carry cards, and a new door without one is named (plan 385)
+
+Fifteen more doors carry a card: the mail connector, the Google Doc reader and its engine, the notify door, the plan
+ledger, the voice door, the PR opener, the judge's merge door, the errand watchers, the seat sweep, the script scan,
+the loud-stop helper, the mutation run, and the two new wards.
+
+`bin/gates/guards/card-guard.sh` runs with the other tree wards. It names every script a branch adds under `bin/`
+without a `# card:` block. It is report-only and refuses nothing until `YMIR_CARD_GUARD=enforce` is set.

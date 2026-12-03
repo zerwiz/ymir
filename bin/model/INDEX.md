@@ -14,6 +14,13 @@ doors call it · `orphan` = nothing outside `bin/` names it · `provenance` = a
 vendored `fm-*` script kept byte-comparable to upstream on purpose.
 `disposition` says what happens to it: `keep`, `migrate → src/…` where the
 Python runtime already has the module, `retire` for orphans, `provenance`.
+`state` is read from the source and nothing is run: `broken` = does not parse ·
+`forward` = a stub to the new home · `copy` = byte-identical to another file ·
+`no-caller` = nothing outside tests and fix notes names it (a candidate, not proof) ·
+`tested` = a test names it (not that the test passed) · `unproven` = no test names it.
+`help`: `own` · `stamped` · `forwards` · `exempt` (with its reason in
+`bin/gates/registers/help-exempt.tsv`) · `none`. Exit codes: `0` done · `1` failed or
+a finding · `2` wrong usage (RULES/12).
 
 ## CHANGE LOG
 
@@ -21,30 +28,32 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[22]{file,does,kind,verdict,disposition,callers,lines}:
-  "agent-model.sh","agent-model.sh — WHICH MODEL, ON THIS SEAT.","tool","wired","keep",10,379
-  "apodex-smoke-test.sh","apodex-smoke-test — validate an Apodex endpoint (GGUF via llama-router).","tool","wired","keep",0,119
-  "catalog.sh","catalog.sh — THE door to what this machine can serve.","tool","wired","keep",20,135
-  "free-models.sh","free-models.sh — the free models a harness can serve on this machine, and the one to use.","tool","wired","keep",2,74
-  "jev-doors.sh","jev-doors.sh — where the decision models answer, in one read.","tool","wired","keep",4,163
-  "llama-ensure.sh","llama-ensure.sh — stand a CUDA llama.cpp engine for local models, or adopt the","tool","wired","keep",3,163
-  "local-model-lock.sh","local-model-lock.sh — serialize LOCAL model inference on one machine.","tool","tested","keep",9,132
-  "model-allow.sh","model-allow.sh — may an Eindri run on this model?","tool","wired","keep",8,28
-  "model-fetch.sh","model-fetch.sh — fetch a chosen model into the operator's models directory.","tool","wired","keep",1,124
-  "model-fit.sh","model-fit.sh — choose the best local model for THE USER'S hardware, probed at","tool","wired","keep",2,155
-  "model-hardware.sh","model-hardware.sh — profile THIS machine for local models and record the","tool","wired","keep",1,98
-  "model-placement.sh","model-placement.sh — which machine hosts the models, and is the rail up?","tool","tested","keep",0,96
-  "model-register.sh","model-register.sh — register the chosen model with Ymir, in the hoard.","tool","wired","keep",1,96
-  "model-resolve.sh","model-resolve.sh — resolve a human model request to a concrete harness+model.","tool","tested","keep",3,208
-  "model-tune.sh","model-tune.sh — tune the chosen model for THIS host, with measured numbers.","tool","wired","keep",1,150
-  "models-detect.sh","models-detect.sh — detect the LOCAL model runtimes present on this machine and","tool","wired","keep",3,150
-  "models-report.sh","models-report — the user's OWN models, read from the ROOT pi home.","tool","wired","keep",1,29
-  "providers-catalog.sh","providers-catalog.sh — the open catalog of AI providers (models.dev), cached once per machine (plan 275).","tool","wired","keep",0,48
-  "rail-resolve.sh","rail-resolve.sh — the DOOR to the living rail resolver (plan 51, Parts 9a/9b/9c).","tool","tested","keep",6,72
-  "test_jev_doors.sh","The ward for bin/model/jev-doors.sh — the door register that told four lies in a row.","tool","wired","keep",0,54
-  "test_vram_ledger.sh","test_vram_ledger.sh — the house can say who holds the card (plan 275 item 23).","tool","wired","keep",1,90
-  "vram-ledger.sh","vram-ledger.sh — WHO HOLDS THE CARD, and how much of it.","tool","wired","keep",1,157
+bin[22]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+  "agent-model.sh","agent-model.sh — WHICH MODEL, ON THIS SEAT.","tool","wired","keep",12,379,"unproven","own"
+  "apodex-smoke-test.sh","apodex-smoke-test — validate an Apodex endpoint (GGUF via llama-router).","tool","wired","keep",0,119,"unproven","own"
+  "catalog.sh","catalog.sh — THE door to what this machine can serve.","tool","wired","keep",21,144,"unproven","own"
+  "free-models.sh","free-models.sh — the free models a harness can serve on this machine, and the one to use.","tool","wired","keep",2,74,"unproven","own"
+  "jev-doors.sh","jev-doors.sh — where the decision models answer, in one read.","tool","wired","keep",4,165,"unproven","stamped"
+  "llama-ensure.sh","llama-ensure.sh — stand a CUDA llama.cpp engine for local models, or adopt the","tool","wired","keep",3,163,"unproven","own"
+  "local-model-lock.sh","local-model-lock.sh — serialize LOCAL model inference on one machine.","tool","tested","keep",9,132,"tested","forwards"
+  "model-allow.sh","model-allow.sh — may an Eindri run on this model?","tool","wired","keep",8,28,"unproven","own"
+  "model-fetch.sh","model-fetch.sh — fetch a chosen model into the operator's models directory.","tool","wired","keep",1,124,"unproven","own"
+  "model-fit.sh","model-fit.sh — choose the best local model for THE USER'S hardware, probed at","tool","wired","keep",2,155,"unproven","own"
+  "model-hardware.sh","model-hardware.sh — profile THIS machine for local models and record the","tool","wired","keep",1,98,"unproven","own"
+  "model-placement.sh","model-placement.sh — which machine hosts the models, and is the rail up?","tool","tested","keep",0,96,"tested","own"
+  "model-register.sh","model-register.sh — register the chosen model with Ymir, in the hoard.","tool","wired","keep",1,96,"unproven","own"
+  "model-resolve.sh","model-resolve.sh — resolve a human model request to a concrete harness+model.","tool","tested","keep",3,208,"tested","own"
+  "model-tune.sh","model-tune.sh — tune the chosen model for THIS host, with measured numbers.","tool","wired","keep",1,150,"unproven","own"
+  "models-detect.sh","models-detect.sh — detect the LOCAL model runtimes present on this machine and","tool","wired","keep",3,150,"unproven","own"
+  "models-report.sh","models-report — the user's OWN models, read from the ROOT pi home.","tool","wired","keep",1,31,"unproven","stamped"
+  "providers-catalog.sh","providers-catalog.sh — the open catalog of AI providers (models.dev), cached once per machine (plan 275).","tool","wired","keep",0,48,"no-caller","own"
+  "rail-resolve.sh","rail-resolve.sh — the DOOR to the living rail resolver (plan 51, Parts 9a/9b/9c).","tool","tested","keep",6,72,"tested","own"
+  "test_jev_doors.sh","The ward for bin/model/jev-doors.sh — the door register that told four lies in a row.","tool","wired","keep",0,54,"unproven","-"
+  "test_vram_ledger.sh","test_vram_ledger.sh — the house can say who holds the card (plan 275 item 23).","tool","wired","keep",1,90,"unproven","-"
+  "vram-ledger.sh","vram-ledger.sh — WHO HOLDS THE CARD, and how much of it.","tool","wired","keep",1,157,"unproven","own"
 
 **Tally.** verdict: wired=18, tested=4
 
 **Tally.** disposition: keep=22
+
+**Tally.** state: unproven=17, tested=4, no-caller=1

@@ -1,4 +1,11 @@
 #!/usr/bin/env bash
+# card:
+#   id: plan-ledger
+#   does: open, number and list the plans in a project's ledger
+#   when: new plan; write a plan; plan number; list plans
+#   run: bin/records/plan.sh new <slug> --title "<title>" --realm <realm> --project <project>
+#   effect: write
+# end card
 # plan.sh — the plan ledger: create the NEXT numbered plan and its index row.
 #
 #   plan.sh new <slug> --title "<title>" [--realm R] [--project P] [--from-meeting <id>]

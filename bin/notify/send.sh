@@ -1,4 +1,11 @@
 #!/usr/bin/env bash
+# card:
+#   id: notify-send
+#   does: the one door a system calls when it has something to say to the operator
+#   when: notify the operator; send an alert; tell him on Telegram; raise a notice
+#   run: bin/notify/send.sh --source <source> --severity HIGH --message "<one line>"
+#   effect: write, network
+# end card
 # send.sh — THE HOTLINE: one door a system calls when it has something to say.
 #
 #   bin/notify/send.sh --source <errand|garmr|snotra|cron|people|trello|ward|engine> \

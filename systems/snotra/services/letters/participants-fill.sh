@@ -7,6 +7,7 @@
 #
 #   participants-fill.sh <record.json> --start ISO --title TEXT [--window-min 90]
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/bin/gates/loud-stop.sh" "participants-fill.sh" snotra  # plan 389: a stop says where
 ROOT="$(d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; s="$d"; while [ "$d" != / ] && { [ ! -d "$d/RULES" ] || [ ! -d "$d/.agents" ]; }; do d="$(dirname "$d")"; done; { [ -d "$d/RULES" ] && [ -d "$d/.agents" ]; } || d="$s"; printf '%s' "$d")"
 REC="${1-}"; shift || true
 [ -n "$REC" ] && [ -r "$REC" ] || { echo "usage: participants-fill.sh <record.json> --start ISO --title TEXT" >&2; exit 2; }

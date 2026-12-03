@@ -10,6 +10,7 @@
 # Uses the local rail (llama-swap) for reasoning. Falls back to deterministic
 # logic if the rail is unavailable.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/bin/gates/loud-stop.sh" "snotra-reason.sh" snotra  # plan 389: a stop says where
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && while [ ! -d "$PWD/RULES" ] && [ "$PWD" != / ]; do cd ..; done; pwd)"
 # Resolve rail
 RAIL_URL="${RAIL_URL:-}"

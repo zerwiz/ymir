@@ -344,7 +344,13 @@ BODY="$(mktemp)"; trap 'rm -f "$BODY"' EXIT
 n="$(grep -c '^merged=' "$MANIFEST")"
 url="$(cd "$WTP" && bash bin/forge/pr-open.sh --role helm --house "$HOUSE" --fleet "$FLEET" --errand "$BATCH" \
   --authority "RULES/08 batch road; the Allfather merges" --proves "gates passed once on ${HEAD_SHA:0:12}" \
-  --title "gather: $n errands in one batch ($BATCH)" --body-file "$BODY")" || err "the PR could not be opened (the branch is pushed)" "open it by hand from $WTP"
+  --title "gather: $n errands in one batch ($BATCH)" --body-file "$BODY")"; open_rc=$?
+# exit 4 is pr-open's read-back (plan 387): the PR stands, its body did not land as written — said, not fatal
+if [ "$open_rc" = 4 ]; then
+  printf 'gather: WARNING — %s opened, but its body on GitHub does not match what was sent; fix the body by hand\n' "$url" >&2
+elif [ "$open_rc" != 0 ]; then
+  err "the PR could not be opened (the branch is pushed)" "open it by hand from $WTP"
+fi
 case "$url" in
   https://*/pull/[0-9]*) ;;
   *) err "the PR opener printed no pull-request URL (got '${url:-nothing}') — nothing is marked shipped" "the branch is pushed; open the PR by hand from $WTP, then re-run" ;;

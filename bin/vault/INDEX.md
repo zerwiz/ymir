@@ -14,6 +14,13 @@ doors call it · `orphan` = nothing outside `bin/` names it · `provenance` = a
 vendored `fm-*` script kept byte-comparable to upstream on purpose.
 `disposition` says what happens to it: `keep`, `migrate → src/…` where the
 Python runtime already has the module, `retire` for orphans, `provenance`.
+`state` is read from the source and nothing is run: `broken` = does not parse ·
+`forward` = a stub to the new home · `copy` = byte-identical to another file ·
+`no-caller` = nothing outside tests and fix notes names it (a candidate, not proof) ·
+`tested` = a test names it (not that the test passed) · `unproven` = no test names it.
+`help`: `own` · `stamped` · `forwards` · `exempt` (with its reason in
+`bin/gates/registers/help-exempt.tsv`) · `none`. Exit codes: `0` done · `1` failed or
+a finding · `2` wrong usage (RULES/12).
 
 ## CHANGE LOG
 
@@ -21,27 +28,33 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[19]{file,does,kind,verdict,disposition,callers,lines}:
-  "confidential.sh","confidential.sh — a session where vault work has no route off the vault (Rule 16).","tool","tested","keep",1,156
-  "converge-home-defaults.py","'''converge-home-defaults.py — converge every private home default on the one resolver.","tool","wired","keep",0,182
-  "envfile.py","'''envfile.py — ONE parser for an env file, reading WHOLE ENTRIES.","tool","wired","keep",3,436
-  "gleipnir-lock-lib.sh","gleipnir-lock-lib.sh — the session lock (Gleipnir), a THIN SHIM.","lib","tested","keep",8,164
-  "hnitbjorg-ensure.sh","hnitbjorg-ensure.sh — ensure the vault's tooling stands and its path is sound.","tool","wired","keep",2,111
-  "hnitbjorg.sh","hnitbjorg.sh — Hnitbjörg: the encrypted document vault.","tool","wired","keep",3,250
-  "hoard-lib.sh","hoard-lib.sh — where the operator's HOME lives, and the two roots beneath it.","lib","tested","keep",376,251
-  "hodd-set.sh","hodd-set.sh — set, replace or remove ONE key in an age-encrypted secret file.","tool","wired","keep",11,224
-  "hodd.sh","hodd.sh — the Allfather's private hoard: path, init, ls, load, emit, get, names, tenant.","tool","tested","keep",63,174
-  "home-sync-clock.sh","home-sync-clock.sh — the home pulls and pushes itself, hourly, without a hand.","tool","wired","keep",2,97
-  "home-sync.sh","home-sync.sh — the one door for editing the home: pull first, ship right after (RULES/50).","tool","wired","keep",11,193
-  "phone-lib.sh","phone-lib.sh — reach the operator's phone storage for the vault's phone key.","lib","wired","keep",1,69
-  "push.sh","push.sh — commit and push NAMED paths in the home (never `git add -A`).","tool","tested","keep",7,19
-  "test_hodd_set_entries.sh","test_hodd_set_entries.sh — the vault's writer reads WHOLE ENTRIES and proves what it","tool","wired","keep",0,206
-  "test_home_redaction_filter.sh","test_home_redaction_filter.sh — the mail spine is redacted on commit, on EVERY seat.","tool","wired","keep",0,116
-  "test_home_resolvers.sh","test_home_resolvers.sh — the two resolvers that keep the operator's own realm and heart","tool","wired","keep",0,105
-  "test_vault_relock.sh","test_vault_relock.sh — the vault's lock, proven on a THROWAWAY home (plan 342 phase 1).","tool","wired","keep",0,268
-  "vault-identity-lib.sh","vault-identity-lib.sh — WHICH KEY OPENS THE VAULT, and WHICH KEYS MAY (plan 342 phase 1).","lib","wired","keep",3,224
-  "vault-relock.sh","vault-relock.sh — the door that locks the vault to the owner's GitHub SSH keys (plan 342).","tool","wired","keep",5,588
+bin[23]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+  "confidential.sh","confidential.sh — a session where vault work has no route off the vault (Rule 16).","tool","tested","keep",1,156,"tested","own"
+  "converge-home-defaults.py","'''converge-home-defaults.py — converge every private home default on the one resolver.","tool","wired","keep",0,186,"unproven","stamped"
+  "envfile.py","'''envfile.py — ONE parser for an env file, reading WHOLE ENTRIES.","tool","wired","keep",3,436,"unproven","own"
+  "gleipnir-lock-lib.sh","gleipnir-lock-lib.sh — the session lock (Gleipnir), a THIN SHIM.","lib","tested","keep",8,164,"tested","-"
+  "grein-home.py","'''grein-home.py — lay out and check a Grein's own home (a domain, RULES/01).","tool","wired","keep",1,168,"unproven","own"
+  "hnitbjorg-ensure.sh","hnitbjorg-ensure.sh — ensure the vault's tooling stands and its path is sound.","tool","wired","keep",2,111,"unproven","own"
+  "hnitbjorg.sh","hnitbjorg.sh — Hnitbjörg: the encrypted document vault.","tool","wired","keep",3,250,"unproven","own"
+  "hoard-lib.sh","hoard-lib.sh — where the operator's HOME lives, and the two roots beneath it.","lib","tested","keep",386,251,"tested","-"
+  "hodd-set.sh","hodd-set.sh — set, replace or remove ONE key in an age-encrypted secret file.","tool","wired","keep",12,224,"unproven","own"
+  "hodd.sh","hodd.sh — the Allfather's private hoard: path, init, ls, load, emit, get, names, tenant.","tool","tested","keep",67,174,"tested","own"
+  "home-sync-clock.sh","home-sync-clock.sh — the home pulls and pushes itself, hourly, without a hand.","tool","wired","keep",2,97,"unproven","own"
+  "home-sync.sh","home-sync.sh — the one door for editing the home: pull first, ship right after (RULES/50).","tool","wired","keep",15,266,"unproven","own"
+  "phone-lib.sh","phone-lib.sh — reach the operator's phone storage for the vault's phone key.","lib","wired","keep",1,69,"unproven","-"
+  "push.sh","push.sh — commit and push NAMED paths in the home (never `git add -A`).","tool","tested","keep",7,19,"tested","forwards"
+  "test_grein_home.py","'''A Grein home is laid out whole, keeps its private half in the user's home, and overwrites nothing.'''","tool","wired","keep",1,79,"unproven","-"
+  "test_hodd_set_entries.sh","test_hodd_set_entries.sh — the vault's writer reads WHOLE ENTRIES and proves what it","tool","wired","keep",0,206,"unproven","-"
+  "test_home_redaction_filter.sh","test_home_redaction_filter.sh — the mail spine is redacted on commit, on EVERY seat.","tool","wired","keep",1,116,"unproven","-"
+  "test_home_resolvers.sh","test_home_resolvers.sh — the two resolvers that keep the operator's own realm and heart","tool","wired","keep",0,105,"unproven","-"
+  "test_home_sync_dirty_tree.sh","test_home_sync_dirty_tree.sh — another seat's dirty file never stops a seat editing the home, and is","tool","wired","keep",0,69,"unproven","-"
+  "test_home_sync_tracked_ignored.sh","test_home_sync_tracked_ignored.sh — `ship` carries a TRACKED file under an ignored folder (the vault), and still","tool","wired","keep",0,35,"unproven","-"
+  "test_vault_relock.sh","test_vault_relock.sh — the vault's lock, proven on a THROWAWAY home (plan 342 phase 1).","tool","wired","keep",0,268,"unproven","-"
+  "vault-identity-lib.sh","vault-identity-lib.sh — WHICH KEY OPENS THE VAULT, and WHICH KEYS MAY (plan 342 phase 1).","lib","wired","keep",3,224,"unproven","-"
+  "vault-relock.sh","vault-relock.sh — the door that locks the vault to the owner's GitHub SSH keys (plan 342).","tool","wired","keep",5,588,"unproven","own"
 
-**Tally.** verdict: wired=14, tested=5
+**Tally.** verdict: wired=18, tested=5
 
-**Tally.** disposition: keep=19
+**Tally.** disposition: keep=23
+
+**Tally.** state: unproven=18, tested=5

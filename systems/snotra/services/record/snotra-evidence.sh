@@ -11,6 +11,7 @@
 # Local controls are labelled as such. A qualified eIDAS timestamp requires a QTSP/RFC
 # 3161 authority; without one the token is stored as local-unqualified.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/bin/gates/loud-stop.sh" "snotra-evidence.sh" snotra  # plan 389: a stop says where
 ROOT="$(d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; s="$d"; while [ "$d" != / ] && { [ ! -d "$d/RULES" ] || [ ! -d "$d/.agents" ]; }; do d="$(dirname "$d")"; done; { [ -d "$d/RULES" ] && [ -d "$d/.agents" ]; } || d="$s"; printf '%s' "$d")"
 . "$ROOT/bin/vault/hoard-lib.sh" 2>/dev/null || true
 HOME_DIR="${YMIR_HOME:-}"; [ -n "$HOME_DIR" ] || ymir_home_root HOME_DIR 2>/dev/null || true

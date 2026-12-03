@@ -1,4 +1,11 @@
 #!/usr/bin/env bash
+# card:
+#   id: voice-door
+#   does: raise, stop and inspect the real-time voice pipeline on this seat
+#   when: start the voice; voice not answering; speech to speech; voice host status
+#   run: bin/voice/voice-door.sh status
+#   effect: read, write, gpu
+# end card
 # voice-door.sh — the real-time voice door: speak to Ymir on whatever seat you are at.
 #
 # One door, two roles, decided by PROBE — never by a table:

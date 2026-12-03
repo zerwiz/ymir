@@ -14,6 +14,13 @@ doors call it · `orphan` = nothing outside `bin/` names it · `provenance` = a
 vendored `fm-*` script kept byte-comparable to upstream on purpose.
 `disposition` says what happens to it: `keep`, `migrate → src/…` where the
 Python runtime already has the module, `retire` for orphans, `provenance`.
+`state` is read from the source and nothing is run: `broken` = does not parse ·
+`forward` = a stub to the new home · `copy` = byte-identical to another file ·
+`no-caller` = nothing outside tests and fix notes names it (a candidate, not proof) ·
+`tested` = a test names it (not that the test passed) · `unproven` = no test names it.
+`help`: `own` · `stamped` · `forwards` · `exempt` (with its reason in
+`bin/gates/registers/help-exempt.tsv`) · `none`. Exit codes: `0` done · `1` failed or
+a finding · `2` wrong usage (RULES/12).
 
 ## CHANGE LOG
 
@@ -21,90 +28,95 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[82]{file,does,kind,verdict,disposition,callers,lines}:
-  "agents-status.sh","agents-status.sh — which agents are running, where, on what work, and which are idle.","tool","wired","keep",1,48
-  "audit-apply.sh","audit-apply.sh — turn an audit into work, in one door.","tool","wired","keep",0,96
-  "behind.sh","behind.sh — the arithmetic of being behind: opened/closed this week, net, stale-30d, unbuilt phases.","tool","wired","keep",0,46
-  "comms.py","'''comms.py — every communication, in, out and owed, and the to-do they move (plan 261).","tool","tested","keep",5,1175
-  "comms.sh","comms.sh — the one read door over every communication: in, out and owed (plan 261).","tool","wired","keep",3,19
-  "cron-registry.sh","cron-registry.sh — every scheduled thing on this machine: the Nornir rows, the system timers, the user timers.","tool","wired","keep",1,66
-  "daily-log.sh","daily-log.sh — the day's work, recorded where the contract says it lives.","tool","wired","keep",6,104
-  "developers.sh","developers.sh — who can write to a repository, and who actually has.","tool","wired","keep",0,119
-  "events-append.sh","events-append.sh — door to the events store (append).","tool","tested","keep",2,14
-  "events-search.sh","events-search.sh — door to the events store (search).","tool","wired","keep",0,14
-  "events-tail.sh","events-tail.sh — door to the events store (tail).","tool","wired","keep",0,14
-  "events.py","'''events.py — the one writer of the events store (plan 333 phase 1, plan 332).","tool","wired","keep",3,205
-  "gimle-tunnels-check.sh","gimle-tunnels-check.sh — every Gimlé surface must be reachable on a tunnel, and we must KNOW it is, not assume it.","tool","wired","keep",4,90
-  "grade.sh","grade.sh — Dellingr: how fresh is a document?","tool","wired","keep",2,29
-  "header.sh","header.sh — the declared-truth header of a home document: check, or apply a minimal one.","tool","wired","keep",2,28
-  "home_shelves.py","'''home_shelves.py — the home's four shelves for Python, behind the ONE resolver (plan 331.6).","tool","wired","keep",2,101
-  "host-status.sh","host-status.sh — CPU, memory and GPU of this machine, in one read.","tool","wired","keep",0,45
-  "journal-append.sh","journal-append.sh — write one idempotent entry to THIS machine's outbox.","tool","tested","keep",0,115
-  "journal-receive.sh","journal-receive.sh — the HEART folds the bodies' journals into one record.","tool","tested","keep",1,137
-  "journal-reconcile.sh","journal-reconcile.sh — push this machine's outbox to the heart, when it answers.","tool","tested","keep",2,131
-  "layout.py","'''layout.py — the placement oracle and the home's shelves, as ONE door.","tool","wired","keep",2,182
-  "library.sh","library.sh — the library of records: one corpus, one contract, one door (plan 115).","tool","wired","migrate → src/ymir_runtime/library.py",2,72
-  "lore-audit.sh","lore-audit.sh — does every system the saga tells of have a functioning door?","tool","wired","keep",1,114
-  "meetings.sh","meetings.sh — one report over every meeting the house has, whatever recorded it.","tool","wired","keep",4,313
-  "mimir-ingest.sh","mimir-ingest.sh — ingest the repo's data material into the well (Mimirsbrunn).","tool","wired","keep",1,135
-  "mimir-log.py","'''mimir-log.py — move memory between the engram (the index) and the JSONL log","tool","wired","keep",1,290
-  "mimir-log.sh","mimir-log.sh — move memory between the engram and the append log (a thin door).","tool","wired","keep",4,19
-  "mimir-policy.py","'''mimir-policy.py — the law of the well: what may be written, what it is, and","tool","tested","keep",3,1301
-  "mimir-recall-today.sh","mimir-recall-today.sh — drink before you act: the session's opening recall.","tool","wired","keep",2,113
-  "mimir-reflect.sh","mimir-reflect — smelt the well's episodes into facts, through the LLAMA-ROUTER.","tool","wired","keep",0,35
-  "mimir.sh","mimir.sh — the well (Mimirsbrunn).","tool","tested","keep",25,515
-  "note.sh","note.sh — append a DATED section to an existing document in the home (append-only, Rule 06).","tool","wired","keep",6,18
-  "open-work.sh","open-work.sh — the open work, rendered for a HUMAN, from the record the doors read.","tool","wired","keep",3,80
-  "plan-board.sh","plan-board.sh — how many plans are done and not done, what to work on next, and which old","tool","wired","keep",1,303
-  "plan-state.sh","plan-state.sh — read and write the Status/Owner header of every plan in the ledger.","tool","wired","keep",4,92
-  "plan.sh","plan.sh — the plan ledger: create the NEXT numbered plan and its index row.","tool","tested","keep",10,384
-  "plans-state.sh","plans-state.sh — the plans, as data: every shelf the registry names, read once (plan 298 §2.1).","tool","wired","keep",3,41
-  "plans_state.py","'''plans_state.py — the plans, as data: every shelf the registry names, read once (plan 298 §2.1).","tool","wired","keep",2,848
-  "project-brief.sh","project-brief.sh — 'this project', for any session in any harness (Claude Code, Pi, OpenCode, Hermes).","tool","wired","keep",1,21
-  "project.sh","project.sh — how is this project handled?","tool","wired","keep",3,32
-  "project_brief.py","'''project_brief — the 'this project' section of the session-start digest (see project-brief.sh).'''","tool","wired","keep",1,139
-  "project_registry.py","'''project_registry.py — the reader behind bin/records/project.sh (plan 345).","tool","wired","keep",1,392
-  "projects-status.sh","projects-status.sh — every project the user works on: worktrees, PRs, CI, kit (plan 367).","tool","wired","keep",2,6
-  "projects.sh","projects.sh — `ymir projects`: see, add and tend every project you work on (plan 367).","tool","wired","keep",1,126
-  "projects_status.py","'''projects_status.py — every project the user works on, with its worktrees, PRs, CI and kit (plan 367).","tool","wired","keep",3,447
-  "regenerate-on-merge.sh","regenerate-on-merge.sh — the merge driver for WOVEN documents (Þættir, plan 174).","tool","wired","keep",3,36
-  "registries-refresh.sh","registries-refresh.sh — write the four measured registries for this host into the home.","tool","wired","keep",0,33
-  "registry-audit.sh","registry-audit.sh — does the registry answer for every service, and does every row tell the truth?","tool","wired","keep",0,435
-  "runes-append.sh","runes-append.sh — the append-only Runes ledger, a THIN SHIM.","tool","tested","keep",43,117
-  "runes-project.sh","runes-project.sh — the DAG projector, regenerates runes_audit.md from events.","tool","wired","keep",0,65
-  "running-inventory.sh","running-inventory.sh — what is actually running on this machine, generated rather than remembered, with the restart count of every containe…","tool","wired","keep",1,159
-  "sessions.sh","sessions.sh — `ymir sessions`: every agent session on this machine, from every tool (plan 368).","tool","wired","keep",2,6
-  "sessions_index.py","'''sessions_index.py — every agent session on this machine, from every tool, read into one seat index (plan 368).","tool","wired","keep",2,715
-  "snotra-ladder.sh","snotra-ladder.sh — the meeting ladder: transcript → minutes → promises → todos, and a stop that says so.","tool","wired","keep",0,616
-  "snotra-what.sh","snotra-what.sh — Snotra's own voice: what the ear is doing, said in one sentence.","tool","wired","keep",1,640
-  "test_comms.py","'''The proofs plan 261 asks for: the record, the owed list, the to-do proposals, the brief,","tool","wired","keep",0,508
-  "test_living_well.sh","test_living_well.sh — plan 350 E: the well is read before work and written after it, by the road.","tool","wired","keep",1,73
-  "test_lore_audit.sh","test_lore_audit.sh — plan 350 A: the lore audit's verdicts, and the weekly watch that names a claim turned false.","tool","wired","keep",1,34
-  "test_mimir_bridge_health.py","﻿import importlib.util,json,subprocess,sys,tempfile,threading,unittest","tool","wired","keep",0,30
-  "test_project_registry.sh","test_project_registry.sh — the reader of how every project is handled (plan 345), proven on a fixture registry.","tool","wired","keep",0,84
-  "test_todo_board.py","'''test_todo_board — the to-do board door, against a fake board (no network, a fenced home).","tool","wired","keep",0,208
-  "test_tunnel_patience.sh","test_tunnel_patience.sh — a slow origin is not an absent one, and a silent one still fails.","tool","wired","keep",1,46
-  "test_weave_needed.sh","test_weave_needed.sh — the hook weaves only when a register's input is staged (plan 369 item 9).","tool","wired","keep",0,42
-  "todo.sh","todo.sh — the operator's to-do, as cards on the board.","tool","tested","keep",8,14
-  "todo_board.py","'''todo_board — the operator's to-do lives on a board, and this is the one door that writes it.","tool","wired","keep",2,796
-  "todos.sh","todos.sh — THE task board of the house, one writer for one file.","tool","wired","keep",8,184
-  "tunnels-registry.sh","tunnels-registry.sh — emit the registry's `tunnels:` block from the cloudflared configs that actually exist.","tool","wired","keep",0,70
-  "tunnels-status.sh","tunnels-status.sh — every public name this machine publishes, whether its tunnel is up, and whether its upstream answers.","tool","wired","keep",2,44
-  "vor-crew-state.sh","vor-crew-state.sh - deterministic read of an Eindri worker's CURRENT state.","tool","wired","keep",2,125
-  "weave-features.sh","weave-features.sh — FEATURES.md is WOVEN from fragments, never hand-edited.","tool","wired","keep",7,69
-  "weave-needed.sh","weave-needed.sh — does this commit touch anything the woven registers are built from?","tool","wired","keep",1,86
-  "weave.sh","weave.sh — the dispatcher for every WOVEN document and every INDEX (Þættir, plan 174/175).","tool","wired","keep",7,92
-  "well-brief.sh","well-brief.sh — the well is read before work, by the road (plan 350, part E).","tool","wired","keep",4,82
-  "well-door.sh","well-door.sh — the hand's door to the heart's well, raised over SSH.","tool","tested","keep",1,128
-  "well-guard.sh","well-guard.sh — the WARD behind RULES/20-the-well-appends.md.","tool","wired","keep",3,206
-  "well-selftest.sh","well-selftest.sh — prove a keeper can find its own memory, and only its own —","tool","wired","keep",0,78
-  "well-write.sh","well-write.sh — the road writes the well, and a write is never lost (plan 350, part E; RULES/20).","tool","wired","keep",4,193
-  "where.sh","where.sh — 'which book do I read before touching this path?'","tool","wired","keep",2,101
-  "workspace-rag.sh","workspace-rag.sh — memory over the realm workspaces (W0038).","tool","wired","keep",0,165
-  "woven_tail.py","'''woven_tail.py — a WOVEN file carries a HAND SECTION through, unchanged (RULES/06).","tool","wired","keep",3,104
-  "wyrd-db.sh","wyrd-db.sh — the database layer (W0040).","tool","wired","keep",0,49
-  "ymir-state.sh","ymir-state.sh — the DOOR to the engine's STATE module (`src/ymir_runtime/state/`).","tool","tested","keep",13,44
+bin[85]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+  "agents-status.sh","agents-status.sh — which agents are running, where, on what work, and which are idle.","tool","wired","keep",1,50,"unproven","stamped"
+  "audit-apply.sh","audit-apply.sh — turn an audit into work, in one door.","tool","wired","keep",0,98,"no-caller","stamped"
+  "behind.sh","behind.sh — the arithmetic of being behind: opened/closed this week, net, stale-30d, unbuilt phases.","tool","wired","keep",0,48,"no-caller","stamped"
+  "comms.py","'''comms.py — every communication, in, out and owed, and the to-do they move (plan 261).","tool","tested","keep",5,1175,"tested","own"
+  "comms.sh","comms.sh — the one read door over every communication: in, out and owed (plan 261).","tool","wired","keep",3,19,"unproven","own"
+  "cron-registry.sh","cron-registry.sh — every scheduled thing on this machine: the Nornir rows, the system timers, the user timers.","tool","wired","keep",1,68,"unproven","stamped"
+  "daily-log.sh","daily-log.sh — the day's work, recorded where the contract says it lives.","tool","wired","keep",6,104,"unproven","own"
+  "developers.sh","developers.sh — who can write to a repository, and who actually has.","tool","wired","keep",0,121,"no-caller","stamped"
+  "events-append.sh","events-append.sh — door to the events store (append).","tool","tested","keep",2,14,"tested","forwards"
+  "events-search.sh","events-search.sh — door to the events store (search).","tool","wired","keep",0,14,"unproven","forwards"
+  "events-tail.sh","events-tail.sh — door to the events store (tail).","tool","wired","keep",0,14,"unproven","forwards"
+  "events.py","'''events.py — the one writer of the events store (plan 333 phase 1, plan 332).","tool","wired","keep",3,205,"unproven","own"
+  "gimle-tunnels-check.sh","gimle-tunnels-check.sh — every Gimlé surface must be reachable on a tunnel, and we must KNOW it is, not assume it.","tool","wired","keep",4,92,"unproven","stamped"
+  "grade.sh","grade.sh — Dellingr: how fresh is a document?","tool","wired","keep",2,31,"unproven","stamped"
+  "header.sh","header.sh — the declared-truth header of a home document: check, or apply a minimal one.","tool","wired","keep",2,30,"unproven","stamped"
+  "home_shelves.py","'''home_shelves.py — the home's four shelves for Python, behind the ONE resolver (plan 331.6).","tool","wired","keep",2,101,"unproven","own"
+  "host-status.sh","host-status.sh — CPU, memory and GPU of this machine, in one read.","tool","wired","keep",0,47,"no-caller","stamped"
+  "journal-append.sh","journal-append.sh — write one idempotent entry to THIS machine's outbox.","tool","tested","keep",0,115,"tested","own"
+  "journal-receive.sh","journal-receive.sh — the HEART folds the bodies' journals into one record.","tool","tested","keep",1,137,"tested","own"
+  "journal-reconcile.sh","journal-reconcile.sh — push this machine's outbox to the heart, when it answers.","tool","tested","keep",2,131,"tested","own"
+  "layout.py","'''layout.py — the placement oracle and the home's shelves, as ONE door.","tool","wired","keep",2,182,"unproven","own"
+  "library.sh","library.sh — the library of records: one corpus, one contract, one door (plan 115).","tool","wired","migrate → src/ymir_runtime/library.py",2,72,"unproven","own"
+  "lore-audit.sh","lore-audit.sh — does every system the saga tells of have a functioning door?","tool","wired","keep",1,114,"unproven","own"
+  "meetings.sh","meetings.sh — one report over every meeting the house has, whatever recorded it.","tool","wired","keep",4,315,"unproven","stamped"
+  "mimir-ingest.sh","mimir-ingest.sh — ingest the repo's data material into the well (Mimirsbrunn).","tool","wired","keep",1,135,"unproven","own"
+  "mimir-log.py","'''mimir-log.py — move memory between the engram (the index) and the JSONL log","tool","wired","keep",1,294,"unproven","stamped"
+  "mimir-log.sh","mimir-log.sh — move memory between the engram and the append log (a thin door).","tool","wired","keep",4,19,"unproven","forwards"
+  "mimir-policy.py","'''mimir-policy.py — the law of the well: what may be written, what it is, and","tool","tested","keep",3,1301,"tested","own"
+  "mimir-recall-today.sh","mimir-recall-today.sh — drink before you act: the session's opening recall.","tool","wired","keep",2,113,"unproven","own"
+  "mimir-reflect.sh","mimir-reflect — smelt the well's episodes into facts, through the LLAMA-ROUTER.","tool","wired","keep",0,37,"no-caller","stamped"
+  "mimir.sh","mimir.sh — the well (Mimirsbrunn).","tool","tested","keep",25,526,"tested","own"
+  "note.sh","note.sh — append a DATED section to an existing document in the home (append-only, Rule 06).","tool","wired","keep",6,18,"unproven","own"
+  "open-work.sh","open-work.sh — the open work, rendered for a HUMAN, from the record the doors read.","tool","wired","keep",3,82,"unproven","stamped"
+  "permissions.py","'''permissions.py — the one reader of <home>/config/permissions.yaml (plan 394).","tool","wired","keep",1,241,"unproven","own"
+  "permissions.sh","permissions.sh — read the one permission-settings file (plan 394).","tool","wired","keep",3,10,"unproven","forwards"
+  "plan-board.sh","plan-board.sh — how many plans are done and not done, what to work on next, and which old","tool","wired","keep",1,303,"unproven","own"
+  "plan-state.sh","plan-state.sh — read and write the Status/Owner header of every plan in the ledger.","tool","wired","keep",4,92,"unproven","own"
+  "plan.sh","plan.sh — the plan ledger: create the NEXT numbered plan and its index row.","tool","tested","keep",11,360,"tested","own"
+  "plans-state.sh","plans-state.sh — the plans, as data: every shelf the registry names, read once (plan 298 §2.1).","tool","wired","keep",3,41,"unproven","forwards"
+  "plans_state.py","'''plans_state.py — the plans, as data: every shelf the registry names, read once (plan 298 §2.1).","tool","wired","keep",2,848,"unproven","own"
+  "project-brief.sh","project-brief.sh — 'this project', for any session in any harness (Claude Code, Pi, OpenCode, Hermes).","tool","wired","keep",1,21,"unproven","forwards"
+  "project.sh","project.sh — how is this project handled?","tool","wired","keep",3,32,"unproven","forwards"
+  "project_brief.py","'''project_brief — the 'this project' section of the session-start digest (see project-brief.sh).'''","tool","wired","keep",1,143,"unproven","stamped"
+  "project_registry.py","'''project_registry.py — the reader behind bin/records/project.sh (plan 345).","tool","wired","keep",1,392,"unproven","own"
+  "projects-status.sh","projects-status.sh — every project the user works on: worktrees, PRs, CI, kit (plan 367).","tool","wired","keep",2,6,"unproven","forwards"
+  "projects.sh","projects.sh — `ymir projects`: see, add and tend every project you work on (plan 367).","tool","wired","keep",1,126,"unproven","own"
+  "projects_status.py","'''projects_status.py — every project the user works on, with its worktrees, PRs, CI and kit (plan 367).","tool","wired","keep",3,447,"unproven","own"
+  "regenerate-on-merge.sh","regenerate-on-merge.sh — the merge driver for WOVEN documents (Þættir, plan 174).","tool","wired","keep",3,38,"unproven","stamped"
+  "registries-refresh.sh","registries-refresh.sh — write the four measured registries for this host into the home.","tool","wired","keep",0,35,"unproven","stamped"
+  "registry-audit.sh","registry-audit.sh — does the registry answer for every service, and does every row tell the truth?","tool","wired","keep",1,400,"unproven","own"
+  "runes-append.sh","runes-append.sh — the append-only Runes ledger, a THIN SHIM.","tool","tested","keep",43,117,"tested","own"
+  "runes-project.sh","runes-project.sh — the DAG projector, regenerates runes_audit.md from events.","tool","wired","keep",0,67,"unproven","stamped"
+  "running-inventory.sh","running-inventory.sh — what is actually running on this machine, generated rather than remembered, with the restart count of every containe…","tool","wired","keep",1,161,"unproven","stamped"
+  "sessions.sh","sessions.sh — `ymir sessions`: every agent session on this machine, from every tool (plan 368).","tool","wired","keep",2,6,"unproven","forwards"
+  "sessions_index.py","'''sessions_index.py — every agent session on this machine, from every tool, read into one seat index (plan 368).","tool","wired","keep",2,715,"unproven","own"
+  "snotra-ladder.sh","snotra-ladder.sh — the meeting ladder: transcript → minutes → promises → todos, and a stop that says so.","tool","wired","keep",0,618,"unproven","stamped"
+  "snotra-what.sh","snotra-what.sh — Snotra's own voice: what the ear is doing, said in one sentence.","tool","wired","keep",1,640,"unproven","own"
+  "test_comms.py","'''The proofs plan 261 asks for: the record, the owed list, the to-do proposals, the brief,","tool","wired","keep",0,508,"unproven","-"
+  "test_living_well.sh","test_living_well.sh — plan 350 E: the well is read before work and written after it, by the road.","tool","wired","keep",1,73,"unproven","-"
+  "test_lore_audit.sh","test_lore_audit.sh — plan 350 A: the lore audit's verdicts, and the weekly watch that names a claim turned false.","tool","wired","keep",1,34,"unproven","-"
+  "test_mimir_bridge_health.py","'''test_mimir_bridge_health.py — the memory health follows the serving engine, and fails closed.'''","tool","wired","keep",0,31,"unproven","-"
+  "test_permissions.sh","test_permissions.sh — one permissions file, one reader, safe defaults, and the review spawn reads it (plan 394).","tool","wired","keep",0,72,"unproven","-"
+  "test_project_registry.sh","test_project_registry.sh — the reader of how every project is handled (plan 345), proven on a fixture registry.","tool","wired","keep",0,84,"unproven","-"
+  "test_todo_board.py","'''test_todo_board — the to-do board door, against a fake board (no network, a fenced home).","tool","wired","keep",0,208,"unproven","-"
+  "test_tunnel_patience.sh","test_tunnel_patience.sh — a slow origin is not an absent one, and a silent one still fails.","tool","wired","keep",1,46,"unproven","-"
+  "test_weave_needed.sh","test_weave_needed.sh — the hook weaves only when a register's input is staged (plan 369 item 9).","tool","wired","keep",0,42,"unproven","-"
+  "todo.sh","todo.sh — the operator's to-do, as cards on the board.","tool","tested","keep",8,14,"tested","forwards"
+  "todo_board.py","'''todo_board — the operator's to-do lives on a board, and this is the one door that writes it.","tool","wired","keep",2,796,"unproven","own"
+  "todos.sh","todos.sh — THE task board of the house, one writer for one file.","tool","wired","keep",8,184,"unproven","own"
+  "tunnels-registry.sh","tunnels-registry.sh — emit the registry's `tunnels:` block from the cloudflared configs that actually exist.","tool","wired","keep",0,72,"no-caller","stamped"
+  "tunnels-status.sh","tunnels-status.sh — every public name this machine publishes, whether its tunnel is up, and whether its upstream answers.","tool","wired","keep",2,46,"unproven","stamped"
+  "vor-crew-state.sh","vor-crew-state.sh - deterministic read of an Eindri worker's CURRENT state.","tool","wired","keep",2,127,"unproven","stamped"
+  "weave-features.sh","weave-features.sh — FEATURES.md is WOVEN from fragments, never hand-edited.","tool","wired","keep",7,71,"unproven","stamped"
+  "weave-needed.sh","weave-needed.sh — does this commit touch anything the woven registers are built from?","tool","wired","keep",1,86,"unproven","own"
+  "weave.sh","weave.sh — the dispatcher for every WOVEN document and every INDEX (Þættir, plan 174/175).","tool","wired","keep",7,92,"unproven","own"
+  "well-brief.sh","well-brief.sh — the well is read before work, by the road (plan 350, part E).","tool","wired","keep",4,82,"unproven","own"
+  "well-door.sh","well-door.sh — the hand's door to the heart's well, raised over SSH.","tool","tested","keep",1,128,"tested","own"
+  "well-guard.sh","well-guard.sh — the WARD behind RULES/20-the-well-appends.md.","tool","wired","keep",3,208,"unproven","stamped"
+  "well-selftest.sh","well-selftest.sh — prove a keeper can find its own memory, and only its own —","tool","wired","keep",0,80,"no-caller","stamped"
+  "well-write.sh","well-write.sh — the road writes the well, and a write is never lost (plan 350, part E; RULES/20).","tool","wired","keep",4,193,"unproven","own"
+  "where.sh","where.sh — 'which book do I read before touching this path?'","tool","wired","keep",2,110,"unproven","own"
+  "workspace-rag.sh","workspace-rag.sh — memory over the realm workspaces (W0038).","tool","wired","keep",0,165,"unproven","own"
+  "woven_tail.py","'''woven_tail.py — a WOVEN file carries a HAND SECTION through, unchanged (RULES/06).","tool","wired","keep",4,108,"unproven","stamped"
+  "wyrd-db.sh","wyrd-db.sh — the database layer (W0040).","tool","wired","keep",0,49,"unproven","own"
+  "ymir-state.sh","ymir-state.sh — the DOOR to the engine's STATE module (`src/ymir_runtime/state/`).","tool","tested","keep",14,44,"tested","own"
 
-**Tally.** verdict: wired=70, tested=12
+**Tally.** verdict: wired=73, tested=12
 
-**Tally.** disposition: keep=81, migrate → src/ymir_runtime/library.py=1
+**Tally.** disposition: keep=84, migrate → src/ymir_runtime/library.py=1
+
+**Tally.** state: unproven=66, tested=12, no-caller=7

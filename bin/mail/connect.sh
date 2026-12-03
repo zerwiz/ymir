@@ -1,4 +1,12 @@
 #!/usr/bin/env bash
+# card:
+#   id: mail-connect
+#   does: sign a Google or IMAP mailbox in once and tell, per account, whether it is readable
+#   when: sign in to Gmail; connect a mailbox; is the mail working; pending account; add a Google account
+#   run: bin/mail/connect.sh setup --account <address>
+#   effect: write, network, operator
+#   markers: result: PASS (bin/mail/connect.sh --self-test)
+# end card
 # connect.sh — THE connect door: one button to a signed-in mailbox, and the honest line per account.
 #
 # Plan 221 (`svartalfaheim/<realm>/projects/ymir/plans/221-the-connect-door.md`, §4 and §5).
@@ -27,6 +35,10 @@
 #                   [--mailbox INBOX] [--password-stdin]
 #       the guest road: address + app password, proved by a REAL LOGIN and a REAL EXAMINE.
 #       The password is read on stdin (or a prompt), stored by KEY, never echoed, never in argv.
+#
+#   connect.sh add <address> [--check] [--no-browser]
+#       plan 397: add an email address in one step. Its mail servers are measured (MX): a Google domain takes the
+#       Google sign-in, any other the IMAP road. --check says the road and the next command, and changes nothing.
 #
 #   connect.sh status [--account ADDR] [--offline]
 #       per account: readable · sendable · deliverable. Deliverable is the register's own

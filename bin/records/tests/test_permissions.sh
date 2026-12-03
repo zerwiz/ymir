@@ -68,4 +68,14 @@ out="$(YMIR_REVIEW_MODEL=claude/claude-haiku-5-5 BROKK_STATE_OVERRIDE="$T/state"
 grep -q 'claude/claude-haiku-5-5' <<<"$out" && ok "one run's YMIR_REVIEW_MODEL still wins" || bad "override" "$out"
 printf 'version: 9\n' > "$F"; out="$(spawn)"; rc=$?
 { [ "$rc" != 0 ] && grep -q 'no judge is seated' <<<"$out"; } && ok "an invalid file seats no judge, and says why" || bad "invalid spawn" "rc=$rc $out"
+
+# the guard (plan 394 point 4): an agent's write to the permissions file is denied; any other path passes
+H="$ROOT/.claude/hooks/permissions-write.sh"
+out="$(printf '{"tool_input":{"file_path":"%s"}}' "$T/home/config/permissions.yaml" | YMIR_HOME="$T/home" bash "$H")"
+grep -q '"permissionDecision": "deny"' <<<"$out" && grep -q 'decision.sh' <<<"$out" \
+  && ok "an agent's write to the permissions file is denied, and the decision road is named" || bad "guard deny" "$out"
+out="$(printf '{"tool_input":{"file_path":"%s"}}' "$T/elsewhere.yaml" | YMIR_HOME="$T/home" bash "$H")"
+[ -z "$out" ] && ok "a write anywhere else passes" || bad "guard pass" "$out"
+out="$(printf '{"tool_input":{"file_path":"/x/y.yaml"}}' | YMIR_PERMISSIONS=/x/y.yaml bash "$H")"
+grep -q deny <<<"$out" && ok "a permissions file named by YMIR_PERMISSIONS is guarded too" || bad "guard env" "$out"
 exit "$fail"

@@ -93,6 +93,7 @@
 | rules-number-guard.sh | (no header line) | tested | keep (a human or a cron row must run it) |
 | runtime-guard.sh | (no header line) | tested | keep (a human or a cron row must run it) |
 | runtime-pinned-guard.sh | runtime-pinned-guard.sh — a unit that executes from a WORKING tree is  | tested+named | keep (a human or a cron row must run it) |
+| script-hardening-guard.sh | cache: tree | uncalled | **decide** — unnamed and untested: move it to src/ or hodd/reference/ (Rule 11), never delete |
 | secret-guard.sh | secret-guard.sh — refuse to commit obvious secrets or private env file | tested+named | keep (a human or a cron row must run it) |
 | secrets-plaintext-guard.sh | secrets-plaintext-guard.sh — the ward for the vault's own shelf (plan  | tested+named | keep (a human or a cron row must run it) |
 | sensitive-gate.sh | sensitive-gate.sh — one gate for every external surface of a sensitive | tested | keep (a human or a cron row must run it) |
@@ -103,7 +104,9 @@
 | unit-writer-guard.sh | unit-writer-guard.sh — no script writes a systemd user unit without ha | tested | keep (a human or a cron row must run it) |
 | vault-guard.sh | vault-guard.sh — nothing may copy content OUT of the vault (Rule 15). | tested | keep (a human or a cron row must run it) |
 | weave-guard.sh | weave-guard.sh — an index that does not name every file it indexes is  | tested | keep (a human or a cron row must run it) |
+| loud-stop.sh | card: | uncalled | **decide** — unnamed and untested: move it to src/ or hodd/reference/ (Rule 11), never delete |
 | main-red.sh | main-red.sh — ONE issue names a red main, and it names the hand that b | tested | keep (a human or a cron row must run it) |
+| mutation-run.sh | card: | uncalled | **decide** — unnamed and untested: move it to src/ or hodd/reference/ (Rule 11), never delete |
 | nidhogg.sh | nidhogg.sh — Níðhöggr, the gnawer at the root. The hallucination fi | tested | keep (a human or a cron row must run it) |
 | pack.sh | pack.sh — Ymir's gate pack: one set of gates, kept here, seated byte f | tested | keep (a human or a cron row must run it) |
 | install-hooks.sh | install-hooks.sh — seat this repository's hooks (.githooks/) so every  | tested | keep (a human or a cron row must run it) |
@@ -122,10 +125,10 @@
 | test_areas_and_injection.sh | test_areas_and_injection.sh — the smoke suite for plan 219 and the arm | tested | keep (a human or a cron row must run it) |
 | test_arm_client_helm.sh | test_arm_client_helm.sh — the arm client's two measured faults (2026-1 | tested+named | keep (a human or a cron row must run it) |
 | test_arm_talk.sh | bogus host refused with road named | tested | keep (a human or a cron row must run it) |
-| test_bin_help_and_state.sh | test_bin_help_and_state.sh — the --help gate can fail, its stamp stops | uncalled | **decide** — unnamed and untested: move it to src/ or hodd/reference/ (Rule 11), never delete |
+| test_bin_help_and_state.sh | test_bin_help_and_state.sh — the --help gate can fail, its stamp stops | tested | keep (a human or a cron row must run it) |
 | test_board_engine_guard.sh | board-engine-guard refuses a NEW file naming Plane's API, the old bin/gi | tested | keep (a human or a cron row must run it) |
 | test_broken.sh | add appends | tested | keep (a human or a cron row must run it) |
-| test_capability_cards.sh | test_capability_cards.sh — one card registry, read by every door (plan | uncalled | **decide** — unnamed and untested: move it to src/ or hodd/reference/ (Rule 11), never delete |
+| test_capability_cards.sh | test_capability_cards.sh — one card registry, read by every door (plan | tested | keep (a human or a cron row must run it) |
 | test_card_door.sh | test_card_door.sh — the card contract, the door, the three adapters, t | tested | keep (a human or a cron row must run it) |
 | test_ci_parity.sh | test_ci_parity.sh — a push run and a pull_request run on one sha print | tested | keep (a human or a cron row must run it) |
 | test_container_hides_the_hoard.sh | test_container_hides_the_hoard.sh — a container Ymir ships never holds | tested | keep (a human or a cron row must run it) |
@@ -175,8 +178,8 @@
 | test_roster.sh | (no header line) | tested | keep (a human or a cron row must run it) |
 | test_rules_compliance_env_file.sh | !/usr/bin/env bash | tested | keep (a human or a cron row must run it) |
 | test_rules_compliance_fork_sync.sh | test_rules_compliance_fork_sync.sh — plan 272 fault 7. | tested | keep (a human or a cron row must run it) |
-| test_script_audit.sh | test_script_audit.sh — each planted silent-death shape is found, clean | uncalled | **decide** — unnamed and untested: move it to src/ or hodd/reference/ (Rule 11), never delete |
-| test_seat_check_writes_nothing.sh | test_seat_check_writes_nothing.sh — `seat-surface.sh --check` reads th | uncalled | **decide** — unnamed and untested: move it to src/ or hodd/reference/ (Rule 11), never delete |
+| test_script_audit.sh | test_script_audit.sh — each planted silent-death shape is found, clean | tested | keep (a human or a cron row must run it) |
+| test_seat_check_writes_nothing.sh | test_seat_check_writes_nothing.sh — `seat-surface.sh --check` reads th | tested | keep (a human or a cron row must run it) |
 | test_skills_mcp.sh | test_skills_mcp.sh — the skills door, proved by command. | tested | keep (a human or a cron row must run it) |
 | test_smith_pr_open.sh | test_smith_pr_open.sh — a direct-PR smith may open its PR and never me | tested | keep (a human or a cron row must run it) |
 | test_soak.sh | test_soak.sh — the planted world for bin/gates/soak.sh (plan 286 P1, P | tested | keep (a human or a cron row must run it) |

@@ -13,11 +13,17 @@
 #   PLAYWRIGHT_BROWSERS_PATH      where Playwright keeps browsers (default ~/.cache/ms-playwright)
 #   YMIR_PLAYWRIGHT_MCP_VERSION   the exact server version (default below; never "latest")
 #   YMIR_PLAYWRIGHT_VIEWPORT      e.g. 1280x800 (default 1280x800; the tool can resize)
+#   YMIR_PLAYWRIGHT_PROFILE       a directory: keep a profile there instead of `--isolated`, so a site
+#                                 signed in once stays signed in for the next session (plan 398 F4).
+#                                 Off by default. It is the agent's own profile — never the operator's
+#                                 browser profile; the door refuses a path inside ~/.config or ~/.mozilla.
+#   YMIR_PLAYWRIGHT_HEADED=1      open a visible window (for the one sign-in a person does by hand)
 #
 # Usage:
 #   playwright-mcp-launch.sh            exec the MCP server on stdio (what a harness calls)
 #   playwright-mcp-launch.sh --check    one row: shell found or missing, version; exit 0 / 1
 #   playwright-mcp-launch.sh --shell    print the resolved shell path (exit 1 if none)
+#   playwright-mcp-launch.sh --print-args  the browser flags it would pass (headless, profile), and exit
 set -u
 
 VERSION="${YMIR_PLAYWRIGHT_MCP_VERSION:-0.0.86}"
@@ -48,7 +54,7 @@ case "${1-}" in
     fi
     printf 'playwright-door[1]{state,version,shell}:\n  "missing","%s","no chrome-headless-shell under %s — fetch it: %s"\n' "$VERSION" "$BROWSERS" "$FETCH"
     exit 1 ;;
-  -h|--help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 esac
 
 if [ -z "$SHELL_BIN" ]; then
@@ -57,7 +63,29 @@ if [ -z "$SHELL_BIN" ]; then
 fi
 command -v npx >/dev/null 2>&1 || { printf '[playwright] REFUSED: npx is not on PATH\n' >&2; exit 1; }
 
+# The profile: in memory by default; a kept profile only when the operator names a directory for it.
+PROFILE_ARGS=(--isolated)
+if [ -n "${YMIR_PLAYWRIGHT_PROFILE:-}" ]; then
+  prof="${YMIR_PLAYWRIGHT_PROFILE/#\~/$HOME}"
+  case "$prof" in
+    /*) ;;
+    *) printf '[playwright] REFUSED: YMIR_PLAYWRIGHT_PROFILE must be an absolute path, not %s\n' "$prof" >&2; exit 1 ;;
+  esac
+  case "$prof/" in
+    "$HOME/.config/"*|"$HOME/.mozilla/"*|"$HOME/snap/"*)
+      printf '[playwright] REFUSED: %s is a browser'"'"'s own profile area — give the agent a profile of its own\n' "$prof" >&2; exit 1 ;;
+  esac
+  mkdir -p "$prof" && chmod 700 "$prof"
+  PROFILE_ARGS=(--user-data-dir "$prof")
+fi
+HEAD_ARGS=(--headless)
+[ "${YMIR_PLAYWRIGHT_HEADED:-0}" = 1 ] && HEAD_ARGS=()
+
+if [ "${1-}" = --print-args ]; then
+  printf '%s\n' "${HEAD_ARGS[@]}" "${PROFILE_ARGS[@]}"; exit 0
+fi
+
 exec npx -y "@playwright/mcp@$VERSION" \
-  --headless --isolated --browser chromium \
+  "${HEAD_ARGS[@]}" "${PROFILE_ARGS[@]}" --browser chromium \
   --executable-path "$SHELL_BIN" \
   --viewport-size "$VIEWPORT"
