@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[105]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[107]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "README.md","Gróa — the updater, one per install","data","tested","keep",73,-,"-","-"
   "agent-census.sh","agent-census.sh — how many agents are running on THIS machine, and which of them are stale.","tool","wired","keep",1,163,"unproven","own"
   "agent-run.sh","agent-run.sh — run one agent's errand through the harness the Allfather chose.","tool","wired","keep",1,62,"unproven","own"
@@ -42,14 +42,14 @@ bin[105]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "brokk-timeout-lib.sh","brokk-timeout-lib.sh - the single owner of bounded command execution.","lib","wired","keep",1,145,"unproven","-"
   "brokk-update.sh","brokk-update.sh — back-compat alias.","tool","wired","keep",2,10,"unproven","forwards"
   "builder-budget.sh","builder-budget.sh — how many BUILDERS this machine may hold, and how many stand.","tool","wired","keep",2,190,"unproven","own"
-  "claim.sh","claim.sh — the fleet's claims ledger: one task, one holder, visible to every seat (plan 343.12).","tool","tested","keep",21,330,"tested","own"
+  "claim.sh","claim.sh — the fleet's claims ledger: one task, one holder, visible to every seat (plan 343.12).","tool","tested","keep",22,330,"tested","own"
   "claim_check.py","'''claim_check.py — what a reply claims, checked on the artifact before it is passed on (plan 387, phase 1).","tool","wired","keep",4,150,"unproven","exempt"
   "cmd-limit-lib.sh","cmd-limit-lib.sh — ONE number for how long a worker's single shell call may run.","lib","wired","keep",3,80,"unproven","-"
   "decision.py","'''decision.py — a decision is asked once (the engine of `decision.sh`, plan 388, on Urðr's store).","tool","wired","keep",1,329,"unproven","own"
-  "decision.sh","decision.sh — a decision is asked once: the ledger on Urðr's store (plan 388).","tool","wired","keep",7,22,"unproven","forwards"
+  "decision.sh","decision.sh — a decision is asked once: the ledger on Urðr's store (plan 388).","tool","wired","keep",10,22,"unproven","forwards"
   "domain.sh","domain.sh — the ONE door that starts, reports and stops a domain's keeper.","tool","wired","keep",2,220,"unproven","stamped"
   "eindri-acclaim-silent.sh","eindri-acclaim-silent.sh — action half of the Eindri silence bridge.","tool","wired","keep",1,59,"unproven","stamped"
-  "eindri-acclaim.sh","eindri-acclaim.sh — action half of the Eindri→Brokk wake bridge.","tool","tested","keep",15,508,"tested","own"
+  "eindri-acclaim.sh","eindri-acclaim.sh — action half of the Eindri→Brokk wake bridge.","tool","tested","keep",16,539,"tested","own"
   "eindri-answer.sh","eindri-answer.sh — answer a worker's question in ONE act: speak it into the pane, record it, close it.","tool","wired","keep",6,95,"unproven","own"
   "eindri-arm.sh","eindri-arm.sh — the Eindri's own arm (plan 42, the automation law).","tool","wired","keep",3,217,"unproven","own"
   "eindri-bearings.sh","eindri-bearings.sh — the Bearings every errand's brief carries: the fixed core, the project's","tool","wired","keep",2,205,"unproven","own"
@@ -69,7 +69,7 @@ bin[105]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "eindri-stall.sh","eindri-stall.sh — the arm's stall test: is a WORKING errand still MOVING?","tool","wired","keep",5,393,"unproven","own"
   "eindri-start.sh","eindri-start.sh — start an Eindri as the Allfather asks.","tool","wired","keep",9,487,"unproven","own"
   "eindri-wake-lib.sh","eindri-wake-lib.sh — the ONE delivery ledger behind the Eindri push path.","lib","tested","keep",15,75,"tested","-"
-  "eindri-watch.sh","eindri-watch.sh — the control door on the Eindri→Brokk wake bridge.","tool","wired","keep",6,131,"unproven","own"
+  "eindri-watch.sh","card:","tool","wired","keep",7,194,"unproven","own"
   "einherjar-spawn.sh","einherjar-spawn.sh - gather an Eindri worker (Einherjar = the chosen who are","tool","tested","keep",25,1603,"tested","own"
   "eir-doctor.sh","eir-doctor.sh — Eir, the healer: diagnose the running system, then mend it.","tool","wired","keep",19,1315,"unproven","own"
   "eir-night.sh","eir-night.sh — Eir after Gróa, every night, on every install (plan 350 part C; the Allfather, 2026-11-22:","tool","wired","keep",2,173,"unproven","own"
@@ -107,6 +107,7 @@ bin[105]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "surfaces.py","'''surfaces.py — read config/surfaces.yaml, the ONE register of Eir's surfaces (plan 278).","tool","wired","keep",5,55,"unproven","stamped"
   "syn-judge.sh","syn-judge.sh — the supervisor's JUDGEMENT: one model turn, through doors the house already carries.","tool","wired","keep",1,87,"unproven","own"
   "tell.sh","tell.sh — the one door to every agent on this machine (plan 340.4).","tool","wired","keep",24,168,"unproven","own"
+  "test_acclaim_decision.sh","test_acclaim_decision.sh — a worker's question goes through the decisions ledger before anyone is woken (plan 388).","tool","wired","keep",0,41,"unproven","-"
   "test_acclaim_evidence.sh","test_acclaim_evidence.sh — the Veil, part 1 (plan 350 B1): evidence or no 'done'.","tool","wired","keep",2,56,"unproven","-"
   "test_builder_budget.sh","test_builder_budget.sh — the machine says how many builders it carries, and the door tells the truth.","tool","wired","keep",1,100,"unproven","-"
   "test_claim_check.sh","test_claim_check.sh — a claimed commit or pull request is checked on the artifact before it is passed on (plan 387).","tool","wired","keep",0,51,"unproven","-"
@@ -114,6 +115,7 @@ bin[105]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_eindri_bearings.sh","test_eindri_bearings.sh — the four things a brief's bearings must carry (plan 291 part 2).","tool","wired","keep",0,132,"unproven","-"
   "test_eindri_send.sh","test_eindri_send.sh — the safe sender's three laws, with a stubbed herdr and a fence.","tool","wired","keep",2,220,"unproven","-"
   "test_eindri_stall.sh","test_eindri_stall.sh — the arm's stall test, driven by a frozen pane and a simulated clock.","tool","wired","keep",1,148,"unproven","-"
+  "test_eindri_watch_stale.sh","test_eindri_watch_stale.sh — the stale per-errand watchers are named, and retired only at the operator's word (plan 384).","tool","wired","keep",1,42,"unproven","-"
   "test_eir_mends.sh","test_eir_mends.sh — the Eir rows that read wrong or looked at the wrong place (2026-11-12).","tool","wired","keep",0,34,"unproven","-"
   "test_eir_register.sh","test_eir_register.sh — plan 278: Eir reads one register, mends by risk class, and never leaves a broken","tool","wired","keep",2,95,"unproven","-"
   "test_eir_true_mends.sh","test_eir_true_mends.sh — the three Eir rows that lied or could not mend themselves (2026-11-20).","tool","wired","keep",0,145,"unproven","-"
@@ -135,8 +137,8 @@ bin[105]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "workspace-provision.sh","workspace-provision.sh — carve one workspace for the operator.","tool","wired","keep",0,82,"unproven","own"
   "yt-transcript.sh","yt-transcript.sh — read a video: metadata, description, and transcript.","tool","wired","keep",0,85,"unproven","own"
 
-**Tally.** verdict: wired=86, tested=19
+**Tally.** verdict: wired=88, tested=19
 
-**Tally.** disposition: keep=103, migrate → src/ymir_runtime/send.py=1, migrate → src/ymir_runtime/hermes/seat.py=1
+**Tally.** disposition: keep=105, migrate → src/ymir_runtime/send.py=1, migrate → src/ymir_runtime/hermes/seat.py=1
 
-**Tally.** state: unproven=83, tested=17, no-caller=3, -=2
+**Tally.** state: unproven=85, tested=17, no-caller=3, -=2

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# mutation-run.sh — a test proves itself by failing: each fixed bug is put back, and its test must go red (plan 389, phase 4).
 # card:
 #   id: mutation-run
 #   does: put each fixed bug back in a throwaway worktree and require its test to go red
@@ -6,7 +7,6 @@
 #   run: bin/gates/mutation-run.sh --last 30
 #   effect: read
 # end card
-# mutation-run.sh — a test proves itself by failing: each fixed bug is put back, and its test must go red (plan 389, phase 4).
 #
 #   mutation-run.sh [--last N] [--commit SHA ...] [--keep]
 #
@@ -30,7 +30,7 @@ while [ $# -gt 0 ]; do
     --last) LAST="${2:-}"; shift 2 ;;
     --commit) COMMITS+=("${2:-}"); shift 2 ;;
     --keep) KEEP=1; shift ;;
-    -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,24p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'; exit 0 ;;
     *) printf 'error: unknown option %s\n' "$1" >&2; exit 2 ;;
   esac
 done

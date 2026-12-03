@@ -34,7 +34,7 @@ bin[26]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "mail.sh","mail.sh — the operator-only mail door: a system tells the Allfather, and nobody else.","tool","wired","keep",7,225,"unproven","own"
   "open-target.sh","open-target.sh — EVERY message carries a target, and the target really opens (plan 230 N1).","tool","wired","keep",4,268,"unproven","own"
   "pi_follow_check.mjs","// pi_follow_check — the pi extension against a stand-in pi and a stand-in door.","data","wired","keep",1,40,"-","-"
-  "send.sh","send.sh — THE HOTLINE: one door a system calls when it has something to say.","tool","tested","migrate → src/ymir_runtime/send.py",116,527,"tested","own"
+  "send.sh","card:","tool","tested","migrate → src/ymir_runtime/send.py",117,534,"tested","own"
   "telegram-buttons.mjs","// telegram-buttons.mjs — the one place that knows Telegram's button grammar.","tool","wired","keep",3,414,"-","stamped"
   "telegram-buttons.sh","telegram-buttons.sh — make a Telegram button that actually renders.","tool","wired","keep",8,46,"unproven","own"
   "telegram-format.py","'''telegram-format — make a reply readable on a phone before it is sent.","tool","wired","keep",2,147,"unproven","own"

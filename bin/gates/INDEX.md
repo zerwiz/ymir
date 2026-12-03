@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[212]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[216]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "00-the-gate-pack.md","Rule 00 — nothing private here, and the gates judge every change","data","wired","keep",1,29,"-","-"
   "README.md","`bin/gates/pack/` — the gate pack's source","data","tested","keep",73,-,"-","-"
   "SKILL.md","---","data","tested","keep",32,23,"-","-"
@@ -43,8 +43,9 @@ bin[212]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "branch-current.sh","branch-current.sh — a branch is based on CURRENT main before it is offered.","tool","tested","keep",2,100,"tested","own"
   "branch-guard.sh","branch-guard.sh — Rule 08: no push may land on a protected branch.","tool","tested","keep",3,149,"tested","own"
   "broken-known.tsv","Scripts known not to parse, so the inventory gate passes while their mend is on its way.","data","wired","keep",1,4,"-","-"
-  "capabilities.sh","A GENERATED FILE MUST BE A FUNCTION OF CONTENT ALONE (0.1.94/0.1.95/0.1.97 — three","tool","wired","keep",16,349,"unproven","stamped"
+  "capabilities.sh","A GENERATED FILE MUST BE A FUNCTION OF CONTENT ALONE (0.1.94/0.1.95/0.1.97 — three","tool","wired","keep",17,349,"unproven","stamped"
   "capability_cards.py","'''capability_cards.py — the capability cards, read from the scripts themselves (the engine of `capabilities.sh`).","tool","wired","keep",2,368,"unproven","own"
+  "card-guard.sh","card:","tool","wired","keep",1,49,"unproven","own"
   "cdp.mjs","// cdp.mjs — the DevTools driver behind bin/gates/soak.sh (plan 286 P1, P2, P5).","data","wired","keep",2,942,"-","stamped"
   "check-row.md","One measured row","data","wired","keep",2,14,"-","-"
   "ci-verify.sh","ci-verify.sh — what CI must prove, in one command, for BOTH hosts.","tool","tested","keep",16,122,"tested","own"
@@ -82,7 +83,7 @@ bin[212]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "guards.sh","guards.sh — every TREE ward, in one command.","tool","wired","keep",33,494,"unproven","own"
   "hearth-guard.sh","hearth-guard.sh — one capability, one implementation: a second copy is a fault, and two","tool","wired","keep",1,91,"unproven","own"
   "help-exempt.tsv","Entry scripts bin/gates/help-line.py does not require --help of.","data","wired","keep",2,24,"-","-"
-  "help-line.py","'''help-line.py — every entry script under bin/ answers --help before it does anything.","tool","wired","keep",208,221,"unproven","stamped"
+  "help-line.py","'''help-line.py — every entry script under bin/ answers --help before it does anything.","tool","wired","keep",209,221,"unproven","stamped"
   "hoard-guard.sh","hoard-guard.sh — the ward for the PRIVATE HOME repo ($YMIR_HOME).","tool","wired","keep",3,159,"unproven","own"
   "home-contract-check.sh","home-contract-check.sh — the contract that raises a home is itself checked.","tool","wired","keep",2,169,"unproven","own"
   "home-contract-guard.sh","home-contract-guard.sh — the contract that raises a user's home is checked (Rule 42).","tool","wired","keep",1,57,"unproven","own"
@@ -96,6 +97,7 @@ bin[212]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "inventory.sh","inventory.sh — the honest index of the two shelves nobody can read.","tool","wired","keep",26,575,"unproven","stamped"
   "language-guard.sh","language-guard.sh — two tongues: English for the work, Old Norse for the names.","tool","wired","keep",2,270,"unproven","own"
   "launchd-layer.sh","launchd-layer.sh — both macOS service-layer tests, in one door (plan 293).","tool","wired","keep",1,54,"unproven","own"
+  "loud-stop.sh","card:","tool","wired","keep",3,54,"unproven","own"
   "main-red.sh","main-red.sh — ONE issue names a red main, and it names the hand that broke it.","tool","wired","keep",4,348,"unproven","own"
   "maker-allow.txt","maker-allow.txt — the one allow file for bin/forge/maker-names.py (RULES/53).","data","wired","keep",8,43,"-","-"
   "maker-guard.sh","maker-guard.sh — the ward over what a commit or a pull request SAYS (RULES/53).","tool","wired","keep",12,58,"unproven","exempt"
@@ -104,6 +106,7 @@ bin[212]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "merge-guard.sh","merge-guard.sh — the arm holder alone merges; a worker never merges its own PR (RULES/08, plan 354).","tool","wired","keep",2,22,"unproven","stamped"
   "model-alias-check.sh","model-alias-check.sh — does every alias a body names resolve in the fleet?","tool","wired","keep",1,332,"unproven","own"
   "model-rows-guard.sh","model-rows-guard.sh — every agent row names a model THIS machine can actually serve.","tool","wired","keep",1,111,"unproven","stamped"
+  "mutation-run.sh","card:","tool","wired","keep",0,97,"unproven","own"
   "nda-guard.py","'''nda-guard — company, client and NDA-project names never reach Ymir's public repository.","tool","wired","keep",3,182,"unproven","stamped"
   "nda-guard.sh","nda-guard.sh — company, client and NDA-project names never reach the public repo (RULES/04, 2026-11-12).","tool","wired","keep",2,37,"unproven","forwards"
   "ndalib.py","'''ndalib — the NDA matcher: company, client and NDA-project names never enter the public tree.","tool","wired","keep",3,208,"unproven","-"
@@ -127,7 +130,7 @@ bin[212]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "public-guard.py","'''public-guard.py — the public tree carries TEMPLATES and LOGIC, and nothing private.","tool","wired","keep",7,463,"unproven","own"
   "public-guard.sh","public-guard.sh — the OLDER door to RULES/04's judgement: templates and logic, nothing private.","tool","wired","keep",3,34,"unproven","exempt"
   "push-road.test.sh","push-road.test.sh — prove the push road mends of plan 339.1, in a THROWAWAY CLONE.","tool","wired","keep",1,172,"unproven","-"
-  "queue.sh","queue.sh — THE work queue, and it is DERIVED, never authored.","tool","wired","migrate → src/ymir_runtime/state/queue.py",7,197,"unproven","stamped"
+  "queue.sh","queue.sh — THE work queue, and it is DERIVED, never authored.","tool","wired","migrate → src/ymir_runtime/state/queue.py",10,197,"unproven","stamped"
   "readme-claims.sh","readme-claims.sh — the user-facing documents must not claim what the tree does not hold.","tool","wired","keep",1,106,"unproven","own"
   "registers-guard.sh","registers-guard.sh — every generated register is current.","tool","wired","keep",3,19,"unproven","stamped"
   "registers.sh","registers.sh — every generated register, through one door.","tool","wired","keep",5,88,"unproven","own"
@@ -139,7 +142,8 @@ bin[212]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "run-gates.sh","run-gates.sh — the one door to this repository's gates.","tool","wired","keep",10,166,"unproven","exempt"
   "runtime-guard.sh","cache: tree — this ward's verdict is a pure function of the tracked tree (no $YMIR_HOME read,","tool","wired","keep",1,132,"unproven","own"
   "runtime-pinned-guard.sh","runtime-pinned-guard.sh — a unit that executes from a WORKING tree is a machine running whatever branch","tool","wired","keep",5,79,"unproven","stamped"
-  "script-audit.py","'''script-audit.py — the read-only scan for shell that fails without saying so (plan 389, phase 1).","tool","wired","keep",1,165,"unproven","own"
+  "script-audit.py","card:","tool","wired","keep",2,175,"unproven","own"
+  "script-hardening-guard.sh","card:","tool","wired","keep",2,75,"unproven","own"
   "seat-woven-driver.sh","seat-woven-driver.sh — seat the engine behind `merge=regenerate`, and PROVE it runs.","tool","wired","keep",1,101,"unproven","own"
   "secret-guard.sh","secret-guard.sh — refuse to commit obvious secrets or private env files.","tool","wired","keep",10,102,"unproven","own"
   "secret-scan.sh","secret-scan.sh — the secret scan's door, and the generator for the operator's own rules.","tool","wired","keep",7,254,"unproven","own"
@@ -217,7 +221,7 @@ bin[212]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_roster.sh","HERE=$(cd -- '$(dirname -- '${BASH_SOURCE[0]}')' && pwd)","tool","wired","keep",0,43,"unproven","-"
   "test_rules_compliance_env_file.sh","defaults-guard: prose-only — $YMIR_HOME is NAMED in this file (a gate description, a probe string, a comment) and never read.","tool","wired","keep",1,69,"-","-"
   "test_rules_compliance_fork_sync.sh","test_rules_compliance_fork_sync.sh — plan 272 fault 7.","tool","wired","keep",0,35,"unproven","-"
-  "test_script_audit.sh","test_script_audit.sh — each planted silent-death shape is found, clean shell is not, nothing is changed (plan 389).","tool","wired","keep",0,50,"unproven","-"
+  "test_script_audit.sh","test_script_audit.sh — each planted silent-death shape is found, clean shell is not, nothing is changed (plan 389).","tool","wired","keep",3,61,"unproven","-"
   "test_seat_check_writes_nothing.sh","test_seat_check_writes_nothing.sh — `seat-surface.sh --check` reads the seat files and writes none (plan 389).","tool","wired","keep",0,23,"unproven","-"
   "test_skills_mcp.sh","test_skills_mcp.sh — the skills door, proved by command.","tool","wired","keep",0,273,"unproven","-"
   "test_smith_pr_open.sh","test_smith_pr_open.sh — a direct-PR smith may open its PR and never merge it; an empty PR URL","tool","wired","keep",0,28,"unproven","-"
@@ -242,8 +246,8 @@ bin[212]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "ymir-config-check.sh","ymir-config-check.sh — the DOOR to the config layer (`src/ymir_runtime/config/`).","tool","wired","keep",0,44,"unproven","own"
   "ymir-update-check.sh","ymir-update-check.sh — does a newer Ymir stand on npm?","tool","wired","keep",3,71,"unproven","own"
 
-**Tally.** verdict: wired=192, tested=20
+**Tally.** verdict: wired=196, tested=20
 
-**Tally.** disposition: keep=209, migrate → src/ymir_runtime/doors.py=1, migrate → src/ymir_runtime/state/queue.py=1, migrate → src/ymir_runtime/tests/test_hermes_seat.py=1
+**Tally.** disposition: keep=213, migrate → src/ymir_runtime/doors.py=1, migrate → src/ymir_runtime/state/queue.py=1, migrate → src/ymir_runtime/tests/test_hermes_seat.py=1
 
-**Tally.** state: unproven=176, -=21, tested=15
+**Tally.** state: unproven=180, -=21, tested=15

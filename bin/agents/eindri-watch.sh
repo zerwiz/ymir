@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# eindri-watch.sh — the control door on the Eindri→Brokk wake bridge.
 # card:
 #   id: errand-watchers
 #   does: arm, list and retire the per-errand watchers, and name the stale ones
@@ -7,7 +8,6 @@
 #   effect: read, write
 #   test: bin/agents/tests/test_eindri_watch_stale.sh
 # end card
-# eindri-watch.sh — the control door on the Eindri→Brokk wake bridge.
 #
 # One when-source per seated smith, spun on the Norns' loom (.agents/backend/
 # fm-procevent-when.sh + the runner's reconcile). When a smith reports (his
@@ -97,7 +97,7 @@ arm_silence() {
 }
 
 case "${1-}" in
-  ""|-h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  ""|-h|--help) sed -n '2,22p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'; exit 0 ;;
 esac
 
 cmd="${1-}"; shift || true

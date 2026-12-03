@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# seat-reap.sh — the hand that closes a finished seat.
 # card:
 #   id: seat-reap
 #   does: close finished worker seats, keep working ones, and say when the arm's watcher is down
@@ -7,7 +8,6 @@
 #   effect: read, write
 #   test: bin/seat/tests/test_seat_reap.sh
 # end card
-# seat-reap.sh — the hand that closes a finished seat.
 #
 # The fault this door answers (measured 2026-11-10): `einherjar-spawn.sh
 # launch_herdr` raises a herdr workspace `eindri-<id>` per errand, and NOTHING
@@ -1091,7 +1091,7 @@ close_pane() {  # <pane-id> — the ONLY door that closes an orphan (bare) shell
 }
 
 usage() {
-  sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,48p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'
 }
 
 # ── the worktrees (plan 339.4) ───────────────────────────────────────────────

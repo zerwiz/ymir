@@ -48,7 +48,7 @@ bin[133]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "README.md","plans/tickets/ — the units of work under a validated plan","data","tested","keep",73,-,"-","-"
   "TEMPLATE.md","---","data","wired","keep",6,48,"-","-"
   "TEMPLATE.yaml","areas/TEMPLATE.yaml — what one area's declaration looks like.","data","wired","keep",2,44,"-","-"
-  "__init__.py","'''kitlib — the collaboration kit's modules, imported by scripts/kit.py.'''","tool","tested","migrate → src/ymir_runtime/tests/__init__.py",4,3,"tested","-"
+  "__init__.py","'''kitlib — the collaboration kit's modules, imported by scripts/kit.py.'''","tool","tested","migrate → src/ymir_runtime/tests/__init__.py",5,3,"tested","-"
   "a-company-suite.md","---","data","wired","keep",2,123,"-","-"
   "a2a-guard.sh","a2a-guard — a card in the constellation must stay true, and a changed one must still be valid.","tool","wired","keep",4,38,"unproven","-"
   "a2a.md","---","data","wired","keep",4,80,"-","-"

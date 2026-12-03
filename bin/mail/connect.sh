@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# connect.sh — THE connect door: one button to a signed-in mailbox, and the honest line per account.
 # card:
 #   id: mail-connect
 #   does: sign a Google or IMAP mailbox in once and tell, per account, whether it is readable
@@ -7,7 +8,6 @@
 #   effect: write, network, operator
 #   markers: result: PASS (bin/mail/connect.sh --self-test)
 # end card
-# connect.sh — THE connect door: one button to a signed-in mailbox, and the honest line per account.
 #
 # Plan 221 (`svartalfaheim/<realm>/projects/ymir/plans/221-the-connect-door.md`, §4 and §5).
 # The complaint this answers: "it is way way too complicated for new users to set up their email and
@@ -80,7 +80,7 @@ DOOR="$HERE/gna_connect.py"
 
 case "${1:-}" in
   -h|--help|help|"")
-    sed -n '2,48p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,56p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'
     [ -n "${1:-}" ] && exit 0 || exit 2 ;;
   -v|--version) exec "$PY" "$DOOR" --version ;;
 esac

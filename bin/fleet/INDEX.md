@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[35]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[37]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "agents-config.sh","agents-config.sh — one YAML for the Allfather's agent/harness/model combination.","tool","wired","keep",17,310,"unproven","own"
   "arm-holder-pane.sh","arm-holder-pane.sh — which herdr pane holds this machine's arm?","tool","wired","keep",3,29,"unproven","stamped"
   "arm-send.sh","arm-send.sh — the wire between the fleet's arm holders (plan 253 phase 3 'the wire'; plan 234; RULES/49).","tool","wired","keep",11,71,"unproven","own"
@@ -39,12 +39,13 @@ bin[35]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "fleet-status.sh","fleet-status.sh — the fleet, in one answer: every machine, the road that reached it, and its state (plan 232 R6,","tool","wired","keep",4,83,"unproven","own"
   "fleet-tell.sh","fleet-tell.sh — ONE road for talking to, and steering, any agent on any machine of the fleet.","tool","wired","keep",13,251,"unproven","own"
   "fleet-version.sh","fleet-version.sh — is the fleet on ONE version?","tool","tested","keep",1,99,"tested","own"
+  "fleet-view.sh","card:","tool","tested","keep",3,66,"tested","own"
   "hamr-harness.sh","hamr-harness.sh - detect the agent harness (Hamr) this process tree runs on.","tool","wired","keep",1,249,"unproven","stamped"
   "huginn-research-worker.sh","huginn-research-worker — Apodex-powered research worker (Eindri).","tool","wired","keep",0,136,"unproven","own"
   "huginn-web.sh","huginn-web.sh — Huginn's eyes on the web: Firecrawl, SearXNG and the headless browser (plan 373).","tool","wired","keep",4,164,"unproven","own"
   "job.py","'''job.py — a job shared between machines, kept as pieces in the claims ledger (the engine of `job.sh`).","tool","wired","keep",1,429,"unproven","own"
-  "job.sh","job.sh — a job shared between machines: pieces, holders, checked artifacts, stalls (plan 386).","tool","tested","keep",5,14,"tested","forwards"
-  "machine-record.sh","machine-record.sh — what THIS machine can run, measured and written as one record (plan 386, phase 1).","tool","wired","keep",1,127,"unproven","own"
+  "job.sh","job.sh — a job shared between machines: pieces, holders, checked artifacts, stalls (plan 386).","tool","tested","keep",7,14,"tested","forwards"
+  "machine-record.sh","machine-record.sh — what THIS machine can run, measured and written as one record (plan 386, phase 1).","tool","wired","keep",3,127,"unproven","own"
   "public-surfaces.py","'''public-surfaces.py — the operator's PUBLIC SURFACES, asked of his home and never spelled here.","tool","wired","keep",2,101,"unproven","own"
   "registry-check.sh","registry-check.sh — is the fleet's registry coherent with itself, with the machine folders, and with reality?","tool","wired","keep",0,78,"unproven","stamped"
   "road-lib.sh","road-lib.sh — one owner for HOW this machine reaches another one (RULES/07: the fleet registry names the","lib","wired","keep",3,88,"unproven","-"
@@ -55,6 +56,7 @@ bin[35]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "role.sh","role.sh — declare, read, and validate a machine's ROLE (plan 51, Phase 1).","tool","tested","keep",26,251,"tested","own"
   "tailscale-sync.sh","tailscale-sync.sh — sync the Allfather's pi data across his OWN machines over","tool","wired","keep",0,207,"unproven","own"
   "test_fleet_tell.sh","test_fleet_tell.sh — the one road for talking to and steering any agent (fleet-tell.sh).","tool","wired","keep",2,107,"unproven","-"
+  "test_fleet_view.sh","test_fleet_view.sh — the fleet in one read (plan 386, phase 4): every part answers or is said unread, never dropped.","tool","wired","keep",1,33,"unproven","-"
   "test_hand_road.sh","test_hand_road.sh — the hand's road (plan 393 P0 and P1).","tool","wired","keep",1,107,"unproven","-"
   "test_job.sh","test_job.sh — a job shared between machines (plan 386): pieces in the claims ledger, checked hand-over,","tool","wired","keep",3,89,"unproven","-"
   "test_no_stub_execs_itself.sh","test_no_stub_execs_itself.sh — no forwarding stub may exec its own path (2026-11-27: bin/fleet/role.sh was","tool","wired","keep",1,19,"forward","-"
@@ -65,8 +67,8 @@ bin[35]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "ymir-fleet.sh","ymir-fleet.sh — FLEET MODE, one command for npm users.","tool","wired","keep",0,19,"no-caller","own"
   "ymir-platform.sh","ymir-platform.sh — the portability layer.","tool","tested","keep",50,370,"tested","exempt"
 
-**Tally.** verdict: wired=27, tested=8
+**Tally.** verdict: wired=28, tested=9
 
-**Tally.** disposition: keep=35
+**Tally.** disposition: keep=37
 
-**Tally.** state: unproven=25, tested=8, forward=1, no-caller=1
+**Tally.** state: unproven=26, tested=9, forward=1, no-caller=1

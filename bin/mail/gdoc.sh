@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# gdoc.sh — read a Google Doc, every tab, with no browser (plan 398 F2).
 # card:
 #   id: google-doc-read
 #   does: read a Google Doc, every tab, as text or .docx, through a signed-in account
@@ -7,7 +8,6 @@
 #   effect: read, network
 #   markers: result: PASS (bin/mail/gdoc.sh --self-test)
 # end card
-# gdoc.sh — read a Google Doc, every tab, with no browser (plan 398 F2).
 #
 #   gdoc.sh <url|id> [--account ADDR] [--format txt|docx] [--out PATH]
 #   gdoc.sh --self-test

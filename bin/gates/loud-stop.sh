@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# loud-stop.sh — source it after `set -e`: a script that stops on a failed command says where, and the house hears it
 # card:
 #   id: loud-stop
 #   does: make a set -e script name the line and command it stopped on, and notify
@@ -7,7 +8,6 @@
 #   effect: write
 #   test: bin/gates/tests/test_script_audit.sh
 # end card
-# loud-stop.sh — source it after `set -e`: a script that stops on a failed command says where, and the house hears it
 # (plan 389, phase 2).
 #
 #   . "<root>/bin/gates/loud-stop.sh" <name> [<notify-source>]

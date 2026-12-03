@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# --help is answered before anything runs (bin/gates/help-line.py)
 # card:
 #   id: pr-open
 #   does: open a pull request with the house signature, refuse private shapes, and read the body back
@@ -7,7 +8,6 @@
 #   effect: write, network
 #   test: bin/forge/tests/test_pr_read_back.sh
 # end card
-# --help is answered before anything runs (bin/gates/help-line.py)
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'pr-open.sh — source "$(dirname "$0")/pr-patterns.sh ROOT="$(cd "$(dirname "$0")/../.." && pwd) cd "$ROOT role=""; house=""; fleet=""; errand=""; authority="";…'; exit 0 ;; esac; fi
 set -uo pipefail
 source "$(dirname "$0")/pr-patterns.sh"

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# cache: tree
 # card:
 #   id: card-guard
 #   does: name every new door under bin/ that carries no capability card
@@ -6,7 +7,6 @@
 #   run: bin/gates/guards/card-guard.sh --check
 #   effect: read
 # end card
-# cache: tree
 # card-guard.sh — a new door says what it does: a script this branch adds under bin/ carries a capability card (plan 385).
 #
 #   card-guard.sh --check     name every script this branch adds under bin/ with no `# card:` block (report-only)
@@ -24,7 +24,7 @@ ROOT="$(cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; 
 cd "$ROOT" || exit 2
 MODE="${1:---check}"
 case "$MODE" in
-  -h|--help) sed -n '3,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '3,19p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'; exit 0 ;;
   --check|check) [ "${YMIR_CARD_GUARD:-}" = enforce ] && MODE=--enforce || MODE=--check ;;
   --enforce) ;;
   *) printf 'error: unknown flag %s\n' "$1" >&2; exit 2 ;;

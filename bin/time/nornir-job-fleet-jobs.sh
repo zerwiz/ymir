@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# nornir-job-fleet-jobs.sh — the fleet's shared-work tick (plan 386, phase 4): what this machine can run is measured
 # card:
 #   id: fleet-jobs-tick
 #   does: refresh this machine's capability record and tell every stalled shared-job piece once
@@ -6,7 +7,6 @@
 #   run: bin/time/nornir-job-fleet-jobs.sh
 #   effect: write, network
 # end card
-# nornir-job-fleet-jobs.sh — the fleet's shared-work tick (plan 386, phase 4): what this machine can run is measured
 # again, and a stalled piece of a shared job is said once through fleet-tell.
 # Row (every machine, every 15 minutes):   @every:15 bin/time/nornir-job-fleet-jobs.sh
 # A failed half is named and the other half still runs; the exit is the worse of the two.

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# cache: tree
 # card:
 #   id: script-hardening-guard
 #   does: refuse a script in a hardened folder that can stop silently
@@ -7,7 +8,6 @@
 #   effect: read
 #   test: bin/gates/tests/test_script_audit.sh
 # end card
-# cache: tree
 # script-hardening-guard.sh — a script in a hardened folder stops loudly, or it does not ship (plan 389, phase 5).
 #
 #   script-hardening-guard.sh --check   judge the scripts this branch adds or changes in a hardened folder
@@ -26,7 +26,7 @@ cd "$ROOT" || exit 2
 
 MODE="${1:---check}"
 case "$MODE" in
-  -h|--help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,19p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'; exit 0 ;;
   --check|check) MODE=--check ;;
   --scan|scan) MODE=--scan ;;
   *) printf 'error: unknown flag %s\nhelp: bin/gates/guards/script-hardening-guard.sh [--check|--scan]\n' "$1" >&2; exit 2 ;;

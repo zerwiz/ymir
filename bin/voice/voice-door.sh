@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# voice-door.sh — the real-time voice door: speak to Ymir on whatever seat you are at.
 # card:
 #   id: voice-door
 #   does: raise, stop and inspect the real-time voice pipeline on this seat
@@ -6,7 +7,6 @@
 #   run: bin/voice/voice-door.sh status
 #   effect: read, write, gpu
 # end card
-# voice-door.sh — the real-time voice door: speak to Ymir on whatever seat you are at.
 #
 # One door, two roles, decided by PROBE — never by a table:
 #   host    this seat runs the streaming pipeline (VAD → ear → head → mouth) and
@@ -153,7 +153,7 @@ raise_head_proxy() {
 }
 
 case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  -h|--help|"") sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+  -h|--help|"") sed -n '2,43p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'; exit 0 ;; esac
 CMD="${1-}"; shift || true
 DO_STOP=0; DO_INSTALL=0; DO_NOW="${YMIR_DESK_NOW:-0}"
 case "$CMD" in status|which-host|host|client|plan|--install|install|start|stop|log) ;; *) printf 'error: unknown command %s\nhelp: bin/voice/voice-door.sh [status|host|client|plan|--install]\n' "$CMD" >&2; exit 2 ;; esac

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# fleet-view.sh — the fleet in one read (plan 386, phase 4; the start of Gladsheim).
 # card:
 #   id: fleet-view
 #   does: what the fleet is doing, in one read: every machine's record, this machine's live workers, every shared job and what is stuck
@@ -7,7 +8,6 @@
 #   effect: read
 #   test: bin/fleet/tests/test_fleet_view.sh
 # end card
-# fleet-view.sh — the fleet in one read (plan 386, phase 4; the start of Gladsheim).
 #
 #   fleet-view.sh            four sections: machines · workers here · shared jobs · stuck
 #   fleet-view.sh --json     the same, one JSON object

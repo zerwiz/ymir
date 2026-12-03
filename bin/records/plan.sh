@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# plan.sh — the plan ledger: create the NEXT numbered plan and its index row.
 # card:
 #   id: plan-ledger
 #   does: open, number and list the plans in a project's ledger
@@ -6,7 +7,6 @@
 #   run: bin/records/plan.sh new <slug> --title "<title>" --realm <realm> --project <project>
 #   effect: write
 # end card
-# plan.sh — the plan ledger: create the NEXT numbered plan and its index row.
 #
 #   plan.sh new <slug> --title "<title>" [--realm R] [--project P] [--from-meeting <id>]
 #   plan.sh list                      # the ledger's rows (number · title · status)
@@ -233,7 +233,7 @@ next_number() {
 }
 
 case "${1:-}" in
-  -h|--help|"") sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help|"") sed -n '2,27p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'; exit 0 ;;
   next)
     # next [--scope S] [--owner O] [--all]
     shift; while [ $# -gt 0 ]; do case "$1" in

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# judge-merge.sh — the judge's verdict is the seal: APPROVE merges at once, NEEDS-REWORK goes home.
 # card:
 #   id: judge-merge
 #   does: carry out the judge's verdict: merge on a valid APPROVE, comment and wake on rework, void a verdict that read the story
@@ -7,7 +8,6 @@
 #   effect: write, network
 #   test: bin/forge/tests/test_judge_merge.sh
 # end card
-# judge-merge.sh — the judge's verdict is the seal: APPROVE merges at once, NEEDS-REWORK goes home.
 #
 # WHY (RULES/08, its sections appended 2026-11-21, at the Allfather's word): *"We need to have a
 # claude opus review every pr. If its OK. He merges instantly."* The review spine
@@ -46,7 +46,7 @@ ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 case "${1-}" in
   -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  -h|--help|"") sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help|"") sed -n '2,42p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'; exit 0 ;;
 esac
 
 if [ -z "${YMIR_HOARD_LIB_LOADED:-}" ]; then
