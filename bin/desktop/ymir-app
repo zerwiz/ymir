@@ -76,6 +76,21 @@ case "$app" in
     ;;
   -*|"") printf 'ymir-app: usage: ymir-app <app> | --list | --where\n' >&2; exit 2 ;;
   *)
+    # THE LAUNCH IS MARKED (2026-12-03). An app's start.sh may hand back to this door to open its window
+    # (Óðrerir's did: `exec ymir-app odrerir` once its hall answered). This door used to run that start.sh
+    # again, and each exec'd the other forever: same pid, about 160 bash and curl a second, one loop per
+    # click. Now the launch this door makes carries YMIR_APP_LAUNCHING=<app>; called back from inside that
+    # launch, it never runs the app's own start again, only opens the window.
+    if [ "${YMIR_APP_LAUNCHING:-}" = "$app" ]; then
+      case "$app" in
+        hlidskjalf|smidja|odrerir)
+          [ -f "$pin/scripts/electron.sh" ] && exec bash "$pin/scripts/electron.sh" start --view "$app" "$@" ;;
+      esac
+      printf 'ymir-app: %s is already being launched by ymir-app — not running its start again; it opens its own window\n' \
+        "$app" >&2
+      exit 4
+    fi
+    export YMIR_APP_LAUNCHING="$app"
     _inst="${XDG_DATA_HOME:-$HOME/.local/share}/ymir-apps/$app/current"
     _launch=""
     if [ -f "$_inst/app.yaml" ]; then
