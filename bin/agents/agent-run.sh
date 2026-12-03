@@ -6,6 +6,8 @@
 # The harness and model come from config/agents.yaml via bin/fleet/agents-config.sh.
 # Any harness on PATH can be chosen per agent (pi | opencode | claude | codex |
 # gemini | hermes | …), so the same smith can be run on whichever CLI you prefer.
+# A kind the home names (bin/seat/harness-kind.sh) runs through its adapter: an sdk-tui kind takes one turn with
+# `<program> run -p "<task>"`, its model judged by bin/seat/sdk-tui-launcher.sh.
 set -u
 
 VERSION="1.0.0"
@@ -22,6 +24,20 @@ MODEL="$("$SCRIPT_DIR/../fleet/agents-config.sh" get "$AGENT" model 2>/dev/null)
 [ -n "$HARNESS" ] || { printf 'error: unknown agent %s\nhelp: bin/fleet/agents-config.sh show\n' "$AGENT" >&2; exit 1; }
 
 have() { command -v "$1" >/dev/null 2>&1; }
+
+# A kind the home names, seated by the sdk-tui adapter: its launcher is the one judge of its program and its model.
+if [ "$("$SCRIPT_DIR/../seat/harness-kind.sh" adapter "$HARNESS" 2>/dev/null)" = sdk-tui ]; then
+  LAUNCHER="$SCRIPT_DIR/../seat/sdk-tui-launcher.sh"
+  PROG="$("$LAUNCHER" bin --kind "$HARNESS")" || exit 1
+  ROAD="$("$LAUNCHER" model --kind "$HARNESS" ${MODEL:+"$MODEL"})" || exit 3
+  printf 'agent-run[1]{agent,harness,road}:\n  "%s","%s","%s"\n' "$AGENT" "$HARNESS" "$(printf '%s' "$ROAD" | tr '\t' ' ')" >&2
+  # One turn on the program's own agent. Its Claude Code road is interactive only, so a Claude row runs the
+  # program's own default sign-in here.
+  case "$ROAD" in
+    claude-code*) exec "$PROG" run -p "$TASK" --policy auto-edit ;;
+    *)            exec "$PROG" run -p "$TASK" --model "${ROAD#*$'\t'}" --policy auto-edit ;;
+  esac
+fi
 
 run() {
   case "$HARNESS" in

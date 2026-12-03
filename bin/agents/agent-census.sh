@@ -39,12 +39,17 @@ if command -v herdr >/dev/null 2>&1; then
   AGENTS="$(timeout 10 herdr agent list 2>/dev/null || true)"
 fi
 
-python3 - "$MODE" "$STATE" "$ROOT" "${OWNER:-}" "$PANES" "$AGENTS" <<'PY'
+# the process names of the kinds the home names (bin/seat/harness-kind.sh comms) are harnesses too
+EXTRA_COMMS="$(bash "$ROOT/bin/seat/harness-kind.sh" comms 2>/dev/null | paste -sd' ' -)"
+
+python3 - "$MODE" "$STATE" "$ROOT" "${OWNER:-}" "$PANES" "$AGENTS" "$EXTRA_COMMS" <<'PY'
 import json, os, re, sys
 from pathlib import Path
 mode, state, root, owner, panes_raw, agents_raw = sys.argv[1:7]
+extra = [re.escape(c) for c in (sys.argv[7] if len(sys.argv) > 7 else "").split() if c]
 state, root = Path(state), Path(root)
-HARNESS = re.compile(r"^(claude|codex|opencode|grok|kimi|pi|pi-signed|hermes|cursor-agent|gemini)$")
+HARNESS = re.compile(r"^(" + "|".join(["claude", "codex", "opencode", "grok", "kimi", "pi", "pi-signed", "hermes",
+                                       "cursor-agent", "gemini", *extra]) + r")$")
 
 def proc_rows():
     out = []

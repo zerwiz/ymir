@@ -8,8 +8,10 @@
 # verified sibling — so an agent always starts. Galdr-style TOON.
 #
 # Usage:
-#   eindri-start.sh "<request>" [--role <name>] [--pane|--tab|--space] [--kind pi|opencode|claude]
-#   eindri-start.sh "<request>" --id <task-id> [--project <path|id|alias>] [--role <name>] [--kind pi|opencode|claude]
+#   eindri-start.sh "<request>" [--role <name>] [--pane|--tab|--space] [--kind pi|opencode|claude|<home kind>]
+#   eindri-start.sh "<request>" --id <task-id> [--project <path|id|alias>] [--role <name>] [--kind pi|opencode|claude|<home kind>]
+#       # a <home kind> is a kind the home names in config/harness-kinds (bin/seat/harness-kind.sh list),
+#       # seated by its public adapter (sdk-tui: bin/seat/sdk-tui-launcher.sh); its name stays out of this tree
 #       # --id names a real errand and hands it to the engine
 #       # (src/ymir_runtime/): a Yggdrasil worktree, a recorded seat, a
 #       # heartbeat. Without --id the ordinary road below seats the agent.
@@ -96,7 +98,7 @@ while [ $# -gt 0 ]; do
     --space) SEAT="--space"; shift ;;
     --tab) SEAT="--tab"; shift ;;
     --pane) SEAT="--pane"; shift ;;
-    -*) printf 'error: unknown flag %s\nhelp: bin/agents/eindri-start.sh "<request>" [--id <task-id>] [--role <name>] [--pane|--tab|--space] [--kind pi|opencode|claude] [--model M|free] [--effort low..max] [--pr <url|owner/repo#n>] [--plan <n.step>]\n' "$1" >&2; exit 2 ;;
+    -*) printf 'error: unknown flag %s\nhelp: bin/agents/eindri-start.sh "<request>" [--id <task-id>] [--role <name>] [--pane|--tab|--space] [--kind pi|opencode|claude|<home kind>] [--model M|free] [--effort low..max] [--pr <url|owner/repo#n>] [--plan <n.step>]\n' "$1" >&2; exit 2 ;;
     *) [ -z "$REQ" ] && REQ="$1" || REQ="$REQ $1"; shift ;;
   esac
 done
@@ -130,12 +132,17 @@ LABEL="${ROLE}-${SLUG:-task}"
 # the fleet's agents.yaml, then the tier. This door only ASKS it, and records who
 # answered.
 MODEL_SOURCE=""; MODEL_NOTE=""
+# A kind the home names is seated by its adapter (bin/seat/harness-kind.sh); an unknown name answers empty.
+ADAPTER="$("$SCRIPT_DIR/../seat/harness-kind.sh" adapter "$KIND" 2>/dev/null || true)"
 # A Claude seat takes an Anthropic alias, never the role's provider/model token: the
 # engine chooses it by the errand's weight (sonnet, or opus for --effort high|xhigh|max —
 # the Allfather, 2026-11-12). Asking the role resolver here handed the engine a token it
 # must refuse, and the Claude errand died before it was seated.
 if [ "$KIND" = claude ] && [ -z "$MODEL" ]; then
   MODEL_SOURCE="errand weight (the engine picks sonnet or opus)"
+elif [ "$ADAPTER" = sdk-tui ] && [ -z "$MODEL" ]; then
+  # the sdk-tui launcher judges its own models: a role's pi or opencode row is not one it takes
+  MODEL_SOURCE="errand weight (the $KIND launcher thinks on sonnet, or opus for --effort high|xhigh|max)"
 elif [ -z "$MODEL" ] && [ -x "$SCRIPT_DIR/../model/agent-model.sh" ]; then
   # A --kind named here is the harness the model is judged against; with none, the role's own
   # row decides — and a row that runs on Claude (the judge: forseti { model: opus, harness: claude })
@@ -392,9 +399,9 @@ if [ -n "$TASK_ID" ] && [ -z "$SEAT" ] && [ -z "$MAIN" ] \
   # an idle pi named mimir (plan 239 P5e). A swapped harness is a half-seat; refuse.
   case "$KIND" in
     pi|opencode) ;;
-    *)
+    *) if [ "$ADAPTER" = sdk-tui ]; then :; else
       printf 'error: the engine declined %s and the ordinary road cannot seat harness %s — refused rather than seating a different harness\nhelp: fix the reason above (e.g. give the request a "# Task" section) and retry\n' "$TASK_ID" "$KIND" >&2
-      exit 1 ;;
+      exit 1; fi ;;
   esac
   printf 'engine: cannot own %s — seating the ordinary way\n' "$TASK_ID" >&2
 fi
@@ -423,7 +430,7 @@ if [ -x "$SCRIPT_DIR/../seat/herdr-run.sh" ] && [ "$HERDR_INSTALLED" = 1 ]; then
   # "verify the release" -> forseti) travels as --role-guess: it picks the pi role file and the
   # seat's name, and never the Claude permission profile — a guess must not open the merge door.
   if [ -n "$ROLE_GIVEN" ]; then _role_arg=(--role "$ROLE"); else _role_arg=(--role-guess "$ROLE"); fi
-  "$SCRIPT_DIR/../seat/herdr-run.sh" eindri $SEAT $SEAT_MAIN ${KIND_EXPLICIT:+--kind "$KIND_EXPLICIT"} ${MODEL:+--model "$MODEL"} ${SENDER:+--sender "$SENDER"} "${_role_arg[@]}" "$SEAT_NAME" -- "$REQ" >"$herdr_err.out" 2>"$herdr_err" || rc=$?
+  "$SCRIPT_DIR/../seat/herdr-run.sh" eindri $SEAT $SEAT_MAIN ${KIND_EXPLICIT:+--kind "$KIND_EXPLICIT"} ${MODEL:+--model "$MODEL"} ${EFFORT:+--effort "$EFFORT"} ${SENDER:+--sender "$SENDER"} "${_role_arg[@]}" "$SEAT_NAME" -- "$REQ" >"$herdr_err.out" 2>"$herdr_err" || rc=$?
 fi
 if [ "$HERDR_INSTALLED" = 1 ] && [ "$rc" != 0 ] && [ "$rc" != 3 ]; then
   printf 'eindri-start[1]{role,seat,errand}:\n  "%s","none","%s"\n' "$ROLE" "$SEAT_NAME"
@@ -450,7 +457,12 @@ $REQ"
   case "$KIND" in
     opencode) tmux_cmd="$("$SCRIPT_DIR/../seat/opencode-launcher.sh" print ${MODEL:+--model "$MODEL"} --brief "$brief_file")" || tmux_cmd="" ;;
     pi)       tmux_cmd="exec pi $(printf '%q' "${REQ_STAMPED:-$REQ}")" ;;
-    *)        tmux_cmd="exec $KIND" ;;
+    *)        if [ "$ADAPTER" = sdk-tui ]; then
+                tmux_cmd="$("$SCRIPT_DIR/../seat/sdk-tui-launcher.sh" print --kind "$KIND" --cwd "$PWD" --brief "$brief_file" --name "$LABEL" ${MODEL:+--model "$MODEL"} ${EFFORT:+--effort "$EFFORT"})" || tmux_cmd=""
+                [ -z "$tmux_cmd" ] || tmux_cmd="exec env YMIR_ERRAND_ID=$(printf '%q' "$LABEL") ${tmux_cmd#env }"
+              else
+                tmux_cmd="exec $KIND"
+              fi ;;
   esac
   if [ -z "$tmux_cmd" ]; then
     printf 'error: the %s launcher refused this seat — no tmux window was opened\n' "$KIND" >&2; exit 1

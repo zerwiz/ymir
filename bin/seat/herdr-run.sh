@@ -22,7 +22,9 @@
 #   bin/seat/herdr-run.sh worth-a-smith "<errand>"       # is this an errand at all?
 #   bin/seat/herdr-run.sh eindri [NAME] [--role R | --role-guess R] [--kind K] [--model M] [--space]
 #       [--sender "<origin>"] -- "<task>"      who is answered (default: this session; bin/agents/sender.sh)
-#       --kind pi|opencode|claude WINS over config/agents.yaml and the model's provider (plan 262)
+#       --kind pi|opencode|claude WINS over config/agents.yaml and the model's provider (plan 262); a kind the
+#       home names in config/harness-kinds is seated by its adapter (bin/seat/harness-kind.sh), e.g. sdk-tui
+#       --effort low..max reaches an adapter that takes it (sdk-tui); the other kinds ignore it
 #   bin/seat/herdr-run.sh run <name> -- <command...>     # a command in a pane
 #   bin/seat/herdr-run.sh agent-status                   # who stands, and in what state
 #   bin/seat/herdr-run.sh close-all                      # clear the tabs/panes we made
@@ -347,7 +349,7 @@ case "$ACTION" in
     printf 'herdr-run[1]{tab,pane,step,exit}:\n  "%s","%s","%s",%s\n' "$tab" "$pane" "$NAME" "$rc"
     exit "$rc" ;;
   agent|eindri)
-    NAME=""; ROLE=""; ROLE_EXPLICIT=""; SPACE=0; TAB=0; MODEL_REQ=""; MAIN=0; KIND_EXPLICIT=""; SENDER_ARG=""
+    NAME=""; ROLE=""; ROLE_EXPLICIT=""; SPACE=0; TAB=0; MODEL_REQ=""; MAIN=0; KIND_EXPLICIT=""; SENDER_ARG=""; EFFORT_REQ=""
     while [ $# -gt 0 ]; do
       case "$1" in
         --role) ROLE=${2-}; ROLE_EXPLICIT=${2-}; shift 2 ;;
@@ -361,6 +363,8 @@ case "$ACTION" in
         --kind=*) KIND_EXPLICIT=${1#--kind=}; shift ;;
         --model) MODEL_REQ=${2-}; shift 2 ;;
         --model=*) MODEL_REQ=${1#--model=}; shift ;;
+        --effort) EFFORT_REQ=${2-}; shift 2 ;;
+        --effort=*) EFFORT_REQ=${1#--effort=}; shift ;;
         --space) SPACE=1; shift ;;
         --tab) TAB=1; shift ;;
         --pane) SPACE=0; TAB=0; shift ;;
@@ -476,6 +480,23 @@ $PROMPT" ;;
       fi
       printf 'herdr-run[1]{model,harness,claude_model}:\n  "%s","claude","%s"\n' "${MODEL_REQ:-default}" "${CLAUDE_MODEL:-claude default}" >&2
       MODEL_REQ=""; MODEL_VERBATIM=1
+    fi
+    # A KIND THE HOME NAMES (bin/seat/harness-kind.sh): its private name never enters this tree, and its adapter
+    # seats it. The `sdk-tui` adapter takes its model as its own launcher judges it (a Claude model on the Claude
+    # Code road, or an OpenCode token the catalogue lists), so the model is put to that launcher NOW — before a
+    # worktree or a pane is made — and the pi/opencode resolution below is skipped. A refusal names its reason.
+    ADAPTER="$("$SCRIPT_DIR/harness-kind.sh" adapter "$KIND" 2>/dev/null || true)"
+    SDK_MODEL=""
+    if [ "$ADAPTER" = sdk-tui ]; then
+      if ! _road="$("$SCRIPT_DIR/sdk-tui-launcher.sh" model --kind "$KIND" ${MODEL_REQ:+"$MODEL_REQ"} ${EFFORT_REQ:+--effort "$EFFORT_REQ"} 2>"$STATE_DIR/.sdk-tui-model.err")"; then
+        printf 'refused: %s cannot be seated on %s\n' "$KIND" "${MODEL_REQ:-its default model}" >&2
+        cat "$STATE_DIR/.sdk-tui-model.err" >&2 2>/dev/null; rm -f "$STATE_DIR/.sdk-tui-model.err"
+        exit 1
+      fi
+      rm -f "$STATE_DIR/.sdk-tui-model.err"
+      SDK_MODEL="$MODEL_REQ"
+      printf 'herdr-run[1]{model,harness,road}:\n  "%s","%s","%s"\n' "${MODEL_REQ:-default}" "$KIND" "$(printf '%s' "$_road" | tr '\t' ' ')" >&2
+      MODEL_REQ=""; MODEL_VERBATIM=1; unset _road
     fi
     # An exact provider/model token that the harness itself serves is used VERBATIM. The resolver is
     # for friendly names; fed `opencode/deepseek-v4.1-flash-free` it answered the paid
@@ -638,7 +659,35 @@ $PROMPT" ;;
 
     AGENT_REF="$NAME"
     injected=no
-    if [ "$KIND" = opencode ]; then
+    if [ "$ADAPTER" = sdk-tui ]; then
+      # THE sdk-tui ADAPTER: the launcher writes the brief as a one-run template that runs at start (the program takes
+      # no prompt argument), confirms Auto for this worktree, trusts it, grants the house extension, and prints the
+      # line. The brief is the first turn, so nothing is injected afterwards. The seat is counted only when the
+      # agent list shows it (seat-prove.sh), as for OpenCode.
+      brief_dir="$STATE_DIR/eindri-briefs"; mkdir -p "$brief_dir"
+      brief_file="$brief_dir/$NAME.md"; printf '%s\n' "$PROMPT" >"$brief_file"
+      sdk_line="$("$SCRIPT_DIR/sdk-tui-launcher.sh" print --kind "$KIND" --cwd "$SEAT_CWD" --brief "$brief_file" --name "$NAME" \
+                  ${SDK_MODEL:+--model "$SDK_MODEL"} ${EFFORT_REQ:+--effort "$EFFORT_REQ"})" || {
+        printf 'error: the %s launcher refused this seat\n' "$KIND" >&2; exit 1; }
+      # the errand's name travels with the program, so its hooks and the doors it runs know which errand they serve
+      sdk_line="env YMIR_ERRAND_ID=$(printf '%q' "$NAME") YMIR_SEAT_NAME=$(printf '%q' "$NAME") ${sdk_line#env }"
+      if [ -x "$SCRIPT_DIR/agent-scope.sh" ] && [ "${YMIR_AGENT_SCOPE:-1}" != "0" ]; then
+        sdk_line="$(printf '%q ' "$SCRIPT_DIR/agent-scope.sh" --name "ymir-$NAME-$$")-- bash -lc $(printf '%q' "cd $(printf '%q' "$SEAT_CWD") && $sdk_line")"
+      else
+        sdk_line="cd $(printf '%q' "$SEAT_CWD") && $sdk_line"
+      fi
+      if ! hdr pane run "$pane" "$sdk_line" >/dev/null 2>&1; then
+        printf 'error: could not run %s in %s\nhelp: the pane must sit at an interactive shell prompt\n' "$KIND" "$pane" >&2
+        exit 1
+      fi
+      if ! proved="$("$SCRIPT_DIR/seat-prove.sh" "$pane" "$SEAT_CWD" 2>&1)"; then
+        printf 'error: %s did not come up in %s — no agent stands there, so this is not a seat\n%s\nhelp: read the pane: herdr pane read %s\n' "$KIND" "$pane" "$proved" "$pane" >&2
+        exit 1
+      fi
+      hdr agent rename "$pane" "$NAME" >/dev/null 2>&1 || true
+      AGENT_REF="$NAME"; hdr agent get "$NAME" >/dev/null 2>&1 || AGENT_REF="$pane"
+      injected="brief-in-launch"; _try=0
+    elif [ "$KIND" = opencode ]; then
       # OpenCode v2's TUI refuses --model and `hdr agent start` carries no environment, so the
       # launcher's one shape (model in inline config, brief as --prompt) is run in the pane.
       # The brief is the first turn, so nothing is injected afterwards. The seat is counted
