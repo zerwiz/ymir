@@ -19,6 +19,8 @@ cmd 0 "the bracket form passes"                     "while pgrep -f '[c]argo bui
 cmd 0 "pgrep -x passes"                             'while pgrep -x cargo; do sleep 5; done'
 cmd 0 "a variable pattern is not guessed"           'while pgrep -f "$PAT"; do sleep 5; done'
 cmd 0 "a command with no pgrep passes"              'ls -la'
+cmd 0 "a heredoc body that quotes one is data"      $'cat > note.md <<\'EOF\'\nthe shell ran `while pgrep -f "seat-many.sh"; do sleep 5; done`\nEOF\ngit add note.md'
+cmd 2 "a wait after a heredoc still counts"         $'cat > x <<EOF\nhi\nEOF\nwhile pgrep -f "cargo build"; do sleep 5; done'
 
 mkdir -p "$TMP/skills" "$TMP/bin"
 printf 'Wait for it: `while pgrep -f "vite preview"; do sleep 1; done`\n' >"$TMP/skills/bad.md"

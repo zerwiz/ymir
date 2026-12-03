@@ -97,8 +97,27 @@ def self_matches(pat: str, text: str) -> bool:
         return False
 
 
+HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1")
+
+
+def without_heredocs(cmd: str) -> str:
+    """The command with every heredoc BODY removed: a body is data written to a file, never run here."""
+    out, lines, i = [], cmd.split("\n"), 0
+    while i < len(lines):
+        line = lines[i]
+        out.append(line)
+        ends = [m.group(2) for m in HEREDOC.finditer(line)]
+        i += 1
+        for word in ends:
+            while i < len(lines) and lines[i].strip() != word:
+                i += 1
+            i += 1  # the terminator
+    return "\n".join(out)
+
+
 def check_command(cmd: str) -> list[str]:
-    return [p for p in patterns(cmd) if self_matches(p, cmd)]
+    # the pgrep that runs is looked for outside heredoc bodies; what it matches is the whole command line
+    return [p for p in patterns(without_heredocs(cmd)) if self_matches(p, cmd)]
 
 
 def check_file(path: str, rel: str) -> list[str]:

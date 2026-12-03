@@ -1,0 +1,372 @@
+#!/usr/bin/env python3
+"""box-watch.py — the box watch: the machine says it is drowning before it is asked (2026-12-03).
+
+Run once a minute (the `box-watch` timer in config/units.yaml). Each run reads /proc and the disks, keeps a
+small state file, and when a line is crossed it names the culprit — pid, command, how long, how much — and the
+exact command that would stop it, on the house's notice road (bin/notify/send.sh, HIGH: the arm, the desk,
+Telegram). IT NEVER KILLS. A signal that stays red is said once; one that clears and turns red again is news.
+
+    box-watch.py [check]          one run: read, compare, notify what turned red; exit 0 (the notice is the signal:
+                                  a unit that "fails" every minute would be one more red row in systemctl --failed)
+    box-watch.py read [--json]    the reading only, nothing kept, nothing sent
+    box-watch.py check --dry-run  print the notices instead of sending them
+
+Signals (thresholds are the operator's, in <home>/config/box-watch.env; the defaults below are counsel):
+    forks     new processes or threads a second, 1 s sample BOX_FORKS_PER_SEC=300
+              (the culprit: the cgroup burning the most CPU, and the command it keeps starting)
+    load      1-minute load against the CPU count           BOX_LOAD_PER_CPU=0.75
+    swap      swap in use                                   BOX_SWAP_GIB=16
+    hot       one process at or above a share of one core   BOX_HOT_PCT=80, for BOX_HOT_MINUTES=10
+    orphan    a process whose terminal session is gone      BOX_ORPHAN_PCT=5 (CPU it burns to count)
+              (it holds a tty, and its session leader no longer exists: the window closed, the work kept on)
+    disk      free space on each path                       BOX_DISK_FREE_GIB=50, BOX_DISK_PATHS="/"
+
+Why (2026-12-03, a dev box): two app launch loops and two self-matching helper shells made about 1,400
+processes a second for hours, load 16 to 20, 72 GB of swap, and nobody was told until the shell would not
+open. Every number here was on the box; nothing said it.
+
+Test seams: BOX_PROC_ROOT (a fake /proc), BOX_STATE (the state file), BOX_NOW (the clock), BOX_SAMPLE_SECONDS,
+BOX_CGROUP_ROOT (a fake cgroup tree), BOX_NOTIFY (a command given --key and --message instead of send.sh).
+Exit: check — 0 done, 2 usage · read — 0 nothing red, 1 a signal is red, 2 usage.
+"""
+# card:
+#   does: watch fork rate, load, swap, hot and orphaned processes and free disk, and name the culprit with its stop command
+#   test: bin/ward/tests/test_box_watch.sh
+#   reason: trouble.sh reads the house's state (pin, errands, questions); nothing read the machine's own pressure
+# end card
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(HERE, "garmr"))
+
+DEFAULTS = {
+    "BOX_FORKS_PER_SEC": "300", "BOX_LOAD_PER_CPU": "0.75", "BOX_SWAP_GIB": "16",
+    "BOX_HOT_PCT": "80", "BOX_HOT_MINUTES": "10", "BOX_ORPHAN_PCT": "5",
+    "BOX_DISK_FREE_GIB": "50", "BOX_DISK_PATHS": "/", "BOX_SAMPLE_SECONDS": "1",
+}
+GIB = 1024 ** 3
+
+
+def home() -> str:
+    try:
+        import common  # bin/ward/garmr/common.py — the one resolver of the home in Python
+        return common.ymir_home()
+    except Exception:
+        return os.path.expanduser(os.environ.get("YMIR_HOME", ""))
+
+
+def settings() -> dict:
+    cfg = dict(DEFAULTS)
+    path = os.path.join(home(), "config", "box-watch.env") if home() else ""
+    if path and os.path.isfile(path):
+        for line in open(path, encoding="utf-8"):
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                cfg[k.strip()] = v.strip().strip("\"'")
+    for k in DEFAULTS:
+        if k in os.environ:
+            cfg[k] = os.environ[k]
+    return cfg
+
+
+def proc_root() -> str:
+    return os.environ.get("BOX_PROC_ROOT", "/proc")
+
+
+def now() -> float:
+    return float(os.environ.get("BOX_NOW") or time.time())
+
+
+def read(path: str) -> str:
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            return handle.read()
+    except OSError:
+        return ""
+
+
+def forks_total() -> int:
+    for line in read(os.path.join(proc_root(), "stat")).splitlines():
+        if line.startswith("processes "):
+            return int(line.split()[1])
+    return 0
+
+
+def cpu_count() -> int:
+    n = sum(1 for line in read(os.path.join(proc_root(), "stat")).splitlines()
+            if line.startswith("cpu") and line[3:4].isdigit())
+    return n or (os.cpu_count() or 1)
+
+
+def procs() -> dict[int, dict]:
+    out = {}
+    root = proc_root()
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return out
+    for name in names:
+        if not name.isdigit():
+            continue
+        stat = read(os.path.join(root, name, "stat"))
+        if not stat or ")" not in stat:
+            continue
+        comm = stat[stat.find("(") + 1:stat.rfind(")")]
+        f = stat[stat.rfind(")") + 2:].split()
+        try:
+            out[int(name)] = {
+                "pid": int(name), "comm": comm, "ppid": int(f[1]), "sid": int(f[3]), "tty": int(f[4]),
+                "ticks": int(f[11]) + int(f[12]), "start": int(f[19]),
+            }
+        except (IndexError, ValueError):
+            continue
+    return out
+
+
+def cmdline(pid: int) -> str:
+    raw = read(os.path.join(proc_root(), str(pid), "cmdline"))
+    return raw.replace("\0", " ").strip()[:160] or "?"
+
+
+def cgroup_root() -> str:
+    return os.environ.get("BOX_CGROUP_ROOT", "/sys/fs/cgroup")
+
+
+# Units a stop line must never name: stopping them ends the desktop or the session, not the culprit.
+SESSION_UNITS = ("user@", "session-", "wayland-wm@", "graphical-session", "dbus", "pipewire", "wireplumber",
+                 "init.scope", "systemd-")
+
+
+def cgroup_of(pid: int) -> str:
+    for line in read(os.path.join(proc_root(), str(pid), "cgroup")).splitlines():
+        if line.startswith("0::"):
+            return line[3:]
+    return ""
+
+
+def stop_for_cgroup(path: str, pid: int | None) -> str:
+    """The exact command that would stop it, never a desktop or session unit.
+
+    A unit is named only when the culprit is (nearly) all it holds; otherwise the pid itself."""
+    unit = path.rstrip("/").rsplit("/", 1)[-1]
+    if unit.endswith(".service") and not unit.startswith(SESSION_UNITS):
+        held = read(os.path.join(cgroup_root(), path.lstrip("/"), "cgroup.procs")).split()
+        if pid is None or len(held) <= 3:
+            return f"{'systemctl --user' if '/user@' in path else 'sudo systemctl'} stop {unit}"
+    return f"kill {pid}" if pid else "(no single process to stop — see the unit above)"
+
+
+def stop_command(pid: int) -> str:
+    return stop_for_cgroup(cgroup_of(pid), pid)
+
+
+def cgroup_usage() -> dict[str, int]:
+    """usage_usec of every LEAF cgroup (cgroup v2 keeps processes only in leaves; a parent only sums them)."""
+    out = {}
+    root = cgroup_root()
+    for here, dirs, files in os.walk(root):
+        if here == root or dirs or "cpu.stat" not in files:
+            continue
+        for line in read(os.path.join(here, "cpu.stat")).splitlines():
+            if line.startswith("usage_usec "):
+                out[os.path.relpath(here, root)] = int(line.split()[1])
+    return out
+
+
+def storm_culprit(cg_before: dict, cg_after: dict, seconds: float, before: dict) -> str:
+    """The cgroup burning the most CPU in the sample, and what it keeps starting.
+
+    Most of a fork storm lives a few milliseconds, too short for a /proc snapshot; the cgroup still counts
+    its CPU, and its cgroup.procs, read fast, shows the command the storm repeats."""
+    deltas = {k: v - cg_before.get(k, v) for k, v in cg_after.items()}
+    if not deltas or seconds <= 0:
+        return ""
+    top = max(deltas, key=deltas.get)
+    pct = 100.0 * deltas[top] / 1e6 / seconds
+    if pct <= 0:
+        return ""
+    counts: dict[str, int] = {}
+    parents: dict[str, dict[int, int]] = {}
+    seen: set[str] = set(str(p) for p in before)
+    procs_file = os.path.join(cgroup_root(), top, "cgroup.procs")
+    end = time.time() + min(seconds, 1.0)
+    while True:
+        for pid in read(procs_file).split():
+            if pid in seen:
+                continue
+            seen.add(pid)
+            cl = cmdline(int(pid))
+            if cl == "?":
+                continue
+            counts[cl] = counts.get(cl, 0) + 1
+            stat = read(os.path.join(proc_root(), pid, "stat"))
+            if ")" in stat:
+                ppid = int(stat[stat.rfind(")") + 2:].split()[1])
+                parents.setdefault(cl, {})[ppid] = parents.get(cl, {}).get(ppid, 0) + 1
+        if time.time() >= end:
+            break
+    line = f" — the most CPU is in {top.rsplit('/', 1)[-1]} ({pct:.0f}% of a core)"
+    parent = None
+    if counts:
+        cl = max(counts, key=counts.get)
+        line += f", which keeps starting: {cl} (x{counts[cl]} seen)"
+        live = {pp: n for pp, n in parents.get(cl, {}).items() if pp > 1 and read(os.path.join(proc_root(), str(pp), "stat"))}
+        if live:
+            parent = max(live, key=live.get)
+            line += f", from pid {parent} ({cmdline(parent)})"
+    return line + f"; stop it: {stop_for_cgroup(top, parent)}"
+
+
+def meminfo() -> dict[str, int]:
+    out = {}
+    for line in read(os.path.join(proc_root(), "meminfo")).splitlines():
+        parts = line.replace(":", " ").split()
+        if len(parts) >= 2 and parts[1].isdigit():
+            out[parts[0]] = int(parts[1]) * 1024
+    return out
+
+
+def human(seconds: float) -> str:
+    seconds = int(seconds)
+    if seconds >= 3600:
+        return f"{seconds // 3600} h {seconds % 3600 // 60} min"
+    if seconds >= 60:
+        return f"{seconds // 60} min"
+    return f"{seconds} s"
+
+
+def reading(cfg: dict, state: dict) -> tuple[list[dict], dict]:
+    """Every red signal as {key, line}, and the state to keep."""
+    red = []
+    t = now()
+    hz = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
+
+    # forks: a short sample. /proc/stat's `processes` counts every clone, threads included.
+    sample = float(cfg["BOX_SAMPLE_SECONDS"])
+    before_n, before, cg_before = forks_total(), procs(), cgroup_usage()
+    if sample > 0:
+        time.sleep(sample)
+    after_n, after, cg_after = forks_total(), procs(), cgroup_usage()
+    span = sample
+    if sample <= 0:  # no sample (the tests): compare with the last run
+        span = t - float(state.get("t", t))
+        before_n = int(state.get("forks_total", after_n))
+        cg_before = state.get("cgroups", cg_after)
+    rate = (after_n - before_n) / span if span > 0 else 0.0
+    if rate >= float(cfg["BOX_FORKS_PER_SEC"]):
+        line = f"{rate:.0f} new processes or threads a second (line {cfg['BOX_FORKS_PER_SEC']})"
+        line += storm_culprit(cg_before, cg_after, span, before)
+        red.append({"key": "forks", "line": line})
+
+    # load and swap
+    load = read(os.path.join(proc_root(), "loadavg")).split()
+    if load:
+        cpus = cpu_count()
+        if float(load[0]) >= float(cfg["BOX_LOAD_PER_CPU"]) * cpus:
+            red.append({"key": "load", "line": f"load {load[0]} on {cpus} CPUs (line {float(cfg['BOX_LOAD_PER_CPU']) * cpus:.0f})"})
+    mem = meminfo()
+    used = mem.get("SwapTotal", 0) - mem.get("SwapFree", 0)
+    if used >= float(cfg["BOX_SWAP_GIB"]) * GIB:
+        red.append({"key": "swap", "line": f"{used / GIB:.1f} GiB of swap in use (line {cfg['BOX_SWAP_GIB']} GiB)"})
+
+    # hot and orphaned processes, from the ticks since the last run
+    last = state.get("procs", {})
+    dt = t - float(state.get("t", t))
+    keep = {}
+    for pid, p in after.items():
+        k = f"{pid}:{p['start']}"
+        prev = last.get(k, {})
+        pct = 100.0 * (p["ticks"] - prev.get("ticks", p["ticks"])) / hz / dt if dt > 0 and prev else 0.0
+        hot_since = prev.get("hot_since") if pct >= float(cfg["BOX_HOT_PCT"]) else None
+        if pct >= float(cfg["BOX_HOT_PCT"]) and hot_since is None:
+            hot_since = float(state.get("t", t))
+        keep[k] = {"ticks": p["ticks"], **({"hot_since": hot_since} if hot_since is not None else {})}
+        if hot_since is not None and t - hot_since >= float(cfg["BOX_HOT_MINUTES"]) * 60:
+            red.append({"key": f"hot:{k}", "line": f"pid {pid} ({cmdline(pid)}) at {pct:.0f}% of a core for "
+                        f"{human(t - hot_since)}; stop it: {stop_command(pid)}"})
+        orphan = p["tty"] != 0 and p["sid"] > 0 and p["sid"] != pid and p["sid"] not in after
+        if orphan and prev and pct >= float(cfg["BOX_ORPHAN_PCT"]):
+            red.append({"key": f"orphan:{k}", "line": f"pid {pid} ({cmdline(pid)}) burns {pct:.0f}% of a core and "
+                        f"its terminal is gone (session {p['sid']} ended); stop it: {stop_command(pid)}"})
+
+    # disk
+    for path in cfg["BOX_DISK_PATHS"].split():
+        try:
+            free = shutil.disk_usage(os.path.expanduser(path)).free
+        except OSError:
+            continue
+        if free < float(cfg["BOX_DISK_FREE_GIB"]) * GIB:
+            red.append({"key": f"disk:{path}", "line": f"{path} has {free / GIB:.1f} GiB free (line {cfg['BOX_DISK_FREE_GIB']} GiB)"})
+
+    new_state = {"t": t, "forks_total": after_n, "cgroups": cg_after, "procs": keep,
+                 "red": sorted(r["key"] for r in red)}
+    return red, new_state
+
+
+def state_path() -> str:
+    return os.environ.get("BOX_STATE") or os.path.join(home(), "state", "box-watch.json")
+
+
+def notify(signal: dict, dry: bool) -> None:
+    host = os.uname().nodename
+    message = f"box-watch {host}: {signal['line']}"
+    key = f"box-watch:{host}:{signal['key']}"
+    if dry:
+        print(f"would send: {message}")
+        return
+    cmd = os.environ.get("BOX_NOTIFY")
+    argv = ([cmd] if cmd else ["bash", os.path.join(ROOT, "bin", "notify", "send.sh"), "--source", "ward",
+                               "--severity", "HIGH"]) + ["--key", key, "--message", message]
+    subprocess.run(argv, check=False, timeout=60, stdout=subprocess.DEVNULL)
+
+
+def main(argv: list[str]) -> int:
+    if argv and argv[0] in ("-h", "--help"):
+        print(__doc__.split("\n")[0])
+        return 0
+    mode = argv[0] if argv and not argv[0].startswith("-") else "check"
+    if mode not in ("check", "read"):
+        print("usage: box-watch.py [check [--dry-run] | read [--json]]", file=sys.stderr)
+        return 2
+    cfg = settings()
+    path = state_path()
+    try:
+        state = json.loads(read(path) or "{}")
+    except ValueError:
+        state = {}
+    red, new_state = reading(cfg, state)
+    if mode == "read":
+        if "--json" in argv:
+            print(json.dumps({"red": red}, indent=1))
+        else:
+            for r in red:
+                print(f"red   {r['line']}")
+            print("ok    nothing red" if not red else f"{len(red)} red")
+        return 1 if red else 0
+    was = set(state.get("red", []))
+    for r in red:
+        if r["key"] not in was:
+            notify(r, "--dry-run" in argv)
+        print(f"red   {r['line']}")
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as handle:
+            json.dump(new_state, handle)
+        os.replace(tmp, path)
+    except OSError as err:
+        print(f"box-watch: could not keep the state at {path}: {err}", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
