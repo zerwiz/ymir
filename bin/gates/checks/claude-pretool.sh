@@ -19,7 +19,7 @@ except Exception: sys.exit(0)
 if d.get("tool_name")!="Bash": sys.exit(0)
 print((d.get("tool_input") or {}).get("command") or "", end="")' 2>/dev/null)"
 [ -n "$cmd" ] || exit 0
-for check in syn-arm-pretool-check.sh syn-cd-pretool-check.sh; do
+for check in syn-arm-pretool-check.sh syn-cd-pretool-check.sh pgrep-self-match.py; do
   script="$ROOT/bin/gates/checks/$check"
   [ -x "$script" ] || continue
   err="$("$script" --command "$cmd" 2>&1 >/dev/null)"; rc=$?

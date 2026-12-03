@@ -1,5 +1,7 @@
 [Unit]
 Description=Snotra — the meeting ear MCP face (:8321, read-only minutes)
+StartLimitIntervalSec=600
+StartLimitBurst=5
 [Service]
 Type=simple
 Environment=PATH=%h/.bun/bin:/usr/bin:/bin:%h/.local/share/mise/shims:%h/.mise/shims

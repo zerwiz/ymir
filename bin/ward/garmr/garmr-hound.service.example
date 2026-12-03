@@ -5,6 +5,8 @@
 [Unit]
 Description=Garmr the hound — what executes, who touches the sensitive shelves, what listens and what leaves (read-only senses)
 After=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
 
 [Service]
 Type=notify

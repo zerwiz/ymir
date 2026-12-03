@@ -58,31 +58,60 @@ mkdir -p "$STATE/eindri-reports" "$STATE/eindri-questions" "$STATE/eindri-delive
 # arm was healthy, the worker simply never spoke. This detects that state from the
 # two facts that are always true instead of from the one that must be remembered:
 # the pane's own status, and commits in the worktree.
+# THE SWEEP IS CHEAP (2026-12-03). It runs every arm cycle (5 s), and it was the box's fork storm: ~870
+# processes a second, about one core, all day. Two faults: (1) a seat was "marked done" with
+# `sed s/^seat_state=.*/…/`, which does nothing when the meta has no seat_state line — 100 old metas never
+# were, so each was re-examined every cycle forever; (2) every such seat ran its own `herdr agent list |
+# python3` and a sed per key. Now the mark appends the line when it is missing, herdr is asked ONCE per
+# sweep, and a meta is read by the shell itself (no sed, no basename, no subshell per key).
+meta_get() {  # <meta> <key>… — the first key that has a value (read by the shell, no fork)
+  local meta=$1 line k; shift
+  for k in "$@"; do
+    while IFS= read -r line || [ -n "$line" ]; do
+      case "$line" in "$k="*) printf '%s' "${line#*=}"; return 0 ;; esac
+    done <"$meta"
+  done
+  return 0
+}
+
+mark_seat_done() {  # <meta> — seat_state=done and state=done, added when the line is missing
+  local meta=$1 k
+  for k in seat_state state; do
+    if grep -q "^$k=" "$meta" 2>/dev/null; then
+      sed -i "s/^$k=.*/$k=done/" "$meta" 2>/dev/null || true
+    else
+      printf '%s=done\n' "$k" >>"$meta" 2>/dev/null || true
+    fi
+  done
+}
+
 finished_silently() {  # prints "<id>	<commits>	<pane>" for each silent finish
-  local st id meta wt pane commits
+  local st id meta wt pane commits panes=""
   command -v herdr >/dev/null 2>&1 || return 0
   for meta in "$STATE"/*.meta; do
     [ -f "$meta" ] || continue
-    id="$(basename "$meta" .meta)"
+    id="${meta##*/}"; id="${id%.meta}"
     # the meta carries `seat_state` (unknown|working|done|failed) and `window` (the pane),
     # NOT `state`/`pane` — a detector reading the wrong keys finds nothing and says nothing
-    st="$(sed -n 's/^seat_state=//p' "$meta" 2>/dev/null | head -1)"
+    st="$(meta_get "$meta" seat_state)"
     case "$st" in done|failed|needs-decision) continue ;; esac
-    wt="$(sed -n 's/^worktree=//p' "$meta" 2>/dev/null | head -1)"
+    wt="$(meta_get "$meta" worktree)"
     [ -n "$wt" ] && [ -d "$wt" ] || continue
-    pane="$(sed -n 's/^window=//p' "$meta" 2>/dev/null | head -1)"
-    [ -n "$pane" ] || pane="$(sed -n 's/^pane=//p' "$meta" 2>/dev/null | head -1)"
+    pane="$(meta_get "$meta" window pane)"
     [ -n "$pane" ] || continue
-    # the pane's own word: an agent that is gone or done, not one still working
-    pane_status="$(herdr agent list 2>/dev/null | python3 -c '
+    # the pane's own word: an agent that is gone or done, not one still working. herdr is asked once per sweep.
+    if [ -z "$panes" ]; then
+      panes="$(herdr agent list 2>/dev/null | python3 -c '
 import json,sys
 try: d=json.load(sys.stdin)
 except Exception: raise SystemExit(0)
-want=sys.argv[1]
 for a in (d.get("result") or {}).get("agents") or []:
-    if a.get("pane_id")==want:
-        print(a.get("agent_status") or ""); break
-' "$pane" 2>/dev/null)"
+    print("%s\t%s" % (a.get("pane_id") or "", a.get("agent_status") or ""))
+' 2>/dev/null)"
+      [ -n "$panes" ] || panes=$'\t'
+    fi
+    pane_status=""
+    while IFS=$'\t' read -r _p _s; do [ "$_p" = "$pane" ] && { pane_status="$_s"; break; }; done <<<"$panes"
     case "$pane_status" in
       done|idle|"") ;;
       *) continue ;;
@@ -96,13 +125,13 @@ waiting_items() {
   local f name
   for f in "$STATE/eindri-questions"/*.md; do
     [ -f "$f" ] || continue
-    name="$(basename "$f" .md)"
+    name="${f##*/}"; name="${name%.md}"
     eindri_is_delivered "$name" question && continue
     printf 'QUESTION\t%s\t%s\n' "$name" "$f"
   done
   for f in "$STATE/eindri-reports"/*.md; do
     [ -f "$f" ] || continue
-    name="$(basename "$f" .md)"
+    name="${f##*/}"; name="${name%.md}"
     eindri_is_delivered "$name" report && continue
     printf 'REPORT\t%s\t%s\n' "$name" "$f"
   done
@@ -150,15 +179,14 @@ case "$ACTION" in
     # are always true (the pane's status and its commits), then let the shelf deliver it.
     while IFS=$'\t' read -r sid scommits spane sstate; do
       [ -n "$sid" ] || continue
-      latest="$(git -C "$STATE/../.." --version >/dev/null 2>&1; true)"
       report="$STATE/eindri-reports/$sid.md"
       # A REVIEW seat owes a verdict (plan 272, fault 6). One went idle with nothing and was filed as any silent
       # worker: "finished without a terminal word", 0 commits — which says nothing the helm can act on. A review ends
       # in a verdict or says WHY it has none: the sweep looks for the verdict the seat left (a REVIEW.md / REPORT.md in
       # its worktree, a verdict line in its status) and files THAT; if there is none it files an explicit "no verdict",
       # with the reasons it can see and the one command that seats the review again.
-      _mode="$(sed -n 's/^mode=//p' "$STATE/$sid.meta" 2>/dev/null | head -1)"
-      _wtree="$(sed -n 's/^worktree=//p' "$STATE/$sid.meta" 2>/dev/null | head -1)"
+      _mode="$(meta_get "$STATE/$sid.meta" mode)"
+      _wtree="$(meta_get "$STATE/$sid.meta" worktree)"
       case "$_mode:$sid" in
         review:*|*:*-review)
           if [ ! -f "$report" ]; then
@@ -187,8 +215,7 @@ case "$ACTION" in
               } >"$report" 2>/dev/null || continue
             fi
           fi
-          sed -i "s/^seat_state=.*/seat_state=done/" "$STATE/$sid.meta" 2>/dev/null || true
-          sed -i "s/^state=.*/state=done/" "$STATE/$sid.meta" 2>/dev/null || true
+          mark_seat_done "$STATE/$sid.meta"
           continue ;;
       esac
       if [ ! -f "$report" ]; then
@@ -200,8 +227,7 @@ case "$ACTION" in
           printf -- '- the worker never ran eindri-acclaim.sh, so the status still read working\n'
         } >"$report" 2>/dev/null || continue
       fi
-      sed -i "s/^seat_state=.*/seat_state=done/" "$STATE/$sid.meta" 2>/dev/null || true
-      sed -i "s/^state=.*/state=done/" "$STATE/$sid.meta" 2>/dev/null || true
+      mark_seat_done "$STATE/$sid.meta"
     done < <(finished_silently)
 
     if [ -x "$SCRIPT_DIR/eindri-liveness.sh" ]; then

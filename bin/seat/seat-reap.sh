@@ -486,6 +486,18 @@ rune_retire() {  # <id> <pane> <ws> <step> — ONE runes line per retirement
     >/dev/null 2>&1 || true
 }
 
+# ── 2026-12-03: what the worker left running goes with its seat ──────────────
+# A closed seat used to leave its test daemons, dev servers, replays, browsers and MCP servers running for days.
+# bin/seat/errand-procs.py stops what runs in the worktree and started after it was born (never older, never an
+# editor or terminal). Called only after the seat is closed; its count rides the step.
+reap_procs() {  # <worktree> -> prints "+procs-stopped:<n>" when it stopped any
+  local wt=$1 n
+  [ -n "$wt" ] && [ -d "$wt" ] && [ -f "$SCRIPT_DIR/errand-procs.py" ] || return 0
+  n="$(python3 "$SCRIPT_DIR/errand-procs.py" stop "$wt" 2>/dev/null | grep -c '^stop ')"
+  [ "${n:-0}" -gt 0 ] && printf '+procs-stopped:%s' "$n"
+  return 0
+}
+
 retire_seat() {  # <id> <ws> <pane> -> one TOON row; 0 retired, 1 refused/failed
   local id=$1 ws=$2 pane=$3 wt kind exit_cmd step i pid
   wt="$(meta_key "$id" worktree 2>/dev/null || true)"
@@ -519,7 +531,7 @@ retire_seat() {  # <id> <ws> <pane> -> one TOON row; 0 retired, 1 refused/failed
   if [ -n "$ws" ] && [ "$HAVE_HERDR" = 1 ] && ! agent_live "$ws" "$wt"; then
     if herdr workspace close "$ws" >/dev/null 2>&1; then
       note_ws_closed "$ws"
-      step="${step}+workspace-closed"
+      step="${step}+workspace-closed$(reap_procs "$wt")"
       rune_retire "$id" "$pane" "$ws" "$step"
       printf '  "%s","%s","%s","retired: %s — %s (escalation: %s)"\n' "$id" "$ws" "$pane" "$VERDICT" "$REASON" "$step"
       return 0
@@ -533,7 +545,7 @@ retire_seat() {  # <id> <ws> <pane> -> one TOON row; 0 retired, 1 refused/failed
     step="term-agent-pid-${pid}"
     sleep 2
     if [ -n "$ws" ] && [ "$HAVE_HERDR" = 1 ] && ! agent_live "$ws" "$wt"; then
-      herdr workspace close "$ws" >/dev/null 2>&1 && { note_ws_closed "$ws"; step="${step}+workspace-closed"; }
+      herdr workspace close "$ws" >/dev/null 2>&1 && { note_ws_closed "$ws"; step="${step}+workspace-closed$(reap_procs "$wt")"; }
     fi
   fi
 
@@ -574,6 +586,7 @@ close_seat() {
     fi
     if herdr workspace close "$ws" >/dev/null 2>&1; then
       note_ws_closed "$ws"
+      why="${why}$(reap_procs "$wt")"
       printf '  "%s","%s","%s","%s"\n' "$id" "$ws" "$pane" "$why"
       clear_idle "$id"
       local d
