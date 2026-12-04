@@ -227,7 +227,7 @@ def rate_notice(chat_id: str, why: str, verbose: bool = False) -> None:
         text = (f"I have answered thirty messages from you in this hour, which is my cap for a "
                 f"chat. Nothing is broken: wait a little and I will pick up where we left off.")
     try:
-        api_patient("sendMessage", chat_id=chat_id, text=text, disable_web_page_preview="true")
+        api_patient("sendMessage", chat_id=chat_id, text=keeper_out(text), disable_web_page_preview="true")
         if verbose:
             print(f"telegram: rate limited ({why}) — told the chat to wait", file=sys.stderr)
     except Exception as err:
@@ -356,8 +356,8 @@ def main() -> int:
                         print(f"telegram: learned a chat from a forward — {cid} {fwd.get('title')!r}", file=sys.stderr)
                         try:
                             api("sendMessage", chat_id=chat.get("id"),
-                                text=f"Learned that chat: “{fwd.get('title','')}” — id {cid}. "
-                                     f"Say `allow {cid}` and I will answer there.",
+                                text=keeper_out(f"Learned that chat: “{fwd.get('title','')}” — id {cid}. "
+                                                f"Say `allow {cid}` and I will answer there."),
                                 disable_web_page_preview="true")
                         except Exception:
                             pass
@@ -430,7 +430,7 @@ def main() -> int:
                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                         try:
                             api("sendMessage", chat_id=chat.get("id"),
-                                text=f"Allowed {cid}. Write there and I will answer.",
+                                text=keeper_out(f"Allowed {cid}. Write there and I will answer."),
                                 disable_web_page_preview="true")
                         except Exception:
                             pass

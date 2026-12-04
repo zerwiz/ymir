@@ -77,6 +77,14 @@ The door stops with exit code 3 and prints the branch, the files and the worktre
 The batch name is printed when the batch starts. Each batch's record is kept in
 `state/gather/<batch>.manifest`.
 
+## When the batch changes nothing
+
+If every errand in the batch already reached `main` (a squash merge hides that from git's ancestry), the merged
+result is the same as the base. The gather then refuses: it exits with code 4, runs no gate, pushes nothing and opens
+no PR. It checks again just before the push, because `main` may take in the same change while the gates run.
+
+The integration worktree is left in place for you to remove, and each errand's branch is yours to keep or delete.
+
 ## When one errand stands on another
 
 A worker sometimes builds on another worker's branch instead of `origin/main` — for example a rename
@@ -97,6 +105,8 @@ second. A packet whose base is `origin/main` needs no reordering and keeps the o
 
 - Only local branches are gathered. An errand that pushed its own PR is not a batch errand.
 - An errand already on `origin/main`, or already marked shipped, is skipped by `--finished`.
+- A batch that changes nothing against the base is refused with exit code 4: no gate runs, nothing is pushed, the
+  worktree stays for you to remove, and each errand's branch is yours to keep or delete.
 - If the gates refuse the merged head, nothing is pushed. Fix it in the worktree, commit, and run
   `--continue`.
 
@@ -118,6 +128,8 @@ range qualifies.
 - 2026-11-12 — written with the change it describes.
 - 2026-11-14 — the helm is prompted to gather when the last errand of a batch finishes (plan 293 part 4).
 - 2026-11-14 — added: the gather reads a packet's base branch and merges it first (plan 293 part 7).
+- 2026-12-04 — added: the gather refuses a batch that changes nothing against the base (exit 4), before the gates
+  and again before the push.
 
 ## 2026-11-14 — under `reviewer-merges`, the heart gathers, not the helm
 

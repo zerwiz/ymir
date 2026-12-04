@@ -29,6 +29,10 @@ Nothing here runs a command: the fields come from the report the act already wro
 """
 from __future__ import annotations
 
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print("report_struct.py — a worker's final report as JSON fields (status, where, pr, tests, evidence). Usage: report_struct.py read <report-file>")
+    raise SystemExit(0)
 import json
 import re
 import sys

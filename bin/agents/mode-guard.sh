@@ -19,7 +19,7 @@
 #   id: mode-guard
 #   does: say what a worker's work mode and permission mode allow, and write the brief paragraph that tells it
 #   when: worker mode; review worker may not write; research worker; plan build review research
-#   run: bin/agents/mode-guard.sh check review dont-ask edit src/app.py
+#   run: bin/agents/mode-guard.sh check review dont-ask edit bin/agents/mode-guard.sh
 #   effect: read
 #   test: bin/agents/tests/test_mode_guard.sh
 #   reason: eindri-start seated every worker alike; this is the one place that knows the two axes and what review and research may write

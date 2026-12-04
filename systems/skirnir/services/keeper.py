@@ -166,7 +166,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("verb", choices=("classify", "handle", "guard", "alert", "active"))
     ap.add_argument("text", nargs="?")
     ap.add_argument("--kind", default="")
-    a = ap.parse_args(argv)
+    a = ap.parse_intermixed_args(argv)  # the text may follow --kind (`alert --kind <k> "<text>"`)
     text = a.text if a.text is not None else (sys.stdin.read() if a.verb != "active" else "")
     out = {"classify": lambda: {"class": classify(text)}, "handle": lambda: handle(text),
            "guard": lambda: guard(text), "alert": lambda: alert(a.kind, text),

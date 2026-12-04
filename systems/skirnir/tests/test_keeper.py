@@ -106,6 +106,20 @@ class Keeper(unittest.TestCase):
         off = ask(build_home(False), "move my meeting to Friday")
         self.assertEqual(off["intent"], "action")
 
+    def test_every_telegram_send_passes_the_outbound_guard(self):
+        # Each sendMessage either sends keeper_out(...) or a `reply` that answer() already passed through
+        # keeper_out; send_voice speaks only that reply. A new send with raw text fails here.
+        import re
+        src = (SERVICES / "telegram.py").read_text()
+        self.assertIn("return keeper_out(", src)
+        sends = re.findall(r'sendMessage",\s*chat_id=[^,]+,\s*text=([^,(]+(?:\()?)', src)
+        self.assertGreaterEqual(len(sends), 5)
+        for text in sends:
+            self.assertIn(text.strip(), ("keeper_out(", "reply", "text"), text)
+        # the bare `text` sends live in send_voice, whose only caller hands it the guarded reply
+        self.assertEqual(re.findall(r"send_voice\(([^,]+),\s*([^,]+),", src.split("def send_voice", 1)[1]),
+                         [('chat.get("id")', "reply")])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)
