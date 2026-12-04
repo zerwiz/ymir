@@ -23,3 +23,7 @@ move, cancel, invite. Each is held as a decision with buttons, and done only on 
 
 `rules/who-is-who.md` (who counts as whom), `rules/urgent.md` (what is urgent), `rules/noise.md` (what is noise),
 `rules/never-say.yaml` (what must never leave; the operator's own, no agent edits it).
+
+## CHANGE LOG
+
+- 2026-12-04 — written with the keeper template (plan 390).
