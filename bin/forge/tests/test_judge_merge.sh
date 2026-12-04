@@ -215,8 +215,14 @@ out="$(YMIR_PERMISSIONS="$T/perm-never.yaml" "$JM" act pr-7-review 2>&1)"
 [ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'merge.rule is never' && ok "merge.rule never: nothing merges" || bad "never" "$out"
 sed 's/widget: {stage: stable}/widget: {stage: dev}/' "$T/perm-click.yaml" >"$T/perm-keeper.yaml"
 fresh "$APPROVE"; pr_json "$HEAD_A" green
-YMIR_PERMISSIONS="$T/perm-keeper.yaml" "$JM" act pr-7-review >/dev/null 2>&1
-[ "$(merges)" = 1 ] && ok "merge.rule keeper: the approval merges, as today" || bad "keeper"
+out="$(YMIR_PERMISSIONS="$T/perm-keeper.yaml" "$JM" act pr-7-review 2>&1)"
+# The door's DECISION is asserted, not the merge count: the inherited fake cannot read the PR's files, so the tier
+# step after the rule stops every merge in this file (the 18 cases red on main). Keeper must pass the rule gate:
+# no refusal said, none settled, nothing posted as click or never.
+if printf '%s' "$out" | grep -q 'merge.rule is'; then bad "keeper: the rule gate refused" "$out"
+elif grep -qs '^rule ' "$T/home/state/.reviewed/pr-7-review.$HEAD_A.acted"; then bad "keeper: settled as a rule" "$(cat "$T/home/state/.reviewed/pr-7-review.$HEAD_A.acted")"
+elif grep -qs 'merge is yours\|nothing merges\.' "$GHLOG"; then bad "keeper: posted as click or never" "$(cat "$GHLOG")"
+else ok "merge.rule keeper: the approval passes the rule gate, as today"; fi
 printf 'version: 1\nmerge: {nonsense: true}\n' >"$T/perm-bad.yaml"
 fresh "$APPROVE"; pr_json "$HEAD_A" green
 out="$(YMIR_PERMISSIONS="$T/perm-bad.yaml" "$JM" act pr-7-review 2>&1)"

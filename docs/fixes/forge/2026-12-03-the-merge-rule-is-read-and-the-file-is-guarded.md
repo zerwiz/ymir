@@ -30,7 +30,18 @@ an agent from editing the file that says what agents may do.
 - `bin/records/tests/test_permissions.sh`: the guard denies the file, passes another path, and guards a file named by
   `YMIR_PERMISSIONS`.
 
-> [!IMPORTANT]
-> The live home's `config/permissions.yaml` is a copy of the example: `merge.default_stage: stable`, so `click`. Once
-> this is merged and pinned, the heart stops merging any project that has no stage of its own. To keep today's
-> behaviour, set `merge.default_stage: dev` in that file (plan 394, §6 question 1).
+## The live home, and the default stage (corrected 2026-12-04)
+
+An earlier version of this note said the live home's `config/permissions.yaml` was a copy of the example with
+`merge.default_stage: stable`. That was false: the heart's home carries **no** permissions file, so the door keeps
+today's road (`keeper`) and merging this changes nothing there.
+
+The fallback was the wrong road as well: with a file that set no stage, a project fell to `stable` → `click`, and the
+heart would have stopped merging it against the fleet's standing merge rule. The fallback stage is now `dev`
+(`keeper`, "today's road"), the example ships `merge.default_stage: dev`, and `permissions.sh effective` names
+`bin/forge/judge-merge.sh` as the reader of `merge.stage` and `merge.rule` instead of "declared, not enforced".
+A stricter default waits for the operator's answer to plan 394 §6 question 1.
+
+`test_judge_merge.sh`'s keeper case now asserts the door's decision (the rule gate passes, nothing is settled or
+posted as click or never), because the inherited fake stops every merge at the tier step; it turns red when the door
+refuses keeper. `test_permissions.sh` asserts the empty-file merge default is `dev`/`keeper`.

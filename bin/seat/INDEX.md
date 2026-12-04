@@ -111,7 +111,7 @@ bin[91]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_seat_audit.sh","The ward for 'the audit says, in one line, whether a seat's work can be let go'","tool","wired","keep",0,190,"unproven","-"
   "test_seat_find.sh","test_seat_find.sh — the finder names the pane whose WORK printed the words, and nothing else.","tool","wired","keep",1,115,"unproven","-"
   "test_seat_launch_and_names.sh","test_seat_launch_and_names.sh — what a seat is launched with, and what it is called.","tool","wired","keep",0,88,"unproven","-"
-  "test_seat_reap.sh","The ward for 'the arm closes finished Eindri seats' (2026-11-10).","tool","tested","keep",1,349,"tested","-"
+  "test_seat_reap.sh","The ward for 'the arm closes finished Eindri seats' (2026-11-10).","tool","tested","keep",1,362,"tested","-"
   "test_seat_reap_one_digest_hook.sh","test_seat_reap_one_digest_hook.sh — seat-reap accepts the house's one digest hook (plan 369 item 6).","tool","wired","keep",0,75,"unproven","-"
   "test_seat_reap_tabs.sh","The ward for 'the reaper sees hand-seated tabs, not only `eindri-*` workspaces'","tool","wired","keep",0,189,"unproven","-"
   "test_worth_a_smith.sh","test_worth_a_smith.sh — a short question is answered in hand; a long brief that quotes one is seated; and a","tool","wired","keep",1,27,"unproven","-"

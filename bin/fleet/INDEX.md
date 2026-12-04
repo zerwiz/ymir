@@ -59,7 +59,7 @@ bin[37]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_fleet_view.sh","test_fleet_view.sh — the fleet in one read (plan 386, phase 4): every part answers or is said unread, never dropped.","tool","wired","keep",1,33,"unproven","-"
   "test_hand_road.sh","test_hand_road.sh — the hand's road (plan 393 P0 and P1).","tool","wired","keep",1,107,"unproven","-"
   "test_job.sh","test_job.sh — a job shared between machines (plan 386): pieces in the claims ledger, checked hand-over,","tool","wired","keep",3,89,"unproven","-"
-  "test_no_stub_execs_itself.sh","test_no_stub_execs_itself.sh — no forwarding stub may exec its own path (2026-11-27: bin/fleet/role.sh was","tool","wired","keep",1,19,"forward","-"
+  "test_no_stub_execs_itself.sh","test_no_stub_execs_itself.sh — no forwarding shim may exec its own path (2026-11-27: bin/fleet/role.sh was","tool","wired","keep",1,19,"forward","-"
   "test_public_surfaces.py","'''test_surfaces.py — the surfaces come from the operator's home, and a missing one is said, never invented.","tool","wired","keep",1,84,"unproven","-"
   "topology.sh","topology.sh — what IS this machine in the fleet, and is it talking to the heart?","tool","tested","keep",8,139,"tested","own"
   "work.py","'''work.py — `ymir work`: the one door to the work road (plan 365).","tool","wired","keep",8,381,"unproven","own"

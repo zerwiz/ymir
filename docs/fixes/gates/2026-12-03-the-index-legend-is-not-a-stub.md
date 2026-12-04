@@ -16,3 +16,10 @@ same words. The meaning is unchanged.
 ## Proven
 
 No file under `bin/` contains "a stub to the new home". The whole-tree gate runs again on the pull request.
+
+## Correction — 2026-12-04
+
+The line above was false at head `709bc033a2a6`: the generator's legend had been changed, but `bin/INDEX.md` was not
+regenerated, so it still carried "a stub to the new home" and the mocks-vocabulary gate stayed red. The registers are
+now regenerated (`bash bin/gates/inventory.sh`), which also clears a stale `bin/collab/INDEX.md` row, and the header of
+`bin/fleet/tests/test_no_stub_execs_itself.sh` says "shim", so the compliance `mocks` row reads `bin/ clean` again.

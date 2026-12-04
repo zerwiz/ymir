@@ -43,7 +43,10 @@ Setting `merge.rule: never` today does **not** stop a merge.
 
 - **`merge.rule` now acts.** On a valid approval, the judge's merge door reads the project's rule. `keeper` merges.
   `click` leaves the merge to you, and the PR says so. `never` merges nothing. With no file, today's road holds.
-- **Set `merge.default_stage: dev`** if your projects are in development and the heart should keep merging them. The
-  example file says `stable`, which means you click.
+  This supersedes the "declared only" row above for `merge`: `permissions.sh effective` names
+  `bin/forge/judge-merge.sh` as the reader of `merge.stage` and `merge.rule`.
+- **A project with no stage keeps today's road.** With no stage set anywhere (no project entry, no registry lifecycle,
+  no `merge.default_stage`), the stage is `dev`, so `keeper`: the heart merges, the same as with no file. The example
+  file ships `merge.default_stage: dev`. Set `stable` (you click) for a project, or as the default, when you want it.
 - **No agent writes this file.** A Claude Code write to it is denied, and the agent is told to raise a decision
   (`bin/agents/decision.sh ask …`) for you to answer.

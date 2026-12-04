@@ -20,13 +20,13 @@ is 3 "no file: check says so" check
 
 cp "$ROOT/config/permissions.yaml.example" "$F"
 is 0 "the shipped example passes its own schema" check
-grep -q 'declared but read by no door yet: tools, merge, autonomy, outbound' <<<"$out" && ok "check names every section nothing reads" || bad "unread" "$out"
+grep -q 'declared but read by no door yet: tools, autonomy, outbound' <<<"$out" && ok "check names every section nothing reads" || bad "unread" "$out"
 is 3 "an unset key is not answered" get review.model
 
 printf 'version: 1\n' > "$F"
 out="$(run effective --project anything)"
-{ grep -q '"merge.stage","stable"' <<<"$out" && grep -q '"merge.rule","click"' <<<"$out" && grep -q '"tools.mode","ask"' <<<"$out" && grep -q '"outbound","ask"' <<<"$out"; } \
-  && ok "an empty file gives the safe defaults" || bad "defaults" "$out"
+{ grep -q '"merge.stage","dev"' <<<"$out" && grep -q '"merge.rule","keeper"' <<<"$out" && grep -q '"tools.mode","ask"' <<<"$out" && grep -q '"outbound","ask"' <<<"$out"; } \
+  && ok "an empty file gives the safe defaults, and the merge keeps today's road (keeper)" || bad "defaults" "$out"
 
 printf 'projects:\n  - id: kept\n    handling: {lifecycle: {value: archived}}\n  - id: owed\n    handling: {lifecycle: {status: OWED}}\n' > "$YMIR_HOME/hodd/identity/projects.yaml"
 printf 'version: 1\nmerge:\n  default_stage: dev\n  projects:\n    pinned: {stage: stable}\n' > "$F"

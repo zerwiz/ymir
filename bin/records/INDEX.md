@@ -62,7 +62,7 @@ bin[85]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "mimir.sh","mimir.sh — the well (Mimirsbrunn).","tool","tested","keep",25,526,"tested","own"
   "note.sh","note.sh — append a DATED section to an existing document in the home (append-only, Rule 06).","tool","wired","keep",6,18,"unproven","own"
   "open-work.sh","open-work.sh — the open work, rendered for a HUMAN, from the record the doors read.","tool","wired","keep",3,82,"unproven","stamped"
-  "permissions.py","'''permissions.py — the one reader of <home>/config/permissions.yaml (plan 394).","tool","wired","keep",1,241,"unproven","own"
+  "permissions.py","'''permissions.py — the one reader of <home>/config/permissions.yaml (plan 394).","tool","wired","keep",1,244,"unproven","own"
   "permissions.sh","permissions.sh — read the one permission-settings file (plan 394).","tool","wired","keep",4,10,"unproven","forwards"
   "plan-board.sh","plan-board.sh — how many plans are done and not done, what to work on next, and which old","tool","wired","keep",1,303,"unproven","own"
   "plan-state.sh","plan-state.sh — read and write the Status/Owner header of every plan in the ledger.","tool","wired","keep",4,92,"unproven","own"
