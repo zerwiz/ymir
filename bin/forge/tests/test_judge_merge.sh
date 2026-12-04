@@ -10,6 +10,7 @@
 #   APPROVE + pending       → no merge, and NOT settled (the same approval is tried again)
 #   head moved              → no merge
 #   NEEDS-REWORK            → one comment with the items, a wake, no merge
+#   a re-seat on one head   → a needs-rework settle older than the judged record is reopened, and only that
 #   hold label · draft      → no merge
 #   state/.seal-hold        → no merge
 #   wrong gh identity       → refused, no merge
@@ -43,6 +44,8 @@ projects:
   - id: org-kept
     git: {host: github.com, owner: acme-org, repo: kept, default_branch: main, keep: true}
 YAML
+# the merge tiers (bin/forge/merge-tier.py): ordinary code (T1) merges on an approval in this test's house
+printf '{"merge": {"t0": "auto", "t1": "auto"}}\n' >"$T/work-config.json"
 mkdir -p "$T/clone/.git"; sed -i "s|CLONE_PATH|$T/clone|" "$T/home/hodd/identity/projects.yaml"
 
 # ── the fake gh: answers from $FIX, logs every write to $GHLOG ──────────────────────────────────
@@ -75,7 +78,8 @@ export PATH="$T/bin:$PATH" HOME="$T/user" YMIR_HOME="$T/home" YMIR_STATE_DIR="$T
   PROJECTS_YAML="$T/home/hodd/identity/projects.yaml" YMIR_RUNES_DOOR="$T/bin/runes" \
   FIX="$T/fix" GHLOG="$T/gh.log" RUNELOG="$T/runes.log" WAKELOG="$T/wake" \
   YMIR_RODD_DOOR="$T/bin/rodd" YMIR_NOTIFY_DOOR="$T/bin/notify" YMIR_ARM_SEND_DOOR="$T/bin/armsend" \
-  YMIR_FLEET_REGISTRY="$T/no-fleet.json" YMIR_OPERATOR_GITHUB=acme YMIR_NO_INJECT=1
+  YMIR_FLEET_REGISTRY="$T/no-fleet.json" YMIR_OPERATOR_GITHUB=acme YMIR_NO_INJECT=1 \
+  YMIR_WORK_CONFIG="$T/work-config.json"
 unset YMIR_MERGE_IDENTITY YMIR_HOARD_LIB_LOADED
 
 pr_json() {  # <head> <ci: green|red|pending> [draft] [labels-json] [branch]
@@ -88,7 +92,8 @@ pr_json() {  # <head> <ci: green|red|pending> [draft] [labels-json] [branch]
   cat >"$FIX/pr.json" <<JSON
 {"number":7,"headRefName":"$branch","headRefOid":"$head","title":"widget: mend the hinge","url":"https://github.com/acme/widget/pull/7",
  "mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","statusCheckRollup":$roll,"isDraft":$draft,"labels":$labels,
- "state":"OPEN","body":"The hinge is mended.\nArm: here-only","author":{"login":"acme"}}
+ "state":"OPEN","body":"The hinge is mended.\nArm: here-only","author":{"login":"acme"},
+ "files":[{"path":"src/hinge.py","additions":3,"deletions":1}]}
 JSON
 }
 
@@ -178,6 +183,32 @@ PY
 "$JM" act pr-7-review >/dev/null 2>&1
 grep -q 'coder errand' "$WAKELOG.rodd" 2>/dev/null && grep -q 'coder errand' "$WAKELOG.notify" 2>/dev/null \
   && ok "a local opener is reached by the arm wire and in its herdr pane" || bad "local rework roads" "$(ls "$T"/wake.* 2>/dev/null)"
+
+# 6a · a record-only rework can clear (#996, 2026-12-04): a body edit re-seats a judge on the SAME head; the spine
+#       rewrites the judged record first, so the old needs-rework settle is older than it and the new verdict is read
+fresh "$REWORK"; pr_json "$HEAD_A" green
+"$JM" act pr-7-review >/dev/null 2>&1
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(comments)" = 1 ] && printf '%s' "$out" | grep -q 'already settled' \
+  && ok "a settled rework stays settled while no new judge is seated" || bad "settled rework" "$out"
+JR="$T/home/state/.reviewed/pr-7-review.judged"
+touch -d '+2 seconds' "$JR"
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'predates the judged record' \
+  && ok "after a re-seat the old rework verdict is never re-read" || bad "old verdict re-read" "$out"
+printf '# review of #7\n\njudged-head: %s\n\nverdict[1]{result,count,list,seal}:\n  %s\n' "$HEAD_A" "$APPROVE" \
+  >"$T/home/state/eindri-reports/pr-7-review.md"
+touch -d '+3 seconds' "$T/home/state/eindri-reports/pr-7-review.md"
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 1 ] && printf '%s' "$out" | grep -q 'the new verdict is read' \
+  && ok "the new judge's approval of the same head merges once the body was mended" || bad "record-only rework clears" "$out"
+# a settle that is not a rework (here: red gate) is never reopened by a re-seat
+fresh "$APPROVE"; pr_json "$HEAD_A" red
+"$JM" act pr-7-review >/dev/null 2>&1
+touch -d '+2 seconds' "$JR"; touch -d '+3 seconds' "$T/home/state/eindri-reports/pr-7-review.md"; pr_json "$HEAD_A" green
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'already settled' \
+  && ok "a red-gate settle is not reopened by a re-seat" || bad "red settle reopened" "$out"
 
 # 6b · the void check (plan 387 phase 2): an approval that read the story, or a PR carrying worker notes, merges nothing
 fresh "$APPROVE"; pr_json "$HEAD_A" green

@@ -49,6 +49,7 @@
 | blocking-door-guard.sh | (no header line) | tested | keep (a human or a cron row must run it) |
 | board-engine-guard.sh | board-engine-guard.sh — a NEW file in Ymir may not carry one board eng | tested | keep (a human or a cron row must run it) |
 | branch-guard.sh | branch-guard.sh — Rule 08: no push may land on a protected branch. | tested+named | keep (a human or a cron row must run it) |
+| card-guard.sh | cache: tree | tested | keep (a human or a cron row must run it) |
 | claim-guard.sh | claim-guard.sh — the push ward that reads the claims ledger (plan 343. | tested | keep (a human or a cron row must run it) |
 | confidential-guard.sh | confidential-guard.sh — while a confidential session is live, nothing  | tested | keep (a human or a cron row must run it) |
 | constellation-grant-guard.sh | constellation-grant-guard.sh — the road's own ward. | tested+named | keep (a human or a cron row must run it) |
@@ -93,7 +94,7 @@
 | rules-number-guard.sh | (no header line) | tested | keep (a human or a cron row must run it) |
 | runtime-guard.sh | (no header line) | tested | keep (a human or a cron row must run it) |
 | runtime-pinned-guard.sh | runtime-pinned-guard.sh — a unit that executes from a WORKING tree is  | tested+named | keep (a human or a cron row must run it) |
-| script-hardening-guard.sh | cache: tree | uncalled | **decide** — unnamed and untested: move it to src/ or hodd/reference/ (Rule 11), never delete |
+| script-hardening-guard.sh | cache: tree | tested | keep (a human or a cron row must run it) |
 | secret-guard.sh | secret-guard.sh — refuse to commit obvious secrets or private env file | tested+named | keep (a human or a cron row must run it) |
 | secrets-plaintext-guard.sh | secrets-plaintext-guard.sh — the ward for the vault's own shelf (plan  | tested+named | keep (a human or a cron row must run it) |
 | sensitive-gate.sh | sensitive-gate.sh — one gate for every external surface of a sensitive | tested | keep (a human or a cron row must run it) |
@@ -104,9 +105,9 @@
 | unit-writer-guard.sh | unit-writer-guard.sh — no script writes a systemd user unit without ha | tested | keep (a human or a cron row must run it) |
 | vault-guard.sh | vault-guard.sh — nothing may copy content OUT of the vault (Rule 15). | tested | keep (a human or a cron row must run it) |
 | weave-guard.sh | weave-guard.sh — an index that does not name every file it indexes is  | tested | keep (a human or a cron row must run it) |
-| loud-stop.sh | card: | uncalled | **decide** — unnamed and untested: move it to src/ or hodd/reference/ (Rule 11), never delete |
+| loud-stop.sh | loud-stop.sh — source it after `set -e`: a script that stops on a fail | tested | keep (a human or a cron row must run it) |
 | main-red.sh | main-red.sh — ONE issue names a red main, and it names the hand that b | tested | keep (a human or a cron row must run it) |
-| mutation-run.sh | card: | uncalled | **decide** — unnamed and untested: move it to src/ or hodd/reference/ (Rule 11), never delete |
+| mutation-run.sh | mutation-run.sh — a test proves itself by failing: each fixed bug is p | tested | keep (a human or a cron row must run it) |
 | nidhogg.sh | nidhogg.sh — Níðhöggr, the gnawer at the root. The hallucination fi | tested | keep (a human or a cron row must run it) |
 | pack.sh | pack.sh — Ymir's gate pack: one set of gates, kept here, seated byte f | tested | keep (a human or a cron row must run it) |
 | install-hooks.sh | install-hooks.sh — seat this repository's hooks (.githooks/) so every  | tested | keep (a human or a cron row must run it) |
@@ -161,6 +162,7 @@
 | test_notify_stale_pane.sh | test_notify_stale_pane.sh — a remembered pane is proved before it is s | tested | keep (a human or a cron row must run it) |
 | test_opencode_launcher.sh | test_opencode_launcher.sh — plan 262: an OpenCode worker actually star | tested+named | keep (a human or a cron row must run it) |
 | test_people_guard_people.sh | test_people_guard_people.sh — plan 272 fault 11: the people ward reads | tested | keep (a human or a cron row must run it) |
+| test_pgrep_self_match.sh | test_pgrep_self_match.sh — the self-matching wait is refused, the safe | tested | keep (a human or a cron row must run it) |
 | test_pin_refresh.sh | test_pin_refresh.sh — the pin refresher, and the sentence a failed row | tested | keep (a human or a cron row must run it) |
 | test_plan_state.sh | plan missing headers -> finding | tested | keep (a human or a cron row must run it) |
 | test_plan_watch.sh | dry-run prints arithmetic, sends nothing | tested | keep (a human or a cron row must run it) |
@@ -185,6 +187,7 @@
 | test_soak.sh | test_soak.sh — the planted world for bin/gates/soak.sh (plan 286 P1, P | tested | keep (a human or a cron row must run it) |
 | test_sol_stamps.sh | test_sol_stamps.sh — plan 272 fault 4: every line a person or the helm | tested | keep (a human or a cron row must run it) |
 | test_unit_settle.sh | test_unit_settle.sh — plan 272 fault 12: no old checkout can re-point  | tested | keep (a human or a cron row must run it) |
+| test_unit_start_limit.sh | test_unit_start_limit.sh — a restarting unit without a start limit in  | tested | keep (a human or a cron row must run it) |
 | test_warden_lib.sh | test_warden_lib.sh — plan 290 §3, proven: the wardens act only where  | tested+named | keep (a human or a cron row must run it) |
 | test_wardens_off_until_named.sh | test_wardens_off_until_named.sh — the Allfather's word, proven: an exi | tested | keep (a human or a cron row must run it) |
 | test_worker_speaks_to_helm.sh | test_worker_speaks_to_helm.sh — plan 272 faults 1 and 2. | tested | keep (a human or a cron row must run it) |
