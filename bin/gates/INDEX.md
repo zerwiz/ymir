@@ -187,7 +187,7 @@ bin[222]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_gate_pack.sh","test_gate_pack.sh — Ymir's gate pack seats, judges and reports (plan 372).","tool","wired","keep",1,70,"unproven","-"
   "test_gather_merge_guard.sh","test_gather_merge_guard.sh — plan 272 fault 9: a gathered batch that landed as one parent is named.","tool","wired","keep",0,26,"unproven","-"
   "test_gather_orders_by_base.sh","test_gather_orders_by_base.sh — plan 293 part 7: a packet names the branch it was cut from, and","tool","wired","keep",2,69,"unproven","-"
-  "test_gather_refuses_empty.sh","test_gather_refuses_empty.sh — a batch whose errand already shipped by a squash is refused.","tool","wired","keep",1,57,"unproven","-"
+  "test_gather_refuses_empty.sh","test_gather_refuses_empty.sh — a batch whose errand already shipped by a squash is refused.","tool","wired","keep",1,77,"unproven","-"
   "test_groa_steps.sh","test_groa_steps.sh — plan 272 fault 5: every Gróa step has a limit and says where it is.","tool","wired","keep",1,39,"unproven","-"
   "test_guards_inherited.sh","test_guards_inherited.sh — a ward's finding is OURS only when it names OUR copy of the path.","tool","wired","keep",1,56,"unproven","-"
   "test_handoff_packet.sh","test_handoff_packet.sh — proves the packet door reads the schema's packet and refuses a false one.","tool","wired","keep",1,138,"unproven","-"
