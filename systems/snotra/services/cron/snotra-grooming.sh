@@ -9,5 +9,6 @@
 # prioritised for the coming month. It creates a card on the Next Meeting
 # Agenda list with overdue, due-soon, and backlog items grouped.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/bin/gates/loud-stop.sh" "snotra-grooming.sh" snotra  # plan 389: a stop says where
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../" && pwd)"
 exec python3 "$ROOT/systems/snotra/services/cron/snotra-grooming.py" "$@"

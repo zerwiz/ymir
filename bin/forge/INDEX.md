@@ -14,6 +14,13 @@ doors call it · `orphan` = nothing outside `bin/` names it · `provenance` = a
 vendored `fm-*` script kept byte-comparable to upstream on purpose.
 `disposition` says what happens to it: `keep`, `migrate → src/…` where the
 Python runtime already has the module, `retire` for orphans, `provenance`.
+`state` is read from the source and nothing is run: `broken` = does not parse ·
+`forward` = a forwarding shim to the new home · `copy` = byte-identical to another file ·
+`no-caller` = nothing outside tests and fix notes names it (a candidate, not proof) ·
+`tested` = a test names it (not that the test passed) · `unproven` = no test names it.
+`help`: `own` · `stamped` · `forwards` · `exempt` (with its reason in
+`bin/gates/registers/help-exempt.tsv`) · `none`. Exit codes: `0` done · `1` failed or
+a finding · `2` wrong usage (RULES/12).
 
 ## CHANGE LOG
 
@@ -21,75 +28,83 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[67]{file,does,kind,verdict,disposition,callers,lines}:
-  "conflict-errand.md","conflict-errand.md — the brief a SMITH is handed when a PR cannot merge (plan 203 + 206 §12).","data","wired","keep",1,56
-  "essence-fetch.sh","essence-fetch.sh — the npm world's self-heal: npm's packer refuses dotfolders","tool","wired","keep",2,18
-  "exec-bits.sh","exec-bits.sh — a new door leaves the errand executable, or the errand says so before the push.","tool","wired","keep",2,62
-  "finding-log.sh","SCRIPT_DIR='$(cd '$(dirname '${BASH_SOURCE[0]}')' && pwd)'","tool","wired","keep",1,67
-  "finding-tally.sh","SCRIPT_DIR='$(cd '$(dirname '${BASH_SOURCE[0]}')' && pwd)'","tool","wired","keep",1,143
-  "gather-notice.sh","gather-notice.sh — when the LAST errand of a batch finishes, the helm is told to gather it.","tool","wired","keep",3,186
-  "gather.sh","gather.sh — gather a batch of errand branches into ONE push and ONE PR.","tool","tested","keep",13,362
-  "gh","smith-gh — the `gh` a SMITH sees: everything reads, and nothing ships.","tool","tested","keep",715,168
-  "github-deploy.sh","github-deploy.sh — zero-trust deploys (W0035).","tool","wired","keep",0,96
-  "gjallarhorn-expose.sh","gjallarhorn-expose.sh — put EVERY app on its own public hostname (Gjallarhorn).","tool","wired","keep",0,152
-  "gjallarhorn-notify.sh","gjallarhorn-notify.sh — the horn (W0036).","tool","wired","keep",1,73
-  "gjallarhorn-publish.py","'''gjallarhorn-publish — put an app on a public name BEHIND the hall's login, by config alone.","tool","wired","keep",2,340
-  "gjallarhorn-publish.sh","gjallarhorn-publish.sh — put an app on a public name BEHIND the hall's login, by config alone.","tool","wired","keep",4,22
-  "gjallarhorn-purge.sh","gjallarhorn-purge.sh — purge the Cloudflare edge cache for a hostname.","tool","wired","keep",1,69
-  "gjallarhorn-tunnel.sh","gjallarhorn-tunnel.sh — raise/lower the `ymir` Cloudflare tunnel (Gjallarhorn).","tool","wired","keep",1,185
-  "handoff-packet.py","'''handoff-packet.py — the door to the one artefact that crosses from a smith to the reviewer.","tool","wired","keep",3,481
-  "housekeeping.sh","housekeeping.sh — what the worktrees cost, what is already safe to forget, and what has","tool","tested","keep",5,406
-  "intake.py","'''intake.py — read every registered repo once, and say honestly what could not be read.","tool","wired","keep",2,433
-  "issue-watch.sh","issue-watch.sh — READ THE ISSUES, and close the ones that are already solved.","tool","wired","keep",0,106
-  "judge-carry.py","'''judge-carry.py — may the judge's approval of one head carry over to a newer head?","tool","wired","keep",2,173
-  "judge-merge.sh","judge-merge.sh — the judge's verdict is the seal: APPROVE merges at once, NEEDS-REWORK goes home.","tool","tested","keep",5,365
-  "maker-names.py","'''maker-names.py — the ONE matcher for model, model-maker and agent-harness names in prose (RULES/53).","tool","wired","keep",12,155
-  "merge-method.sh","merge-method.sh — which `gh pr merge` flag a pull request takes (RULES/08, batch road).","tool","wired","keep",6,58
-  "merge-tier.py","'''merge-tier.py — which merge tier does a pull request fall in?","tool","wired","keep",1,74
-  "merge-verdict.sh","merge-verdict.sh — may this PR be merged right now?","tool","wired","keep",5,75
-  "mjollnir-webhook.sh","mjollnir-webhook.sh — HMAC-verified GitHub webhook → Mjollnir (W0018).","tool","wired","keep",0,74
-  "mjollnir.sh","mjollnir.sh — the hammer (W0018).","tool","wired","keep",5,215
-  "npm-install-local-test.sh","npm-install-local-test.sh — the REAL local installation test.","tool","wired","keep",0,116
-  "npm-pretest.sh","npm-pretest.sh — the pre-publish test gate (the Allfather's decree):","tool","wired","keep",4,249
-  "npm-publish.sh","npm-publish.sh — publish through the HOARD's npm token, every single time.","tool","wired","keep",0,166
-  "pack-links.sh","pack-links.sh — make the tarball carry what the tree's symlinks point at.","tool","wired","keep",0,63
-  "packaged-gate.sh","packaged-gate.sh — prove the PUBLISHED artifact, not the tree.","tool","wired","keep",0,103
-  "park.sh","park.sh — the SURVIVAL push: an errand's commits leave this disk without paying the whole gate.","tool","wired","keep",1,111
-  "pr-open.sh","source '$(dirname '$0')/pr-patterns.sh'","tool","tested","keep",5,65
-  "pr-patterns.sh","pr-patterns.sh — the ONE place the forbidden-pattern list lives.","tool","wired","keep",7,102
-  "pr-pretest.sh","pr-pretest.sh — the PR-time gate: a REAL npm installation, locally, before","tool","wired","keep",2,59
-  "pr-watch.sh","pr-watch.sh — TELL HIM a PR arrived.","tool","wired","keep",1,117
-  "queue-warden.sh","queue-warden.sh — PR HYGIENE: five open at most, the stale ones named, a conflicting branch","tool","wired","keep",3,429
-  "release-npm.sh","release-npm.sh — `ymir release npm <version>`: the npm runbook as one door (plan 365 phase 5).","tool","wired","keep",1,87
-  "repair-errand.md","repair-errand.md — the brief a SMITH is handed when a verdict refuses a PR (plan 206 §12.1).","data","wired","keep",2,73
-  "review-mend.sh","review-mend.sh — the refusal becomes a router (plan 233 §13/13a/13b)","tool","wired","keep",1,152
-  "review-rules.sh","review-rules.sh — the rules floor: load what a reviewer MUST know, or refuse to review.","tool","wired","keep",4,139
-  "review-seat.sh","review-seat.sh — the reviewer's SEAT: pi in a herdr pane, on the heart, on a loop.","tool","wired","keep",3,502
-  "review-shelf.sh","review-shelf.sh — where a packet LANDS, and the waiting rule that keeps it honest.","tool","wired","keep",1,159
-  "review-verdict.sh","review-verdict.sh — the judge's ONE act of writing: its verdict, and nothing else.","tool","wired","keep",2,182
-  "review-watch.sh","review-watch.sh — the missing trigger: a PR that arrives is a question the owner is asked.","tool","wired","keep",4,549
-  "ship-watch.sh","ship-watch.sh — the delivery loop: settle branches, then ship proved PRs.","tool","wired","keep",1,131
-  "ship.sh","ship.sh — the reviewer's merge: the one door that puts a judged PR on main.","tool","wired","keep",6,206
-  "skillopt-setup.sh","skillopt-setup.sh — one-time SkillOpt installation for Ymir.","tool","wired","keep",1,77
-  "smith-gh","smith-gh — the `gh` a SMITH sees: everything reads, and nothing ships.","tool","wired","keep",3,101
-  "smith-seat.sh","smith-seat.sh — seat ANY figure in its own herdr workspace, the same way every time.","tool","wired","keep",3,179
-  "test_gather_notice.sh","test_gather_notice.sh — the LAST errand of a batch calls the gather.","tool","wired","keep",1,136
-  "test_gjallarhorn_no_hall.sh","test_gjallarhorn_no_hall.sh — a tunnel never publishes a hall.","tool","wired","keep",1,80
-  "test_gjallarhorn_publish.sh","test_gjallarhorn_publish.sh — an app is published only behind the hall's login.","tool","wired","keep",0,123
-  "test_judge_merge.sh","test_judge_merge.sh — the judge's verdict is the seal (RULES/08, its sections appended 2026-11-21).","tool","wired","keep",0,483
-  "test_review_seat_keeper.sh","test_review_seat_keeper.sh — the keeper: the reviewer's seat says WHY it refuses, and a dead seat","tool","wired","keep",1,221
-  "test_smith_gh.sh","test_smith_gh.sh — the smith's gh refuses every road to a merge, and lets every read through.","tool","wired","keep",0,83
-  "test_yggdrasil_slim.sh","test_yggdrasil_slim.sh — the slimmer worktree is opt-in, and the default is unchanged.","tool","wired","keep",1,81
-  "utgard-box-door.py","'''utgard-box-door.py — the one road out of a box.","tool","wired","keep",1,369
-  "utgard-box.sh","utgard-box.sh — a whole computer for one run, outside the wall.","tool","wired","keep",2,937
-  "utgard-lane.sh","utgard-lane.sh — best of N: one brief, many boxes, one board.","tool","wired","keep",1,227
-  "utgard.sh","utgard.sh — the sealed execution barrier (Utgard, the realm outside the wall).","tool","wired","keep",4,128
-  "verdict-watch.sh","verdict-watch.sh — EVERY report is delivered, because the ARTEFACT is watched, not the agent.","tool","wired","keep",2,105
-  "warden-lib.sh","warden-lib.sh — the shared law every outward warden keeps (plan 290 §3; the Allfather, 2026-11-14).","lib","wired","keep",14,246
-  "warden-policy.py","'''warden-policy.py — the ONE reader of a machine's wardens.yaml, and of what a warden may touch.","tool","wired","keep",10,446
-  "worktree-reap.py","'''worktree-reap.py — the road that made a worktree is the road that reaps it (plan 339.4).","tool","wired","keep",6,550
-  "yggdrasil.sh","yggdrasil.sh — the worktree manager (Yggdrasil, the world-tree).","tool","tested","keep",10,233
+bin[73]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+  "conflict-errand.md","conflict-errand.md — the brief a SMITH is handed when a PR cannot merge (plan 203 + 206 §12).","data","wired","keep",1,56,"-","-"
+  "delivery-queue.py","card:","tool","wired","keep",1,216,"unproven","own"
+  "delivery-queue.sh","delivery-queue.sh — every open PR in the fleet, and every stranded branch with a recommendation (plan 391).","tool","wired","keep",2,14,"unproven","forwards"
+  "essence-fetch.sh","essence-fetch.sh — the npm world's self-heal: npm's packer refuses dotfolders","tool","wired","keep",2,20,"unproven","stamped"
+  "exec-bits.sh","exec-bits.sh — a new door leaves the errand executable, or the errand says so before the push.","tool","wired","keep",2,62,"unproven","own"
+  "finding-log.sh","--help is answered before anything runs (bin/gates/help-line.py)","tool","wired","keep",1,69,"unproven","stamped"
+  "finding-tally.sh","--help is answered before anything runs (bin/gates/help-line.py)","tool","wired","keep",1,145,"unproven","stamped"
+  "gather-notice.sh","gather-notice.sh — when the LAST errand of a batch finishes, the helm is told to gather it.","tool","wired","keep",3,186,"unproven","own"
+  "gather.sh","gather.sh — gather a batch of errand branches into ONE push and ONE PR.","tool","tested","keep",14,377,"tested","own"
+  "gh","smith-gh — the `gh` a SMITH sees: everything reads, and nothing ships.","tool","tested","keep",753,168,"tested","forwards"
+  "github-deploy.sh","github-deploy.sh — zero-trust deploys (W0035).","tool","wired","keep",0,96,"unproven","own"
+  "gjallarhorn-expose.sh","gjallarhorn-expose.sh — put EVERY app on its own public hostname (Gjallarhorn).","tool","wired","keep",0,152,"unproven","own"
+  "gjallarhorn-notify.sh","gjallarhorn-notify.sh — the horn (W0036).","tool","wired","keep",1,73,"unproven","own"
+  "gjallarhorn-publish.py","'''gjallarhorn-publish — put an app on a public name BEHIND the hall's login, by config alone.","tool","wired","keep",2,340,"unproven","own"
+  "gjallarhorn-publish.sh","gjallarhorn-publish.sh — put an app on a public name BEHIND the hall's login, by config alone.","tool","wired","keep",4,22,"unproven","own"
+  "gjallarhorn-purge.sh","gjallarhorn-purge.sh — purge the Cloudflare edge cache for a hostname.","tool","wired","keep",1,69,"unproven","own"
+  "gjallarhorn-tunnel.sh","gjallarhorn-tunnel.sh — raise/lower the `ymir` Cloudflare tunnel (Gjallarhorn).","tool","wired","keep",1,185,"unproven","own"
+  "handoff-packet.py","'''handoff-packet.py — the door to the one artefact that crosses from a smith to the reviewer.","tool","wired","keep",3,481,"unproven","own"
+  "housekeeping.sh","housekeeping.sh — what the worktrees cost, what is already safe to forget, and what has","tool","tested","keep",5,406,"tested","own"
+  "intake.py","'''intake.py — read every registered repo once, and say honestly what could not be read.","tool","wired","keep",2,433,"unproven","own"
+  "issue-watch.sh","issue-watch.sh — READ THE ISSUES, and close the ones that are already solved.","tool","wired","keep",0,108,"unproven","stamped"
+  "judge-carry.py","'''judge-carry.py — may the judge's approval of one head carry over to a newer head?","tool","wired","keep",2,177,"unproven","stamped"
+  "judge-merge.sh","judge-merge.sh — the judge's verdict is the seal: APPROVE merges at once, NEEDS-REWORK goes home.","tool","tested","keep",6,465,"tested","own"
+  "maker-names.py","'''maker-names.py — the ONE matcher for model, model-maker and agent-harness names in prose (RULES/53).","tool","wired","keep",13,155,"unproven","exempt"
+  "merge-method.sh","merge-method.sh — which `gh pr merge` flag a pull request takes (RULES/08, batch road).","tool","wired","keep",7,58,"unproven","exempt"
+  "merge-tier.py","'''merge-tier.py — which merge tier does a pull request fall in?","tool","wired","keep",1,78,"unproven","stamped"
+  "merge-verdict.sh","merge-verdict.sh — may this PR be merged right now?","tool","wired","keep",5,77,"unproven","stamped"
+  "mjollnir-webhook.sh","mjollnir-webhook.sh — HMAC-verified GitHub webhook → Mjollnir (W0018).","tool","wired","keep",0,74,"unproven","own"
+  "mjollnir.sh","mjollnir.sh — the hammer (W0018).","tool","wired","keep",5,215,"unproven","own"
+  "npm-install-local-test.sh","npm-install-local-test.sh — the REAL local installation test.","tool","wired","keep",0,116,"unproven","own"
+  "npm-pretest.sh","npm-pretest.sh — the pre-publish test gate (the Allfather's decree):","tool","wired","keep",4,249,"unproven","own"
+  "npm-publish.sh","npm-publish.sh — publish through the HOARD's npm token, every single time.","tool","wired","keep",0,166,"unproven","own"
+  "pack-links.sh","pack-links.sh — make the tarball carry what the tree's symlinks point at.","tool","wired","keep",0,65,"unproven","stamped"
+  "packaged-gate.sh","packaged-gate.sh — prove the PUBLISHED artifact, not the tree.","tool","wired","keep",0,103,"unproven","own"
+  "park.sh","park.sh — the SURVIVAL push: an errand's commits leave this disk without paying the whole gate.","tool","wired","keep",1,111,"unproven","own"
+  "pr-open.sh","--help is answered before anything runs (bin/gates/help-line.py)","tool","tested","keep",6,87,"tested","stamped"
+  "pr-patterns.sh","pr-patterns.sh — the ONE place the forbidden-pattern list lives.","tool","wired","keep",8,102,"unproven","exempt"
+  "pr-pretest.sh","pr-pretest.sh — the PR-time gate: a REAL npm installation, locally, before","tool","wired","keep",2,59,"unproven","own"
+  "pr-watch.sh","pr-watch.sh — TELL HIM a PR arrived.","tool","wired","keep",1,119,"unproven","stamped"
+  "queue-warden.sh","queue-warden.sh — PR HYGIENE: five open at most, the stale ones named, a conflicting branch","tool","wired","keep",3,429,"unproven","own"
+  "release-npm.sh","release-npm.sh — `ymir release npm <version>`: the npm runbook as one door (plan 365 phase 5).","tool","wired","keep",1,89,"unproven","stamped"
+  "repair-errand.md","repair-errand.md — the brief a SMITH is handed when a verdict refuses a PR (plan 206 §12.1).","data","wired","keep",2,73,"-","-"
+  "review-mend.sh","review-mend.sh — the refusal becomes a router (plan 233 §13/13a/13b)","tool","wired","keep",1,200,"unproven","own"
+  "review-rules.sh","review-rules.sh — the rules floor: load what a reviewer MUST know, or refuse to review.","tool","wired","keep",4,141,"unproven","stamped"
+  "review-seat.sh","review-seat.sh — the reviewer's SEAT: pi in a herdr pane, on the heart, on a loop.","tool","wired","keep",4,490,"unproven","own"
+  "review-shelf.sh","review-shelf.sh — where a packet LANDS, and the waiting rule that keeps it honest.","tool","wired","keep",1,159,"unproven","own"
+  "review-verdict.sh","review-verdict.sh — the judge's ONE act of writing: its verdict, and nothing else.","tool","wired","keep",2,182,"unproven","own"
+  "review-watch.sh","review-watch.sh — the missing trigger: a PR that arrives is a question the owner is asked.","tool","wired","keep",4,549,"unproven","own"
+  "ship-watch.sh","ship-watch.sh — the delivery loop: settle branches, then ship proved PRs.","tool","wired","keep",1,131,"unproven","own"
+  "ship.sh","ship.sh — the reviewer's merge: the one door that puts a judged PR on main.","tool","wired","keep",6,206,"unproven","own"
+  "skillopt-setup.sh","skillopt-setup.sh — one-time SkillOpt installation for Ymir.","tool","wired","keep",1,79,"unproven","stamped"
+  "smith-gh","smith-gh — the `gh` a SMITH sees: everything reads, and nothing ships.","tool","wired","keep",3,101,"unproven","forwards"
+  "smith-seat.sh","smith-seat.sh — seat ANY figure in its own herdr workspace, the same way every time.","tool","wired","keep",3,179,"unproven","own"
+  "stranded.py","'''stranded.py — the delivery keeper's eye and hand on work that never reached a remote.","tool","wired","keep",2,299,"unproven","own"
+  "test_delivery_queue.sh","test_delivery_queue.sh — the delivery keeper's read-only views (plan 391, phases 1 and 4).","tool","wired","keep",2,73,"unproven","-"
+  "test_gather_notice.sh","test_gather_notice.sh — the LAST errand of a batch calls the gather.","tool","wired","keep",1,136,"unproven","-"
+  "test_gjallarhorn_no_hall.sh","test_gjallarhorn_no_hall.sh — a tunnel never publishes a hall.","tool","wired","keep",1,80,"unproven","-"
+  "test_gjallarhorn_publish.sh","test_gjallarhorn_publish.sh — an app is published only behind the hall's login.","tool","wired","keep",0,123,"unproven","-"
+  "test_judge_merge.sh","test_judge_merge.sh — the judge's verdict is the seal (RULES/08, its sections appended 2026-11-21).","tool","wired","keep",1,535,"unproven","-"
+  "test_pr_read_back.sh","test_pr_read_back.sh — a PR body is read back after it is written (plan 387, phase 4).","tool","wired","keep",1,46,"unproven","-"
+  "test_review_seat_keeper.sh","test_review_seat_keeper.sh — the keeper: the reviewer's seat says WHY it refuses, and a dead seat","tool","wired","keep",1,221,"unproven","-"
+  "test_smith_gh.sh","test_smith_gh.sh — the smith's gh refuses every road to a merge, and lets every read through.","tool","wired","keep",0,83,"unproven","-"
+  "test_stranded.sh","test_stranded.sh — the delivery keeper finds work that never reached a remote, and rescues commits.","tool","wired","keep",1,75,"unproven","-"
+  "test_yggdrasil_slim.sh","test_yggdrasil_slim.sh — the slimmer worktree is opt-in, and the default is unchanged.","tool","wired","keep",1,81,"unproven","-"
+  "utgard-box-door.py","'''utgard-box-door.py — the one road out of a box.","tool","wired","keep",1,373,"unproven","stamped"
+  "utgard-box.sh","utgard-box.sh — a whole computer for one run, outside the wall.","tool","wired","keep",2,937,"unproven","own"
+  "utgard-lane.sh","utgard-lane.sh — best of N: one brief, many boxes, one board.","tool","wired","keep",1,227,"unproven","own"
+  "utgard.sh","utgard.sh — the sealed execution barrier (Utgard, the realm outside the wall).","tool","wired","keep",4,128,"unproven","own"
+  "verdict-watch.sh","verdict-watch.sh — EVERY report is delivered, because the ARTEFACT is watched, not the agent.","tool","wired","keep",2,107,"unproven","stamped"
+  "warden-lib.sh","warden-lib.sh — the shared law every outward warden keeps (plan 290 §3; the Allfather, 2026-11-14).","lib","wired","keep",14,246,"unproven","-"
+  "warden-policy.py","'''warden-policy.py — the ONE reader of a machine's wardens.yaml, and of what a warden may touch.","tool","wired","keep",10,446,"unproven","own"
+  "worktree-reap.py","'''worktree-reap.py — the road that made a worktree is the road that reaps it (plan 339.4).","tool","wired","keep",6,550,"unproven","own"
+  "yggdrasil.sh","yggdrasil.sh — the worktree manager (Yggdrasil, the world-tree).","tool","tested","keep",10,233,"tested","own"
 
-**Tally.** verdict: wired=61, tested=6
+**Tally.** verdict: wired=67, tested=6
 
-**Tally.** disposition: keep=67
+**Tally.** disposition: keep=73
+
+**Tally.** state: unproven=65, tested=6, -=2

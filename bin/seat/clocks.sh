@@ -3,6 +3,7 @@
 # --help is answered before anything runs (bin/gates/help-line.py)
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'clocks.sh — bin/seat/clocks.sh — seat the three loops: plan-watch, ship-watch, update-loop.'; exit 0 ;; esac; fi
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/bin/gates/loud-stop.sh" "clocks.sh" cron  # plan 389: a stop says where
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 USER_UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"

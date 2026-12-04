@@ -179,3 +179,7 @@ bin/mail/connect.sh line --cached    # the last measurement only, no network (wh
 
 - **2026-11-25** — Appended: the guided setup, one sign-in for mail and calendar, the mail line in the digest and the
   trouble panel (plan 375 B2 and B5).
+
+- **2026-12-03** — Appended: **add an address in one step** (plan 397). `bin/mail/connect.sh add you@example.org`
+  measures the domain's mail servers. Google's take the Google sign-in, others the IMAP road. `--check` names the road
+  and the next command without changing anything.

@@ -96,6 +96,15 @@ class OwnerAnswers(unittest.TestCase):
         self.assertEqual(len(rail.calls), 1)
 
 
+class AnActionHeDeclinesIsARefusal(unittest.TestCase):
+    """plan 390 phase 1 · a declined action used to come back refused: false, so it was never counted."""
+
+    def test_a_declined_action_is_counted_as_refused(self):
+        result, _ = ask("send the report to the partner", "owner")
+        self.assertTrue(result["refused"])
+        self.assertEqual(result["intent"], "action")
+
+
 class NoMouthSaysSo(unittest.TestCase):
     """2 · with no mouth, the reference SAYS it is a reference."""
 

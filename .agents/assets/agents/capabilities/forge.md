@@ -21,7 +21,7 @@
 | gjallarhorn-tunnel.sh | gjallarhorn-tunnel.sh — raise/lower the `ymir` Cloudflare tunnel (Gjal | tested+named | keep (a human or a cron row must run it) |
 | housekeeping.sh | housekeeping.sh — what the worktrees cost, what is already safe to for | tested+named | keep (a human or a cron row must run it) |
 | issue-watch.sh | issue-watch.sh — READ THE ISSUES, and close the ones that are already  | tested | keep (a human or a cron row must run it) |
-| judge-merge.sh | judge-merge.sh — the judge's verdict is the seal: APPROVE merges at on | tested+named | keep (a human or a cron row must run it) |
+| judge-merge.sh | card: | tested+named | keep (a human or a cron row must run it) |
 | merge-method.sh | merge-method.sh — which `gh pr merge` flag a pull request takes (RULES | tested+named | keep (a human or a cron row must run it) |
 | merge-verdict.sh | merge-verdict.sh — may this PR be merged right now? One question, one  | tested+named | keep (a human or a cron row must run it) |
 | mjollnir-webhook.sh | mjollnir-webhook.sh — HMAC-verified GitHub webhook → Mjollnir (W0018 | tested+named | keep (a human or a cron row must run it) |
@@ -35,7 +35,7 @@
 | pr-pretest.sh | pr-pretest.sh — the PR-time gate: a REAL npm installation, locally, be | tested+named | keep (a human or a cron row must run it) |
 | release-npm.sh | release-npm.sh — `ymir release npm <version>`: the npm runbook as one  | tested | keep (a human or a cron row must run it) |
 | park.sh | park.sh — the SURVIVAL push: an errand's commits leave this disk witho | tested | keep (a human or a cron row must run it) |
-| pr-open.sh | --help is answered before anything runs (bin/gates/help-line.py) | tested | keep (a human or a cron row must run it) |
+| pr-open.sh | card: | tested | keep (a human or a cron row must run it) |
 | pr-patterns.sh | pr-patterns.sh — the ONE place the forbidden-pattern list lives. | tested | keep (a human or a cron row must run it) |
 | pr-watch.sh | pr-watch.sh — TELL HIM a PR arrived. A watcher that only queues a wake | tested | keep (a human or a cron row must run it) |
 | queue-warden.sh | queue-warden.sh — PR HYGIENE: five open at most, the stale ones named, | tested | keep (a human or a cron row must run it) |
@@ -53,9 +53,10 @@
 | test_gjallarhorn_no_hall.sh | test_gjallarhorn_no_hall.sh — a tunnel never publishes a hall. | tested | keep (a human or a cron row must run it) |
 | test_gjallarhorn_publish.sh | test_gjallarhorn_publish.sh — an app is published only behind the hall | tested | keep (a human or a cron row must run it) |
 | test_judge_merge.sh | test_judge_merge.sh — the judge's verdict is the seal (RULES/08, its s | tested+named | keep (a human or a cron row must run it) |
+| test_pr_read_back.sh | test_pr_read_back.sh — a PR body is read back after it is written (pla | uncalled | **decide** — unnamed and untested: move it to src/ or hodd/reference/ (Rule 11), never delete |
 | test_review_seat_keeper.sh | test_review_seat_keeper.sh — the keeper: the reviewer's seat says WHY  | tested | keep (a human or a cron row must run it) |
 | test_smith_gh.sh | test_smith_gh.sh — the smith's gh refuses every road to a merge, and l | tested | keep (a human or a cron row must run it) |
-| test_stranded.sh | test_stranded.sh — the delivery keeper finds work that never reached a | uncalled | **decide** — unnamed and untested: move it to src/ or hodd/reference/ (Rule 11), never delete |
+| test_stranded.sh | test_stranded.sh — the delivery keeper finds work that never reached a | tested | keep (a human or a cron row must run it) |
 | test_yggdrasil_slim.sh | test_yggdrasil_slim.sh — the slimmer worktree is opt-in, and the defau | tested | keep (a human or a cron row must run it) |
 | utgard-box.sh | utgard-box.sh — a whole computer for one run, outside the wall. | tested+named | keep (a human or a cron row must run it) |
 | utgard-lane.sh | utgard-lane.sh — best of N: one brief, many boxes, one board. | tested+named | keep (a human or a cron row must run it) |

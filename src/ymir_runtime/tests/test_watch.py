@@ -656,7 +656,7 @@ class ErrandWakeTest(ArmTestCase):
         runner = self.herdr({"wA:p1": "working"})
         self.assertEqual(
             watch.raise_line(self.paths, runner=runner),
-            "stale: errand probe has no agent in wX:p1 (status: working: busy) — left no report",
+            "stale: errand probe has no agent in wX:p1 (status: working: busy) — left no report [why: unknown]",
         )
         self.assertEqual(watch.raise_line(self.paths, runner=runner), "", "the same fact never wakes twice")
 
@@ -725,6 +725,25 @@ class ErrandWakeTest(ArmTestCase):
         self.errand("probe", "done: long ago", age=3600, worktree=str(work))
         self.assertEqual(watch.raise_line(self.paths, runner=self.herdr({})), "")
 
+    def test_a_failure_is_named_by_its_kind(self) -> None:
+        # plan 389 phase 3: budget, denied tool, crash and refusal are told apart
+        self.assertEqual(watch.failure_kind("failed: OpenCode Go usage limit reached (weekly)"), "budget")
+        self.assertEqual(watch.failure_kind("failed: HTTP 429 from the provider"), "budget")
+        self.assertEqual(watch.failure_kind("failed: the tool use was rejected by the hook"), "denied tool")
+        self.assertEqual(watch.failure_kind("failed: x", "Traceback (most recent call last):"), "crash")
+        self.assertEqual(watch.failure_kind("failed: I cannot do this safely"), "refusal")
+        self.assertEqual(watch.failure_kind("failed: gave up"), "unknown")
+        self.assertEqual(watch.failure_kind("rate limit, then a Traceback"), "budget", "the first kind wins")
+
+    def test_a_failed_status_wakes_with_its_kind(self) -> None:
+        (self.paths.state / ".arm.terminal-epoch").write_text("1\n", encoding="utf-8")
+        status = self.paths.state / "errand-y.status"
+        status.write_text("failed: provider said 429 too many requests\n", encoding="utf-8")
+        os.utime(status, (2000.0, 2000.0))
+        line = watch.raise_line(self.paths)
+        self.assertIn("errand-y failed:", line)
+        self.assertTrue(line.endswith("[why: budget]"), line)
+
     def test_errand_lines_pass_the_hourly_brake(self) -> None:
         for n in range(watch.RAISE_HOURLY_CEILING + 2):
             line = f"stale: errand e{n} has no agent in w:p1 (status: working: x)"
@@ -778,7 +797,7 @@ class UnspokenAndBlockedTest(ArmTestCase):
         self.assertEqual(
             watch.errand_wake(self.paths, runner=both),
             "stale: errand probe has no agent in wX:p1 (no status line was ever written)"
-            " — sindri on claude; left 2 commit(s), no report",
+            " — sindri on claude; left 2 commit(s), no report [why: unknown]",
         )
         self.assertEqual(watch.errand_wake(self.paths, runner=both), "")
 

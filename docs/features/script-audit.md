@@ -37,3 +37,33 @@ reader checks for that line; the absence of errors alone proves nothing. The sca
 ## CHANGE LOG
 
 - **2026-11-28** — written with the change it describes.
+
+## 2026-12-03 — loud stops, the reason a worker failed, the mutation run, and the ward (plan 389, phases 2 to 5)
+
+**A stop says where.** Source the helper right after `set -e`:
+
+```bash
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/bin/gates/loud-stop.sh" my-script cron
+```
+
+The script still stops where it would have. It now prints `my-script: stopped at line 12: <command> (exit 1)`, and
+sends one notice through `bin/notify/send.sh` (keyed per script and line, so a repeating failure is one notice). Set
+`YMIR_LOUD_STOP_NOTIFY=0` for a quiet manual run. Snótra's 42 service scripts and the seat clock carry it.
+
+**A worker's failure is named.** A `failed:` wake and a dead-worker wake end with `[why: budget]`,
+`[why: denied tool]`, `[why: crash]`, `[why: refusal]` or `[why: unknown]`, read from the status line and the
+worker's report.
+
+**A test proves itself by failing.**
+
+```bash
+bin/gates/mutation-run.sh --last 30      # the last 30 fixes that carry a test
+bin/gates/mutation-run.sh --commit <sha>  # one fix
+```
+
+Each fix's code change is undone in a throwaway worktree, and the fix's tests run there. `red` is good. A test that
+stays green with the bug put back is listed as `green — cannot fail`, and the run exits 1.
+
+**The ward.** `bin/gates/guards/script-hardening-guard.sh` runs with the other tree wards. A new or changed script in
+a folder named in `config/hardened-folders` must stop loudly and must parse. `--scan` judges every hardened folder.
+To harden another folder, add its path to that file.

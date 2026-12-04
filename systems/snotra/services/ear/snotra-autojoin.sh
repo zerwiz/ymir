@@ -17,6 +17,7 @@
 #
 # Exit: 0 ok · 1 error · 2 usage · 3 refused (auto-join disabled)
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/bin/gates/loud-stop.sh" "snotra-autojoin.sh" snotra  # plan 389: a stop says where
 VERSION="1.0.0"
 case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
   -h|--help|"") sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac

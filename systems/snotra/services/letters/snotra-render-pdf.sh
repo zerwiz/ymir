@@ -7,6 +7,7 @@
 # per-person briefs, then prints the HTML to PDF with Chromium. The Markdown
 # files stay the source; the PDF is a rendering, never an edit target.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/bin/gates/loud-stop.sh" "snotra-render-pdf.sh" snotra  # plan 389: a stop says where
 DIR="${1-}"; [ -n "$DIR" ] && [ -d "$DIR" ] || { echo "usage: snotra-render-pdf.sh <meeting-dir> [out.pdf]" >&2; exit 2; }
 OUT="${2:-$DIR/record.pdf}"
 command -v chromium >/dev/null || { echo "error: chromium missing" >&2; exit 1; }

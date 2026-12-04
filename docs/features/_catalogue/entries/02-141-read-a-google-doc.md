@@ -1,0 +1,4 @@
+---
+section: agents-work-collaboration
+---
+| Mail | **Read a Google Doc without a browser** (`bin/mail/gdoc.sh <url>` · [how-to](docs/features/read-a-google-doc.md)) | Plan 398. The connect door's sign-in now asks for Drive read too, so one grant carries mail, calendar and documents. `gdoc.sh` reads a private Google Doc, with every tab and its child tabs, as text, or exports it as .docx, through the first signed-in account that can see it. A grant without Drive is named with the command that adds it. `connect.sh status` now lists pending accounts with the command that signs each one in, so an agent looks before it asks. The Playwright browser door can keep a profile of its own (`YMIR_PLAYWRIGHT_PROFILE`) so a site signed in once stays signed in. It stays off by default | [docs/features/read-a-google-doc.md](docs/features/read-a-google-doc.md) |

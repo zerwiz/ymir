@@ -20,6 +20,7 @@
 # Timezone: from SO_TZ (default Europe/Helsinki) or an offset in the ISO strings.
 # Endpoint configuration (Rule 07): YMIR_CALENDAR_API_BASE · YMIR_OAUTH_TOKEN_URL.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/bin/gates/loud-stop.sh" "calendar-invite.sh" snotra  # plan 389: a stop says where
 VERSION="1.1.0"
 case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
   -h|--help|"") sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac

@@ -669,8 +669,45 @@ def terminal_status_wake(paths: ArmPaths) -> str:
             cursor.write_text(f"{status_mtime}\n", encoding="utf-8")
         except OSError:
             continue  # a cursor that cannot be written would re-wake every poll
+        if last.lower().startswith("failed:"):
+            return f"signal: {seat_id} {last} [why: {failure_kind(last, _report_tail(paths, seat_id))}]"
         return f"signal: {seat_id} {last}"
     return ""
+
+
+# ── why a worker failed (plan 389, phase 3) ─────────────────────────────────
+# A failure used to arrive as one sentence. These four kinds are told apart so the helm
+# knows what to do next: wait for the budget, grant the tool, read the crash, or re-brief.
+# The first kind that matches wins, in this order; nothing matching says "unknown".
+FAILURE_KINDS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("budget", re.compile(
+        r"usage limit|rate[ -]?limit|\b429\b|quota|budget|out of credits|insufficient credit|"
+        r"context (?:window|length)|max(?:imum)? tokens|too many tokens|token limit", re.I)),
+    ("denied tool", re.compile(
+        r"permission (?:was )?denied|denied by|not allowed|tool use was rejected|refused the (?:tool|spawn)|"
+        r"blocked by (?:the )?(?:hook|guard|classifier)|EACCES|operation not permitted", re.I)),
+    ("crash", re.compile(
+        r"traceback|segmentation fault|sigsegv|sigabrt|core dumped|panic(?:ked)?:|out of memory|oom|"
+        r"killed|exit(?:ed)? (?:code |with )?[1-9][0-9]*|fatal:|unhandled (?:exception|rejection)", re.I)),
+    ("refusal", re.compile(
+        r"\bI (?:can(?:'|no)t|cannot|won't|will not)\b|\brefus(?:e|ed|al)\b|\bdeclin(?:e|ed)\b", re.I)),
+)
+
+
+def failure_kind(*texts: str) -> str:
+    """Which of the four kinds a failure was — budget, denied tool, crash, refusal — or "unknown"."""
+    joined = "\n".join(t for t in texts if t)
+    for kind, pattern in FAILURE_KINDS:
+        if pattern.search(joined):
+            return kind
+    return "unknown"
+
+
+def _report_tail(paths: "ArmPaths", seat_id: str, limit: int = 4000) -> str:
+    try:
+        return (paths.reports / f"{seat_id}.md").read_text(encoding="utf-8", errors="replace")[-limit:]
+    except OSError:
+        return ""
 
 
 # ── the errands: dead, falsely done, stalled ────────────────────────────────
@@ -1087,7 +1124,8 @@ def errand_wake(paths: ArmPaths, *, runner: proc.Runner = proc.run, now: float |
             if woke.get(key) == fact or not mark(key, fact):
                 continue
             left = errand_left(paths, seat_id, meta, runner)
-            return f"stale: errand {seat_id} has no agent in {pane} ({said}) — {left}"
+            why = failure_kind(last, _report_tail(paths, seat_id))
+            return f"stale: errand {seat_id} has no agent in {pane} ({said}) — {left} [why: {why}]"
         state = agents.get(pane, "")
         if state != BLOCKED_AGENT_STATE:
             forget(f"{seat_id}|blocked")  # the next block is news again

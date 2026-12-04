@@ -25,6 +25,20 @@ out=$(YMIR_PLAYWRIGHT_SHELL="$TMP/b/chromium_headless_shell-1248/x/chrome-headle
 case "$out" in *1248*) ok "YMIR_PLAYWRIGHT_SHELL overrides the search" ;; *) bad "override" "$out" ;; esac
 grep -q 'playwright/mcp@\$VERSION' "$L" && ! grep -q '@latest' "$L" && ok "the server version is pinned, never latest" || bad "pin"
 
+# launcher: the kept profile (plan 398 F4) — off by default, opt in by a directory of the agent's own
+S="$TMP/b/chromium_headless_shell-1254/x/chrome-headless-shell"
+out=$(YMIR_PLAYWRIGHT_SHELL="$S" bash "$L" --print-args)
+[ "$out" = "$(printf -- '--headless\n--isolated')" ] && ok "default: headless and in memory (--isolated), as before" || bad "default args" "$out"
+out=$(YMIR_PLAYWRIGHT_SHELL="$S" YMIR_PLAYWRIGHT_PROFILE="$TMP/agent-profile" bash "$L" --print-args)
+{ [ "$out" = "$(printf -- '--headless\n--user-data-dir\n%s' "$TMP/agent-profile")" ] && [ -d "$TMP/agent-profile" ] \
+  && [ "$(stat -c %a "$TMP/agent-profile")" = 700 ]; } && ok "a named profile is kept, made private (700), and replaces --isolated" || bad "profile args" "$out"
+out=$(YMIR_PLAYWRIGHT_SHELL="$S" YMIR_PLAYWRIGHT_PROFILE="$TMP/agent-profile" YMIR_PLAYWRIGHT_HEADED=1 bash "$L" --print-args)
+[ "$out" = "$(printf -- '--user-data-dir\n%s' "$TMP/agent-profile")" ] && ok "HEADED=1 opens a window for the one sign-in by hand" || bad "headed" "$out"
+out=$(YMIR_PLAYWRIGHT_SHELL="$S" HOME="$TMP/home" YMIR_PLAYWRIGHT_PROFILE="$TMP/home/.config/chromium" bash "$L" --print-args 2>&1); rc=$?
+{ [ "$rc" = 1 ] && case "$out" in *REFUSED*) true ;; *) false ;; esac; } && ok "the operator's own browser profile is refused" || bad "own-profile refusal" "rc=$rc $out"
+out=$(YMIR_PLAYWRIGHT_SHELL="$S" YMIR_PLAYWRIGHT_PROFILE="relative/dir" bash "$L" --print-args 2>&1); rc=$?
+[ "$rc" = 1 ] && ok "a relative profile path is refused" || bad "relative refusal" "rc=$rc $out"
+
 # seat writer: raw a2abridge becomes the session wrapper; the browser door is in the set
 SRC="$TMP/adapter.json"
 cat >"$SRC" <<J

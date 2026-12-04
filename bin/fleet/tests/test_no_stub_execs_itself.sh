@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# test_no_stub_execs_itself.sh — no forwarding stub may exec its own path (2026-11-27: bin/fleet/role.sh was
-# overwritten by the stub that points at it, so every arm daemon looped in exec and never wrote its lease).
+# test_no_stub_execs_itself.sh — no forwarding shim may exec its own path (2026-11-27: bin/fleet/role.sh was
+# overwritten by the shim that points at it, so every arm daemon looped in exec and never wrote its lease).
 set -u
 ROOT="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
 cd "$ROOT" || exit 2

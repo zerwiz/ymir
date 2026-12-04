@@ -5,5 +5,6 @@
 #   snotra-route.sh dry-run <meeting-dir>   what would be routed — no writes
 #   snotra-route.sh status  <meeting-dir>   one row per item type
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/bin/gates/loud-stop.sh" "snotra-route.sh" snotra  # plan 389: a stop says where
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../" && pwd)"
 exec python3 "$ROOT/systems/snotra/services/cron/snotra-route.py" "$@"

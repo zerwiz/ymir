@@ -75,7 +75,12 @@ SCOPE_GMAIL_READONLY = "https://www.googleapis.com/auth/gmail.readonly"
 SCOPE_GMAIL_COMPOSE = "https://www.googleapis.com/auth/gmail.compose"
 SCOPE_GMAIL_SEND = "https://www.googleapis.com/auth/gmail.send"
 SCOPE_CALENDAR_EVENTS = "https://www.googleapis.com/auth/calendar.events"
-DEFAULT_SCOPES = (SCOPE_GMAIL_READONLY, SCOPE_GMAIL_COMPOSE, SCOPE_GMAIL_SEND, SCOPE_CALENDAR_EVENTS)
+# Plan 398 F2: reading a Google Doc (every tab) needs Drive read. It is asked in the same consent,
+# so one sign-in carries mail, calendar and documents. bin/mail/gdoc.sh is the door that uses it.
+SCOPE_DRIVE_READONLY = "https://www.googleapis.com/auth/drive.readonly"
+# What a desk cannot work without: a grant missing one of these fails `setup --check`.
+REQUIRED_SCOPES = (SCOPE_GMAIL_READONLY, SCOPE_GMAIL_COMPOSE, SCOPE_GMAIL_SEND, SCOPE_CALENDAR_EVENTS)
+DEFAULT_SCOPES = REQUIRED_SCOPES + (SCOPE_DRIVE_READONLY,)
 
 # Key NAMES, never values. The fleet client is C0's (plan 221 §6); the gate's grant is the one
 # mail-send.sh refreshes, and a single default is documented here and overridable by env.
@@ -1005,6 +1010,60 @@ def deliverability(address: str) -> tuple[str, str]:
     return "no", str(mx.get("note") or state or "no MX")
 
 
+GOOGLE_MX_SUFFIXES = (".google.com", ".googlemail.com", "google.com", "googlemail.com")
+GOOGLE_CONSUMER_DOMAINS = ("gmail.com", "googlemail.com")
+
+
+def mail_road(address: str) -> tuple[str, str]:
+    """Which road an address signs in by, measured: ("google" | "imap" | "unknown", why). Plan 397 step 2.
+
+    Google's own consumer domains need no lookup. Any other domain is asked for its MX: a domain whose mail
+    servers are Google's signs in with Google; one with other mail servers is an IMAP mailbox; a domain whose
+    MX cannot be read is said as unknown, never guessed."""
+    domain = address.rsplit("@", 1)[1].lower() if "@" in address else ""
+    if not domain:
+        return "unknown", "not an address"
+    google_domains = tuple(env_str("GNA_GOOGLE_DOMAINS", " ".join(GOOGLE_CONSUMER_DOMAINS)).split())
+    if domain in google_domains:
+        return "google", f"{domain} is Google's own mail"
+    mx = gna_addresses.mx_state(domain)
+    hosts = [str(h).rstrip(".").lower() for h in (mx.get("mx") or [])]
+    if mx.get("state") != "present" or not hosts:
+        return "unknown", str(mx.get("note") or mx.get("state") or "no MX")
+    if any(h.endswith(GOOGLE_MX_SUFFIXES) for h in hosts):
+        return "google", "its mail servers are Google's (" + ", ".join(hosts[:2]) + ")"
+    return "imap", "its mail servers are not Google's (" + ", ".join(hosts[:2]) + ")"
+
+
+def cmd_add(address: str, check_only: bool = False, open_browser: bool = True,
+            timeout: float = DEFAULT_TIMEOUT) -> int:
+    """Add an email address in one step (plan 397): measure its road, then take it — nothing else to choose."""
+    address = (address or "").strip().lower()
+    if "@" not in address:
+        print("connect: add needs an address — bin/mail/connect.sh add you@example.org", file=sys.stderr)
+        return 2
+    if address in gna_store.declared_accounts():
+        _say("✔", f"{address} is already connected — bin/mail/connect.sh status --account {address}")
+        return 0
+    road, why = mail_road(address)
+    if road == "google":
+        _say("…", f"{address}: Google sign-in — {why}")
+        if check_only:
+            print(f"next: bin/mail/connect.sh setup --account {address}")
+            return 0
+        return cmd_setup(address=address, timeout=timeout, open_browser=open_browser)
+    if road == "imap":
+        _say("…", f"{address}: an IMAP mailbox — {why}")
+        if check_only:
+            print(f"next: bin/mail/connect.sh imap --address {address}   (it asks for the app password)")
+            return 0
+        return cmd_imap(address)
+    _say("✗", f"{address}: the road could not be measured — {why}")
+    print(f"choose it yourself: bin/mail/connect.sh setup --account {address}   (Google) · "
+          f"bin/mail/connect.sh imap --address {address}   (any other mailbox)")
+    return 3
+
+
 def cmd_status(address: str = "", offline: bool = False) -> int:
     """The honesty line: readable · sendable · deliverable, per account, measured."""
     declared = gna_store.declared_accounts()
@@ -1060,6 +1119,17 @@ def cmd_status(address: str = "", offline: bool = False) -> int:
 
     if not offline:
         write_status_cache(rows)
+    # (after the cache: the one mail line judges declared mailboxes, and a pending one is not dead)
+    # Plan 398 F5: a pending account is listed, never hidden — an agent that reads status sees it
+    # before asking the operator for a console step. It is not measured, and it is not a failure.
+    if not address:
+        for account in sorted(gna_store.pending_accounts()):
+            if account in declared:
+                continue
+            rows.append({"account": account, "transport": transport_of(account), "readable": "no",
+                         "sendable": "no", "deliverable": "unmeasured", "grant": "pending",
+                         "checked": now_iso(),
+                         "detail": f"pending — never signed in: bin/mail/connect.sh setup --account {account}"})
     print(f"accounts[{len(rows)}]{{account,transport,readable,sendable,deliverable,grant,checked,detail}}:")
     for row in rows:
         print("  " + ",".join(q(row[k]) for k in ("account", "transport", "readable", "sendable",
@@ -1335,7 +1405,14 @@ def cmd_setup(address: str = "", port: int | None = None, timeout: float = DEFAU
             account, state = cand, st
             break
     missing = [s for s in DEFAULT_SCOPES if state and s not in (state.get("scopes") or [])]
-    if account and not missing and not again:
+    # a grant from before plan 398 lacks only Drive: the desk still works, so --check passes and says so
+    missing_required = [s for s in missing if s in REQUIRED_SCOPES]
+    if account and missing and not missing_required and check_only and not again:
+        _say("✔", f"{state.get('address') or account} is signed in · grant live · "
+                  f"expires {state.get('expires_at') or 'unmeasured'}")
+        _say("…", f"{account} lacks drive.readonly — Google Docs stay unreadable until "
+                  f"`connect.sh setup --account {account}` signs in once more")
+    elif account and not missing and not again:
         _say("✔", f"{state.get('address') or account} is signed in · grant live · "
                   f"expires {state.get('expires_at') or 'unmeasured'} (--again signs in afresh)")
     elif check_only:
@@ -1392,6 +1469,10 @@ def cmd_setup(address: str = "", port: int | None = None, timeout: float = DEFAU
 
 def usage() -> None:
     print("""connect.sh — one button to a signed-in mailbox, and the honest line per account
+
+  connect.sh add <address> [--check] [--no-browser]
+      add an email address in one step: its mail servers are measured, then the Google sign-in or the
+      IMAP road is taken. --check names the road and the next command, and changes nothing.
 
   connect.sh setup [--account ADDR] [--check] [--again] [--new-client] [--no-browser] [--client-stdin]
       (an account whose row names its own client keys is set up with that client)
@@ -1983,6 +2064,19 @@ def self_test(only: str = "") -> int:
               named.stdout.strip())
         check("keys answers 3 for an address the register does not name",
               run(["keys", "--account", "nobody@example.net"]).returncode == 3, "exit 3")
+        added = run(["add", "ada@example.net", "--check"], extra={"GNA_GOOGLE_DOMAINS": "example.net"})
+        check("add measures the road and names the next step: a Google domain signs in with Google (plan 397)",
+              added.returncode == 0 and "Google sign-in" in added.stdout
+              and "setup --account ada@example.net" in added.stdout, added.stdout.strip()[:140])
+        offline_add = run(["add", "someone@example.invalid", "--check"])
+        check("add says an unmeasured road is unknown and names both roads, never guesses",
+              offline_add.returncode == 3 and "could not be measured" in offline_add.stdout
+              and "imap --address someone@example.invalid" in offline_add.stdout, offline_add.stdout.strip()[:140])
+        pend = run(["status", "--offline"])
+        pend_row = [ln for ln in pend.stdout.splitlines() if own in ln]
+        check("status lists a pending account as pending, with the command that signs it in (plan 398)",
+              bool(pend_row) and '"pending"' in pend_row[0] and f"setup --account {own}" in pend_row[0],
+              pend_row[0][:140] if pend_row else "no row")
         listed = run(["google", "--check"])
         check("a pending account is not measured as a dead mailbox",
               own not in listed.stdout, "google --check leaves it out")
@@ -2142,6 +2236,10 @@ def main(argv: list[str]) -> int:
                          client_stdin=flag("--client-stdin"), again=flag("--again"),
                          check_only=flag("--check"), new_client=flag("--new-client"),
                          consent_url_out=opt("--consent-url-out"))
+
+    if verb == "add":
+        address = opt("--account") or opt("--address") or next((a for a in args if "@" in a and not a.startswith("-")), "")
+        return cmd_add(address, check_only=flag("--check"), open_browser=not flag("--no-browser"))
 
     if verb == "keys":
         # the letters door asks which keys an address sends with: key NAMES only, never a value

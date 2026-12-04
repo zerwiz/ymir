@@ -344,5 +344,18 @@ JSON
 t "grace not elapsed kept (named, not retired)" disc_grep '"g","wG","wG:p1","undecided — finished-idle — grace not yet elapsed' --sweep
 t "grace seat never closed" bash -c "! grep -qx wG $STUB_DIR/closed"
 
+# (6) Sýn is watched too (plan 384 requirement 7): the sweep's digest names a dead arm watcher
+# BROKK_ROOT_OVERRIDE keeps the real tree's state/ (and its live heartbeat) out of the fixture.
+SYN="$T/syn"; mkdir -p "$SYN/state" "$SYN/repo"
+syn_list() { PATH="$T/bin:$PATH" HOME="$T/home" BROKK_ROOT_OVERRIDE="$SYN/repo" BROKK_HOME="$SYN/repo" BROKK_STATE_OVERRIDE="$SYN/state" \
+  YMIR_SYN_HEARTBEAT_STALE=300 bash "$root/bin/seat/seat-reap.sh" --list 2>&1; }
+syn_has() { syn_list | grep -q -- "$1"; }
+syn_silent() { ! syn_list | grep -q '^syn\['; }
+t "no heartbeat file: the watcher is named unknown" syn_has '"unknown","no heartbeat file'
+touch -d '-1 hour' "$SYN/state/.watch.heartbeat"
+t "an old heartbeat: the watcher is named DOWN" syn_has '"DOWN","the arm watcher has not beaten for'
+touch "$SYN/state/.watch.heartbeat"
+t "a fresh heartbeat: the digest says nothing of the watcher" syn_silent
+
 printf 'seat reap: %s ok / %s fail\n' "$ok" "$fail"
 [ "$fail" = 0 ]

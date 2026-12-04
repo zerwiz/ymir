@@ -14,6 +14,13 @@ doors call it · `orphan` = nothing outside `bin/` names it · `provenance` = a
 vendored `fm-*` script kept byte-comparable to upstream on purpose.
 `disposition` says what happens to it: `keep`, `migrate → src/…` where the
 Python runtime already has the module, `retire` for orphans, `provenance`.
+`state` is read from the source and nothing is run: `broken` = does not parse ·
+`forward` = a forwarding shim to the new home · `copy` = byte-identical to another file ·
+`no-caller` = nothing outside tests and fix notes names it (a candidate, not proof) ·
+`tested` = a test names it (not that the test passed) · `unproven` = no test names it.
+`help`: `own` · `stamped` · `forwards` · `exempt` (with its reason in
+`bin/gates/registers/help-exempt.tsv`) · `none`. Exit codes: `0` done · `1` failed or
+a finding · `2` wrong usage (RULES/12).
 
 ## CHANGE LOG
 
@@ -21,211 +28,226 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[203]{file,does,kind,verdict,disposition,callers,lines}:
-  "00-the-gate-pack.md","Rule 00 — nothing private here, and the gates judge every change","data","wired","keep",1,29
-  "README.md","`bin/gates/pack/` — the gate pack's source","data","tested","keep",71,-
-  "SKILL.md","---","data","tested","keep",32,23
-  "SKILL.md","---","data","tested","keep",32,23
-  "SKILL.md","---","data","tested","keep",32,22
-  "agnostic-audit.sh","agnostic-audit.sh — the public repository, judged agnostic (RULES/04, RULES/25, plan 287).","tool","wired","keep",8,441
-  "app-folder-guard.sh","cache: tree — this ward's verdict is a pure function of the tracked tree (no $YMIR_HOME read,","tool","tested","keep",1,138
-  "app-functional-guard.sh","app-functional-guard.sh — AN UPDATE THAT LEAVES AN APP UNRUNNABLE IS NOT AN UPDATE.","tool","wired","keep",1,138
-  "areas-guard.sh","areas-guard (tree ward) — the canon and the copy that travels must not drift.","tool","wired","keep",7,118
-  "blocking-door-guard.sh","cache: tree — the verdict is a pure function of the tracked tree.","tool","wired","keep",1,69
-  "board-engine-guard.sh","board-engine-guard.sh — a NEW file in Ymir may not carry one board engine's code (plan 335, the split).","tool","wired","keep",2,123
-  "branch-current.sh","branch-current.sh — a branch is based on CURRENT main before it is offered.","tool","tested","keep",2,100
-  "branch-guard.sh","branch-guard.sh — Rule 08: no push may land on a protected branch.","tool","tested","keep",3,149
-  "capabilities.sh","A GENERATED FILE MUST BE A FUNCTION OF CONTENT ALONE (0.1.94/0.1.95/0.1.97 — three","tool","wired","keep",13,329
-  "cdp.mjs","// cdp.mjs — the DevTools driver behind bin/gates/soak.sh (plan 286 P1, P2, P5).","data","wired","keep",2,940
-  "check-row.md","One measured row","data","wired","keep",2,14
-  "ci-verify.sh","ci-verify.sh — what CI must prove, in one command, for BOTH hosts.","tool","tested","keep",16,122
-  "claim-guard.sh","claim-guard.sh — the push ward that reads the claims ledger (plan 343.14).","tool","wired","keep",0,54
-  "claude-pretool.sh","claude-pretool.sh — Claude Code's PreToolUse seam onto the house's pre-tool checks (plan 239 P2).","tool","wired","keep",0,27
-  "claude-stop-arm.sh","claude-stop-arm.sh — Claude Code's Stop-hook arm: ONE client per session, only for the helm,","tool","wired","keep",2,63
-  "confidential-guard.sh","confidential-guard.sh — while a confidential session is live, nothing outside the","tool","wired","keep",2,63
-  "constellation-grant-guard.sh","constellation-grant-guard.sh — the road's own ward.","tool","wired","keep",1,100
-  "contracts-check.sh","contracts-check.sh — the typed surfaces' proof, in one command.","tool","tested","keep",1,122
-  "cron-guard.sh","cron-guard.sh — the shipped tree must satisfy its own schedule.","tool","wired","keep",2,98
-  "dead-code-guard.sh","dead-code-guard.sh — code that exists and is never reached is a claim that a feature exists.","tool","wired","keep",3,265
-  "defaults-guard.sh","defaults-guard.sh — ONE PLACE KNOWS WHERE THINGS LIVE.","tool","tested","keep",3,180
-  "design-check.sh","design-check.sh — one identity, two renderers: they must agree.","tool","wired","keep",0,93
-  "desktop-main-guard.sh","cache: tree — this ward's verdict is a pure function of the tracked tree (no $YMIR_HOME read,","tool","wired","keep",3,45
-  "doc-sweep.sh","doc-sweep.sh — the shelf-sweeper (plan 63): find the operator's documents, inside","tool","tested","keep",0,600
-  "docs-claims-guard.sh","docs-claims-guard.sh — Rule 27: a user-facing document may not name a road that is closed.","tool","wired","keep",2,40
-  "docs-guard.sh","docs-guard.sh — docs/ is the PUBLIC, user-facing tree.","tool","wired","keep",3,55
-  "doors.sh","doors.sh — a door register for ANY directory, rendered from the tree (plan 115 P7).","tool","wired","migrate → src/ymir_runtime/doors.py",11,32
-  "extension-api-check.sh","extension-api-check.sh — a Ymir extension must speak Pi's ACTUAL tool API.","tool","wired","keep",1,113
-  "feature-inventory.sh","feature-inventory.sh — every feature the system CLAIMS, in one checklist.","tool","wired","keep",0,88
-  "features-guard.sh","features-guard.sh — every feature page is catalogued (Rule 14).","tool","wired","keep",2,73
-  "files.txt","files.txt — Ymir's wards that the gate pack copies into an app repository, byte for byte, at the same path.","data","wired","keep",2,21
-  "fix-note.md","Fix note template","data","wired","keep",2,26
-  "fixes-guard.sh","fixes-guard.sh — the delivery gate reads, and it checks the RECORD.","tool","tested","keep",9,276
-  "fixes.sh","fixes.sh — the fix notes.","tool","wired","keep",7,167
-  "fleet-version-guard.sh","fleet-version-guard.sh — the three labels and the two trees must agree, or say so.","tool","wired","keep",1,62
-  "folders.tsv","The purpose of every folder under bin/ — ONE line each, the single place it is kept.","data","wired","keep",2,40
-  "fresh-base-check.sh","fresh-base-check.sh — does this work start on the LATEST codebase?","tool","wired","keep",1,74
-  "gate-verdict.sh","gate-verdict.sh — record the verdict for one sha.","tool","wired","keep",1,26
-  "gates.test.sh","gates.test.sh — every gate refuses its planted fault, and lets a clean change pass.","tool","wired","keep",4,141
-  "gather-merge-guard.sh","gather-merge-guard.sh — a gathered batch keeps its history (plan 272, fault 9).","tool","wired","keep",1,61
-  "git-clobber-guard.sh","git-clobber-guard.sh — no command that throws away uncommitted work.","tool","wired","keep",0,86
-  "gitleaks.toml",".gitleaks.toml — what gitleaks reads in this repository (bin/gates/secret-scan.sh, CI).","data","wired","keep",6,25
-  "guards-scope.test.sh","guards-scope.test.sh — prove the pre-push gate bites, and only where it should.","tool","wired","keep",0,130
-  "guards.sh","guards.sh — every TREE ward, in one command.","tool","wired","keep",33,494
-  "hearth-guard.sh","hearth-guard.sh — one capability, one implementation: a second copy is a fault, and two","tool","wired","keep",1,91
-  "hoard-guard.sh","hoard-guard.sh — the ward for the PRIVATE HOME repo ($YMIR_HOME).","tool","wired","keep",3,159
-  "home-contract-check.sh","home-contract-check.sh — the contract that raises a home is itself checked.","tool","wired","keep",2,169
-  "home-contract-guard.sh","home-contract-guard.sh — the contract that raises a user's home is checked (Rule 42).","tool","wired","keep",1,57
-  "home-index-check.sh","home-index-check.sh — every shelf in the home has an index, and the index is honest.","tool","wired","keep",1,82
-  "house-colour-guard.py","'''house-colour-guard.py — the engine behind house-colour-guard.sh (RULES/54).","tool","wired","keep",1,361
-  "house-colour-guard.sh","cache: tree — this ward's verdict is a pure function of the tracked tree (no $YMIR_HOME read,","tool","wired","keep",2,94
-  "hypr-door-guard.sh","cache: tree — this ward's verdict is a pure function of the tracked tree (no $YMIR_HOME read,","tool","wired","keep",3,74
-  "identity-guard.sh","identity-guard.sh — a commit that leaves by push must not publish a private mailbox.","tool","wired","keep",11,162
-  "install-hooks.sh","install-hooks.sh — seat this repository's hooks (.githooks/) so every commit and push meets the gates.","tool","wired","keep",4,20
-  "inventory-guard.sh","inventory-guard.sh — a register that runs in no gate is a capability that is silently absent.","tool","wired","keep",4,54
-  "inventory.sh","inventory.sh — the honest index of the two shelves nobody can read.","tool","wired","keep",25,462
-  "language-guard.sh","language-guard.sh — two tongues: English for the work, Old Norse for the names.","tool","wired","keep",2,270
-  "launchd-layer.sh","launchd-layer.sh — both macOS service-layer tests, in one door (plan 293).","tool","wired","keep",1,54
-  "main-red.sh","main-red.sh — ONE issue names a red main, and it names the hand that broke it.","tool","wired","keep",4,348
-  "maker-allow.txt","maker-allow.txt — the one allow file for bin/forge/maker-names.py (RULES/53).","data","wired","keep",8,43
-  "maker-guard.sh","maker-guard.sh — the ward over what a commit or a pull request SAYS (RULES/53).","tool","wired","keep",11,58
-  "maker-words.txt","maker-words.txt — the word list for bin/forge/maker-names.py (RULES/53).","data","wired","keep",8,36
-  "mcp-parity-guard.sh","mcp-parity-guard.sh — every door in bin/mcp/doors.yaml has its MCP tool (plan 358, 2026-11-22).","tool","wired","keep",3,51
-  "merge-guard.sh","merge-guard.sh — the arm holder alone merges; a worker never merges its own PR (RULES/08, plan 354).","tool","wired","keep",2,20
-  "model-alias-check.sh","model-alias-check.sh — does every alias a body names resolve in the fleet?","tool","wired","keep",1,332
-  "model-rows-guard.sh","model-rows-guard.sh — every agent row names a model THIS machine can actually serve.","tool","wired","keep",1,106
-  "nda-guard.py","'''nda-guard — company, client and NDA-project names never reach Ymir's public repository.","tool","wired","keep",3,178
-  "nda-guard.sh","nda-guard.sh — company, client and NDA-project names never reach the public repo (RULES/04, 2026-11-12).","tool","wired","keep",2,37
-  "ndalib.py","'''ndalib — the NDA matcher: company, client and NDA-project names never enter the public tree.","tool","wired","keep",3,208
-  "nidhogg.sh","nidhogg.sh — Níðhöggr, the gnawer at the root.","tool","wired","keep",4,304
-  "pack.sh","pack.sh — Ymir's gate pack: one set of gates, kept here, seated byte for byte in every app repository.","tool","wired","keep",7,167
-  "packaging-guard.sh","cache: tree — this ward's verdict is a pure function of the tracked tree (no $YMIR_HOME read,","tool","wired","keep",2,123
-  "path-ledger-guard.sh","path-ledger-guard.sh — Rule 25: a path that MOVED may not be referenced again.","tool","tested","keep",1,128
-  "path-legality-guard.sh","path-legality-guard.sh — a tracked path must be a name EVERY host can hold.","tool","wired","keep",1,126
-  "people-guard.sh","people-guard.sh — the public tree holds no people.","tool","wired","keep",1,128
-  "perm-guard.sh","perm-guard.sh — flag agent profiles whose permissions are self-defeating.","tool","wired","keep",0,32
-  "pkill-guard.sh","cache: tree — this ward's verdict is a pure function of the tracked tree (no $YMIR_HOME read,","tool","wired","keep",1,182
-  "plan-audit.sh","plan-audit.sh — the plan CONTRACT, as a check over the ledger shelf.","tool","wired","keep",1,872
-  "plan.md","Plan template","data","tested","keep",11,32
-  "portability-ratchet.sh","portability-ratchet.sh — the GNU-only callers may go DOWN, never up.","tool","wired","keep",1,110
-  "pr-identity-guard.sh","pr-identity-guard.sh — the ward that judges a pull request, and the place the signature lives.","tool","wired","keep",8,169
-  "pr-ship-guard.sh","pr-ship-guard.sh — Rule 08, the ship door: the BRANCH is a smith's to push; the PR is not.","tool","wired","keep",2,175
-  "private-guard.py","'''private-guard — private structure and protected material never cross a surface.'''","tool","tested","keep",4,180
-  "private-guard.sh","private-guard.sh — private structure and NDA material never cross a surface.","tool","tested","keep",3,10
-  "public-data-guard.sh","public-data-guard.sh — the TREE scan for RULES/04: templates and logic, and nothing private.","tool","wired","keep",4,40
-  "public-data-ward.test.sh","public-data-ward.test.sh — prove the RULES/04 ward BITES.","tool","wired","keep",2,132
-  "public-guard.py","'''public-guard.py — the public tree carries TEMPLATES and LOGIC, and nothing private.","tool","wired","keep",7,463
-  "public-guard.sh","public-guard.sh — the OLDER door to RULES/04's judgement: templates and logic, nothing private.","tool","wired","keep",2,34
-  "push-road.test.sh","push-road.test.sh — prove the push road mends of plan 339.1, in a THROWAWAY CLONE.","tool","wired","keep",1,172
-  "queue.sh","queue.sh — THE work queue, and it is DERIVED, never authored.","tool","wired","migrate → src/ymir_runtime/state/queue.py",7,195
-  "readme-claims.sh","readme-claims.sh — the user-facing documents must not claim what the tree does not hold.","tool","wired","keep",1,106
-  "registers-guard.sh","registers-guard.sh — every generated register is current.","tool","wired","keep",3,17
-  "registers.sh","registers.sh — every generated register, through one door.","tool","wired","keep",5,88
-  "repo-scrub.sh","repo-scrub.sh — purge private paths from ALL git history before going public.","tool","wired","keep",0,77
-  "require-check.sh","require-check.sh — the required status check on main, read WHOLE and written without loss.","tool","wired","keep",2,139
-  "retired-path-guard.sh","retired-path-guard.sh — a NEW file may not name a retired home path (plan 331.9).","tool","wired","keep",2,87
-  "rules-compliance-guard.sh","rules-compliance-guard.sh — a push proves the house's own rules were followed.","tool","wired","keep",4,178
-  "rules-number-guard.sh","cache: tree — this ward's verdict is a pure function of the tracked tree (no $YMIR_HOME read,","tool","tested","keep",1,92
-  "run-gates.sh","run-gates.sh — the one door to this repository's gates.","tool","wired","keep",9,166
-  "runtime-guard.sh","cache: tree — this ward's verdict is a pure function of the tracked tree (no $YMIR_HOME read,","tool","wired","keep",1,132
-  "runtime-pinned-guard.sh","runtime-pinned-guard.sh — a unit that executes from a WORKING tree is a machine running whatever branch","tool","wired","keep",5,77
-  "seat-woven-driver.sh","seat-woven-driver.sh — seat the engine behind `merge=regenerate`, and PROVE it runs.","tool","wired","keep",1,101
-  "secret-guard.sh","secret-guard.sh — refuse to commit obvious secrets or private env files.","tool","wired","keep",10,102
-  "secret-scan.sh","secret-scan.sh — the secret scan's door, and the generator for the operator's own rules.","tool","wired","keep",7,254
-  "secrets-plaintext-guard.sh","secrets-plaintext-guard.sh — the ward for the vault's own shelf (plan 342).","tool","wired","keep",4,142
-  "sensitive-gate.sh","sensitive-gate.sh — one gate for every external surface of a sensitive artifact set.","tool","wired","keep",0,81
-  "share.yaml","The share list for the skills-MCP fixtures — three invented skills, nothing real.","data","wired","keep",2,13
-  "skill.yaml","name: hearth-keeping","data","wired","keep",3,9
-  "skill.yaml","name: rune-counting","data","wired","keep",3,11
-  "skill.yaml","name: word-weaving","data","wired","keep",3,9
-  "skills-share-guard.sh","skills-share-guard.sh — nothing private crosses the skills door.","tool","wired","keep",3,167
-  "soak-pr.sh","soak-pr.sh — the P5 door: a pull request that touches an app runs that app's short soak.","tool","wired","keep",1,69
-  "soak.sh","soak.sh — raise one app from the pin and soak it for leaks (plan 286 P1, P2, P5).","tool","wired","keep",4,457
-  "ssh-roads-guard.sh","FILE='${1:-${SSH_CONFIG:-$HOME/.ssh/config}}'","tool","wired","keep",1,53
-  "subsystem-docs-guard.sh","subsystem-docs-guard.sh — the books a subsystem names must exist, and every governed path must name books.","tool","wired","keep",2,82
-  "syn-arm-pretool-check.sh","syn-arm-pretool-check.sh - PreToolUse seatbelt for watcher-arm bash commands.","tool","tested","keep",3,58
-  "syn-asset-pretool-check.sh","syn-asset-pretool-check.sh — PreToolUse seatbelt for governed paths.","tool","wired","keep",0,91
-  "syn-cd-pretool-check.sh","syn-cd-pretool-check.sh - PreToolUse seatbelt for directory-changing commands.","tool","wired","keep",1,29
-  "syn-guard-pretool-check.sh","syn-guard-pretool-check.sh - PreToolUse seatbelt for the runtime's load-bearing","tool","tested","keep",0,84
-  "syn-spawn-pretool-check.sh","syn-spawn-pretool-check.sh - PreToolUse seatbelt for spawning and for typing.","tool","wired","keep",0,59
-  "syn-turnend-guard.sh","syn-turnend-guard.sh - refuse to let a Brokk turn end blind.","tool","tested","keep",1,52
-  "test_agnostic_audit.sh","test_agnostic_audit.sh — the agnostic audit BITES, and it never publishes the list.","tool","wired","keep",0,147
-  "test_areas_and_injection.sh","test_areas_and_injection.sh — the smoke suite for plan 219 and the arm-holder's inbox.","tool","wired","keep",0,108
-  "test_arm_client_helm.sh","test_arm_client_helm.sh — the arm client's two measured faults (2026-11-10), with stubs.","tool","wired","keep",0,83
-  "test_arm_talk.sh","ROOT='$(cd '$(dirname '$0')/../../..' && pwd)'","tool","wired","keep",0,19
-  "test_board_engine_guard.sh","board-engine-guard refuses a NEW file naming Plane's API, the old bin/gimle/ tree or a Gimlé host from the","tool","wired","keep",1,53
-  "test_broken.sh","export YMIR_HOME='${YMIR_HOME:-$HOME/Documents/ymirhome}'","tool","wired","keep",0,25
-  "test_card_door.sh","test_card_door.sh — the card contract, the door, the three adapters, the ledger and the audit (gimle plan 328).","tool","wired","keep",0,170
-  "test_ci_parity.sh","test_ci_parity.sh — a push run and a pull_request run on one sha print the same verdict.","tool","wired","keep",0,10
-  "test_container_hides_the_hoard.sh","test_container_hides_the_hoard.sh — a container Ymir ships never holds the vault.","tool","wired","keep",1,126
-  "test_desktop_main_guard.sh","desktop-main-guard names a launcher that points into a worktree AND names the fix door.","tool","wired","keep",0,14
-  "test_finding_tally.sh","ROOT='$(cd '$(dirname '$0')/../../..' && pwd)'","tool","wired","keep",0,29
-  "test_fixes_regate.sh","test_fixes_regate.sh — the record gate judges CONTENT, not ceremony (2026-11-16).","tool","wired","keep",1,86
-  "test_fixes_validate.sh","test_fixes_validate.sh — plan 272 fault 10: the fix-note validator judges what a reader needs.","tool","wired","keep",0,23
-  "test_fleet_roads.sh","test_fleet_roads.sh — the ssh-roads ward judges the marked block, and only the marked block.","tool","wired","keep",0,67
-  "test_four_shelves.sh","test_four_shelves.sh — the readers work with the ONE-CYCLE LINKS REMOVED (plan 331.6, 331.8).","tool","wired","keep",0,91
-  "test_gate_directory.sh","test_gate_directory.sh — plan 295 fix S1: the gate list is a DIRECTORY, so two branches that add","tool","wired","keep",1,128
-  "test_gate_pack.sh","test_gate_pack.sh — Ymir's gate pack seats, judges and reports (plan 372).","tool","wired","keep",1,70
-  "test_gather_merge_guard.sh","test_gather_merge_guard.sh — plan 272 fault 9: a gathered batch that landed as one parent is named.","tool","wired","keep",0,26
-  "test_gather_orders_by_base.sh","test_gather_orders_by_base.sh — plan 293 part 7: a packet names the branch it was cut from, and","tool","wired","keep",1,69
-  "test_groa_steps.sh","test_groa_steps.sh — plan 272 fault 5: every Gróa step has a limit and says where it is.","tool","wired","keep",1,39
-  "test_guards_inherited.sh","test_guards_inherited.sh — a ward's finding is OURS only when it names OUR copy of the path.","tool","wired","keep",1,56
-  "test_handoff_packet.sh","test_handoff_packet.sh — proves the packet door reads the schema's packet and refuses a false one.","tool","wired","keep",1,138
-  "test_hermes_seat.sh","test_hermes_seat.sh — the acceptance test for plan 177 H1/H2/H3: Hermes carries the seat, the","tool","wired","migrate → src/ymir_runtime/tests/test_hermes_seat.py",0,193
-  "test_home_sync_clock.sh","test_home_sync_clock.sh — the clock commits the records the house writes itself, and holds on anything else.","tool","wired","keep",0,28
-  "test_hypr_door_guard.sh","test_hypr_door_guard.sh — the ward that keeps every Hyprland act in display-lib.sh (plan 341.2).","tool","wired","keep",1,58
-  "test_main_red.sh","test_main_red.sh — the alarm BITES, and it stays quiet where it must.","tool","wired","keep",1,164
-  "test_maker_names.sh","test_maker_names.sh — RULES/53: the maker ward refuses a model, a maker or an agent harness in prose,","tool","wired","keep",1,134
-  "test_mcp_parity_guard.sh","test_mcp_parity_guard.sh — a door in the register with no MCP tool fails the ward; a waiting door does not.","tool","wired","keep",0,25
-  "test_merge_method.sh","test_merge_method.sh — the merge flag follows the PR's kind (RULES/08, batch road).","tool","wired","keep",0,29
-  "test_mjollnir_clone.sh","test_mjollnir_clone.sh — the door that turns a FAR repo into a workable one (plan 210 P3).","tool","wired","keep",0,110
-  "test_mjollnir_intake.sh","test_mjollnir_intake.sh — the forge's senses (plan 210 P0/P1), proved without a network.","tool","wired","keep",0,179
-  "test_nda_guard.sh","test_nda_guard.sh — the NDA matcher, the git hooks' commands and the Claude write hook, over a FAKE home.","tool","wired","keep",0,129
-  "test_new_doors.sh","test_new_doors.sh — the production tests for the doors built 2026-11-03.","tool","wired","keep",0,70
-  "test_no_delete_merge.sh","test_no_delete_merge.sh — a merge is not blamed for a deletion the merged-in side made (fix 2026-11-18).","tool","wired","keep",0,18
-  "test_no_stale_arm_door.sh","test_no_stale_arm_door.sh — plan 272 fault 3.","tool","wired","keep",0,24
-  "test_notify_stale_pane.sh","test_notify_stale_pane.sh — a remembered pane is proved before it is spoken to (2026-11-16).","tool","wired","keep",0,55
-  "test_opencode_launcher.sh","test_opencode_launcher.sh — plan 262: an OpenCode worker actually starts, and every door","tool","wired","keep",1,155
-  "test_people_guard_people.sh","test_people_guard_people.sh — plan 272 fault 11: the people ward reads handles and rosters, not only names.","tool","wired","keep",0,25
-  "test_pin_refresh.sh","test_pin_refresh.sh — the pin refresher, and the sentence a failed row gets (plan 292).","tool","wired","keep",0,135
-  "test_plan_state.sh","ROOT='$(cd '$(dirname '${BASH_SOURCE[0]}')/../..' && pwd)'; ROOT='$(cd '$ROOT/..' && pwd)'","tool","wired","keep",0,22
-  "test_plan_watch.sh","ROOT='$(cd '$(dirname '$0')/../../..' && pwd)'","tool","wired","keep",0,23
-  "test_pr_identity.sh","test_pr_identity.sh — the ward that judges a pull request: the signature is BUILT, the leaks still refuse.","tool","wired","keep",1,126
-  "test_pr_patterns_mailbox.sh","test_pr_patterns_mailbox.sh — a MAILBOX is an address, a ROLE TOKEN is not.","tool","wired","keep",0,59
-  "test_pr_ship_guard.sh","test_pr_ship_guard.sh — proves the ship door judges the PR and not the branch.","tool","wired","keep",0,49
-  "test_queue_warden.sh","test_queue_warden.sh — the warden is HYGIENE, and its one merge is the heart's, behind one gate.","tool","wired","keep",0,97
-  "test_regenerate_on_merge_cleanup.sh","test_regenerate_on_merge_cleanup.sh — the merge driver leaves no `.merge_file_*` behind (2026-11-12).","tool","wired","keep",0,21
-  "test_registers.sh","test_registers.sh — one door for every generated register.","tool","wired","keep",0,43
-  "test_require_check_keeps_the_checks.sh","test_require_check_keeps_the_checks.sh — the door that writes main's protection must not lose it.","tool","wired","keep",1,135
-  "test_retired_path_guard.sh","retired-path-guard refuses a NEW file naming hodd/state/, hodd/life/ or hodd/workspaces/ (plan 331.9), names","tool","wired","keep",2,54
-  "test_review_mend.sh","here='$(cd '$(dirname '${BASH_SOURCE[0]}')' && pwd)'","tool","wired","keep",0,21
-  "test_review_seat_verdict.sh","test_review_seat_verdict.sh — plan 272 fault 6: a review seat ends in a verdict, or says why it has none.","tool","wired","keep",0,37
-  "test_review_seats.sh","test_review_seats.sh — proves the seats and their mouth, hermetically.","tool","wired","keep",0,92
-  "test_roster.sh","HERE=$(cd -- '$(dirname -- '${BASH_SOURCE[0]}')' && pwd)","tool","wired","keep",0,43
-  "test_rules_compliance_env_file.sh","defaults-guard: prose-only — $YMIR_HOME is NAMED in this file (a gate description, a probe string, a comment) and never read.","tool","wired","keep",1,69
-  "test_rules_compliance_fork_sync.sh","test_rules_compliance_fork_sync.sh — plan 272 fault 7.","tool","wired","keep",0,35
-  "test_skills_mcp.sh","test_skills_mcp.sh — the skills door, proved by command.","tool","wired","keep",0,273
-  "test_smith_pr_open.sh","test_smith_pr_open.sh — a direct-PR smith may open its PR and never merge it; an empty PR URL","tool","wired","keep",0,28
-  "test_soak.sh","test_soak.sh — the planted world for bin/gates/soak.sh (plan 286 P1, P2, P5).","tool","wired","keep",2,136
-  "test_sol_stamps.sh","test_sol_stamps.sh — plan 272 fault 4: every line a person or the helm reads begins with a Sól timestamp,","tool","wired","keep",0,42
-  "test_unit_settle.sh","test_unit_settle.sh — plan 272 fault 12: no old checkout can re-point a pinned unit.","tool","wired","keep",0,48
-  "test_warden_lib.sh","test_warden_lib.sh — plan 290 §3, proven: the wardens act only where the operator names them, only on","tool","wired","keep",2,170
-  "test_wardens_off_until_named.sh","test_wardens_off_until_named.sh — the Allfather's word, proven: an existing installation gets the change,","tool","wired","keep",1,144
-  "test_worker_speaks_to_helm.sh","test_worker_speaks_to_helm.sh — plan 272 faults 1 and 2.","tool","wired","keep",0,43
-  "test_woven_hand_tail.sh","test_woven_hand_tail.sh — a WOVEN page carries a hand section through (RULES/06).","tool","wired","keep",0,133
-  "toolchain.sh","toolchain.sh — the provider wrappers (W0033).","tool","wired","keep",0,75
-  "ui-truth-check.sh","ui-truth-check.sh — the panel's number must equal the machine's number.","tool","wired","keep",0,77
-  "unit-template-check.sh","unit-template-check.sh — every shipped systemd unit template must be a unit systemd","tool","wired","keep",2,99
-  "unit-writer-guard.sh","unit-writer-guard.sh — no script writes a systemd user unit without handing it to the register (plan 272, fault 12).","tool","wired","keep",2,43
-  "update-notes.sh","update-notes.sh — WHAT CHANGED FOR YOU, since your last update.","tool","wired","keep",3,76
-  "usage-ratchet.sh","usage-ratchet.sh — PROVE the doors are used, and fail when the unused pile grows.","tool","wired","keep",1,103
-  "vault-guard.sh","vault-guard.sh — nothing may copy content OUT of the vault (Rule 15).","tool","wired","keep",4,101
-  "vendor-sync.sh","vendor-sync.sh — keep Ymir's gate pack in step with Ymir.","tool","wired","keep",6,87
-  "weave-guard.sh","weave-guard.sh — an index that does not name every file it indexes is refused.","tool","wired","keep",3,85
-  "wedge-notify.sh","wedge-notify.sh — the Ymir wedge-alarm notifier.","tool","wired","keep",1,62
-  "workflow-check.sh","workflow-check.sh — every GitHub Actions workflow must PARSE, before CI is asked to run.","tool","wired","keep",1,78
-  "ymir-config-check.sh","ymir-config-check.sh — the DOOR to the config layer (`src/ymir_runtime/config/`).","tool","wired","keep",0,44
-  "ymir-update-check.sh","ymir-update-check.sh — does a newer Ymir stand on npm?","tool","wired","keep",3,71
+bin[216]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+  "00-the-gate-pack.md","Rule 00 — nothing private here, and the gates judge every change","data","wired","keep",1,29,"-","-"
+  "README.md","`bin/gates/pack/` — the gate pack's source","data","tested","keep",73,-,"-","-"
+  "SKILL.md","---","data","tested","keep",32,23,"-","-"
+  "SKILL.md","---","data","tested","keep",32,23,"-","-"
+  "SKILL.md","---","data","tested","keep",32,22,"-","-"
+  "agnostic-audit.sh","agnostic-audit.sh — the public repository, judged agnostic (RULES/04, RULES/25, plan 287).","tool","wired","keep",8,441,"unproven","own"
+  "app-folder-guard.sh","cache: tree — this ward's verdict is a pure function of the tracked tree (no $YMIR_HOME read,","tool","tested","keep",1,140,"tested","stamped"
+  "app-functional-guard.sh","app-functional-guard.sh — AN UPDATE THAT LEAVES AN APP UNRUNNABLE IS NOT AN UPDATE.","tool","wired","keep",1,138,"unproven","own"
+  "areas-guard.sh","areas-guard (tree ward) — the canon and the copy that travels must not drift.","tool","wired","keep",8,118,"unproven","exempt"
+  "blocking-door-guard.sh","cache: tree — the verdict is a pure function of the tracked tree.","tool","wired","keep",1,69,"unproven","own"
+  "board-engine-guard.sh","board-engine-guard.sh — a NEW file in Ymir may not carry one board engine's code (plan 335, the split).","tool","wired","keep",2,123,"unproven","own"
+  "branch-current.sh","branch-current.sh — a branch is based on CURRENT main before it is offered.","tool","tested","keep",2,100,"tested","own"
+  "branch-guard.sh","branch-guard.sh — Rule 08: no push may land on a protected branch.","tool","tested","keep",3,149,"tested","own"
+  "broken-known.tsv","Scripts known not to parse, so the inventory gate passes while their mend is on its way.","data","wired","keep",1,4,"-","-"
+  "capabilities.sh","A GENERATED FILE MUST BE A FUNCTION OF CONTENT ALONE (0.1.94/0.1.95/0.1.97 — three","tool","wired","keep",17,349,"unproven","stamped"
+  "capability_cards.py","'''capability_cards.py — the capability cards, read from the scripts themselves (the engine of `capabilities.sh`).","tool","wired","keep",2,368,"unproven","own"
+  "card-guard.sh","cache: tree","tool","wired","keep",1,49,"unproven","own"
+  "cdp.mjs","// cdp.mjs — the DevTools driver behind bin/gates/soak.sh (plan 286 P1, P2, P5).","data","wired","keep",2,942,"-","stamped"
+  "check-row.md","One measured row","data","wired","keep",2,14,"-","-"
+  "ci-verify.sh","ci-verify.sh — what CI must prove, in one command, for BOTH hosts.","tool","tested","keep",16,122,"tested","own"
+  "claim-guard.sh","claim-guard.sh — the push ward that reads the claims ledger (plan 343.14).","tool","wired","keep",0,54,"unproven","own"
+  "claude-pretool.sh","claude-pretool.sh — Claude Code's PreToolUse seam onto the house's pre-tool checks (plan 239 P2).","tool","wired","keep",0,29,"unproven","stamped"
+  "claude-stop-arm.sh","claude-stop-arm.sh — Claude Code's Stop-hook arm: ONE client per session, only for the helm,","tool","wired","keep",2,65,"unproven","stamped"
+  "confidential-guard.sh","confidential-guard.sh — while a confidential session is live, nothing outside the","tool","wired","keep",2,63,"unproven","own"
+  "constellation-grant-guard.sh","constellation-grant-guard.sh — the road's own ward.","tool","wired","keep",1,100,"unproven","own"
+  "contracts-check.sh","contracts-check.sh — the typed surfaces' proof, in one command.","tool","tested","keep",1,122,"tested","own"
+  "cron-guard.sh","cron-guard.sh — the shipped tree must satisfy its own schedule.","tool","wired","keep",2,98,"unproven","own"
+  "dead-code-guard.sh","dead-code-guard.sh — code that exists and is never reached is a claim that a feature exists.","tool","wired","keep",3,265,"unproven","own"
+  "defaults-guard.sh","defaults-guard.sh — ONE PLACE KNOWS WHERE THINGS LIVE.","tool","tested","keep",3,180,"tested","own"
+  "design-check.sh","design-check.sh — one identity, two renderers: they must agree.","tool","wired","keep",0,93,"unproven","own"
+  "desktop-main-guard.sh","cache: tree — this ward's verdict is a pure function of the tracked tree (no $YMIR_HOME read,","tool","wired","keep",3,47,"unproven","stamped"
+  "doc-sweep.sh","doc-sweep.sh — the shelf-sweeper (plan 63): find the operator's documents, inside","tool","tested","keep",0,600,"tested","own"
+  "docs-claims-guard.sh","docs-claims-guard.sh — Rule 27: a user-facing document may not name a road that is closed.","tool","wired","keep",2,40,"unproven","own"
+  "docs-guard.sh","docs-guard.sh — docs/ is the PUBLIC, user-facing tree.","tool","wired","keep",3,57,"unproven","stamped"
+  "doors.sh","doors.sh — a door register for ANY directory, rendered from the tree (plan 115 P7).","tool","wired","migrate → src/ymir_runtime/doors.py",11,32,"unproven","own"
+  "extension-api-check.sh","extension-api-check.sh — a Ymir extension must speak Pi's ACTUAL tool API.","tool","wired","keep",1,115,"unproven","stamped"
+  "feature-inventory.sh","feature-inventory.sh — every feature the system CLAIMS, in one checklist.","tool","wired","keep",0,88,"unproven","own"
+  "features-guard.sh","features-guard.sh — every feature page is catalogued (Rule 14).","tool","wired","keep",2,73,"unproven","own"
+  "files.txt","files.txt — Ymir's wards that the gate pack copies into an app repository, byte for byte, at the same path.","data","wired","keep",2,21,"-","-"
+  "fix-note.md","Fix note template","data","wired","keep",2,26,"-","-"
+  "fixes-guard.sh","fixes-guard.sh — the delivery gate reads, and it checks the RECORD.","tool","tested","keep",9,276,"tested","own"
+  "fixes.sh","fixes.sh — the fix notes.","tool","wired","keep",7,176,"unproven","own"
+  "fleet-version-guard.sh","fleet-version-guard.sh — the three labels and the two trees must agree, or say so.","tool","wired","keep",1,62,"unproven","own"
+  "folders.tsv","The purpose of every folder under bin/ — ONE line each, the single place it is kept.","data","wired","keep",2,41,"-","-"
+  "fresh-base-check.sh","fresh-base-check.sh — does this work start on the LATEST codebase?","tool","wired","keep",1,74,"unproven","own"
+  "gate-verdict.sh","gate-verdict.sh — record the verdict for one sha.","tool","wired","keep",1,28,"unproven","stamped"
+  "gates.test.sh","gates.test.sh — every gate refuses its planted fault, and lets a clean change pass.","tool","wired","keep",4,141,"unproven","-"
+  "gather-merge-guard.sh","gather-merge-guard.sh — a gathered batch keeps its history (plan 272, fault 9).","tool","wired","keep",1,61,"unproven","own"
+  "git-clobber-guard.sh","git-clobber-guard.sh — no command that throws away uncommitted work.","tool","wired","keep",0,86,"unproven","own"
+  "gitleaks.toml",".gitleaks.toml — what gitleaks reads in this repository (bin/gates/secret-scan.sh, CI).","data","wired","keep",6,25,"-","-"
+  "guards-scope.test.sh","guards-scope.test.sh — prove the pre-push gate bites, and only where it should.","tool","wired","keep",0,130,"unproven","-"
+  "guards.sh","guards.sh — every TREE ward, in one command.","tool","wired","keep",33,494,"unproven","own"
+  "hearth-guard.sh","hearth-guard.sh — one capability, one implementation: a second copy is a fault, and two","tool","wired","keep",1,91,"unproven","own"
+  "help-exempt.tsv","Entry scripts bin/gates/help-line.py does not require --help of.","data","wired","keep",2,24,"-","-"
+  "help-line.py","'''help-line.py — every entry script under bin/ answers --help before it does anything.","tool","wired","keep",209,221,"unproven","stamped"
+  "hoard-guard.sh","hoard-guard.sh — the ward for the PRIVATE HOME repo ($YMIR_HOME).","tool","wired","keep",3,159,"unproven","own"
+  "home-contract-check.sh","home-contract-check.sh — the contract that raises a home is itself checked.","tool","wired","keep",2,169,"unproven","own"
+  "home-contract-guard.sh","home-contract-guard.sh — the contract that raises a user's home is checked (Rule 42).","tool","wired","keep",1,57,"unproven","own"
+  "home-index-check.sh","home-index-check.sh — every shelf in the home has an index, and the index is honest.","tool","wired","keep",1,84,"unproven","stamped"
+  "house-colour-guard.py","'''house-colour-guard.py — the engine behind house-colour-guard.sh (RULES/54).","tool","wired","keep",1,365,"unproven","stamped"
+  "house-colour-guard.sh","cache: tree — this ward's verdict is a pure function of the tracked tree (no $YMIR_HOME read,","tool","wired","keep",2,94,"unproven","own"
+  "hypr-door-guard.sh","cache: tree — this ward's verdict is a pure function of the tracked tree (no $YMIR_HOME read,","tool","wired","keep",3,74,"unproven","own"
+  "identity-guard.sh","identity-guard.sh — a commit that leaves by push must not publish a private mailbox.","tool","wired","keep",12,162,"unproven","own"
+  "install-hooks.sh","install-hooks.sh — seat this repository's hooks (.githooks/) so every commit and push meets the gates.","tool","wired","keep",5,20,"unproven","exempt"
+  "inventory-guard.sh","inventory-guard.sh — a register that runs in no gate is a capability that is silently absent.","tool","wired","keep",4,54,"unproven","own"
+  "inventory.sh","inventory.sh — the honest index of the two shelves nobody can read.","tool","wired","keep",26,575,"unproven","stamped"
+  "language-guard.sh","language-guard.sh — two tongues: English for the work, Old Norse for the names.","tool","wired","keep",2,270,"unproven","own"
+  "launchd-layer.sh","launchd-layer.sh — both macOS service-layer tests, in one door (plan 293).","tool","wired","keep",1,54,"unproven","own"
+  "loud-stop.sh","loud-stop.sh — source it after `set -e`: a script that stops on a failed command says where, and the house hears it","tool","wired","keep",3,54,"unproven","own"
+  "main-red.sh","main-red.sh — ONE issue names a red main, and it names the hand that broke it.","tool","wired","keep",4,348,"unproven","own"
+  "maker-allow.txt","maker-allow.txt — the one allow file for bin/forge/maker-names.py (RULES/53).","data","wired","keep",8,43,"-","-"
+  "maker-guard.sh","maker-guard.sh — the ward over what a commit or a pull request SAYS (RULES/53).","tool","wired","keep",12,58,"unproven","exempt"
+  "maker-words.txt","maker-words.txt — the word list for bin/forge/maker-names.py (RULES/53).","data","wired","keep",8,36,"-","-"
+  "mcp-parity-guard.sh","mcp-parity-guard.sh — every door in bin/mcp/doors.yaml has its MCP tool (plan 358, 2026-11-22).","tool","wired","keep",3,53,"unproven","stamped"
+  "merge-guard.sh","merge-guard.sh — the arm holder alone merges; a worker never merges its own PR (RULES/08, plan 354).","tool","wired","keep",2,22,"unproven","stamped"
+  "model-alias-check.sh","model-alias-check.sh — does every alias a body names resolve in the fleet?","tool","wired","keep",1,332,"unproven","own"
+  "model-rows-guard.sh","model-rows-guard.sh — every agent row names a model THIS machine can actually serve.","tool","wired","keep",1,111,"unproven","stamped"
+  "mutation-run.sh","mutation-run.sh — a test proves itself by failing: each fixed bug is put back, and its test must go red (plan 389, phase 4).","tool","wired","keep",0,97,"unproven","own"
+  "nda-guard.py","'''nda-guard — company, client and NDA-project names never reach Ymir's public repository.","tool","wired","keep",3,182,"unproven","stamped"
+  "nda-guard.sh","nda-guard.sh — company, client and NDA-project names never reach the public repo (RULES/04, 2026-11-12).","tool","wired","keep",2,37,"unproven","forwards"
+  "ndalib.py","'''ndalib — the NDA matcher: company, client and NDA-project names never enter the public tree.","tool","wired","keep",3,208,"unproven","-"
+  "nidhogg.sh","nidhogg.sh — Níðhöggr, the gnawer at the root.","tool","wired","keep",4,304,"unproven","own"
+  "pack.sh","pack.sh — Ymir's gate pack: one set of gates, kept here, seated byte for byte in every app repository.","tool","wired","keep",8,169,"unproven","stamped"
+  "packaging-guard.sh","cache: tree — this ward's verdict is a pure function of the tracked tree (no $YMIR_HOME read,","tool","wired","keep",2,123,"unproven","own"
+  "path-ledger-guard.sh","path-ledger-guard.sh — Rule 25: a path that MOVED may not be referenced again.","tool","tested","keep",1,130,"tested","stamped"
+  "path-legality-guard.sh","path-legality-guard.sh — a tracked path must be a name EVERY host can hold.","tool","wired","keep",1,126,"unproven","own"
+  "people-guard.sh","people-guard.sh — the public tree holds no people.","tool","wired","keep",1,128,"unproven","own"
+  "perm-guard.sh","perm-guard.sh — flag agent profiles whose permissions are self-defeating.","tool","wired","keep",0,34,"unproven","stamped"
+  "pkill-guard.sh","cache: tree — this ward's verdict is a pure function of the tracked tree (no $YMIR_HOME read,","tool","wired","keep",1,182,"unproven","own"
+  "plan-audit.sh","plan-audit.sh — the plan CONTRACT, as a check over the ledger shelf.","tool","wired","keep",1,872,"unproven","own"
+  "plan.md","Plan template","data","tested","keep",11,32,"-","-"
+  "portability-ratchet.sh","portability-ratchet.sh — the GNU-only callers may go DOWN, never up.","tool","wired","keep",1,110,"unproven","own"
+  "pr-identity-guard.sh","pr-identity-guard.sh — the ward that judges a pull request, and the place the signature lives.","tool","wired","keep",9,169,"unproven","exempt"
+  "pr-ship-guard.sh","pr-ship-guard.sh — Rule 08, the ship door: the BRANCH is a smith's to push; the PR is not.","tool","wired","keep",2,175,"unproven","own"
+  "private-guard.py","'''private-guard — private structure and protected material never cross a surface.'''","tool","tested","keep",5,180,"tested","exempt"
+  "private-guard.sh","private-guard.sh — private structure and NDA material never cross a surface.","tool","tested","keep",3,10,"tested","forwards"
+  "public-data-guard.sh","public-data-guard.sh — the TREE scan for RULES/04: templates and logic, and nothing private.","tool","wired","keep",5,40,"unproven","exempt"
+  "public-data-ward.test.sh","public-data-ward.test.sh — prove the RULES/04 ward BITES.","tool","wired","keep",2,132,"unproven","-"
+  "public-guard.py","'''public-guard.py — the public tree carries TEMPLATES and LOGIC, and nothing private.","tool","wired","keep",7,463,"unproven","own"
+  "public-guard.sh","public-guard.sh — the OLDER door to RULES/04's judgement: templates and logic, nothing private.","tool","wired","keep",3,34,"unproven","exempt"
+  "push-road.test.sh","push-road.test.sh — prove the push road mends of plan 339.1, in a THROWAWAY CLONE.","tool","wired","keep",1,172,"unproven","-"
+  "queue.sh","queue.sh — THE work queue, and it is DERIVED, never authored.","tool","wired","migrate → src/ymir_runtime/state/queue.py",10,197,"unproven","stamped"
+  "readme-claims.sh","readme-claims.sh — the user-facing documents must not claim what the tree does not hold.","tool","wired","keep",1,106,"unproven","own"
+  "registers-guard.sh","registers-guard.sh — every generated register is current.","tool","wired","keep",3,19,"unproven","stamped"
+  "registers.sh","registers.sh — every generated register, through one door.","tool","wired","keep",5,88,"unproven","own"
+  "repo-scrub.sh","repo-scrub.sh — purge private paths from ALL git history before going public.","tool","wired","keep",0,77,"unproven","own"
+  "require-check.sh","require-check.sh — the required status check on main, read WHOLE and written without loss.","tool","wired","keep",2,139,"unproven","own"
+  "retired-path-guard.sh","retired-path-guard.sh — a NEW file may not name a retired home path (plan 331.9).","tool","wired","keep",2,87,"unproven","own"
+  "rules-compliance-guard.sh","rules-compliance-guard.sh — a push proves the house's own rules were followed.","tool","wired","keep",4,180,"unproven","stamped"
+  "rules-number-guard.sh","cache: tree — this ward's verdict is a pure function of the tracked tree (no $YMIR_HOME read,","tool","tested","keep",1,94,"tested","stamped"
+  "run-gates.sh","run-gates.sh — the one door to this repository's gates.","tool","wired","keep",10,166,"unproven","exempt"
+  "runtime-guard.sh","cache: tree — this ward's verdict is a pure function of the tracked tree (no $YMIR_HOME read,","tool","wired","keep",1,132,"unproven","own"
+  "runtime-pinned-guard.sh","runtime-pinned-guard.sh — a unit that executes from a WORKING tree is a machine running whatever branch","tool","wired","keep",5,79,"unproven","stamped"
+  "script-audit.py","card:","tool","wired","keep",2,175,"unproven","own"
+  "script-hardening-guard.sh","cache: tree","tool","wired","keep",2,75,"unproven","own"
+  "seat-woven-driver.sh","seat-woven-driver.sh — seat the engine behind `merge=regenerate`, and PROVE it runs.","tool","wired","keep",1,101,"unproven","own"
+  "secret-guard.sh","secret-guard.sh — refuse to commit obvious secrets or private env files.","tool","wired","keep",10,102,"unproven","own"
+  "secret-scan.sh","secret-scan.sh — the secret scan's door, and the generator for the operator's own rules.","tool","wired","keep",7,254,"unproven","own"
+  "secrets-plaintext-guard.sh","secrets-plaintext-guard.sh — the ward for the vault's own shelf (plan 342).","tool","wired","keep",4,142,"unproven","own"
+  "sensitive-gate.sh","sensitive-gate.sh — one gate for every external surface of a sensitive artifact set.","tool","wired","keep",0,83,"unproven","stamped"
+  "share.yaml","The share list for the skills-MCP fixtures — three invented skills, nothing real.","data","wired","keep",2,13,"-","-"
+  "skill.yaml","name: hearth-keeping","data","wired","keep",3,9,"-","-"
+  "skill.yaml","name: rune-counting","data","wired","keep",3,11,"-","-"
+  "skill.yaml","name: word-weaving","data","wired","keep",3,9,"-","-"
+  "skills-share-guard.sh","skills-share-guard.sh — nothing private crosses the skills door.","tool","wired","keep",3,167,"unproven","own"
+  "soak-pr.sh","soak-pr.sh — the P5 door: a pull request that touches an app runs that app's short soak.","tool","wired","keep",1,69,"unproven","own"
+  "soak.sh","soak.sh — raise one app from the pin and soak it for leaks (plan 286 P1, P2, P5).","tool","wired","keep",4,457,"unproven","own"
+  "ssh-roads-guard.sh","--help is answered before anything runs (bin/gates/help-line.py)","tool","wired","keep",1,55,"unproven","stamped"
+  "subsystem-docs-guard.sh","subsystem-docs-guard.sh — the books a subsystem names must exist, and every governed path must name books.","tool","wired","keep",2,82,"unproven","own"
+  "syn-arm-pretool-check.sh","syn-arm-pretool-check.sh - PreToolUse seatbelt for watcher-arm bash commands.","tool","tested","keep",3,60,"tested","stamped"
+  "syn-asset-pretool-check.sh","syn-asset-pretool-check.sh — PreToolUse seatbelt for governed paths.","tool","wired","keep",0,93,"unproven","stamped"
+  "syn-cd-pretool-check.sh","syn-cd-pretool-check.sh - PreToolUse seatbelt for directory-changing commands.","tool","wired","keep",1,31,"unproven","stamped"
+  "syn-guard-pretool-check.sh","syn-guard-pretool-check.sh - PreToolUse seatbelt for the runtime's load-bearing","tool","tested","keep",0,86,"tested","stamped"
+  "syn-spawn-pretool-check.sh","syn-spawn-pretool-check.sh - PreToolUse seatbelt for spawning and for typing.","tool","wired","keep",0,61,"unproven","stamped"
+  "syn-turnend-guard.sh","syn-turnend-guard.sh - refuse to let a Brokk turn end blind.","tool","tested","keep",1,54,"tested","stamped"
+  "test_agnostic_audit.sh","test_agnostic_audit.sh — the agnostic audit BITES, and it never publishes the list.","tool","wired","keep",0,147,"unproven","-"
+  "test_areas_and_injection.sh","test_areas_and_injection.sh — the smoke suite for plan 219 and the arm-holder's inbox.","tool","wired","keep",0,108,"unproven","-"
+  "test_arm_client_helm.sh","test_arm_client_helm.sh — the arm client's two measured faults (2026-11-10), with stubs.","tool","wired","keep",0,83,"unproven","-"
+  "test_arm_talk.sh","ROOT='$(cd '$(dirname '$0')/../../..' && pwd)'","tool","wired","keep",0,19,"unproven","-"
+  "test_bin_help_and_state.sh","test_bin_help_and_state.sh — the --help gate can fail, its stamp stops a script before it acts, and the","tool","wired","keep",0,58,"unproven","-"
+  "test_board_engine_guard.sh","board-engine-guard refuses a NEW file naming Plane's API, the old bin/gimle/ tree or a Gimlé host from the","tool","wired","keep",1,53,"unproven","-"
+  "test_broken.sh","export YMIR_HOME='${YMIR_HOME:-$HOME/Documents/ymirhome}'","tool","wired","keep",0,25,"unproven","-"
+  "test_capability_cards.sh","test_capability_cards.sh — one card registry, read by every door (plan 385).","tool","wired","keep",2,72,"unproven","-"
+  "test_card_door.sh","test_card_door.sh — the card contract, the door, the three adapters, the ledger and the audit (gimle plan 328).","tool","wired","keep",0,170,"unproven","-"
+  "test_ci_parity.sh","test_ci_parity.sh — a push run and a pull_request run on one sha print the same verdict.","tool","wired","keep",0,10,"unproven","-"
+  "test_container_hides_the_hoard.sh","test_container_hides_the_hoard.sh — a container Ymir ships never holds the vault.","tool","wired","keep",1,126,"unproven","-"
+  "test_desktop_main_guard.sh","desktop-main-guard names a launcher that points into a worktree AND names the fix door.","tool","wired","keep",0,14,"unproven","-"
+  "test_finding_tally.sh","ROOT='$(cd '$(dirname '$0')/../../..' && pwd)'","tool","wired","keep",0,29,"unproven","-"
+  "test_fixes_regate.sh","test_fixes_regate.sh — the record gate judges CONTENT, not ceremony (2026-11-16).","tool","wired","keep",1,86,"unproven","-"
+  "test_fixes_validate.sh","test_fixes_validate.sh — plan 272 fault 10: the fix-note validator judges what a reader needs.","tool","wired","keep",1,23,"unproven","-"
+  "test_fleet_roads.sh","test_fleet_roads.sh — the ssh-roads ward judges the marked block, and only the marked block.","tool","wired","keep",0,67,"unproven","-"
+  "test_four_shelves.sh","test_four_shelves.sh — the readers work with the ONE-CYCLE LINKS REMOVED (plan 331.6, 331.8).","tool","wired","keep",0,91,"unproven","-"
+  "test_gate_directory.sh","test_gate_directory.sh — plan 295 fix S1: the gate list is a DIRECTORY, so two branches that add","tool","wired","keep",1,128,"unproven","-"
+  "test_gate_pack.sh","test_gate_pack.sh — Ymir's gate pack seats, judges and reports (plan 372).","tool","wired","keep",1,70,"unproven","-"
+  "test_gather_merge_guard.sh","test_gather_merge_guard.sh — plan 272 fault 9: a gathered batch that landed as one parent is named.","tool","wired","keep",0,26,"unproven","-"
+  "test_gather_orders_by_base.sh","test_gather_orders_by_base.sh — plan 293 part 7: a packet names the branch it was cut from, and","tool","wired","keep",1,69,"unproven","-"
+  "test_groa_steps.sh","test_groa_steps.sh — plan 272 fault 5: every Gróa step has a limit and says where it is.","tool","wired","keep",1,39,"unproven","-"
+  "test_guards_inherited.sh","test_guards_inherited.sh — a ward's finding is OURS only when it names OUR copy of the path.","tool","wired","keep",1,56,"unproven","-"
+  "test_handoff_packet.sh","test_handoff_packet.sh — proves the packet door reads the schema's packet and refuses a false one.","tool","wired","keep",1,138,"unproven","-"
+  "test_hermes_seat.sh","test_hermes_seat.sh — the acceptance test for plan 177 H1/H2/H3: Hermes carries the seat, the","tool","wired","migrate → src/ymir_runtime/tests/test_hermes_seat.py",0,193,"unproven","-"
+  "test_home_sync_clock.sh","test_home_sync_clock.sh — the clock commits the records the house writes itself, and holds on anything else.","tool","wired","keep",0,28,"unproven","-"
+  "test_hypr_door_guard.sh","test_hypr_door_guard.sh — the ward that keeps every Hyprland act in display-lib.sh (plan 341.2).","tool","wired","keep",1,58,"unproven","-"
+  "test_main_red.sh","test_main_red.sh — the alarm BITES, and it stays quiet where it must.","tool","wired","keep",1,164,"unproven","-"
+  "test_maker_names.sh","test_maker_names.sh — RULES/53: the maker ward refuses a model, a maker or an agent harness in prose,","tool","wired","keep",1,134,"unproven","-"
+  "test_mcp_parity_guard.sh","test_mcp_parity_guard.sh — a door in the register with no MCP tool fails the ward; a waiting door does not.","tool","wired","keep",0,25,"unproven","-"
+  "test_merge_method.sh","test_merge_method.sh — the merge flag follows the PR's kind (RULES/08, batch road).","tool","wired","keep",0,29,"unproven","-"
+  "test_mjollnir_clone.sh","test_mjollnir_clone.sh — the door that turns a FAR repo into a workable one (plan 210 P3).","tool","wired","keep",0,110,"unproven","-"
+  "test_mjollnir_intake.sh","test_mjollnir_intake.sh — the forge's senses (plan 210 P0/P1), proved without a network.","tool","wired","keep",0,179,"unproven","-"
+  "test_nda_guard.sh","test_nda_guard.sh — the NDA matcher, the git hooks' commands and the Claude write hook, over a FAKE home.","tool","wired","keep",0,129,"unproven","-"
+  "test_new_doors.sh","test_new_doors.sh — the production tests for the doors built 2026-11-03.","tool","wired","keep",0,70,"unproven","-"
+  "test_no_delete_merge.sh","test_no_delete_merge.sh — a merge is not blamed for a deletion the merged-in side made (fix 2026-11-18).","tool","wired","keep",0,18,"unproven","-"
+  "test_no_stale_arm_door.sh","test_no_stale_arm_door.sh — plan 272 fault 3.","tool","wired","keep",0,24,"unproven","-"
+  "test_notify_stale_pane.sh","test_notify_stale_pane.sh — a remembered pane is proved before it is spoken to (2026-11-16).","tool","wired","keep",0,55,"unproven","-"
+  "test_opencode_launcher.sh","test_opencode_launcher.sh — plan 262: an OpenCode worker actually starts, and every door","tool","wired","keep",1,157,"unproven","-"
+  "test_people_guard_people.sh","test_people_guard_people.sh — plan 272 fault 11: the people ward reads handles and rosters, not only names.","tool","wired","keep",0,25,"unproven","-"
+  "test_pin_refresh.sh","test_pin_refresh.sh — the pin refresher, and the sentence a failed row gets (plan 292).","tool","wired","keep",0,135,"unproven","-"
+  "test_plan_state.sh","ROOT='$(cd '$(dirname '${BASH_SOURCE[0]}')/../..' && pwd)'; ROOT='$(cd '$ROOT/..' && pwd)'","tool","wired","keep",0,22,"unproven","-"
+  "test_plan_watch.sh","ROOT='$(cd '$(dirname '$0')/../../..' && pwd)'","tool","wired","keep",0,23,"unproven","-"
+  "test_pr_identity.sh","test_pr_identity.sh — the ward that judges a pull request: the signature is BUILT, the leaks still refuse.","tool","wired","keep",1,126,"unproven","-"
+  "test_pr_patterns_mailbox.sh","test_pr_patterns_mailbox.sh — a MAILBOX is an address, a ROLE TOKEN is not.","tool","wired","keep",0,59,"unproven","-"
+  "test_pr_ship_guard.sh","test_pr_ship_guard.sh — proves the ship door judges the PR and not the branch.","tool","wired","keep",0,49,"unproven","-"
+  "test_queue_warden.sh","test_queue_warden.sh — the warden is HYGIENE, and its one merge is the heart's, behind one gate.","tool","wired","keep",0,97,"unproven","-"
+  "test_regenerate_on_merge_cleanup.sh","test_regenerate_on_merge_cleanup.sh — the merge driver leaves no `.merge_file_*` behind (2026-11-12).","tool","wired","keep",0,21,"unproven","-"
+  "test_registers.sh","test_registers.sh — one door for every generated register.","tool","wired","keep",0,43,"unproven","-"
+  "test_require_check_keeps_the_checks.sh","test_require_check_keeps_the_checks.sh — the door that writes main's protection must not lose it.","tool","wired","keep",1,135,"unproven","-"
+  "test_retired_path_guard.sh","retired-path-guard refuses a NEW file naming hodd/state/, hodd/life/ or hodd/workspaces/ (plan 331.9), names","tool","wired","keep",2,54,"unproven","-"
+  "test_review_mend.sh","here='$(cd '$(dirname '${BASH_SOURCE[0]}')' && pwd)'","tool","wired","keep",0,47,"unproven","-"
+  "test_review_seat_verdict.sh","test_review_seat_verdict.sh — plan 272 fault 6: a review seat ends in a verdict, or says why it has none.","tool","wired","keep",0,37,"unproven","-"
+  "test_review_seats.sh","test_review_seats.sh — proves the seats and their mouth, hermetically.","tool","wired","keep",0,92,"unproven","-"
+  "test_roster.sh","HERE=$(cd -- '$(dirname -- '${BASH_SOURCE[0]}')' && pwd)","tool","wired","keep",0,43,"unproven","-"
+  "test_rules_compliance_env_file.sh","defaults-guard: prose-only — $YMIR_HOME is NAMED in this file (a gate description, a probe string, a comment) and never read.","tool","wired","keep",1,69,"-","-"
+  "test_rules_compliance_fork_sync.sh","test_rules_compliance_fork_sync.sh — plan 272 fault 7.","tool","wired","keep",0,35,"unproven","-"
+  "test_script_audit.sh","test_script_audit.sh — each planted silent-death shape is found, clean shell is not, nothing is changed (plan 389).","tool","wired","keep",3,61,"unproven","-"
+  "test_seat_check_writes_nothing.sh","test_seat_check_writes_nothing.sh — `seat-surface.sh --check` reads the seat files and writes none (plan 389).","tool","wired","keep",0,23,"unproven","-"
+  "test_skills_mcp.sh","test_skills_mcp.sh — the skills door, proved by command.","tool","wired","keep",0,273,"unproven","-"
+  "test_smith_pr_open.sh","test_smith_pr_open.sh — a direct-PR smith may open its PR and never merge it; an empty PR URL","tool","wired","keep",0,28,"unproven","-"
+  "test_soak.sh","test_soak.sh — the planted world for bin/gates/soak.sh (plan 286 P1, P2, P5).","tool","wired","keep",2,136,"unproven","-"
+  "test_sol_stamps.sh","test_sol_stamps.sh — plan 272 fault 4: every line a person or the helm reads begins with a Sól timestamp,","tool","wired","keep",0,42,"unproven","-"
+  "test_unit_settle.sh","test_unit_settle.sh — plan 272 fault 12: no old checkout can re-point a pinned unit.","tool","wired","keep",0,48,"unproven","-"
+  "test_warden_lib.sh","test_warden_lib.sh — plan 290 §3, proven: the wardens act only where the operator names them, only on","tool","wired","keep",2,170,"unproven","-"
+  "test_wardens_off_until_named.sh","test_wardens_off_until_named.sh — the Allfather's word, proven: an existing installation gets the change,","tool","wired","keep",1,144,"unproven","-"
+  "test_worker_speaks_to_helm.sh","test_worker_speaks_to_helm.sh — plan 272 faults 1 and 2.","tool","wired","keep",0,43,"unproven","-"
+  "test_woven_hand_tail.sh","test_woven_hand_tail.sh — a WOVEN page carries a hand section through (RULES/06).","tool","wired","keep",0,133,"unproven","-"
+  "toolchain.sh","toolchain.sh — the provider wrappers (W0033).","tool","wired","keep",0,75,"unproven","own"
+  "ui-truth-check.sh","ui-truth-check.sh — the panel's number must equal the machine's number.","tool","wired","keep",0,77,"unproven","own"
+  "unit-template-check.sh","unit-template-check.sh — every shipped systemd unit template must be a unit systemd","tool","wired","keep",2,101,"unproven","stamped"
+  "unit-writer-guard.sh","unit-writer-guard.sh — no script writes a systemd user unit without handing it to the register (plan 272, fault 12).","tool","wired","keep",2,43,"unproven","own"
+  "update-notes.sh","update-notes.sh — WHAT CHANGED FOR YOU, since your last update.","tool","wired","keep",3,78,"unproven","stamped"
+  "usage-ratchet.sh","usage-ratchet.sh — PROVE the doors are used, and fail when the unused pile grows.","tool","wired","keep",1,105,"unproven","stamped"
+  "vault-guard.sh","vault-guard.sh — nothing may copy content OUT of the vault (Rule 15).","tool","wired","keep",4,101,"unproven","own"
+  "vendor-sync.sh","vendor-sync.sh — keep Ymir's gate pack in step with Ymir.","tool","wired","keep",7,87,"unproven","exempt"
+  "weave-guard.sh","weave-guard.sh — an index that does not name every file it indexes is refused.","tool","wired","keep",3,85,"unproven","own"
+  "wedge-notify.sh","wedge-notify.sh — the Ymir wedge-alarm notifier.","tool","wired","keep",1,64,"unproven","stamped"
+  "workflow-check.sh","workflow-check.sh — every GitHub Actions workflow must PARSE, before CI is asked to run.","tool","wired","keep",1,80,"unproven","stamped"
+  "ymir-config-check.sh","ymir-config-check.sh — the DOOR to the config layer (`src/ymir_runtime/config/`).","tool","wired","keep",0,44,"unproven","own"
+  "ymir-update-check.sh","ymir-update-check.sh — does a newer Ymir stand on npm?","tool","wired","keep",3,71,"unproven","own"
 
-**Tally.** verdict: wired=183, tested=20
+**Tally.** verdict: wired=196, tested=20
 
-**Tally.** disposition: keep=200, migrate → src/ymir_runtime/doors.py=1, migrate → src/ymir_runtime/state/queue.py=1, migrate → src/ymir_runtime/tests/test_hermes_seat.py=1
+**Tally.** disposition: keep=213, migrate → src/ymir_runtime/doors.py=1, migrate → src/ymir_runtime/state/queue.py=1, migrate → src/ymir_runtime/tests/test_hermes_seat.py=1
+
+**Tally.** state: unproven=180, -=21, tested=15

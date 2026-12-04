@@ -6,6 +6,7 @@
 # Writes email.md (plain text) and email.html (the same letter, designed) beside the
 # record. Nothing is hand-maintained: counts, decisions and owners come from record.json.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/bin/gates/loud-stop.sh" "snotra-render-email.sh" snotra  # plan 389: a stop says where
 ROOT="$(d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; s="$d"; while [ "$d" != / ] && { [ ! -d "$d/RULES" ] || [ ! -d "$d/.agents" ]; }; do d="$(dirname "$d")"; done; { [ -d "$d/RULES" ] && [ -d "$d/.agents" ]; } || d="$s"; printf '%s' "$d")"
 if [ -z "${YMIR_HOME:-}" ]; then . "$ROOT/bin/vault/hoard-lib.sh" 2>/dev/null || true; ymir_home_root YMIR_HOME 2>/dev/null || true; fi
 export YMIR_HOME

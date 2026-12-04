@@ -20,13 +20,13 @@ is 3 "no file: check says so" check
 
 cp "$ROOT/config/permissions.yaml.example" "$F"
 is 0 "the shipped example passes its own schema" check
-grep -q 'declared but read by no door yet: tools, merge, autonomy, outbound' <<<"$out" && ok "check names every section nothing reads" || bad "unread" "$out"
+grep -q 'declared but read by no door yet: tools, autonomy, outbound' <<<"$out" && ok "check names every section nothing reads" || bad "unread" "$out"
 is 3 "an unset key is not answered" get review.model
 
 printf 'version: 1\n' > "$F"
 out="$(run effective --project anything)"
-{ grep -q '"merge.stage","stable"' <<<"$out" && grep -q '"merge.rule","click"' <<<"$out" && grep -q '"tools.mode","ask"' <<<"$out" && grep -q '"outbound","ask"' <<<"$out"; } \
-  && ok "an empty file gives the safe defaults" || bad "defaults" "$out"
+{ grep -q '"merge.stage","dev"' <<<"$out" && grep -q '"merge.rule","keeper"' <<<"$out" && grep -q '"tools.mode","ask"' <<<"$out" && grep -q '"outbound","ask"' <<<"$out"; } \
+  && ok "an empty file gives the safe defaults, and the merge keeps today's road (keeper)" || bad "defaults" "$out"
 
 printf 'projects:\n  - id: kept\n    handling: {lifecycle: {value: archived}}\n  - id: owed\n    handling: {lifecycle: {status: OWED}}\n' > "$YMIR_HOME/hodd/identity/projects.yaml"
 printf 'version: 1\nmerge:\n  default_stage: dev\n  projects:\n    pinned: {stage: stable}\n' > "$F"
@@ -68,4 +68,14 @@ out="$(YMIR_REVIEW_MODEL=claude/claude-haiku-5-5 BROKK_STATE_OVERRIDE="$T/state"
 grep -q 'claude/claude-haiku-5-5' <<<"$out" && ok "one run's YMIR_REVIEW_MODEL still wins" || bad "override" "$out"
 printf 'version: 9\n' > "$F"; out="$(spawn)"; rc=$?
 { [ "$rc" != 0 ] && grep -q 'no judge is seated' <<<"$out"; } && ok "an invalid file seats no judge, and says why" || bad "invalid spawn" "rc=$rc $out"
+
+# the guard (plan 394 point 4): an agent's write to the permissions file is denied; any other path passes
+H="$ROOT/.claude/hooks/permissions-write.sh"
+out="$(printf '{"tool_input":{"file_path":"%s"}}' "$T/home/config/permissions.yaml" | YMIR_HOME="$T/home" bash "$H")"
+grep -q '"permissionDecision": "deny"' <<<"$out" && grep -q 'decision.sh' <<<"$out" \
+  && ok "an agent's write to the permissions file is denied, and the decision road is named" || bad "guard deny" "$out"
+out="$(printf '{"tool_input":{"file_path":"%s"}}' "$T/elsewhere.yaml" | YMIR_HOME="$T/home" bash "$H")"
+[ -z "$out" ] && ok "a write anywhere else passes" || bad "guard pass" "$out"
+out="$(printf '{"tool_input":{"file_path":"/x/y.yaml"}}' | YMIR_PERMISSIONS=/x/y.yaml bash "$H")"
+grep -q deny <<<"$out" && ok "a permissions file named by YMIR_PERMISSIONS is guarded too" || bad "guard env" "$out"
 exit "$fail"
