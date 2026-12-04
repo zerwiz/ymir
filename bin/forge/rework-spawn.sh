@@ -11,18 +11,20 @@
 #
 # What it does, once per (PR, judged head):
 #   1. reads the judge's verdict items for that head from the report shelf;
-#   2. refuses if this head has already been reworked MAX times (default 3) — a loop that cannot converge is a
-#      fault to report, not a wheel to spin;
+#   2. refuses once the pull request has been sent to a worker MAX times (default 3), counted across every
+#      head — each worker's push makes a new head, so a count per head would never stop; a loop that cannot
+#      converge is a fault to report, not a wheel to spin;
 #   3. writes one brief that names the branch, the head and every item, verbatim;
-#   4. seats a worker on that branch through the ONE spawn road (einherjar-spawn.sh), local-only so it pushes to
-#      the branch that already has the pull request instead of opening a second one;
+#   4. seats a worker through the ONE spawn road (einherjar-spawn.sh), cut from the repository's own clone
+#      (YMIR_REWORK_PROJECT, which judge-merge sets; never the pin's release folder, which is not a git tree),
+#      local-only so it pushes to the branch that already has the pull request instead of opening a second one;
 #   5. records the attempt, so review-watch's next pass judges the new head and judge-merge merges it.
 #
-# Exit: 0 seated or nothing to do · 1 a fault · 2 usage.
+# Exit: 0 seated or nothing to do · 1 a fault or the bound reached · 2 usage.
 set -uo pipefail
 VERSION="1.0.0"
 if [ "${1-}" = "--help" ] || [ "${1-}" = "-h" ]; then
-  sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,28p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit 0
 fi
 [ "${1-}" = "--version" ] && { printf '%s\n' "$VERSION"; exit 0; }
@@ -30,10 +32,15 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 # shellcheck disable=SC1091
 . "$ROOT/bin/vault/hoard-lib.sh" 2>/dev/null || true
-ymir_home_root HOME_R 2>/dev/null || true
-STATE="${YMIR_STATE_DIR:-${HOME_R:-$HOME/Documents/ymirhome}/state}"
+_hs=""; _hd=""
+hoard_state_dir _hs 2>/dev/null || _hs=""
+hoard_data_dir _hd 2>/dev/null || _hd=""
+# the same roots einherjar-spawn reads, so the brief written here is the brief the spawn finds
+STATE="${BROKK_STATE_OVERRIDE:-${YMIR_STATE_DIR:-$_hs}}"
+DATA="${BROKK_DATA_OVERRIDE:-$_hd}"
+unset _hs _hd
 REPORTS="$STATE/eindri-reports"
-SPAWN="$ROOT/bin/agents/einherjar-spawn.sh"
+SPAWN="${YMIR_REWORK_SPAWN:-$ROOT/bin/agents/einherjar-spawn.sh}"
 PROJECT="${YMIR_REWORK_PROJECT:-$ROOT}"
 
 PR=""; REPO="${YMIR_REPO_SLUG:-}"; MAX=3; DRY=0; FORCE=0
@@ -47,22 +54,24 @@ while [ $# -gt 0 ]; do
     *) PR="$1"; shift ;;
   esac
 done
+case "$MAX" in ''|*[!0-9]*) printf 'rework-spawn: --max wants a number, got %s\n' "$MAX" >&2; exit 2 ;; esac
 [ -n "$PR" ] || { printf 'rework-spawn: which pull request? rework-spawn.sh <pr> [--repo owner/name]\n' >&2; exit 2; }
+case "$PR" in *[!0-9]*) printf 'rework-spawn: a pull request is a number, got %s\n' "$PR" >&2; exit 2 ;; esac
+[ -n "$STATE" ] && [ -n "$DATA" ] || { printf 'rework-spawn: the home cannot be resolved — no state or data folder\n' >&2; exit 1; }
 command -v gh >/dev/null 2>&1 || { printf 'rework-spawn: no gh — nothing can be read\n' >&2; exit 1; }
 [ -n "$REPO" ] && REPO_ARG=(--repo "$REPO") || REPO_ARG=()
 
 meta="$(gh pr view "$PR" "${REPO_ARG[@]}" --json headRefOid,headRefName,title,url,isDraft,state 2>/dev/null)" || {
   printf 'rework-spawn: cannot read pull request %s\n' "$PR" >&2; exit 1; }
-printf '%s' "$meta" >"$STATE/.rework-meta.json" 2>/dev/null || printf '%s' "$meta" >/tmp/.rework-meta.json
-mtmp="$STATE/.rework-meta.json"; [ -s "$mtmp" ] || mtmp=/tmp/.rework-meta.json
-HEAD="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("headRefOid",""))' "$mtmp")"
-BRANCH="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("headRefName",""))' "$mtmp")"
-TITLE="$(python3 -c 'import json,sys;print((json.load(open(sys.argv[1])).get("title") or "-").replace(chr(10)," "))' "$mtmp")"
-URL="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("url",""))' "$mtmp")"
-DRAFT="$(python3 -c 'import json,sys;print(str(json.load(open(sys.argv[1])).get("isDraft",False)).lower())' "$mtmp")"
-PSTATE="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("state",""))' "$mtmp")"
-rm -f "$mtmp"
-[ -n "$HEAD" ] || { printf 'rework-spawn: %s has no head\n' "$PR" >&2; exit 1; }
+# one read, no shared scratch file: two passes at once must not read each other's pull request
+{ IFS= read -r HEAD; IFS= read -r BRANCH; IFS= read -r TITLE; IFS= read -r URL; IFS= read -r DRAFT; IFS= read -r PSTATE; } < <(
+  printf '%s' "$meta" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+for k in ("headRefOid", "headRefName", "title", "url"):
+    print(str(d.get(k) or "").replace("\n", " "))
+print(str(bool(d.get("isDraft"))).lower()); print(d.get("state") or "")' 2>/dev/null)
+[ -n "$HEAD" ] && [ -n "$BRANCH" ] || { printf 'rework-spawn: %s has no head or branch\n' "$PR" >&2; exit 1; }
 [ "$PSTATE" = "OPEN" ] || { printf 'rework-spawn: %s is %s — nothing to rework\n' "$PR" "$PSTATE"; exit 0; }
 [ "$DRAFT" = "true" ] && { printf 'rework-spawn: %s is a draft — a draft is not judged\n' "$PR"; exit 0; }
 
@@ -82,16 +91,21 @@ grep -qi "NEEDS-REWORK" "$REPORT" || { printf 'rework-spawn: the verdict on %s i
 items="$(awk '/^## Findings/{f=1;next} /^## /{f=0} f' "$REPORT" 2>/dev/null | sed '/^[[:space:]]*$/d' | head -60)"
 [ -n "$items" ] || items="$(grep -i -A12 'NEEDS-REWORK' "$REPORT" | sed '/^[[:space:]]*$/d' | head -40)"
 
-# bounded: how many times has THIS head been sent to a worker?
+# bounded per PULL REQUEST, across heads: a worker's push makes a new head, so a count per head never stops
 tried_dir="$STATE/.rework"; mkdir -p "$tried_dir" 2>/dev/null || true
-tried="$tried_dir/pr-$PR.$HEAD"
-count=0; [ -f "$tried" ] && count="$(wc -l <"$tried" | tr -d ' ')"
+tried="$tried_dir/pr-$PR${REPO:+.$(printf '%s' "$REPO" | tr '/' '-')}"
+count=0; [ -f "$tried" ] && count="$(grep -c . "$tried" 2>/dev/null)"; count="${count:-0}"
 if [ "$count" -ge "$MAX" ] && [ "$FORCE" -ne 1 ]; then
-  printf 'rework-spawn: %s at %s has been reworked %s time(s) — stopping rather than spinning; a person should read it\n' "$PR" "${HEAD:0:12}" "$count" >&2
+  printf 'rework-spawn: %s has been sent to a worker %s time(s) — stopping rather than spinning; a person should read it\n' "$PR" "$count" >&2
   exit 1
 fi
+if [ -f "$tried" ] && grep -q " $HEAD\$" "$tried" && [ "$FORCE" -ne 1 ]; then
+  printf 'rework-spawn: a worker was already seated for %s at %s — waiting for its push\n' "$PR" "${HEAD:0:12}"
+  exit 0
+fi
 
-brief="$HOME_R/hodd/data/rework-$PR/brief.md"
+ID="rework-$PR-${HEAD:0:7}"
+brief="$DATA/$ID/brief.md"
 mkdir -p "$(dirname "$brief")"
 cat >"$brief" <<EOF
 # Rework pull request $PR — $TITLE
@@ -99,18 +113,25 @@ cat >"$brief" <<EOF
 **Branch:** \`$BRANCH\` · **head judged:** \`$HEAD\` · **pull request:** $URL
 **This is attempt $((count + 1)) of $MAX.**
 
-A judge read this pull request and asked for rework. Its items, verbatim:
+Delivery contract: mode=local-only
+
+# Task
+
+Fix every item a judge asked for on pull request $PR, on its own branch \`$BRANCH\`, and push to that branch.
+The judge's items, verbatim:
 
 $items
 
-## What to do
+# Rules
 
-1. Work in this repository on the pull request's branch — \`git fetch origin && git checkout $BRANCH\` — not on a new
-   branch, and do not open a second pull request.
+1. Your worktree sits on a branch of its own. Move it to the pull request's head —
+   \`git fetch origin $BRANCH && git checkout --detach origin/$BRANCH\` — and push with
+   \`git push origin HEAD:$BRANCH\`. Never open a second pull request.
 2. Answer every item above, one at a time. If an item is a document, a body or a label rather than code, fix that in
    place; a record-only item needs no new commit.
 3. Run the tests the change names, plus the gate rows it touches, before you push.
-4. Commit under the account's no-reply identity, never force-push, and push to \`$BRANCH\`.
+4. Commit under the account's no-reply identity. Before the push, \`git pull --rebase origin $BRANCH\`; never
+   force-push.
 5. Write one line to the arm: what you changed, per item, and what you could not do.
 
 **Never:** force-push · push to main · delete a record · invent a fix you did not prove. If an item cannot be
@@ -120,16 +141,18 @@ EOF
 if [ "$DRY" -eq 1 ]; then
   printf 'rework-spawn[1]{pr,head,attempts,report,brief,would_seat}\n'
   printf '  "%s","%s","%s/%s","%s","%s","%s"\n' "$PR" "${HEAD:0:12}" "$((count + 1))" "$MAX" "$REPORT" "$brief" \
-    "$SPAWN rework-$PR $PROJECT --mode local-only --harness pi --effort high"
+    "$SPAWN $ID $PROJECT --mode local-only --harness pi --effort high"
   exit 0
 fi
 
+git -C "$PROJECT" rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
+  printf 'rework-spawn: %s is not a git working tree — set YMIR_REWORK_PROJECT to the repository clone\n' "$PROJECT" >&2; exit 1; }
 [ -x "$SPAWN" ] || { printf 'rework-spawn: no spawn road at %s\n' "$SPAWN" >&2; exit 1; }
-out="$(cd "$PROJECT" && "$SPAWN" "rework-$PR" "$PROJECT" --mode local-only --harness pi --effort high 2>&1)"; rc=$?
+out="$(cd "$PROJECT" && "$SPAWN" "$ID" "$PROJECT" --mode local-only --harness pi --effort high 2>&1)"; rc=$?
 printf '%s\n' "$out" | tail -4
 if [ "$rc" -eq 0 ]; then
   printf '%s %s\n' "$(date -u +%FT%TZ)" "$HEAD" >>"$tried"
-  printf 'rework-spawn: seated a worker for %s at %s (attempt %s of %s)\n' "$PR" "${HEAD:0:12}" "$((count + 1))" "$MAX"
+  printf 'rework-spawn: seated %s for %s at %s (attempt %s of %s)\n' "$ID" "$PR" "${HEAD:0:12}" "$((count + 1))" "$MAX"
 else
   printf 'rework-spawn: the spawn failed (exit %s); the item stays for a person\n' "$rc" >&2
 fi

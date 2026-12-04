@@ -21,6 +21,8 @@
 # Hermetic: the home, the state, the registry, gh and the ledger door are temp files this test writes.
 # Usage: test_judge_merge.sh        Exit: 0 all pass · 1 a failure.
 set -u
+# The fix step (rework-spawn) seats a real worker; a unit test must never reach that road.
+export YMIR_AUTO_REWORK=off
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd -- "$HERE/../../.." && pwd)
 JM="$ROOT/bin/forge/judge-merge.sh"
