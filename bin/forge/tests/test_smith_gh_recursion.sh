@@ -53,7 +53,13 @@ check "an installed symlink reaches the stub exactly once" 1 "$T/inst-a:$T/real"
 check "a chain of symlinks reaches the stub exactly once" 1 "$T/inst-b:$T/inst-a:$T/pin/bin:$T/real"
 
 echo "smith gh recursion: no real gh on PATH"
-out="$(run_gh "$T/pin/bin" -u YMIR_SMITH)"; rc=$?
+# The system dirs may hold a real gh (/usr/bin/gh on most hosts), so this row sees them through a
+# mirror that leaves gh out: every other tool resolves, and the shim is the only gh on PATH.
+mkdir -p "$T/sys"
+for f in /usr/bin/* /bin/*; do
+  n="${f##*/}"; [ "$n" = gh ] && continue; [ -e "$T/sys/$n" ] || ln -s "$f" "$T/sys/$n"
+done
+out="$(cd "$T" && env -u YMIR_SMITH PATH="$T/pin/bin:$T/sys" timeout 10 gh view 1 2>&1)"; rc=$?
 [ "$rc" = 2 ] && ok "no real gh: exit 2, no hang" || bad "no real gh: rc=$rc (want 2; 124 = a hang) out=$out"
 case "$out" in *"no gh on PATH"*|*"re-entered itself"*) ok "no real gh: the message is plain" ;; *) bad "no real gh: message was: $out" ;; esac
 
