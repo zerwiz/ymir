@@ -55,6 +55,8 @@ RTO="a-nonsense-address" run 7; rc=$?
 ok "an address that names no road is refused (2)" '[ $rc = 2 ]'
 ok "an address that names no road seats nothing" '[ ! -s "$T/log" ]'
 rm -rf "$T/state/.rework"; : >"$T/log"
+# the spawn road's own check (einherjar-spawn) accepts any heading that starts '# Task'; the brief pins the exact one
+ok "the brief has the exact '# Task' heading" 'grep -qx "# Task" "$T/data/rework-7-1111111/brief.md"'
 ok "the brief carries the item verbatim" 'grep -q "fix the help line in gather.sh" "$T/data/rework-7-1111111/brief.md"'
 # the same head again: no second worker while the first one's push is awaited
 run 7; ok "same head: exit 0" '[ $? = 0 ]'; ok "same head: still one spawn" '[ "$(grep -c . "$T/log")" = 1 ]'

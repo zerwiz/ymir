@@ -43,3 +43,14 @@ that resolution finds nothing and exits 2. The address is now passed explicitly.
 real `einherjar-spawn.sh --dry-run` of the brief this note's code writes are in
 [`2026-12-04-the-fix-step-had-no-return-address.md`](2026-12-04-the-fix-step-had-no-return-address.md); the count in
 the proof above is 26/0 after that rework.
+
+## Correction (2026-12-05, the second rework of #998): the numbers this head measures
+
+The counts above are superseded. At this head `bin/forge/tests/test_rework_spawn.sh` is **27 passed, 0 failed**. It
+now also asserts that the brief carries the exact `# Task` heading, because the stub applies `einherjar-spawn.sh`'s
+own check, and that check (`sed -n '/^# Task/,…'`) accepts any heading that starts with `# Task`. Measured mutations
+of `bin/forge/rework-spawn.sh`:
+
+- heading renamed to `# Work`: 15 passed, 12 failed;
+- heading renamed to `# Tasks`: 26 passed, 1 failed (the exact-heading row);
+- the bound counted per head instead of per pull request: 24 passed, 3 failed.
