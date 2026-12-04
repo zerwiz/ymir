@@ -27,10 +27,10 @@ doors:
   voice: [services/ear.sh, services/mouth.sh, services/voice.sh, services/voice-handler.sh]
   knowledge: [services/skirnir.py, services/ground.py, services/research.py, services/query.sh]
   database: [services/assistant-brief.sh, services/assistant_brief.py]   # plan 227 §S1.5 — the dated briefing, four verbs
-  gate: [services/asks.sh, services/ask.sh, services/approve-fact.sh, services/escalate.sh, services/escalation-timer.sh, services/outbound_guard.py]
+  gate: [services/asks.sh, services/ask.sh, services/approve-fact.sh, services/escalate.sh, services/escalation-timer.sh, services/outbound_guard.py, services/keeper.py, services/keeper-init.sh]
   rooms: [services/room.sh, services/room-squad.sh, services/room-wall-test.sh, services/walls-test.sh]
   tests: [services/smoke.sh, services/research-smoke.sh, services/adapter-test.sh,
-          services/test-fixtures.sh, tests/test_outbound_guard.py]   # the operator's own names, handed to a test so the test needs none
+          services/test-fixtures.sh, tests/test_outbound_guard.py, tests/test_keeper.py]   # the operator's own names, handed to a test so the test needs none
 called_by:
   - "the Allfather, through Telegram and the desk"
   - "bin/agents/domain.sh call skirnir '<order>'"

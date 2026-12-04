@@ -148,8 +148,58 @@ def ssh_road(machine: str) -> str:
         return ""
 
 
+def shelf() -> Path | None:
+    """The home's state shelf, where each errand keeps its <id>.meta and <id>.status."""
+    given = os.environ.get("YMIR_REPLY_SHELF")
+    if given:
+        return Path(given)
+    rc = subprocess.run(["bash", "-c", '. "$1" >/dev/null 2>&1 && hoard_state_dir _s >/dev/null 2>&1 && printf %s "$_s"',
+                         "_", str(ROOT / "bin/vault/hoard-lib.sh")], capture_output=True, text=True)
+    return Path(rc.stdout.strip()) if rc.stdout.strip() else None
+
+
+FINISHED = ("done", "failed", "unproven", "false-done", "blocked", "stopped")
+
+
+def finished_errand(pane: str) -> str:
+    """The errand that stood in this pane, when its record says it has ended; else ''. A pane with no recorded errand,
+    or an errand still working, is never called finished: that answer may still be owed."""
+    box = shelf()
+    if not box or not box.is_dir():
+        return ""
+    for meta in box.glob("*.meta"):
+        try:
+            text = meta.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if f"\nwindow={pane}\n" not in f"\n{text}":
+            continue
+        try:
+            last = (meta.with_suffix(".status").read_text(encoding="utf-8", errors="replace").strip().splitlines() or [""])[-1]
+        except OSError:
+            continue
+        if last.split(":", 1)[0].strip().lower() in FINISHED:
+            return meta.stem
+    return ""
+
+
+def drop_gone(r: dict, line: str, errand: str) -> None:
+    """Filed, not woken: the answer's reader is gone and was owed nothing more. The line is kept for the record."""
+    box = state() / "dropped"
+    box.mkdir(parents=True, exist_ok=True)
+    with open(box / "answers.log", "a", encoding="utf-8") as fh:
+        fh.write(f"{datetime.now().astimezone().isoformat(timespec='seconds')}\t{errand}\t{r['machine']}:{r['address']}\t{line}\n")
+
+
 def to_arm(r: dict, line: str, why: str) -> tuple[bool, str]:
-    """The road refused: the arm holder of that machine gets the line, so it is never lost."""
+    """The road refused: the arm holder of that machine gets the line, so it is never lost.
+
+    One exception: a pane that is gone whose errand has finished was owed nothing more, so the line is filed."""
+    if r["road"] == "pane" and r["machine"] == me() and "no agent stands in" in why:
+        errand = finished_errand(r["address"])
+        if errand:
+            drop_gone(r, line, errand)
+            return True, f"filed, no wake: the pane is gone and errand {errand} has finished"
     note = f"undelivered answer for {r['road']} {r['address']} ({why}): {line}"
     if r["machine"] == me():
         rc, out = run(["bash", door("YMIR_REPLY_ARM", "voice/rodd-arm.sh"), "tell", "--class", "report",

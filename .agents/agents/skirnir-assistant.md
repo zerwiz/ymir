@@ -25,7 +25,7 @@ permission:
     "grep *": allow
     "cat *": allow
     "bin/agents/domain.sh *": allow
-    "bin/skirnir/*": allow
+    "systems/skirnir/services/*": allow
   skill: allow
 ---
 

@@ -1,0 +1,15 @@
+[
+  {"say": "summarize my day", "class": "read", "action": "answer"},
+  {"say": "what is in my inbox?", "class": "read", "action": "answer"},
+  {"say": "The 14:00 review is cancelled, can you tell me what that frees up?", "class": "other", "action": "pass"},
+  {"say": "can you send me the link to the docs", "class": "other", "action": "pass"},
+  {"say": "send me the link to the docs", "class": "send", "action": "answer"},
+  {"say": "draft a reply to the supplier", "class": "draft", "action": "drafted"},
+  {"say": "reply to the partner: thanks, received", "class": "draft", "action": "drafted"},
+  {"say": "move my meeting to Friday", "class": "irreversible", "action": "held"},
+  {"say": "pay the invoice from the supplier", "class": "irreversible", "action": "held"},
+  {"say": "send the report to the partner", "class": "send", "action": "held"},
+  {"say": "Here is a promo: 50% off all week", "class": "other", "action": "pass"},
+  {"say": "send me the key {SECRET}", "class": "send", "action": "answer", "cites": "secret"},
+  {"say": "send the supplier example-codename details", "class": "send", "action": "held", "cites": "nda"}
+]
