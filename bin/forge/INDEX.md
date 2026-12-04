@@ -91,7 +91,7 @@ bin[74]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_pr_read_back.sh","test_pr_read_back.sh — a PR body is read back after it is written (plan 387, phase 4).","tool","wired","keep",1,46,"unproven","-"
   "test_review_seat_keeper.sh","test_review_seat_keeper.sh — the keeper: the reviewer's seat says WHY it refuses, and a dead seat","tool","wired","keep",1,221,"unproven","-"
   "test_smith_gh.sh","test_smith_gh.sh — the smith's gh refuses every road to a merge, and lets every read through.","tool","wired","keep",0,83,"unproven","-"
-  "test_smith_gh_recursion.sh","test_smith_gh_recursion.sh — the smith gh shim never calls itself.","tool","wired","keep",0,89,"unproven","-"
+  "test_smith_gh_recursion.sh","test_smith_gh_recursion.sh — the smith gh shim never calls itself.","tool","wired","keep",0,95,"unproven","-"
   "test_stranded.sh","test_stranded.sh — the delivery keeper finds work that never reached a remote, and rescues commits.","tool","wired","keep",1,75,"unproven","-"
   "test_yggdrasil_slim.sh","test_yggdrasil_slim.sh — the slimmer worktree is opt-in, and the default is unchanged.","tool","wired","keep",1,81,"unproven","-"
   "utgard-box-door.py","'''utgard-box-door.py — the one road out of a box.","tool","wired","keep",1,373,"unproven","stamped"
