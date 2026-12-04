@@ -10,7 +10,8 @@
 #   rework-spawn.sh <pr> [--repo owner/name] [--max N] [--dry-run] [--force]
 #
 # What it does, once per (PR, judged head):
-#   1. reads the judge's verdict items for that head from the report shelf;
+#   1. reads the judge's verdict items for that head: YMIR_REWORK_ITEMS when judge-merge hands them, else the
+#      report's TOON verdict tail (one item per line), else its '## Findings'; the shelf it read is named;
 #   2. refuses once the pull request has been sent to a worker MAX times (default 3), counted across every
 #      head — each worker's push makes a new head, so a count per head would never stop; a loop that cannot
 #      converge is a fault to report, not a wheel to spin;
@@ -24,7 +25,7 @@
 set -uo pipefail
 VERSION="1.0.0"
 if [ "${1-}" = "--help" ] || [ "${1-}" = "-h" ]; then
-  sed -n '2,28p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit 0
 fi
 [ "${1-}" = "--version" ] && { printf '%s\n' "$VERSION"; exit 0; }
@@ -85,10 +86,27 @@ for cand in "$REPORTS/$rid.md" "$REPORTS"/pr-*--"$PR"-review.md; do
   [ -f "$cand" ] || continue
   grep -q "judged-head: *$HEAD" "$cand" 2>/dev/null && { REPORT="$cand"; break; }
 done
-[ -n "$REPORT" ] || { printf 'rework-spawn: no verdict on the shelf for %s at %s — nothing to rework\n' "$PR" "${HEAD:0:12}"; exit 0; }
-grep -qi "NEEDS-REWORK" "$REPORT" || { printf 'rework-spawn: the verdict on %s is not NEEDS-REWORK — nothing to do\n' "$PR"; exit 0; }
+# the shelf read is named: a by-hand run from a seat resolves its own private shelf, and a bare
+# 'nothing to rework' would hide that it looked in the wrong place
+[ -n "$REPORT" ] || { printf 'rework-spawn: no verdict on the shelf %s for %s at %s — nothing to rework\n' "$REPORTS" "$PR" "${HEAD:0:12}"; exit 0; }
+grep -qi "NEEDS-REWORK" "$REPORT" || { printf 'rework-spawn: the verdict on %s in %s is not NEEDS-REWORK — nothing to do\n' "$PR" "$REPORT"; exit 0; }
 
-items="$(awk '/^## Findings/{f=1;next} /^## /{f=0} f' "$REPORT" 2>/dev/null | sed '/^[[:space:]]*$/d' | head -60)"
+# The items, one per line. judge-merge hands its own extraction (YMIR_REWORK_ITEMS); by hand they are read
+# from the report: the judge's TOON tail (verdict[N]{result,count,list,seal}, the list cell split at its
+# numbers the way judge-merge does), else a '## Findings' section, else the lines after the verdict word.
+items="${YMIR_REWORK_ITEMS:-}"
+[ -n "$items" ] || items="$(python3 -c '
+import csv, io, re, sys
+lines = open(sys.argv[1], encoding="utf-8", errors="replace").read().splitlines()
+for i in range(len(lines) - 1, -1, -1):
+    if re.match(r"^\s*verdict\[\d+\]\{result,count,list,seal\}:\s*$", lines[i]):
+        body = next((l for l in lines[i + 1:] if l.strip()), "")
+        try: row = next(csv.reader(io.StringIO(body.strip()), skipinitialspace=True))
+        except Exception: row = []
+        cell = (row[2] if len(row) > 2 else "").replace("\n", " ").strip()
+        if cell: print(re.sub(r"\s+(\d+[.)])\s", r"\n\1 ", cell))
+        break' "$REPORT" 2>/dev/null)"
+[ -n "$items" ] || items="$(awk '/^## Findings/{f=1;next} /^## /{f=0} f' "$REPORT" 2>/dev/null | sed '/^[[:space:]]*$/d' | head -60)"
 [ -n "$items" ] || items="$(grep -i -A12 'NEEDS-REWORK' "$REPORT" | sed '/^[[:space:]]*$/d' | head -40)"
 
 # bounded per PULL REQUEST, across heads: a worker's push makes a new head, so a count per head never stops

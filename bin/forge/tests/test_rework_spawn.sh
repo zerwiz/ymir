@@ -55,5 +55,27 @@ ok "the refusal says a person should read it" 'grep -q "a person should read it"
 rm -rf "$T/state/.rework"; mkdir -p "$T/notgit"; PROJ="$T/notgit" run 7; rc=$?
 ok "not a git tree: exit 1" '[ $rc = 1 ]'; ok "not a git tree: named" 'grep -q "not a git working tree" "$T/out"'
 
+# the shelf it read is named when no verdict is found (a by-hand run from a seat reads that seat's shelf)
+rm -rf "$T/state/.rework" "$T/state/eindri-reports"/*; printf '%s' "$HEAD1" >"$T/head"; : >"$T/log"
+run 7; ok "no verdict: the shelf is named" 'grep -q "on the shelf $T/state/eindri-reports for 7" "$T/out"'
+# a TOON-only report (no '## Findings', the shape every current judge writes): the items reach the brief one per line
+cat >"$T/state/eindri-reports/pr-o--r-7-review.md" <<TOON
+judged-head: $HEAD1
+
+# The judgment
+
+verdict[1]{result,count,list,seal}:
+  "NEEDS-REWORK","2","1. rework-spawn.sh:91 reads a heading, so the fallback welds the items. 2. name the shelf, it said 'nothing'.","holds seal"
+TOON
+run 7; rc=$?; ok "TOON-only: seated (exit 0)" '[ $rc = 0 ]'
+B="$T/data/rework-7-1111111/brief.md"
+ok "TOON-only: item 1 on its own line" 'grep -qx "1. rework-spawn.sh:91 reads a heading, so the fallback welds the items." "$B"'
+ok "TOON-only: item 2 on its own line" "grep -qx \"2. name the shelf, it said 'nothing'.\" \"\$B\""
+ok "TOON-only: no welded TOON row in the brief" '! grep -q "verdict\[1\]\|holds seal" "$B"'
+# judge-merge's own extraction wins over the report (YMIR_REWORK_ITEMS)
+rm -rf "$T/state/.rework" "$T/data/rework-7-1111111"
+YMIR_REWORK_ITEMS=$'1. the handed item\n2. the second handed item' run 7
+ok "handed items: used verbatim" 'grep -qx "2. the second handed item" "$T/data/rework-7-1111111/brief.md" && ! grep -q "reads a heading" "$T/data/rework-7-1111111/brief.md"'
+
 printf 'rework-spawn: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

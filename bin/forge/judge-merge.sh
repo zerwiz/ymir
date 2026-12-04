@@ -462,6 +462,7 @@ act() {  # <review-id>
       # folder, which is not a git working tree. Best effort: a failed fix never hides the verdict.
       if [ "$DRY" != 1 ] && [ "${YMIR_AUTO_REWORK:-on}" != off ] && [ -x "$ROOT/bin/forge/rework-spawn.sh" ]; then
         _rw="$(cd "$ROOT" && YMIR_REWORK_PROJECT="${YMIR_REWORK_PROJECT:-$(clone_of "$repo")}" \
+          YMIR_REWORK_ITEMS="$(printf '%s' "$items" | sed -E 's/[[:space:]]+([0-9]+[.)])[[:space:]]/\n\1 /g')" \
           timeout 300 bash bin/forge/rework-spawn.sh "$n" ${repo:+--repo "$repo"} 2>&1)"; _rrc=$?
         printf '%s\n' "$_rw" | tail -3
         [ "$_rrc" = 0 ] || say "judge-merge: $rid — the fix step did not seat a worker (exit $_rrc); the items wait for a person"
