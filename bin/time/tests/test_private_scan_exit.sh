@@ -89,5 +89,52 @@ out="$(run)"; rc=$?
 rc_is 0 "$rc" "a clean scan exits 0"
 case "$out" in *clean*) ok "it says clean" ;; *) bad "it says clean" "$out" ;; esac
 
+# ── 7 · one seat at a time, and a finished seat is reaped rather than counted ─────────────────
+# MEASURED 2026-12-03: the guard grepped the command LINE, so an idle seat in the worktree (whose worktree is its CWD,
+# never on its command line) never held it: twelve sweeps left seven idle shells. Here herdr is stubbed as the one
+# witness of a seat, and the fixture's spawner prints what it would have raised.
+cat >"$REPO/bin/gates/agnostic-audit.sh" <<'AUD'
+#!/usr/bin/env bash
+printf 'leaked-in-the-tree.txt:1\n'
+printf '  "x","1","1","27","0"\n'
+exit 1
+AUD
+chmod +x "$REPO/bin/gates/agnostic-audit.sh"
+mkdir -p "$T/bin"
+cat >"$T/bin/herdr" <<'HDR'
+#!/usr/bin/env bash
+# stub: `herdr agent list` prints the seats this test declares; `herdr pane close X` records the reap
+if [ "${1:-}" = pane ] && [ "${2:-}" = close ]; then
+  printf 'closed %s\n' "${3:-}" >>"$CLOSED_LOG"
+  printf '{"id":"cli:pane:close","result":{"type":"ok"}}\n'
+  exit 0
+fi
+printf '{"result":{"agents":%s}}\n' "$SEATS_JSON"
+HDR
+chmod +x "$T/bin/herdr"
+CLOSED_LOG="$T/closed.log"; export CLOSED_LOG
+WT="$REPO/.yggdrasil/private-scan"
+
+# a living seat holds: no second errand is raised
+SEATS_JSON='[{"pane_id":"w9:p1","agent_status":"idle","cwd":"'"$WT"'"}]'; export SEATS_JSON
+out="$(PATH="$T/bin:$PATH" run)"; rc=$?
+rc_is 0 "$rc" "a living seat does not fail the sweep"
+case "$out" in *"not seating another"*) ok "a living seat stops a second errand" ;; *) bad "a living seat stops a second errand" "$out" ;; esac
+case "$out" in *would-spawn*) bad "a living seat raises nothing" "$out" ;; *) ok "a living seat raises nothing" ;; esac
+
+# a finished (done) seat holds nothing: it is closed, and the fresh errand is raised
+SEATS_JSON='[{"pane_id":"w9:p2","agent_status":"done","cwd":"'"$WT"'"}]'; export SEATS_JSON
+: >"$CLOSED_LOG"
+out="$(PATH="$T/bin:$PATH" run)"; rc=$?
+rc_is 0 "$rc" "a finished seat does not fail the sweep"
+has "closed w9:p2" "$CLOSED_LOG" "the finished seat is closed, not counted"
+case "$out" in *"seating an errand"*) ok "the fresh errand is raised" ;; *) bad "the fresh errand is raised" "$out" ;; esac
+
+# and a seat in ANOTHER worktree is not this job's seat
+SEATS_JSON='[{"pane_id":"w9:p3","agent_status":"idle","cwd":"'"$REPO"'/.yggdrasil/something-else"}]'; export SEATS_JSON
+out="$(PATH="$T/bin:$PATH" run)"; rc=$?
+case "$out" in *"seating an errand"*) ok "another worktree's seat holds nothing here" ;; *) bad "another worktree's seat holds nothing here" "$out" ;; esac
+
+
 printf 'private-scan-exit: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

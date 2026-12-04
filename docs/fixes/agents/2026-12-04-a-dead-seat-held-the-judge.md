@@ -1,0 +1,48 @@
+# A dead seat held the judge
+
+**Date:** 2026-12-04 · **Component:** agents (the review spine)
+
+## What was wrong
+
+PR #993 had a green `whole-tree` gate, a green secret scan and a green gitleaks — and sat open for two hours while
+the pr-watch raised the same line every ten minutes: *CI green — no agent answered in 10 min*. Nothing was wrong with
+the pull request.
+
+The review claim was held by seat `nidavellir`, whose last heartbeat was **2 h 02 m** old on a machine that had been
+**offline for a day**. `claim.sh` defines a claim with no heartbeat for `CLAIM_STALE_SECONDS` (2 h) as **stale**, and
+a stale claim is *offered*, never stolen: `take` refuses it unless the caller passes `--adopt-stale`.
+
+`bin/agents/eindri-review-spawn.sh` stopped at that refusal. The door whose whole job is to seat a judge printed
+*another seat already holds this PR as judge — … STALE and offered, not taken* and skipped. So a seat that was gone
+held the judgement indefinitely, and every later attempt to seat a judge on that head skipped in the same way.
+
+## How it was measured
+
+    bin/agents/eindri-review-spawn.sh --pr …/pull/993 --force
+    review-spawn: skipped — another seat already holds this PR as judge — seat nidavellir,
+      errand pr-zerwiz--ymir-993-review, role judge, started 2026-12-03T23:08:28Z,
+      last heartbeat 2h02m ago
+
+Taking it deliberately by hand (`claim.sh take … --adopt-stale`) seated the judge at once — so the ledger was right
+and only the door was too polite.
+
+## The change
+
+The spine now reads the refusal: when it says **`is STALE and offered`**, the claim is adopted deliberately
+(`--adopt-stale`, which records the previous holder), the run says so on stderr, and the judgement proceeds. A claim
+that is *held* — a live seat — is still refused exactly as before, and the seat still stands down.
+
+Two things this does not do. It does not shorten `CLAIM_STALE_SECONDS`: two hours without a heartbeat is the house's
+definition of gone, and the fix belongs where the definition is applied. And it does not touch a claim held by a live
+seat, even one this seat would rather have.
+
+## Proof
+
+`bin/agents/tests/test_review_stale_claim.sh` (gate row `9160-review-stale-claim`), 10 assertions, all passing:
+
+- a fresh claim is taken by the first seat, and a second seat is refused and told it is **held**;
+- after the heartbeat stops, the claim is **STALE and offered** and still refused without `--adopt-stale`;
+- with `--adopt-stale` it is taken, and the claim names the adopting seat;
+- the spine carries the stale-offer path, adopts it, and still stands a seat down for a live holder.
+
+Everything runs in a throwaway home: no real claim is read, taken or released.

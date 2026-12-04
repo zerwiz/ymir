@@ -429,6 +429,17 @@ if [ -x "$CLAIM_SH" ] && [ "${YMIR_CLAIMS:-on}" != off ] && [ -n "$_slug" ] && [
     _co="$("$CLAIM_SH" check "$PR_CLAIM_KEY" --role judge 2>&1)" || { release_claim; skip "another seat already holds this PR as judge — ${_co#claim: }"; }
   else
     _co="$("$CLAIM_SH" take "$PR_CLAIM_KEY" --role judge --errand "$REVIEW_ID" ${HEAD_SHA:+--head "$HEAD_SHA"} 2>&1)"; _crc=$?
+    # A claim whose holder stopped heart-beating is OFFERED by claim.sh, and this door used to stop there — so a
+    # judge taken by a seat that then went away (a machine offline for a day, an errand that died) held the PR
+    # forever: green gate, green checks, nobody answering, the pr-watch raising the same line every ten minutes
+    # (measured 2026-12-04: #993 claimed by a seat whose last heartbeat was 2h02m old and whose machine was
+    # offline). A STALE claim is dead by the ledger's own definition (CLAIM_STALE_SECONDS, 2 h), so this door now
+    # adopts it deliberately — the old holder is recorded by claim.sh — and says so on the run's own output.
+    # A LIVE claim is still never stolen: that refusal stands exactly as it was.
+    if [ "$_crc" = 1 ] && printf '%s' "$_co" | grep -q 'is STALE and offered'; then
+      printf 'review-spawn: the judge claim is stale — adopting it deliberately (the previous holder is recorded)\n' >&2
+      _co="$("$CLAIM_SH" take "$PR_CLAIM_KEY" --role judge --errand "$REVIEW_ID" ${HEAD_SHA:+--head "$HEAD_SHA"} --adopt-stale 2>&1)"; _crc=$?
+    fi
     if [ "$_crc" = 1 ]; then release_claim; skip "another seat already holds this PR as judge — ${_co#claim: }"; fi
     [ "$_crc" = 0 ] || printf 'review-spawn: the claims ledger could not be used (claim.sh exit %s) — judging without a claim\n' "$_crc" >&2
     [ "$_crc" = 0 ] || PR_CLAIM_KEY=""

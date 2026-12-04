@@ -255,7 +255,43 @@ fi
 
 # One heavy thing at a time (home contract, law 7): a scan is cheap, but the errand it seats is not free — and a second
 # sweep while an errand is already working would duplicate the triage. So: seat only when no private-scan seat lives.
-if pgrep -f "yggdrasil/private-scan" >/dev/null 2>&1; then
+#
+# MEASURED 2026-12-03: this guard grepped the command LINE for "yggdrasil/private-scan", but an idle seat's command
+# line carries no worktree path — its worktree is its CWD — so the guard never saw the seats it had raised itself. It
+# seated another on nearly every sweep and nothing closed the finished one: twelve sweeps since 19 November left seven
+# idle shells on a machine with 11 GB. The guard now asks herdr for its own seats by worktree, closes the ones that
+# report `done` (a finished triage holds no work), and holds the seat only for a living one. The pgrep stays as the
+# last word for a seat that started outside herdr.
+seat_lives() {  # 0 = a living private-scan seat exists; finished ones are reaped first
+  local wt live plan verb pid
+  wt="$REPO/.yggdrasil/private-scan"
+  if command -v herdr >/dev/null 2>&1; then
+    plan="$(herdr agent list 2>/dev/null | python3 -c '
+import json, sys
+wt = sys.argv[1].rstrip("/")
+try:
+    ags = json.load(sys.stdin)["result"]["agents"]
+except Exception:
+    raise SystemExit(0)
+for a in ags:
+    cwd = (a.get("cwd") or "").rstrip("/")
+    if cwd == wt:
+        print(("close" if (a.get("agent_status") or "") == "done" else "live") + " " + str(a.get("pane_id")))
+' "$wt" 2>/dev/null || true)"
+    while read -r verb pid; do
+      [ -n "${pid:-}" ] || continue
+      if [ "$verb" = close ]; then
+        herdr pane close "$pid" >/dev/null 2>&1 || true
+      else
+        live=1
+      fi
+    done <<<"$plan"
+    [ -n "${live:-}" ] && return 0
+  fi
+  pgrep -f "yggdrasil/private-scan" >/dev/null 2>&1
+}
+
+if seat_lives; then
   printf 'private-scan: %s finding(s) queued; an errand is already triaging — not seating another\n' "$findings"
   findings_rc; exit $?
 fi
