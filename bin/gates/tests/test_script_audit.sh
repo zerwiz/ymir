@@ -46,4 +46,15 @@ printf '%s\n' "$out" | grep -q 'clean\.sh' && bad "clean shell was reported: $(p
 [ "$(cksum "$T"/*.sh)" = "$before" ] && ok "no scanned file changed" || bad "a file changed"
 mkdir "$T/empty"; python3 "$A" --root "$T/empty" >/dev/null 2>&1; [ $? = 2 ] && ok "nothing to scan is not a pass" || bad "empty tree passed"
 python3 "$A" --root "$ROOT" bin/records/plan.sh --list duplicate-function | grep -q 'plan.sh:' && bad "plan.sh defines a function twice" || ok "plan.sh defines each function once"
+
+# plan 389 phase 2: the loud-stop helper counts as the ERR trap, and it makes the stop loud without changing it
+mkdir "$T/loud"
+printf '#!/usr/bin/env bash\nset -euo pipefail\n. "%s/bin/gates/loud-stop.sh" planted-loud\necho before\nfalse\necho after\n' "$ROOT" > "$T/loud/l.sh"
+python3 "$A" --root "$T/loud" --list errexit-no-trap | grep -q 'l\.sh' && bad "a script that sources loud-stop.sh was called silent" || ok "sourcing loud-stop.sh counts as the ERR trap"
+got="$(YMIR_LOUD_STOP_NOTIFY=0 bash "$T/loud/l.sh" 2>&1)"; rc=$?
+{ [ "$rc" = 1 ] && printf '%s' "$got" | grep -q 'planted-loud: stopped at line 5: false (exit 1)' && ! printf '%s' "$got" | grep -q after; } \
+  && ok "a planted failure stops where set -e stops, and names its line and command" || bad "loud stop: rc=$rc $got"
+
+# plan 389 phase 5: the hardened folders pass the ward
+bash "$ROOT/bin/gates/guards/script-hardening-guard.sh" --scan >/dev/null && ok "every script in a hardened folder stops loudly" || bad "the hardening ward found a silent script"
 exit "$fail"

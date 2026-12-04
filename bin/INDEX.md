@@ -14,6 +14,13 @@ doors call it · `orphan` = nothing outside `bin/` names it · `provenance` = a
 vendored `fm-*` script kept byte-comparable to upstream on purpose.
 `disposition` says what happens to it: `keep`, `migrate → src/…` where the
 Python runtime already has the module, `retire` for orphans, `provenance`.
+`state` is read from the source and nothing is run: `broken` = does not parse ·
+`forward` = a forwarding shim to the new home · `copy` = byte-identical to another file ·
+`no-caller` = nothing outside tests and fix notes names it (a candidate, not proof) ·
+`tested` = a test names it (not that the test passed) · `unproven` = no test names it.
+`help`: `own` · `stamped` · `forwards` · `exempt` (with its reason in
+`bin/gates/registers/help-exempt.tsv`) · `none`. Exit codes: `0` done · `1` failed or
+a finding · `2` wrong usage (RULES/12).
 
 ## CHANGE LOG
 
@@ -21,13 +28,15 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[5]{file,does,kind,verdict,disposition,callers,lines}:
-  "README.md","<!-- allow-superseded-path: a generated index must name the folder or the script it indexes, by construction -->","data","tested","keep",71,-
-  "bitrate-gate.sh","bitrate-gate.sh — a diffusion clip that 'completes' is not a clip that worked.","tool","wired","keep",0,82
-  "brokk","brokk — the primary agent's CLI (Brokk, the bellows-smith).","tool","tested","keep",67,74
-  "heavy-slot.sh","heavy-slot.sh — this machine's HEAVY LANES: a counted number of heavy jobs at once, and a","tool","wired","keep",5,457
-  "no-delete-guard.sh","no-delete-guard.sh — Rule 11, ENFORCED.","tool","wired","keep",4,136
+bin[5]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+  "README.md","<!-- allow-superseded-path: a generated index must name the folder or the script it indexes, by construction -->","data","tested","keep",73,-,"-","-"
+  "bitrate-gate.sh","bitrate-gate.sh — a diffusion clip that 'completes' is not a clip that worked.","tool","wired","keep",0,84,"no-caller","stamped"
+  "brokk","brokk — the primary agent's CLI (Brokk, the bellows-smith).","tool","tested","keep",71,74,"tested","own"
+  "heavy-slot.sh","heavy-slot.sh — this machine's HEAVY LANES: a counted number of heavy jobs at once, and a","tool","wired","keep",5,457,"unproven","own"
+  "no-delete-guard.sh","no-delete-guard.sh — Rule 11, ENFORCED.","tool","wired","keep",4,136,"unproven","own"
 
 **Tally.** verdict: wired=3, tested=2
 
 **Tally.** disposition: keep=5
+
+**Tally.** state: unproven=2, -=1, no-caller=1, tested=1

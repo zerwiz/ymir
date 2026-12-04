@@ -13,7 +13,7 @@ tools:
       secret_paths: [".env"]
 
 merge:
-  default_stage: stable        # dev · stable · archived — for a project with no stage of its own
+  default_stage: dev           # dev · stable · archived — for a project with no stage of its own
   stages:
     dev: keeper                # the reviewing machine merges on green gates and the judge's approval
     stable: click              # the judge approves, you merge

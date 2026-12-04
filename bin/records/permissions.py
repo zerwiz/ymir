@@ -20,8 +20,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA = ROOT / "config/permissions.schema.json"
 # What a door reads today. A section outside this table is declared, not enforced, and is said to be so.
-READ_BY = {"review": {"harness", "model", "effort"}}
-READER = {"review": "bin/agents/eindri-review-spawn.sh"}
+READ_BY = {"review": {"harness", "model", "effort"},
+           "merge": {"default_stage", "stages", "projects", "stage", "rule"}}
+READER = {"review": "bin/agents/eindri-review-spawn.sh", "merge": "bin/forge/judge-merge.sh"}
 DEFAULT_STAGES = {"dev": "keeper", "stable": "click", "archived": "never"}
 RULE_WORDS = {"keeper": "the reviewing machine merges on green gates and the judge's approval",
               "click": "the judge approves and the user merges",
@@ -107,7 +108,9 @@ def merge_for(doc: dict, project: str) -> tuple[str, str, str, str]:
     elif merge.get("default_stage"):
         stage, stage_from = merge["default_stage"], "merge.default_stage"
     else:
-        stage, stage_from = "stable", "the safe default (no stage is set)"
+        # No stage set keeps today's road (keeper), the same as no file at all: the fleet's standing rule is that the
+        # heart merges. A stricter fallback waits for the operator's answer to plan 394 §6 question 1.
+        stage, stage_from = "dev", "today's road (no stage is set)"
     if own.get("rule"):
         return stage, stage_from, own["rule"], f"merge.projects.{project}.rule"
     if (merge.get("stages") or {}).get(stage):

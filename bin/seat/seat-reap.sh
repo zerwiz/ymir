@@ -1,5 +1,13 @@
 #!/usr/bin/env bash
 # seat-reap.sh — the hand that closes a finished seat.
+# card:
+#   id: seat-reap
+#   does: close finished worker seats, keep working ones, and say when the arm's watcher is down
+#   when: close finished panes; reap seats; idle workers; is the watcher alive
+#   run: bin/seat/seat-reap.sh --list
+#   effect: read, write
+#   test: bin/seat/tests/test_seat_reap.sh
+# end card
 #
 # The fault this door answers (measured 2026-11-10): `einherjar-spawn.sh
 # launch_herdr` raises a herdr workspace `eindri-<id>` per errand, and NOTHING
@@ -863,7 +871,27 @@ sweep() { # <do-it: 0|1>
     printf 'kept[%s]{id,workspace,pane,why}:\n' "${#kept_rows[@]}"
     printf '%s\n' "${kept_rows[@]}"
   fi
+  syn_alive_row
   [ "$n_closed" -gt 0 ] && return 0
+  return 0
+}
+
+# SÝN IS WATCHED TOO (plan 384, requirement 7). The arm's watcher touches state/.watch.heartbeat every cycle; when it
+# has not for YMIR_SYN_HEARTBEAT_STALE seconds (default 300), every stop-hook digest says so — a dead watcher would
+# otherwise look exactly like a quiet house.
+syn_alive_row() {
+  local d hb age newest=0 limit="${YMIR_SYN_HEARTBEAT_STALE:-300}"
+  while IFS= read -r d; do
+    hb="$d/.watch.heartbeat"
+    [ -e "$hb" ] || continue
+    age="$(stat -c %Y "$hb" 2>/dev/null || echo 0)"
+    [ "$age" -gt "$newest" ] && newest=$age
+  done < <(state_dirs)
+  [ "$newest" -gt 0 ] || { printf 'syn[1]{state,detail}:\n  "unknown","no heartbeat file — the arm watcher has never run here"\n'; return 0; }
+  age=$(( $(date +%s) - newest ))
+  if [ "$age" -gt "$limit" ]; then
+    printf 'syn[1]{state,detail}:\n  "DOWN","the arm watcher has not beaten for %ss — workers are not being watched; raise it: systemctl --user restart ymir-syn-watch.service"\n' "$age"
+  fi
   return 0
 }
 
@@ -1076,7 +1104,7 @@ close_pane() {  # <pane-id> — the ONLY door that closes an orphan (bare) shell
 }
 
 usage() {
-  sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,48p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'
 }
 
 # ── the worktrees (plan 339.4) ───────────────────────────────────────────────

@@ -33,3 +33,14 @@ It looks in the repository you stand in, the runtime tree, and every path in `YM
 ## CHANGE LOG
 
 - **2026-11-28** — written with the change it describes.
+
+## 2026-12-03 — the judge sees the result, and a PR body is read back (plan 387, phases 2 to 4)
+
+- **The judge's inputs are fixed.** It reads the request, the diff against the merge base, the checks it runs itself
+  and the rules on `main`. It never reads the worker's report, status, notes or plan.
+- **A void approval merges nothing.** `bin/forge/judge-merge.sh` voids an APPROVE in three cases: its report cites the
+  worker's report or status; the PR carries worker notes (`REPORT.md`, `PLAN.md`, `NOTES.md`, `brief.md`,
+  `.eindri/`); or the judge's own run output shows a failure. The PR gets one comment saying why, and a fresh judge
+  looks again.
+- **A PR body is read back.** `bin/forge/pr-open.sh` fetches the body it just wrote and compares it. A mismatch or an
+  empty body exits 4 and is said loudly, and the PR still stands.

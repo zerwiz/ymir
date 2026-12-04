@@ -9,5 +9,6 @@
 # Rule B: done + sign-off needed → To Sign-off; mis-move to Done → move back + note.
 # Note-on-mis-move: every automated correction leaves a comment on the card.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/bin/gates/loud-stop.sh" "snotra-card-moves.sh" snotra  # plan 389: a stop says where
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../" && pwd)"
 exec python3 "$ROOT/systems/snotra/services/cron/snotra-card-moves.py" "$@"

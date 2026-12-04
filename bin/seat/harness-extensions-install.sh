@@ -270,6 +270,7 @@ if command -v claude >/dev/null 2>&1; then
   #   SessionStart  saga-session.sh    Sága's ONE digest: it resolves the CURRENT home (project, then pin)
   #   SessionStart  load-agents-md.sh  Claude Code reads CLAUDE.md, never a project's AGENTS.md
   #   PreToolUse    eindri-only.sh      (Agent|Task) workers are Eindri, never Claude subagents
+  #   PreToolUse    permissions-write.sh (Write|Edit|MultiEdit) an agent never writes the permissions file (plan 394)
   #   PreToolUse    nda-write.sh        (Write|Edit|MultiEdit) company/client names never enter the public tree (RULES/04)
   #   Stop          ymir-arm.sh         (asyncRewake) the Gná arm reaches a seat in ANY project — OPT-IN
   # The digest hook is ONE entry (plan 275 item 28): the user file once carried three, one per
@@ -309,6 +310,10 @@ desired = [
         "matcher": "Write|Edit|MultiEdit",
         "hooks": [{"type": "command",
                    "command": 'bash "$HOME/.claude/hooks/nda-write.sh"', "timeout": 10}]}),
+    ("claude-permissions-write", "PreToolUse", "permissions-write.sh", {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [{"type": "command",
+                   "command": 'bash "$HOME/.claude/hooks/permissions-write.sh"', "timeout": 10}]}),
     ("claude-find-before-forge", "PreToolUse", "find-before-forge.sh", {
         "matcher": "Write",
         "hooks": [{"type": "command",

@@ -251,6 +251,37 @@ if [ -n "$TERMINAL" ] && [ -n "$LINE" ]; then
   fi
 fi
 
+# 1z. A DECISION IS ASKED ONCE (plan 388). A worker's question goes through the decisions ledger before anyone is
+#     woken: an ANSWERED decision is handed straight back to the worker (the operator is not asked twice), an OPEN one
+#     gains this errand among those it blocks (its answer will reach it), and a NEW one is recorded when the worker
+#     gave a recommendation (`recommend: …` and `why: …` in its line or its question file). Without one the question
+#     stays on the shelf as before, and the line says the ledger was not fed. The ledger never holds back the wake.
+DECISION_DOOR="${YMIR_ACCLAIM_DECISION_DOOR:-$SCRIPT_DIR/decision.sh}"
+if [ "$TERMINAL" = needs-decision ] && [ -n "$LINE" ] && [ -x "$DECISION_DOOR" ]; then
+  _qtext="$(cat "$STATE/eindri-questions/$AGENT.md" 2>/dev/null; printf '\n%s\n' "$LINE")"
+  _rec="$(printf '%s\n' "$_qtext" | sed -n 's/^[[:space:]*-]*[Rr]ecommend\(ed\|ation\)\{0,1\}:[[:space:]]*//p' | head -1)"
+  _why="$(printf '%s\n' "$_qtext" | sed -n 's/^[[:space:]*-]*[Ww]hy:[[:space:]]*//p' | head -1)"
+  _dargs=(ask "$LINE" --blocks "$AGENT" --by "$AGENT")
+  [ -n "$_rec" ] && [ -n "$_why" ] && _dargs+=(--recommend "$_rec" --why "$_why")
+  _dout="$(YMIR_STATE_DIR="$STATE" bash "$DECISION_DOOR" "${_dargs[@]}" 2>&1)"; _drc=$?
+  _did="$(printf '%s\n' "$_dout" | grep -oE 'D-[0-9]{4}' | head -1)"
+  case "$_drc" in
+    0)
+      _ans="$(printf '%s\n' "$_dout" | sed -n 's/^D-[0-9]* answered [0-9-]*: //p' | head -1)"
+      printf 'decision: %s is already answered — handed back to %s, the operator is not asked again\n' "${_did:-the ledger}" "$AGENT"
+      [ -x "$SCRIPT_DIR/eindri-answer.sh" ] && bash "$SCRIPT_DIR/eindri-answer.sh" "$AGENT" \
+        "Decision ${_did:-} is already answered: ${_ans:-see bin/agents/decision.sh show ${_did:-}}" >/dev/null 2>&1 || true
+      printf '\n[ledger: %s — answered already, handed back]\n' "${_did:-}" >>"$STATE/eindri-questions/$AGENT.md" 2>/dev/null ;;
+    3) printf 'decision: %s is already open — %s now waits on it with the others\n' "${_did:-the ledger}" "$AGENT"
+       printf '\n[ledger: %s — open, joined]\n' "${_did:-}" >>"$STATE/eindri-questions/$AGENT.md" 2>/dev/null ;;
+    4) printf 'decision: recorded as %s with the worker'"'"'s recommendation\n' "${_did:-a new entry}"
+       printf '\n[ledger: %s — new]\n' "${_did:-}" >>"$STATE/eindri-questions/$AGENT.md" 2>/dev/null ;;
+    *) printf 'decision: not in the ledger — the question gave no recommend:/why: lines (%s)\n' \
+         "$(printf '%s' "$_dout" | tail -1 | cut -c1-120)" ;;
+  esac
+  unset _qtext _rec _why _dargs _dout _drc _did _ans
+fi
+
 # 1a. THE SENDER IS TOLD DIRECTLY, in this same act (the report file is the record, never the only channel).
 #     Only the worker's own new terminal line is sent, once, to whoever bin/agents/sender.sh recorded at dispatch.
 #     The verdict and the line travel in the message. A terminal act given no --line still tells the sender, once,

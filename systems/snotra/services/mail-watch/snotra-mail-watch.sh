@@ -16,6 +16,7 @@
 # needs: the vault (age key) — the same Google grant mail-send.sh uses, read scope included
 # Exit: 0 ok · 1 a fault (no grant, no letters) · 2 usage
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/bin/gates/loud-stop.sh" "snotra-mail-watch.sh" snotra  # plan 389: a stop says where
 ROOT="$(d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; s="$d"; while [ "$d" != / ] && { [ ! -d "$d/RULES" ] || [ ! -d "$d/.agents" ]; }; do d="$(dirname "$d")"; done; { [ -d "$d/RULES" ] && [ -d "$d/.agents" ]; } || d="$s"; printf '%s' "$d")"
 case "${1-}" in
   -h|--help|"") sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;

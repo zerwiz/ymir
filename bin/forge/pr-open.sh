@@ -1,5 +1,13 @@
 #!/usr/bin/env bash
 # --help is answered before anything runs (bin/gates/help-line.py)
+# card:
+#   id: pr-open
+#   does: open a pull request with the house signature, refuse private shapes, and read the body back
+#   when: open a pull request; create a PR; gh pr create
+#   run: bin/forge/pr-open.sh --role <r> --house <h> --fleet <f> --errand <id> --authority <a> --proves <p> --title <t> --body-file <f>
+#   effect: write, network
+#   test: bin/forge/tests/test_pr_read_back.sh
+# end card
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'pr-open.sh — source "$(dirname "$0")/pr-patterns.sh ROOT="$(cd "$(dirname "$0")/../.." && pwd) cd "$ROOT role=""; house=""; fleet=""; errand=""; authority="";…'; exit 0 ;; esac; fi
 set -uo pipefail
 source "$(dirname "$0")/pr-patterns.sh"
@@ -57,10 +65,22 @@ fi
 pbody=$(mktemp)
 printf '%s\n' "$full" > "$pbody"
 url=$(gh pr create --title "$title" --body-file "$pbody"); grc=$?
-rm -f "$pbody"
 url=$(printf '%s\n' "$url" | grep -Eo 'https://[^[:space:]]+/pull/[0-9]+' | tail -1)
 # An empty URL is a failure, never a PR: gh refused, the shim refused, or nothing printed.
 if [ "$grc" -ne 0 ] || [ -z "$url" ]; then
+  rm -f "$pbody"
   echo "error: no pull request was opened (gh pr create exit $grc, no PR URL printed)" >&2; exit 1
 fi
+# READ IT BACK (plan 387, phase 4): a human-facing write is done when GitHub holds what was sent. The body is fetched
+# and compared, whitespace-trimmed; a mismatch or an empty body is said loudly and exits 4 — the PR stands, the URL
+# is still printed, and the caller knows the body did not land as written.
+sent="$(sed -e 's/[[:space:]]*$//' "$pbody" | sed -e '/./,$!d')"
+got="$(gh pr view "$url" --json body -q .body 2>/dev/null | sed -e 's/\r$//' -e 's/[[:space:]]*$//' | sed -e '/./,$!d')"
+rm -f "$pbody"
 echo "$url"
+if [ -z "$got" ]; then
+  echo "error: read-back: $url has an EMPTY body on GitHub — the body did not land" >&2; exit 4
+elif [ "$(printf '%s' "$got" | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')" != "$(printf '%s' "$sent" | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')" ]; then
+  echo "error: read-back: the body on GitHub differs from the body sent for $url" >&2; exit 4
+fi
+echo "read-back: the body on GitHub matches what was sent" >&2

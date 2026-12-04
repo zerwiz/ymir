@@ -5,6 +5,7 @@
 #   snotra-ingest.sh fetch   <source> <meeting-id> [--outdir <dir>]
 #   snotra-ingest.sh sources  # list available sources
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/bin/gates/loud-stop.sh" "snotra-ingest.sh" snotra  # plan 389: a stop says where
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../" && pwd)"
 ACTION="${1:-sources}"
 SOURCE="${2:-}"

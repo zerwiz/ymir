@@ -9,6 +9,7 @@
 # the Snotra cron lines. It never writes a company, a participant or an NDA hash; those
 # are the operator's.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/bin/gates/loud-stop.sh" "snotra-init.sh" snotra  # plan 389: a stop says where
 ROOT="$(d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; s="$d"; while [ "$d" != / ] && { [ ! -d "$d/RULES" ] || [ ! -d "$d/.agents" ]; }; do d="$(dirname "$d")"; done; { [ -d "$d/RULES" ] && [ -d "$d/.agents" ]; } || d="$s"; printf '%s' "$d")"
 MODE="${1:-check}"
 case "$MODE" in check|apply) ;; *) echo "usage: snotra-init.sh check|apply" >&2; exit 2 ;; esac

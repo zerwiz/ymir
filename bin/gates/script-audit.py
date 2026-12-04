@@ -1,4 +1,12 @@
 #!/usr/bin/env python3
+# card:
+#   id: script-audit
+#   does: find shell that fails without saying so: set -e with no trap, fatal bare grep, ignored state writes
+#   when: silent script failure; set -e without trap; which scripts stop silently; harden scripts
+#   run: bin/gates/script-audit.py --list errexit-no-trap
+#   effect: read
+#   test: bin/gates/tests/test_script_audit.sh
+# end card
 """script-audit.py — the read-only scan for shell that fails without saying so (plan 389, phase 1).
 
     bin/gates/script-audit.py [--root DIR] [--list KIND] [--markdown FILE] [PATH ...]
@@ -29,6 +37,8 @@ KINDS = {
 HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*\\?(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
 ERREXIT = re.compile(r"^\s*set\s+(?:-[a-zA-Z]*e[a-zA-Z]*\b|.*-o\s+errexit)")
 ERRTRAP = re.compile(r"^\s*trap\s+.*\bERR\b")
+# sourcing the one loud-stop helper installs the ERR trap (plan 389, phase 2)
+LOUDSTOP = re.compile(r"^\s*(?:\.|source)\s+.*\bloud-stop\.sh\b")
 FUNC = re.compile(r"^(?:function\s+([A-Za-z_][\w:.-]*)\s*(?:\(\s*\))?|([A-Za-z_][\w:.-]*)\s*\(\s*\))\s*(?:\{|\(|$)")
 BARE_GREP = re.compile(r"^\s*(?:(?:local\s+|export\s+)?[A-Za-z_]\w*=\"?\$\(\s*)?grep\s")
 BARE_ASSIGN_DECL = re.compile(r"^\s*(?:local|export|readonly|declare)\s")
@@ -86,7 +96,7 @@ def audit(path):
         text = fh.read()
     lines = list(code_lines(text))
     errexit_at = next((n for n, l in lines if ERREXIT.match(l)), 0)
-    trapped = any(ERRTRAP.match(l) for _, l in lines)
+    trapped = any(ERRTRAP.match(l) or LOUDSTOP.match(l) for _, l in lines)
     found, seen = [], {}
     for number, line in lines:
         fn = FUNC.match(line)

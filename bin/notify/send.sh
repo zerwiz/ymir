@@ -1,5 +1,12 @@
 #!/usr/bin/env bash
 # send.sh — THE HOTLINE: one door a system calls when it has something to say.
+# card:
+#   id: notify-send
+#   does: the one door a system calls when it has something to say to the operator
+#   when: notify the operator; send an alert; tell him on Telegram; raise a notice
+#   run: bin/notify/send.sh --source <source> --severity HIGH --message "<one line>"
+#   effect: write, network
+# end card
 #
 #   bin/notify/send.sh --source <errand|garmr|snotra|cron|people|trello|ward|engine> \
 #       --severity INFO|MEDIUM|HIGH|CRITICAL --message "one line" \
@@ -85,7 +92,7 @@ while [ $# -gt 0 ]; do
     --flush-due) MODE=flush-due; shift ;;
     --hours) HOURS="${2:-}"; shift 2 ;;
     --on) ON="${2:-}"; shift 2 ;;
-    -h|--help) sed -n '2,50p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,57p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'; exit 0 ;;
     --version|-v) printf '%s\n' "$VERSION"; exit 0 ;;
     *) printf 'error: unknown argument %s\n' "$1" >&2; exit 2 ;;
   esac

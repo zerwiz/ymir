@@ -36,6 +36,7 @@
 #    YMIR_MAIL_BORROW=off refuses instead)
 # Endpoint configuration (Rule 07): YMIR_GMAIL_API_BASE · YMIR_OAUTH_TOKEN_URL.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/bin/gates/loud-stop.sh" "mail-send.sh" snotra  # plan 389: a stop says where
 VERSION="1.1.0"
 case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
   -h|--help|"") sed -n '2,37p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac

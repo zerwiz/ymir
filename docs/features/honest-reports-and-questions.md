@@ -95,3 +95,13 @@ Any one of these:
 
 - **2026-11-20** — written: the reporting contract enters every brief, the arm verifies a done claim, and the unanswered question wakes the helm and then the operator (plan 339.2 and 339.3).
 - **2026-11-28** — a worker with no status line is watched too; a blocked worker is raised; the line names the worker and what it left (plan 384).
+
+## 2026-12-03 — the stale watchers, and when Sýn is down (plan 384)
+
+```bash
+bin/agents/eindri-watch.sh stale                 # which per-errand watchers are stale, and why (read-only)
+bin/agents/eindri-watch.sh stale --retire --yes  # retire them, when the operator says so
+```
+
+The stop-hook digest now carries a `syn` row saying `DOWN` when the arm's watcher has not beaten for five minutes
+(`YMIR_SYN_HEARTBEAT_STALE`). Raise it with `systemctl --user restart ymir-syn-watch.service`.

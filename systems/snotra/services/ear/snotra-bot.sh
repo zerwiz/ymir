@@ -31,6 +31,7 @@
 #
 # Exit: 0 ok · 1 API/IO error · 2 usage · 3 refused · 4 registered but not running
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/bin/gates/loud-stop.sh" "snotra-bot.sh" snotra  # plan 389: a stop says where
 VERSION="2.0.0"
 case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
   -h|--help|"") sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac

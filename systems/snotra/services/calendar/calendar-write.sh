@@ -31,6 +31,7 @@
 # Endpoints are configuration, never constants (Rule 07): see calendar-grant.sh's header.
 # Exit: 0 done · 1 the door or the API failed · 2 usage · 3 refused (scope / approval).
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/bin/gates/loud-stop.sh" "calendar-write.sh" snotra  # plan 389: a stop says where
 
 VERSION="1.0.0"
 case "${1-}" in

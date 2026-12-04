@@ -26,6 +26,7 @@
 #
 # Exit: 0 ok · 1 verification/IO error · 2 usage · 3 refused (exists / lane mismatch)
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/bin/gates/loud-stop.sh" "snotra-store.sh" snotra  # plan 389: a stop says where
 
 VERSION="1.0.0"
 case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;

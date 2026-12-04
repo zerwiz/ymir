@@ -13,6 +13,7 @@
 # set TSA_URL and the printed root must be sent to it (or use a QTSP) — the script does
 # not pretend a local clock is a qualified timestamp.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/bin/gates/loud-stop.sh" "snotra-provenance.sh" snotra  # plan 389: a stop says where
 ROOT="$(d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; s="$d"; while [ "$d" != / ] && { [ ! -d "$d/RULES" ] || [ ! -d "$d/.agents" ]; }; do d="$(dirname "$d")"; done; { [ -d "$d/RULES" ] && [ -d "$d/.agents" ]; } || d="$s"; printf '%s' "$d")"
 ACTION="${1:-status}"; DIR="${2-}"; shift 2 2>/dev/null || true
 [ -n "$DIR" ] && [ -d "$DIR" ] || { echo "usage: snotra-provenance.sh seal|verify|status <meeting-dir>" >&2; exit 2; }

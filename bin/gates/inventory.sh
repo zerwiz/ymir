@@ -381,7 +381,7 @@ HEADER = (
     "`disposition` says what happens to it: `keep`, `migrate → src/…` where the\n"
     "Python runtime already has the module, `retire` for orphans, `provenance`.\n"
     "`state` is read from the source and nothing is run: `broken` = does not parse ·\n"
-    "`forward` = a stub to the new home · `copy` = byte-identical to another file ·\n"
+    "`forward` = a forwarding shim to the new home · `copy` = byte-identical to another file ·\n"
     "`no-caller` = nothing outside tests and fix notes names it (a candidate, not proof) ·\n"
     "`tested` = a test names it (not that the test passed) · `unproven` = no test names it.\n"
     "`help`: `own` · `stamped` · `forwards` · `exempt` (with its reason in\n"

@@ -2183,7 +2183,10 @@ def answer(text: str, tier: str, channel: str, sender: str = "", model: str = ""
         subprocess.run(["bash", os.path.join(ROOT, "bin", "records", "runes-append.sh"), "skirnir", "assistant",
                         "--message", f"{tier} asked, no approved answer: {question[:120]}"],
                        check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    return {"answer": reply, "refused": intent == "unknown", "intent": intent,
+    # an ACTION he declines is a refusal too (plan 390 phase 1: it came back `refused: false`, so the refusals he
+    # gives most were never counted). The answer text is unchanged; only the flag tells the truth.
+    refused = intent == "unknown" or kind == "action" or str(intent).endswith("-refused")
+    return {"answer": reply, "refused": refused, "intent": intent,
             "facts": used, "tier": tier, "digest": dh}
 
 
