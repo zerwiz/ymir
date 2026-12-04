@@ -38,11 +38,15 @@ seat, even one this seat would rather have.
 
 ## Proof
 
-`bin/agents/tests/test_review_stale_claim.sh` (gate row `9160-review-stale-claim`), 10 assertions, all passing:
+`bin/agents/tests/test_review_stale_claim.sh` (gate row `9160-review-stale-claim`), 17 assertions, all passing:
 
 - a fresh claim is taken by the first seat, and a second seat is refused and told it is **held**;
 - after the heartbeat stops, the claim is **STALE and offered** and still refused without `--adopt-stale`;
 - with `--adopt-stale` it is taken, and the claim names the adopting seat;
-- the spine carries the stale-offer path, adopts it, and still stands a seat down for a live holder.
+- the spine's own claim block is cut out of `eindri-review-spawn.sh` by its section markers and **executed** against
+  the real `claim.sh`: a free claim proceeds; a live holder on the same head stands the seat down (and what it held is
+  released); once the holder is stale the spine adopts the claim, says so, proceeds, and the ledger names the adopter.
+  Dropping `--adopt-stale` from the spine turns three assertions red even though every string survives (checked by
+  hand). The greps remain only as smoke.
 
 Everything runs in a throwaway home: no real claim is read, taken or released.
