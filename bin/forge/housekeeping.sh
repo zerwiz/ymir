@@ -18,6 +18,9 @@
 #                                              # PR is deliberately kept, because you may still
 #                                              # be working in it)
 #   housekeeping.sh check           # exit 1 when any work is unpushed (for a cron/gate)
+#   housekeeping.sh tmp [--yes]     # the temp directory: Claude task outputs and finished errand scratch older
+#                                   # than 2 days (never what a live process holds, never a running errand's);
+#                                   # exit 3 when inode use is still at or over 80% (bin/forge/tmp_sweep.py)
 #
 # Verdicts:
 #   reclaimable:merged   every commit is already in origin/main — the worktree/branch is a copy
@@ -52,8 +55,8 @@ CMD="report"; YES=0; JSON=0; MERGED_ONLY=0
 for a in "$@"; do
   case "$a" in
     -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-    -h|--help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    report|clean|check) CMD="$a" ;;
+    -h|--help) sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    report|clean|check|tmp) CMD="$a" ;;
     --yes|-y) YES=1 ;;
     --merged-only) MERGED_ONLY=1 ;;
     --json) JSON=1 ;;
@@ -62,6 +65,15 @@ for a in "$@"; do
 done
 
 cd "$ROOT" || exit 1
+if [ "$CMD" = "tmp" ]; then
+  # the temp directory has nothing to do with git: swept before the worktree facts are gathered
+  _state=""
+  [ -r "$ROOT/bin/vault/hoard-lib.sh" ] && . "$ROOT/bin/vault/hoard-lib.sh" 2>/dev/null && hoard_state_dir _state 2>/dev/null
+  _args=(--state "${YMIR_STATE_DIR:-$_state}")
+  [ -z "${YMIR_TMP_ROOT:-}" ] || _args+=(--root "$YMIR_TMP_ROOT")
+  [ "$YES" = 1 ] && _args+=(--yes)
+  exec python3 -I "$ROOT/bin/forge/tmp_sweep.py" "${_args[@]}"
+fi
 command -v git >/dev/null 2>&1 || { printf 'housekeeping[1]{state}:\n  "skip","no git"\n'; exit 0; }
 
 BASE="origin/main"
