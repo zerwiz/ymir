@@ -353,10 +353,37 @@ else
   REVIEW_SPAWNED="${HEAD_MARKER:+$HEAD_MARKER.spawning}"
   REVIEW_SPAWNED="${REVIEW_SPAWNED:-$REVIEWED_DIR/$ID.spawning}"
 fi
-if [ -f "$MARKER" ] && [ "$FORCE" -ne 1 ]; then
+# ── a record-only rework: the body was edited under the same head (measured on #996, 2026-12-04) ──
+# A NEEDS-REWORK whose items live in the pull request BODY is fixed by an edit that makes no commit, so the head never
+# moves and "one head, one judge" refused forever. When the body or title was edited AFTER this head's marker, that is
+# new record on the same code: the marker is moved aside once and the judgement is re-earned. The signal is GitHub's
+# `lastEditedAt` (body and title edits only), never `updatedAt`: every comment moves that one, the judge's own verdict
+# among them, so it would re-seat a judge on the same head after every verdict. Computed once, before either marker
+# refuses: a PR-only seat's MARKER is the HEAD marker, so the reopen must apply to both checks.
+_REJUDGE=0
+if [ "$FORCE" -ne 1 ] && [ -n "${HEAD_MARKER:-}" ] && [ -f "$HEAD_MARKER" ] && [ -n "$_slug" ] && [ "$PR_NUMBER" != "?" ] && command -v gh >/dev/null 2>&1; then
+  _edit="$(gh api graphql -F owner="${_slug%%/*}" -F name="${_slug#*/}" -F n="$PR_NUMBER" \
+    -f query='query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){pullRequest(number:$n){lastEditedAt}}}' \
+    -q '.data.repository.pullRequest.lastEditedAt // empty' 2>/dev/null || true)"
+  if [ -n "$_edit" ]; then
+    _edit_s="$(date -u -d "$_edit" +%s 2>/dev/null || printf 0)"
+    _mark_s="$(stat -c %Y "$HEAD_MARKER" 2>/dev/null || printf 0)"
+    [ "$_edit_s" -gt "$_mark_s" ] && _REJUDGE=1
+  fi
+  unset _edit _edit_s _mark_s
+fi
+if [ "$_REJUDGE" = 1 ]; then
+  printf 'review-spawn: the body was edited since this head was judged (head unchanged) — judging it again\n' >&2
+  if [ "$DRY" -eq 0 ]; then
+    _aside="$HEAD_MARKER.rejudged-$(date -u +%Y%m%dT%H%M%SZ)"
+    mv "$HEAD_MARKER" "$_aside" 2>/dev/null || rm -f "$HEAD_MARKER"
+    unset _aside
+  fi
+fi
+if [ -f "$MARKER" ] && [ "$FORCE" -ne 1 ] && ! { [ "$_REJUDGE" = 1 ] && [ "$MARKER" = "$HEAD_MARKER" ]; }; then
   skip "already reviewed ($MARKER exists) — a re-done never re-reviews"
 fi
-if [ -n "$HEAD_MARKER" ] && [ -f "$HEAD_MARKER" ] && [ "$FORCE" -ne 1 ]; then
+if [ -n "$HEAD_MARKER" ] && [ -f "$HEAD_MARKER" ] && [ "$FORCE" -ne 1 ] && [ "$_REJUDGE" != 1 ]; then
   skip "this head already has a judge ($HEAD_MARKER) — one head, one judge"
 fi
 if [ -f "$MARKER" ] && [ "$FORCE" -eq 1 ]; then
