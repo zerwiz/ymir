@@ -18,7 +18,10 @@
 #   3. writes one brief that names the branch, the head and every item, verbatim;
 #   4. seats a worker through the ONE spawn road (einherjar-spawn.sh), cut from the repository's own clone
 #      (YMIR_REWORK_PROJECT, which judge-merge sets; never the pin's release folder, which is not a git tree),
-#      local-only so it pushes to the branch that already has the pull request instead of opening a second one;
+#      local-only so it pushes to the branch that already has the pull request instead of opening a second one,
+#      and with an EXPLICIT return address (--reply-to arm:<machine>, YMIR_REWORK_REPLY_TO overrides): this step
+#      runs from a clock, where reply-to.sh finds no pane, no hermes session and no arm of its own and refuses
+#      with exit 2, so the spawn died before a worker was seated (measured 2026-12-04);
 #   5. records the attempt, so review-watch's next pass judges the new head and judge-merge merges it.
 #
 # Exit: 0 seated or nothing to do · 1 a fault or the bound reached · 2 usage.
@@ -122,6 +125,18 @@ if [ -f "$tried" ] && grep -q " $HEAD\$" "$tried" && [ "$FORCE" -ne 1 ]; then
   exit 0
 fi
 
+# The return address, passed EXPLICITLY (plan 365 R1). judge-merge reaches this door from a clock or a sweep,
+# where reply-to.sh resolves nothing: no herdr pane, no hermes session, no YMIR_REPLY_TO and no arm owned by that
+# shell, so `reply-to.sh resolve` refused with exit 2 and the spawn died before a worker was seated — the FIX step's
+# own failure, measured 2026-12-04. The address is this machine's arm holder, which is the road the house law gives
+# a worker's report (its wake queue, never a pane), and the address the same errand's sender resolves to. A seat
+# that would rather answer on the pull request itself sets YMIR_REWORK_REPLY_TO=issue:<owner>/<repo>#<pr>.
+REPLY_TO="${YMIR_REWORK_REPLY_TO:-arm:$(hostname -s 2>/dev/null || uname -n)}"
+case "$REPLY_TO" in
+  hermes:*|herdr:*|arm:*|seat:*|telegram:*|issue:*) ;;
+  *) printf 'rework-spawn: %s is not a return address (hermes: · herdr: · arm: · seat: · telegram: · issue:)\n' "$REPLY_TO" >&2; exit 2 ;;
+esac
+
 ID="rework-$PR-${HEAD:0:7}"
 brief="$DATA/$ID/brief.md"
 mkdir -p "$(dirname "$brief")"
@@ -157,16 +172,16 @@ answered without a decision, say so in your line and stop — that is a finding,
 EOF
 
 if [ "$DRY" -eq 1 ]; then
-  printf 'rework-spawn[1]{pr,head,attempts,report,brief,would_seat}\n'
-  printf '  "%s","%s","%s/%s","%s","%s","%s"\n' "$PR" "${HEAD:0:12}" "$((count + 1))" "$MAX" "$REPORT" "$brief" \
-    "$SPAWN $ID $PROJECT --mode local-only --harness pi --effort high"
+  printf 'rework-spawn[1]{pr,head,attempts,report,brief,reply_to,would_seat}\n'
+  printf '  "%s","%s","%s/%s","%s","%s","%s","%s"\n' "$PR" "${HEAD:0:12}" "$((count + 1))" "$MAX" "$REPORT" \
+    "$brief" "$REPLY_TO" "$SPAWN $ID $PROJECT --mode local-only --harness pi --effort high --reply-to $REPLY_TO"
   exit 0
 fi
 
 git -C "$PROJECT" rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
   printf 'rework-spawn: %s is not a git working tree — set YMIR_REWORK_PROJECT to the repository clone\n' "$PROJECT" >&2; exit 1; }
 [ -x "$SPAWN" ] || { printf 'rework-spawn: no spawn road at %s\n' "$SPAWN" >&2; exit 1; }
-out="$(cd "$PROJECT" && "$SPAWN" "$ID" "$PROJECT" --mode local-only --harness pi --effort high 2>&1)"; rc=$?
+out="$(cd "$PROJECT" && "$SPAWN" "$ID" "$PROJECT" --mode local-only --harness pi --effort high --reply-to "$REPLY_TO" 2>&1)"; rc=$?
 printf '%s\n' "$out" | tail -4
 if [ "$rc" -eq 0 ]; then
   printf '%s %s\n' "$(date -u +%FT%TZ)" "$HEAD" >>"$tried"

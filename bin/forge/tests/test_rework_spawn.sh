@@ -23,14 +23,16 @@ id="$1"; b="$BROKK_DATA_OVERRIDE/$id/brief.md"
 grep -q '^Delivery contract: mode=local-only' "$b" || { echo "no contract" >&2; exit 1; }
 t="$(sed -n '/^# Task/,/^# \(Delivery contract\|Setup\|Rules\)/{ /^# /d; p; }' "$b")"
 [ "${#t}" -gt 1 ] || { echo "no # Task" >&2; exit 1; }
-printf '%s %s\n' "$id" "$2" >>"$SPAWN_LOG"
+printf '%s\n' "$*" >>"$SPAWN_LOG"
 SP
 chmod +x "$T/bin/gh" "$T/spawn"
 verdict() { printf 'judged-head: %s\nverdict: NEEDS-REWORK\n## Findings\n1. fix the help line in gather.sh\n' "$1" \
   >"$T/state/eindri-reports/pr-o--r-7-review.md"; }
 run() { PATH="$T/bin:$PATH" GH_HEAD_FILE="$T/head" SPAWN_LOG="$T/log" BROKK_STATE_OVERRIDE="$T/state" \
   BROKK_DATA_OVERRIDE="$T/data" YMIR_REWORK_SPAWN="$T/spawn" YMIR_REWORK_PROJECT="${PROJ:-$T/proj}" \
+  YMIR_REWORK_REPLY_TO="${RTO:-}" \
   bash "$ROOT/bin/forge/rework-spawn.sh" "$@" --repo o/r >"$T/out" 2>&1; }
+HOST="$(hostname -s 2>/dev/null || uname -n)"
 
 # usage: a missing or non-numeric pull request is refused before anything is read
 run; ok "no PR is usage (2)" '[ $? = 2 ]'
@@ -41,6 +43,18 @@ run 7; ok "no verdict: exit 0" '[ $? = 0 ]'; ok "no verdict: nothing seated" '[ 
 verdict "$HEAD1"
 run 7; rc=$?; ok "seated (exit 0)" '[ $rc = 0 ]'; ok "one spawn" '[ "$(grep -c . "$T/log")" = 1 ]'
 ok "the id names the head" 'grep -q "^rework-7-1111111 " "$T/log"'
+# the spawn call carries an EXPLICIT return address: run from a clock there is no pane, no hermes session and no arm
+# of its own, so an address left to reply-to.sh resolves nothing and the spawn dies with exit 2 before a worker
+# is seated (measured 2026-12-04). The address is this machine's arm holder unless the seat names another.
+ok "the spawn call carries --reply-to arm:<machine>" "grep -q -- '--reply-to arm:$HOST' \"\$T/log\""
+# an address the seat names wins, and the brief-shaped kinds are the only ones accepted
+rm -rf "$T/state/.rework"; : >"$T/log"
+RTO="issue:o/r#7" run 7; ok "a named address is passed through" "grep -q -- '--reply-to issue:o/r#7' \"\$T/log\""
+rm -rf "$T/state/.rework"; : >"$T/log"
+RTO="a-nonsense-address" run 7; rc=$?
+ok "an address that names no road is refused (2)" '[ $rc = 2 ]'
+ok "an address that names no road seats nothing" '[ ! -s "$T/log" ]'
+rm -rf "$T/state/.rework"; : >"$T/log"
 ok "the brief carries the item verbatim" 'grep -q "fix the help line in gather.sh" "$T/data/rework-7-1111111/brief.md"'
 # the same head again: no second worker while the first one's push is awaited
 run 7; ok "same head: exit 0" '[ $? = 0 ]'; ok "same head: still one spawn" '[ "$(grep -c . "$T/log")" = 1 ]'
