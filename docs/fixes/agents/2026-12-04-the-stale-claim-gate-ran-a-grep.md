@@ -32,3 +32,6 @@ every grep still passes", then attached the right count to the wrong mutation):
   assertions, while the smoke grep still passes;
 - the whole claim block removed, its strings kept in a comment: **11 passed, 6 failed** (10 / 7 with the section
   markers gone too) — with the block gone no claim is taken at all, so the free-claim case fails as well.
+
+The 17-assertion counts above are a record of the first cut. The counts against the 26-assertion test as shipped are
+in the correction at the foot of `2026-12-04-the-mutation-counts-name-their-mutation.md`.
