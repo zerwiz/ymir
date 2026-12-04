@@ -52,4 +52,15 @@ if [ -z "$home" ]; then
 fi
 [ -n "$home" ] || exit 0   # no Ymir on this machine: nothing to say, never a refusal
 
-exec "$home/bin/time/saga-sessionstart-run.sh"
+# The digest is this hook's stdout, and the stages start bridges and a scheduler that may keep a descriptor they
+# inherit. So the runner writes to a FILE, not to the harness's pipe: the digest is printed from the file once the
+# runner returns, and no child can hold the session's output open after that (measured 2026-12-04).
+state="${YMIR_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/ymir}"
+mkdir -p "$state" 2>/dev/null
+out="$(mktemp "$state/.saga-session.XXXXXX" 2>/dev/null)" || exec "$home/bin/time/saga-sessionstart-run.sh"
+in="$(mktemp "$state/.saga-session.XXXXXX" 2>/dev/null)" || { rm -f "$out"; exec "$home/bin/time/saga-sessionstart-run.sh"; }
+cat >"$in" 2>/dev/null
+"$home/bin/time/saga-sessionstart-run.sh" <"$in" >"$out" 2>>"$state/hook.log"
+cat "$out"
+rm -f "$in" "$out"
+exit 0
