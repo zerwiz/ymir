@@ -15,7 +15,11 @@
 #
 # Exit: 0 clean · 1 a launcher hands back unguarded · 2 wrong usage.
 # card:
+#   id: launch-loop-check
 #   does: check every app launcher for an unguarded hand-off back to ymir-app (the launch loop)
+#   when: an app launcher loops back into ymir-app; check launchers honour the launch mark
+#   run: bin/apps/launch-loop-check.sh [<app dir>…]
+#   effect: read
 #   test: bin/apps/tests/test_launch_loop_check.sh
 #   reason: ymir-app's guard covers its own side; nothing looked at the app side, which lives outside this tree
 # end card

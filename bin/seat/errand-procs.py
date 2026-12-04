@@ -19,7 +19,11 @@ Test seam: ERRAND_PROCS_ROOT (a fake /proc is NOT supported for stop; the test u
 Exit: 0 done (or nothing to stop) · 2 usage.
 """
 # card:
+#   id: errand-procs
 #   does: list or stop what an errand's worker left running in its worktree when the seat closes
+#   when: a closed errand left daemons running; list or stop what its worker started in the worktree
+#   run: bin/seat/errand-procs.py list <worktree>
+#   effect: read, write
 #   test: bin/seat/tests/test_errand_procs.sh
 #   reason: seat-reap closes the pane and the workspace; nothing stopped the daemons a worker had started
 # end card

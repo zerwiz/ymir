@@ -19,7 +19,11 @@
 # Without the indexer's schema (another desktop, macOS, no GNOME) it says SKIP and exits 0.
 # Test seam: GSETTINGS (the gsettings binary). Exit: 0 done or nothing to do · 1 --check found a gap · 2 usage.
 # card:
+#   id: indexer-exclude
 #   does: add build, cache and worktree folders to the desktop indexer's ignore lists, once, by the operator's hand
+#   when: the desktop indexer burns CPU on build trees; keep it out of target, node_modules and worktrees
+#   run: bin/desktop/indexer-exclude.sh [--apply]
+#   effect: read, write, operator
 #   test: bin/desktop/tests/test_indexer_exclude.sh
 #   reason: no Ymir door touched the desktop indexer; Omarchy's skill edits ~/.config, not GNOME's settings
 # end card

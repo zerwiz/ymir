@@ -22,7 +22,11 @@ Exit: 0 clean · 1 a file self-matches (tree/file mode) · 2 a command self-matc
 A pattern holding a shell variable is skipped: its value is not known here.
 """
 # card:
+#   id: pgrep-self-match
 #   does: refuse a pgrep -f whose pattern matches its own command line (the wait that never ends)
+#   when: a pgrep -f wait never ends; check a command or script for a self-matching pattern
+#   run: bin/gates/checks/pgrep-self-match.py --command '<text>' | <file>…
+#   effect: read
 #   test: bin/gates/tests/test_pgrep_self_match.sh
 #   reason: no check looked at what a pgrep -f pattern matches; syn-arm-pretool-check only guards kills
 # end card

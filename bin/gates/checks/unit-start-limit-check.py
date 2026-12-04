@@ -15,7 +15,11 @@ inside its [Unit] section.
 Exit: 0 clean · 1 a unit restarts without a limit.
 """
 # card:
+#   id: unit-start-limit
 #   does: check every shipped restarting unit carries StartLimitIntervalSec and StartLimitBurst in [Unit]
+#   when: a unit restarts forever; check every restarting unit has a start limit in [Unit]
+#   run: bin/gates/checks/unit-start-limit-check.py [ROOT | FILE…]
+#   effect: read
 #   test: bin/gates/tests/test_unit_start_limit.sh
 #   reason: unit-template-check asks systemd about keys it ignores; nothing required a start limit to exist
 # end card

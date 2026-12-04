@@ -30,7 +30,11 @@ BOX_CGROUP_ROOT (a fake cgroup tree), BOX_NOTIFY (a command given --key and --me
 Exit: check — 0 done, 2 usage · read — 0 nothing red, 1 a signal is red, 2 usage.
 """
 # card:
+#   id: box-watch
 #   does: watch fork rate, load, swap, hot and orphaned processes and free disk, and name the culprit with its stop command
+#   when: the machine is drowning; read fork rate, load, swap, hot processes and disk, and name the culprit
+#   run: bin/ward/box-watch.py read
+#   effect: read, network
 #   test: bin/ward/tests/test_box_watch.sh
 #   reason: trouble.sh reads the house's state (pin, errands, questions); nothing read the machine's own pressure
 # end card

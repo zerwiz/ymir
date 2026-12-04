@@ -13,10 +13,16 @@
 #
 # The port comes from bin/voice/kokoro-lib.sh: the one value every client dials (plan 326.0, Rule 07).
 # card:
+#   id: kokoro-serve-start
 #   does: start the Kokoro engine for kokoro-serve.service, or refuse at once with the holder when its port is taken
+#   when: start the Kokoro engine for its unit; refuse at once when the port is taken
+#   run: bin/voice/kokoro-serve-start.sh
+#   effect: read, write, network
 #   test: bin/voice/tests/test_kokoro_serve_start.sh
 #   reason: a unit's ExecStart cannot source kokoro-lib.sh; kokoro_port_squatter only reports, it does not gate the start
 # end card
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'kokoro-serve-start.sh — the ExecStart of kokoro-serve.service: look at the port, then start the engine on it (2026-12-03).'; exit 0 ;; esac; fi
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=kokoro-lib.sh
