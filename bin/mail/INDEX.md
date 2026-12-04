@@ -43,7 +43,7 @@ bin[22]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "gna_notify.py","'''gna_notify.py — tell the arm about mail that arrived, once, as it arrives.","tool","wired","keep",2,371,"unproven","own"
   "gna_store.py","'''Gná's store: one message once, and the account is the boundary.","tool","wired","keep",0,273,"unproven","-"
   "inbound-test.sh","inbound-test.sh — THE acceptance test for 'people can mail us' (plan 116 §15.3.4).","tool","wired","keep",3,141,"unproven","own"
-  "install.sh","install.sh — seat Gná's desk on THIS machine.","tool","tested","keep",68,59,"tested","own"
+  "install.sh","install.sh — seat Gná's desk on THIS machine.","tool","tested","keep",69,59,"tested","own"
   "ledger.sh","ledger.sh — the one mail record: what went out, what came in, and when.","tool","wired","keep",4,279,"unproven","own"
   "mail-scan.sh","mail-scan.sh — read-only: the last N hours of a mailbox, as compact JSON.","tool","wired","keep",3,82,"unproven","stamped"
   "test_draft_age.py","'''The proofs for `bin/mail/draft-age.sh` — a draft cannot grow old quietly.","tool","wired","keep",2,494,"unproven","-"

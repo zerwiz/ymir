@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[216]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[221]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "00-the-gate-pack.md","Rule 00 — nothing private here, and the gates judge every change","data","wired","keep",1,29,"-","-"
   "README.md","`bin/gates/pack/` — the gate pack's source","data","tested","keep",73,-,"-","-"
   "SKILL.md","---","data","tested","keep",32,23,"-","-"
@@ -83,7 +83,7 @@ bin[216]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "guards.sh","guards.sh — every TREE ward, in one command.","tool","wired","keep",33,494,"unproven","own"
   "hearth-guard.sh","hearth-guard.sh — one capability, one implementation: a second copy is a fault, and two","tool","wired","keep",1,91,"unproven","own"
   "help-exempt.tsv","Entry scripts bin/gates/help-line.py does not require --help of.","data","wired","keep",2,24,"-","-"
-  "help-line.py","'''help-line.py — every entry script under bin/ answers --help before it does anything.","tool","wired","keep",209,221,"unproven","stamped"
+  "help-line.py","'''help-line.py — every entry script under bin/ answers --help before it does anything.","tool","wired","keep",210,221,"unproven","stamped"
   "hoard-guard.sh","hoard-guard.sh — the ward for the PRIVATE HOME repo ($YMIR_HOME).","tool","wired","keep",3,159,"unproven","own"
   "home-contract-check.sh","home-contract-check.sh — the contract that raises a home is itself checked.","tool","wired","keep",2,169,"unproven","own"
   "home-contract-guard.sh","home-contract-guard.sh — the contract that raises a user's home is checked (Rule 42).","tool","wired","keep",1,57,"unproven","own"
@@ -117,6 +117,8 @@ bin[216]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "path-legality-guard.sh","path-legality-guard.sh — a tracked path must be a name EVERY host can hold.","tool","wired","keep",1,126,"unproven","own"
   "people-guard.sh","people-guard.sh — the public tree holds no people.","tool","wired","keep",1,128,"unproven","own"
   "perm-guard.sh","perm-guard.sh — flag agent profiles whose permissions are self-defeating.","tool","wired","keep",0,34,"unproven","stamped"
+  "pgrep-self-match-exempt.tsv","pgrep-self-match-exempt.tsv — a `pgrep -f` quoted on purpose where it matches itself (bin/gates/checks/pgrep-self-match.py).","data","wired","keep",1,5,"-","-"
+  "pgrep-self-match.py","'''pgrep-self-match.py — refuse a `pgrep -f` whose pattern matches the command line it runs in.","tool","wired","keep",3,185,"unproven","own"
   "pkill-guard.sh","cache: tree — this ward's verdict is a pure function of the tracked tree (no $YMIR_HOME read,","tool","wired","keep",1,182,"unproven","own"
   "plan-audit.sh","plan-audit.sh — the plan CONTRACT, as a check over the ledger shelf.","tool","wired","keep",1,872,"unproven","own"
   "plan.md","Plan template","data","tested","keep",11,32,"-","-"
@@ -204,6 +206,7 @@ bin[216]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_notify_stale_pane.sh","test_notify_stale_pane.sh — a remembered pane is proved before it is spoken to (2026-11-16).","tool","wired","keep",0,55,"unproven","-"
   "test_opencode_launcher.sh","test_opencode_launcher.sh — plan 262: an OpenCode worker actually starts, and every door","tool","wired","keep",1,157,"unproven","-"
   "test_people_guard_people.sh","test_people_guard_people.sh — plan 272 fault 11: the people ward reads handles and rosters, not only names.","tool","wired","keep",0,25,"unproven","-"
+  "test_pgrep_self_match.sh","test_pgrep_self_match.sh — the self-matching wait is refused, the safe forms pass (2026-12-03).","tool","wired","keep",2,36,"unproven","-"
   "test_pin_refresh.sh","test_pin_refresh.sh — the pin refresher, and the sentence a failed row gets (plan 292).","tool","wired","keep",0,135,"unproven","-"
   "test_plan_state.sh","ROOT='$(cd '$(dirname '${BASH_SOURCE[0]}')/../..' && pwd)'; ROOT='$(cd '$ROOT/..' && pwd)'","tool","wired","keep",0,22,"unproven","-"
   "test_plan_watch.sh","ROOT='$(cd '$(dirname '$0')/../../..' && pwd)'","tool","wired","keep",0,23,"unproven","-"
@@ -228,13 +231,15 @@ bin[216]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_soak.sh","test_soak.sh — the planted world for bin/gates/soak.sh (plan 286 P1, P2, P5).","tool","wired","keep",2,136,"unproven","-"
   "test_sol_stamps.sh","test_sol_stamps.sh — plan 272 fault 4: every line a person or the helm reads begins with a Sól timestamp,","tool","wired","keep",0,42,"unproven","-"
   "test_unit_settle.sh","test_unit_settle.sh — plan 272 fault 12: no old checkout can re-point a pinned unit.","tool","wired","keep",0,48,"unproven","-"
+  "test_unit_start_limit.sh","test_unit_start_limit.sh — a restarting unit without a start limit in [Unit] fails; the rest pass (2026-12-03).","tool","wired","keep",2,28,"unproven","-"
   "test_warden_lib.sh","test_warden_lib.sh — plan 290 §3, proven: the wardens act only where the operator names them, only on","tool","wired","keep",2,170,"unproven","-"
   "test_wardens_off_until_named.sh","test_wardens_off_until_named.sh — the Allfather's word, proven: an existing installation gets the change,","tool","wired","keep",1,144,"unproven","-"
   "test_worker_speaks_to_helm.sh","test_worker_speaks_to_helm.sh — plan 272 faults 1 and 2.","tool","wired","keep",0,43,"unproven","-"
   "test_woven_hand_tail.sh","test_woven_hand_tail.sh — a WOVEN page carries a hand section through (RULES/06).","tool","wired","keep",0,133,"unproven","-"
   "toolchain.sh","toolchain.sh — the provider wrappers (W0033).","tool","wired","keep",0,75,"unproven","own"
   "ui-truth-check.sh","ui-truth-check.sh — the panel's number must equal the machine's number.","tool","wired","keep",0,77,"unproven","own"
-  "unit-template-check.sh","unit-template-check.sh — every shipped systemd unit template must be a unit systemd","tool","wired","keep",2,101,"unproven","stamped"
+  "unit-start-limit-check.py","'''unit-start-limit-check.py — every unit Ymir ships that restarts itself carries a start limit, in [Unit].","tool","wired","keep",1,100,"no-caller","own"
+  "unit-template-check.sh","unit-template-check.sh — every shipped systemd unit template must be a unit systemd","tool","wired","keep",3,101,"unproven","stamped"
   "unit-writer-guard.sh","unit-writer-guard.sh — no script writes a systemd user unit without handing it to the register (plan 272, fault 12).","tool","wired","keep",2,43,"unproven","own"
   "update-notes.sh","update-notes.sh — WHAT CHANGED FOR YOU, since your last update.","tool","wired","keep",3,78,"unproven","stamped"
   "usage-ratchet.sh","usage-ratchet.sh — PROVE the doors are used, and fail when the unused pile grows.","tool","wired","keep",1,105,"unproven","stamped"
@@ -246,8 +251,8 @@ bin[216]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "ymir-config-check.sh","ymir-config-check.sh — the DOOR to the config layer (`src/ymir_runtime/config/`).","tool","wired","keep",0,44,"unproven","own"
   "ymir-update-check.sh","ymir-update-check.sh — does a newer Ymir stand on npm?","tool","wired","keep",3,71,"unproven","own"
 
-**Tally.** verdict: wired=196, tested=20
+**Tally.** verdict: wired=201, tested=20
 
-**Tally.** disposition: keep=213, migrate → src/ymir_runtime/doors.py=1, migrate → src/ymir_runtime/state/queue.py=1, migrate → src/ymir_runtime/tests/test_hermes_seat.py=1
+**Tally.** disposition: keep=218, migrate → src/ymir_runtime/doors.py=1, migrate → src/ymir_runtime/state/queue.py=1, migrate → src/ymir_runtime/tests/test_hermes_seat.py=1
 
-**Tally.** state: unproven=180, -=21, tested=15
+**Tally.** state: unproven=183, -=22, tested=15, no-caller=1
