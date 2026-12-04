@@ -364,6 +364,16 @@ act() {  # <review-id>
         "$(printf 'The judge asks for rework on head `%s` (%s item(s)); nothing is merged.\n\n%s\n' "${head:0:12}" "${count:-?}" \
             "$(printf '%s' "$items" | sed -E 's/[[:space:]]+([0-9]+[.)])[[:space:]]/\n\1 /g')")"
       wake_author "$repo" "$n" "${task:-$rid}" "$items" "$head"
+      # THE FIX STEP, ON THIS MACHINE (2026-12-04: "REVIEW; FIX; AND FUCKIGN MERGE"). Waking a seat was the whole
+      # of it, so a rework waited for a person — or for a worker on another machine to come back. rework-spawn seats
+      # a worker on the pull request's own branch with the items verbatim, bounded per head, so the next pass judges
+      # the new head and this door merges it. Best effort: a failed fix never hides the verdict.
+      if [ "$DRY" != 1 ] && [ "${YMIR_AUTO_REWORK:-on}" != off ] && [ -x "$ROOT/bin/forge/rework-spawn.sh" ]; then
+        _rw="$(cd "$ROOT" && timeout 300 bash bin/forge/rework-spawn.sh "$n" ${repo:+--repo "$repo"} 2>&1)"; _rrc=$?
+        printf '%s\n' "$_rw" | tail -3
+        [ "$_rrc" = 0 ] || say "judge-merge: $rid — the fix step did not seat a worker (exit $_rrc); the items wait for a person"
+        unset _rw _rrc
+      fi
       [ "$DRY" = 1 ] || printf 'needs-rework: %s\n' "$items" >"$settled"
       return 0 ;;
     *)
