@@ -19,3 +19,7 @@ The operator said the Hlidskjalf changes are Heimdall's to make, not the heart's
 ## CHANGE LOG
 
 - 2026-11-22 — reverted at the operator's word.
+- 2026-12-04 — correction: the reader named above, `bin/gimle/surfaces.py`, moved to
+  `bin/fleet/public-surfaces.py` on 2026-11-20 (8a3196926), before this note was written; its gate is
+  `bin/gates/checks.d/0513-surfaces-from-the-home.sh`. This revert shipped as a0900d8d0 through #969;
+  the later gather of the same branch (#995) was empty and closed.

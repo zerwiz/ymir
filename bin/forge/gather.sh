@@ -35,7 +35,8 @@
 # Env: GATHER_STATE (default <main checkout>/state) · GATHER_REMOTE (origin) · GATHER_BASE (main)
 #      GATHER_SKIP_WELL=1 (tests) · GATHER_GATES (default .githooks/pre-push in the worktree)
 #
-# Exit: 0 gathered (or would, on --dry-run) · 1 a fault · 2 usage · 3 a merge conflict (named).
+# Exit: 0 gathered (or would, on --dry-run) · 1 a fault · 2 usage · 3 a merge conflict (named)
+#       · 4 the batch changes nothing against the base (its errands already shipped, e.g. squashed).
 
 # card:
 #   id: gather
@@ -66,7 +67,7 @@ ARGS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-    -h|--help) sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,39p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     --dry-run) DRY=1 ;;
     --no-pr) NOPR=1 ;;
     --finished) FINISHED=1 ;;
@@ -299,7 +300,16 @@ run_gates() {
     | ( cd "$WTP" && bash "$GATES" ) || err "the gates refused the gathered head $HEAD_SHA — see the rows above" "fix in $WTP, commit, then --continue $BATCH"
   printf 'gather: gates passed once on %s\n' "${HEAD_SHA:0:12}"
 }
+# An errand that already shipped by a squash is not an ancestor of the base, so --finished and
+# the ancestor checks above still pick it, and the batch merges to the base's own tree. Such a
+# batch would open an empty PR (#995); refuse it before the gates and again before the push.
+refuse_empty() {
+  git -C "$WTP" diff --quiet "$REMOTE/$BASE" HEAD -- 2>/dev/null || return 0
+  err "the batch changes nothing against $REMOTE/$BASE: every errand in it already shipped (a squash hides it from git's ancestry)" \
+      "nothing to ship — mark the errands shipped, remove the worktree $WTP, and keep or delete their branches by hand" 4
+}
 catch_up || true
+refuse_empty
 run_gates
 # Main may move WHILE the wards run. Catch up again before the push; a moved base means a new head,
 # and a new head is gated again (its stamp is new). Twice at most — a base moving faster than the
@@ -313,6 +323,7 @@ while [ "$NOPR" = 0 ]; do
   run_gates
 done
 printf 'gated=%s\n' "$HEAD_SHA" >>"$MANIFEST"
+refuse_empty
 
 if [ "$NOPR" = 1 ]; then
   printf 'gather: gathered and gated on %s in %s — not pushed (--no-pr)\n' "$BRANCH" "$WTP"
