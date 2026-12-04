@@ -161,6 +161,8 @@ printf '{"session_id":"c","transcript_path":"%s"}' "$T/t.jsonl" | as w1:pB B bas
 [ "$(cut -f1 "$SENTLOG" | sort | tr '\n' ' ')" = "w1:pA w1:pH " ] && has "$(last)" "the final word" && good "the opening prompt and a queued steer are answered; an older turn is not" || bad "claude" "$(cat "$SENTLOG")"
 o="$(printf '{"session_id":"c","transcript_path":"%s"}' "$T/t.jsonl" | env YMIR_ROOT="$ROOT" YMIR_REPLY_PANE=w1:pB bash "$ROOT/.claude/hooks/reply-back.sh" 2>/dev/null)"; rc=$?
 [ "$rc" = 0 ] && [ -z "$o" ] && good "the hook script never blocks and writes nothing on stdout" || bad "hook" "$rc $o"
+# the hook returns at once and the door answers detached: let it finish before the next case resets the log
+for _ in $(seq 1 50); do [ "$(wc -l <"$SENTLOG")" -ge 4 ] && break; sleep 0.1; done
 
 [ "$fail" = 0 ] || { echo "--- sent:"; cat -A "$SENTLOG" | head; }
 # ── a refused stop sends nothing; the stop that ends the turn sends the real answer ──

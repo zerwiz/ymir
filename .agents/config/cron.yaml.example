@@ -143,6 +143,18 @@
 # plan 393 P1: measure which road answers for every declared seat, and tell the arm once when one has none
 @every:30 bin/time/nornir-job-fleet-roads.sh
 
+# — A WORKER PANE THAT CLOSED, OR CAME BACK WITHOUT ITS PERMISSIONS, IS A FAULT (2026-12-04) — the liveness sweep used
+# to run only inside the arm's handoff cycle. This row runs it every five minutes: a closed pane or an exited agent with
+# no terminal word wakes the helm once, and so does a Claude session restored by `claude --resume` without
+# `--permission-mode dontAsk --settings` (alive, and refused every tool). `bin/agents/eindri-revive.sh revive <errand>`
+# restarts that session with its original flags.
+@every:5 bin/time/nornir-job-eindri-liveness.sh
+
+# — THE TEMP DIRECTORY MUST NOT RUN OUT OF INODES (2026-12-04: 986,022 of 1,048,576 on the tmpfs, gcc aborted) —
+# Hourly: Claude task outputs and finished errand scratch older than two days are removed (never what a live process
+# holds, never a running errand's folder); the helm is woken when inode use is still over 80% afterwards.
+@hourly:23 bin/time/nornir-job-tmp-sweep.sh
+
 # every N minutes, aligned to the hour — the finest cadence Nornir offers (2026-11-13)
 @heart @every:5 bin/time/nornir-job-snotra-autojoin.sh
 
