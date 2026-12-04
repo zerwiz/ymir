@@ -23,10 +23,12 @@ The greps remain only as smoke.
 
 ## Proof
 
-17 assertions pass. Two mutations, each run by hand (corrected 2026-12-04 — an earlier line said "three ... while every
-grep still passes", which was true of neither):
+17 assertions pass. Three mutations, each run by hand (corrected 2026-12-04 — earlier lines said "three ... while
+every grep still passes", then attached the right count to the wrong mutation):
 
-- the spine's claim block removed, its strings kept in a comment: **13 passed, 4 failed** — four behavioural
-  assertions turn red while the smoke grep still passes;
-- only `--adopt-stale` deleted from the spine: **13 passed, 4 failed** — three behavioural assertions (the stale
-  adopt proceeds, does not stand down, the ledger names the adopter) and the smoke grep.
+- only `--adopt-stale` deleted from the spine's retry: **13 passed, 4 failed** — three behavioural assertions (the
+  stale adopt proceeds, does not stand down, the ledger names the adopter) and the smoke grep;
+- the stale-adopt stanza removed, its strings parked in a comment: **13 passed, 4 failed** — four behavioural
+  assertions, while the smoke grep still passes;
+- the whole claim block removed, its strings kept in a comment: **11 passed, 6 failed** (10 / 7 with the section
+  markers gone too) — with the block gone no claim is taken at all, so the free-claim case fails as well.

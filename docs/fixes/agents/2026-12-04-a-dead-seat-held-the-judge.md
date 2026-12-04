@@ -46,8 +46,9 @@ seat, even one this seat would rather have.
 - the spine's own claim block is cut out of `eindri-review-spawn.sh` by its section markers and **executed** against
   the real `claim.sh`: a free claim proceeds; a live holder on the same head stands the seat down (and what it held is
   released); once the holder is stale the spine adopts the claim, says so, proceeds, and the ledger names the adopter.
-  Removing the claim block while its strings survive in a comment turns four behavioural assertions red (13 passed,
-  4 failed) with the smoke grep still green; deleting only `--adopt-stale` turns three behavioural assertions and
-  the smoke grep red (13 passed, 4 failed). Both checked by hand. The greps remain only as smoke.
+  Removing the stale-adopt stanza while its strings survive in a comment turns four behavioural assertions red
+  (13 passed, 4 failed) with the smoke grep still green; deleting only `--adopt-stale` turns three behavioural
+  assertions and the smoke grep red (13 / 4); removing the whole claim block turns six red (11 / 6). All checked by
+  hand. The greps remain only as smoke.
 
 Everything runs in a throwaway home: no real claim is read, taken or released.
