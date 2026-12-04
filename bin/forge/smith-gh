@@ -25,6 +25,18 @@
 # Exit: the real gh's exit code · 1 on a refused ship act · 2 on a missing gh.
 set -u
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
+# The shim's canonical target: the file itself, every symlink resolved. A PATH entry is compared by
+# THIS, never by a spelled path, so the runtime pin (a symlink to a release) and an `--install`ed
+# <dir>/gh (a symlink to the shim) are both recognised as the shim and skipped.
+SELF_REAL="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || printf '%s' "$SELF")"
+
+# The recursion guard: the shim entered again inside itself would fork forever, so it refuses. The
+# variable is exported for the real gh too, which is harmless (a real gh never re-enters the shim).
+if [ "${YMIR_SMITH_GH_DEPTH:-0}" -ge 1 ] 2>/dev/null; then
+  echo "error: the smith gh shim re-entered itself (YMIR_SMITH_GH_DEPTH=${YMIR_SMITH_GH_DEPTH}) — no real gh was found past the shim on PATH" >&2
+  exit 2
+fi
+export YMIR_SMITH_GH_DEPTH=1
 
 refuse() {  # <what>
   cat >&2 <<EOF
@@ -52,7 +64,7 @@ real_gh() {
   for d in "${_dirs[@]}"; do
     [ -n "$d" ] || continue
     [ -x "$d/gh" ] || continue
-    [ "$(cd "$d" && pwd -P)/gh" = "$SELF" ] && continue
+    [ "$(readlink -f "$d/gh" 2>/dev/null)" = "$SELF_REAL" ] && continue
     printf '%s/gh' "$d"; return 0
   done
   return 1
