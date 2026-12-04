@@ -259,34 +259,71 @@ fi
 # MEASURED 2026-12-03: this guard grepped the command LINE for "yggdrasil/private-scan", but an idle seat's command
 # line carries no worktree path — its worktree is its CWD — so the guard never saw the seats it had raised itself. It
 # seated another on nearly every sweep and nothing closed the finished one: twelve sweeps since 19 November left seven
-# idle shells on a machine with 11 GB. The guard now asks herdr for its own seats by worktree, closes the ones that
-# report `done` (a finished triage holds no work), and holds the seat only for a living one. The pgrep stays as the
-# last word for a seat that started outside herdr.
-seat_lives() {  # 0 = a living private-scan seat exists; finished ones are reaped first
-  local wt live plan verb pid
-  wt="$REPO/.yggdrasil/private-scan"
-  if command -v herdr >/dev/null 2>&1; then
-    plan="$(herdr agent list 2>/dev/null | python3 -c '
+# idle shells on a machine with 11 GB.
+#
+# The guard now asks the ONE reader of herdr (bin/seat/herdr-agents.py, which matches the foreground cwd OR the cwd, so
+# a seat that cd's inside its worktree is still seen) for its own seats, and decides by the ERRAND'S RECORD, never by
+# herdr's agent_status alone — `done` means the agent ended its turn, not that its work is finished (herdr-agents.py
+# counts `done` as LIVE). The house rule is bin/seat/seat-reap.sh's:
+#   working                           → a living seat: hold the sweep
+#   record terminal (done|failed|accepted|returned|closed)
+#                                     → hand the seat to bin/seat/seat-reap.sh, the one closer; hold only if it stays
+#   record needs-decision             → kept: it waits for the Allfather, never closed
+#   anything else                     → kept, and said so
+# Every close and every keep is printed. The pgrep stays as the last word for a seat started outside herdr.
+private_scan_record_state() {  # the first word of the errand record's last line, or nothing
+  local f="$HOME_DIR/state/private-scan.status"
+  [ -r "$f" ] || return 0
+  tail -n1 "$f" 2>/dev/null | awk '{print $1}' | tr -d ':'
+}
+private_scan_seats() {  # <worktree> -> `<pane>\t<state>` per seat standing in it (foreground cwd or cwd)
+  local reader="$REPO/bin/seat/herdr-agents.py"
+  [ -r "$reader" ] || return 0
+  python3 "$reader" --json 2>/dev/null | python3 -c '
 import json, sys
 wt = sys.argv[1].rstrip("/")
 try:
-    ags = json.load(sys.stdin)["result"]["agents"]
+    ags = json.load(sys.stdin)
 except Exception:
     raise SystemExit(0)
-for a in ags:
-    cwd = (a.get("cwd") or "").rstrip("/")
-    if cwd == wt:
-        print(("close" if (a.get("agent_status") or "") == "done" else "live") + " " + str(a.get("pane_id")))
-' "$wt" 2>/dev/null || true)"
-    while read -r verb pid; do
-      [ -n "${pid:-}" ] || continue
-      if [ "$verb" = close ]; then
-        herdr pane close "$pid" >/dev/null 2>&1 || true
-      else
+for a in ags or []:
+    if wt in ((a.get("foreground_cwd") or "").rstrip("/"), (a.get("cwd") or "").rstrip("/")):
+        print("%s\t%s" % (a.get("pane_id") or "?", a.get("agent_status") or "unknown"))
+' "$1" 2>/dev/null || true
+}
+seat_lives() {  # 0 = a seat that must not be doubled stands; a finished one is handed to the reaper first
+  local wt seats rec pane st live=0 reaped=0
+  wt="$REPO/.yggdrasil/private-scan"
+  if command -v herdr >/dev/null 2>&1 && [ -r "$REPO/bin/seat/herdr-agents.py" ]; then
+    seats="$(private_scan_seats "$wt")"
+    [ -n "$seats" ] || { pgrep -f "yggdrasil/private-scan" >/dev/null 2>&1; return $?; }
+    rec="$(private_scan_record_state)"
+    while IFS=$'\t' read -r pane st; do
+      [ -n "${pane:-}" ] || continue
+      if [ "$st" = working ]; then
+        printf 'private-scan: seat %s is working — kept\n' "$pane"; live=1; continue
+      fi
+      case "$rec" in
+        done|failed|accepted|returned|closed)
+          reaped=1 ;;
+        needs-decision)
+          printf 'private-scan: seat %s (%s) kept — the errand waits for the Allfather (needs-decision)\n' "$pane" "$st"
+          live=1 ;;
+        *)
+          printf 'private-scan: seat %s (%s) kept — the errand record says %s, not finished\n' "$pane" "$st" "${rec:-nothing}"
+          live=1 ;;
+      esac
+    done <<<"$seats"
+    if [ "$reaped" = 1 ] && [ "$live" = 0 ]; then
+      printf 'private-scan: the errand record is %s — handing its seat to seat-reap\n' "$rec"
+      bash "$REPO/bin/seat/seat-reap.sh" private-scan 2>&1 | sed 's/^/private-scan: seat-reap: /'
+      if [ -n "$(private_scan_seats "$wt")" ]; then
+        printf 'private-scan: the finished seat still stands (seat-reap kept it) — not seating another\n'
         live=1
       fi
-    done <<<"$plan"
-    [ -n "${live:-}" ] && return 0
+    fi
+    [ "$live" = 1 ] && return 0
+    return 1
   fi
   pgrep -f "yggdrasil/private-scan" >/dev/null 2>&1
 }

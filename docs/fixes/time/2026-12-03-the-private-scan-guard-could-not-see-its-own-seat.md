@@ -4,7 +4,7 @@
 
 ## What was wrong
 
-The twice-daily sweep (`config/cron.yaml`: `@heart 06:10` and `18:10` →
+The twice-daily sweep (the home's `$YMIR_HOME/config/cron.yaml`: `@heart 06:10` and `@heart 18:10` →
 `bin/time/nornir-job-private-scan.sh`) is meant to seat one triage errand at a time. Before seating, it asked
 whether one already lived:
 
@@ -25,14 +25,24 @@ in total where one was working.
 
 `seat_lives()` replaces the bare `pgrep`:
 
-- it asks `herdr agent list` for seats whose **cwd** is the private-scan worktree, which is where a seat actually lives;
-- it **closes** any seat reporting `done` — a finished triage holds no work, and that is why the shells accumulated;
-- it holds the sweep only for a **living** seat;
+- it asks the one reader of herdr, `bin/seat/herdr-agents.py`, for seats whose **foreground cwd or cwd** is the
+  private-scan worktree — a seat that cd's inside its worktree is still seen;
+- a seat reporting `working` holds the sweep;
+- otherwise the **errand's record** (`state/private-scan.status`, last line) decides, never herdr's `agent_status`
+  alone — herdr's `done` means the agent ended its turn, not its work (the judge measured a live pi reporting `done`;
+  `herdr-agents.py` counts `done` as live):
+  - a terminal record (`done|failed|accepted|returned|closed`) hands the seat to `bin/seat/seat-reap.sh private-scan`,
+    the house's one closer; if the reaper keeps it (its idle grace), the sweep still holds;
+  - `needs-decision` is kept — it waits for the Allfather (the 2026-11-18 errand stopped exactly there);
+  - any other record is kept;
+- every close and every keep is printed, never sent to `/dev/null`;
 - the old `pgrep` stays as the last word for a seat started outside herdr.
 
-Three tests in `bin/time/tests/test_private_scan_exit.sh` prove it bites: a living seat stops a second errand and
-raises nothing; a finished seat is closed rather than counted, and the fresh errand is raised; a seat in another
-worktree holds nothing here.
+Nine tests in `bin/time/tests/test_private_scan_exit.sh` §7 prove the rule: a working seat holds and is never handed
+to the reaper; `done` with a `needs-decision` record is kept and said so; `done` with a `working` record closes
+nothing; a terminal record hands the seat to seat-reap, the sweep closes no pane itself, prints what was closed and
+raises the fresh errand; a seat the reaper keeps still holds; a seat matched by its foreground cwd holds; a seat in
+another worktree holds nothing. Against the previous `seat_lives()` nine of the 26 assertions turn red.
 
 ## What it does not do
 

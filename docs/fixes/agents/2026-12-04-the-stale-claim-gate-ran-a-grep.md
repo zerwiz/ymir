@@ -23,5 +23,10 @@ The greps remain only as smoke.
 
 ## Proof
 
-17 assertions pass. With `--adopt-stale` removed from the spine by hand, three assertions turn red while every
-grep still passes.
+17 assertions pass. Two mutations, each run by hand (corrected 2026-12-04 — an earlier line said "three ... while every
+grep still passes", which was true of neither):
+
+- the spine's claim block removed, its strings kept in a comment: **13 passed, 4 failed** — four behavioural
+  assertions turn red while the smoke grep still passes;
+- only `--adopt-stale` deleted from the spine: **13 passed, 4 failed** — three behavioural assertions (the stale
+  adopt proceeds, does not stand down, the ledger names the adopter) and the smoke grep.
