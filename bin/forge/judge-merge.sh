@@ -348,7 +348,19 @@ act() {  # <review-id>
     return 0
   fi
   settled="$REVIEWED/$rid.$head.acted"
-  [ -e "$settled" ] && { say "judge-merge: $rid — already settled for ${head:0:12}"; return 0; }
+  # A RECORD-ONLY REWORK MUST BE ABLE TO CLEAR (measured on #996, 2026-12-04). A NEEDS-REWORK whose items live in the
+  # pull request BODY is fixed by an edit that makes no commit, so the head never moves and `already settled` answered
+  # forever. The spine re-seats a judge on the same head when the body is edited after its marker, and rewrites the
+  # judged record before that judge starts. So a needs-rework settle that is OLDER than the judged record belongs to an
+  # earlier judgement of this head: it is moved aside, and the new judge's report is read (the check above already
+  # refuses a report older than the judged record). A merged, void, rule or red-gate settle is never reopened.
+  local reopen=0
+  if [ -e "$settled" ] && [ "$side" -nt "$settled" ] && head -c 13 "$settled" 2>/dev/null | grep -q '^needs-rework:'; then
+    say "judge-merge: $rid — a new judge was seated on ${head:0:12} after its rework was settled; the new verdict is read"
+    reopen=1
+    [ "$DRY" = 1 ] || mv "$settled" "$settled.reopened-$(date -u +%Y%m%dT%H%M%SZ)" 2>/dev/null || rm -f "$settled"
+  fi
+  [ -e "$settled" ] && [ "$reopen" = 0 ] && { say "judge-merge: $rid — already settled for ${head:0:12}"; return 0; }
   # THE KEEPER ACTS ONLY WHERE IT MAY MERGE (review of #863, 2026-11-21). A repository that is not
   # kept (not the operator's own login, not git.keep: true — an upstream the house only tracks), or
   # one this hand cannot write, gets no comment, no wake and no merge: settled in silence.
