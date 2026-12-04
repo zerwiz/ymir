@@ -30,6 +30,7 @@
 | fleet-plans.sh | fleet-plans.sh — read every LIVE host's claims over the tailnet; merge | tested | keep (a human or a cron row must run it) |
 | harness-contract-install.sh | harness-contract-install.sh — every harness reads ONE contract, and an | tested | keep (a human or a cron row must run it) |
 | harness-extensions-install.sh | harness-extensions-install.sh — every harness gets the house's extensi | tested+named | keep (a human or a cron row must run it) |
+| harness-kind.sh | harness-kind.sh — which adapter seats a worker kind, when the kind's n | tested | keep (a human or a cron row must run it) |
 | helm-identity.sh | helm-identity.sh — WHO holds this helm, WHAT it is for, WHICH machine  | tested+named | keep (a human or a cron row must run it) |
 | herdr-ensure.sh | herdr-ensure.sh — Þjazi: guarantee the terminal backend Ymir needs. | tested+named | keep (a human or a cron row must run it) |
 | herdr-run.sh | herdr-run.sh — raise an Eindri in herdr, by the grain that fits the er | tested+named | keep (a human or a cron row must run it) |
@@ -47,11 +48,12 @@
 | rank.sh | rank.sh — ask a jev judge to score items on jev's three categories. | tested+named | keep (a human or a cron row must run it) |
 | roster.sh | --help is answered before anything runs (bin/gates/help-line.py) | tested | keep (a human or a cron row must run it) |
 | runtime-root.sh | runtime-root.sh — the ONE door to the runtime a root agent loads, and  | tested+named | keep (a human or a cron row must run it) |
+| sdk-tui-launcher.sh | sdk-tui-launcher.sh — the ONE launch door for the `sdk-tui` adapter, a | tested | keep (a human or a cron row must run it) |
 | seat-adopt.sh | seat-adopt.sh — a late boot is still a seat. | tested+named | keep (a human or a cron row must run it) |
 | seat-audit.sh | seat-audit.sh — one line per agent pane: is its work safe, landed, and | tested+named | keep (a human or a cron row must run it) |
 | seat-find.sh | seat-find.sh — find the agent by its WORK, not by its tab title. | tested | keep (a human or a cron row must run it) |
 | seat-prove.sh | seat-prove.sh — a spawn is not a seat until the agent list shows it. | tested+named | keep (a human or a cron row must run it) |
-| seat-reap.sh | card: | tested+named | keep (a human or a cron row must run it) |
+| seat-reap.sh | seat-reap.sh — the hand that closes a finished seat. | tested+named | keep (a human or a cron row must run it) |
 | seat-surface.sh | seat-surface.sh — render THIS seat's own name into the AGENTS.md every | tested+named | keep (a human or a cron row must run it) |
 | seat-wake.sh | seat-wake.sh — the seat's word to the ARM, not to a desktop. | tested+named | keep (a human or a cron row must run it) |
 | seat-wire.sh | seat-wire.sh — one seat speaks into another seat's live pane, and says | tested | keep (a human or a cron row must run it) |
@@ -68,6 +70,7 @@
 | test_core_four_pending_factory.sh | The ward for the three near-loop doors: core four, pending, and the fact | tested | keep (a human or a cron row must run it) |
 | test_desk_failsafes.sh | test_desk_failsafes.sh — prove the five failsafes of plan 001 §4 (the | tested+named | keep (a human or a cron row must run it) |
 | test_doors_fleet_path.sh | The ward for plan 229 — the near loop on a machine that is not this sh | tested+named | keep (a human or a cron row must run it) |
+| test_errand_procs.sh | test_errand_procs.sh — a closed seat stops what its worker left in the | tested | keep (a human or a cron row must run it) |
 | test_everything_up.sh | Wards for the "everything-up" errand: a worker seat is never the helm (S | tested | keep (a human or a cron row must run it) |
 | test_herdr_editor.sh | test_herdr_editor.sh — the input-box reader, judged on the two shapes  | tested | keep (a human or a cron row must run it) |
 | test_lock_ask.sh | The ward for bin/seat/lock-ask.sh — a read-only agent asks the lock ow | tested | keep (a human or a cron row must run it) |

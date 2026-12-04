@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[221]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[222]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "00-the-gate-pack.md","Rule 00 — nothing private here, and the gates judge every change","data","wired","keep",1,29,"-","-"
   "README.md","`bin/gates/pack/` — the gate pack's source","data","tested","keep",73,-,"-","-"
   "SKILL.md","---","data","tested","keep",32,23,"-","-"
@@ -186,7 +186,8 @@ bin[221]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_gate_directory.sh","test_gate_directory.sh — plan 295 fix S1: the gate list is a DIRECTORY, so two branches that add","tool","wired","keep",1,128,"unproven","-"
   "test_gate_pack.sh","test_gate_pack.sh — Ymir's gate pack seats, judges and reports (plan 372).","tool","wired","keep",1,70,"unproven","-"
   "test_gather_merge_guard.sh","test_gather_merge_guard.sh — plan 272 fault 9: a gathered batch that landed as one parent is named.","tool","wired","keep",0,26,"unproven","-"
-  "test_gather_orders_by_base.sh","test_gather_orders_by_base.sh — plan 293 part 7: a packet names the branch it was cut from, and","tool","wired","keep",1,69,"unproven","-"
+  "test_gather_orders_by_base.sh","test_gather_orders_by_base.sh — plan 293 part 7: a packet names the branch it was cut from, and","tool","wired","keep",2,69,"unproven","-"
+  "test_gather_refuses_empty.sh","test_gather_refuses_empty.sh — a batch whose errand already shipped by a squash is refused.","tool","wired","keep",1,57,"unproven","-"
   "test_groa_steps.sh","test_groa_steps.sh — plan 272 fault 5: every Gróa step has a limit and says where it is.","tool","wired","keep",1,39,"unproven","-"
   "test_guards_inherited.sh","test_guards_inherited.sh — a ward's finding is OURS only when it names OUR copy of the path.","tool","wired","keep",1,56,"unproven","-"
   "test_handoff_packet.sh","test_handoff_packet.sh — proves the packet door reads the schema's packet and refuses a false one.","tool","wired","keep",1,138,"unproven","-"
@@ -251,8 +252,8 @@ bin[221]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "ymir-config-check.sh","ymir-config-check.sh — the DOOR to the config layer (`src/ymir_runtime/config/`).","tool","wired","keep",0,44,"unproven","own"
   "ymir-update-check.sh","ymir-update-check.sh — does a newer Ymir stand on npm?","tool","wired","keep",3,71,"unproven","own"
 
-**Tally.** verdict: wired=201, tested=20
+**Tally.** verdict: wired=202, tested=20
 
-**Tally.** disposition: keep=218, migrate → src/ymir_runtime/doors.py=1, migrate → src/ymir_runtime/state/queue.py=1, migrate → src/ymir_runtime/tests/test_hermes_seat.py=1
+**Tally.** disposition: keep=219, migrate → src/ymir_runtime/doors.py=1, migrate → src/ymir_runtime/state/queue.py=1, migrate → src/ymir_runtime/tests/test_hermes_seat.py=1
 
-**Tally.** state: unproven=183, -=22, tested=15, no-caller=1
+**Tally.** state: unproven=184, -=22, tested=15, no-caller=1
