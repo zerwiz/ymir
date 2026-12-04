@@ -90,6 +90,7 @@ H=abcdefabcdefabcdefabcdefabcdefabcdefabcd
 cat >"$TMP/bin/gh" <<GH
 #!/usr/bin/env bash
 case " \$* " in
+  *" api graphql "*) printf '%s\\n' "\${FAKE_EDITED:-}" ;;
   *" -q "*) echo $H ;;
   *" pr view "*) printf '{"headRefOid":"$H","headRefName":"eindri/litmus-ship","mergeable":"MERGEABLE"}\\n' ;;
   *) exit 1 ;;
@@ -104,6 +105,18 @@ out="$("${RUN[@]}" YMIR_REVIEW_DRY=1 "$SPAWN" litmus-ship 2>&1)"
 printf '%s' "$out" | grep -q 'one head, one judge' && ok "the errand road seats no second judge for a head the keeper judged" || bad "one head one judge (task): $out"
 out="$("${RUN[@]}" YMIR_REVIEW_DRY=1 "$SPAWN" --pr https://github.com/zerwiz/ymir/pull/999 --project "$PROJ" 2>&1)"
 printf '%s' "$out" | grep -q 'already reviewed' && ok "the PR-only road seats no second judge for the same head" || bad "one head one judge (pr): $out"
+
+# 10. a record-only rework (#996, 2026-12-04): a BODY edited after the head's judgement earns one more judge for the
+#     same head; an edit before it, or none (a comment moves updatedAt, never lastEditedAt), earns nothing
+touch -d '-1 hour' "$TMP/home/state/.reviewed/pr-zerwiz--ymir-999.$H"
+out="$("${RUN[@]}" YMIR_REVIEW_DRY=1 FAKE_EDITED="$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$SPAWN" --pr https://github.com/zerwiz/ymir/pull/999 --project "$PROJ" 2>&1)"
+printf '%s' "$out" | grep -q 'body was edited since this head was judged' && ! printf '%s' "$out" | grep -q 'already reviewed' \
+  && ok "a body edited after the judgement re-judges the same head" || bad "record-only rework (pr): $out"
+out="$("${RUN[@]}" YMIR_REVIEW_DRY=1 FAKE_EDITED="$(date -u -d '-2 hours' +%Y-%m-%dT%H:%M:%SZ)" "$SPAWN" --pr https://github.com/zerwiz/ymir/pull/999 --project "$PROJ" 2>&1)"
+printf '%s' "$out" | grep -q 'already reviewed' && ok "a body edited before the judgement earns no second judge" || bad "old edit re-judged: $out"
+out="$("${RUN[@]}" YMIR_REVIEW_DRY=1 FAKE_EDITED= "$SPAWN" --pr https://github.com/zerwiz/ymir/pull/999 --project "$PROJ" 2>&1)"
+printf '%s' "$out" | grep -q 'already reviewed' && ok "a PR never edited (comments only) earns no second judge" || bad "unedited re-judged: $out"
+[ -f "$TMP/home/state/.reviewed/pr-zerwiz--ymir-999.$H" ] && ok "a dry run moves no marker" || bad "dry run moved the marker"
 rm -f "$TMP/home/state/.reviewed/pr-zerwiz--ymir-999.$H"
 
 # 8. the fence held: no line of this suite was typed into a live pane
