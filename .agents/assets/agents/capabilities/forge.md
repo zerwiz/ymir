@@ -58,6 +58,7 @@
 | test_pr_read_back.sh | test_pr_read_back.sh — a PR body is read back after it is written (pla | tested | keep (a human or a cron row must run it) |
 | test_review_seat_keeper.sh | test_review_seat_keeper.sh — the keeper: the reviewer's seat says WHY  | tested | keep (a human or a cron row must run it) |
 | test_smith_gh.sh | test_smith_gh.sh — the smith's gh refuses every road to a merge, and l | tested | keep (a human or a cron row must run it) |
+| test_smith_gh_recursion.sh | test_smith_gh_recursion.sh — the smith gh shim never calls itself. | tested | keep (a human or a cron row must run it) |
 | test_stranded.sh | test_stranded.sh — the delivery keeper finds work that never reached a | tested | keep (a human or a cron row must run it) |
 | test_tmp_sweep.sh | test_tmp_sweep.sh — the temp sweep (bin/forge/tmp_sweep.py, `housekeep | tested | keep (a human or a cron row must run it) |
 | test_yggdrasil_slim.sh | test_yggdrasil_slim.sh — the slimmer worktree is opt-in, and the defau | tested | keep (a human or a cron row must run it) |
