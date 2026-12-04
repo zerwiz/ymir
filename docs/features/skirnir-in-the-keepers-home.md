@@ -30,3 +30,7 @@ template is only an example, and no agent edits it.
 ## Not yet
 
 The arm's own mail and calendar alerts still arrive as raw lines. Links are still dropped from answers.
+
+## CHANGE LOG
+
+- 2026-12-04 — written with the keeper's remake (plan 390).
