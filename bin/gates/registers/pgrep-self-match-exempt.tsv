@@ -1,0 +1,4 @@
+# pgrep-self-match-exempt.tsv — a `pgrep -f` quoted on purpose where it matches itself (bin/gates/checks/pgrep-self-match.py).
+# path<TAB>pattern<TAB>reason (a row with no reason is ignored)
+assets/reference/docs/arm-pretool-check.md	/bin/backend/fm-watch.sh	the classifier's own cases (refused kill, allowed read R01), quoted as the matrix runs them
+assets/reference/docs/arm-pretool-check.md	fm-watch	a refused loop quoted as an example of what the classifier denies

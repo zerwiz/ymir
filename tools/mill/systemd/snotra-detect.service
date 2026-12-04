@@ -1,5 +1,7 @@
 [Unit]
 Description=Snotra's watch — the ear pricks up when a call begins and leaves when the room empties (mic seats)
+StartLimitIntervalSec=600
+StartLimitBurst=5
 
 [Service]
 Type=simple
