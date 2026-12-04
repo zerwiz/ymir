@@ -30,13 +30,16 @@ SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]
 # <dir>/gh (a symlink to the shim) are both recognised as the shim and skipped.
 SELF_REAL="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || printf '%s' "$SELF")"
 
-# The recursion guard: the shim entered again inside itself would fork forever, so it refuses. The
-# variable is exported for the real gh too, which is harmless (a real gh never re-enters the shim).
-if [ "${YMIR_SMITH_GH_DEPTH:-0}" -ge 1 ] 2>/dev/null; then
-  echo "error: the smith gh shim re-entered itself (YMIR_SMITH_GH_DEPTH=${YMIR_SMITH_GH_DEPTH}) — no real gh was found past the shim on PATH" >&2
+# The recursion guard: the shim entered again inside the SAME process would fork forever, so it
+# refuses. It is keyed to the process, not the environment: `exec` keeps $$, so a shim that execs
+# itself meets its own pid here, while a legitimate nested gh (an extension, an alias, a git hook
+# calling gh under the real gh) is a new process with a new pid and passes. The variable still
+# travels to the real gh's children, but it never matches their pids.
+if [ "${YMIR_SMITH_GH_PID:-}" = "$$" ]; then
+  echo "error: the smith gh shim re-entered itself (pid $$) — no real gh was found past the shim on PATH" >&2
   exit 2
 fi
-export YMIR_SMITH_GH_DEPTH=1
+export YMIR_SMITH_GH_PID=$$
 
 refuse() {  # <what>
   cat >&2 <<EOF

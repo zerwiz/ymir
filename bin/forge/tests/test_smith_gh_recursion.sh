@@ -58,9 +58,31 @@ out="$(run_gh "$T/pin/bin" -u YMIR_SMITH)"; rc=$?
 case "$out" in *"no gh on PATH"*|*"re-entered itself"*) ok "no real gh: the message is plain" ;; *) bad "no real gh: message was: $out" ;; esac
 
 echo "smith gh recursion: the guard"
-out="$(run_gh "$T/pin/bin:$T/real" -u YMIR_SMITH YMIR_SMITH_GH_DEPTH=1)"; rc=$?
-[ "$rc" = 2 ] && ok "a shim entered inside itself refuses with exit 2" || bad "guard: rc=$rc out=$out"
+# The guard is keyed to the process: a self-loop (exec keeps the pid) is caught; a nested gh is not.
+cat >"$T/loop.sh" <<'LOOP'
+#!/usr/bin/env bash
+# exec the shim as THIS process, with the guard already naming this pid: a re-entry in the same process
+export YMIR_SMITH_GH_PID=$$
+exec "$1" view 1
+LOOP
+out="$(cd "$T" && env -u YMIR_SMITH PATH="$T/pin/bin:$T/real:/usr/bin:/bin" timeout 10 bash "$T/loop.sh" "$T/pin/bin/gh" 2>&1)"; rc=$?
+[ "$rc" = 2 ] && ok "a shim re-entered in its own process refuses with exit 2" || bad "guard: rc=$rc out=$out"
 case "$out" in *"re-entered itself"*) ok "the guard names the fault" ;; *) bad "guard message was: $out" ;; esac
+
+echo "smith gh recursion: a nested gh is legitimate"
+# a stub real gh that calls gh again (as an extension, an alias or the pre-push hook does): the inner
+# call is a new process, so it passes the guard and reaches the stub a second time
+mkdir -p "$T/nest"
+cat >"$T/nest/gh" <<GH
+#!/usr/bin/env bash
+echo hit >>"$T/hits"
+if [ "\${1:-}" = outer ]; then gh inner; else echo "REAL \$*"; fi
+GH
+chmod +x "$T/nest/gh"
+rm -f "$T/hits"
+out="$(cd "$T" && env -u YMIR_SMITH PATH="$T/pin/bin:$T/nest:/usr/bin:/bin" timeout 10 gh outer 2>&1)"; rc=$?
+if [ "$rc" = 0 ] && [ "$(hits)" = 2 ] && [ "$out" = "REAL inner" ]; then ok "a nested gh reaches the stub (2 hits, no refusal)"
+else bad "nested gh: rc=$rc hits=$(hits) out=$out"; fi
 
 printf 'smith-gh-recursion: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

@@ -15,16 +15,21 @@ directory, and `--install` makes `<dir>/gh` a symlink to the shim) the two spell
 1. **Canonical comparison.** The shim resolves itself once with `readlink -f` and skips every PATH
    candidate whose `readlink -f` is the same file, so a pin path, an `--install`ed symlink and a chain
    of symlinks are all recognised as the shim.
-2. **A recursion guard.** The shim exports `YMIR_SMITH_GH_DEPTH=1`. Entered again with it set, it
-   refuses with exit 2 and a plain message, so a future path bug stops at the second entry.
+2. **A recursion guard keyed to the process.** The shim exports `YMIR_SMITH_GH_PID=$$` and refuses,
+   with exit 2 and a plain message, when it starts with that variable already equal to its own pid.
+   `exec` keeps the pid, so a shim that execs itself is caught at its second entry. A legitimate
+   nested `gh` (an extension, an alias, or the pre-push hook running under `gh pr create`) is a new
+   process with another pid, so it passes. A first version keyed on an exported depth counter and
+   wrongly refused those nested calls, because the real gh's children inherited it.
 3. The older copy `bin/forge/smith-gh` carried the same two lines and gets the same change.
 
 ## Proof
 
 `bin/forge/tests/test_smith_gh_recursion.sh` runs the shim through a symlinked directory, through an
 `--install`ed symlink and a symlink chain, with a stub real `gh` later on PATH (the stub is reached
-exactly once), with no real `gh` (exit 2, no hang) and with the guard variable set (exit 2). Every row
-runs under `timeout`. It passes 7 of 7 on the fixed shim; on the old shim 6 of 7 time out.
+exactly once), with no real `gh` (exit 2, no hang) and with the guard naming the shim's own pid (exit 2), and with a stub real `gh` that calls `gh` again (the
+inner call reaches the stub, 2 hits). Every row
+runs under `timeout`. It passes on the fixed shim; on the old shim the symlink rows time out.
 `test_smith_gh.sh` still passes.
 
 The new test is a door of its own: it is executable and has its row in `bin/forge/INDEX.md`.
