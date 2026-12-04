@@ -2,6 +2,8 @@
 Description=Skírnir — the Allfather's assistant, on his own Telegram bot (plan 150)
 After=network-online.target
 Wants=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
 
 [Service]
 Type=simple

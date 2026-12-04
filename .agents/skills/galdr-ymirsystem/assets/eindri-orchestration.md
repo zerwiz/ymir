@@ -139,7 +139,7 @@ Fail-closed rules:
 ### 2.5 Backend default: herdr when the server answers
 
 `--backend` / `BROKK_BACKEND` / `config/backend` win when set; otherwise the default is
-**herdr when the herdr SERVER answers** (`pgrep -f 'herdr server'` or `herdr status --json`
+**herdr when the herdr SERVER answers** (`pgrep -f '[h]erdr server'` or `herdr status --json`
 running=true) and tmux when it does not. The reason is printed (`backend_reason=` recorded).
 The gate is the server's existence, NEVER `bin/seat/herdr-run.sh available` — that verb answers
 for a SESSION's `HERDR_ENV` ("is this shell inside herdr?"), not for whether a server can

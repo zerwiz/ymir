@@ -171,7 +171,7 @@ backend[176]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "fm-wake-lib.sh","fm-wake-lib.sh — the vendored firstmate NAME, now a thin adapter over the ONE","provenance","tested","keep",53,60,"tested","-"
   "fm-watch-arm.sh","Safe, home-scoped (re-)arm of the firstmate watcher, with honest verification.","provenance","tested","keep",4,606,"tested","-"
   "fm-watch-checkpoint.sh","Run one bounded foreground watcher checkpoint for harnesses that should not","provenance","tested","keep",2,110,"tested","-"
-  "fm-watch.sh","blocking-door: daemon — started by a unit, and it runs the loop as its job; never invoked from a hand","provenance","tested","keep",23,1974,"tested","-"
+  "fm-watch.sh","blocking-door: daemon — started by a unit, and it runs the loop as its job; never invoked from a hand","provenance","tested","keep",24,1974,"tested","-"
   "fm-x-dismiss.sh","Dismiss a pending X-mode mention at the relay WITHOUT replying to it.","provenance","tested","keep",1,117,"tested","-"
   "fm-x-followup.sh","Post a completion follow-up for an X-mode-linked task, up to three within a","provenance","tested","keep",5,287,"tested","-"
   "fm-x-lib.sh","Shared config resolution for the X-mode connector client (fm-x-poll.sh and","provenance","tested","keep",9,1001,"tested","-"

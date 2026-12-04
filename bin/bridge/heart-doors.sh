@@ -85,6 +85,8 @@ cmd_ensure() {
   want="[Unit]
 Description=Heart doors — this seat's ssh road to the heart's record MCPs (skills, tickets, meetings)
 After=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
 
 [Service]
 Environment=YMIR_HEART=$HEART

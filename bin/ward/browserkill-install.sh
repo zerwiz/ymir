@@ -26,6 +26,8 @@ cat > "$UNIT" <<U
 Description=Write the GPU's side of every browser kill (plan 271)
 After=browserkill-trace.service
 Requires=browserkill-trace.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
 
 [Service]
 Type=simple

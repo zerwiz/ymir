@@ -7,6 +7,8 @@ Documentation=file://__YMIR_ROOT__/docs/features/the-guardian.md
 After=auditd.service
 Wants=auditd.service garmr-arm.service
 After=garmr-arm.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
 
 [Service]
 Type=simple

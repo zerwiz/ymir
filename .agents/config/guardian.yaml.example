@@ -18,6 +18,12 @@ hound:                         # the senses (root service, read-only)
   heartbeat_seconds: 60        # liveness pulse, written every tick on this clock — quiet audit or not
   doors_seconds: 300           # listener diff
   max_bytes: 5242880           # rotate findings past this
+  exec:
+    mode: first_seen           # first_seen (default) · all · none
+    # build and test binaries are not new programs: counted (state/hound.throwaway_execs), never stored or
+    # reported one by one. fnmatch patterns, `*` crosses `/`. Leave out for these defaults; [] turns it off.
+    throwaway: ["*/target/debug/*", "*/target/release/*", "*/target/*/debug/*", "*/target/*/release/*",
+                "*/rustdoctest*", "*/.cargo-target/*"]
 
 allow:
   # processes that MAY read the Snotra shelves and the vault without a finding
