@@ -52,3 +52,19 @@ seat, even one this seat would rather have.
   hand. The greps remain only as smoke.
 
 Everything runs in a throwaway home: no real claim is read, taken or released.
+
+## Correction (2026-12-04)
+
+*The change* above describes the first cut, and *Proof* gives its count. Neither holds for the code as it ships.
+
+A claim `claim.sh` answers as **`is STALE and offered`** is no longer adopted on the clock alone. The spine
+(`bin/agents/eindri-review-spawn.sh`, `stale_holder_dead`) adopts it only on a **second death signal** it can see: the
+holder's errand record on this machine is terminal, or it is unfinished and no herdr seat stands in its
+`.yggdrasil/<errand>` tree (read through `bin/seat/herdr-agents.py`). A claim stale by the clock whose holder still
+lives is refused, as a held claim is: the record reads `working` or `needs-decision`, the seat still stands (working or
+idle), there is no record on this machine, or herdr cannot be asked. The reason is printed on stderr. Adopting such a
+claim stays a deliberate `claim.sh take … --adopt-stale` by hand. The full account is
+`2026-12-04-a-stale-claim-needs-a-second-death.md`.
+
+`bin/agents/tests/test_review_stale_claim.sh` (gate row `9160-review-stale-claim`) now runs **26** assertions, not 17,
+and proves all six refusals and both adoptions.
