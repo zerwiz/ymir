@@ -8,8 +8,8 @@ PR #993 had a green `whole-tree` gate, a green secret scan and a green gitleaks 
 the pr-watch raised the same line every ten minutes: *CI green — no agent answered in 10 min*. Nothing was wrong with
 the pull request.
 
-The review claim was held by seat `nidavellir`, whose last heartbeat was **2 h 02 m** old on a machine that had been
-**offline for a day**. `claim.sh` defines a claim with no heartbeat for `CLAIM_STALE_SECONDS` (2 h) as **stale**, and
+The review claim was held by **another seat**, whose last heartbeat was **2 h 02 m** old on a machine that had
+been **offline for a day**. `claim.sh` defines a claim with no heartbeat for `CLAIM_STALE_SECONDS` (2 h) as **stale**, and
 a stale claim is *offered*, never stolen: `take` refuses it unless the caller passes `--adopt-stale`.
 
 `bin/agents/eindri-review-spawn.sh` stopped at that refusal. The door whose whole job is to seat a judge printed
@@ -19,8 +19,8 @@ held the judgement indefinitely, and every later attempt to seat a judge on that
 ## How it was measured
 
     bin/agents/eindri-review-spawn.sh --pr …/pull/993 --force
-    review-spawn: skipped — another seat already holds this PR as judge — seat nidavellir,
-      errand pr-zerwiz--ymir-993-review, role judge, started 2026-12-03T23:08:28Z,
+    review-spawn: skipped — another seat already holds this PR as judge — another seat,
+      errand <review-id>, role judge, started 2026-12-03T23:08:28Z,
       last heartbeat 2h02m ago
 
 Taking it deliberately by hand (`claim.sh take … --adopt-stale`) seated the judge at once — so the ledger was right
