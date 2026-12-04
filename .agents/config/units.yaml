@@ -144,6 +144,18 @@ units:
     exec: "/usr/bin/env bash bin/ward/trouble.sh check --notify"
     timer: { description: "trouble-panel — every 5 minutes", boot: 4min, every: 5min, accuracy: 30s }
 
+  # 2026-12-03: the machine says it is drowning before it is asked — fork rate, load, swap, a process hot for
+  # minutes, an orphan whose terminal is gone, free disk. Names the culprit and its stop command; never kills.
+  # Lines in <home>/config/box-watch.env (template: config/box-watch.env.example). docs/features/the-box-watch.md.
+  - name: box-watch
+    mode: render
+    kind: timer
+    roles: all
+    description: "box-watch — fork rate, load, swap, hot and orphaned processes, free disk; names the culprit, never kills"
+    workdir: "."
+    exec: "/usr/bin/env python3 bin/ward/box-watch.py check"
+    timer: { description: "box-watch — every minute", boot: 2min, every: 1min, accuracy: 10s }
+
   - name: review-seat
     mode: render
     kind: timer

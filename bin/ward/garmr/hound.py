@@ -18,6 +18,7 @@ sensitive shelf (redact.redact_path). argv is redacted by redact.redact_argv.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import os
 import re
@@ -148,11 +149,12 @@ def _close(group: dict) -> list[dict]:
 
     if key == "ymir-exec":
         argv = group.get("_argv") or [exe or comm]
-        try:
-            seen = _seen_binaries()
-        except OSError:
-            seen = set()
-        first_seen = (exe or (argv[0] if argv else "")) not in seen
+        binary = exe or (argv[0] if argv else "")
+        if _is_throwaway(binary):
+            global THROWAWAY_COUNT
+            THROWAWAY_COUNT += 1
+            return findings
+        first_seen = binary not in _seen_binaries()
         # THE EXEC POLICY (2026-10-31). Recording EVERY execve made the log a copy of the
         # process table: measured on this box, ~17,000 execs a minute, 5 MB of findings every
         # two minutes, 3,960 rotated files and 20 GB — and a hound at 27% of a core just
@@ -204,17 +206,51 @@ def _seen_path() -> str:
     return os.path.join(common.state_dir(), "exec_seen.txt")
 
 
+# THE SEEN LIST LIVES IN MEMORY (2026-12-03). `_close` read the whole exec_seen.txt into a new set for
+# EVERY exec: measured on a dev box, 5,207 lines and 544 KB re-read per execve, so a fork storm of ~1,400
+# execs a second made the hound burn half a core (4 days 22 hours of CPU in 9 days). It is now read ONCE
+# per process and grown in memory as `_remember_binary` appends. `_SEEN_READS` counts the reads (the test).
+_SEEN: set[str] | None = None
+_SEEN_READS = 0
+
+# THROWAWAY BINARIES ARE NOT NEW PROGRAMS (2026-12-03). 3,834 of those 5,207 lines were build and test
+# artefacts (cargo's target/…/build/…/out/it-…, /tmp/rustdoctest…/rust_out): every build added more. A
+# path matching `hound.exec.throwaway` (fnmatch patterns; `*` crosses `/`) is counted, never stored and
+# never reported one by one. The count rides the heartbeat line (`throwaway_execs`).
+THROWAWAY_DEFAULT = (
+    "*/target/debug/*", "*/target/release/*", "*/target/*/debug/*", "*/target/*/release/*",
+    "*/rustdoctest*", "*/.cargo-target/*",
+)
+THROWAWAY_COUNT = 0
+
+
+def _throwaway_patterns() -> tuple[str, ...]:
+    pats = _exec_cfg().get("throwaway")
+    if pats is None:
+        return THROWAWAY_DEFAULT
+    return tuple(str(p) for p in (pats or []) if p)
+
+
+def _is_throwaway(path: str) -> bool:
+    return bool(path) and any(fnmatch.fnmatchcase(path, p) for p in _throwaway_patterns())
+
+
 def _seen_binaries() -> set[str]:
-    try:
-        with open(_seen_path()) as handle:
-            return {line.strip() for line in handle if line.strip()}
-    except OSError:
-        return set()
+    global _SEEN, _SEEN_READS
+    if _SEEN is None:
+        _SEEN_READS += 1
+        try:
+            with open(_seen_path()) as handle:
+                _SEEN = {s for s in (line.strip() for line in handle) if s and not _is_throwaway(s)}
+        except OSError:
+            _SEEN = set()
+    return _SEEN
 
 
 def _remember_binary(path: str) -> None:
     if not path:
         return
+    _seen_binaries().add(path)
     try:
         os.makedirs(common.state_dir(), exist_ok=True)
         with open(_seen_path(), "a") as handle:
@@ -249,6 +285,9 @@ class Pulse:
     def beat(self) -> None:
         try:
             common.heartbeat(self.state)
+            # the build and test artefacts skipped since start (counted, never stored one by one)
+            with open(os.path.join(self.state, "hound.throwaway_execs"), "w") as handle:
+                handle.write(f"{THROWAWAY_COUNT}\n")
         except OSError:
             pass  # a heartbeat that cannot be written must not stop the senses
         self.last_beat = self.clock()

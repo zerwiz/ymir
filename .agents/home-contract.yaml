@@ -148,6 +148,12 @@ contract:
     door: bin/engine/home-seed.sh
     required: false
     why: "the one port the voice engine binds and every voice client dials (plan 326.0, Rule 07); absent, the documented default port is used"
+  - path: config/box-watch.env
+    kind: seeded
+    template: .agents/config/box-watch.env.example
+    door: bin/engine/home-seed.sh
+    required: false
+    why: "the machine's pressure lines the box watch reads (bin/ward/box-watch.py, 2026-12-03); absent, its documented defaults are used"
   - path: hodd/identity/cards.yaml
     kind: seeded
     template: .agents/config/cards.yaml.example

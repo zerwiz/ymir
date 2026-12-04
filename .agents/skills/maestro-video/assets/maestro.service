@@ -34,6 +34,8 @@ Description=Maestro — the local AI video forge (text/image-to-video, music, vo
 Documentation=file://%h/.fleet/maestro-setup.md
 After=network-online.target
 Wants=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
 
 [Service]
 Type=simple
