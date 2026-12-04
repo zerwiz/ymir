@@ -67,7 +67,7 @@ ARGS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-    -h|--help) sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,39p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     --dry-run) DRY=1 ;;
     --no-pr) NOPR=1 ;;
     --finished) FINISHED=1 ;;

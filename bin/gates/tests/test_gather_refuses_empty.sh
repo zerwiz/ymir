@@ -52,5 +52,25 @@ out="$(run sq live)"; rc=$?
 [ "$rc" = 0 ] && ok "a batch with one live errand still gathers" || bad "a batch with a live errand exited $rc: $out"
 [ -s "$T/gate.log" ] && ok "the gates run for a batch that changes something" || bad "the gates did not run for a live batch"
 
+
+# the second refusal, before the push: main absorbs the batch's change WHILE the gates run.
+# The gate pushes `live` to main once; the catch-up merges it in, and the batch is empty again.
+wt="$(printf '%s\n' "$out" | sed -n 's/^gather: batch [^ ]* in //p')"
+[ -n "$wt" ] && git -C "$R" worktree remove "$wt" && git -C "$R" branch -q -D "yggdrasil/$(basename "$wt")" 2>/dev/null
+MOVE="$T/move-gate.sh"
+cat >"$MOVE" <<SH
+#!/usr/bin/env bash
+cat >/dev/null
+[ -e "$T/moved" ] && exit 0
+touch "$T/moved"
+git -C "$R" checkout -q main && printf 'live\\n' >"$R/live" && git -C "$R" add live \\
+  && git -C "$R" commit -qm "live errand (#2)" && git -C "$R" push -q origin main
+SH
+out="$(GATHER_REPO="$R" GATHER_STATE="$S" GATHER_REMOTE=origin GATHER_BASE=main GATHER_SKIP_WELL=1 \
+       GATHER_GATES="$MOVE" bash "$G" live --house h --fleet f 2>&1)"; rc=$?
+[ -e "$T/moved" ] && ok "the gate moved main while it ran" || bad "the moving gate never ran: $out"
+[ "$rc" = 4 ] && ok "a batch main absorbed during the gates exits 4 before the push" || bad "the absorbed batch exited $rc: $out"
+[ -z "$(git -C "$R" ls-remote --heads origin 'refs/heads/yggdrasil/*')" ] && ok "no batch branch is pushed" || bad "a batch branch was pushed"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
