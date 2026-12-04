@@ -41,7 +41,7 @@ bin[95]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "base.py","'''The six verbs a backend answers, and the one resolver that picks a backend.","tool","wired","keep",0,57,"unproven","-"
   "broken.sh","broken.sh — the register of broken things (RULES/50).","tool","tested","keep",3,167,"tested","stamped"
   "claims.sh","claims.sh — a seat declares what it is building (plan number, branch, errand id, host).","tool","wired","keep",4,97,"unproven","stamped"
-  "claude-seat.sh","claude-seat.sh — what a Claude Code worker needs to start with no human click.","tool","wired","migrate → src/ymir_runtime/claude_seat.py",4,118,"unproven","own"
+  "claude-seat.sh","claude-seat.sh — what a Claude Code worker needs to start with no human click.","tool","wired","migrate → src/ymir_runtime/claude_seat.py",5,118,"unproven","own"
   "clocks.sh","bin/seat/clocks.sh — seat the three loops: plan-watch, ship-watch, update-loop.","tool","wired","keep",0,119,"unproven","stamped"
   "codex-plugin-install.mjs","// Valknut's Codex door.","data","wired","keep",3,127,"-","stamped"
   "context.sh","context.sh — what the agent's context ACTUALLY holds, right now.","tool","tested","keep",3,165,"tested","stamped"

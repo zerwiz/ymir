@@ -61,6 +61,7 @@
 | test_rework_spawn.sh | test_rework_spawn.sh — the fix step seats a worker the spawn road acce | tested | keep (a human or a cron row must run it) |
 | test_smith_gh.sh | test_smith_gh.sh — the smith's gh refuses every road to a merge, and l | tested | keep (a human or a cron row must run it) |
 | test_stranded.sh | test_stranded.sh — the delivery keeper finds work that never reached a | tested | keep (a human or a cron row must run it) |
+| test_tmp_sweep.sh | test_tmp_sweep.sh — the temp sweep (bin/forge/tmp_sweep.py, `housekeep | tested | keep (a human or a cron row must run it) |
 | test_yggdrasil_slim.sh | test_yggdrasil_slim.sh — the slimmer worktree is opt-in, and the defau | tested | keep (a human or a cron row must run it) |
 | utgard-box.sh | utgard-box.sh — a whole computer for one run, outside the wall. | tested+named | keep (a human or a cron row must run it) |
 | utgard-lane.sh | utgard-lane.sh — best of N: one brief, many boxes, one board. | tested+named | keep (a human or a cron row must run it) |

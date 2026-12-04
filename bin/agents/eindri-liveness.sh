@@ -10,6 +10,8 @@
 # This door asks the question for every seat this machine launched:
 #
 #   a pane whose AGENT IS GONE, has EXITED with no terminal line, or CRASHED is DEAD
+#   a Claude session restored WITHOUT its seat permissions (`claude --resume` alone, after a reboot) is NOPERM:
+#   alive, and refused every tool — the sweep wakes the helm, and bin/agents/eindri-revive.sh restarts it
 #
 # and, at `sweep`, it CORRECTS the record — appending `failed: … pane <id> …` with
 # the evidence — and hands the word to **Gná**, whose arm carries it to the seat
@@ -169,6 +171,14 @@ judge() {  # <id> -> "verdict\tevidence"
       done|blocked|crashed|exited|error|failed)
         verdict_dead "$id" "the agent in $(printf '%s' "$hit" | cut -f1) is $state and left no terminal line"; return 0 ;;
       *)
+        # alive is not the same as able to work: a restored session without its permissions is refused every tool
+        if [ -x "$SCRIPT_DIR/eindri-revive.sh" ] && [ "$(meta_field "$STATE/$id.meta" harness)" != pi ]; then
+          local rv
+          rv="$(YMIR_STATE_DIR="$STATE" bash "$SCRIPT_DIR/eindri-revive.sh" check "$id" 2>/dev/null)"
+          case "$rv" in
+            unpermitted*) printf 'NOPERM\t%s\n' "${rv#*$'\t'}"; return 0 ;;
+          esac
+        fi
         printf 'ALIVE\tagent %s in %s (%s)\n' "$state" "$(printf '%s' "$hit" | cut -f1)" "$claim"; return 0 ;;
     esac
   fi
@@ -180,6 +190,7 @@ judge() {  # <id> -> "verdict\tevidence"
 }
 
 DEAD_FOUND=0
+NOPERM_FOUND=0
 judged=0
 judge_rows() {  # the loop `check` and `sweep` share
   local id verdict evidence
@@ -191,6 +202,13 @@ judge_rows() {  # the loop `check` and `sweep` share
     [ "$verdict" = DEAD ] && DEAD_FOUND=$((DEAD_FOUND + 1))
     if [ "$verdict" = DEAD ] && [ "$ACTION" = sweep ]; then
       correct "$id" "$evidence"
+    fi
+    if [ "$verdict" = NOPERM ]; then
+      NOPERM_FOUND=$((NOPERM_FOUND + 1))
+      if [ "$ACTION" = sweep ] && ! eindri_kind_delivered "$id" noperm; then
+        eindri_queue_wake "seat $id is ALIVE BUT REFUSED EVERY TOOL: its Claude session was restored without --permission-mode dontAsk and its settings ($evidence) — restart it with: bin/agents/eindri-revive.sh revive $id"
+        eindri_mark_kind "$id" noperm
+      fi
     fi
   done
 }
@@ -227,7 +245,7 @@ print(f"last checkpoint: {d.get(chr(34)+chr(115)+chr(116)+chr(101)+chr(112)+chr(
   fi
   printf '%s\n' "$line" >>"$STATE/$id.status"
   printf 'liveness=dead corrected=%s evidence=%s\n' "$ts" "$evidence" >>"$STATE/$id.meta" 2>/dev/null || true
-  eindri_is_delivered "$id" dead && return 0
+  eindri_kind_delivered "$id" dead && return 0
   # An abandoned errand is remembered too, with why (the Allfather, 2026-11-12): the worker
   # never reached its own episode, so the sweep writes the one it can — the verdict and its
   # evidence. Once per death (the delivered mark above); the well never holds back the wake.
@@ -248,14 +266,15 @@ print(f"last checkpoint: {d.get(chr(34)+chr(115)+chr(116)+chr(101)+chr(112)+chr(
   else
     eindri_queue_wake "seat $id is DEAD: $evidence (status said: ${claim}) — corrected at the sweep by bin/agents/eindri-liveness.sh"
   fi
-  eindri_mark_delivered "$id" dead
+  eindri_mark_kind "$id" dead
 }
 
 printf 'liveness[%s]{seat,verdict,pane,evidence}:\n' "$(seats "$@" | grep -c . || true)"
 judge_rows "$@" || true
-if [ "$DEAD_FOUND" -gt 0 ] && [ "$ACTION" != sweep ]; then
+if [ $((DEAD_FOUND + NOPERM_FOUND)) -gt 0 ] && [ "$ACTION" != sweep ]; then
   printf 'help: bin/agents/eindri-liveness.sh sweep — correct these records and wake the seat\n' >&2
   exit 3
 fi
 [ "$DEAD_FOUND" -gt 0 ] && exit 3
+[ "$NOPERM_FOUND" -gt 0 ] && exit 3
 exit 0
