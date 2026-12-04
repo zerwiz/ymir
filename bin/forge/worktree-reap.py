@@ -38,6 +38,18 @@ Env:
   YMIR_WORKTREE_NOW      epoch override (tests)
   YMIR_WORKTREE_REPO     the repository whose .yggdrasil is walked (default: this checkout's; tests fence it)
   YMIR_WORKTREE_AGENT_PROBE=off  never ask herdr whether an agent stands in a tree (tests)
+  YMIR_WORKTREE_FETCH=off        never fetch the default branch before judging (offline)
+
+THE SECOND FAULT (measured 2026-12-03): 174 seat folders, 12 GB, under the shared .yggdrasil
+that every release checkout links to, and the sweep reaped none. Three blind spots:
+  * an errand seated by bin/seat/herdr-run.sh writes `<errand>.status` on its OWN shelf,
+    `$XDG_STATE_HOME/ymir/seats/<errand>/`, which no shelf here named — 98 trees read
+    "no record" for ever;
+  * a release checkout is never fetched, so its `origin/main` stood a week stale and work
+    merged since read as unlanded — the sweep now fetches each repo's default branch once;
+  * a squash-merged pull request of more than one commit matches no single patch, so
+    `git cherry` calls it unmerged — the sweep now asks by CONTENT: when merging the branch
+    into the default branch changes nothing, its work is already there.
 
 Exit: 0 ok · 1 a fault · 2 usage.
 """
@@ -52,7 +64,7 @@ import sys
 import time
 from pathlib import Path
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 FAILED_KEEP_DAYS = 7
@@ -230,10 +242,16 @@ def status_dirs(extra: list[str]) -> list[Path]:
     return out
 
 
+def seat_shelf(errand: str) -> Path:
+    """The errand's own shelf, where bin/seat/herdr-run.sh (seat_state_dir) points the seat's state."""
+    base = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local/state")
+    return Path(base) / "ymir" / "seats" / errand
+
+
 def errand_status(errand: str, dirs: list[Path]) -> tuple[str, str, float]:
-    """(word, line, closed_at) from the newest `<errand>.status` on any shelf."""
+    """(word, line, closed_at) from the newest `<errand>.status` on any shelf, the seat's own included."""
     best: tuple[str, str, float] = ("", "", 0.0)
-    for d in dirs:
+    for d in [*dirs, seat_shelf(errand)]:
         f = d / f"{errand}.status"
         try:
             lines = [ln for ln in f.read_text(errors="replace").splitlines() if ln.strip()]
@@ -295,14 +313,42 @@ def default_ref(repo: Path) -> str:
     return "HEAD"
 
 
+FETCHED: set[str] = set()
+
+
+def refresh(repo: Path) -> None:
+    """Fetch the repo's default branch once per sweep, so a stale checkout never judges by an old main."""
+    key = str(repo)
+    if key in FETCHED or os.environ.get("YMIR_WORKTREE_FETCH") == "off":
+        return
+    FETCHED.add(key)
+    base = default_ref(repo)
+    if not base.startswith("origin/"):
+        return
+    git("fetch", "--quiet", "origin", base.split("/", 1)[1], cwd=repo, timeout=60)
+
+
+def content_in(repo: Path, base: str, head: str) -> bool:
+    """True when merging `head` into `base` changes nothing: its work is already there by content
+    (a squash-merged pull request leaves its commits 'unmerged' but its diff landed)."""
+    rc, out = git("merge-tree", "--write-tree", base, head, cwd=repo)
+    if rc != 0 or not out:
+        return False
+    rc2, base_tree = git("rev-parse", f"{base}^{{tree}}", cwd=repo)
+    return rc2 == 0 and out.splitlines()[0].strip() == base_tree
+
+
 def landed(path: str, repo: Path, errand: str, head: str) -> str:
     """Where this tree's work is held elsewhere: merged · parked · pushed — or ''."""
+    refresh(repo)
     base = default_ref(repo)
     if git("merge-base", "--is-ancestor", head, base, cwd=repo)[0] == 0:
         return "merged"
     rc, cherry = git("cherry", base, head, cwd=repo)
     if rc == 0 and cherry and not any(ln.startswith("+") for ln in cherry.splitlines()):
         return "merged"  # every patch already upstream (rebase / squash of the same patch)
+    if content_in(repo, base, head):
+        return "merged"  # squash of many commits: the content landed (git merge-tree)
     rc, out = git("for-each-ref", "--format=%(refname)", "--contains", head, "refs/parked", "refs/remotes", cwd=repo)
     refs = [r for r in out.splitlines() if r and not r.endswith("/HEAD")] if rc == 0 else []
     if any(r.startswith("refs/parked/") or "/parked/" in r for r in refs):
