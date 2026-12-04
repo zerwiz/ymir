@@ -89,7 +89,7 @@ bin[110]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "project-target.sh","project-target.sh — WHERE an errand's project IS on this machine, what its records are, and the","tool","wired","keep",3,296,"unproven","own"
   "prompt.md","You are the Ymir update agent for ONE install.","data","tested","keep",5,29,"-","-"
   "renewal-check.sh","renewal-check.sh — is the nightly pair seated, and did its last night end well?","tool","wired","keep",2,69,"unproven","stamped"
-  "reply-to.sh","reply-to.sh — every ask carries its return address (plan 365 R1).","tool","wired","keep",4,51,"unproven","stamped"
+  "reply-to.sh","reply-to.sh — every ask carries its return address (plan 365 R1).","tool","wired","keep",6,51,"unproven","stamped"
   "reply.py","'''The answer-back router behind bin/agents/reply.sh (see its header for the verbs).","tool","wired","keep",2,674,"unproven","exempt"
   "reply.sh","reply.sh — the road back: an answer goes to whoever sent the message, never only into your own transcript.","tool","tested","keep",32,58,"tested","own"
   "report.sh","report.sh — THE handoff door.","tool","tested","keep",20,99,"tested","stamped"
