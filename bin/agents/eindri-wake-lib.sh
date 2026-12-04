@@ -51,6 +51,18 @@ eindri_is_delivered() {  # <id> <kind: report|question>
   return 1
 }
 
+# The STRICT pair, for the sweeps' own kinds (dead, noperm). `eindri_is_delivered` honours the legacy
+# eindri-done marker, which ANY earlier delivery of the same errand writes, so a seat that once sent a question
+# or a report could never again be reported dead (seen 2026-12-01..04: a closed worker pane went unnoticed).
+# These two read and write the one file of the kind and nothing else.
+eindri_kind_delivered() {  # <id> <kind>
+  [ -f "$EINDRI_STATE/eindri-delivered/$1.$2" ]
+}
+eindri_mark_kind() {  # <id> <kind>
+  mkdir -p "$EINDRI_STATE/eindri-delivered" 2>/dev/null || true
+  printf '%s %s delivered %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" >"$EINDRI_STATE/eindri-delivered/$1.$2"
+}
+
 # Record the delivery once, on the shared ledger. The eindri-done marker is
 # kept as a compatibility write: the heartbeat and older readers consult it.
 eindri_mark_delivered() {  # <id> <kind>

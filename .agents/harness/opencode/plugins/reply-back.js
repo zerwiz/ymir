@@ -58,7 +58,9 @@ export default Plugin.define({
           const child = spawn("bash", [join(root, "bin", "agents", "reply.sh"), "--turn-end"], {
             stdio: ["pipe", "ignore", "ignore"],
             timeout: 140_000,
+            detached: true, // its own session: nothing the door holds can keep this process's output open
           });
+          child.unref();
           child.on("error", () => {});
           child.stdin.on("error", () => {});
           child.stdin.end(JSON.stringify({ session: sessionID, answered_at: Date.now() / 1000, ...turn }));
