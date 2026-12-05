@@ -95,7 +95,7 @@ bin[117]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "reply.py","'''The answer-back router behind bin/agents/reply.sh (see its header for the verbs).","tool","wired","keep",2,724,"unproven","exempt"
   "reply.sh","reply.sh — the road back: an answer goes to whoever sent the message, never only into your own transcript.","tool","tested","keep",33,58,"tested","own"
   "report.sh","report.sh — THE handoff door.","tool","tested","keep",20,99,"tested","stamped"
-  "report_struct.py","'''report_struct.py — a worker's final report as fields, not as a first line to guess at (plan 395 item 11).","tool","wired","keep",2,149,"unproven","stamped"
+  "report_struct.py","'''report_struct.py — a worker's final report as fields, not as a first line to guess at (plan 395 item 11).","tool","wired","keep",3,149,"unproven","stamped"
   "research-round.sh","research-round.sh — one reusable research errand: seat a skald or a sage, give","tool","wired","keep",0,145,"unproven","own"
   "rodd-operational-input.sh","rodd-operational-input.sh - canonical Rödd operational-input protocol.","tool","wired","keep",2,251,"unproven","own"
   "seat-identity.sh","seat-identity.sh — print a seat's primary agent and its role file.","tool","tested","keep",6,242,"tested","own"
