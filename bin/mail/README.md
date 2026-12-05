@@ -23,6 +23,7 @@ bin/mail/gna_connect.py   the verbs behind it: consent URL, loopback catcher, th
 bin/mail/inbound-test.sh  the acceptance test: send from outside, assert the arrival, or skip
 bin/mail/mail-scan.sh     the earlier one-shot read (kept — it proved the door opened)
 bin/mail/threads.sh       the join: one row per conversation, and the lane it is in (read-only)
+bin/mail/handle.sh        the operator's own marks on a thread: done (with how), read, and their undo
 bin/mail/draft-age.sh     the drafts Gmail still holds, with their age in days — and it FAILS while one has
                           aged (read-only; the 07:00 brief asks it before it publishes)
 bin/mail/install.sh       seats the desk as a systemd USER unit, restart-always
@@ -87,6 +88,8 @@ their last one, how many days an answer is owed, and the lane.
 bash bin/mail/threads.sh                  # every conversation, worst first
 bash bin/mail/threads.sh --lane needs-you  # the only lane owed an answer
 bash bin/mail/threads.sh --json           # one JSON line, for a dispatcher
+bash bin/mail/handle.sh done <thread> answered by phone   # close it, saying how (append-only; undo with `undo`)
+bash bin/mail/handle.sh read <thread>     # the house's read mark (Gmail is not touched: the grant is read-only)
 ```
 
 **needs-you** (inbound tail that owes an answer — the only lane that speaks) ·

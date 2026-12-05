@@ -131,6 +131,8 @@ def write_evidence(directory, rows, name="evidence.yaml"):
 def run(store, *args):
     """The door, with an evidence file pinned so no proof reads the operator's home."""
     extra = [] if "--evidence" in args else ["--evidence", str(EMPTY_EVIDENCE)]
+    if "--marks" not in args:
+        extra += ["--marks", str(Path(EMPTY_EVIDENCE).parent / "no-marks.jsonl")]
     return subprocess.run(
         ["bash", str(THREADS), "--store", str(store), "--now", NOW, *args, *extra],
         capture_output=True, text=True, check=False,
@@ -341,6 +343,67 @@ DEVELOPMENT_THREAD = message("t-dev", "in", "2026-10-15T09:00:00+00:00",
                              subject="Please complete Development_Agreement",
                              sender="the signing service Docs <docs@docsigner.example.net>",
                              classification="request", proposed_action="reply_needed")
+
+
+HANDLE = HERE.parent / "handle.sh"
+
+
+class OperatorMarks(unittest.TestCase):
+    """handle.sh writes the operator's marks (done · read); threads.sh honours them while no letter is newer."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="threads-marks-")
+        self.marks = Path(self.tmp) / "marks.jsonl"
+        self.store = write_store(self.tmp, UNANSWERED)
+
+    def mark(self, *args):
+        res = subprocess.run(["bash", str(HANDLE), "--marks", str(self.marks), *args],
+                             capture_output=True, text=True, check=False)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        return res
+
+    def thread(self):
+        res = run(self.store, "--json", "--marks", str(self.marks), "--now", "2099-01-01T00:00:00Z")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        return {t["thread_key"]: t for t in json.loads(res.stdout)["threads"]}["t-unanswered"]
+
+    def test_done_closes_and_says_how_and_undo_reopens(self):
+        self.assertEqual(self.thread()["lane"], "needs-you")
+        self.mark("done", "t-unanswered", "answered", "by", "phone")
+        t = self.thread()
+        self.assertEqual((t["lane"], t["lane_reason"], t["done_how"]), ("closed", "done", "answered by phone"))
+        self.mark("undo", "t-unanswered")
+        self.assertEqual(self.thread()["lane"], "needs-you")
+
+    def test_read_clears_unread_and_unread_brings_it_back(self):
+        self.assertTrue(self.thread()["unread"])
+        self.mark("read", "t-unanswered")
+        self.assertFalse(self.thread()["unread"])
+        self.mark("unread", "t-unanswered")
+        self.assertTrue(self.thread()["unread"])
+
+    def test_a_letter_newer_than_the_mark_reopens_the_thread(self):
+        self.mark("done", "t-unanswered")
+        later = message("t-unanswered", "in", "2098-12-31T00:00:00+00:00", mid="later", subject="One more",
+                        labels=["INBOX", "UNREAD"], classification="question", proposed_action="reply_needed")
+        self.store = write_store(self.tmp, UNANSWERED + [later])
+        self.mark("read", "t-unanswered")          # read now (2026), the later letter is dated after it
+        t = self.thread()
+        self.assertEqual(t["lane"], "needs-you")
+        self.assertTrue(t["unread"])
+
+    def test_marks_append_and_never_rewrite(self):
+        self.mark("done", "t-unanswered", "filed")
+        first = self.marks.read_text()
+        self.mark("undo", "t-unanswered")
+        self.assertTrue(self.marks.read_text().startswith(first))
+        self.assertEqual(len(self.marks.read_text().splitlines()), 2)
+
+    def test_a_bad_thread_key_is_refused(self):
+        res = subprocess.run(["bash", str(HANDLE), "--marks", str(self.marks), "done", "../etc"],
+                             capture_output=True, text=True, check=False)
+        self.assertEqual(res.returncode, 2)
+        self.assertFalse(self.marks.exists())
 
 
 class EvidenceClosures(unittest.TestCase):
