@@ -10,6 +10,8 @@ loopback HTTP:
     GET  /health         liveness
     GET  /desk           what the window needs to say WHY a call failed: is the engine answering,
                          who holds the microphone (plan 271)
+    POST /engine         {"action": "start"} — raise the voice engine from the window's own button;
+                         returns at once, the window polls /desk until engine_up (2026-12-05)
 
 Every call goes through `voice_tools.execute_tool`, so the confirm gate on `hand_over`,
 the vault refusal, the seat-scoping and the activity log are exactly the terminal's.
@@ -218,6 +220,59 @@ def _raise_host() -> dict:
     return {"ok": out.returncode == 0, "detail": " \u00b7 ".join(tail.strip().splitlines()[-2:])}
 
 
+def _engine_answer() -> bool:
+    """Is the engine's port open? Asked without trusting the unit's word (2026-12-05)."""
+    port = int(os.environ.get("YMIR_VOICE_PORT") or 8890)
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=1.0):
+            return True
+    except OSError:
+        return False
+
+
+def _engine_start() -> dict:
+    """Raise the voice engine from the window's own button.
+
+    The window cannot run a shell, and a stopped engine is a NORMAL state: the idle watcher lowers
+    it after five quiet minutes, and a start that died (the head proxy not yet listening) leaves the
+    orb saying "Tap to retry" with nothing to retry against. This hands the window the same launch
+    the helm uses — `voice-door.sh host --now` (the press IS the operator's explicit "now") — and
+    returns at once, because the engine loads its ear, its voice and its mind. The window polls
+    /desk until engine_up. One press per start: a raise already in flight is not duplicated.
+    """
+    if _engine_answer():
+        return {"ok": True, "detail": "the engine is already answering"}
+    # only a raise younger than the engine's own start window is "already starting"; an older
+    # one is a start that hung, and the press must be able to replace it (2026-12-05)
+    try:
+        out = subprocess.run(["pgrep", "-f", "voice-door.sh host"], capture_output=True,
+                             text=True, timeout=3)
+        running = False
+        for pid in (out.stdout or "").split():
+            try:
+                age = int(subprocess.run(["ps", "-o", "etimes=", "-p", pid], capture_output=True,
+                                         text=True, timeout=2).stdout.strip() or 0)
+            except Exception:
+                continue
+            if 0 <= age < 240:
+                running = True
+                break
+    except Exception:
+        running = False
+    if running:
+        return {"ok": True, "detail": "the engine is already starting"}
+    log = HOME / "state" / "voice" / "engine-raise.log"
+    try:
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with log.open("ab") as fh:
+            subprocess.Popen(["bash", str(REPO / "bin" / "voice" / "voice-door.sh"), "host", "--now"],
+                             stdin=subprocess.DEVNULL, stdout=fh, stderr=fh,
+                             cwd=str(REPO), start_new_session=True)
+    except Exception as exc:
+        return {"ok": False, "detail": f"the engine could not be started: {exc}"[:200]}
+    return {"ok": True, "detail": "starting"}
+
+
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "rodd-toolbox/1.0"
@@ -281,7 +336,7 @@ class Handler(BaseHTTPRequestHandler):
                     "parameters": t.get("parameters", {"type": "object", "properties": {}}),
                 })
             return self._json(200, {"tools": defs})
-        return self._json(404, {"error": "unknown path", "paths": ["/tools", "/tool", "/head", "/head/models", "/head/presets", "/head/provider", "/settings", "/memory", "/health", "/desk", "/loss"]})
+        return self._json(404, {"error": "unknown path", "paths": ["/tools", "/tool", "/head", "/head/models", "/head/presets", "/head/provider", "/settings", "/memory", "/health", "/desk", "/loss", "/engine"]})
 
     def do_POST(self) -> None:  # noqa: N802
         length = int(self.headers.get("Content-Length") or 0)
@@ -290,6 +345,10 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(raw)
         except Exception:
             payload = {}
+
+        if self.path.startswith("/engine"):
+            # the window's own button raises a stopped engine (2026-12-05); returns at once
+            return self._json(200, _engine_start())
 
         if self.path.startswith("/session"):
             # one press of the orb is one session; the window hands it over when it ends (plan 275)
