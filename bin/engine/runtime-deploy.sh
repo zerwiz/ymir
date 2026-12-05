@@ -150,12 +150,18 @@ for u in $UNITS; do
   state=$(systemctl --user show -p ActiveState -p SubState --value "$full" 2>/dev/null | paste -sd/ -)
   type=$(systemctl --user show -p Type --value "$full" 2>/dev/null)
   case "$full" in *.timer) type=timer ;; esac
+  result=$(systemctl --user show -p Result --value "$full" 2>/dev/null)
   case "$type:$state" in
     timer:active/waiting|timer:active/running) ok=1 ;;
     oneshot:inactive/dead|oneshot:active/*|simple:active/running|notify:active/running|exec:active/running|forking:active/running) ok=1 ;;
+    # A service that ENDED CLEANLY on its own (Result=success) chose to stay down — e.g. the business desk while the
+    # home holds no config/business.yaml. A crash ends with Result=exit-code/signal/core-dump and still fails here.
+    simple:inactive/dead|exec:inactive/dead) [ "$result" = success ] && ok=1 || ok=0 ;;
     *) ok=0 ;;
   esac
-  printf '%-20s %-10s %-20s %s\n' "$u" "${type:-simple}" "${state:-unknown}" "$([ "$ok" = 1 ] && echo ok || echo FAIL)"
+  word="$([ "$ok" = 1 ] && echo ok || echo FAIL)"
+  case "$ok:$type:$state" in 1:simple:inactive/dead|1:exec:inactive/dead) word="ok (ended cleanly, stays down)" ;; esac
+  printf '%-20s %-10s %-20s %s\n' "$u" "${type:-simple}" "${state:-unknown}" "$word"
   [ "$ok" = 1 ] || fail=1
 done
 
