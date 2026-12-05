@@ -16,7 +16,7 @@
 #
 #   threads.sh [--lane needs-you|answered|waiting-on-them|closed] [--json]
 #              [--store PATH] [--now ISO] [--nudge-days N]
-#              [--evidence FILE] [--window DAYS]
+#              [--evidence FILE] [--window DAYS] [--marks FILE]
 #
 #   (no flags)     every thread, one row each, in the columns plan 305 names
 #   --lane L       only that lane (aliases: "needs you", needs_you, you-answered)
@@ -28,6 +28,8 @@
 #   --evidence FILE what closed a conversation when a letter did not (default: the
 #                  home's memory/mail/evidence.yaml, when that file exists; a named
 #                  file that is not there is an error, never a silent "no evidence")
+#   --marks FILE   the operator's own marks (done · read), written only by handle.sh
+#                  (default: the home's memory/mail/marks.jsonl, when that file exists)
 #   --window DAYS  how long a letter to the same person about something ELSE counts as
 #                  a closure (default 14) — the fifth kind, always marked
 #
@@ -110,7 +112,7 @@ if [ -z "${YMIR_HOARD_LIB_LOADED:-}" ]; then
   done
 fi
 
-LANE=""; JSON=0; STORE=""; NOW=""; NUDGE=3; EVIDENCE=""; WINDOW=14
+LANE=""; JSON=0; STORE=""; NOW=""; NUDGE=3; EVIDENCE=""; WINDOW=14; MARKS=""
 while [ $# -gt 0 ]; do case "$1" in
   -h|--help|help) usage; exit 0 ;;
   -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
@@ -121,6 +123,7 @@ while [ $# -gt 0 ]; do case "$1" in
   --nudge-days) NUDGE="${2-}"; shift 2 ;;
   --evidence) EVIDENCE="${2-}"; shift 2 ;;
   --window) WINDOW="${2-}"; shift 2 ;;
+  --marks) MARKS="${2-}"; shift 2 ;;
   *) printf 'error: unknown argument: %s\n' "$1" >&2; exit 2 ;;
 esac; done
 
@@ -164,7 +167,13 @@ if [ -n "$EVIDENCE" ]; then
   fi
 fi
 
-YMIR_THREADS_STORE="$STORE" YMIR_THREADS_LANE="$LANE" YMIR_THREADS_JSON="$JSON" \
+# The operator's marks (handle.sh): named by the flag, else the env, else the home's own file. A file that is not
+# there is no marks, never an error — nobody has marked anything yet.
+[ -n "$MARKS" ] || MARKS="${YMIR_MAIL_MARKS:-}"
+if [ -z "$MARKS" ] && [ -n "$HOARD" ]; then MARKS="$HOARD/memory/mail/marks.jsonl"; fi
+if [ -n "$MARKS" ] && [ ! -r "$MARKS" ]; then MARKS=""; fi
+
+YMIR_THREADS_MARKS="$MARKS" YMIR_THREADS_STORE="$STORE" YMIR_THREADS_LANE="$LANE" YMIR_THREADS_JSON="$JSON" \
 YMIR_THREADS_NOW="$NOW" YMIR_THREADS_NUDGE="$NUDGE" \
 YMIR_THREADS_EVIDENCE="$EVIDENCE" YMIR_THREADS_WINDOW="$WINDOW" python3 - <<'PY'
 import json, os, sys
@@ -511,6 +520,41 @@ def wrote_elsewhere(thread_key, message, window):
             return {"id": message_id, "at": sent_at, "email": email}
     return None
 
+# The operator's marks (handle.sh): the newest line per thread and kind wins; an undo is a line, never a deletion.
+MARKS_FILE = os.environ.get("YMIR_THREADS_MARKS", "")
+marks, marks_rows = {}, 0
+if MARKS_FILE:
+    with open(MARKS_FILE, "r", encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            try:
+                mark = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(mark, dict) or not mark.get("thread"):
+                continue
+            marks_rows += 1
+            standing = marks.setdefault(str(mark["thread"]), {})
+            kind, at = mark.get("mark"), parse_at(mark.get("at"))
+            if kind == "done" and at is not None:
+                standing["done"] = {"at": at, "how": str(mark.get("how") or "handled")[:200]}
+            elif kind == "undo":
+                standing.pop("done", None)
+            elif kind == "read" and at is not None:
+                standing["read"] = at
+            elif kind == "unread":
+                standing.pop("read", None)
+
+
+def newest_inbound(messages):
+    newest = None
+    for row in messages:
+        if (row.get("direction") or "") == "in":
+            at = parse_at(row.get("received_at")) or parse_at(row.get("ingested_at"))
+            if at is not None and (newest is None or at > newest):
+                newest = at
+    return newest
+
+
 joined = []
 for thread_key, members in threads.items():
     members.sort(key=lambda pair: key_of(pair[1], pair[0]))
@@ -537,8 +581,17 @@ for thread_key, members in threads.items():
                 answering = messages[i]
                 break
 
+    # A mark is a moment: it holds only while no letter came in after it.
+    standing = marks.get(thread_key, {})
+    came_in = newest_inbound(messages)
+    done_mark = standing.get("done")
+    if done_mark and came_in is not None and came_in > done_mark["at"]:
+        done_mark = None
+    read_mark = standing.get("read")
     if handled:
         lane, reason = "closed", "handled"
+    elif done_mark:
+        lane, reason = "closed", "done"
     elif answered_twice:
         lane, reason = "closed", "answered-twice"
     elif last_direction == "in" and nothing_owed(last):
@@ -609,7 +662,11 @@ for thread_key, members in threads.items():
         "messages": len(messages),
         "inbound": len(inbound),
         "outbound": len(outbound),
-        "unread": any("UNREAD" in (row.get("labels") or []) for row in messages),
+        "unread": any("UNREAD" in (row.get("labels") or []) for row in messages
+                      if read_mark is None or (parse_at(row.get("received_at")) or parse_at(row.get("ingested_at"))
+                                               or read_mark) > read_mark),
+        "done_how": done_mark["how"] if done_mark else None,
+        "done_at": (done_mark["at"].astimezone(timezone.utc).isoformat().replace("+00:00", "Z") if done_mark else None),
         "nothing_owed": nothing_owed(last) if last_direction == "in" else False,
         "classification": (last.get("classification") or ""),
         "subject": (last.get("subject") or ""),
@@ -667,6 +724,11 @@ if JSON:
             "refused": [{"row": row_id, "why": why} for row_id, why in EVIDENCE_REFUSED],
             "not_read": EVIDENCE_NOTE or None,
         },
+        "marks": {
+            "file": MARKS_FILE or None,
+            "rows": marks_rows,
+            "done": sum(1 for t in joined if t["lane_reason"] == "done"),
+        },
         "totals": {
             "threads": len(joined),
             "messages": len(rows),
@@ -687,6 +749,8 @@ else:
           % len(printed))
     for t in printed:
         mark = "-" if not t["evidence_kind"] else "%s:%s" % (t["evidence_kind"], t["evidence_ref"] or "-")
+        if t["lane_reason"] == "done":
+            mark = "done:%s" % (t["done_how"] or "-")
         print("  %s,%s,%s,%s,%s,%s,%s,%s" % (
             cell(t["thread_key"]),
             cell(t["last_direction"]),
