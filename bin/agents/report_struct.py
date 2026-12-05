@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-# card:
-#   id: report-struct
-#   does: give a worker's final report as JSON fields (status, where, pr, tests, evidence) and read them back
-#   when: read a worker report; structured worker report; where is the commit; did the tests pass
-#   run: python3 bin/agents/report_struct.py read <report-file>
-#   effect: read, write
-#   test: bin/agents/tests/test_report_struct.sh
-#   reason: eindri-acclaim writes the report as prose; this is the same facts as fields, so a reader stops guessing at the first where: line
-# end card
 """report_struct.py — a worker's final report as fields, not as a first line to guess at (plan 395 item 11).
 
 Sýn and the arm used to read the first `where:` line of a report file. The terminal act now ends every done or
@@ -27,6 +18,15 @@ THE SCHEMA (config/report.schema.json is the same, for readers outside Python):
     evidence  [{"command": text, "exit": n}]            each claim's proof, as the act ran it
 Nothing here runs a command: the fields come from the report the act already wrote.
 """
+# card:
+#   id: report-struct
+#   does: give a worker's final report as JSON fields (status, where, pr, tests, evidence) and read them back
+#   when: read a worker report; structured worker report; where is the commit; did the tests pass
+#   run: python3 bin/agents/report_struct.py read <report-file>
+#   effect: read, write
+#   test: bin/agents/tests/test_report_struct.sh
+#   reason: eindri-acclaim writes the report as prose; this is the same facts as fields, so a reader stops guessing at the first where: line
+# end card
 from __future__ import annotations
 
 # --help is answered before anything runs (bin/gates/help-line.py)
@@ -40,6 +40,7 @@ import sys
 VERSION = 1
 STATUSES = ("done", "unproven", "failed", "needs-decision")
 WHERES = ("pushed", "parked", "local only", "none")
+FIELDS = ("version", "status", "where", "pr", "tests", "evidence")
 OPEN = "```json report"
 BLOCK = re.compile(r"```json report\n(.*?)\n```", re.S)
 PR = re.compile(r"https://github\.com/[^\s)>\]]+/pull/\d+")
@@ -57,11 +58,23 @@ def fields(text: str, status: str, line: str = "") -> dict:
             "evidence": evidence}
 
 
+def _count(v: object) -> bool:
+    """An integer the schema accepts: JSON true/false is not one (bool is an int in Python)."""
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
 def problems(doc: object) -> list[str]:
+    """Every way doc fails config/report.schema.json; the two must agree (test_report_struct.sh holds them)."""
     if not isinstance(doc, dict):
         return ["a report is an object"]
     out = []
-    if doc.get("version") != VERSION:
+    extra = sorted(set(doc) - set(FIELDS))
+    if extra:
+        out.append("unknown field(s): " + ", ".join(extra))
+    missing = [k for k in FIELDS if k not in doc]
+    if missing:
+        out.append("missing field(s): " + ", ".join(missing))
+    if not (_count(doc.get("version")) and doc.get("version") == VERSION):
         out.append(f"version must be {VERSION}")
     if doc.get("status") not in STATUSES:
         out.append("status must be one of " + ", ".join(STATUSES))
@@ -70,12 +83,13 @@ def problems(doc: object) -> list[str]:
     if not isinstance(doc.get("pr"), str):
         out.append("pr is a string, empty when there is none")
     tests = doc.get("tests")
-    if not (isinstance(tests, dict) and all(isinstance(tests.get(k), int) and tests[k] >= 0 for k in ("passed", "failed"))):
-        out.append("tests needs passed and failed counts")
+    if not (isinstance(tests, dict) and set(tests) == {"passed", "failed"}
+            and all(_count(tests[k]) and tests[k] >= 0 for k in ("passed", "failed"))):
+        out.append("tests is exactly {passed, failed}, counts of 0 or more")
     ev = doc.get("evidence")
-    if not (isinstance(ev, list) and all(isinstance(e, dict) and isinstance(e.get("command"), str)
-                                         and isinstance(e.get("exit"), int) for e in ev)):
-        out.append("evidence is a list of {command, exit}")
+    if not (isinstance(ev, list) and all(isinstance(e, dict) and set(e) == {"command", "exit"}
+                                         and isinstance(e["command"], str) and _count(e["exit"]) for e in ev)):
+        out.append("evidence is a list of exactly {command, exit}")
     return out
 
 

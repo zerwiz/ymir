@@ -26,6 +26,8 @@ permission:
     "cat *": allow
     "bin/agents/domain.sh *": allow
     "systems/skirnir/services/*": allow
+    # the switch for plan 101's reversal is the Allfather's (plan 390): it stays at ask (the last matching rule wins)
+    "systems/skirnir/services/keeper-init.sh*": ask
   skill: allow
 ---
 

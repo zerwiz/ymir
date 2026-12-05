@@ -2,7 +2,8 @@
 # test_report_struct.sh — a worker's final report as fields (plan 395 item 11).
 #   1. a report with a Record and Evidence gets one JSON block, with the right where, pr, tests and evidence
 #   2. appending twice adds nothing; `read` returns the fields; an old report is read the old way and marked legacy
-#   3. the schema refuses a bad status, a bad where and a missing field
+#   3. the schema refuses a bad status, a bad where, a missing field, an unknown field and a boolean for a count,
+#      and the schema file and problems() name the same closed shape
 #   4. the real terminal act ends its report with the block
 set -u
 ROOT="$(dirname "$(dirname "$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")")")"
@@ -59,7 +60,27 @@ o="$(python3 -I "$RS" check "$W/b.json")"; rc=$?
 if [ "$rc" = 1 ]; then case "$o" in *status*where*) ok "a bad status and a bad where are named" ;; *) bad "named" "$o" ;; esac; else bad "bad rc" "$rc"; fi
 printf '{"version":1}' > "$W/m.json"; python3 -I "$RS" check "$W/m.json" >/dev/null; eq "a missing field fails" "$?" 1
 python3 -I "$RS" read "$W/r.md" > "$W/ok.json"; python3 -I "$RS" check "$W/ok.json" >/dev/null; eq "what append wrote passes the schema" "$?" 0
-python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$ROOT/config/report.schema.json" && ok "the shipped schema is JSON"
+python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$ROOT/config/report.schema.json" && ok "the shipped schema is JSON" || bad "the shipped schema is JSON" "missing or not JSON"
+# problems() refuses what the schema refuses: an unknown field, a boolean for an integer, an extra key inside tests or evidence
+good='"version":1,"status":"done","where":"none","pr":"","tests":{"passed":1,"failed":0},"evidence":[{"command":"t","exit":0}]'
+for case in "{$good,\"extra\":1}|an unknown field fails" \
+            "{${good/\"version\":1/\"version\":true}}|a boolean version fails" \
+            "{${good/\"passed\":1/\"passed\":true}}|a boolean count fails" \
+            "{${good/\"exit\":0/\"exit\":false}}|a boolean exit fails" \
+            "{${good/\"failed\":0/\"failed\":0,\"skipped\":2}}|an extra key in tests fails" \
+            "{${good/\"exit\":0/\"exit\":0,\"at\":1}}|an extra key in evidence fails"; do
+  printf '%s' "${case%%|*}" > "$W/x.json"; python3 -I "$RS" check "$W/x.json" >/dev/null; eq "${case#*|}" "$?" 1
+done
+printf '{%s}' "$good" > "$W/g.json"; python3 -I "$RS" check "$W/g.json" >/dev/null; eq "a whole, well-typed report passes" "$?" 0
+# the schema and the door name the same fields and the same closed shape
+python3 -I - "$ROOT/config/report.schema.json" "$RS" <<'PY' && ok "the schema and problems() name the same fields" || bad "the schema and problems() disagree"
+import importlib.util, json, sys
+s = json.load(open(sys.argv[1]))
+spec = importlib.util.spec_from_file_location("rs", sys.argv[2]); rs = importlib.util.module_from_spec(spec); spec.loader.exec_module(rs)
+assert s["additionalProperties"] is False and tuple(s["required"]) == rs.FIELDS and tuple(s["properties"]) == rs.FIELDS
+assert tuple(s["properties"]["status"]["enum"]) == rs.STATUSES and tuple(s["properties"]["where"]["enum"]) == rs.WHERES
+assert s["properties"]["tests"]["additionalProperties"] is False and s["properties"]["evidence"]["items"]["additionalProperties"] is False
+PY
 
 # the real act, in a scratch repository, with every door of the act pointed at nothing (the recipe of test_acclaim_evidence)
 st="$W/state"; repo="$W/repo"; mkdir -p "$st" "$repo"

@@ -22,11 +22,12 @@ the outbound guard but wired it nowhere, and left the remake itself unbuilt.
   entry named, or held with the entry cited. A guard that fails, or a missing never-say list, holds the message.
 - **Alerts as one message with buttons** (`keeper.py alert --kind ...`): meeting cancelled or moved, a letter that
   needs him, a promotion.
-- The card's allowance now names `systems/skirnir/services/*`.
+- The card's allowance now names `systems/skirnir/services/*`, except `keeper-init.sh`, which stays at ask: it is the
+  switch for plan 101's reversal, and plan 390 leaves that to the operator (a later, more specific rule wins).
 
 ## The test
 
-`systems/skirnir/tests/test_keeper.py` (8) with the recorded turns in `keeper_turns.json`: a cancelled meeting, a
+`systems/skirnir/tests/test_keeper.py` (9) with the recorded turns in `keeper_turns.json`: a cancelled meeting, a
 promotion, a real request, a draft, a move, a payment, a send to a partner, and one that touches each of the secret and
 NDA entries; the engine, run for real with and without the home, refuses nothing ordinary with it and keeps the walls
 without it. The outbound guard's own 7 still pass.
