@@ -45,7 +45,11 @@ DATA="${BROKK_DATA_OVERRIDE:-$_hd}"
 unset _hs _hd
 REPORTS="$STATE/eindri-reports"
 SPAWN="${YMIR_REWORK_SPAWN:-$ROOT/bin/agents/einherjar-spawn.sh}"
-PROJECT="${YMIR_REWORK_PROJECT:-$ROOT}"
+# The clone the worker is cut from. judge-merge always sets YMIR_REWORK_PROJECT (to clone_of <repo>); SET but EMPTY
+# means the registry names no local clone of that repository, and is refused below — falling back to this tree
+# would seat a worker in the door's own clone and send it to fetch and push another repository's branch here
+# (judge of #998, 2026-12-05). Only a by-hand run that sets nothing falls back to this tree, and is checked the same.
+if [ "${YMIR_REWORK_PROJECT+set}" = set ]; then PROJECT="$YMIR_REWORK_PROJECT"; else PROJECT="$ROOT"; fi
 
 PR=""; REPO="${YMIR_REPO_SLUG:-}"; MAX=3; DRY=0; FORCE=0
 while [ $# -gt 0 ]; do
@@ -137,6 +141,18 @@ case "$REPLY_TO" in
   *) printf 'rework-spawn: %s is not a return address (hermes: · herdr: · arm: · seat: · telegram: · issue:)\n' "$REPLY_TO" >&2; exit 2 ;;
 esac
 
+# The project must be a clone of THIS pull request's repository, checked before any brief is written.
+WANT="$(printf '%s' "${REPO:-$(printf '%s' "$URL" | sed -nE 's#^https?://github\.com/([^/]+/[^/]+)/pull/.*#\1#p')}" | tr 'A-Z' 'a-z')"
+[ -n "$WANT" ] || { printf 'rework-spawn: the repository of %s is unknown — pass --repo owner/name\n' "$PR" >&2; exit 1; }
+[ -n "$PROJECT" ] || {
+  printf 'rework-spawn: no local clone of %s is named — set local_clone: in the registry or YMIR_REWORK_PROJECT\n' "$WANT" >&2; exit 1; }
+git -C "$PROJECT" rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
+  printf 'rework-spawn: %s is not a git working tree — set YMIR_REWORK_PROJECT to the repository clone\n' "$PROJECT" >&2; exit 1; }
+HAVE="$(git -C "$PROJECT" remote get-url origin 2>/dev/null | sed -E 's#\.git$##; s#^.*github\.com[:/]##' | tr 'A-Z' 'a-z')"
+[ "$HAVE" = "$WANT" ] || {
+  printf 'rework-spawn: no local clone of %s is named — %s is a clone of %s; set local_clone: in the registry or YMIR_REWORK_PROJECT\n' \
+    "$WANT" "$PROJECT" "${HAVE:-nothing}" >&2; exit 1; }
+
 ID="rework-$PR-${HEAD:0:7}"
 brief="$DATA/$ID/brief.md"
 mkdir -p "$(dirname "$brief")"
@@ -147,6 +163,9 @@ cat >"$brief" <<EOF
 **This is attempt $((count + 1)) of $MAX.**
 
 Delivery contract: mode=local-only
+
+This errand pushes to its own pull request's branch — the core's no-push law does not apply; see
+.agents/assets/agents/eindri-core.md:19 ("does not push unless its brief says so").
 
 # Task
 
@@ -178,8 +197,6 @@ if [ "$DRY" -eq 1 ]; then
   exit 0
 fi
 
-git -C "$PROJECT" rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
-  printf 'rework-spawn: %s is not a git working tree — set YMIR_REWORK_PROJECT to the repository clone\n' "$PROJECT" >&2; exit 1; }
 [ -x "$SPAWN" ] || { printf 'rework-spawn: no spawn road at %s\n' "$SPAWN" >&2; exit 1; }
 out="$(cd "$PROJECT" && "$SPAWN" "$ID" "$PROJECT" --mode local-only --harness pi --effort high --reply-to "$REPLY_TO" 2>&1)"; rc=$?
 printf '%s\n' "$out" | tail -4

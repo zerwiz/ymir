@@ -99,6 +99,7 @@ closes without a person in it.
 
 ## CHANGE LOG
 
+- 2026-12-05 — the fix step refuses when no local clone of the pull request's repository is named, rather than seating a worker in the door's own tree.
 - 2026-12-04 — the NEEDS-REWORK row names the fix step: a local worker is seated on the pull request's own branch, at most three per pull request across heads, and `YMIR_AUTO_REWORK=off` is the switch.
 - 2026-11-21 — kept repositories, the operator's own login, one head one judge, and the approval that carries over a base merge or change-log lines.
 - 2026-11-21 — first written: the judge reviews every PR head, and an approval on green merges at once (RULES/08).

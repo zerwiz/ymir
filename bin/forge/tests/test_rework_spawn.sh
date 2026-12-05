@@ -9,7 +9,7 @@ pass=0; fail=0
 ok() { if eval "$2"; then pass=$((pass + 1)); else fail=$((fail + 1)); printf 'FAIL: %s\n' "$1"; fi; }
 
 mkdir -p "$T/bin" "$T/state/eindri-reports" "$T/data" "$T/proj"
-git -C "$T/proj" init -q
+git -C "$T/proj" init -q; git -C "$T/proj" remote add origin https://github.com/o/r.git
 HEAD1=1111111aaaaaaa0000000000000000000000000000; HEAD2=2222222bbbbbbb0000000000000000000000000000
 printf '%s' "$HEAD1" >"$T/head"
 cat >"$T/bin/gh" <<'GH'
@@ -70,6 +70,26 @@ ok "the refusal says a person should read it" 'grep -q "a person should read it"
 # a project that is not a git tree (the pin's release folder) is refused, never handed to the spawn
 rm -rf "$T/state/.rework"; mkdir -p "$T/notgit"; PROJ="$T/notgit" run 7; rc=$?
 ok "not a git tree: exit 1" '[ $rc = 1 ]'; ok "not a git tree: named" 'grep -q "not a git working tree" "$T/out"'
+# an EMPTY project (judge-merge's clone_of named no clone) is refused before a brief is written — it never falls
+# back to the door's own tree (judge of #998, 2026-12-05)
+rm -rf "$T/state/.rework" "$T/data/rework-7-"*; : >"$T/log"
+PATH="$T/bin:$PATH" GH_HEAD_FILE="$T/head" SPAWN_LOG="$T/log" BROKK_STATE_OVERRIDE="$T/state" \
+  BROKK_DATA_OVERRIDE="$T/data" YMIR_REWORK_SPAWN="$T/spawn" YMIR_REWORK_PROJECT="" \
+  bash "$ROOT/bin/forge/rework-spawn.sh" 7 --repo o/r >"$T/out" 2>&1; rc=$?
+ok "empty project: exit 1" '[ $rc = 1 ]'; ok "empty project: nothing seated" '[ ! -s "$T/log" ]'
+ok "empty project: no brief written" '! ls "$T/data"/rework-7-* >/dev/null 2>&1'
+ok "empty project: named as empty, never checked against the door's own tree" 'grep -q "no local clone of o/r is named — set local_clone" "$T/out" && ! grep -q "is a clone of" "$T/out"'
+PATH="$T/bin:$PATH" GH_HEAD_FILE="$T/head" SPAWN_LOG="$T/log" BROKK_STATE_OVERRIDE="$T/state" \
+  BROKK_DATA_OVERRIDE="$T/data" YMIR_REWORK_SPAWN="$T/spawn" YMIR_REWORK_PROJECT="" \
+  bash "$ROOT/bin/forge/rework-spawn.sh" 7 --repo o/r --dry-run >"$T/out" 2>&1; rc=$?
+ok "empty project, dry run: exit 1, nothing would seat" '[ $rc = 1 ] && ! grep -q would_seat "$T/out"'
+# a clone of ANOTHER repository is refused the same way
+mkdir -p "$T/other"; git -C "$T/other" init -q; git -C "$T/other" remote add origin git@github.com:x/y.git
+PROJ="$T/other" run 7; rc=$?
+ok "a clone of another repository: exit 1" '[ $rc = 1 ]'; ok "a clone of another repository: nothing seated" '[ ! -s "$T/log" ]'
+ok "a clone of another repository: named" 'grep -q "is a clone of x/y" "$T/out"'
+# the brief says, in one line, that this errand pushes despite the core's no-push law
+run 7; ok "the brief names its push exception" 'grep -q "the core.s no-push law does not apply" "$T/data/rework-7-$(cut -c1-7 "$T/head")/brief.md"'
 
 # the shelf it read is named when no verdict is found (a by-hand run from a seat reads that seat's shelf)
 rm -rf "$T/state/.rework" "$T/state/eindri-reports"/*; printf '%s' "$HEAD1" >"$T/head"; : >"$T/log"

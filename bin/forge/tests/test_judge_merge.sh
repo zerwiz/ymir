@@ -176,6 +176,7 @@ grep -q '^here-only .*start a coder errand on branch eindri/widget-fix' "$WAKELO
 fresh "$REWORK"; pr_json "$HEAD_A" green
 cp "$T/home/state/eindri-reports/pr-7-review.md" "$T/home/state/eindri-reports/pr-acme--widget-7-review.md"
 mkdir -p "$T/proj"; git -C "$T/proj" init -q 2>/dev/null
+git -C "$T/proj" remote add origin https://github.com/acme/widget.git 2>/dev/null
 cat >"$T/bin/spawnstub" <<'SP'
 #!/usr/bin/env bash
 b=no; [ -f "${BROKK_DATA_OVERRIDE:-}/$1/brief.md" ] && b=yes
