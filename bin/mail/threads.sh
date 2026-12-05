@@ -487,7 +487,6 @@ keep = set(newest_row.values())
 # A DRAFT is not a letter (2026-12-05): Gmail lists an unsent draft beside the sent mail, and the importer calls it
 # "out" because the operator wrote it, so a thread with a draft read as ANSWERED when nothing had gone. A draft that
 # is sent becomes a new message with the SENT label, and that one counts.
-drafts = sum(1 for index, row in enumerate(rows) if index in keep and "DRAFT" in (row.get("labels") or []))
 rows = [row for index, row in enumerate(rows) if index in keep and "DRAFT" not in (row.get("labels") or [])]
 
 threads = {}
