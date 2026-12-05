@@ -484,7 +484,11 @@ for index, row in enumerate(rows):
     rid = str(row.get("id") or "")
     newest_row[(str(row.get("account") or ""), rid) if rid else ("", "<row %d>" % index)] = index
 keep = set(newest_row.values())
-rows = [row for index, row in enumerate(rows) if index in keep]
+# A DRAFT is not a letter (2026-12-05): Gmail lists an unsent draft beside the sent mail, and the importer calls it
+# "out" because the operator wrote it, so a thread with a draft read as ANSWERED when nothing had gone. A draft that
+# is sent becomes a new message with the SENT label, and that one counts.
+drafts = sum(1 for index, row in enumerate(rows) if index in keep and "DRAFT" in (row.get("labels") or []))
+rows = [row for index, row in enumerate(rows) if index in keep and "DRAFT" not in (row.get("labels") or [])]
 
 threads = {}
 for index, row in enumerate(rows):
