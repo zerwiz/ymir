@@ -47,8 +47,8 @@ class ReadSync(unittest.TestCase):
                  row("d1", "threadD", "2026-12-01T10:00:00+00:00", ["UNREAD", "INBOX"])]   # the same message twice
         (MAIL_DIR / "messages.jsonl").write_text("".join(json.dumps(r) + "\n" for r in store), encoding="utf-8")
 
-    def sync(self, unread, dry=False):
-        return gna_import.sync_read(ACCOUNT, dry, unread_ids=set(unread), marks_path=self.marks)
+    def sync(self, unread, dry=False, truncated=False):
+        return gna_import.sync_read(ACCOUNT, dry, unread_ids=set(unread), marks_path=self.marks, truncated=truncated)
 
     def test_read_in_gmail_becomes_a_read_mark_by_gmail(self):
         res = self.sync({"b1"})
@@ -66,6 +66,18 @@ class ReadSync(unittest.TestCase):
         subprocess.run(["bash", str(MAIL / "handle.sh"), "read", "threadB", "--marks", str(self.marks)], check=True,
                        capture_output=True)                             # he marked threadB read in the house
         self.assertEqual(self.sync({"b1", "a1"})["unread"], 0)          # his own mark is never taken back
+
+    def test_a_cut_off_unread_list_marks_nothing_read(self):
+        res = self.sync({"b1"}, truncated=True)                        # the cap was hit: absence proves nothing
+        self.assertEqual(res["read"], 0)
+        self.assertEqual(marks(self.marks), [])
+
+    def test_his_own_unread_mark_is_never_taken_back(self):
+        subprocess.run(["bash", str(MAIL / "handle.sh"), "unread", "threadA", "--marks", str(self.marks)], check=True,
+                       capture_output=True)                             # he marked threadA unread in the house
+        self.assertEqual(self.sync(set())["read"], 2)                   # threadB and threadD; threadA keeps his mark
+        got = {(m["thread"], m["mark"], m["by"]) for m in marks(self.marks)}
+        self.assertNotIn(("threadA", "read", "gmail"), got)
 
     def test_dry_run_writes_nothing(self):
         self.assertEqual(self.sync({"b1"}, dry=True)["read"], 2)

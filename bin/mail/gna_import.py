@@ -1141,7 +1141,7 @@ def _standing_reads(marks_path: Path) -> dict[str, dict]:
 
 
 def sync_read(account: str, dry_run: bool = False, unread_ids: set[str] | None = None,
-              marks_path: Path | None = None, handle: Path | None = None) -> dict:
+              marks_path: Path | None = None, handle: Path | None = None, truncated: bool = False) -> dict:
     """Carry what the operator READ in Gmail into the house, as marks (2026-12-05).
 
     THE GAP. A row keeps the labels Gmail gave it the moment it was imported, so a letter he
@@ -1151,7 +1151,9 @@ def sync_read(account: str, dry_run: bool = False, unread_ids: set[str] | None =
     (one `is:unread` list, ids only) and, per thread the store holds,
 
       read    every stored message of the thread is out of Gmail's unread set, and the house
-              does not already hold a read mark newer than the thread's last inbound letter
+              does not already hold a read mark newer than the thread's last inbound letter.
+              Never when Gmail's unread list was cut off at the cap (absence proves nothing
+              then), and never over an unread mark he made by hand since the last letter
       unread  Gmail has an unread message in the thread that the house calls read, and that
               read mark was written by this sync (`by: gmail`) — a mark the operator made by
               hand in the house is never taken back from here
@@ -1163,7 +1165,6 @@ def sync_read(account: str, dry_run: bool = False, unread_ids: set[str] | None =
     if transport_of(row) != "google":
         return {"account": account, "skipped": "imap — read state is not synced for IMAP accounts yet",
                 "read": 0, "unread": 0}
-    truncated = False
     if unread_ids is None:
         ids, truncated = _list_ids(token_for(row), "is:unread", SYNC_UNREAD_CAP)
         unread_ids = set(ids)
@@ -1192,9 +1193,15 @@ def sync_read(account: str, dry_run: bool = False, unread_ids: set[str] | None =
             if mark_at and mark.get("by") == SYNC_BY and oldest and oldest <= mark_at:
                 to_unread.append(key)
             continue
+        if truncated:
+            continue          # a cut-off unread list cannot prove a thread read: no read mark from it
         was_unread = any("UNREAD" in (r.get("labels") or []) for r in rows)
         inbound = [at(str(r.get("received_at") or "")) for r in rows if r.get("direction") != "out"]
         newest_in = max((t for t in inbound if t), default=None)
+        if mark.get("mark") == "unread" and mark.get("by") != SYNC_BY:
+            hand_at = at(mark.get("at", ""))
+            if hand_at and not (newest_in and newest_in > hand_at):
+                continue      # he marked it unread in the house, and no letter came since: never taken back
         if was_unread and not (mark_at and newest_in and mark_at >= newest_in):
             to_read.append(key)
 
