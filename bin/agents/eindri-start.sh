@@ -29,6 +29,8 @@
 #     in a worktree of Ymir's tree. A row with no clone on this machine is refused, named.
 #   --sender "<origin>" (or $YMIR_SENDER) names who sent the worker when that is not this session — a dispatch
 #   carried in from another machine. The worker answers them (bin/agents/sender.sh).
+#   --work plan|build|review|research  and  --perm ask|auto-edit|dont-ask   the two axes of a worker's mode (plan 395
+#   item 10): review and research write nothing but their own report (bin/agents/mode-guard.sh says what each allows).
 #   eindri-start.sh --version
 
 # card:
@@ -81,12 +83,14 @@ SESSION="${YMIR_HERDR_SESSION:-brokk}"
 
 case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;; -h|--help|"") sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 
-REQ=""; ROLE=""; ROLE_GIVEN=""; SEAT=""; MODEL=""; EFFORT=""; KIND="${YMIR_HERDR_KIND:-pi}"; MAIN=""; TASK_ID=""; PROJECT_DIR=""; PROJECT_EXPLICIT=""; DRY=0; KIND_EXPLICIT=""; MODEL_EXPLICIT=""; CLAIM_PR=""; CLAIM_PLAN=""; SENDER_ARG=""
+REQ=""; ROLE=""; ROLE_GIVEN=""; SEAT=""; MODEL=""; EFFORT=""; KIND="${YMIR_HERDR_KIND:-pi}"; MAIN=""; TASK_ID=""; PROJECT_DIR=""; PROJECT_EXPLICIT=""; DRY=0; KIND_EXPLICIT=""; MODEL_EXPLICIT=""; CLAIM_PR=""; CLAIM_PLAN=""; SENDER_ARG=""; WORK_MODE=""; PERM_MODE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --role) ROLE=${2-}; ROLE_GIVEN=${2-}; shift 2 ;;
     --kind) KIND=${2-}; KIND_EXPLICIT=$KIND; shift 2 ;;
     --sender) SENDER_ARG=${2-}; shift 2 ;;
+    --work) WORK_MODE=${2-}; shift 2 ;;
+    --perm) PERM_MODE=${2-}; shift 2 ;;
     --model) MODEL=${2-}; MODEL_EXPLICIT=$MODEL; shift 2 ;;
     --effort) EFFORT=${2-}; shift 2 ;;
     --id) TASK_ID=${2-}; shift 2 ;;
@@ -103,6 +107,18 @@ while [ $# -gt 0 ]; do
   esac
 done
 RAW_REQ="$REQ"
+# AGENT MODES ON TWO AXES (plan 395 item 10): what the worker is doing (--work plan|build|review|research) and how
+# freely it may act (--perm ask|auto-edit|dont-ask). Neither given changes nothing. The pair is checked by the one
+# door that knows it (bin/agents/mode-guard.sh), exported for the seat, and written into the brief so the worker
+# reads what it may not do. `review` and `research` may write only their own report.
+if [ -n "$WORK_MODE$PERM_MODE" ]; then
+  MODE_NOTE="$(bash "$SCRIPT_DIR/mode-guard.sh" brief "${WORK_MODE:-build}" "${PERM_MODE:-ask}")" \
+    || { printf 'error: %s\nhelp: --work plan|build|review|research  --perm ask|auto-edit|dont-ask\n' "$MODE_NOTE" >&2; exit 2; }
+  export YMIR_WORK_MODE="${WORK_MODE:-build}" YMIR_PERM_MODE="${PERM_MODE:-ask}"
+  REQ="$REQ
+
+$MODE_NOTE"
+fi
 [ -n "$REQ" ] || { printf 'error: eindri-start needs a request\nhelp: bin/agents/eindri-start.sh "build the login page"\n' >&2; exit 2; }
 
 # 1. Backend: ensure herdr (or a usable backend) exists.

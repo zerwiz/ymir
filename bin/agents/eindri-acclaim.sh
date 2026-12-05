@@ -249,6 +249,12 @@ if [ -n "$TERMINAL" ] && [ -n "$LINE" ]; then
   if { [ "$TERMINAL" = "done" ] || [ "$TERMINAL" = "unproven" ]; } && ! grep -q '^## Record' "$shelf" 2>/dev/null; then
     write_record "$shelf"
   fi
+  # THE RESULT (plan 395 item 11): the same facts as fields, so a reader takes status, where, pr and tests from a
+  # block instead of the first `where:` line. It is built from the shelf this act just wrote; a failure here never
+  # stops the act.
+  case "$TERMINAL" in done|unproven|failed|needs-decision)
+    python3 -I "$SCRIPT_DIR/report_struct.py" append "$shelf" "$TERMINAL" "$LINE" 2>/dev/null || true ;;
+  esac
 fi
 
 # 1z. A DECISION IS ASKED ONCE (plan 388). A worker's question goes through the decisions ledger before anyone is

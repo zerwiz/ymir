@@ -140,6 +140,9 @@
 # UNGATED on purpose: the errands are on the machine that spawned them, and each machine runs its own arm.
 @every:10 bin/time/nornir-job-eindri-stall.sh
 
+# plan 393 P1: measure which road answers for every declared seat, and tell the arm once when one has none
+@every:30 bin/time/nornir-job-fleet-roads.sh
+
 # — A WORKER PANE THAT CLOSED, OR CAME BACK WITHOUT ITS PERMISSIONS, IS A FAULT (2026-12-04) — the liveness sweep used
 # to run only inside the arm's handoff cycle. This row runs it every five minutes: a closed pane or an exited agent with
 # no terminal word wakes the helm once, and so does a Claude session restored by `claude --resume` without

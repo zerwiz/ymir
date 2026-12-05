@@ -43,10 +43,11 @@ out="$(bash "$APPEND" --source test --kind note --subject "first" --severity hig
 [ "$out" = "written k-one" ] && ok "a valid row is written (severity upper-cased)" || bad "valid row: $out"
 f="$(ls "$YMIR_EVENTS_DIR"/*.jsonl)"
 [[ "$f" =~ /[0-9]{4}-[0-9]{2}-[0-9]{2}\.jsonl$ ]] && ok "day file is YYYY-MM-DD.jsonl" || bad "day file name: $f"
-python3 - "$f" <<'PY' && ok "row carries exactly the seven fields" || bad "row shape wrong"
+python3 - "$f" <<'PY' && ok "row carries the seven fields, its session and its seq" || bad "row shape wrong"
 import json, sys
 row = json.loads(open(sys.argv[1]).readline())
-assert sorted(row) == sorted("ts source kind subject severity key body".split()), row
+assert sorted(row) == sorted("ts source kind subject severity key body session seq".split()), row
+assert row["seq"] == 1, row
 assert row["severity"] == "HIGH" and row["key"] == "k-one" and row["body"] == "detail one"
 PY
 

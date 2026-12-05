@@ -227,7 +227,7 @@ def rate_notice(chat_id: str, why: str, verbose: bool = False) -> None:
         text = (f"I have answered thirty messages from you in this hour, which is my cap for a "
                 f"chat. Nothing is broken: wait a little and I will pick up where we left off.")
     try:
-        api_patient("sendMessage", chat_id=chat_id, text=text, disable_web_page_preview="true")
+        api_patient("sendMessage", chat_id=chat_id, text=keeper_out(text), disable_web_page_preview="true")
         if verbose:
             print(f"telegram: rate limited ({why}) — told the chat to wait", file=sys.stderr)
     except Exception as err:
@@ -263,6 +263,24 @@ def tier_for(chat: dict, sender: dict | None = None) -> tuple[str, str]:
     return "stranger", "telegram-dm"
 
 
+def keeper_out(text: str) -> str:
+    """In a keeper's home that declares its autonomy, every message passes the outbound guard before it leaves
+    (plan 390 §6.2): redacted with the entry named, or held with the entry cited. Elsewhere the text is unchanged."""
+    if not text:
+        return text
+    try:
+        import keeper
+        if not keeper.active():
+            return text
+        verdict = keeper.guard(text)
+    except Exception as exc:  # noqa: BLE001 — a guard that fails holds the message: it has checked nothing
+        print(f"telegram: the outbound guard failed, the message is held: {type(exc).__name__}", file=sys.stderr)
+        return "I held a message back because my outbound check did not run. Nothing was lost; ask me again shortly."
+    if verdict["verdict"] == "hold":
+        return f"I held a message back for you: {keeper.cite(verdict)}."
+    return verdict["text"]
+
+
 def answer(text: str, tier: str, channel: str, sender: str, chat_id: str = "", sender_id: str = "",
            members: list | None = None) -> str:
     args = [sys.executable, os.path.join(HERE, "skirnir.py"),
@@ -282,7 +300,7 @@ def answer(text: str, tier: str, channel: str, sender: str, chat_id: str = "", s
                 "Ask me again in a minute and I will answer properly.")
     for line in proc.stdout.splitlines():
         if line.strip().startswith("{"):
-            return json.loads(line).get("answer", "")
+            return keeper_out(json.loads(line).get("answer", ""))
     tail = (proc.stderr or "").strip().splitlines()[-1:] or ["no stderr"]
     print(f"telegram: skirnir.py failed — {tail[0][:200]}", file=sys.stderr)
     return "I'm having trouble answering just now — I'll ask the Allfather."
@@ -338,8 +356,8 @@ def main() -> int:
                         print(f"telegram: learned a chat from a forward — {cid} {fwd.get('title')!r}", file=sys.stderr)
                         try:
                             api("sendMessage", chat_id=chat.get("id"),
-                                text=f"Learned that chat: “{fwd.get('title','')}” — id {cid}. "
-                                     f"Say `allow {cid}` and I will answer there.",
+                                text=keeper_out(f"Learned that chat: “{fwd.get('title','')}” — id {cid}. "
+                                                f"Say `allow {cid}` and I will answer there."),
                                 disable_web_page_preview="true")
                         except Exception:
                             pass
@@ -412,7 +430,7 @@ def main() -> int:
                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                         try:
                             api("sendMessage", chat_id=chat.get("id"),
-                                text=f"Allowed {cid}. Write there and I will answer.",
+                                text=keeper_out(f"Allowed {cid}. Write there and I will answer."),
                                 disable_web_page_preview="true")
                         except Exception:
                             pass

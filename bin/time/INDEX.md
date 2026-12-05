@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[71]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[72]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "brokk-wake-grant.sh","--help is answered before anything runs (bin/gates/help-line.py)","tool","wired","keep",0,130,"unproven","stamped"
   "brokk-wake-lib.sh","Shared durable wake queue and portable lock helpers.","lib","tested","keep",4,1883,"tested","-"
   "calendar-ask.sh","bin/time/managandr/calendar-ask.sh -> systems/snotra/services/calendar/calendar-ask.sh — Mánagandr's read door (plan 374 A6).","tool","tested","keep",4,21,"tested","forwards"
@@ -54,6 +54,7 @@ bin[71]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "nornir-job-eindri-liveness.sh","nornir-job-eindri-liveness.sh — the five-minute question: is each seated worker's pane still a worker?","tool","wired","keep",0,20,"no-caller","stamped"
   "nornir-job-eindri-stall.sh","nornir-job-eindri-stall.sh — the arm's ten-minute question: is a WORKING errand still MOVING?","tool","wired","keep",0,54,"unproven","stamped"
   "nornir-job-fleet-jobs.sh","nornir-job-fleet-jobs.sh — the fleet's shared-work tick (plan 386, phase 4): what this machine can run is measured","tool","wired","keep",0,21,"unproven","stamped"
+  "nornir-job-fleet-roads.sh","nornir-job-fleet-roads.sh — the timed fleet measurement, and the alarm beyond the digest (plan 393 P1, section 6).","tool","wired","keep",1,50,"no-caller","stamped"
   "nornir-job-forgejo-git.sh","nornir-job-forgejo-git.sh — the local git round: issues and PRs on the forge.","tool","wired","keep",0,89,"unproven","stamped"
   "nornir-job-git-sync.sh","nornir-job-git-sync.sh - Yggdrasil, the world-tree kept in order.","tool","wired","keep",2,178,"unproven","stamped"
   "nornir-job-gna-mail.sh","nornir-job-gna-mail.sh — the desk's own clock: import, then prove the desk answers.","tool","wired","keep",1,193,"unproven","stamped"
@@ -101,8 +102,8 @@ bin[71]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "week-pass-lib.sh","week-pass-lib.sh — the one law the three weekly passes share.","lib","wired","keep",3,135,"unproven","-"
   "well-vault-sync.sh","well-vault-sync.sh — Völundr's memory across the Allfather's machines.","tool","wired","keep",2,107,"unproven","own"
 
-**Tally.** verdict: wired=65, tested=6
+**Tally.** verdict: wired=66, tested=6
 
-**Tally.** disposition: keep=71
+**Tally.** disposition: keep=72
 
-**Tally.** state: unproven=59, tested=6, no-caller=4, -=1, forward=1
+**Tally.** state: unproven=59, tested=6, no-caller=5, -=1, forward=1

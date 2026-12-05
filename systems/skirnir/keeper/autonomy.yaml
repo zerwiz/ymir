@@ -1,0 +1,7 @@
+# autonomy.yaml — what the communication keeper may do on its own (plan 390 §3.2, plan 383 §9.2).
+# This file's presence in the keeper's home is what turns the remade Skirnir on; remove it and plan 101's walls
+# stand again. A class takes one of the values named beside it. Anything else is read as the safe default.
+read: free          # free
+draft: free         # free
+send: guard         # free | guard | decision   (guard: to the operator through the guard; to anyone else a decision)
+irreversible: decision   # decision

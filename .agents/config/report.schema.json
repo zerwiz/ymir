@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/zerwiz/ymir/config/report.schema.json",
+  "title": "a worker's structured final report (plan 395 item 11)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "status", "where", "pr", "tests", "evidence"],
+  "properties": {
+    "version": { "const": 1 },
+    "status": { "enum": ["done", "unproven", "failed", "needs-decision"] },
+    "where": { "enum": ["pushed", "parked", "local only", "none"], "description": "where the commit is" },
+    "pr": { "type": "string", "description": "the pull request URL named in the line, or empty" },
+    "tests": {
+      "type": "object", "additionalProperties": false, "required": ["passed", "failed"],
+      "properties": { "passed": { "type": "integer", "minimum": 0 }, "failed": { "type": "integer", "minimum": 0 } }
+    },
+    "evidence": {
+      "type": "array",
+      "items": { "type": "object", "additionalProperties": false, "required": ["command", "exit"],
+                 "properties": { "command": { "type": "string" }, "exit": { "type": "integer" } } }
+    }
+  }
+}
