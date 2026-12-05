@@ -5,6 +5,7 @@
   gna_import.py --account operator@example.com
   gna_import.py --account operator@example.com --days 30     # a backfill
   gna_import.py --account operator@example.com --backfill-headers   # the RFC headers on old rows
+  gna_import.py --account operator@example.com --sync-read   # what was read in Gmail, as house marks
 
 THE WINDOW IS A MARK, NOT A WIDTH (2026-11-16). Each account keeps a high-water mark:
 the newest message the desk has read (`state/gna-mail-watermark.json`). A run asks
@@ -1007,6 +1008,8 @@ def main() -> int:
     ap.add_argument("--backfill-headers", action="store_true",
                     help="fill Message-ID · In-Reply-To · References on stored rows that predate them "
                          "(one metadata read per row, never a body; idempotent)")
+    ap.add_argument("--sync-read", action="store_true",
+                    help="carry what was read in Gmail into the house as read/unread marks (via handle.sh, --by gmail)")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
 
@@ -1041,6 +1044,19 @@ def main() -> int:
             print("  gone     " + " · ".join(result["gone"])
                   + " (no longer in the mailbox — the row keeps what it had)")
         return 0
+    if args.sync_read:
+        result = sync_read(account, args.dry_run)
+        if args.json:
+            print(json.dumps(result, ensure_ascii=False))
+        elif result.get("skipped"):
+            print(f"gna · {account} · read sync skipped — {result['skipped']}")
+        else:
+            print(f"gna · {account} · read sync · Gmail unread {result['gmail_unread']}"
+                  f"{' (TRUNCATED)' if result['truncated'] else ''} · {result['threads']} threads · "
+                  f"{result['read']} marked read · {result['unread']} marked unread"
+                  + (" (dry run — nothing written)" if result["dry_run"] else "")
+                  + (f" · {len(result['failed'])} FAILED: " + "; ".join(result["failed"][:3]) if result["failed"] else ""))
+        return 1 if result.get("failed") else 0
     if args.rejudge:
         print(json.dumps(rejudge(account, args.dry_run), ensure_ascii=False, indent=None if args.json else 1))
         return 0
@@ -1100,6 +1116,99 @@ def main() -> int:
         print("  mark     " + (str(mark_after.get("newest") or "no message seen yet")
                               + " (high-water mark)"))
     return 0
+
+
+SYNC_BY = "gmail"
+SYNC_UNREAD_CAP = 5000
+
+
+def _standing_reads(marks_path: Path) -> dict[str, dict]:
+    """The newest read/unread line per thread, with who wrote it — handle.sh's own file, read only."""
+    standing: dict[str, dict] = {}
+    try:
+        lines = marks_path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return standing
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict) and row.get("thread") and row.get("mark") in ("read", "unread"):
+            standing[str(row["thread"])] = {"mark": row["mark"], "at": str(row.get("at") or ""),
+                                            "by": str(row.get("by") or "")}
+    return standing
+
+
+def sync_read(account: str, dry_run: bool = False, unread_ids: set[str] | None = None,
+              marks_path: Path | None = None, handle: Path | None = None) -> dict:
+    """Carry what the operator READ in Gmail into the house, as marks (2026-12-05).
+
+    THE GAP. A row keeps the labels Gmail gave it the moment it was imported, so a letter he
+    read an hour later stayed UNREAD in the house for good — 169 rows said unread while Gmail
+    said every one was read. The store is append-only and the read state is not the store's to
+    hold, so this does not rewrite a row: it asks Gmail for every message that is STILL unread
+    (one `is:unread` list, ids only) and, per thread the store holds,
+
+      read    every stored message of the thread is out of Gmail's unread set, and the house
+              does not already hold a read mark newer than the thread's last inbound letter
+      unread  Gmail has an unread message in the thread that the house calls read, and that
+              read mark was written by this sync (`by: gmail`) — a mark the operator made by
+              hand in the house is never taken back from here
+
+    Every mark is written through handle.sh (the one writer of marks.jsonl), `--by gmail`, so
+    the hall can tell a mark Gmail gave from one he gave. Gmail is not touched: the grant is
+    read-only. Google accounts only; an IMAP account says so and changes nothing."""
+    row = gna_store.declared_accounts()[account]
+    if transport_of(row) != "google":
+        return {"account": account, "skipped": "imap — read state is not synced for IMAP accounts yet",
+                "read": 0, "unread": 0}
+    truncated = False
+    if unread_ids is None:
+        ids, truncated = _list_ids(token_for(row), "is:unread", SYNC_UNREAD_CAP)
+        unread_ids = set(ids)
+    marks_path = marks_path or (gna_store.MAIL_DIR / "marks.jsonl")
+    handle = handle or (Path(__file__).resolve().parent / "handle.sh")
+
+    threads: dict[str, list[dict]] = {}
+    for r in gna_store.latest(account):
+        if r.get("thread_key"):
+            threads.setdefault(str(r["thread_key"]), []).append(r)
+    standing = _standing_reads(marks_path)
+
+    def at(stamp: str):
+        try:
+            return datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+
+    to_read, to_unread = [], []
+    for key, rows in threads.items():
+        mark = standing.get(key, {})
+        mark_at = at(mark.get("at", "")) if mark.get("mark") == "read" else None
+        unread_here = [r for r in rows if r.get("id") in unread_ids]
+        if unread_here:
+            oldest = min((t for t in (at(str(r.get("received_at") or "")) for r in unread_here) if t), default=None)
+            if mark_at and mark.get("by") == SYNC_BY and oldest and oldest <= mark_at:
+                to_unread.append(key)
+            continue
+        was_unread = any("UNREAD" in (r.get("labels") or []) for r in rows)
+        inbound = [at(str(r.get("received_at") or "")) for r in rows if r.get("direction") != "out"]
+        newest_in = max((t for t in inbound if t), default=None)
+        if was_unread and not (mark_at and newest_in and mark_at >= newest_in):
+            to_read.append(key)
+
+    failed = []
+    if not dry_run:
+        for kind, keys in (("read", to_read), ("unread", to_unread)):
+            for key in keys:
+                done = subprocess.run(["bash", str(handle), kind, key, "--by", SYNC_BY, "--marks", str(marks_path)],
+                                      capture_output=True, text=True, timeout=30, check=False)
+                if done.returncode != 0:
+                    failed.append(f"{kind} {key}: {(done.stderr or done.stdout).strip()[:120]}")
+    return {"account": account, "gmail_unread": len(unread_ids), "truncated": truncated,
+            "threads": len(threads), "read": len(to_read), "unread": len(to_unread),
+            "failed": failed, "dry_run": dry_run}
 
 
 def column_of(record: dict) -> str:

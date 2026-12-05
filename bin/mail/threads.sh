@@ -476,6 +476,16 @@ with open(STORE, "r", encoding="utf-8", errors="replace") as handle:
             broken += 1
             broken_at = broken_at or number
 
+# One message once (2026-12-05): the store is append-only, so a message re-read (a header backfill, a new
+# verdict) is written again under the same Gmail id, and the NEWEST row is that message — the same rule
+# gna_store.latest() keeps. Counting every row made one letter read as "2 msg" (158 ids twice on the heart).
+newest_row = {}
+for index, row in enumerate(rows):
+    rid = str(row.get("id") or "")
+    newest_row[(str(row.get("account") or ""), rid) if rid else ("", "<row %d>" % index)] = index
+keep = set(newest_row.values())
+rows = [row for index, row in enumerate(rows) if index in keep]
+
 threads = {}
 for index, row in enumerate(rows):
     threads.setdefault(str(row.get("thread_key") or row.get("id") or ""), []).append((index, row))
