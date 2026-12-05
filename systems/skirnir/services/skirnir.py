@@ -1292,6 +1292,20 @@ def toon_rows(raw: str) -> list[list[str]]:
     return rows
 
 
+def keeper_turn(question: str) -> dict | None:
+    """What the communication keeper does with an owner's request: a dict to answer with (drafted or held), {} when
+    it is a read that goes on the ordinary road, None when the keeper is not switched on (plan 101's walls stand)."""
+    try:
+        import keeper
+        if not keeper.active():
+            return None
+        done = keeper.handle(question)
+    except Exception as exc:  # noqa: BLE001 — a broken keeper must leave the walls up, never down
+        print(f"skirnir: the keeper failed, the walls stand: {type(exc).__name__}", file=sys.stderr)
+        return None
+    return done if done.get("action") in ("drafted", "held") else {}
+
+
 def gate(answer: str, canaries: list[str]) -> tuple[bool, str]:
     """The wall that fails CLOSED. Deterministic first; nothing clever."""
     if URL_RE.search(answer):
@@ -1520,7 +1534,18 @@ def answer(text: str, tier: str, channel: str, sender: str = "", model: str = ""
     # It must be caught before retrieval, or a word like "send" matches a fact and reads as consent.
     # (the database verbs above are NOT actions: keeping his own briefing current is remembering,
     #  not acting for him — and "update …" would otherwise be swallowed whole by the "update" verb)
-    if ACTION.match(key.strip()) and kind not in ("brief_refresh", "brief_status", "brief_ask"):
+    # THE REMAKE (plan 390). In a keeper's home that declares its autonomy, the owner's requests are read, drafted
+    # or held as a decision, never refused: allow by default, refuse precisely. Without that home, nothing changes.
+    kept = None
+    if tier == "owner" and kind not in ("brief_refresh", "brief_status", "brief_ask", "ask_him", "answer_ask",
+                                        "group_members", "ymir_pitch"):
+        kept = keeper_turn(question)
+        if kept:
+            ledger(question, kept["answer"], tier, channel, "keeper-" + kept["action"], [], False, "")
+            return {"answer": kept["answer"], "refused": False, "intent": "keeper-" + kept["action"],
+                    "tier": tier, "digest": "", "buttons": kept.get("buttons", [])}
+    if ACTION.match(key.strip()) and kind not in ("brief_refresh", "brief_status", "brief_ask") \
+            and not (tier == "owner" and kept is not None):
         kind, intent = "action", "action"
 
     # THE OPEN WEB. Owner only, by a named verb, and it never touches the digest: what comes back is

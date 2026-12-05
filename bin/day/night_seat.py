@@ -23,6 +23,9 @@ from pathlib import Path
 TERMINAL = ("done", "failed", "needs-decision", "blocked", "paused", "false-done")
 STATE_WORDS = TERMINAL + ("working", "resolved")
 PR_URL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+")
+# the fenced result block the terminal act ends a report with (bin/agents/report_struct.py, plan 395 item 11);
+# read inline because this file travels alone over ssh to the other seats
+REPORT_BLOCK = re.compile(r"```json report\n(.*?)\n```", re.S)
 STUCK_AFTER = 2 * 3600  # a `working:` errand silent this long is stuck, not running
 
 
@@ -81,6 +84,18 @@ def classify(status_text, mtime, now):
     return "running", last_state or "unknown", _clip(last_text)
 
 
+def report_fields(text):
+    """The report's result block as a dict, or None when it has none or it is not a JSON object."""
+    m = REPORT_BLOCK.search(text or "")
+    if not m:
+        return None
+    try:
+        doc = json.loads(m.group(1))
+    except ValueError:
+        return None
+    return doc if isinstance(doc, dict) and isinstance(doc.get("where"), str) else None
+
+
 def gather(home, since, now=None, machine=None):
     now = time.time() if now is None else now
     home = Path(home)
@@ -109,9 +124,15 @@ def gather(home, since, now=None, machine=None):
                 report_text = ""
         prs = PR_URL.findall(text) + PR_URL.findall(report_text)
         where = ""
-        m = re.search(r"^where:\s*(\S+)", report_text, re.M)
-        if m:
-            where = m.group(1)
+        block = report_fields(report_text)
+        if block:
+            where = block["where"] if block.get("where") not in (None, "none") else ""
+            if block.get("pr"):
+                prs.append(block["pr"])
+        else:
+            m = re.search(r"^where:\s*(\S+)", report_text, re.M)  # a report written before the block
+            if m:
+                where = m.group(1)
         errands.append({
             "id": eid,
             "outcome": outcome,

@@ -157,6 +157,21 @@ class NightReport(unittest.TestCase):
             repo = None
         return nr.collect(A, self.home, NOW, SINCE)
 
+    def test_the_report_block_is_read_before_a_where_line(self):
+        import night_seat as ns
+        self.status("blocked-one", "working: seated\ndone: shipped\n", NOW - 900)
+        (self.home / "state/eindri-reports/blocked-one.md").write_text(
+            "done: shipped\n\nwhere: the brief said local only\n\n## Result\n\n```json report\n"
+            + json.dumps({"version": 1, "status": "done", "where": "pushed",
+                          "pr": "https://github.com/example/house/pull/7", "tests": {"passed": 1, "failed": 0},
+                          "evidence": []}) + "\n```\n")
+        (self.home / "state/eindri-reports/legacy-one.md").write_text("done: old\n\nwhere: parked\n")
+        self.status("legacy-one", "working: seated\ndone: old\n", NOW - 800)
+        got = {e["id"]: e for e in ns.gather(self.home, SINCE, NOW, "host-a")["errands"]}
+        self.assertEqual(got["blocked-one"]["where"], "pushed")
+        self.assertEqual(got["blocked-one"]["pr"], "https://github.com/example/house/pull/7")
+        self.assertEqual(got["legacy-one"]["where"], "parked")
+
     def test_counts(self):
         self.night()
         data, _ = self.collect()

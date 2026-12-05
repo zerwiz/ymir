@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[85]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[86]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "agents-status.sh","agents-status.sh — which agents are running, where, on what work, and which are idle.","tool","wired","keep",1,50,"unproven","stamped"
   "audit-apply.sh","audit-apply.sh — turn an audit into work, in one door.","tool","wired","keep",0,98,"no-caller","stamped"
   "behind.sh","behind.sh — the arithmetic of being behind: opened/closed this week, net, stale-30d, unbuilt phases.","tool","wired","keep",0,48,"no-caller","stamped"
@@ -40,7 +40,7 @@ bin[85]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "events-append.sh","events-append.sh — door to the events store (append).","tool","tested","keep",2,14,"tested","forwards"
   "events-search.sh","events-search.sh — door to the events store (search).","tool","wired","keep",0,14,"unproven","forwards"
   "events-tail.sh","events-tail.sh — door to the events store (tail).","tool","wired","keep",0,14,"unproven","forwards"
-  "events.py","'''events.py — the one writer of the events store (plan 333 phase 1, plan 332).","tool","wired","keep",3,205,"unproven","own"
+  "events.py","'''events.py — the one writer of the events store (plan 333 phase 1, plan 332).","tool","wired","keep",4,258,"unproven","own"
   "gimle-tunnels-check.sh","gimle-tunnels-check.sh — every Gimlé surface must be reachable on a tunnel, and we must KNOW it is, not assume it.","tool","wired","keep",4,92,"unproven","stamped"
   "grade.sh","grade.sh — Dellingr: how fresh is a document?","tool","wired","keep",2,31,"unproven","stamped"
   "header.sh","header.sh — the declared-truth header of a home document: check, or apply a minimal one.","tool","wired","keep",2,30,"unproven","stamped"
@@ -87,6 +87,7 @@ bin[85]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "snotra-ladder.sh","snotra-ladder.sh — the meeting ladder: transcript → minutes → promises → todos, and a stop that says so.","tool","wired","keep",0,618,"unproven","stamped"
   "snotra-what.sh","snotra-what.sh — Snotra's own voice: what the ear is doing, said in one sentence.","tool","wired","keep",1,640,"unproven","own"
   "test_comms.py","'''The proofs plan 261 asks for: the record, the owed list, the to-do proposals, the brief,","tool","wired","keep",0,508,"unproven","-"
+  "test_events_seq.sh","test_events_seq.sh — the events store's session and seq (plan 395 item 14).","tool","wired","keep",0,47,"unproven","-"
   "test_living_well.sh","test_living_well.sh — plan 350 E: the well is read before work and written after it, by the road.","tool","wired","keep",1,73,"unproven","-"
   "test_lore_audit.sh","test_lore_audit.sh — plan 350 A: the lore audit's verdicts, and the weekly watch that names a claim turned false.","tool","wired","keep",1,34,"unproven","-"
   "test_mimir_bridge_health.py","'''test_mimir_bridge_health.py — the memory health follows the serving engine, and fails closed.'''","tool","wired","keep",0,31,"unproven","-"
@@ -115,8 +116,8 @@ bin[85]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "wyrd-db.sh","wyrd-db.sh — the database layer (W0040).","tool","wired","keep",0,49,"unproven","own"
   "ymir-state.sh","ymir-state.sh — the DOOR to the engine's STATE module (`src/ymir_runtime/state/`).","tool","tested","keep",14,44,"tested","own"
 
-**Tally.** verdict: wired=73, tested=12
+**Tally.** verdict: wired=74, tested=12
 
-**Tally.** disposition: keep=84, migrate → src/ymir_runtime/library.py=1
+**Tally.** disposition: keep=85, migrate → src/ymir_runtime/library.py=1
 
-**Tally.** state: unproven=66, tested=12, no-caller=7
+**Tally.** state: unproven=67, tested=12, no-caller=7

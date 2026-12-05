@@ -21,7 +21,8 @@ cat >"$T/bin/herdr" <<'S'
 #!/usr/bin/env bash
 case "${1:-} ${2:-}" in
   "agent --help") echo "  prompt   Submit a prompt" ;;
-  "agent get") printf '{"result":{"agent":{"agent":"claude","agent_status":"%s"}}}\n' "${PANE_STATUS:-working}" ;;
+  "agent get") [ "${GONE_PANE:-none}" = "$3" ] && { echo '{"error":{"message":"pane not found"}}'; exit 1; }
+               printf '{"result":{"agent":{"agent":"claude","agent_status":"%s"}}}\n' "${PANE_STATUS:-working}" ;;
   "agent prompt") printf '%s\t%s\n' "$3" "$4" >>"$SENTLOG" ;;
   "pane read") r="$(printf '─%.0s' $(seq 1 70))"; box="❯ "; [ "${BOX_PANE:-}" = "$3" ] && box="❯ half written words"
                printf ' t\n%s\n%s\n%s\n  ⏵⏵ auto mode on\n' "$r" "$box" "$r" ;;
@@ -121,6 +122,19 @@ reset; turn b1 held "[from agent A · herdr pane w1:pA · $ME] q" | BOX_PANE=w1:
 [ ! -s "$SENTLOG" ] && has "$(cat "$DOORS")" "undelivered answer for pane w1:pA" && good "a busy input box: nothing typed, the arm holder gets it" || bad "box held" "$(cat "$DOORS")"
 reset; turn b2 fast "[from agent A · herdr pane w1:pA · $ME] q" | PANE_STATUS=idle as w1:pB B bash "$REPLY" --turn-end >/dev/null 2>&1
 [ "$(wc -l <"$SENTLOG")" = 1 ] && [ ! -s "$DOORS" ] && good "a reply is never typed twice when the sender reads idle" || bad "dup" "$(cat "$SENTLOG" "$DOORS")"
+
+# ── a pane that is gone: filed when its errand ended, woken when it was still owed something ──
+export YMIR_REPLY_SHELF="$T/shelf"; mkdir -p "$YMIR_REPLY_SHELF"
+printf 'id=w-done\nwindow=w1:pG\n' >"$YMIR_REPLY_SHELF/w-done.meta"; printf 'working: launched\ndone: shipped\n' >"$YMIR_REPLY_SHELF/w-done.status"
+printf 'id=w-live\nwindow=w1:pL\n' >"$YMIR_REPLY_SHELF/w-live.meta"; printf 'working: launched\n' >"$YMIR_REPLY_SHELF/w-live.status"
+reset; turn g1 fin "[from agent G · herdr pane w1:pG · $ME] q" | GONE_PANE=w1:pG as w1:pB B bash "$REPLY" --turn-end >/dev/null 2>&1
+[ ! -s "$SENTLOG" ] && ! has "$(cat "$DOORS")" "arm tell" && has "$(cat "$XDG_STATE_HOME/ymir/replies/dropped/answers.log")" "w-done" \
+  && good "a gone pane whose errand finished: the answer is filed, the arm is not woken" || bad "gone finished" "$(cat "$DOORS")"
+reset; turn g2 fin "[from agent L · herdr pane w1:pL · $ME] q" | GONE_PANE=w1:pL as w1:pB B bash "$REPLY" --turn-end >/dev/null 2>&1
+has "$(cat "$DOORS")" "undelivered answer for pane w1:pL" && good "a gone pane whose errand still works: the arm is woken" || bad "gone owed" "$(cat "$DOORS")"
+reset; turn g3 fin "[from agent U · herdr pane w1:pU · $ME] q" | GONE_PANE=w1:pU as w1:pB B bash "$REPLY" --turn-end >/dev/null 2>&1
+has "$(cat "$DOORS")" "undelivered answer for pane w1:pU" && good "a gone pane with no recorded errand: the arm is woken" || bad "gone unknown" "$(cat "$DOORS")"
+unset YMIR_REPLY_SHELF
 
 # ── another machine: the fleet-tell road, over a fake ssh ─────────────────────
 reset
