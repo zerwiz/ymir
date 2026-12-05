@@ -29,6 +29,8 @@
 #   eindri-liveness.sh check [<id> …]   judge only — prints rows, changes nothing
 #   eindri-liveness.sh sweep [<id> …]   judge AND correct a DEAD seat's record
 #   eindri-liveness.sh list             the seats this machine launched
+#   eindri-liveness.sh archive [--days N] [--dry-run] [--restore <id>]
+#                                       move closed records older than N days (14) out of the state dir
 #
 # Exit: 0 every judged seat is alive · 3 a DEAD seat was found · 1 error · 2 usage.
 #
@@ -65,6 +67,7 @@ case "${1-}" in
   -h|--help|"") sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 esac
 ACTION="${1:-check}"; shift || true
+
 
 meta_field() {  # <file> <key> — one `key=value` line from a meta record
   sed -n "s/^$2=//p" "$1" 2>/dev/null | head -1
@@ -104,13 +107,49 @@ verdict_dead() {  # <id> <evidence>
   printf 'DEAD\t%s\n' "$ev"
 }
 
-seats() {  # every id with a meta record, or the ones the caller named
-  local f
+# A CLOSED record is not a claim of life (2026-12-05). The sweep walked every record the
+# arm ever wrote, ~410 here, and judged the 409 closed ones one by one: ~10 forks each, 4,000
+# a pass, which the process-storm ward read as 2,000 new processes a second. A record is closed
+# when its last status line names a terminal word, or the record was archived or marked
+# reaped. The test below forks nothing: it reads the status file with bash itself.
+closed_claim() {  # <id> — exit 0 when the seat's last status line is terminal (no fork)
+  local f="$STATE/$1.status" last="" line
+  [ -f "$f" ] || return 1
+  while IFS= read -r line || [ -n "$line" ]; do [ -n "$line" ] && last=$line; done <"$f"
+  [ -n "$last" ] || return 1
+  case "${last%%:*}" in
+    done|failed|needs-decision|paused|closed|reaped|finished|unproven) return 0 ;;
+  esac
+  return 1
+}
+
+seats() {  # every LIVE id with a meta record, or the ones the caller named
+  local f id
   if [ $# -gt 0 ]; then printf '%s\n' "$@"; return 0; fi
   for f in "$STATE"/*.meta; do
     [ -f "$f" ] || continue
-    basename "$f" .meta
+    id=${f##*/}; id=${id%.meta}
+    if closed_claim "$id" || ! has_claim "$id"; then continue; fi
+    printf '%s\n' "$id"
   done
+}
+has_claim() {  # <id> — exit 0 when the status file holds a line: a record with none claims nothing
+  local f="$STATE/$1.status" line
+  [ -f "$f" ] || return 1
+  while IFS= read -r line || [ -n "$line" ]; do [ -n "$line" ] && return 0; done <"$f"
+  return 1
+}
+
+# How many records the sweep leaves alone because they are closed. Printed in the header so
+# a reader can see the sweep is narrow on purpose and not blind.
+count_closed() {
+  local f id n=0
+  for f in "$STATE"/*.meta; do
+    [ -f "$f" ] || continue
+    id=${f##*/}; id=${id%.meta}
+    if closed_claim "$id" || ! has_claim "$id"; then n=$((n + 1)); fi
+  done
+  printf '%s' "$n"
 }
 
 # --- the pane, read through the ONE door ------------------------------------
@@ -194,7 +233,7 @@ NOPERM_FOUND=0
 judged=0
 judge_rows() {  # the loop `check` and `sweep` share
   local id verdict evidence
-  for id in $(seats "$@"); do
+  for id in "${LIVE_IDS[@]}"; do
     [ -n "$id" ] || continue
     IFS=$'\t' read -r verdict evidence <<<"$(judge "$id")"
     judged=$((judged + 1))
@@ -269,7 +308,51 @@ print(f"last checkpoint: {d.get(chr(34)+chr(115)+chr(116)+chr(101)+chr(112)+chr(
   eindri_mark_kind "$id" dead
 }
 
-printf 'liveness[%s]{seat,verdict,pane,evidence}:\n' "$(seats "$@" | grep -c . || true)"
+# `archive` moves the files of CLOSED records older than N days (default 14) into
+# $STATE/archive/eindri/, so the arm's other sweeps stop globbing them too. Nothing is deleted;
+# `archive --restore <id>` brings one back. `--dry-run` lists what would move.
+if [ "$ACTION" = archive ]; then
+  days=14; dry=0; restore=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --days) days="${2:-14}"; shift 2 ;;
+      --dry-run) dry=1; shift ;;
+      --restore) restore="${2:-}"; shift 2 ;;
+      *) printf 'usage: eindri-liveness.sh archive [--days N] [--dry-run] [--restore <id>]\n' >&2; exit 2 ;;
+    esac
+  done
+  case "$days" in ''|*[!0-9]*) printf 'archive: --days wants a number\n' >&2; exit 2 ;; esac
+  dest="$STATE/archive/eindri"
+  if [ -n "$restore" ]; then
+    case "$restore" in */*|'') printf 'archive: a bare id, please\n' >&2; exit 2 ;; esac
+    n=0
+    for f in "$dest/$restore".*; do
+      [ -e "$f" ] || continue
+      mv -n "$f" "$STATE/" && n=$((n + 1))
+    done
+    printf 'archive: restored %s file(s) of %s\n' "$n" "$restore"; exit 0
+  fi
+  mkdir -p "$dest" || exit 1
+  moved=0
+  for f in "$STATE"/*.meta; do
+    [ -f "$f" ] || continue
+    id=${f##*/}; id=${id%.meta}
+    closed_claim "$id" || continue
+    # age by the last write to the status file: an errand closed 2 days ago is not old
+    if [ -z "$(find "$STATE/$id.status" -maxdepth 0 -mtime "-$days" 2>/dev/null)" ]; then
+      if [ "$dry" = 1 ]; then printf 'would archive %s\n' "$id"; else
+        for g in "$STATE/$id".*; do [ -e "$g" ] && mv -n "$g" "$dest/"; done
+      fi
+      moved=$((moved + 1))
+    fi
+  done
+  printf 'archive: %s closed record(s) %s older than %s days -> %s\n' "$moved" "$([ "$dry" = 1 ] && echo 'would move,' || echo moved,)" "$days" "$dest"
+  exit 0
+fi
+
+mapfile -t LIVE_IDS < <(seats "$@")
+printf 'liveness[%s]{seat,verdict,pane,evidence}:\n' "${#LIVE_IDS[@]}"
+if [ $# -eq 0 ]; then printf '# %s record(s) left alone (closed, or with no status line); archive the old ones with: eindri-liveness.sh archive\n' "$(count_closed)"; fi
 judge_rows "$@" || true
 if [ $((DEAD_FOUND + NOPERM_FOUND)) -gt 0 ] && [ "$ACTION" != sweep ]; then
   printf 'help: bin/agents/eindri-liveness.sh sweep — correct these records and wake the seat\n' >&2

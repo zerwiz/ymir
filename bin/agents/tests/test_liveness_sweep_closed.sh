@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# test_liveness_sweep_closed.sh — the liveness sweep judges live seats only (2026-12-05).
+#
+# Measured on a dev box: eindri-liveness.sh walked all 410 records every pass, closed ones included, about
+# 4,000 forks a pass, which the process-storm ward read as 2,000 new processes a second. Fenced: a temp state
+# dir and a fake herdr; nothing real is read or written.
+#
+#   · a closed record (done, failed, reaped, closed) is not judged and is counted as left alone
+#   · a record with no status line is not judged either
+#   · a live (working) record still is, and a dead one is still found
+#   · a pass over 300 closed records forks under a small budget
+#   · archive moves old closed records out and --restore brings one back; a live record never moves
+set -u
+HERE="${BASH_SOURCE[0]%/*}"
+ROOT="$(realpath "$HERE/../../..")"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/liveness-closed.XXXXXX")"; trap 'rm -rf "$TMP"' EXIT
+fail=0
+ok()  { printf 'ok    %s\n' "$1"; }
+bad() { printf 'FAIL  %s\n' "$1"; fail=1; }
+
+mkdir -p "$TMP/state" "$TMP/fake" "$TMP/home"
+printf '#!/bin/sh\necho '"'"'{"result":{"agents":[]}}'"'"'\n' >"$TMP/fake/herdr"; chmod +x "$TMP/fake/herdr"
+mk() {  # <id> <status line or empty>
+  printf 'window=w9:p1\nworktree=%s/wt\nlaunched=1\nbackend=herdr\n' "$TMP" >"$TMP/state/$1.meta"
+  [ -n "${2:-}" ] && printf '%s\n' "$2" >"$TMP/state/$1.status"
+  return 0
+}
+for i in $(seq 1 100); do mk "d$i" "done: ok"; mk "f$i" "failed: x"; mk "r$i" "reaped: gone"; done
+mk closed1 "closed: by hand"; mk nostatus ""
+mk livedead "working: building"
+
+run() { env PATH="$TMP/fake:$PATH" YMIR_HOME="$TMP/home" YMIR_STATE_DIR="$TMP/state" BROKK_STATE_OVERRIDE="$TMP/state" \
+  YMIR_LIVENESS_GRACE_MIN=0 bash "$ROOT/bin/agents/eindri-liveness.sh" "$@" 2>&1; }
+forks() { awk '/^processes/{print $2}' /proc/stat 2>/dev/null || echo 0; }
+
+a="$(forks)"; out="$(run check)"; b="$(forks)"
+n="$(printf '%s\n' "$out" | grep -c '^  "')"
+[ "$n" = 1 ] && ok "only the live seat is judged ($n row of 303 records)" || bad "judged $n rows"
+printf '%s\n' "$out" | grep -q '"livedead","DEAD"' && ok "the live seat with no agent is still found DEAD" || bad "livedead not found DEAD"
+printf '%s\n' "$out" | grep -q '302 record(s) left alone' && ok "the header counts the 302 records it left alone" || bad "left-alone count missing"
+if [ -r /proc/stat ]; then
+  [ $((b - a)) -lt 600 ] && ok "a pass forked about $((b - a)) (budget 600; the old pass ~4 per closed record)" || bad "a pass forked $((b - a))"
+fi
+
+# archive
+touch -d '40 days ago' "$TMP/state/d1.status" "$TMP/state/livedead.status"
+run archive --days 14 >/dev/null
+[ -e "$TMP/state/archive/eindri/d1.meta" ] && [ ! -e "$TMP/state/d1.meta" ] && ok "an old closed record moved to the archive" || bad "d1 did not move"
+[ -e "$TMP/state/d2.meta" ] && ok "a fresh closed record stayed" || bad "d2 moved"
+[ -e "$TMP/state/livedead.meta" ] && ok "an old LIVE record never moves" || bad "a live record moved"
+run archive --restore d1 >/dev/null
+[ -e "$TMP/state/d1.meta" ] && ok "--restore brought it back" || bad "restore failed"
+exit "$fail"
