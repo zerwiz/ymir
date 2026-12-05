@@ -93,6 +93,17 @@ class ReadSync(unittest.TestCase):
         self.assertFalse(threads["threadA"]["unread"])
         self.assertTrue(threads["threadB"]["unread"])
 
+    def test_a_draft_is_not_an_answer(self):
+        store = [row("e1", "threadE", "2026-12-01T10:00:00+00:00", ["INBOX"]),
+                 row("e2", "threadE", "2026-12-02T10:00:00+00:00", ["DRAFT"], direction="out")]
+        path = Path(tempfile.mkdtemp()) / "store.jsonl"
+        path.write_text("".join(json.dumps(r) + "\n" for r in store), encoding="utf-8")
+        out = subprocess.run(["bash", str(MAIL / "threads.sh"), "--json", "--store", str(path), "--marks",
+                              str(self.marks), "--now", "2026-12-05T12:00:00Z"], capture_output=True, text=True,
+                             check=True).stdout
+        thread = json.loads(out)["threads"][0]
+        self.assertEqual((thread["lane"], thread["messages"]), ("needs-you", 1))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)
