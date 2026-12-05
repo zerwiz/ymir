@@ -230,6 +230,33 @@ def _engine_answer() -> bool:
         return False
 
 
+def _engine_root() -> Path:
+    """The Ymir root the engine is raised from: the pin as it stands NOW, not this file's own root.
+
+    Measured 2026-12-05: a toolbox started while the pin named release 8d6f24ec8261 kept raising the
+    engine from that release after the pin flipped to ca5dfd234c93 — the old ear, the old turn
+    numbers, the old head proxy. A release flip does not restart the window's toolbox, so the root is
+    resolved at every press: $YMIR_RUNTIME_DIR, then the home's config/runtime.env, then
+    ~/ymir-runtime, and only then this file's own tree.
+    """
+    candidates = [os.environ.get("YMIR_RUNTIME_DIR", "").strip()]
+    try:
+        for line in (HOME / "config" / "runtime.env").read_text().splitlines():
+            line = line.strip()
+            if line.startswith("YMIR_RUNTIME_DIR="):
+                val = line.split("=", 1)[1].strip().strip("'\"")
+                candidates.append(val.replace("${HOME}", str(Path.home())).replace("$HOME", str(Path.home())))
+    except OSError:
+        pass
+    candidates.append(str(Path.home() / "ymir-runtime"))
+    for c in candidates:
+        if c:
+            root = Path(c).resolve()
+            if (root / "bin" / "voice" / "voice-door.sh").is_file():
+                return root
+    return REPO
+
+
 def _engine_start() -> dict:
     """Raise the voice engine from the window's own button.
 
@@ -262,12 +289,13 @@ def _engine_start() -> dict:
     if running:
         return {"ok": True, "detail": "the engine is already starting"}
     log = HOME / "state" / "voice" / "engine-raise.log"
+    root = _engine_root()
     try:
         log.parent.mkdir(parents=True, exist_ok=True)
         with log.open("ab") as fh:
-            subprocess.Popen(["bash", str(REPO / "bin" / "voice" / "voice-door.sh"), "host", "--now"],
+            subprocess.Popen(["bash", str(root / "bin" / "voice" / "voice-door.sh"), "host", "--now"],
                              stdin=subprocess.DEVNULL, stdout=fh, stderr=fh,
-                             cwd=str(REPO), start_new_session=True)
+                             cwd=str(root), start_new_session=True)
     except Exception as exc:
         return {"ok": False, "detail": f"the engine could not be started: {exc}"[:200]}
     return {"ok": True, "detail": "starting"}
