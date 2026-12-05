@@ -53,6 +53,9 @@ FALLBACK_LOCAL = (_loc[0], _loc[1]) if len(_loc) >= 2 else None
 FALLBACK_LOCAL_KEY = os.environ.get("RODD_HEAD_FALLBACK_LOCAL_KEY", "")
 FAIL_CODES = {402, 403, 408, 429, 500, 502, 503, 504}
 DROP_FOR_FALLBACK = ("chat_template_kwargs", "reasoning_effort")
+# 2026-12-05: a dead endpoint once held the door for 180 s — GET /v1/models hung and the window sat on
+# "the voice engine is starting…" with nothing to say. A head that has not answered in 20 s is a sentence.
+UPSTREAM_TIMEOUT = float(os.environ.get("RODD_HEAD_UPSTREAM_TIMEOUT", "20"))
 
 
 def _headers() -> dict[str, str]:
@@ -73,7 +76,7 @@ class Handler(BaseHTTPRequestHandler):
         """(status, response-or-error-body). A status in FAIL_CODES, or 0 for unreachable, may fall back."""
         req = urllib.request.Request(url, data=body, headers=headers, method=method)
         try:
-            return 200, urllib.request.urlopen(req, timeout=180)
+            return 200, urllib.request.urlopen(req, timeout=UPSTREAM_TIMEOUT)
         except urllib.error.HTTPError as exc:
             return exc.code, (exc.read() or b"").decode("utf-8", "replace")[:600]
         except Exception as exc:  # noqa: BLE001

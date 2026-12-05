@@ -81,19 +81,24 @@ if [ -r "${XDG_CONFIG_HOME:-$HOME/.config}/ymir/voice.env" ]; then
 fi
 # read AFTER the machine's voice.env (2026-11-16: a Mac that named the multilingual `small` still got `small.en`)
 STT="${YMIR_VOICE_STT:-faster-whisper}"
-STT_MODEL="${YMIR_VOICE_STT_MODEL:-small.en}"
+# a MULTILINGUAL ear by default (2026-12-05, the Allfather speaks Swedish): an `.en` checkpoint resolves every
+# turn to English whatever language is asked for — small.en could not hear Swedish and said so as English.
+STT_MODEL="${YMIR_VOICE_STT_MODEL:-large-v3}"
 STT_DEVICE="${YMIR_VOICE_STT_DEVICE:-cpu}"
 STT_COMPUTE="${YMIR_VOICE_STT_COMPUTE:-int8}"
+# the language the ear transcribes in: 'auto' detects it each turn and forwards the code to the LLM and TTS,
+# so Swedish is understood as Swedish and English as English (a multilingual checkpoint is required for this)
+STT_LANGUAGE="${YMIR_VOICE_STT_LANGUAGE:-auto}"
 TTS="${YMIR_VOICE_TTS:-kokoro}"
 TTS_VOICE="${YMIR_VOICE_TTS_VOICE:-af_nicole}"
 HEAD_URL="${YMIR_VOICE_HEAD_URL:-http://127.0.0.1:8080/v1}"
 HEAD_MODEL="${YMIR_VOICE_HEAD_MODEL:-}"
 HEAD_KEY_NAME="${YMIR_VOICE_HEAD_KEY_NAME:-}"
-MIN_SILENCE_MS="${YMIR_VOICE_MIN_SILENCE_MS:-300}"
+MIN_SILENCE_MS="${YMIR_VOICE_MIN_SILENCE_MS:-700}"
 VAD_THRESH="${YMIR_VOICE_VAD_THRESH:-0.45}"
 MIN_SPEECH_MS="${YMIR_VOICE_MIN_SPEECH_MS:-200}"
-REOPEN_MS="${YMIR_VOICE_REOPEN_MS:-400}"
-SMART_TURN_WAIT_MS="${YMIR_VOICE_SMART_TURN_WAIT_MS:-500}"
+REOPEN_MS="${YMIR_VOICE_REOPEN_MS:-600}"
+SMART_TURN_WAIT_MS="${YMIR_VOICE_SMART_TURN_WAIT_MS:-1200}"
 BARGE_IN="${YMIR_VOICE_BARGE_IN:-0}"
 TOOLS_ON="${YMIR_VOICE_TOOLS:-1}"
 PANE="${YMIR_VOICE_PANE:-1}"
@@ -242,12 +247,13 @@ HOST_ARGV=()
 build_host_argv() {
   HOST_ARGV=(
     --stt "$STT" --faster_whisper_stt_model_name "$STT_MODEL"
+    --faster_whisper_stt_gen_language "$STT_LANGUAGE"
     --faster_whisper_stt_device "$STT_DEVICE" --faster_whisper_stt_compute_type "$STT_COMPUTE"
     --tts "$TTS" --kokoro_voice "$TTS_VOICE" --kokoro_lang_code a
     --llm_backend chat-completions --responses_api_base_url "$HEAD_URL"
     --responses_api_stream true --model_name "$HEAD_MODEL"
     --init_chat_role system
-    --init_chat_prompt "You are $VOICE_NAME, the Allfather's voice. Speak in one or two short sentences. When he asks about his own notes, plans, lists or files, use search_home and read_home_file (never the vault — it is closed to you); when he asks you to record something, use add_todo; for any request with more than one step, FIRST call plan_write and read the numbered steps back to him, and only send after he approves the STEPS; check context_left on a long conversation so you summarise before the window fills; when he asks for work to be done, ask him out loud for permission first — call hand_over WITHOUT confirm, hear his yes, then call again with confirm=true; never send a worker on your own reading of his intent; after sending, tell him you will report when he asks, and when he asks whether a worker is done use errand_state and answer from it — never say a worker finished without checking; when a question is about past work or decisions, call recall first. Never claim a merge or a push: you dispatch, he decides."
+    --init_chat_prompt "You are $VOICE_NAME, the Allfather's voice. Speak in one or two short sentences. Always answer in English, whatever language he addressed you in: understand Swedish, but answer in English, and never switch language mid-answer. When he asks about his own notes, plans, lists or files, use search_home and read_home_file (never the vault — it is closed to you); when he asks you to record something, use add_todo; for any request with more than one step, FIRST call plan_write and read the numbered steps back to him, and only send after he approves the STEPS; check context_left on a long conversation so you summarise before the window fills; when he asks for work to be done, ask him out loud for permission first — call hand_over WITHOUT confirm, hear his yes, then call again with confirm=true; never send a worker on your own reading of his intent; after sending, tell him you will report when he asks, and when he asks whether a worker is done use errand_state and answer from it — never say a worker finished without checking; when a question is about past work or decisions, call recall first. Never claim a merge or a push: you dispatch, he decides."
     --vad silero --thresh "$VAD_THRESH" --min_speech_ms "$MIN_SPEECH_MS" --min_silence_ms "$MIN_SILENCE_MS" --speculative_reopen_ms "$REOPEN_MS"
     --smart_turn_max_wait_ms "$SMART_TURN_WAIT_MS"
     --num_pipelines "$PIPELINES" --chat_size "${CHAT_SIZE:-12}"
