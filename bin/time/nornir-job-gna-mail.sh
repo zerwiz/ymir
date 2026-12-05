@@ -156,6 +156,12 @@ while IFS= read -r account; do
     say "FAIL import failed for one account (rc=$rc) — reported, never rendered as an empty inbox"
     rc_total=$rc
   fi
+  # What he READ in Gmail since the last run, carried into the house as marks (handle.sh, --by gmail).
+  # A failed sync is a WARN, not a failed import: the letters are in; only the read state is stale.
+  sync_args=(--account "$account" --sync-read)
+  [ -n "$DRY" ] && sync_args+=("$DRY")
+  sync_out="$(python3 "$IMPORTER" "${sync_args[@]}" 2>&1)" || say "WARN the read sync failed for one account — the read state may be stale"
+  printf '%s\n' "$sync_out"
 done <<< "$ACCOUNTS"
 
 mkdir -p "$STATE"
