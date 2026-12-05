@@ -363,10 +363,13 @@ cmd_host() {
     return 0
   fi
   mkdir -p "$STATE_DIR"
+  # STOP BEFORE RAISING (2026-12-05). The proxy is PartOf the engine, so stopping the engine stops the proxy. The
+  # proxy used to be raised FIRST and then the old unit stopped — which killed the proxy that had just been raised,
+  # and the engine's warm-up then met a closed door ("APIConnectionError: Connection error" at start-up).
+  systemctl --user stop "$UNIT" 2>/dev/null || true
   if [ "${RODD_HEAD_MODE_RESOLVED:-local}" = "online" ]; then
     raise_head_proxy || err "warning: the head proxy did not answer on $PROXY_PORT — the head may refuse"
   fi
-  systemctl --user stop "$UNIT" 2>/dev/null || true
   # shellcheck disable=SC2046
   build_host_argv
   # CUDA_MODULE_LOADING=LAZY (2026-11-14, plan 275 item 10): the engine's import initialises every CUDA module
