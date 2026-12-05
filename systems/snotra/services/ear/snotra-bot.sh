@@ -77,8 +77,19 @@ if [ -z "$KEY" ] && [ -z "${VEXA_API_KEY_DONE:-}" ]; then
   _lite="${VEXA_LITE_CONTAINER:-vexa-lite}"
   case "$CANDIDATES" in
     *127.0.0.1*|*localhost*)
+      # A container that exists but is not running is a DECLARED stop, not a fault: say so once and exit clean,
+      # so a machine with the engine switched off does not raise "stopped at line 81" every hour (2026-12-05).
+      if command -v docker >/dev/null 2>&1 && docker inspect "$_lite" >/dev/null 2>&1 \
+         && [ "$(docker inspect -f '{{.State.Running}}' "$_lite" 2>/dev/null)" != "true" ]; then
+        printf 'snotra-bot: %s exists but is not running — the engine is off, nothing to mirror\n' "$_lite"
+        exit 0
+      fi
       if command -v docker >/dev/null 2>&1 && docker inspect "$_lite" >/dev/null 2>&1; then
-        KEY="$(docker exec "$_lite" sh -c 'sed -n "s/^VEXA_API_KEY=//p" /run/vexa/key.env' 2>/dev/null | head -1)"
+        # MEASURED 2026-12-05: `set -o pipefail` + `| head -1` made this line exit 1 twenty-three times in a row —
+        # head closes the pipe after one line, docker exec dies of SIGPIPE (141), and pipefail reports the pipeline as
+        # failed, so `set -e` stopped the bot at the key it was trying to read. `sed -n 1p` reads to the end and prints
+        # the first line, so no writer is killed and a missing key is still an empty string, not a failure.
+        KEY="$(docker exec "$_lite" sh -c 'sed -n "s/^VEXA_API_KEY=//p" /run/vexa/key.env' 2>/dev/null | sed -n 1p)"
         [ -n "$KEY" ] && VEXA_ALLOW_HTTP="${VEXA_ALLOW_HTTP:-1}"
       fi ;;
   esac
