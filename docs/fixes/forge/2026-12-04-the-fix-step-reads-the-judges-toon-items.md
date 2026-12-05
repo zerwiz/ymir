@@ -17,7 +17,7 @@
 - By hand, `rework-spawn.sh` reads the report's TOON tail (the parse `judge-merge.sh` uses) and splits the list cell
   at its numbers. `## Findings` and the lines after the verdict word remain the fallbacks.
 - The "no verdict" line names the shelf it read; the "not NEEDS-REWORK" line names the report.
-- `--help` prints the header only, through the exit line (it printed code lines before).
+- `--help` prints the header only, through the `# Exit:` line, found by pattern rather than a fixed line number (it printed code lines before, then stopped mid-header once the header grew); the test asserts the exit line is printed.
 
 ## Proof
 

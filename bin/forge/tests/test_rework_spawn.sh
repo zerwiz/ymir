@@ -93,5 +93,10 @@ rm -rf "$T/state/.rework" "$T/data/rework-7-1111111"
 YMIR_REWORK_ITEMS=$'1. the handed item\n2. the second handed item' run 7
 ok "handed items: used verbatim" 'grep -qx "2. the second handed item" "$T/data/rework-7-1111111/brief.md" && ! grep -q "reads a heading" "$T/data/rework-7-1111111/brief.md"'
 
+# --help prints the whole header, through the exit line (a line added above cannot truncate it)
+H="$(bash "$ROOT/bin/forge/rework-spawn.sh" --help)"
+ok "--help carries the exit line" 'printf "%s\n" "$H" | grep -q "^Exit: 0 seated"'
+ok "--help carries item 5" 'printf "%s\n" "$H" | grep -q "records the attempt"'
+
 printf 'rework-spawn: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
