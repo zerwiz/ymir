@@ -2,7 +2,8 @@
 # test_runtime_deploy_stable.sh — plan 275 S6 and S1 for bin/engine/runtime-deploy.sh, with no real unit touched:
 #   1. a DIRTY pin is refused (exit 3), its hand edit is still there, and a fault report is filed;
 #   2. a good move settles, exits 0 and writes state/runtime/last-good;
-#   3. a move whose unit does not settle is ROLLED BACK (exit 4): the pin stands on the previous commit again.
+#   3. a move whose unit does not settle is ROLLED BACK (exit 4): the pin stands on the previous commit again;
+#   4. a service that ENDED CLEANLY (Result=success: off by design) settles; one that crashed still rolls back.
 # Everything runs in a temp HOME with a stand-in systemctl first on PATH and a stand-in unit writer in the pin.
 set -u
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
@@ -19,7 +20,9 @@ cat > "$T/bin/systemctl" <<'EOF'
 printf '%s\n' "$*" >> "$FAKE_LOG"
 case "$*" in
   *list-unit-files*) printf 'fake.service enabled enabled\n' ;;
-  *"-p ActiveState -p SubState"*) if [ "${FAKE_STATE:-ok}" = ok ]; then printf 'active\nrunning\n'; else printf 'failed\nfailed\n'; fi ;;
+  *"-p ActiveState -p SubState"*) case "${FAKE_STATE:-ok}" in ok) printf 'active\nrunning\n' ;; clean|crash) printf 'inactive\ndead\n' ;;
+                                  *) printf 'failed\nfailed\n' ;; esac ;;
+  *"-p Result"*) if [ "${FAKE_STATE:-ok}" = crash ] || [ "${FAKE_STATE:-ok}" = fail ]; then printf 'exit-code\n'; else printf 'success\n'; fi ;;
   *"-p Type"*) printf 'simple\n' ;;
 esac
 exit 0
@@ -66,6 +69,15 @@ out=$(FAKE_STATE=fail run); rc=$?
 [ "$rc" = 4 ] && ok "an unsettled move exits 4 (rolled back)" || bad "rollback: rc=$rc out=$out"
 [ "$(git -C "$T/pin" rev-parse HEAD)" = "$first" ] && ok "the pin stands on the last good commit again" || bad "pin was not rolled back"
 ls "$T/home/state/groa/faults/"*rolled-back.md >/dev/null 2>&1 && ok "a rolled-back fault report is filed" || bad "no rollback report"
+
+# 4 · a service that ended cleanly on its own settles; one that crashed (inactive/dead, Result=exit-code) does not
+git -C "$T/pin" reset -q --hard "$first"
+out=$(FAKE_STATE=clean run); rc=$?
+[ "$rc" = 0 ] && ok "a service that ended cleanly settles (exit 0)" || bad "clean end: rc=$rc out=$out"
+printf '%s' "$out" | grep -q "ended cleanly" && ok "the table says it ended cleanly" || bad "the table did not say so: $out"
+git -C "$T/pin" reset -q --hard "$first"
+out=$(FAKE_STATE=crash run); rc=$?
+[ "$rc" = 4 ] && ok "a service that crashed to inactive/dead is rolled back (exit 4)" || bad "crash: rc=$rc out=$out"
 
 # no real unit was ever addressed: every systemctl call went to the stand-in
 grep -q 'restart fake.service' "$FAKE_LOG" && ok "restarts went to the stand-in only" || bad "the stand-in saw no restart"
