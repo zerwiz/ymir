@@ -46,6 +46,7 @@
 | review-shelf.sh | review-shelf.sh — where a packet LANDS, and the waiting rule that keep | tested+named | keep (a human or a cron row must run it) |
 | review-verdict.sh | review-verdict.sh — the judge's ONE act of writing: its verdict, and n | tested | keep (a human or a cron row must run it) |
 | review-watch.sh | review-watch.sh — the missing trigger: a PR that arrives is a question | tested+named | keep (a human or a cron row must run it) |
+| rework-spawn.sh | rework-spawn.sh — the FIX step: a judge's NEEDS-REWORK is answered by  | tested | keep (a human or a cron row must run it) |
 | ship-watch.sh | ship-watch.sh — the delivery loop: settle branches, then ship proved P | tested | keep (a human or a cron row must run it) |
 | ship.sh | ship.sh — the reviewer's merge: the one door that puts a judged PR on  | tested | keep (a human or a cron row must run it) |
 | skillopt-setup.sh | skillopt-setup.sh — one-time SkillOpt installation for Ymir. | tested | keep (a human or a cron row must run it) |
@@ -57,6 +58,7 @@
 | test_judge_merge.sh | test_judge_merge.sh — the judge's verdict is the seal (RULES/08, its s | tested+named | keep (a human or a cron row must run it) |
 | test_pr_read_back.sh | test_pr_read_back.sh — a PR body is read back after it is written (pla | tested | keep (a human or a cron row must run it) |
 | test_review_seat_keeper.sh | test_review_seat_keeper.sh — the keeper: the reviewer's seat says WHY  | tested | keep (a human or a cron row must run it) |
+| test_rework_spawn.sh | test_rework_spawn.sh — the fix step seats a worker the spawn road acce | tested | keep (a human or a cron row must run it) |
 | test_smith_gh.sh | test_smith_gh.sh — the smith's gh refuses every road to a merge, and l | tested | keep (a human or a cron row must run it) |
 | test_smith_gh_recursion.sh | test_smith_gh_recursion.sh — the smith gh shim never calls itself. | tested | keep (a human or a cron row must run it) |
 | test_stranded.sh | test_stranded.sh — the delivery keeper finds work that never reached a | tested | keep (a human or a cron row must run it) |

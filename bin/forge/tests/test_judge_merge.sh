@@ -21,6 +21,10 @@
 # Hermetic: the home, the state, the registry, gh and the ledger door are temp files this test writes.
 # Usage: test_judge_merge.sh        Exit: 0 all pass · 1 a failure.
 set -u
+# The fix step (rework-spawn) seats a real worker; a unit test must never reach that road.
+export YMIR_AUTO_REWORK=off
+# A seat's shell may export these; the door must not read them, and neither may this test (judge of #998, round 5).
+unset BROKK_STATE_OVERRIDE BROKK_DATA_OVERRIDE YMIR_DATA_DIR
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd -- "$HERE/../../.." && pwd)
 JM="$ROOT/bin/forge/judge-merge.sh"
@@ -166,6 +170,30 @@ grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}.* — judge PR #7 .*NEED
   && ok "the rework wake is in the house format (sol stamp — text, tab, class)" || bad "wake format" "$(cat -A "$T/home/state/.wake-queue" 2>/dev/null)"
 grep -q '^here-only .*start a coder errand on branch eindri/widget-fix' "$WAKELOG.armsend" 2>/dev/null \
   && ok "the opener's arm holder (Arm: here-only) is handed a coder errand over the arm wire" || bad "arm wire to the opener" "$(cat "$WAKELOG".* 2>/dev/null)"
+# 6b · the fix step is handed THIS door's shelf, never one the calling shell overrides. rework-spawn prefers
+# BROKK_STATE_OVERRIDE, so without the hand-down a seat's shell sent it to another shelf, where it found no verdict
+# and seated nobody (judge of #998, 2026-12-04). The spawn road is a stub; nothing real is seated.
+fresh "$REWORK"; pr_json "$HEAD_A" green
+cp "$T/home/state/eindri-reports/pr-7-review.md" "$T/home/state/eindri-reports/pr-acme--widget-7-review.md"
+mkdir -p "$T/proj"; git -C "$T/proj" init -q 2>/dev/null
+git -C "$T/proj" remote add origin https://github.com/acme/widget.git 2>/dev/null
+cat >"$T/bin/spawnstub" <<'SP'
+#!/usr/bin/env bash
+b=no; [ -f "${BROKK_DATA_OVERRIDE:-}/$1/brief.md" ] && b=yes
+printf 'state=%s data=%s brief=%s\n' "${BROKK_STATE_OVERRIDE:-}" "${BROKK_DATA_OVERRIDE:-}" "$b" >>"$SPAWNLOG"
+SP
+chmod +x "$T/bin/spawnstub"; rm -f "$T/spawn.log"
+out="$(YMIR_AUTO_REWORK=on BROKK_STATE_OVERRIDE="$T/elsewhere/state" BROKK_DATA_OVERRIDE="$T/elsewhere/data" \
+  YMIR_DATA_DIR="$T/data" YMIR_REWORK_SPAWN="$T/bin/spawnstub" YMIR_REWORK_PROJECT="$T/proj" SPAWNLOG="$T/spawn.log" \
+  "$JM" act pr-7-review 2>&1)"
+[ "$(grep -c . "$T/spawn.log" 2>/dev/null)" = 1 ] && ok "a rework seats one worker even when the shell overrides the shelf" \
+  || bad "the fix step seated nobody under an overridden shelf" "$out"
+grep -qx "state=$T/home/state data=$T/data brief=yes" "$T/spawn.log" 2>/dev/null \
+  && ok "the fix step is handed the door's own state and data shelf" || bad "shelf handed down" "$(cat "$T/spawn.log" 2>/dev/null) $out"
+[ ! -e "$T/elsewhere/data" ] && [ ! -e "$T/elsewhere/state/.rework" ] \
+  && ok "the fix step writes no brief and no attempt count to the overriding shelf" || bad "the fix step wrote to the overriding shelf" "$(find "$T/elsewhere" 2>/dev/null)"
+rm -f "$T/home/state/eindri-reports/pr-acme--widget-7-review.md"
+
 # review of #863, third rework: a PR opened by a stranger (not an operator login) may write any body —
 # its 'Arm:' line is ignored and the rework stays with this machine's arm holder
 fresh "$REWORK"; pr_json "$HEAD_A" green

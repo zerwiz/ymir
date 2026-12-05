@@ -56,6 +56,7 @@ fi
 command -v sol_stamped >/dev/null 2>&1 || sol_stamped() { printf '%s — %s' "$(date '+%Y-%m-%d %H:%M %Z')" "$*"; }
 STATE=""; hoard_state_dir STATE
 [ -n "$STATE" ] || { printf 'judge-merge: the state dir is unresolved\n' >&2; exit 1; }
+DATA=""; hoard_data_dir DATA 2>/dev/null || DATA=""
 REVIEWED="$STATE/.reviewed"
 REPORTS="$STATE/eindri-reports"
 QUEUE="$STATE/.wake-queue"
@@ -455,6 +456,24 @@ act() {  # <review-id>
         "$(printf 'The judge asks for rework on head `%s` (%s item(s)); nothing is merged.\n\n%s\n' "${head:0:12}" "${count:-?}" \
             "$(printf '%s' "$items" | sed -E 's/[[:space:]]+([0-9]+[.)])[[:space:]]/\n\1 /g')")"
       wake_author "$repo" "$n" "${task:-$rid}" "$items" "$head"
+      # THE FIX STEP, ON THIS MACHINE (2026-12-04). Waking a seat was the whole of it, so a rework waited for a
+      # person — or for a worker on another machine to come back. rework-spawn seats a worker on the pull
+      # request's own branch with the items verbatim, bounded, so the next pass judges the new head and this door
+      # merges it. The worker is cut from the repository's own clone (clone_of), never from the pin's release
+      # folder, which is not a git working tree. Best effort: a failed fix never hides the verdict.
+      if [ "$DRY" != 1 ] && [ "${YMIR_AUTO_REWORK:-on}" != off ] && [ -x "$ROOT/bin/forge/rework-spawn.sh" ]; then
+        # The fix step reads THIS door's shelf: rework-spawn prefers BROKK_STATE_OVERRIDE / BROKK_DATA_OVERRIDE, so a
+        # seat's shell that exports them would send it to another shelf, where it finds no verdict, exits 0 with
+        # "nothing to rework" and seats nobody (judge of #998, 2026-12-04). Both roots are handed down explicitly.
+        _rw="$(cd "$ROOT" && BROKK_STATE_OVERRIDE="$STATE" YMIR_STATE_DIR="$STATE" \
+          BROKK_DATA_OVERRIDE="$DATA" YMIR_DATA_DIR="$DATA" \
+          YMIR_REWORK_PROJECT="${YMIR_REWORK_PROJECT:-$(clone_of "$repo")}" \
+          YMIR_REWORK_ITEMS="$(printf '%s' "$items" | sed -E 's/[[:space:]]+([0-9]+[.)])[[:space:]]/\n\1 /g')" \
+          timeout 300 bash bin/forge/rework-spawn.sh "$n" ${repo:+--repo "$repo"} 2>&1)"; _rrc=$?
+        printf '%s\n' "$_rw" | tail -3
+        [ "$_rrc" = 0 ] || say "judge-merge: $rid — the fix step did not seat a worker (exit $_rrc); the items wait for a person"
+        unset _rw _rrc
+      fi
       [ "$DRY" = 1 ] || printf 'needs-rework: %s\n' "$items" >"$settled"
       return 0 ;;
     *)

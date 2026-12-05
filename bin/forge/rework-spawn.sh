@@ -1,0 +1,209 @@
+#!/usr/bin/env bash
+# rework-spawn.sh — the FIX step: a judge's NEEDS-REWORK is answered by a worker, not by a person waiting.
+#
+# WHY (2026-12-04, the Allfather's word: *"REVIEW; FIX; AND FUCKIGN MERGE"*). The house could already review
+# (the judge) and merge (judge-merge, with merge.t1 auto), but between them sat a hole: a NEEDS-REWORK woke a
+# seat and waited for a human-grade agent to pick it up. With no arm holder awake — or with one backing up from
+# another machine — a green-by-content pull request sat forever. This closes the hole on the machine that holds
+# the merge door, using only local workers.
+#
+#   rework-spawn.sh <pr> [--repo owner/name] [--max N] [--dry-run] [--force]
+#
+# What it does, once per (PR, judged head):
+#   1. reads the judge's verdict items for that head: YMIR_REWORK_ITEMS when judge-merge hands them, else the
+#      report's TOON verdict tail (one item per line), else its '## Findings'; the shelf it read is named;
+#   2. refuses once the pull request has been sent to a worker MAX times (default 3), counted across every
+#      head — each worker's push makes a new head, so a count per head would never stop; a loop that cannot
+#      converge is a fault to report, not a wheel to spin;
+#   3. writes one brief that names the branch, the head and every item, verbatim;
+#   4. seats a worker through the ONE spawn road (einherjar-spawn.sh), cut from the repository's own clone
+#      (YMIR_REWORK_PROJECT, which judge-merge sets; never the pin's release folder, which is not a git tree),
+#      local-only so it pushes to the branch that already has the pull request instead of opening a second one,
+#      and with an EXPLICIT return address (--reply-to arm:<machine>, YMIR_REWORK_REPLY_TO overrides): this step
+#      runs from a clock, where reply-to.sh finds no pane, no hermes session and no arm of its own and refuses
+#      with exit 2, so the spawn died before a worker was seated (measured 2026-12-04);
+#   5. records the attempt, so review-watch's next pass judges the new head and judge-merge merges it.
+#
+# Exit: 0 seated or nothing to do · 1 a fault or the bound reached · 2 usage.
+set -uo pipefail
+VERSION="1.0.0"
+if [ "${1-}" = "--help" ] || [ "${1-}" = "-h" ]; then
+  sed -n '2,/^# Exit:/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  exit 0
+fi
+[ "${1-}" = "--version" ] && { printf '%s\n' "$VERSION"; exit 0; }
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+# shellcheck disable=SC1091
+. "$ROOT/bin/vault/hoard-lib.sh" 2>/dev/null || true
+_hs=""; _hd=""
+hoard_state_dir _hs 2>/dev/null || _hs=""
+hoard_data_dir _hd 2>/dev/null || _hd=""
+# the same roots einherjar-spawn reads, so the brief written here is the brief the spawn finds
+STATE="${BROKK_STATE_OVERRIDE:-${YMIR_STATE_DIR:-$_hs}}"
+DATA="${BROKK_DATA_OVERRIDE:-$_hd}"
+unset _hs _hd
+REPORTS="$STATE/eindri-reports"
+SPAWN="${YMIR_REWORK_SPAWN:-$ROOT/bin/agents/einherjar-spawn.sh}"
+# The clone the worker is cut from. judge-merge always sets YMIR_REWORK_PROJECT (to clone_of <repo>); SET but EMPTY
+# means the registry names no local clone of that repository, and is refused below — falling back to this tree
+# would seat a worker in the door's own clone and send it to fetch and push another repository's branch here
+# (judge of #998, 2026-12-05). Only a by-hand run that sets nothing falls back to this tree, and is checked the same.
+if [ "${YMIR_REWORK_PROJECT+set}" = set ]; then PROJECT="$YMIR_REWORK_PROJECT"; else PROJECT="$ROOT"; fi
+
+PR=""; REPO="${YMIR_REPO_SLUG:-}"; MAX=3; DRY=0; FORCE=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --repo) REPO="${2-}"; shift 2 ;;
+    --max) MAX="${2-}"; shift 2 ;;
+    --dry-run) DRY=1; shift ;;
+    --force) FORCE=1; shift ;;
+    -*) printf 'rework-spawn: unknown option %s\n' "$1" >&2; exit 2 ;;
+    *) PR="$1"; shift ;;
+  esac
+done
+case "$MAX" in ''|*[!0-9]*) printf 'rework-spawn: --max wants a number, got %s\n' "$MAX" >&2; exit 2 ;; esac
+[ -n "$PR" ] || { printf 'rework-spawn: which pull request? rework-spawn.sh <pr> [--repo owner/name]\n' >&2; exit 2; }
+case "$PR" in *[!0-9]*) printf 'rework-spawn: a pull request is a number, got %s\n' "$PR" >&2; exit 2 ;; esac
+[ -n "$STATE" ] && [ -n "$DATA" ] || { printf 'rework-spawn: the home cannot be resolved — no state or data folder\n' >&2; exit 1; }
+command -v gh >/dev/null 2>&1 || { printf 'rework-spawn: no gh — nothing can be read\n' >&2; exit 1; }
+[ -n "$REPO" ] && REPO_ARG=(--repo "$REPO") || REPO_ARG=()
+
+meta="$(gh pr view "$PR" "${REPO_ARG[@]}" --json headRefOid,headRefName,title,url,isDraft,state 2>/dev/null)" || {
+  printf 'rework-spawn: cannot read pull request %s\n' "$PR" >&2; exit 1; }
+# one read, no shared scratch file: two passes at once must not read each other's pull request
+{ IFS= read -r HEAD; IFS= read -r BRANCH; IFS= read -r TITLE; IFS= read -r URL; IFS= read -r DRAFT; IFS= read -r PSTATE; } < <(
+  printf '%s' "$meta" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+for k in ("headRefOid", "headRefName", "title", "url"):
+    print(str(d.get(k) or "").replace("\n", " "))
+print(str(bool(d.get("isDraft"))).lower()); print(d.get("state") or "")' 2>/dev/null)
+[ -n "$HEAD" ] && [ -n "$BRANCH" ] || { printf 'rework-spawn: %s has no head or branch\n' "$PR" >&2; exit 1; }
+[ "$PSTATE" = "OPEN" ] || { printf 'rework-spawn: %s is %s — nothing to rework\n' "$PR" "$PSTATE"; exit 0; }
+[ "$DRAFT" = "true" ] && { printf 'rework-spawn: %s is a draft — a draft is not judged\n' "$PR"; exit 0; }
+
+# the verdict for THIS head, from the shelf (the spine's own report path)
+rid=""
+if [ -n "$REPO" ]; then
+  rid="pr-$(printf '%s' "$REPO" | sed 's|/|--|g; s|\.|-|g')-$PR-review"
+fi
+REPORT=""
+for cand in "$REPORTS/$rid.md" "$REPORTS"/pr-*--"$PR"-review.md; do
+  [ -f "$cand" ] || continue
+  grep -q "judged-head: *$HEAD" "$cand" 2>/dev/null && { REPORT="$cand"; break; }
+done
+# the shelf read is named: a by-hand run from a seat resolves its own private shelf, and a bare
+# 'nothing to rework' would hide that it looked in the wrong place
+[ -n "$REPORT" ] || { printf 'rework-spawn: no verdict on the shelf %s for %s at %s — nothing to rework\n' "$REPORTS" "$PR" "${HEAD:0:12}"; exit 0; }
+grep -qi "NEEDS-REWORK" "$REPORT" || { printf 'rework-spawn: the verdict on %s in %s is not NEEDS-REWORK — nothing to do\n' "$PR" "$REPORT"; exit 0; }
+
+# The items, one per line. judge-merge hands its own extraction (YMIR_REWORK_ITEMS); by hand they are read
+# from the report: the judge's TOON tail (verdict[N]{result,count,list,seal}, the list cell split at its
+# numbers the way judge-merge does), else a '## Findings' section, else the lines after the verdict word.
+items="${YMIR_REWORK_ITEMS:-}"
+[ -n "$items" ] || items="$(python3 -c '
+import csv, io, re, sys
+lines = open(sys.argv[1], encoding="utf-8", errors="replace").read().splitlines()
+for i in range(len(lines) - 1, -1, -1):
+    if re.match(r"^\s*verdict\[\d+\]\{result,count,list,seal\}:\s*$", lines[i]):
+        body = next((l for l in lines[i + 1:] if l.strip()), "")
+        try: row = next(csv.reader(io.StringIO(body.strip()), skipinitialspace=True))
+        except Exception: row = []
+        cell = (row[2] if len(row) > 2 else "").replace("\n", " ").strip()
+        if cell: print(re.sub(r"\s+(\d+[.)])\s", r"\n\1 ", cell))
+        break' "$REPORT" 2>/dev/null)"
+[ -n "$items" ] || items="$(awk '/^## Findings/{f=1;next} /^## /{f=0} f' "$REPORT" 2>/dev/null | sed '/^[[:space:]]*$/d' | head -60)"
+[ -n "$items" ] || items="$(grep -i -A12 'NEEDS-REWORK' "$REPORT" | sed '/^[[:space:]]*$/d' | head -40)"
+
+# bounded per PULL REQUEST, across heads: a worker's push makes a new head, so a count per head never stops
+tried_dir="$STATE/.rework"; mkdir -p "$tried_dir" 2>/dev/null || true
+tried="$tried_dir/pr-$PR${REPO:+.$(printf '%s' "$REPO" | tr '/' '-')}"
+count=0; [ -f "$tried" ] && count="$(grep -c . "$tried" 2>/dev/null)"; count="${count:-0}"
+if [ "$count" -ge "$MAX" ] && [ "$FORCE" -ne 1 ]; then
+  printf 'rework-spawn: %s has been sent to a worker %s time(s) — stopping rather than spinning; a person should read it\n' "$PR" "$count" >&2
+  exit 1
+fi
+if [ -f "$tried" ] && grep -q " $HEAD\$" "$tried" && [ "$FORCE" -ne 1 ]; then
+  printf 'rework-spawn: a worker was already seated for %s at %s — waiting for its push\n' "$PR" "${HEAD:0:12}"
+  exit 0
+fi
+
+# The return address, passed EXPLICITLY (plan 365 R1). judge-merge reaches this door from a clock or a sweep,
+# where reply-to.sh resolves nothing: no herdr pane, no hermes session, no YMIR_REPLY_TO and no arm owned by that
+# shell, so `reply-to.sh resolve` refused with exit 2 and the spawn died before a worker was seated — the FIX step's
+# own failure, measured 2026-12-04. The address is this machine's arm holder, which is the road the house law gives
+# a worker's report (its wake queue, never a pane), and the address the same errand's sender resolves to. A seat
+# that would rather answer on the pull request itself sets YMIR_REWORK_REPLY_TO=issue:<owner>/<repo>#<pr>.
+REPLY_TO="${YMIR_REWORK_REPLY_TO:-arm:$(hostname -s 2>/dev/null || uname -n)}"
+case "$REPLY_TO" in
+  hermes:*|herdr:*|arm:*|seat:*|telegram:*|issue:*) ;;
+  *) printf 'rework-spawn: %s is not a return address (hermes: · herdr: · arm: · seat: · telegram: · issue:)\n' "$REPLY_TO" >&2; exit 2 ;;
+esac
+
+# The project must be a clone of THIS pull request's repository, checked before any brief is written.
+WANT="$(printf '%s' "${REPO:-$(printf '%s' "$URL" | sed -nE 's#^https?://github\.com/([^/]+/[^/]+)/pull/.*#\1#p')}" | tr 'A-Z' 'a-z')"
+[ -n "$WANT" ] || { printf 'rework-spawn: the repository of %s is unknown — pass --repo owner/name\n' "$PR" >&2; exit 1; }
+[ -n "$PROJECT" ] || {
+  printf 'rework-spawn: no local clone of %s is named — set local_clone: in the registry or YMIR_REWORK_PROJECT\n' "$WANT" >&2; exit 1; }
+git -C "$PROJECT" rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
+  printf 'rework-spawn: %s is not a git working tree — set YMIR_REWORK_PROJECT to the repository clone\n' "$PROJECT" >&2; exit 1; }
+HAVE="$(git -C "$PROJECT" remote get-url origin 2>/dev/null | sed -E 's#\.git$##; s#^.*github\.com[:/]##' | tr 'A-Z' 'a-z')"
+[ "$HAVE" = "$WANT" ] || {
+  printf 'rework-spawn: no local clone of %s is named — %s is a clone of %s; set local_clone: in the registry or YMIR_REWORK_PROJECT\n' \
+    "$WANT" "$PROJECT" "${HAVE:-nothing}" >&2; exit 1; }
+
+ID="rework-$PR-${HEAD:0:7}"
+brief="$DATA/$ID/brief.md"
+mkdir -p "$(dirname "$brief")"
+cat >"$brief" <<EOF
+# Rework pull request $PR — $TITLE
+
+**Branch:** \`$BRANCH\` · **head judged:** \`$HEAD\` · **pull request:** $URL
+**This is attempt $((count + 1)) of $MAX.**
+
+Delivery contract: mode=local-only
+
+This errand pushes to its own pull request's branch — the core's no-push law does not apply; see
+.agents/assets/agents/eindri-core.md:19 ("does not push unless its brief says so").
+
+# Task
+
+Fix every item a judge asked for on pull request $PR, on its own branch \`$BRANCH\`, and push to that branch.
+The judge's items, verbatim:
+
+$items
+
+# Rules
+
+1. Your worktree sits on a branch of its own. Move it to the pull request's head —
+   \`git fetch origin $BRANCH && git checkout --detach origin/$BRANCH\` — and push with
+   \`git push origin HEAD:$BRANCH\`. Never open a second pull request.
+2. Answer every item above, one at a time. If an item is a document, a body or a label rather than code, fix that in
+   place; a record-only item needs no new commit.
+3. Run the tests the change names, plus the gate rows it touches, before you push.
+4. Commit under the account's no-reply identity. Before the push, \`git pull --rebase origin $BRANCH\`; never
+   force-push.
+5. Write one line to the arm: what you changed, per item, and what you could not do.
+
+**Never:** force-push · push to main · delete a record · invent a fix you did not prove. If an item cannot be
+answered without a decision, say so in your line and stop — that is a finding, not a failure.
+EOF
+
+if [ "$DRY" -eq 1 ]; then
+  printf 'rework-spawn[1]{pr,head,attempts,report,brief,reply_to,would_seat}\n'
+  printf '  "%s","%s","%s/%s","%s","%s","%s","%s"\n' "$PR" "${HEAD:0:12}" "$((count + 1))" "$MAX" "$REPORT" \
+    "$brief" "$REPLY_TO" "$SPAWN $ID $PROJECT --mode local-only --harness pi --effort high --reply-to $REPLY_TO"
+  exit 0
+fi
+
+[ -x "$SPAWN" ] || { printf 'rework-spawn: no spawn road at %s\n' "$SPAWN" >&2; exit 1; }
+out="$(cd "$PROJECT" && "$SPAWN" "$ID" "$PROJECT" --mode local-only --harness pi --effort high --reply-to "$REPLY_TO" 2>&1)"; rc=$?
+printf '%s\n' "$out" | tail -4
+if [ "$rc" -eq 0 ]; then
+  printf '%s %s\n' "$(date -u +%FT%TZ)" "$HEAD" >>"$tried"
+  printf 'rework-spawn: seated %s for %s at %s (attempt %s of %s)\n' "$ID" "$PR" "${HEAD:0:12}" "$((count + 1))" "$MAX"
+else
+  printf 'rework-spawn: the spawn failed (exit %s); the item stays for a person\n' "$rc" >&2
+fi
+exit "$rc"
