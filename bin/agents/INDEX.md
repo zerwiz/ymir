@@ -130,7 +130,7 @@ bin[118]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_handoff_sweep_cost.sh","test_handoff_sweep_cost.sh — the arm's handoff sweep marks a silent seat done once and stays cheap (2026-12-03).","tool","wired","keep",0,52,"unproven","-"
   "test_hook_detach.sh","test_hook_detach.sh — a Claude Code hook never keeps the session's output open (fault found 2026-12-04).","tool","wired","keep",0,63,"unproven","-"
   "test_mode_guard.sh","test_mode_guard.sh — a worker's mode on two axes (plan 395 item 10).","tool","wired","keep",1,45,"unproven","-"
-  "test_pr_seal_own.sh","test_pr_seal_own.sh — the author's road: a worker merges its OWN clean PR, only where the registry grants it","tool","wired","keep",0,170,"unproven","-"
+  "test_pr_seal_own.sh","test_pr_seal_own.sh — the author's road: a worker merges its OWN clean PR, only where the registry grants it","tool","wired","keep",1,170,"unproven","-"
   "test_project_target.sh","test_project_target.sh — a worker for another project starts in THAT project's folder","tool","wired","keep",0,135,"unproven","-"
   "test_renewal_night.sh","test_renewal_night.sh — plan 350 C: Gróa every night, and Eir after it, on every platform layer.","tool","wired","keep",0,90,"unproven","-"
   "test_reply.sh","test_reply.sh — the road back (bin/agents/reply.sh): a stamped message is answered to whoever sent it.","tool","wired","keep",1,310,"unproven","-"
