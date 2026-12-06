@@ -36,6 +36,20 @@
 #                                Method from bin/forge/merge-method.sh, a written body
 #                                (never GitHub's default trailers), --match-head-commit.
 #
+#   pr-seal.sh own <n> --repo <owner/repo> --head <sha>
+#                                THE AUTHOR'S ROAD (RULES/08, 2026-12-05, at the Allfather's word:
+#                                "reviewers and pr workers need to be able to do that"): a worker
+#                                merges its OWN clean PR. Only where the registry grants it
+#                                (warden-policy.py author-merges: posture direct-PR, or the row's
+#                                author_merge: true), only a PR whose head branch is
+#                                `eindri/<errand>` of an errand this machine launched, run from a
+#                                checkout standing on that branch, of an errand whose mode is direct-PR, and only
+#                                at the head the worker names. Every other check is the judge's:
+#                                the house's repository, the operator's login, every check green and
+#                                none pending, mergeable, no draft, no `hold` label, no
+#                                .seal-hold. It carves a Runes entry and queues a wake, so the arm
+#                                reviews what merged. main is never pushed to: only gh merges.
+#
 # Exit: 0 judged / sealed · 1 a condition failed or gh failed (the finding is
 # printed and named) · 2 usage · 3 something is ready and the seat must act ·
 # 4 (judge's road only) not now — pending, held or unreadable; the same approval
@@ -68,7 +82,7 @@ WARDEN_POLICY="$SCRIPT_DIR/../forge/warden-policy.py"
 
 case "${1-}" in
   -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  -h|--help|"") sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help|"") sed -n '2,48p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 esac
 ACTION="${1:-watch}"; shift || true
 
@@ -359,6 +373,9 @@ door_gh() {
 }
 
 seal_judged() {
+  # ROAD is `judge` (the default) or `author`; the author's road adds the registry grant and the
+  # ownership of the branch, and says so in the merge body, the Runes entry and the wake.
+  local ROAD="${SEAL_ROAD:-judge}"
   local n="${1-}" repo="${2-}" want="${3-}" review="${4-}" tmp login owner row
   local num head sha title ci ci_detail mstate draft held url branch
   [ -n "$n" ] || { printf 'error: seal needs a PR number\n' >&2; return 2; }
@@ -374,6 +391,12 @@ seal_judged() {
   # 1 · the repository is the house's — the registry's git{} blocks, never a guess
   if ! python3 "$WARDEN_POLICY" owns "$repo" >/dev/null 2>&1; then
     judged_refuse "$n" "not the house's" "$repo is not in the registry's git blocks — no merge outside the house" 1; return
+  fi
+  if [ "$ROAD" = author ]; then
+    local _why
+    if ! _why="$(python3 "$WARDEN_POLICY" author-merges "$repo" 2>&1)"; then
+      judged_refuse "$n" "no author grant" "${_why:-the registry does not let a worker merge its own PR in $repo}" 1; return
+    fi
   fi
   # 2 · the hand is the operator's: gh must act as one of the operator's own logins, read from the
   #     home (warden-policy.py operator-logins). Never the repo slug's owner — an organisation owns
@@ -428,6 +451,37 @@ PY
   IFS=$'\t' read -r num branch sha title ci ci_detail mstate draft held url prstate <<<"$row"
   [ -n "$num" ] || { judged_refuse "$n" "unreadable" "the PR record could not be judged" 4; return; }
   [ "$prstate" = "OPEN" ] || { judged_refuse "$n" "not open" "the PR is $prstate" 1; return; }
+  if [ "$ROAD" = author ]; then
+    # the branch is an errand's own: eindri/<id> with a record this machine's arm wrote. Another
+    # hand's PR is never merged by this road, and neither is a PR from a branch that is not an errand's.
+    local _eid="${branch#eindri/}"; _eid="${_eid%%/*}"
+    case "$branch" in
+      eindri/?*) ;;
+      *) judged_refuse "$n" "not an errand's branch" "the head branch is '$branch'; the author's road merges only eindri/<errand>" 1; return ;;
+    esac
+    local _meta="$STATE/$_eid.meta"
+    [ -e "$_meta" ] || _meta="$STATE/archive/eindri/$_eid.meta"
+    [ -e "$_meta" ] \
+      || { judged_refuse "$n" "not this seat's errand" "no record of errand '$_eid' on this machine" 1; return; }
+    # OWN means the caller's. Three facts must agree: the caller stands in the very worktree the errand
+    # record names, that worktree is on the PR's head branch, and a seat that knows its own errand id is
+    # that errand. A branch name alone is forgeable (git symbolic-ref); these are still script checks.
+    local _wt _top _here _me="${YMIR_ERRAND_ID:-}"
+    case "${BROKK_MACHINE_STATE_DIR:-}" in */seats/?*) [ -n "$_me" ] || _me="${BROKK_MACHINE_STATE_DIR##*/}" ;; esac
+    local _mode
+    _mode="$(sed -n 's/^mode=//p' "$_meta" | head -1)"
+    if [ "$_mode" != direct-PR ]; then
+      judged_refuse "$n" "the brief does not say push and merge" "errand '$_eid' has mode '${_mode:-none}'; the author's road needs mode direct-PR" 1; return
+    fi
+    _wt="$(sed -n 's/^worktree=//p' "$_meta" | head -1)"
+    _wt="$(realpath -q "${_wt:-/nonexistent}" 2>/dev/null || true)"
+    _top="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+    _top="$(realpath -q "${_top:-/nowhere}" 2>/dev/null || true)"
+    _here="$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
+    if [ -z "$_wt" ] || [ "$_wt" != "$_top" ] || [ "$_here" != "$branch" ] || { [ -n "$_me" ] && [ "$_me" != "$_eid" ]; }; then
+      judged_refuse "$n" "not your own PR" "run the door from errand '$_eid' itself: its recorded worktree, on '$branch'" 1; return
+    fi
+  fi
   # 4 · the head is the head the judge approved — a moved head is new work, judged again
   if [ "$sha" != "$want" ]; then
     judged_refuse "$n" "head moved" "approved ${want:0:12}, the PR is now at ${sha:0:12} — the new head is reviewed again" 1; return
@@ -451,8 +505,13 @@ PY
     judged_refuse "$n" "method" "a gathered batch would be squashed" 1; return
   fi
   if [ "$flag" = --merge ]; then subject="Merge pull request #$n from $branch"; else subject="$title (#$n)"; fi
-  body="$(printf '%s\n\nApproved by the judge at head %s%s and merged at once by the judge'"'"'s road (RULES/08, 2026-11-21): every required check green, mergeable, no hold.\n' \
-    "$title" "$sha" "${review:+ (review $review)}")"
+  if [ "$ROAD" = author ]; then
+    body="$(printf '%s\n\nMerged at head %s by its own author'"'"'s road (RULES/08, 2026-12-05): every required check green, mergeable, no hold; the arm reviews what merged.\n' \
+      "$title" "$sha")"
+  else
+    body="$(printf '%s\n\nApproved by the judge at head %s%s and merged at once by the judge'"'"'s road (RULES/08, 2026-11-21): every required check green, mergeable, no hold.\n' \
+      "$title" "$sha" "${review:+ (review $review)}")"
+  fi
   printf 'sealing[1]{pr,repo,head,method,checks}:\n  "#%s","%s","%s","%s","%s"\n' "$n" "$repo" "${sha:0:12}" "${flag#--}" "$ci_detail"
   if ! "$GH" pr merge "$n" -R "$repo" "$flag" --subject "$subject" --body "$body" \
         --match-head-commit "$sha" --delete-branch >/dev/null 2>&1; then
@@ -463,12 +522,17 @@ PY
   [ -n "$merge_commit" ] || merge_commit=unknown
   if [ -x "$RUNES" ]; then
     "$RUNES" "$SEAT_PRIMARY@$SEAT_HOST" pr-seal --message \
-      "the judge approved $repo PR #$n at head $sha; merged ${flag#--} -> $merge_commit${review:+ (review $review)}" >/dev/null \
+      "$([ "$ROAD" = author ] && printf 'the author merged its own %s PR #%s at head %s' "$repo" "$n" "$sha" || printf 'the judge approved %s PR #%s at head %s' "$repo" "$n" "$sha"); merged ${flag#--} -> $merge_commit${review:+ (review $review)}" >/dev/null \
       || printf 'warn: PR #%s merged, but the Runes entry could not be carved — record it by hand\n' "$n" >&2
   else
     printf 'warn: PR #%s merged, but the ledger door %s is missing — record it by hand\n' "$n" "$RUNES" >&2
   fi
   [ -x "$ROOT/bin/records/well-write.sh" ] && timeout 120 bash "$ROOT/bin/records/well-write.sh" merged "$n" --repo "$repo" >/dev/null 2>&1 || true
+  if [ "$ROAD" = author ]; then
+    # the arm reviews what merged: one wake line, naming the PR, the head and the merge commit
+    printf 'PR #%s (%s, head %s) was merged by its own author via pr-seal.sh own -> %s — review what landed\n' \
+      "$n" "$repo" "${sha:0:12}" "$merge_commit" >>"$QUEUE" 2>/dev/null || true
+  fi
   printf 'sealed[1]{pr,repo,head,method,merge_commit}:\n  "#%s","%s","%s","%s","%s"\n' "$n" "$repo" "${sha:0:12}" "${flag#--}" "$merge_commit"
   return 0
 }
@@ -480,9 +544,9 @@ case "$ACTION" in
     _repo=""; _head=""; _review=""
     while [ $# -gt 0 ]; do
       case "$1" in
-        --repo) _repo="${2-}"; shift 2 ;;
-        --head) _head="${2-}"; shift 2 ;;
-        --review) _review="${2-}"; shift 2 ;;
+        --repo) [ $# -ge 2 ] || { printf 'error: --repo needs a value\n' >&2; exit 2; }; _repo="$2"; shift 2 ;;
+        --head) [ $# -ge 2 ] || { printf 'error: --head needs a value\n' >&2; exit 2; }; _head="$2"; shift 2 ;;
+        --review) [ $# -ge 2 ] || { printf 'error: --review needs a value\n' >&2; exit 2; }; _review="$2"; shift 2 ;;
         *) printf 'error: unknown seal flag %s\n' "$1" >&2; exit 2 ;;
       esac
     done
@@ -491,6 +555,18 @@ case "$ACTION" in
     else
       seal "$_n"
     fi ;;
-  *) printf 'error: unknown action %s (watch|seal)\nhelp: pr-seal.sh watch | pr-seal.sh seal <n>\n' "$ACTION" >&2; exit 2 ;;
+  own)
+    # the author's road: SEAL_ROAD is set HERE, never read from the caller's environment
+    _n="${1-}"; shift || true
+    _repo=""; _head=""
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --repo) [ $# -ge 2 ] || { printf 'error: --repo needs a value\n' >&2; exit 2; }; _repo="$2"; shift 2 ;;
+        --head) [ $# -ge 2 ] || { printf 'error: --head needs a value\n' >&2; exit 2; }; _head="$2"; shift 2 ;;
+        *) printf 'error: unknown own flag %s\n' "$1" >&2; exit 2 ;;
+      esac
+    done
+    SEAL_ROAD=author seal_judged "$_n" "$_repo" "$_head" "" ;;
+  *) printf 'error: unknown action %s (watch|seal|own)\nhelp: pr-seal.sh watch | pr-seal.sh seal <n> | pr-seal.sh own <n> --repo <r> --head <sha>\n' "$ACTION" >&2; exit 2 ;;
 esac
 exit $?

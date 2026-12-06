@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[119]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[120]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "README.md","Gróa — the updater, one per install","data","tested","keep",73,-,"-","-"
   "agent-census.sh","agent-census.sh — how many agents are running on THIS machine, and which of them are stale.","tool","wired","keep",1,168,"unproven","own"
   "agent-run.sh","agent-run.sh — run one agent's errand through the harness the Allfather chose.","tool","wired","keep",1,78,"unproven","own"
@@ -85,7 +85,7 @@ bin[119]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "msg-log.sh","msg-log.sh — the record of every word sent between agents (2026-11-14, plan 275 item 8).","tool","wired","keep",2,126,"unproven","own"
   "msg-origin.sh","msg-origin.sh — the stamp that says where a message to an agent came from (2026-11-14).","tool","wired","keep",18,184,"unproven","own"
   "name-registry.sh","name-registry.sh — the collision system for Ymir's names.","tool","wired","keep",3,183,"unproven","own"
-  "pr-seal.sh","pr-seal.sh — the seat's own PR is sealed by the seat, and the word arrives through Gná.","tool","wired","keep",8,497,"unproven","own"
+  "pr-seal.sh","pr-seal.sh — the seat's own PR is sealed by the seat, and the word arrives through Gná.","tool","wired","keep",10,573,"unproven","own"
   "profile.sh","profile.sh — what THIS user's machine actually is, probed not assumed.","tool","tested","keep",4,97,"tested","own"
   "project-git.sh","project-git.sh — resolve a project's GitHub block from the master registry","tool","tested","keep",8,317,"tested","own"
   "project-target.sh","project-target.sh — WHERE an errand's project IS on this machine, what its records are, and the","tool","wired","keep",3,296,"unproven","own"
@@ -132,6 +132,7 @@ bin[119]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_hook_detach.sh","test_hook_detach.sh — a Claude Code hook never keeps the session's output open (fault found 2026-12-04).","tool","wired","keep",0,63,"unproven","-"
   "test_liveness_sweep_closed.sh","test_liveness_sweep_closed.sh — the liveness sweep judges live seats only (2026-12-05).","tool","wired","keep",0,66,"unproven","-"
   "test_mode_guard.sh","test_mode_guard.sh — a worker's mode on two axes (plan 395 item 10).","tool","wired","keep",1,45,"unproven","-"
+  "test_pr_seal_own.sh","test_pr_seal_own.sh — the author's road: a worker merges its OWN clean PR, only where the registry grants it","tool","wired","keep",1,183,"unproven","-"
   "test_project_target.sh","test_project_target.sh — a worker for another project starts in THAT project's folder","tool","wired","keep",0,135,"unproven","-"
   "test_renewal_night.sh","test_renewal_night.sh — plan 350 C: Gróa every night, and Eir after it, on every platform layer.","tool","wired","keep",0,90,"unproven","-"
   "test_reply.sh","test_reply.sh — the road back (bin/agents/reply.sh): a stamped message is answered to whoever sent it.","tool","wired","keep",1,310,"unproven","-"
@@ -149,8 +150,8 @@ bin[119]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "workspace-provision.sh","workspace-provision.sh — carve one workspace for the operator.","tool","wired","keep",0,82,"unproven","own"
   "yt-transcript.sh","yt-transcript.sh — read a video: metadata, description, and transcript.","tool","wired","keep",0,85,"unproven","own"
 
-**Tally.** verdict: wired=100, tested=19
+**Tally.** verdict: wired=101, tested=19
 
-**Tally.** disposition: keep=117, migrate → src/ymir_runtime/send.py=1, migrate → src/ymir_runtime/hermes/seat.py=1
+**Tally.** disposition: keep=118, migrate → src/ymir_runtime/send.py=1, migrate → src/ymir_runtime/hermes/seat.py=1
 
-**Tally.** state: unproven=97, tested=17, no-caller=3, -=2
+**Tally.** state: unproven=98, tested=17, no-caller=3, -=2

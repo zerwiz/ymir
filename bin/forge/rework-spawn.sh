@@ -165,7 +165,7 @@ cat >"$brief" <<EOF
 Delivery contract: mode=local-only
 
 This errand pushes to its own pull request's branch — the core's no-push law does not apply; see
-.agents/assets/agents/eindri-core.md:19 ("does not push unless its brief says so").
+.agents/assets/agents/eindri-core.md:19 ("pushes only when its brief says so").
 
 # Task
 

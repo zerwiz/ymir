@@ -97,9 +97,21 @@ The deep reference stays where the code lives (the Galdr assets under `.agents/s
 - Output over process: always produce a tangible artifact (a file, a PR, a report, a commit), and log every significant
   action to Runes.
 
+## A worker pushes its branch and merges its own clean PR
+
+At the Allfather's word: *"reviewers and pr workers need to be able to do that."* A worker whose brief says so pushes
+`eindri/<errand>` and, where the registry grants it (posture `direct-PR`, or `author_merge: true` on the row), merges its
+own clean pull request (only the errand that owns the branch; rework and ship errands hand theirs to the reviewer) through **one** door: `bin/agents/pr-seal.sh own <n> --repo <owner/repo> --head <sha>`. The door
+re-reads every gate at the instant of the merge (green, not pending, mergeable, no draft, no `hold` label, no
+`state/.seal-hold`, the operator's login), records a Runes entry and wakes the arm to review what merged. `main` is still
+never pushed to, and every raw `gh pr merge` road stays denied. Batch errands still commit and do not push. The whole of
+it: `RULES/08-delivery-gate.md` (08.4).
+
 ## CHANGE LOG
 
 - **2026-11-25** — written when the contract was split by topic (plan 369 item 7); its text is folded from the
   sections of the prior `AGENTS.md`, kept verbatim in `docs/contract-history/AGENTS-2026-11-24.md`.
 - **2026-12-06** — the counsellor seat, at the Allfather's word: RULES/06 now reads "a document shows the latest
   text, its history in its CHANGE LOG; data logs append". Was: "append-only" for the rules and documents.
+- **2026-12-05** — the worker seat of errand f6eee35a: a worker pushes its branch and merges its own clean PR through `pr-seal.sh own`
+  (RULES/08, 08.4). Why: a finished PR waited for a busy hand. Source: ymir PR #1007; the Allfather, 2026-12-05: "reviewers and pr workers need to be able to do that".

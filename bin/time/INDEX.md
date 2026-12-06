@@ -78,7 +78,7 @@ bin[72]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "nornir-jobs.py","'''nornir-jobs.py — every Nornir job, one row each: its schedule, whose role runs it, when it last ran, how that run","tool","wired","keep",2,171,"unproven","stamped"
   "nornir-status.py","'''nornir-status.py — judge every Nornir job on the machine that OWNS it (plan 365).","tool","wired","keep",1,251,"unproven","own"
   "nornir-status.sh","nornir-status.sh — every Nornir job judged on the seat that owns it (plan 365).","tool","wired","keep",4,24,"unproven","stamped"
-  "saga-head-core.md","FIXED CORE — every worker knows this (plan 275 §04:15/04:20/04:25).","data","wired","keep",4,17,"-","-"
+  "saga-head-core.md","FIXED CORE — every worker knows this (plan 275 §04:15/04:20/04:25).","data","wired","keep",4,19,"-","-"
   "saga-head-lib.sh","saga-head-lib.sh — what is NEWS in Sága's short head (plan 275, item 28 §3).","lib","wired","keep",3,159,"unproven","-"
   "saga-land-warnings.sh","saga-land-warnings.sh — Sága's eye on work that finished and never landed.","tool","wired","keep",2,311,"unproven","own"
   "saga-session-start.sh","saga-session-start.sh — Sága: the SHORT HEAD at session start, everything else on demand.","tool","tested","keep",15,619,"tested","own"

@@ -5,9 +5,10 @@ This page is how the house sends one — what the seat needs, what the brief car
 sits, and what it owes back.
 
 > [!IMPORTANT]
-> A worker never merges. It commits on its own branch and **does not push**; the helm gathers the
-> branches into one pull request, and a reviewer seals it. See
-> [the wards and the gate](gates-and-wards.md).
+> **Batch road:** a worker commits on its own branch and **does not push**; the helm gathers the branches into one pull
+> request, and a reviewer seals it. **Push-and-merge road:** where the brief says so and the registry grants it, the
+> worker pushes `eindri/<errand>`, waits for green and runs `bash bin/agents/pr-seal.sh own <n> --repo <owner/repo> --head <sha>`.
+> It never runs `gh pr merge`. See [the wards and the gate](gates-and-wards.md).
 
 ## Before you send one
 
@@ -162,7 +163,8 @@ A worker starts knowing nothing. Every brief ends with these lines (plan 275, 04
 - Finding things: `skill-find.sh`, `where.sh <path>`, `catalog.sh`, `fixes.sh list`.
 - The desk: while `in-call.sh holder` names a call, no app restarts and no sound tests.
 - The laws: stage named files only, no AI attribution, never remove a feature, test in the real window on both
-  machines, one fix note per change, commit on `eindri/<errand>` and do not push — the helm gathers.
+  machines, one fix note per change, commit on `eindri/<errand>`. On the batch road
+  do not push — the helm gathers. On the push-and-merge road push, wait for green and run `bash bin/agents/pr-seal.sh own <n> --repo <owner/repo> --head <sha>`, never `gh pr merge`.
 - The report: write it to the reports shelf, then send one line with `eindri-send.sh --from "agent <errand>" <helm pane> "<result>"`.
 
 ## Before a branch goes to the heart
@@ -208,3 +210,4 @@ below holds:
 
 - **2026-11-14** — the delivery road points at `deliver-across-the-fleet.md` (the project's `delivery` row decides who merges); the helm checks each branch first (*"so you need to make sure the PRs are right"*).
 - **2026-11-14** — written at the operator's word, from the night six errands were sent (plan 275 items 31 and the 05:30 trace).
+- **2026-12-05** — the push-and-merge road stated in place (ymir PR #1007, RULES/08). Was: "A worker never merges. It commits on its own branch and **does not push**" and "commit on `eindri/<errand>` and do not push — the helm gathers."
