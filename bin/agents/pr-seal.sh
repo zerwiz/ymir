@@ -459,14 +459,23 @@ PY
       eindri/?*) ;;
       *) judged_refuse "$n" "not an errand's branch" "the head branch is '$branch'; the author's road merges only eindri/<errand>" 1; return ;;
     esac
-    [ -e "$STATE/$_eid.meta" ] || [ -e "$STATE/archive/eindri/$_eid.meta" ] \
+    local _meta="$STATE/$_eid.meta"
+    [ -e "$_meta" ] || _meta="$STATE/archive/eindri/$_eid.meta"
+    [ -e "$_meta" ] \
       || { judged_refuse "$n" "not this seat's errand" "no record of errand '$_eid' on this machine" 1; return; }
-    # OWN means the caller's: the door is run from a checkout that stands on that very branch, so a
-    # worker cannot merge another errand's PR by naming its number.
-    local _here
+    # OWN means the caller's. Three facts must agree: the caller stands in the very worktree the errand
+    # record names, that worktree is on the PR's head branch, and a seat that knows its own errand id is
+    # that errand. A branch name alone is forgeable (git symbolic-ref); these are still script checks.
+    local _wt _top _here _me="${YMIR_ERRAND_ID:-}"
+    case "${BROKK_MACHINE_STATE_DIR:-}" in */seats/?*) [ -n "$_me" ] || _me="${BROKK_MACHINE_STATE_DIR##*/}" ;; esac
+    _wt="$(sed -n 's/^worktree=//p' "$_meta" | head -1)"
+    _wt="$(realpath -q "${_wt:-/nonexistent}" 2>/dev/null || true)"
+    _top="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+    _top="$(realpath -q "${_top:-/nowhere}" 2>/dev/null || true)"
     _here="$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
-    [ "$_here" = "$branch" ] \
-      || { judged_refuse "$n" "not your own PR" "this checkout stands on '${_here:-no branch}', the PR's head branch is '$branch'; run the door from the errand's own worktree" 1; return; }
+    if [ -z "$_wt" ] || [ "$_wt" != "$_top" ] || [ "$_here" != "$branch" ] || { [ -n "$_me" ] && [ "$_me" != "$_eid" ]; }; then
+      judged_refuse "$n" "not your own PR" "run the door from errand '$_eid' itself: its recorded worktree, on '$branch'" 1; return
+    fi
   fi
   # 4 · the head is the head the judge approved — a moved head is new work, judged again
   if [ "$sha" != "$want" ]; then

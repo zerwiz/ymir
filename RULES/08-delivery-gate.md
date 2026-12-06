@@ -236,6 +236,8 @@ or a body saying it was gathered by `gather.sh`, takes `--merge`; every other PR
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
 - 2026-11-28 — added "Who mends a pull request": the heart only, never another person's branch unasked.
+- **2026-12-05** — appended at the end: the author's road. It names the earlier lines it supersedes for a granted project;
+  they are left as written (RULES/06).
 
 ## 2026-11-14 — the queue-warden is not a merger, so it asks nothing of the merge method
 
@@ -344,7 +346,14 @@ written (RULES/06).
   - the head is the head the worker names, every check is green and none is pending, the pull request is mergeable, not
     a draft, carries no `hold` label, and `state/.seal-hold` is absent;
   - `gh` acts as one of the operator's own logins.
-- **Own means the caller's.** The door is run from a checkout standing on the pull request's head branch.
+- **Own means the caller's.** The door is run from the worktree the errand's record names, on the pull request's head
+  branch, and by that errand's seat where the seat knows its id. These are script checks, not a credential fence.
+- **No review comes first.** The author's road merges with **no prior review** by the judge or anyone else; the review is
+  after the merge.
+- **What this supersedes, for this road only.** *"A worker never merges its own PR"* (the 2026-11-05 seal section); the
+  *"who merges"* row *"never a worker, never a timer alone"* of the same section; *"never a worker merging its own
+  branch"* in the **Who merges** row of the green-PR section; and *"every PR in the house's repositories is reviewed by
+  the judge"* with its **Who reviews** row (2026-11-21). Everywhere the grant is absent, those lines stand.
 - **The arm reviews what merged.** The door carves one Runes entry and queues one wake line naming the pull request, its
   head and its merge commit, so the arm holder reads what landed.
 - **Raw merges stay denied.** `gh pr merge` in all its spellings, the REST and GraphQL merge calls, `judge-merge.sh` and

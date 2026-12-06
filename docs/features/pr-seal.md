@@ -58,13 +58,14 @@ seat's act — never a timer's.
 - `CONFLICTED`: `mergeStateStatus=DIRTY`, `BLOCKED` or `DRAFT`. Rebase the branch, or clear the block.
 - `HELD`: somebody left `state/.seal-hold`. Read it; remove it only by the Allfather's word.
 
-## CHANGE LOG
-
-- **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
-
 ## The author's road (2026-12-05)
 
 `pr-seal.sh own <n> --repo <owner/repo> --head <sha>` lets a worker merge its **own** clean pull request, where the
 registry grants it (`direct-PR` posture or `author_merge: true`). It is the judge's road with two checks added: the grant
-and the branch (`eindri/<errand>` of an errand this machine launched), run from a checkout on that branch. It records a Runes entry and queues a wake so the
+and the branch (`eindri/<errand>` of an errand this machine launched), run from the errand's own worktree on that branch. The merge has no prior review. It records a Runes entry and queues a wake so the
 arm reviews what merged. See RULES/08, the 2026-12-05 section.
+
+## CHANGE LOG
+
+- **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-05** — added the author's road (`pr-seal.sh own`).

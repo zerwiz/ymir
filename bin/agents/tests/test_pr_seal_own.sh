@@ -16,7 +16,7 @@
 #   a worker profile still denies every raw merge, and does not deny the door
 # Hermetic: the home, the state, the registry, gh and the ledger door are temp files this test writes.
 set -u
-unset BROKK_STATE_OVERRIDE BROKK_DATA_OVERRIDE YMIR_DATA_DIR YMIR_MERGE_IDENTITY YMIR_HOARD_LIB_LOADED SEAL_ROAD
+unset YMIR_ERRAND_ID BROKK_MACHINE_STATE_DIR BROKK_STATE_OVERRIDE BROKK_DATA_OVERRIDE YMIR_DATA_DIR YMIR_MERGE_IDENTITY YMIR_HOARD_LIB_LOADED SEAL_ROAD
 HERE="${BASH_SOURCE[0]%/*}"
 ROOT="$(realpath "$HERE/../../..")"
 SEAL="$ROOT/bin/agents/pr-seal.sh"
@@ -88,7 +88,7 @@ fresh() {  # a clean state with one errand record
   rm -rf "$T/home/state" "$FIX" "$GHLOG" "$RUNELOG"
   mkdir -p "$T/home/state" "$FIX"
   printf 'acme\n' >"$FIX/login"
-  printf 'window=w1:p1\n' >"$T/home/state/widget-fix.meta"
+  printf 'window=w1:p1\nworktree=%s\n' "$T/work" >"$T/home/state/widget-fix.meta"
 }
 merges() { local n; n=$(grep -c "^MERGE" "$GHLOG" 2>/dev/null); echo "${n:-0}"; }
 git init -q -b eindri/widget-fix "$T/work"
@@ -138,6 +138,13 @@ fresh; pr_json "$HEAD_A" green; printf 'someone-else\n' >"$FIX/login"; out="$(ow
 
 fresh; pr_json "$HEAD_A" green; out="$(cd "$T/other" && own)"
 [ "$(merges)" = 0 ] && ok "a checkout on another branch cannot merge this errand's PR" || bad "another worker's PR merged" "$out"
+
+fresh; pr_json "$HEAD_A" green; git -C "$T/other" symbolic-ref HEAD refs/heads/eindri/widget-fix
+out="$(cd "$T/other" && own)"
+git -C "$T/other" symbolic-ref HEAD refs/heads/eindri/other-errand
+[ "$(merges)" = 0 ] && ok "a forged HEAD in another worktree cannot merge this errand's PR" || bad "forged HEAD merged" "$out"
+fresh; pr_json "$HEAD_A" green; out="$(YMIR_ERRAND_ID=other-errand own)"
+[ "$(merges)" = 0 ] && ok "a seat of another errand cannot merge it" || bad "another seat merged" "$out"
 
 # the caller's environment cannot widen the judge's road into the author's, nor the author's into anything else
 fresh; pr_json "$HEAD_A" green; out="$(SEAL_ROAD=author bash "$SEAL" seal 7 --repo acme/closed --head "$HEAD_A" 2>&1)"
