@@ -352,8 +352,7 @@ written (RULES/06).
 - **Reviewers.** The judge's road (role `forseti`, `claude-judge.settings.json`, `pr-seal.sh seal … --head`) is
   unchanged; the author's road is the judge's road with two checks added, never fewer.
 - **Where a project says no.** A project whose row has neither a `direct-PR` posture nor `author_merge: true` keeps the
-  old law: its workers push when briefed, and the reviewer merges. This fleet's registry row for the Ymir platform
-  carries `author_merge: true`; the fleet's own merge rule, kept in the home overlay, still lets the heart's reviewer
-  merge as before.
+  old law: its workers push when briefed, and the reviewer merges. The grant is the operator's own registry edit, never part of a code change; the fleet's own merge rule, kept in the home
+  overlay, still decides who else merges.
 
 The tool is `bin/agents/pr-seal.sh own`; the test is `bin/agents/tests/test_pr_seal_own.sh`.

@@ -33,5 +33,4 @@ the door. `bash bin/forge/tests/test_judge_merge.sh` still passes (78) — the j
 
 ## Not done here
 
-No worker has merged a real PR through the door yet: that needs this change on the pin and a worker seated with it. The
-operator's registry row for the Ymir platform is edited in the private home, not here.
+No worker has merged a real PR through the door yet: that needs this change on the pin and a worker seated with it. No registry grant is made by this change: that is the operator's own edit, in the private home.
