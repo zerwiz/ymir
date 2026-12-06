@@ -338,6 +338,8 @@ if [ "$ACTION" = archive ]; then
     [ -f "$f" ] || continue
     id=${f##*/}; id=${id%.meta}
     closed_claim "$id" || continue
+    # a record still waiting on an answer is not finished: the sweep skips it, the archive leaves it
+    case "$(last_status "$id")" in needs-decision*|paused*) continue ;; esac
     # age by the last write to the status file: an errand closed 2 days ago is not old
     if [ -z "$(find "$STATE/$id.status" -maxdepth 0 -mtime "-$days" 2>/dev/null)" ]; then
       if [ "$dry" = 1 ]; then printf 'would archive %s\n' "$id"; else

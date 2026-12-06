@@ -44,10 +44,13 @@ fi
 
 # archive
 touch -d '40 days ago' "$TMP/state/d1.status" "$TMP/state/livedead.status"
+mk waiting "needs-decision: which door"
+touch -d '40 days ago' "$TMP/state/waiting.status"
 run archive --days 14 >/dev/null
 [ -e "$TMP/state/archive/eindri/d1.meta" ] && [ ! -e "$TMP/state/d1.meta" ] && ok "an old closed record moved to the archive" || bad "d1 did not move"
 [ -e "$TMP/state/d2.meta" ] && ok "a fresh closed record stayed" || bad "d2 moved"
 [ -e "$TMP/state/livedead.meta" ] && ok "an old LIVE record never moves" || bad "a live record moved"
+[ -e "$TMP/state/waiting.meta" ] && ok "an old record waiting on an answer stays" || bad "a waiting record moved"
 run archive --restore d1 >/dev/null
 [ -e "$TMP/state/d1.meta" ] && ok "--restore brought it back" || bad "restore failed"
 exit "$fail"

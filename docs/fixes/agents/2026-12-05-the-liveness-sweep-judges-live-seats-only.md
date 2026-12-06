@@ -15,7 +15,8 @@ processes a second.
   (`done`, `failed`, `needs-decision`, `paused`, `closed`, `reaped`, `finished`, `unproven`) or that has no status line.
   The header says how many it left alone, so the narrowness is visible. Naming an id on the command line still judges it.
 - `eindri-liveness.sh archive [--days N] [--dry-run] [--restore <id>]` moves the files of closed records older than N days
-  (default 14) to `state/archive/eindri/`. Nothing is deleted, `--restore` brings one back, and a live record never moves.
+  (default 14) to `state/archive/eindri/`. Nothing is deleted, `--restore` brings one back, and a live record never moves, and neither does one marked
+  `needs-decision` or `paused`.
 
 ## Measured
 
