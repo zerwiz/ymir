@@ -23,6 +23,7 @@
 | release.sh | release.sh — Ymir runs from a RELEASE: a complete, built, proved copy  | tested+named | keep (a human or a cron row must run it) |
 | runtime-deploy.sh | runtime-deploy.sh — move the PINNED runtime checkout to the merged tre | tested+named | keep (a human or a cron row must run it) |
 | runtime-seat.sh | runtime-seat.sh — SEAT the pinned runtime: the checkout every Ymir ser | tested+named | keep (a human or a cron row must run it) |
+| test_background_units_yield.sh | test_background_units_yield.sh — the minute failsafe and the update lo | tested | keep (a human or a cron row must run it) |
 | test_heavy_slot.sh | test_heavy_slot.sh — plan 002 §6.1: the machine's heavy lock is real. | tested+named | keep (a human or a cron row must run it) |
 | test_launchd_step_skips.sh | test_launchd_step_skips.sh — the macOS service step skips cleanly on L | tested | keep (a human or a cron row must run it) |
 | test_release_borrow_closure.sh | test_release_borrow_closure.sh — the release's borrowed dependency clo | tested+named | keep (a human or a cron row must run it) |

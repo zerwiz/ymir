@@ -230,7 +230,23 @@ case "$ACTION" in
       mark_seat_done "$STATE/$sid.meta"
     done < <(finished_silently)
 
-    if [ -x "$SCRIPT_DIR/eindri-liveness.sh" ]; then
+    # The SECOND and THIRD questions are slow (liveness reads every pane, the seal
+    # asks GitHub) and their answers change in minutes, not seconds. Measured
+    # 2026-12-06 on two dev boxes: asked on every 5 s arm cycle they cost ~2 s and
+    # hundreds of forks each time, 1,300-2,700 new processes a second and over a
+    # core, all day. They now run at most once per EINDRI_SLOW_SWEEP_SECONDS
+    # (default 60; 0 = every sweep); the shelf scan above stays on every cycle.
+    slow_due=1
+    slow_every="${EINDRI_SLOW_SWEEP_SECONDS:-60}"
+    case "$slow_every" in ''|*[!0-9]*) slow_every=60 ;; esac
+    slow_stamp="$STATE/.handoff-slow.stamp"
+    if [ "$slow_every" -gt 0 ] && [ -f "$slow_stamp" ]; then
+      slow_last="$(cat "$slow_stamp" 2>/dev/null)"
+      case "$slow_last" in ''|*[!0-9]*) slow_last=0 ;; esac
+      [ $(( $(date +%s) - slow_last )) -lt "$slow_every" ] && slow_due=0
+    fi
+    [ "$slow_due" = 1 ] && date +%s >"$slow_stamp" 2>/dev/null
+    if [ "$slow_due" = 1 ] && [ -x "$SCRIPT_DIR/eindri-liveness.sh" ]; then
       liveness_out="$("$SCRIPT_DIR/eindri-liveness.sh" sweep 2>&1)"
       liveness_rc=$?
       [ -n "$liveness_out" ] && printf '%s\n' "$liveness_out"
@@ -240,7 +256,7 @@ case "$ACTION" in
     # is the seat's act (bin/agents/pr-seal.sh seal <n>), never the sweep's — but
     # the arm's road must be walked every sweep, or the word that a PR is green
     # waits for a human to run a command he does not know about.
-    if [ -x "$SCRIPT_DIR/pr-seal.sh" ]; then
+    if [ "$slow_due" = 1 ] && [ -x "$SCRIPT_DIR/pr-seal.sh" ]; then
       seal_out="$("$SCRIPT_DIR/pr-seal.sh" watch --quiet 2>&1)"
       seal_rc=$?
       [ -n "$seal_out" ] && printf '%s\n' "$seal_out"

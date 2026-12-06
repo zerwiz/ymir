@@ -270,6 +270,12 @@ Description=update-loop — the heart keeps itself on latest main
 Type=oneshot
 WorkingDirectory=$ROOT
 ExecStart=/usr/bin/env bash $ROOT/bin/engine/update-loop.sh run
+# The proof run is background work (2026-12-06: 466% of a core on an 8-core heart, load past 10). It yields to
+# everything and never takes more than YMIR_UPDATE_CPU_QUOTA (default two cores); a proof takes longer, the box stays usable.
+Nice=15
+CPUWeight=10
+CPUQuota=${YMIR_UPDATE_CPU_QUOTA:-200%}
+IOSchedulingClass=idle
 UNIT
     cat >"$U/ymir-update-loop.timer" <<UNIT
 [Unit]
