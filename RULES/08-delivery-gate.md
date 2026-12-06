@@ -166,7 +166,7 @@ set, and the push is a fast-forward of what `main` already is.
 |---|---|---|
 | `docs/**/*.md` | added or modified | the person-facing pages |
 | `docs/fixes/<component>/*.md` | **added only** | a fix note is never rewritten (Rule 06) |
-| `RULES/*.md` | added, or modified with **zero deleted lines** | the rules are append-only (Rule 06) |
+| `RULES/*.md` | added, or modified with **zero deleted lines** | a rule edited in place changes the law, so it is reviewed by PR (Rule 06) |
 
 Everything else still leaves by PR. That includes:
 
@@ -323,6 +323,7 @@ answered with *"6 yes"*: a merged change is **delivered**, not **done**.
 A worker's report, a PR body, a plan or a wake never says *done* for a change that has only merged or released; it says
 which stage it reached. A test with stand-ins proves the code, not the house; only the live run proves the house. The
 prior text of this rule stays as written above (RULES/06).
+<<<<<<< HEAD
 
 ## Appended 2026-12-05 — a worker pushes its branch and merges its own clean pull request
 
@@ -367,3 +368,6 @@ written (RULES/06).
   overlay, still decides who else merges.
 
 The tool is `bin/agents/pr-seal.sh own`; the test is `bin/agents/tests/test_pr_seal_own.sh`.
+=======
+- **2026-12-06** — the counsellor seat, at the Allfather's word (RULES/06 rewritten): the `RULES/*.md` row of the document road now says a rule edited in place goes by PR. Was: "the rules are append-only".
+>>>>>>> origin/main

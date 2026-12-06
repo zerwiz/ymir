@@ -92,6 +92,6 @@ Now that you've completed this quickstart, try these to learn more about {featur
 
 ## CHANGE LOG
 
-<!-- Append-only (RULES/06): add a dated line for every change; never rewrite an old one. -->
+<!-- RULES/06: the body above always shows the latest text. Add one dated line here per change: who, what, why, source. Never rewrite an old line. -->
 
 - **YYYY-MM-DD** — Written.

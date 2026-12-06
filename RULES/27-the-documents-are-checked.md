@@ -46,7 +46,7 @@ open. That limit is stated here so nobody mistakes a green ward for a finished d
   listener report, a file list or README by default).
 - **`bin/gates/guards/docs-claims-guard.sh`** — the ward, in `guards.sh`'s `WARDS` list, covering
   `README.md`, `FEATURES.md`, `docs/lore.md` and every `docs/features/*.md` page.
-- **Rule 14** (a feature has a page and a row) and **Rule 06** (append, never rewrite) still hold:
+- **Rule 14** (a feature has a page and a row) and **Rule 06** (the body shows the latest; history in the CHANGE LOG) still hold:
   this rule adds *currency* to them, it does not replace them.
 
 ## The duty, in one sentence
@@ -56,3 +56,5 @@ open. That limit is stated here so nobody mistakes a green ward for a finished d
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-06** — the counsellor seat (RULES/06 rewritten): the Rule 06 reference now reads "the body shows the
+  latest; history in the CHANGE LOG". Was: "append, never rewrite".

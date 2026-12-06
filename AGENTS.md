@@ -50,7 +50,8 @@ resolved by `bin/vault/hoard-lib.sh`, never guessed.
 - Secrets are referenced by path, never inlined: `bin/vault/hodd.sh emit secrets/platform.env`.
 - The vault (Hnitbjörg) may hold NDA work, and its content never leaves it (RULES/15); vault work runs in
   `bin/vault/confidential.sh`.
-- **Stage named files; never `git add -A`.** Append-only records stay append-only (RULES/06).
+- **Stage named files; never `git add -A`.** A document shows the latest text in its body and records each change
+  (when, who, what, why, source) in its CHANGE LOG at the end; data logs stay append-only (RULES/06).
 
 The whole of it: `home-and-private-data.md` and `wards-and-secrets.md`.
 
@@ -58,7 +59,7 @@ The whole of it: `home-and-private-data.md` and `wards-and-secrets.md`.
 
 1. Every change leaves by **pull request**: branch → Yggdrasil worktree → tests → `gh pr create` → the Allfather seals
    the merge (RULES/08). Never merge or push to `main` yourself; `bin/gates/guards/branch-guard.sh` refuses it.
-2. Two exceptions: a docs-only or append-only `RULES/` push may land on `main`; errands sent together ship as one batch
+2. Two exceptions: a docs-only or added-lines-only `RULES/` push may land on `main`; errands sent together ship as one batch
    through `bin/forge/gather.sh`.
 3. Every change carries **one fix note** in `docs/fixes/<component>/`, and a test when behaviour changed. A user-facing
    feature carries its page in `docs/features/` (RULES/14).
@@ -125,3 +126,6 @@ All topics live in `.agents/assets/agents/contract/`. The lines below are genera
 
 - 2026-11-25 — review-mend: added missing heading for #952
 - **2026-11-26** — plan 381: item 3 of *Who you are* now says every answer **to him**, and that a turn an agent or a script began is answered to that sender; the prior text is kept in `docs/contract-history/AGENTS-2026-11-26.md`.
+- **2026-12-06** — the counsellor seat, at the Allfather's word (RULES/06 rewritten): *The first law* now says a document shows
+  the latest text with its history in its CHANGE LOG, and data logs stay append-only; Delivery item 2 says an
+  added-lines-only `RULES/` push. Was: "Append-only records stay append-only". Prior text: `docs/contract-history/AGENTS-2026-12-06.md`.

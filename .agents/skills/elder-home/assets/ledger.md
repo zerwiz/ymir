@@ -45,14 +45,15 @@ A new plan that touches ground the elders already hold must open with
    31 agent-start, 42 federation …).
 2. Name in Part 0: which elder is extended, which is consumed as designed,
    which is deliberately superseded — and why (a correction is a new entry
-   citing the old, per the append-only law).
+   citing the old, recorded in the plan's CHANGE LOG per RULES/06).
 3. Mine the elders for ideas before inventing; record what was mined and from
    where (their "done when" and "guards" are the best seams).
 
 ## Replacements
 
-A plan is amended by a NEW numbered plan or an appended dated section, never by
-rewriting it. Fix notes (`docs/fixes/<component>/`) stay one-file-per-fix and
+A plan's body is edited in place to the latest text, and the change is recorded
+in its CHANGE LOG at the end (when, who, what, why, source; RULES/06). A plan
+replaced in full is superseded by a NEW numbered plan. Fix notes (`docs/fixes/<component>/`) stay one-file-per-fix and
 are never rewritten — corrections supersede, they do not erase.
 #### Correction (2026-09-30, append-only) — the canonical shelf is `projects/`, not `workspace/`
 
@@ -104,3 +105,4 @@ apply`, so a fresh home is born able to plan for a machine and an old home gains
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-06** — the counsellor seat, at the Allfather's word (RULES/06 rewritten): *Replacements* now says a plan is edited in place with a CHANGE LOG line. Was: "amended by a NEW numbered plan or an appended dated section, never by rewriting it".

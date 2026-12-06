@@ -25,7 +25,7 @@ The deep reference stays where the code lives (the Galdr assets under
 features_law[5]{rule}:
   "A user-facing feature has a page under docs/features/ — a feature with no page is not finished"
   "The same change that adds or changes a feature adds/updates its FEATURES.md row AND its page"
-  "FEATURES.md is append-only (Rule 06): add a row; correct by a new entry citing the old, never by erasing"
+  "FEATURES.md shows every feature as it is now (Rule 06): add or correct its row in place; the change is recorded in the change log and git, and a feature is never dropped"
   "README.md links FEATURES.md and docs/features/; AGENTS.md carries the duty to every agent"
   "A blank how-to link in FEATURES.md is a DEBT, named plainly — not a default to ignore"
 ```
@@ -49,3 +49,4 @@ change.
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-06** — the counsellor seat, at the Allfather's word (RULES/06 rewritten): the FEATURES.md line now says a row is corrected in place with the change recorded. Was: "FEATURES.md is append-only: correct by a new entry citing the old".

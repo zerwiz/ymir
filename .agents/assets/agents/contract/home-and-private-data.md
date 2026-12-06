@@ -85,14 +85,20 @@ at the ledger. The private contract lives at `$YMIR_HOME/AGENTS.md` (untracked);
   another realm without the Allfather's explicit approval. Private data is scoped per operator, and a clone must never
   inherit another's hoard.
 
-## Append-only (RULES/06)
+## Documents show the latest; data logs append (RULES/06)
 
-Some records are the system's memory and are **appended to, never rewritten, never truncated, never lost in a move**:
-the Runes ledger (`$YMIR_HOME/hodd/memory/runes_audit.md`, chained by checksum), the rules themselves, the fix notes
-(`docs/fixes/`, one file per fix), and everything in `$YMIR_HOME`. A correction is a **new** entry citing the old one. A
-migration, re-clone or backup **must carry every append-only artifact** and the private set; verify the set by name
-before and after any move. The contract itself is the one exception: it is a living document whose corrections are
-folded in, with the prior text kept verbatim in `docs/contract-history/` (RULES/06, 2026-11-24).
+A **document** (a rule, a contract, a skill, a plan, a note in `$YMIR_HOME`) shows the current truth in its body: edit
+it in place to the latest text, and never append an `Update <date>:` section that patches the text above it. Every
+change is recorded at the end in its `## CHANGE LOG`: when, who (person or seat), what changed, why, and the source
+(the request, PR or plan). Old wording lives only in that log and in git history. The change log itself only grows.
+
+A **data log** is the system's memory and is **appended to, never rewritten, never truncated, never lost in a move**:
+the Runes ledger (`$YMIR_HOME/hodd/memory/runes_audit.md`, chained by checksum), the decision log, the fix notes
+(`docs/fixes/`, one file per fix), the well, event streams, trails, the wake queue and append-only tables. A
+correction is a **new** entry citing the old one. A migration, re-clone or backup **must carry every data log** and
+the whole private set; verify the set by name before and after any move. The contract is folded the same way, with
+the prior text also kept verbatim in `docs/contract-history/` so `bin/seat/contract-coverage.sh` can prove no fact
+was lost.
 
 ## For open-source release
 
@@ -121,3 +127,6 @@ The repo contains only public artifacts (source code, public docs, `*.example` s
 
 - **2026-11-25** — written when the contract was split by topic (plan 369 item 7); its text is folded from the
   sections of the prior `AGENTS.md`, kept verbatim in `docs/contract-history/AGENTS-2026-11-24.md`.
+- **2026-12-06** — the counsellor seat, at the Allfather's word: the RULES/06 section now says a document is edited in
+  place to the latest text with its history in its CHANGE LOG, and only data logs are append-only. Was: "appended to,
+  never rewritten" for the rules and everything in `$YMIR_HOME`.

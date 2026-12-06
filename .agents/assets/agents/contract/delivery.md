@@ -30,7 +30,7 @@ At the Allfather's word: *"documents should be able to push on main"* · *"if mu
 time, it's much better to merge the branches locally into one push … so everybody is going through the gates."*
 
 - **Documents only may land on `main`.** A push whose every changed file is Markdown under `docs/` (a fix note added
-  only, never `docs/features/_catalogue/`), or an append-only `RULES/*.md` change, may go straight to `main`.
+  only, never `docs/features/_catalogue/`), or a `RULES/*.md` change that only adds lines, may go straight to `main`; a rule edited in place goes by PR.
   `branch-guard.sh` enforces the set, and a rule change still carries its fix note.
 - **Errands sent out together ship as one batch.** Brief them with `--mode batch`; each commits on `eindri/<id>` and
   never pushes. The helm runs `bin/forge/gather.sh --finished` (or names the ids): one worktree, one gate run, one push,
@@ -112,3 +112,5 @@ it: `RULES/08-delivery-gate.md` (the 2026-12-05 section).
 - **2026-12-05** — a worker pushes its branch and merges its own clean PR through `pr-seal.sh own` (RULES/08).
 - **2026-11-25** — written when the contract was split by topic (plan 369 item 7); its text is folded from the
   sections of the prior `AGENTS.md`, kept verbatim in `docs/contract-history/AGENTS-2026-11-24.md`.
+- **2026-12-06** — the counsellor seat, at the Allfather's word: RULES/06 now reads "a document shows the latest
+  text, its history in its CHANGE LOG; data logs append". Was: "append-only" for the rules and documents.

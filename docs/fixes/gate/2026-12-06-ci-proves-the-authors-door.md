@@ -14,3 +14,6 @@ covers only the errand that owns the branch: rework and ship errands are refused
 ## Proof
 
 `bash bin/agents/tests/test_pr_seal_own.sh` — 23 passed.
+
+RULES/08 was brought to the living-document form after main changed RULES/06: the superseded lines now name the
+exception in place, with the old wording in its CHANGE LOG.

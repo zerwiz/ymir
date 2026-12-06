@@ -79,7 +79,7 @@ writes its board.
 ## The rules (law)
 
 `RULES/` holds the numbered house law; read the rule that governs the task. A change that contradicts a rule must change
-the rule first (append-only). These are the rules a task most often needs; `RULES/README.md` indexes them all.
+the rule first, in place, with a line in its CHANGE LOG. These are the rules a task most often needs; `RULES/README.md` indexes them all.
 
 | file | governs |
 |---|---|
@@ -87,7 +87,7 @@ the rule first (append-only). These are the rules a task most often needs; `RULE
 | `RULES/02-agents.md` | agents: .agents/agents is canonical; harness dirs are symlinks; no mock |
 | `RULES/03-houses.md` | a house is a company (WayOf); domains are never houses |
 | `RULES/05-platforms.md` | one portable core, per-OS installation layers; a core change updates every layer |
-| `RULES/06-append-only.md` | the ledger, the changelog, the log and the rules: append, never rewrite, never lose on a move |
+| `RULES/06-append-only.md` | a document shows the latest text and keeps its history in a CHANGE LOG at the end; data logs append, never rewrite, never lose on a move |
 | `RULES/07-config.md` | configuration is never hardcoded: ports, hosts, paths, credentials resolve from env/config with one documented default |
 | `RULES/13-pi-extensions.md` | Pi extensions: one home per extension, pi's layout (a directory needs index.ts), and valknut-load --check as the gate — two load paths seats nobody |
 | `RULES/25-agnostic-by-construction.md` | one core, every device: probe never assume, a clean skip is a pass, a move is a migration |
@@ -101,3 +101,5 @@ the rule first (append-only). These are the rules a task most often needs; `RULE
 
 - **2026-11-25** — written when the contract was split by topic (plan 369 item 7); its text is folded from the
   sections of the prior `AGENTS.md`, kept verbatim in `docs/contract-history/AGENTS-2026-11-24.md`.
+- **2026-12-06** — the counsellor seat, at the Allfather's word: RULES/06 now reads "a document shows the latest
+  text, its history in its CHANGE LOG; data logs append". Was: "append-only" for the rules and documents.

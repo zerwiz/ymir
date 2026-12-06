@@ -202,6 +202,6 @@ Mapping of Building Blocks to Infrastructure
 
 ## CHANGE LOG
 
-<!-- Append-only (RULES/06): add a dated line for every change; never rewrite an old one. -->
+<!-- RULES/06: the body above always shows the latest text. Add one dated line here per change: who, what, why, source. Never rewrite an old line. -->
 
 - **YYYY-MM-DD** — Written.

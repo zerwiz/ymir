@@ -18,7 +18,7 @@ rules_index[52]{file,subject}:
   "03-houses.md","houses = companies; ownership, records, boundaries"
   "04-hoard.md","Hodd: the one private place — secrets, docs, tenants, identity"
   "05-platforms.md","one portable core + per-OS installation layers; core changes propagate"
-  "06-append-only.md","some records are memory: append, never rewrite, never lose on a move"
+  "06-append-only.md","a document shows the latest text and keeps its history in a CHANGE LOG; data logs append, never lose on a move"
   "07-config.md","configuration is never hardcoded: ports/hosts/paths/credentials resolve from env/config"
   "08-delivery-gate.md","PR-only delivery; treehouse worktrees; sandcastle sandboxes"
   "10-deployed-servers.md","every server/tool the runtime runs lives in the repo and is deployed from it"
