@@ -34,3 +34,14 @@ several pieces at once. Five faults were measured:
 
 Set `STT_MODEL=small.en`, drop `--faster_whisper_stt_gen_language`, and restore the three timing values above. The
 proxy cap and the stop-before-raise order need no rollback.
+
+## Correction (2026-12-06)
+
+*What changed* above claimed the ear was `large-v3` at `int8_float16`. The door's compute type stayed
+`int8` — nothing set `float16` on the CPU path — and `large-v3` then became the default for every
+machine, on the CPU, which no CPU-only seat can pay for; `model-sync.sh` still synced `small.en`.
+The ear is now the multilingual `small` at `int8` by default (`float16` only where the label says the
+card), the sync follows the configured checkpoint, and the answer tongue is a setting with a neutral
+default instead of English written into the prompt. Corrected in
+`2026-12-06-the-note-said-float16-and-the-code-said-int8.md`; judge items 1, 2 and 3 on pull request
+1014.

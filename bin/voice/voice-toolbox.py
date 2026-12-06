@@ -34,6 +34,7 @@ import subprocess
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import voice_tools  # noqa: E402
@@ -44,6 +45,47 @@ SETTINGS = HOME / "state" / "rodd" / "settings.json"
 MEMORY = HOME / "state" / "rodd" / "memory.jsonl"
 LOSSES = HOME / "state" / "rodd" / "losses.jsonl"
 LOOPBACK = ("127.0.0.1", "localhost", "[::1]")
+# the same three names without the brackets an IPv6 Origin carries, so one comparison answers both
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
+
+
+def _origin_host(origin: str) -> str:
+    """The host a browser's Origin header names, normalised: no scheme, no port, no brackets.
+
+    urlsplit does the work because `http://[::1]:8891` is an authority with colons inside it — a plain
+    `split(":")[0]` read it as `[` and refused an IPv6 loopback page that was the operator's own.
+    """
+    try:
+        host = urlsplit(origin or "").hostname or ""
+    except ValueError:
+        host = ""
+    if not host:                                  # a value urlsplit will not read, e.g. a bare word
+        host = (origin or "").split("//")[-1].split(":")[0]
+    return host.strip().strip("[]").lower()
+
+
+def _engine_allowed(origin: str, payload: dict) -> tuple[int, str]:
+    """May this POST raise the engine? (2026-12-06, judge item 4.)
+
+    `/engine` hands the window the helm's own launch — `voice-door.sh host --now` — and `--now` is precisely
+    the flag that steps past the desk guard. That is right for a press on the operator's own window and wrong
+    for any page that can only reach this loopback port, so the door answers two questions before it raises
+    anything:
+
+      * WHO is asking — a loopback Origin, or none at all (`curl` and the electron face send none). A page
+        served from anywhere else is refused 403 and nothing is spawned.
+      * WHAT it is asking — an explicit `{"action": "start"}`. A bare POST no longer starts a GPU process;
+        an ambiguous one is refused 400 with the shape it should send.
+
+    Returns (0, "") when the press may go ahead, otherwise (code, detail).
+    """
+    if origin and _origin_host(origin) not in LOOPBACK_HOSTS:
+        return 403, "the engine door opens only to a window on this machine"
+    action = str((payload or {}).get("action") or "").strip().lower()
+    if action != "start":
+        return 400, 'the engine door needs an explicit press: {"action": "start"}'
+    return 0, ""
+
 
 # A memory item that asks her to MERGE is void (plan 254 B7, 2026-11-11): merging is the
 # Allfather's hand (Rule 08), and an instruction to merge that sits in her memory is one she
@@ -309,8 +351,7 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin") or ""
         if not origin:
             return
-        host = origin.split("//")[-1].split(":")[0]
-        if host in LOOPBACK:
+        if _origin_host(origin) in LOOPBACK_HOSTS:
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Vary", "Origin")
 
@@ -375,7 +416,12 @@ class Handler(BaseHTTPRequestHandler):
             payload = {}
 
         if self.path.startswith("/engine"):
-            # the window's own button raises a stopped engine (2026-12-05); returns at once
+            # the window's own button raises a stopped engine (2026-12-05); returns at once.
+            # WHO and WHAT are asked first (2026-12-06): see _engine_allowed — a non-loopback Origin is 403
+            # and an implicit press is 400, so no stray page can raise a process with --now on this seat.
+            code, why = _engine_allowed(self.headers.get("Origin") or "", payload if isinstance(payload, dict) else {})
+            if code:
+                return self._json(code, {"ok": False, "detail": why})
             return self._json(200, _engine_start())
 
         if self.path.startswith("/session"):
