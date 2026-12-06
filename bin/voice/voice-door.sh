@@ -34,9 +34,11 @@
 #   YMIR_VOICE_PORT          host port                      (default 8890)
 #   YMIR_VOICE_HOST          host machine, as ssh knows it  (default: probe fleet order)
 #   YMIR_VOICE_STT           stt backend                     (default faster-whisper)
-#   YMIR_VOICE_STT_MODEL     stt model                       (default small.en)
+#   YMIR_VOICE_STT_MODEL     stt model                       (default small: multilingual)
 #   YMIR_VOICE_STT_DEVICE    auto|cpu|cuda                   (default cpu)
-#   YMIR_VOICE_STT_COMPUTE   compute type                    (default int8)
+#   YMIR_VOICE_STT_COMPUTE   compute type                    (default int8; float16 on a card)
+#   YMIR_VOICE_STT_LANGUAGE  the language the ear hears      (default auto: detect each turn)
+#   YMIR_VOICE_ANSWER_LANGUAGE  the tongue it answers in     (default auto: the one spoken to it)
 #   YMIR_VOICE_TTS           tts backend                     (default kokoro)
 #   YMIR_VOICE_TTS_VOICE     kokoro voice                    (default af_nicole)
 #   YMIR_VOICE_HEAD_URL      OpenAI-compatible chat endpoint  (default http://127.0.0.1:8080/v1)
@@ -81,14 +83,22 @@ if [ -r "${XDG_CONFIG_HOME:-$HOME/.config}/ymir/voice.env" ]; then
 fi
 # read AFTER the machine's voice.env (2026-11-16: a Mac that named the multilingual `small` still got `small.en`)
 STT="${YMIR_VOICE_STT:-faster-whisper}"
-# a MULTILINGUAL ear by default (2026-12-05, the Allfather speaks Swedish): an `.en` checkpoint resolves every
-# turn to English whatever language is asked for — small.en could not hear Swedish and said so as English.
-STT_MODEL="${YMIR_VOICE_STT_MODEL:-large-v3}"
+# A MULTILINGUAL EAR, AND A SMALL ONE (RULES/25): the default is the checkpoint every device can run. An `.en`
+# checkpoint resolves every turn to English whatever tongue was spoken, which is why it is not the default; but
+# `large-v3` needs several GB of weights and a card to keep up, so it is a machine's own choice in its voice.env
+# or on YMIR_VOICE_STT_MODEL — never the default the whole fleet inherits.
+STT_MODEL="${YMIR_VOICE_STT_MODEL:-small}"
 STT_DEVICE="${YMIR_VOICE_STT_DEVICE:-cpu}"
+# int8 is the compute type that needs no card (the CPU path); a machine that puts the ear on the card sets
+# YMIR_VOICE_STT_COMPUTE=float16 (and YMIR_VOICE_GPU=on does both, below).
 STT_COMPUTE="${YMIR_VOICE_STT_COMPUTE:-int8}"
 # the language the ear transcribes in: 'auto' detects it each turn and forwards the code to the LLM and TTS,
-# so Swedish is understood as Swedish and English as English (a multilingual checkpoint is required for this)
+# so each tongue is transcribed as itself (a multilingual checkpoint is required for this)
 STT_LANGUAGE="${YMIR_VOICE_STT_LANGUAGE:-auto}"
+# THE TONGUE IT ANSWERS IN (RULES/25). 'auto' — the neutral default — answers in the language it was spoken to.
+# A code or a name ('sv', 'Swedish', 'en') pins one tongue whatever was spoken. No language of one operator's
+# household is written into this door, which every fleet inherits.
+ANSWER_LANGUAGE="${YMIR_VOICE_ANSWER_LANGUAGE:-auto}"
 TTS="${YMIR_VOICE_TTS:-kokoro}"
 TTS_VOICE="${YMIR_VOICE_TTS_VOICE:-af_nicole}"
 HEAD_URL="${YMIR_VOICE_HEAD_URL:-http://127.0.0.1:8080/v1}"
@@ -158,7 +168,7 @@ raise_head_proxy() {
 }
 
 case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  -h|--help|"") sed -n '2,43p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'; exit 0 ;; esac
+  -h|--help|"") sed -n '2,45p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'; exit 0 ;; esac
 CMD="${1-}"; shift || true
 DO_STOP=0; DO_INSTALL=0; DO_NOW="${YMIR_DESK_NOW:-0}"
 case "$CMD" in status|which-host|host|client|plan|--install|install|start|stop|log) ;; *) printf 'error: unknown command %s\nhelp: bin/voice/voice-door.sh [status|host|client|plan|--install]\n' "$CMD" >&2; exit 2 ;; esac
@@ -243,6 +253,19 @@ host_answers_on() {
     "curl -s -o /dev/null --max-time 3 http://127.0.0.1:$PORT/ || curl -s -o /dev/null --max-time 3 http://127.0.0.1:$PORT/docs" 2>/dev/null
 }
 
+# THE ANSWER-LANGUAGE CLAUSE, built from ANSWER_LANGUAGE (RULES/25). Neutral by default: the voice answers in
+# the tongue it was spoken to, which is the one rule true in every home. A seat that wants one tongue pinned
+# sets YMIR_VOICE_ANSWER_LANGUAGE there, and this prompt follows it — the door never carries a household's tongue.
+answer_language_clause() {
+  local want; want="$(printf '%s' "$ANSWER_LANGUAGE" | tr '[:upper:]' '[:lower:]' | tr -d "\"'")"
+  case "$want" in
+    ""|auto|neutral|same)
+      printf '%s' "Answer in the language he spoke to you in; never switch tongue mid-answer." ;;
+    *)
+      printf '%s' "Always answer in $(printf '%s' "$ANSWER_LANGUAGE" | tr -d "\"'"), whatever language he addressed you in; never switch tongue mid-answer." ;;
+  esac
+}
+
 HOST_ARGV=()
 build_host_argv() {
   HOST_ARGV=(
@@ -253,7 +276,7 @@ build_host_argv() {
     --llm_backend chat-completions --responses_api_base_url "$HEAD_URL"
     --responses_api_stream true --model_name "$HEAD_MODEL"
     --init_chat_role system
-    --init_chat_prompt "You are $VOICE_NAME, the Allfather's voice. Speak in one or two short sentences. Always answer in English, whatever language he addressed you in: understand Swedish, but answer in English, and never switch language mid-answer. When he asks about his own notes, plans, lists or files, use search_home and read_home_file (never the vault — it is closed to you); when he asks you to record something, use add_todo; for any request with more than one step, FIRST call plan_write and read the numbered steps back to him, and only send after he approves the STEPS; check context_left on a long conversation so you summarise before the window fills; when he asks for work to be done, ask him out loud for permission first — call hand_over WITHOUT confirm, hear his yes, then call again with confirm=true; never send a worker on your own reading of his intent; after sending, tell him you will report when he asks, and when he asks whether a worker is done use errand_state and answer from it — never say a worker finished without checking; when a question is about past work or decisions, call recall first. Never claim a merge or a push: you dispatch, he decides."
+    --init_chat_prompt "You are $VOICE_NAME, $OPERATOR_NAME's voice. Speak in one or two short sentences. $(answer_language_clause) When he asks about his own notes, plans, lists or files, use search_home and read_home_file (never the vault — it is closed to you); when he asks you to record something, use add_todo; for any request with more than one step, FIRST call plan_write and read the numbered steps back to him, and only send after he approves the STEPS; check context_left on a long conversation so you summarise before the window fills; when he asks for work to be done, ask him out loud for permission first — call hand_over WITHOUT confirm, hear his yes, then call again with confirm=true; never send a worker on your own reading of his intent; after sending, tell him you will report when he asks, and when he asks whether a worker is done use errand_state and answer from it — never say a worker finished without checking; when a question is about past work or decisions, call recall first. Never claim a merge or a push: you dispatch, he decides."
     --vad silero --thresh "$VAD_THRESH" --min_speech_ms "$MIN_SPEECH_MS" --min_silence_ms "$MIN_SILENCE_MS" --speculative_reopen_ms "$REOPEN_MS"
     --smart_turn_max_wait_ms "$SMART_TURN_WAIT_MS"
     --num_pipelines "$PIPELINES" --chat_size "${CHAT_SIZE:-12}"
@@ -277,13 +300,15 @@ cmd_status() {
   key="$([ -n "$HEAD_KEY_NAME" ] && echo "ref:$HEAD_KEY_NAME" || echo "none")"
   road="local"
   [ -n "$host" ] && [ "$host" != "$(hostname -s)" ] && road="tunnel"
-  printf 'voice[7]{key,value}:\n'
+  printf 'voice[9]{key,value}:\n'
   printf '  "engine","%s"\n' "${eng:-ABSENT — run: voice-door.sh --install}"
   printf '  "port","%s"\n' "$PORT"
   printf '  "host seat","%s"\n' "${host:-none reachable}"
   printf '  "road","%s"\n' "$road"
   printf '  "head","%s %s"\n' "$HEAD_URL" "${HEAD_MODEL:-MODEL-UNSET}"
   printf '  "head key","%s"\n' "$key"
+  printf '  "ear","%s · %s · %s · tongue %s"\n' "$STT_MODEL" "$STT_DEVICE" "$STT_COMPUTE" "$STT_LANGUAGE"
+  printf '  "answers in","%s"\n' "$ANSWER_LANGUAGE"
   printf '  "answers now","%s"\n' "$([ -n "$host" ] && host_answers_on "$host" && echo 'yes (on the host seat)' || echo no)"
   [ -n "${eng:-}" ] || return 1
   return 0
@@ -356,10 +381,20 @@ cmd_host() {
     CUDA_VISIBLE_DEVICES=""
   fi
   local cu; cu="$(cuda_lib_path || true)"
-  # YMIR_VOICE_DRY=1 prints what would be raised and changes nothing (the tests, and a look before a leap)
+  # YMIR_VOICE_DRY=1 prints what would be raised, IN THE ORDER IT WOULD RUN, and changes nothing (the tests, and
+  # a look before a leap). The ORDER is the point, so the dry run states it as numbered steps: the head proxy is
+  # PartOf the engine, so the engine is stopped FIRST — a proxy raised before that stop was killed by it, and the
+  # engine's warm-up then met a closed door (APIConnectionError at start-up).
   if [ "${YMIR_VOICE_DRY:-0}" = 1 ]; then
     build_host_argv
-    say "dry: would raise $UNIT: $eng serve ${engine_pin[*]:-} stt_device=$STT_DEVICE CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES-<unset>}"
+    if [ "${RODD_HEAD_MODE_RESOLVED:-local}" = "online" ]; then
+      say "dry: 1/3 stop $UNIT (the head proxy is PartOf it, so it goes with the stop)"
+      say "dry: 2/3 raise the head proxy on the loopback port"
+    else
+      say "dry: 1/3 stop $UNIT (no head proxy: the head is local)"
+      say "dry: 2/3 no head proxy to raise — the head is local"
+    fi
+    say "dry: 3/3 raise $UNIT: $eng serve ${engine_pin[*]:-} stt_device=$STT_DEVICE CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES-<unset>}"
     return 0
   fi
   mkdir -p "$STATE_DIR"

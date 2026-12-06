@@ -5,14 +5,16 @@
 #   bin/voice/model-sync.sh pull   [--from <seat>] [--only kokoro|whisper|vad]
 #
 # WHY: the fleet already holds every model the voice needs. On a metered link — a phone
-# hotspot — a first run that re-downloads 800 MB of weights (Kokoro 313 MB + faster-whisper
-# small.en 464 MB + the Smart Turn VAD) is the difference between a working evening and a
-# spent data plan. The seat that has them is the seat that sends them, over ssh, on the LAN
-# or the tailnet.
+# hotspot — a first run that re-downloads hundreds of MB of weights (Kokoro 313 MB + the
+# faster-whisper checkpoint the door is set to + the Smart Turn VAD) is the difference between
+# a working evening and a spent data plan. The seat that has them is the seat that sends them,
+# over ssh, on the LAN or the tailnet.
 #
 # The models, and where they live:
 #   Kokoro-82M            ~/.cache/huggingface/hub/models--hexgrad--Kokoro-82M
-#   faster-whisper small  ~/.cache/huggingface/hub/models--Systran--faster-whisper-small.en
+#   faster-whisper       ~/.cache/huggingface/hub/models--Systran--faster-whisper-<model>
+#                        (<model> is the door's own YMIR_VOICE_STT_MODEL — `small`, the multilingual
+#                        default, here or in the machine's voice.env; large-v3 is a seat's own choice)
 #   Smart Turn v3.2       ~/.cache/huggingface/hub/models--pipecat-ai--smart-turn-v3
 #
 # The HEAD is never copied: it stays on the rail and is reached over the network
@@ -25,7 +27,19 @@ HUB="${HF_HOME:-$HOME/.cache/huggingface}/hub"
 say() { printf '%-46s %s\n' "$1" "$2"; }
 
 SETS_kokoro="models--hexgrad--Kokoro-82M"
-SETS_whisper="models--Systran--faster-whisper-small.en"
+# WHICH EAR WEIGHTS (2026-12-06, judge item 2). The whisper set follows the model the door is configured with,
+# read the same way the door reads it — YMIR_VOICE_STT_MODEL, then this machine's own voice.env — so a sync and a
+# start can never name two different checkpoints (`small` is the multilingual default; `.en` and `large-v3` are
+# what a seat chose). One checkpoint named here for every machine is how a CPU-only seat inherited `large-v3`.
+whisper_model() {
+  local m="${YMIR_VOICE_STT_MODEL:-}"
+  if [ -z "$m" ] && [ -r "${XDG_CONFIG_HOME:-$HOME/.config}/ymir/voice.env" ]; then
+    m="$(sed -n 's/^[[:space:]]*YMIR_VOICE_STT_MODEL[[:space:]]*=[[:space:]]*//p' \
+         "${XDG_CONFIG_HOME:-$HOME/.config}/ymir/voice.env" 2>/dev/null | tail -1 | tr -d "\"'")"
+  fi
+  printf '%s' "${m:-small}"
+}
+SETS_whisper="models--Systran--faster-whisper-$(whisper_model)"
 SETS_vad="models--pipecat-ai--smart-turn-v3"
 
 from_seat() {

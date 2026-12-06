@@ -29,3 +29,15 @@ path goes stale.
   `$HOME` is expanded; a pin without the door falls through to the toolbox's own tree.
 - Live: engine stopped, button shown, pressed, engine answered and the button withdrew (14 s cold; 109 s when the
   online head's warm-up took 95 s).
+
+## Correction (2026-12-06)
+
+`POST /engine` above answered **any** POST, and the launch it hands down is `voice-door.sh host
+--now` — the one flag that steps past the desk guard. A page that could reach the toolbox's loopback
+port could therefore raise a GPU process with the guard bypassed. The door now asks two questions
+first: a **non-loopback `Origin` is refused 403**, and a bare POST is refused 400 because the press
+must say `{"action": "start"}`. Nothing is spawned on either refusal. Proved by
+`tests/test_voice_toolbox_engine_door.py` (gate row `voice-engine-door`) over a real socket, and by
+the four states of `_engine_start()` — answering, younger than 240 s, hung past 240 s, spawn failure.
+Note for the window: the button must send `{"action": "start"}`, and an older face that sends nothing
+now reads the 400's own detail. Judge item 4 on pull request 1014.

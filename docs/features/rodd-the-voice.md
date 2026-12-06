@@ -14,6 +14,49 @@ errand's id and read its state back when you ask.
 It is a **pipeline of overlapping stages**, not a request: `VAD → ear (STT) → head (LLM) →
 mouth (TTS)`, with the microphone closed while it speaks so it can never answer itself.
 
+## The ear, the tongue and the turn boundary
+
+**The ear hears every tongue it was made for, and hears it as itself.** The checkpoint is
+`small` — the multilingual one, small enough for a CPU-only seat — and the language is `auto`,
+so each turn is transcribed in whatever was actually spoken and that code travels to the head
+and the mouth. An `.en` checkpoint (`small.en`) transcribes every turn as English whatever was
+said, which is why it is not the default; `large-v3` is sharper and needs several GB of weights
+and a card to keep up, so it is a choice a machine makes for itself, never an inheritance.
+
+**The tongue it answers in is a setting, and its default is neutral**: `YMIR_VOICE_ANSWER_LANGUAGE=auto`
+answers in the language it was spoken to, and never switches mid-answer. A seat that wants one
+tongue pinned sets `sv`, `English`, `en` — the prompt follows the setting, so no home's language
+is written into the door every fleet inherits.
+
+**A turn ends at a pause, not at a breath.** The detector needs `MIN_SILENCE_MS` 700 ms of quiet
+before it calls a turn over, reopens speculatively after `REOPEN_MS` 600 ms, and waits at most
+`SMART_TURN_WAIT_MS` 1200 ms for the endpoint to be decided. Speech must run `MIN_SPEECH_MS`
+200 ms to count, under a `VAD_THRESH` of 0.45. The older values — 300 / 400 / 500 — ended a turn
+in the middle of a normal sentence, so one sentence became three answers.
+
+## Start a stopped engine from the window
+
+The engine is **meant** to stop: the idle watcher lets the card go after five quiet minutes, and a
+start can die during warm-up. The window cannot run a shell, so the toolbox (`:8891`) carries one
+door that raises it — `POST /engine`, with the body `{"action": "start"}`.
+
+It runs the helm's own launch, `voice-door.sh host --now`, detached, and answers at once; the
+window then polls `/desk` until `engine_up`. **The tree is resolved at every press**, so a pressed
+button raises the engine from the pin as it stands now rather than from the release the toolbox was
+started under — a pin that flips does not restart the toolbox, and the old ear, the old turn timing
+and the old head proxy used to come back with it.
+
+Two refusals guard the door, because `--now` is the one flag that steps past the desk guard:
+
+- a **non-loopback `Origin`** is answered **403** and nothing is spawned — only a page on this
+  machine may raise a process here (`curl` and the electron face send no `Origin` at all, and are
+  allowed);
+- a POST that does not say `{"action": "start"}` is answered **400**, with the shape it should
+  send. A bare request no longer starts anything.
+
+One press per start: a raise younger than 240 s is not repeated, and an older one is a start that
+hung, which a press may replace.
+
 ## What you need
 
 - the engine in its own venv: `speech-to-speech` (the door installs it with `--install`);
@@ -102,13 +145,21 @@ in the window after a page load, with no other wiring.
 ## The knobs you are likely to change
 
 ```sh
-YMIR_VOICE_NAME=Skirnir         # what it answers to
-YMIR_VOICE_HEAD_MODEL=<id>      # REQUIRED: a model the seat's own catalog lists
-YMIR_VOICE_STT_DEVICE=cuda      # cpu (int8) or cuda (float16) — cuda needs the CUDA-12 wheels
-YMIR_VOICE_TTS_VOICE=af_nicole  # any Kokoro voice
-YMIR_VOICE_BARGE_IN=1           # let the mic stay open while it speaks (only with echo cancellation)
-YMIR_VOICE_TOOLS=0              # the hands off
-YMIR_VOICE_PORT=8890            # never 8765 — that port is the house's own mouth
+YMIR_VOICE_NAME=Skirnir             # what it answers to
+YMIR_VOICE_OPERATOR=<name>          # whose voice it is, as the prompt says it
+YMIR_VOICE_HEAD_MODEL=<id>          # REQUIRED: a model the seat's own catalog lists
+YMIR_VOICE_STT_MODEL=small          # the multilingual ear; large-v3 on a seat whose card pays for it
+YMIR_VOICE_STT_LANGUAGE=auto        # 'auto' hears each tongue as itself; a code pins one
+YMIR_VOICE_ANSWER_LANGUAGE=auto     # 'auto' answers in the language spoken; 'sv', 'English' pin one
+YMIR_VOICE_STT_DEVICE=cpu           # cpu (int8) or cuda (float16) — cuda needs the CUDA-12 wheels
+YMIR_VOICE_STT_COMPUTE=int8         # int8 on the CPU; float16 on the card
+YMIR_VOICE_MIN_SILENCE_MS=700       # quiet that ends a turn
+YMIR_VOICE_REOPEN_MS=600            # speculative reopen grace
+YMIR_VOICE_SMART_TURN_WAIT_MS=1200  # the endpointing ceiling
+YMIR_VOICE_TTS_VOICE=af_nicole      # any Kokoro voice
+YMIR_VOICE_BARGE_IN=1               # let the mic stay open while it speaks (only with echo cancellation)
+YMIR_VOICE_TOOLS=0                  # the hands off
+YMIR_VOICE_PORT=8890                # never 8765 — that port is the house's own mouth
 ```
 
 Every value has one documented default in the door's header. Nothing about a machine, a key
@@ -128,7 +179,14 @@ head key is read by NAME from the vault (or from the seat's own pi auth for its 
   opens. It is never exposed on a network.
 - **A cold model swap is not a latency.** Pin one head and let the door warm it, or the first
   turn pays the loader.
-- **The ear on CPU is slow** (about 2.3 s a turn). On the card it is about 0.16 s.
+- **The ear on CPU is slow** (about 2.3 s a turn with a large checkpoint). On the card it is about
+  0.16 s. `small` is what makes a CPU-only seat usable at all.
+- **The mouth has no every-tongue.** Kokoro speaks a fixed set of languages, so an answer in one it
+  does not have is spoken by the nearest voice it does. A neutral default buys an honest
+  transcription and a correct answer, not a native accent.
+- **A missing checkpoint is not downloaded.** The engine unit runs with `HF_HUB_OFFLINE=1`, so a seat
+  that changes `YMIR_VOICE_STT_MODEL` must take the weights over the network first:
+  `bin/voice/model-sync.sh pull --only whisper` (it follows the same configured model).
 - **The voice dispatches, it never seals.** It cannot merge, push, delete or spend. Those stay
   the Allfather's word.
 
@@ -148,6 +206,13 @@ head key is read by NAME from the vault (or from the seat's own pi auth for its 
 
 ## CHANGE LOG
 
+- **2026-12-06** — the judges' six items on pull request 1014: a new *The ear, the tongue and the turn
+  boundary* section (the multilingual `small` default, the neutral answer-language setting, and the
+  700/600/1200 ms turn boundary) and a new *Start a stopped engine from the window* section (`POST
+  /engine`, the 403 for a foreign Origin, the required `{"action": "start"}`, and the 240 s rule);
+  the knobs list gained the ear, the tongue and the three timing values; the limits gained the
+  Kokoro tongue gap, the no-automatic-download rule and the CPU/`small` note. Why: the page did not
+  describe what the 2026-12-05 changes made true. Source: the judge on PR 1014, items 1, 4, 6.
 - **2026-11-07** — written. The operator's page for Rödd, the streaming voice: the door, the fifteen
   hands (now twenty-five), the app, the toolbox, and the faults each one paid for. Appended to, never
   rewritten (RULES/06).
