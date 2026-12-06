@@ -17,6 +17,3 @@ covers only the errand that owns the branch: rework and ship errands are refused
 
 RULES/08 was brought to the living-document form after main changed RULES/06: the superseded lines now name the
 exception in place, with the old wording in its CHANGE LOG.
-
-RULES/08 was brought to the living-document form after main changed RULES/06: the superseded lines now name the
-exception in place, with the old wording in its CHANGE LOG.

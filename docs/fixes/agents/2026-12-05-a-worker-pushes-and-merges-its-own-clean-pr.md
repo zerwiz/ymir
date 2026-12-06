@@ -19,10 +19,8 @@ elsewhere. The Allfather's words, 2026-12-05: *"we fix that. reviewers and pr wo
   denials. Only its `$comment` changed. The judge profile is unchanged.
 - The fixed core (`eindri-core.md`, `saga-head-core.md`), the delivery topic, RULES/08 (appended), the send-an-eindri
   runbook and the pr-seal feature page say the same thing. Batch errands still commit and do not push.
-
-**Added 2026-12-06:** the door also requires the caller's checkout to stand on the PR's head branch. Without it any
-worker could merge another errand's PR. This is a check in a script, not a credential fence, and the road asks for no
-independent review before the merge.
+- The caller must stand in the errand's recorded worktree on the head branch. These are script checks, not a credential
+  fence, and the road asks for no independent review before the merge.
 
 ## Proof
 

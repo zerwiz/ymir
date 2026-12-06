@@ -232,11 +232,6 @@ or a body saying it was gathered by `gather.sh`, takes `--merge`; every other PR
 `ship.sh`, `queue-warden.sh` and `pr-seal.sh` ask it. The fix note is
 `docs/fixes/forge/2026-11-12-the-merge-method-follows-the-prs-kind.md`.
 
-## CHANGE LOG
-
-- **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
-- 2026-11-28 — added "Who mends a pull request": the heart only, never another person's branch unasked.
-
 ## 2026-11-14 — the queue-warden is not a merger, so it asks nothing of the merge method
 
 The paragraph above names three doors that ask `bin/forge/merge-method.sh` which flag a PR takes. One
@@ -365,6 +360,8 @@ The tool is `bin/agents/pr-seal.sh own`; the test is `bin/agents/tests/test_pr_s
 
 ## CHANGE LOG
 
+- **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- 2026-11-28 — added "Who mends a pull request": the heart only, never another person's branch unasked.
 - **2026-12-06** — the counsellor seat, at the Allfather's word (RULES/06 rewritten): the `RULES/*.md` row of the document road now says a rule edited in place goes by PR. Was: "the rules are append-only".
 - **2026-12-05** — a worker seat, at the Allfather's word in its errand brief: added the author's road (ymir PR #1007).
   The seal section, its *who merges* row, the green-PR **Who merges** row and the judge section now name it as their one
