@@ -163,6 +163,24 @@ if wanted "$@"; then
   [ "$rc" = 0 ] && ok "$CASE exits 0" || bad "$CASE exits 0" "rc=$rc"
 fi
 
+# ── LateWatch: the watch ran hours late, the brief HAD run that day — no alarm ──────
+# 2026-12-05: the clock had retired, the 07:05 row caught up at 15:44 and called a brief that ran at
+# 07:00 "did not run" (523m old, past the window). A run on the day being judged is this morning's.
+CASE=LateWatch
+if wanted "$@"; then
+  c=$(seat latewatch)
+  LATE_STAMP="$(date -u -d '9 hours ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-9H +%Y-%m-%dT%H:%M:%SZ)"
+  LATE_DAY="$(date -d '9 hours ago' +%Y-%m-%d 2>/dev/null || date -v-9H +%Y-%m-%d)"
+  SAVED_TODAY="$TODAY"; TODAY="$LATE_DAY"
+  printf '%s cron run: %s\nbriefing: wrote x (1 bytes)\n' "$LATE_STAMP" "$WATCHED" >"$c/state/cron.log"
+  brief "$c" 'drafts: none — nothing is written and left unwritten'
+  run "$c" 0 >/dev/null; rc=$?
+  [ "$rc" = 0 ] && ok "$CASE exits 0" || bad "$CASE exits 0" "rc=$rc"
+  grep -q "did not run" "$c/notify.log" 2>/dev/null && bad "$CASE does not cry 'did not run'" "$(cat "$c/notify.log")" \
+    || ok "$CASE does not cry 'did not run' for a brief that ran that day"
+  TODAY="$SAVED_TODAY"
+fi
+
 # ── OldShape: a brief written before the drafts line existed is not a clean day ──────
 CASE=OldShape
 if wanted "$@"; then
