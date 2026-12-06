@@ -16,7 +16,7 @@ Read this once. It is the ground the errand stands on; the errand itself follows
 
 - The **code repository is public**. Never a secret, a key, a name, a plan, a client or a note in
   it — not in a file, a comment, a fixture or a commit message. Every change leaves by **pull
-  request**; a worker commits on its own branch and does not push unless its brief says so.
+  request**; a worker commits on its own branch and pushes only when its brief says so (the 2026-12-05 rule: a brief that says push and merge lets it push its own branch and merge its own clean PR through `bin/agents/pr-seal.sh own <n> --repo <r> --head <sha>`; main is never pushed to).
 - **`$YMIR_HOME`** (resolved by `bin/vault/hoard-lib.sh`, never guessed) is the operator's
   **private** repository: plans, memory, identity and secrets. Secrets are never staged. Edit it
   through `bin/vault/home-sync.sh begin` before the edit and `ship "<msg>" <paths>` straight after.
@@ -71,7 +71,7 @@ Read this once. It is the ground the errand stands on; the errand itself follows
 - **Test in the real window** through DevTools (`YMIR_DEVTOOLS_PORT`): on this machine first, and
   from a release on a second machine, before calling it done.
 - **One fix note per change** in `docs/fixes/<component>/`, and a test when behaviour changed.
-- **Commit on your own branch** (`eindri/<errand>`) and **do not push** — the helm gathers one PR.
+- **Commit on your own branch** (`eindri/<errand>`). **Push it and merge your own clean PR only when your brief says so** (`bin/agents/pr-seal.sh own`, where the registry grants it); with no such word, do not push — the helm gathers one PR. Never push to `main`, never run `gh pr merge` yourself.
 
 ## Your report counts only with its record
 
