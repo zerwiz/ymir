@@ -27,10 +27,24 @@ REG="$HOME_DIR/hodd/identity/services.yaml"
 CD="${CLOUDFLARED_DIR:-$HOME/.cloudflared}"
 quiet=0; [ "${1:-}" = "--quiet" ] && quiet=1
 
-rows=$(python3 - "$REG" "$CD" <<'PY'
+# Off at the desk is not down (2026-12-06, his word: "warnings if it is on but down, not if I turn it
+# off"). The desk's switch (gimle-svc stop NAME) leaves a mark in the switch dir; a surface whose host is
+# the url of a switched-off service is reported OFF and never counted as failing.
+SWITCH_DIR="${GIMLE_SWITCH_DIR:-$HOME/.local/state/gimle/switched-off}"
+SVC_LIST="${GIMLE_SERVICES_FILE:-$HOME_DIR/config/gimle/services.yaml}"
+
+rows=$(python3 - "$REG" "$CD" "$SWITCH_DIR" "$SVC_LIST" <<'PY'
 import sys,yaml,glob,os,re
 reg=yaml.safe_load(open(sys.argv[1]))
 cd=sys.argv[2]
+off_hosts=set()
+try:
+    marks=set(os.listdir(sys.argv[3]))
+    for svc in (yaml.safe_load(open(sys.argv[4])) or {}).get('services',[]) if marks else []:
+        if svc.get('name') in marks and svc.get('url'):
+            off_hosts.add(re.sub(r'^https?://','',svc['url']).split('/')[0])
+except (OSError, yaml.YAMLError):
+    pass
 names=set()
 for cfg in glob.glob(os.path.join(cd,'config*.yml')):
     for m in re.finditer(r'hostname:\s*(\S+)', open(cfg,encoding='utf-8',errors='ignore').read()):
@@ -39,13 +53,21 @@ for s in reg.get('services',[]):
     url=s.get('public_url')
     if not url: continue
     host=re.sub(r'^https?://','',url).split('/')[0]
-    print('\t'.join([s['id'], host, 'yes' if host in names else 'no', s.get('criticality','')]))
+    # `wanted` before `criticality`: read with a tab IFS folds an empty field, so the optional one goes last
+    print('\t'.join([s['id'], host, 'yes' if host in names else 'no', 'off' if host in off_hosts else 'on',
+                     s.get('criticality','')]))
 PY
 )
 
-pass=0; fail=0; out=""
-while IFS=$'\t' read -r id host road crit; do
+pass=0; fail=0; off=0; out=""
+while IFS=$'\t' read -r id host road wanted crit; do
   [ -z "$id" ] && continue
+  if [ "${wanted:-on}" = off ]; then
+    off=$((off+1))
+    printf -v line '%-14s %-32s %-5s %-5s %-6s %-5s %s\n' "$id" "$host" "-" "-" "-" "OFF" "switched off at the desk"
+    out+="$line"$'\n'
+    continue
+  fi
   why=""; note=""
   dns=$(getent hosts "$host" >/dev/null 2>&1 && echo yes || echo no)
   code=$(curl -s -o /dev/null -w '%{http_code}' -m 10 "https://$host/" 2>/dev/null)
@@ -80,12 +102,12 @@ while IFS=$'\t' read -r id host road crit; do
 done <<< "$rows"
 
 if [ "$quiet" -eq 1 ]; then
-  printf 'gimle-tunnels: %s up · %s failing\n' "$pass" "$fail"
+  printf 'gimle-tunnels: %s up · %s failing%s\n' "$pass" "$fail" "$([ "$off" -gt 0 ] && echo " · $off switched off")"
   [ "$fail" -eq 0 ] && exit 0 || exit 1
 fi
 
 printf 'GIMLÉ ON THE TUNNELS — %s\n\n' "$(date -u +%FT%TZ)"
 printf '%-14s %-32s %-8s %-7s %-8s %-5s %s\n' SURFACE HOSTNAME ROAD DNS HTTP STATE WHY
 printf '%s' "$out"
-printf '\n%s up · %s failing\n' "$pass" "$fail"
+printf '\n%s up · %s failing · %s switched off\n' "$pass" "$fail" "$off"
 [ "$fail" -eq 0 ] && exit 0 || exit 1

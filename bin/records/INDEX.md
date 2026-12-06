@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[86]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[87]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "agents-status.sh","agents-status.sh — which agents are running, where, on what work, and which are idle.","tool","wired","keep",1,50,"unproven","stamped"
   "audit-apply.sh","audit-apply.sh — turn an audit into work, in one door.","tool","wired","keep",0,98,"no-caller","stamped"
   "behind.sh","behind.sh — the arithmetic of being behind: opened/closed this week, net, stale-30d, unbuilt phases.","tool","wired","keep",0,48,"no-caller","stamped"
@@ -41,7 +41,7 @@ bin[86]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "events-search.sh","events-search.sh — door to the events store (search).","tool","wired","keep",0,14,"unproven","forwards"
   "events-tail.sh","events-tail.sh — door to the events store (tail).","tool","wired","keep",0,14,"unproven","forwards"
   "events.py","'''events.py — the one writer of the events store (plan 333 phase 1, plan 332).","tool","wired","keep",4,258,"unproven","own"
-  "gimle-tunnels-check.sh","gimle-tunnels-check.sh — every Gimlé surface must be reachable on a tunnel, and we must KNOW it is, not assume it.","tool","wired","keep",4,92,"unproven","stamped"
+  "gimle-tunnels-check.sh","gimle-tunnels-check.sh — every Gimlé surface must be reachable on a tunnel, and we must KNOW it is, not assume it.","tool","wired","keep",5,114,"unproven","stamped"
   "grade.sh","grade.sh — Dellingr: how fresh is a document?","tool","wired","keep",2,31,"unproven","stamped"
   "header.sh","header.sh — the declared-truth header of a home document: check, or apply a minimal one.","tool","wired","keep",2,30,"unproven","stamped"
   "home_shelves.py","'''home_shelves.py — the home's four shelves for Python, behind the ONE resolver (plan 331.6).","tool","wired","keep",2,101,"unproven","own"
@@ -95,6 +95,7 @@ bin[86]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_project_registry.sh","test_project_registry.sh — the reader of how every project is handled (plan 345), proven on a fixture registry.","tool","wired","keep",0,84,"unproven","-"
   "test_todo_board.py","'''test_todo_board — the to-do board door, against a fake board (no network, a fenced home).","tool","wired","keep",0,208,"unproven","-"
   "test_tunnel_patience.sh","test_tunnel_patience.sh — a slow origin is not an absent one, and a silent one still fails.","tool","wired","keep",1,46,"unproven","-"
+  "test_tunnels_switched_off.sh","test_tunnels_switched_off.sh — a surface switched off at the desk is OFF, not failing (2026-12-06).","tool","wired","keep",0,28,"unproven","-"
   "test_weave_needed.sh","test_weave_needed.sh — the hook weaves only when a register's input is staged (plan 369 item 9).","tool","wired","keep",0,42,"unproven","-"
   "todo.sh","todo.sh — the operator's to-do, as cards on the board.","tool","tested","keep",8,14,"tested","forwards"
   "todo_board.py","'''todo_board — the operator's to-do lives on a board, and this is the one door that writes it.","tool","wired","keep",2,796,"unproven","own"
@@ -116,8 +117,8 @@ bin[86]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "wyrd-db.sh","wyrd-db.sh — the database layer (W0040).","tool","wired","keep",0,49,"unproven","own"
   "ymir-state.sh","ymir-state.sh — the DOOR to the engine's STATE module (`src/ymir_runtime/state/`).","tool","tested","keep",14,44,"tested","own"
 
-**Tally.** verdict: wired=74, tested=12
+**Tally.** verdict: wired=75, tested=12
 
-**Tally.** disposition: keep=85, migrate → src/ymir_runtime/library.py=1
+**Tally.** disposition: keep=86, migrate → src/ymir_runtime/library.py=1
 
-**Tally.** state: unproven=67, tested=12, no-caller=7
+**Tally.** state: unproven=68, tested=12, no-caller=7

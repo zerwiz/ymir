@@ -101,6 +101,10 @@ units:
     description: "desk-failsafe — the desk's five failsafes, one pass a minute (plan 001 §4)"
     workdir: "."
     exec: "/bin/bash -lc 'bash bin/seat/desk-inventory.sh save; bash bin/seat/desk-watch.sh check --notify; bash bin/seat/desk-notify.sh check; bash bin/notify/telegram-transport.sh release --quiet'"
+    # Background, never in the way (2026-12-06): a one-second pass a minute was read by box-watch as "110% of
+    # a core". It now yields to everything (Nice, CPUWeight, idle IO) and can never take more than half a core.
+    # Exit 3 is the transport release's "a live holder has it — refused, never stolen": not a failure.
+    extra: ["Nice=10", "CPUWeight=20", "CPUQuota=50%", "IOSchedulingClass=idle", "SuccessExitStatus=3"]
     timer: { description: "desk-failsafe — every 60 seconds", boot: 90s, every: 60s, accuracy: 5s }
 
   - name: review-watch

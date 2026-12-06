@@ -57,7 +57,7 @@ bin[72]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "nornir-job-fleet-roads.sh","nornir-job-fleet-roads.sh — the timed fleet measurement, and the alarm beyond the digest (plan 393 P1, section 6).","tool","wired","keep",1,50,"no-caller","stamped"
   "nornir-job-forgejo-git.sh","nornir-job-forgejo-git.sh — the local git round: issues and PRs on the forge.","tool","wired","keep",0,89,"unproven","stamped"
   "nornir-job-git-sync.sh","nornir-job-git-sync.sh - Yggdrasil, the world-tree kept in order.","tool","wired","keep",2,178,"unproven","stamped"
-  "nornir-job-gna-mail.sh","nornir-job-gna-mail.sh — the desk's own clock: import, then prove the desk answers.","tool","wired","keep",1,193,"unproven","stamped"
+  "nornir-job-gna-mail.sh","nornir-job-gna-mail.sh — the desk's own clock: import, then prove the desk answers.","tool","wired","keep",1,199,"unproven","stamped"
   "nornir-job-groa-update.sh","nornir-job-groa-update.sh — every installation keeps itself current, and it decides HOW from its own home.","tool","wired","keep",0,252,"unproven","stamped"
   "nornir-job-hall-snapshot.sh","nornir-job-hall-snapshot.sh — Óðrerir: refresh the Live Hall's board.","tool","wired","keep",1,33,"unproven","stamped"
   "nornir-job-memory-housekeeping.sh","nornir-job-memory-housekeeping.sh - Muninn, the raven of memory.","tool","wired","keep",0,155,"unproven","stamped"

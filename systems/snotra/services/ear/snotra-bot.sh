@@ -78,7 +78,19 @@ if [ -z "$KEY" ] && [ -z "${VEXA_API_KEY_DONE:-}" ]; then
   case "$CANDIDATES" in
     *127.0.0.1*|*localhost*)
       if command -v docker >/dev/null 2>&1 && docker inspect "$_lite" >/dev/null 2>&1; then
-        KEY="$(docker exec "$_lite" sh -c 'sed -n "s/^VEXA_API_KEY=//p" /run/vexa/key.env' 2>/dev/null | head -1)"
+        # A STOPPED engine still answers `docker inspect`, and `docker exec` then fails; under
+        # `set -euo pipefail` that killed the bot here on every beat (measured 2026-12-06: the
+        # same line-81 alarm every 5-10 minutes for two days). Name the real fault instead.
+        # Off at the desk is not down: the operator's switch (gimle-svc stop meetings) leaves a mark,
+        # and then the bot stands down quietly instead of raising an alarm.
+        if [ "$(docker inspect -f '{{.State.Running}}' "$_lite" 2>/dev/null)" != true ]; then
+          if [ -f "${GIMLE_SWITCH_DIR:-$HOME/.local/state/gimle/switched-off}/${SNOTRA_SERVICE:-meetings}" ]; then
+            printf 'snotra-bot: the meeting recorder is switched off at the desk — nothing to do\n' >&2
+            exit 0
+          fi
+          die "the local Vexa engine ($_lite) is stopped but not switched off: start it at the desk (Meeting recorder)"
+        fi
+        KEY="$(docker exec "$_lite" sh -c 'sed -n "s/^VEXA_API_KEY=//p" /run/vexa/key.env' 2>/dev/null | head -1 || true)"
         [ -n "$KEY" ] && VEXA_ALLOW_HTTP="${VEXA_ALLOW_HTTP:-1}"
       fi ;;
   esac
