@@ -66,9 +66,10 @@ The first screen of every document tells the reader four things:
 
 ## What this rule does not change
 
-- **Append-only (Rule 06) still holds for content.** A document already written in TOON is converted when it is next
-  touched. The conversion is **format only**: every fact, number and link is carried over. It is done in its own commit
-  and recorded in the document's change log. Git keeps the old shape.
+- **Rule 06 still holds for content.** The body shows the latest text, and each change is recorded in the document's
+  change log at the end. A document already written in TOON is converted when it is next touched. The conversion is
+  **format only**: every fact, number and link is carried over. It is done in its own commit and recorded in the
+  change log. Git keeps the old shape.
 - **Answers in chat** are still governed by Rule 38: prose, not tables.
 - **Machine files stay machine files.** A YAML registry, a JSONL ledger and a TOON tool output are not documents.
 
@@ -92,3 +93,6 @@ The first screen of every document tells the reader four things:
 ## CHANGE LOG
 
 - **2026-11-11** — Written at the Allfather's word: documents are for people — tables, Mermaid and callouts, never TOON.
+- **2026-12-06** — the counsellor seat, at the Allfather's word (RULES/06 rewritten): *What this rule does not change*
+  now says the body shows the latest text with each change in the change log. Was: "Append-only (Rule 06) still holds
+  for content."

@@ -41,15 +41,7 @@ level up from the script. Nested, it resolved `ROOT` to `bin/`, then searched fo
 - The capability register's `--check` fails if the door count drops **without** the change being a
   recorded move — a silent collapse can never again look like a clean run.
 
-## Append-only
-
-Corrections are new entries here citing the old one. This rule is not rewritten in place.
-
-## CHANGE LOG
-
-- **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
-
-## Appended 2026-11-28 — help and exit codes
+## Help, exit codes and headers
 
 1. **`--help` does nothing but answer.** Every entry script under `bin/` answers `--help` before it reads state,
    writes or sends. `bin/gates/help-line.py --check` is the gate; its exemptions carry a reason in
@@ -58,4 +50,11 @@ Corrections are new entries here citing the old one. This rule is not rewritten 
    needs a further code names it in its header; the codes callers already read are not changed under them.
 3. **Every script has a header** that says what it is for. The index reads it (`bin/gates/inventory.sh --check`).
 
-- **2026-11-28** — appended: help, exit codes and headers (see the section above).
+## CHANGE LOG
+
+- **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-11-28** — added: help, exit codes and headers.
+- **2026-12-06** — the counsellor seat, at the Allfather's word (RULES/06 rewritten): the 2026-11-28 appended section
+  was folded into the body as *Help, exit codes and headers*, and the *Append-only* section ("Corrections are new
+  entries here citing the old one. This rule is not rewritten in place.") was removed: this rule is now edited in
+  place, with its history in this log.
