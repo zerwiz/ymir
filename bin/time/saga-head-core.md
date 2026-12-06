@@ -14,5 +14,5 @@ Laws: stage named files only (never git add -A) · no AI attribution anywhere ·
 
 - **2026-11-14** — written with plan 275 item 28: one file, printed by the head and appended by the seat law, so no brief repeats it by hand. The head prints every line ABOVE this heading and nothing below it; the history stays here, out of the context it would otherwise spend.
 - **2026-11-26** — the road back: one line naming bin/agents/reply.sh and the turn-end answer.
-- **2026-12-05** — the author's road (RULES/08). Replaced in two lines; the prior words: *"a worker never merges its own branch."*
+- **2026-12-05** — the worker seat of errand f6eee35a (ymir PR #1007; the Allfather, 2026-12-05: "reviewers and pr workers need to be able to do that"): the author's road (RULES/08). Replaced in two lines; the prior words: *"a worker never merges its own branch."*
   and *"commit on your own branch eindri/<errand> and DO NOT push — the helm gathers one PR."*

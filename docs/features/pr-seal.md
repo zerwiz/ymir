@@ -58,14 +58,14 @@ seat's act — never a timer's.
 - `CONFLICTED`: `mergeStateStatus=DIRTY`, `BLOCKED` or `DRAFT`. Rebase the branch, or clear the block.
 - `HELD`: somebody left `state/.seal-hold`. Read it; remove it only by the Allfather's word.
 
-## The author's road (2026-12-05)
+## The author's road
 
 `pr-seal.sh own <n> --repo <owner/repo> --head <sha>` lets a worker merge its **own** clean pull request, where the
 registry grants it (`direct-PR` posture or `author_merge: true`). It is the judge's road with two checks added: the grant
 and the branch (`eindri/<errand>` of an errand this machine launched), run from the errand's own worktree on that branch. The merge has no prior review. It records a Runes entry and queues a wake so the
-arm reviews what merged. See RULES/08, the 2026-12-05 section.
+arm reviews what merged. See RULES/08, 08.4.
 
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
-- **2026-12-05** — added the author's road (`pr-seal.sh own`).
+- **2026-12-05** — the worker seat of errand f6eee35a: added the author's road (`pr-seal.sh own`), so a finished PR does not wait for a busy hand. Source: ymir PR #1007; the Allfather, 2026-12-05: "reviewers and pr workers need to be able to do that".

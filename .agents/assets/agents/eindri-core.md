@@ -125,7 +125,7 @@ section above: a report file or a question file is the record, never the only ch
 - **2026-11-26** — appended: *Answer the sender* (plan 381) — an agent's or a script's message is answered to its sender, by the turn-end hook or `bin/agents/reply.sh`.
 - **2026-11-26** — plan 381, second correction: a turn the operator is in answers him, and the agents heard in it get a short receipt; a line already sent by hand with `eindri-send.sh` or `reply.sh` is not copied by the hook.
 - **2026-11-27** — appended: *Your sender is told directly* — the result and every question go to the recorded sender as a message; the files stay as the record.
-- **2026-12-05** — push and own-PR merge allowed where the brief and registry grant it (RULES/08). Replaced in two places;
+- **2026-12-05** — the worker seat of errand f6eee35a (ymir PR #1007; the Allfather, 2026-12-05: "reviewers and pr workers need to be able to do that"): push and own-PR merge allowed where the brief and registry grant it (RULES/08). Replaced in two places;
   the prior text: *"a worker commits on its own branch and does not push unless its brief says so."* and *"**Commit on
   your own branch** (`eindri/<errand>`) and **do not push** — the helm gathers one PR."*
   The road covers only the errand that owns the branch; rework and ship errands are refused (RULES/08).

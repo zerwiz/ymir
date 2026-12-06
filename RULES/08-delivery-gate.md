@@ -61,6 +61,44 @@ A failed Utgard execution never touches main.
   merge
 - **Mjollnir pipeline** (`bin/forge/mjollnir.sh`) automates issue → worktree → PR
 
+### The author's road: a worker merges its own clean pull request
+
+This opens **one** road. Every other road stays shut.
+
+- **Push.** A worker may push its own branch (`eindri/<errand>`) when its brief says so. A push to `main`, a force
+  push, `--all`, `--mirror` and `--no-verify` stay refused by the profile and by `bin/gates/guards/branch-guard.sh`;
+  nothing here touches them. A worker briefed `--mode batch` still commits and does not push: the helm gathers.
+- **Merge.** A worker merges its **own** clean pull request through one door only:
+  `bin/agents/pr-seal.sh own <n> --repo <owner/repo> --head <sha>`. The door refuses unless **all** hold, read again at
+  the instant of the merge:
+  - the registry grants it for that repository (`bin/forge/warden-policy.py author-merges`): the row's posture is
+    `direct-PR`, or the row carries `author_merge: true`; `author_merge: false` refuses even a `direct-PR` row, and a
+    repository the registry does not list is refused;
+  - the head branch is `eindri/<errand>` and this machine holds that errand's record — another hand's PR is never
+    merged by this road;
+  - the head is the head the worker names, every check is green and none is pending, the pull request is mergeable, not
+    a draft, carries no `hold` label, and `state/.seal-hold` is absent;
+  - `gh` acts as one of the operator's own logins.
+- **Own means the caller's.** The door is run from the worktree the errand's record names, on the pull request's head
+  branch, and by that errand's seat where the seat knows its id. These are script checks, not a credential fence.
+- **Only the errand that owns the branch.** A rework errand pushing to another errand's branch, and a ship errand on a
+  `pr-<repo>-<n>` branch, are refused by this road; their pull requests go to the reviewer as before.
+- **No review comes first.** The author's road merges with **no prior review** by the judge or anyone else; the review is
+  after the merge.
+- **The one exception.** The seal section, the green-PR table and the judge section below name this road as their
+  exception. Where the grant is absent, they stand unchanged.
+- **The arm reviews what merged.** The door carves one Runes entry and queues one wake line naming the pull request, its
+  head and its merge commit, so the arm holder reads what landed.
+- **Raw merges stay denied.** `gh pr merge` in all its spellings, the REST and GraphQL merge calls, `judge-merge.sh` and
+  `pr-seal.sh seal` stay denied in the worker profile. The door is the only road, and it is not among the denials.
+- **Reviewers.** The judge's road (role `forseti`, `claude-judge.settings.json`, `pr-seal.sh seal … --head`) is
+  unchanged; the author's road is the judge's road with two checks added, never fewer.
+- **Where a project says no.** A project whose row has neither a `direct-PR` posture nor `author_merge: true` keeps the
+  old law: its workers push when briefed, and the reviewer merges. The grant is the operator's own registry edit, never part of a code change; the fleet's own merge rule, kept in the home
+  overlay, still decides who else merges.
+
+The tool is `bin/agents/pr-seal.sh own`; the test is `bin/agents/tests/test_pr_seal_own.sh`.
+
 ## 08.5 References
 
 - `bin/forge/yggdrasil.sh` — treehouse wrapper
@@ -92,7 +130,7 @@ moves, and the Glitnir surface still shows every PR; it simply no longer queues 
 seal[6]{condition,rule,evidence}
   "whose PR","THE SEAT'S OWN — opened by this seat or an Eindri it dispatched. Another hand's PR is NEVER merged by us","the PR body carries `Arm: <seat host>`, or its head is `eindri/<id>` for an errand this seat dispatched (state/<id>.meta)"
   "what state","CI green and no conflicts","every check concluded SUCCESS/NEUTRAL/SKIPPED, and mergeable MERGEABLE with no DIRTY/BEHIND/BLOCKED state"
-  "who merges","the seat's own agent — the primary its roster names — never a worker (except by the author's road, 2026-12-05 below), never a timer alone","bin/agents/pr-seal.sh seal <n> is run by the seat; the arm only wakes it"
+  "who merges","the seat's own agent — the primary its roster names — never a worker (except by the author's road, 08.4), never a timer alone","bin/agents/pr-seal.sh seal <n> is run by the seat; the arm only wakes it"
   "when notified","through Gná's arm, as a WAKE line in state/.wake-queue, naming PR, head, checks and the exact merge command","bin/agents/pr-seal.sh watch, one wake per (PR, head sha)"
   "the record","ONE Runes entry per seal naming the PR, its head and its merge commit","bin/records/runes-append.sh — carved by the seal, not remembered afterwards"
   "the brake","state/.seal-hold present means the seat merges NOTHING and says why","checked immediately before the merge, and again at watch"
@@ -100,7 +138,7 @@ seal[6]{condition,rule,evidence}
 
 **No merge on red or conflicted, under any flag.** The seal re-checks all six conditions at the instant of
 the merge — a watch that said green an hour ago is not evidence now — and a refusal names the condition that
-failed and stops. It never retries blindly. A worker never merges its own PR by this road (its one road is the author's road, 2026-12-05 below): the sixth condition's author
+failed and stops. It never retries blindly. A worker never merges its own PR by this road (its one road is the author's road, 08.4): the sixth condition's author
 is the seat, and a worker that runs `seal` is refused by the one-open-PR and ownership checks it cannot pass.
 
 The arm is Gná's: `watch` raises the word, the seat acts on it. A PR of this seat that was green and is then
@@ -261,7 +299,7 @@ PR) widens to every PR in the house's repositories that meets the conditions bel
 |---|---|
 | **The gates** | every required check concluded SUCCESS (today `whole-tree`), no check is pending, and GitHub reports the PR `MERGEABLE` with no conflict |
 | **The re-check** | the merger re-reads all of the above at the instant of the merge; a green from an hour ago is not evidence |
-| **Who merges** | the heart's keeper (the merge door on the always-up machine), or an arm holder for its own PR, or the operator from his hall; never a worker merging its own branch except by the author's road (2026-12-05 below) |
+| **Who merges** | the heart's keeper (the merge door on the always-up machine), or an arm holder for its own PR, or the operator from his hall; never a worker merging its own branch except by the author's road (08.4) |
 | **Whose name** | the merge is made under the operator's own account; a merger that would merge under any other person's git identity refuses and says so |
 | **The method** | a gathered batch takes a merge commit and every other PR a squash, as `bin/forge/merge-method.sh` decides; a squash carries a written body, so no co-author trailer publishes a private mailbox |
 | **The record** | one Runes entry per merge, naming the PR, its head sha and its merge commit |
@@ -280,7 +318,7 @@ the merge.
 At the Allfather's word, 2026-11-21: *"We need to have a claude opus review every pr. If its OK. He merges instantly."*
 
 This sharpens the section above ("if it passes the gates, it merges"). Green gates are no longer enough on their
-own: **every PR in the house's repositories is reviewed by the judge (except one merged by the author's road, 2026-12-05 below), and the judge is Claude Opus** (the figure
+own: **every PR in the house's repositories is reviewed by the judge (except one merged by the author's road, 08.4), and the judge is Claude Opus** (the figure
 `forseti` in the home's `config/agents.yaml`: harness `claude`, model `opus`). The verdict is the seal.
 
 | Step | The rule |
@@ -317,53 +355,13 @@ A worker's report, a PR body, a plan or a wake never says *done* for a change th
 which stage it reached. A test with stand-ins proves the code, not the house; only the live run proves the house. The
 prior text of this rule stays as written above (RULES/06).
 
-## 2026-12-05 — a worker pushes its branch and merges its own clean pull request
-
-At the Allfather's word, 2026-12-05: *"we fix that. reviewers and pr workers need to be able to do that"* — and the
-standing line on every errand since: *always push and merge*. Until now the fixed core said a worker never pushes and
-never merges, the worker permission profile denied every merge road, and the result was a pull request waiting for a
-hand that was busy elsewhere. This section opens **one** road and leaves the rest shut. Every other road stays shut.
-
-- **Push.** A worker may push its own branch (`eindri/<errand>`) when its brief says so. A push to `main`, a force
-  push, `--all`, `--mirror` and `--no-verify` stay refused by the profile and by `bin/gates/guards/branch-guard.sh`;
-  nothing here touches them. A worker briefed `--mode batch` still commits and does not push: the helm gathers.
-- **Merge.** A worker merges its **own** clean pull request through one door only:
-  `bin/agents/pr-seal.sh own <n> --repo <owner/repo> --head <sha>`. The door refuses unless **all** hold, read again at
-  the instant of the merge:
-  - the registry grants it for that repository (`bin/forge/warden-policy.py author-merges`): the row's posture is
-    `direct-PR`, or the row carries `author_merge: true`; `author_merge: false` refuses even a `direct-PR` row, and a
-    repository the registry does not list is refused;
-  - the head branch is `eindri/<errand>` and this machine holds that errand's record — another hand's PR is never
-    merged by this road;
-  - the head is the head the worker names, every check is green and none is pending, the pull request is mergeable, not
-    a draft, carries no `hold` label, and `state/.seal-hold` is absent;
-  - `gh` acts as one of the operator's own logins.
-- **Own means the caller's.** The door is run from the worktree the errand's record names, on the pull request's head
-  branch, and by that errand's seat where the seat knows its id. These are script checks, not a credential fence.
-- **Only the errand that owns the branch.** A rework errand pushing to another errand's branch, and a ship errand on a
-  `pr-<repo>-<n>` branch, are refused by this road; their pull requests go to the reviewer as before.
-- **No review comes first.** The author's road merges with **no prior review** by the judge or anyone else; the review is
-  after the merge.
-- **The one exception.** The seal section, the green-PR table and the judge section above name this road as their
-  exception. Where the grant is absent, they stand unchanged.
-- **The arm reviews what merged.** The door carves one Runes entry and queues one wake line naming the pull request, its
-  head and its merge commit, so the arm holder reads what landed.
-- **Raw merges stay denied.** `gh pr merge` in all its spellings, the REST and GraphQL merge calls, `judge-merge.sh` and
-  `pr-seal.sh seal` stay denied in the worker profile. The door is the only road, and it is not among the denials.
-- **Reviewers.** The judge's road (role `forseti`, `claude-judge.settings.json`, `pr-seal.sh seal … --head`) is
-  unchanged; the author's road is the judge's road with two checks added, never fewer.
-- **Where a project says no.** A project whose row has neither a `direct-PR` posture nor `author_merge: true` keeps the
-  old law: its workers push when briefed, and the reviewer merges. The grant is the operator's own registry edit, never part of a code change; the fleet's own merge rule, kept in the home
-  overlay, still decides who else merges.
-
-The tool is `bin/agents/pr-seal.sh own`; the test is `bin/agents/tests/test_pr_seal_own.sh`.
-
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
 - 2026-11-28 — added "Who mends a pull request": the heart only, never another person's branch unasked.
+- **2026-12-05** — the worker seat of errand f6eee35a: added the author's road as a subsection of 08.4. The seal section, its *who merges* row, the
+  green-PR **Who merges** row and the judge section now name it as their one exception. Was: "A worker never merges its
+  own PR", "never a worker, never a timer alone", "never a worker merging its own branch", "every PR in the house's
+  repositories is reviewed by the judge". The older dated sections of this rule are not folded here: that is a separate
+  errand. Source: ymir PR #1007; the Allfather, 2026-12-05: "reviewers and pr workers need to be able to do that".
 - **2026-12-06** — the counsellor seat, at the Allfather's word (RULES/06 rewritten): the `RULES/*.md` row of the document road now says a rule edited in place goes by PR. Was: "the rules are append-only".
-- **2026-12-05** — a worker seat, at the Allfather's word in its errand brief: added the author's road (ymir PR #1007).
-  The seal section, its *who merges* row, the green-PR **Who merges** row and the judge section now name it as their one
-  exception. Was: "A worker never merges its own PR", "never a worker, never a timer alone", "never a worker merging its
-  own branch", "every PR in the house's repositories is reviewed by the judge".
