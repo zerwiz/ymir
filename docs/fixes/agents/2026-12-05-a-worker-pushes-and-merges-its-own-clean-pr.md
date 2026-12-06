@@ -26,10 +26,10 @@ independent review before the merge.
 
 ## Proof
 
-`bash bin/agents/tests/test_pr_seal_own.sh` — 21 checks against a fake `gh`: merges once on a direct-PR row with a green
+`bash bin/agents/tests/test_pr_seal_own.sh` — 23 checks against a fake `gh`: merges once on a direct-PR row with a green
 gate; refuses on no grant, `author_merge: false`, a non-errand branch, an unknown errand, red, pending, draft, `hold`
 label, a moved head, `.seal-hold` and a foreign login; the worker profile still denies every raw merge and does not deny
-the door. `bash bin/forge/tests/test_judge_merge.sh` still passes (78) — the judge's road is unchanged.
+the door. `bash bin/forge/tests/test_judge_merge.sh` still passes (78 on the author's machine, 82 in the review's run) — the judge's road is unchanged.
 
 ## Not done here
 
