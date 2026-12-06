@@ -49,7 +49,7 @@ referee[5]{thing,why,what_instead}:
   "the gates (`scripts/gates/`)","they decide whether work may land; a gate edited to pass is not a gate","fix it, and say why — a note under `docs/fixes/` and a word in the message; the referee guard demands both"
   "the hooks (`.githooks/`)","the same","the same"
   "the wards (`scripts/wards/`)","they are the checks this project trusts","the same"
-  "another hand's plan or handoff","plans and handoffs are appended, never rewritten","add a dated section citing it, or write your own"
+  "another hand's plan or handoff","it is theirs; its body shows the latest text and its history is in its CHANGE LOG","edit it to the latest text and add a CHANGE LOG line naming you, what and why, or write your own"
   "another hand's pull request","it is theirs to tend","review it with a file, and say what is good before what is wrong"
 ```
 
@@ -87,3 +87,4 @@ the part a repository usually forgets to write down because everyone senior alre
 ## CHANGE LOG
 
 - **2026-11-06** — Written with the kit's referee and module-test guards, from a collaborator's review: the faults were process, not craft.
+- **2026-12-06** — the counsellor seat, at the Allfather's word (RULES/06 rewritten): the plan-or-handoff row now says edit to the latest text with a CHANGE LOG line. Was: "appended, never rewritten; add a dated section citing it".

@@ -37,17 +37,19 @@ assets[2]{path,load_when}:
    change moves a shelf, the map moves in the same change.
 3. **The memory.** The well is recalled before acting, observed after lessons;
    the rúnes chain is append-only with one canonical writer; daily logs are
-   dated and never rewritten. Corrections are NEW entries citing the old.
+   dated and never rewritten (data logs). A document is edited in place to the latest
+   text, with each change in its CHANGE LOG (RULES/06).
 
 ## Governance
 
 ^- The elder **counsels**: read-only findings, drafts, and reconciliation notes
   delivered to Brokk/Allfather. No plan, doc, or ledger byte is changed by the
   council itself; every change rides the normal gates (PR for the distro,
-  named-file staging for the private home, the append-only law for the record).
+  named-file staging for the private home, RULES/06 for the record).
 - Private data never leaves the home; the public repo carries program docs
   only (Rule 04).
 
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-06** — the counsellor seat, at the Allfather's word (RULES/06 rewritten): *The memory* and *Governance* now separate data logs (append-only) from documents (edited in place, CHANGE LOG). Was: "Corrections are NEW entries citing the old" for all.

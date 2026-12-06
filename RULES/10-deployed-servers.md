@@ -51,11 +51,9 @@ transport"*, nobody could say which file was running, and the fix could not be
 deployed because the source was not the source. **One repo, one deploy, one
 answer.**
 
-## Append-only
-
-This rule is appended to, never rewritten (Rule 06). A correction is a new dated
-entry citing the old.
-
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-06** — the counsellor seat, at the Allfather's word (RULES/06 rewritten): removed the *Append-only*
+  section ("This rule is appended to, never rewritten (Rule 06). A correction is a new dated entry citing the old.").
+  This rule is now edited in place to the latest text, with its history in this log.
