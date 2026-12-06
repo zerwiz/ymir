@@ -5,11 +5,13 @@
 # 4,000 forks a pass, which the process-storm ward read as 2,000 new processes a second. Fenced: a temp state
 # dir and a fake herdr; nothing real is read or written.
 #
-#   · a closed record (done, failed, reaped, closed) is not judged and is counted as left alone
+#   · a closed record (done, failed, paused, needs-decision) is not judged and is counted as left alone
+#   · an `unproven` record is still judged, as on main (an act that ended without its proof is watched)
 #   · a record with no status line is not judged either
 #   · a live (working) record still is, and a dead one is still found
 #   · a pass over 300 closed records forks under a small budget
 #   · archive moves old closed records out and --restore brings one back; a live record never moves
+#   · `archive --days` or `--restore` with no value exits 2 at once instead of looping forever
 set -u
 HERE="${BASH_SOURCE[0]%/*}"
 ROOT="$(realpath "$HERE/../../..")"
@@ -25,9 +27,10 @@ mk() {  # <id> <status line or empty>
   [ -n "${2:-}" ] && printf '%s\n' "$2" >"$TMP/state/$1.status"
   return 0
 }
-for i in $(seq 1 100); do mk "d$i" "done: ok"; mk "f$i" "failed: x"; mk "r$i" "reaped: gone"; done
-mk closed1 "closed: by hand"; mk nostatus ""
+for i in $(seq 1 100); do mk "d$i" "done: ok"; mk "f$i" "failed: x"; mk "p$i" "paused: later"; done
+mk closed1 "needs-decision: by hand"; mk nostatus ""
 mk livedead "working: building"
+mk unproven1 "unproven: no evidence"
 
 run() { env PATH="$TMP/fake:$PATH" YMIR_HOME="$TMP/home" YMIR_STATE_DIR="$TMP/state" BROKK_STATE_OVERRIDE="$TMP/state" \
   YMIR_LIVENESS_GRACE_MIN=0 bash "$ROOT/bin/agents/eindri-liveness.sh" "$@" 2>&1; }
@@ -35,7 +38,8 @@ forks() { awk '/^processes/{print $2}' /proc/stat 2>/dev/null || echo 0; }
 
 a="$(forks)"; out="$(run check)"; b="$(forks)"
 n="$(printf '%s\n' "$out" | grep -c '^  "')"
-[ "$n" = 1 ] && ok "only the live seat is judged ($n row of 303 records)" || bad "judged $n rows"
+[ "$n" = 2 ] && ok "only the live and unproven seats are judged ($n rows of 304 records)" || bad "judged $n rows"
+printf '%s\n' "$out" | grep -q '"unproven1","DEAD"' && ok "an unproven seat with no agent is still judged and found DEAD" || bad "unproven1 not judged"
 printf '%s\n' "$out" | grep -q '"livedead","DEAD"' && ok "the live seat with no agent is still found DEAD" || bad "livedead not found DEAD"
 printf '%s\n' "$out" | grep -q '302 record(s) left alone' && ok "the header counts the 302 records it left alone" || bad "left-alone count missing"
 if [ -r /proc/stat ]; then
@@ -52,5 +56,10 @@ run archive --days 14 >/dev/null
 [ -e "$TMP/state/livedead.meta" ] && ok "an old LIVE record never moves" || bad "a live record moved"
 [ -e "$TMP/state/waiting.meta" ] && ok "an old record waiting on an answer stays" || bad "a waiting record moved"
 run archive --restore d1 >/dev/null
+for flag in --days --restore; do
+  timeout 5 bash -c 'env PATH="$1/fake:$PATH" YMIR_HOME="$1/home" YMIR_STATE_DIR="$1/state" BROKK_STATE_OVERRIDE="$1/state" bash "$2/bin/agents/eindri-liveness.sh" archive "$3"' _ "$TMP" "$ROOT" "$flag" >/dev/null 2>&1
+  rc=$?
+  [ "$rc" = 2 ] && ok "archive $flag with no value exits 2 at once" || bad "archive $flag with no value gave rc=$rc (124 = hung)"
+done
 [ -e "$TMP/state/d1.meta" ] && ok "--restore brought it back" || bad "restore failed"
 exit "$fail"

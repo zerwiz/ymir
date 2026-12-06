@@ -110,15 +110,17 @@ verdict_dead() {  # <id> <evidence>
 # A CLOSED record is not a claim of life (2026-12-05). The sweep walked every record the
 # arm ever wrote, ~410 here, and judged the 409 closed ones one by one: ~10 forks each, 4,000
 # a pass, which the process-storm ward read as 2,000 new processes a second. A record is closed
-# when its last status line names a terminal word, or the record was archived or marked
-# reaped. The test below forks nothing: it reads the status file with bash itself.
+# when its last status line names one of the words judge() already skips (done, failed,
+# needs-decision, paused) — the same set, so no record judge() would have judged is newly
+# left out. `unproven` stays judged: an act that ended without its proof is still watched.
+# The test below forks nothing: it reads the status file with bash itself.
 closed_claim() {  # <id> — exit 0 when the seat's last status line is terminal (no fork)
   local f="$STATE/$1.status" last="" line
   [ -f "$f" ] || return 1
   while IFS= read -r line || [ -n "$line" ]; do [ -n "$line" ] && last=$line; done <"$f"
   [ -n "$last" ] || return 1
   case "${last%%:*}" in
-    done|failed|needs-decision|paused|closed|reaped|finished|unproven) return 0 ;;
+    done|failed|needs-decision|paused) return 0 ;;
   esac
   return 1
 }
@@ -315,9 +317,12 @@ if [ "$ACTION" = archive ]; then
   days=14; dry=0; restore=""
   while [ $# -gt 0 ]; do
     case "$1" in
-      --days) days="${2:-14}"; shift 2 ;;
+      --days|--restore)
+        # a flag with no value would leave `shift 2` failing at $#=1 and loop forever
+        [ $# -ge 2 ] || { printf 'archive: %s wants a value\n' "$1" >&2; exit 2; }
+        if [ "$1" = --days ]; then days=$2; else restore=$2; fi
+        shift 2 ;;
       --dry-run) dry=1; shift ;;
-      --restore) restore="${2:-}"; shift 2 ;;
       *) printf 'usage: eindri-liveness.sh archive [--days N] [--dry-run] [--restore <id>]\n' >&2; exit 2 ;;
     esac
   done
