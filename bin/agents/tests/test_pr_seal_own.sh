@@ -88,7 +88,7 @@ fresh() {  # a clean state with one errand record
   rm -rf "$T/home/state" "$FIX" "$GHLOG" "$RUNELOG"
   mkdir -p "$T/home/state" "$FIX"
   printf 'acme\n' >"$FIX/login"
-  printf 'window=w1:p1\nworktree=%s\n' "$T/work" >"$T/home/state/widget-fix.meta"
+  printf 'window=w1:p1\nmode=%s\nworktree=%s\n' "${MODE:-direct-PR}" "$T/work" >"$T/home/state/widget-fix.meta"
 }
 merges() { local n; n=$(grep -c "^MERGE" "$GHLOG" 2>/dev/null); echo "${n:-0}"; }
 git init -q -b eindri/widget-fix "$T/work"
@@ -145,6 +145,19 @@ git -C "$T/other" symbolic-ref HEAD refs/heads/eindri/other-errand
 [ "$(merges)" = 0 ] && ok "a forged HEAD in another worktree cannot merge this errand's PR" || bad "forged HEAD merged" "$out"
 fresh; pr_json "$HEAD_A" green; out="$(YMIR_ERRAND_ID=other-errand own)"
 [ "$(merges)" = 0 ] && ok "a seat of another errand cannot merge it" || bad "another seat merged" "$out"
+
+for m in batch local-only no-mistakes; do
+  MODE=$m fresh; pr_json "$HEAD_A" green; out="$(own)"
+  [ "$(merges)" = 0 ] && ok "an errand in mode $m never merges its own PR" || bad "mode $m merged" "$out"
+done
+fresh; sed -i '/^mode=/d' "$T/home/state/widget-fix.meta"; pr_json "$HEAD_A" green; out="$(own)"
+[ "$(merges)" = 0 ] && ok "an errand record with no mode never merges" || bad "no-mode merged" "$out"
+
+# a mistyped door ends at once; it never spins
+for args in "own 7 --repo" "own 7 --head" "seal 7 --repo" "seal 7 --head" "seal 7 --review"; do
+  timeout 5 bash "$SEAL" $args >/dev/null 2>&1; rc=$?
+  [ "$rc" = 2 ] && ok "pr-seal.sh $args ends with a usage error" || bad "pr-seal.sh $args: rc=$rc"
+done
 
 # the caller's environment cannot widen the judge's road into the author's, nor the author's into anything else
 fresh; pr_json "$HEAD_A" green; out="$(SEAL_ROAD=author bash "$SEAL" seal 7 --repo acme/closed --head "$HEAD_A" 2>&1)"

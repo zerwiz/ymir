@@ -43,7 +43,7 @@
 #                                (warden-policy.py author-merges: posture direct-PR, or the row's
 #                                author_merge: true), only a PR whose head branch is
 #                                `eindri/<errand>` of an errand this machine launched, run from a
-#                                checkout standing on that branch, and only
+#                                checkout standing on that branch, of an errand whose mode is direct-PR, and only
 #                                at the head the worker names. Every other check is the judge's:
 #                                the house's repository, the operator's login, every check green and
 #                                none pending, mergeable, no draft, no `hold` label, no
@@ -468,6 +468,11 @@ PY
     # that errand. A branch name alone is forgeable (git symbolic-ref); these are still script checks.
     local _wt _top _here _me="${YMIR_ERRAND_ID:-}"
     case "${BROKK_MACHINE_STATE_DIR:-}" in */seats/?*) [ -n "$_me" ] || _me="${BROKK_MACHINE_STATE_DIR##*/}" ;; esac
+    local _mode
+    _mode="$(sed -n 's/^mode=//p' "$_meta" | head -1)"
+    if [ "$_mode" != direct-PR ]; then
+      judged_refuse "$n" "the brief does not say push and merge" "errand '$_eid' has mode '${_mode:-none}'; the author's road needs mode direct-PR" 1; return
+    fi
     _wt="$(sed -n 's/^worktree=//p' "$_meta" | head -1)"
     _wt="$(realpath -q "${_wt:-/nonexistent}" 2>/dev/null || true)"
     _top="$(git rev-parse --show-toplevel 2>/dev/null || true)"
@@ -539,9 +544,9 @@ case "$ACTION" in
     _repo=""; _head=""; _review=""
     while [ $# -gt 0 ]; do
       case "$1" in
-        --repo) _repo="${2-}"; shift 2 ;;
-        --head) _head="${2-}"; shift 2 ;;
-        --review) _review="${2-}"; shift 2 ;;
+        --repo) [ $# -ge 2 ] || { printf 'error: --repo needs a value\n' >&2; exit 2; }; _repo="$2"; shift 2 ;;
+        --head) [ $# -ge 2 ] || { printf 'error: --head needs a value\n' >&2; exit 2; }; _head="$2"; shift 2 ;;
+        --review) [ $# -ge 2 ] || { printf 'error: --review needs a value\n' >&2; exit 2; }; _review="$2"; shift 2 ;;
         *) printf 'error: unknown seal flag %s\n' "$1" >&2; exit 2 ;;
       esac
     done
@@ -556,8 +561,8 @@ case "$ACTION" in
     _repo=""; _head=""
     while [ $# -gt 0 ]; do
       case "$1" in
-        --repo) _repo="${2-}"; shift 2 ;;
-        --head) _head="${2-}"; shift 2 ;;
+        --repo) [ $# -ge 2 ] || { printf 'error: --repo needs a value\n' >&2; exit 2; }; _repo="$2"; shift 2 ;;
+        --head) [ $# -ge 2 ] || { printf 'error: --head needs a value\n' >&2; exit 2; }; _head="$2"; shift 2 ;;
         *) printf 'error: unknown own flag %s\n' "$1" >&2; exit 2 ;;
       esac
     done

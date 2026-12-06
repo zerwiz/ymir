@@ -74,6 +74,7 @@ This opens **one** road. Every other road stays shut.
   - the registry grants it for that repository (`bin/forge/warden-policy.py author-merges`): the row's posture is
     `direct-PR`, or the row carries `author_merge: true`; `author_merge: false` refuses even a `direct-PR` row, and a
     repository the registry does not list is refused;
+  - the errand's record says `mode=direct-PR`: a batch, local-only or no-mistakes errand never merges its own PR;
   - the head branch is `eindri/<errand>` and this machine holds that errand's record — another hand's PR is never
     merged by this road;
   - the head is the head the worker names, every check is green and none is pending, the pull request is mergeable, not
@@ -364,4 +365,5 @@ prior text of this rule stays as written above (RULES/06).
   own PR", "never a worker, never a timer alone", "never a worker merging its own branch", "every PR in the house's
   repositories is reviewed by the judge". The older dated sections of this rule are not folded here: that is a separate
   errand. Source: ymir PR #1007; the Allfather, 2026-12-05: "reviewers and pr workers need to be able to do that".
+- **2026-12-06** — the worker seat of errand f6eee35a: the road also needs the errand's mode to be direct-PR (review of ymir PR #1007).
 - **2026-12-06** — the counsellor seat, at the Allfather's word (RULES/06 rewritten): the `RULES/*.md` row of the document road now says a rule edited in place goes by PR. Was: "the rules are append-only".

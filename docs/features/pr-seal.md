@@ -62,7 +62,7 @@ seat's act — never a timer's.
 
 `pr-seal.sh own <n> --repo <owner/repo> --head <sha>` lets a worker merge its **own** clean pull request, where the
 registry grants it (`direct-PR` posture or `author_merge: true`). It is the judge's road with two checks added: the grant
-and the branch (`eindri/<errand>` of an errand this machine launched), run from the errand's own worktree on that branch. The merge has no prior review. It records a Runes entry and queues a wake so the
+the errand's `mode=direct-PR`, and the branch (`eindri/<errand>` of an errand this machine launched), run from the errand's own worktree on that branch. The merge has no prior review. It records a Runes entry and queues a wake so the
 arm reviews what merged. See RULES/08, 08.4.
 
 ## CHANGE LOG
