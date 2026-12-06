@@ -116,7 +116,11 @@ BRIEF_FILE="$BRIEF_DIR/$TODAY.md"
 # The window is a distance in minutes, not a calendar date: the log stamps UTC and the
 # row fires in local time, and a timezone conversion here would be a second clock. A row
 # that missed yesterday's morning lands 23 hours back, which no window confuses.
-read -r RUN_KIND RUN_TS RUN_RC RUN_AGE LOGSTATE RUN_WHY <<EOF
+# BUT the watch itself can run late (2026-12-05: the clock had retired with no session lock and the
+# 07:05 row caught up at 15:44, 523 min after a brief that HAD run, and called it "did not run").
+# So the run's own day (RUN_DAY, in this machine's zone, the zone the row fires in) is carried too:
+# a run on the day being judged is this morning's, however late the watch looks at it.
+read -r RUN_KIND RUN_TS RUN_RC RUN_AGE RUN_DAY LOGSTATE RUN_WHY <<EOF
 $(ROOT_Q="$ROOT" LOG_Q="$LOG" CMD_Q="$WATCHED_CMD" WIN_Q="$WINDOW" python3 - <<'PY'
 import datetime, os, re, sys
 
@@ -126,13 +130,13 @@ window = int(os.environ["WIN_Q"])
 STAMP = r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)"
 
 if not os.path.exists(log_path):
-    print("none - - - absent (the log is not there)")
+    print("none - - - - absent (the log is not there)")
     sys.exit(0)
 try:
     with open(log_path, "r", errors="replace") as fh:
         lines = fh.readlines()
 except OSError:
-    print("none - - - unreadable (the log could not be read)")
+    print("none - - - - unreadable (the log could not be read)")
     sys.exit(0)
 
 run_ts = None
@@ -154,7 +158,7 @@ for line in lines:
         fail_rc[m.group(1)] = (m.group("rc"), m.group("why"))
 
 if run_ts is None:
-    print("none - - - ok -")
+    print("none - - - - ok -")
     sys.exit(0)
 
 def epoch(stamp):
@@ -162,13 +166,14 @@ def epoch(stamp):
         tzinfo=datetime.timezone.utc).timestamp()
 
 age = int((datetime.datetime.now(datetime.timezone.utc).timestamp() - epoch(run_ts)) // 60)
+run_day = datetime.datetime.fromtimestamp(epoch(run_ts)).strftime("%Y-%m-%d")
 rc, why = fail_rc.get(run_ts, ("0", "-"))
-print("%s %s %s %d ok %s" % (run_kind, run_ts, rc, age, (why or "-").replace("\n", " ")))
+print("%s %s %s %d %s ok %s" % (run_kind, run_ts, rc, age, run_day, (why or "-").replace("\n", " ")))
 PY
 )
 EOF
 RUN_KIND="${RUN_KIND:-none}"; RUN_TS="${RUN_TS:--}"; RUN_RC="${RUN_RC:-0}"
-RUN_AGE="${RUN_AGE:--}"; LOGSTATE="${LOGSTATE:-ok}"; RUN_WHY="${RUN_WHY:--}"
+RUN_AGE="${RUN_AGE:--}"; RUN_DAY="${RUN_DAY:--}"; LOGSTATE="${LOGSTATE:-ok}"; RUN_WHY="${RUN_WHY:--}"
 
 # ── 2. The brief's own three facts ──────────────────────────────────────────────────
 BRIEF_THERE=0; [ -r "$BRIEF_FILE" ] && BRIEF_THERE=1
@@ -186,7 +191,7 @@ if [ "$LOGSTATE" != "ok" ]; then
   VERDICT="rc-unknown"
   REASON="cannot tell whether the 07:00 brief ran — $LOGSTATE at $LOG"
   ACT="look at the tail of the cron log by hand, then bin/time/nornir-cron-start.sh --status"
-elif [ "$RUN_KIND" = "none" ] || [ "${RUN_AGE:--1}" -gt "$WINDOW" ] 2>/dev/null; then
+elif [ "$RUN_KIND" = "none" ] || { [ "$RUN_DAY" != "$TODAY" ] && [ "${RUN_AGE:--1}" -gt "$WINDOW" ] 2>/dev/null; }; then
   VERDICT="row-missing"
   if [ "$RUN_TS" = "-" ]; then
     REASON="the 07:00 brief did not run — no run stamp for it in state/cron.log"
