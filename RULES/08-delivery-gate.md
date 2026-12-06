@@ -348,6 +348,8 @@ written (RULES/06).
   - `gh` acts as one of the operator's own logins.
 - **Own means the caller's.** The door is run from the worktree the errand's record names, on the pull request's head
   branch, and by that errand's seat where the seat knows its id. These are script checks, not a credential fence.
+- **Only the errand that owns the branch.** A rework errand pushing to another errand's branch, and a ship errand on a
+  `pr-<repo>-<n>` branch, are refused by this road; their pull requests go to the reviewer as before.
 - **No review comes first.** The author's road merges with **no prior review** by the judge or anyone else; the review is
   after the merge.
 - **What this supersedes, for this road only.** *"A worker never merges its own PR"* (the 2026-11-05 seal section); the

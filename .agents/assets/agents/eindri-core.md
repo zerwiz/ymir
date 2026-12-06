@@ -128,3 +128,4 @@ section above: a report file or a question file is the record, never the only ch
 - **2026-12-05** — push and own-PR merge allowed where the brief and registry grant it (RULES/08). Replaced in two places;
   the prior text: *"a worker commits on its own branch and does not push unless its brief says so."* and *"**Commit on
   your own branch** (`eindri/<errand>`) and **do not push** — the helm gathers one PR."*
+  The road covers only the errand that owns the branch; rework and ship errands are refused (RULES/08).

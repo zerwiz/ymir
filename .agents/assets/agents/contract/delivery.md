@@ -101,7 +101,7 @@ The deep reference stays where the code lives (the Galdr assets under `.agents/s
 
 At the Allfather's word: *"reviewers and pr workers need to be able to do that."* A worker whose brief says so pushes
 `eindri/<errand>` and, where the registry grants it (posture `direct-PR`, or `author_merge: true` on the row), merges its
-own clean pull request through **one** door: `bin/agents/pr-seal.sh own <n> --repo <owner/repo> --head <sha>`. The door
+own clean pull request (only the errand that owns the branch; rework and ship errands hand theirs to the reviewer) through **one** door: `bin/agents/pr-seal.sh own <n> --repo <owner/repo> --head <sha>`. The door
 re-reads every gate at the instant of the merge (green, not pending, mergeable, no draft, no `hold` label, no
 `state/.seal-hold`, the operator's login), records a Runes entry and wakes the arm to review what merged. `main` is still
 never pushed to, and every raw `gh pr merge` road stays denied. Batch errands still commit and do not push. The whole of
