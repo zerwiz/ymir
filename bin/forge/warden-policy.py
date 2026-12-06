@@ -45,6 +45,7 @@ gated (the door still keeps every other law of the house).
     warden-policy.py operator-logins         # the GitHub logins the home records as the operator's own
     warden-policy.py kept                    # the repositories the keeper may judge, comment on and merge
     warden-policy.py keeps <owner/repo>      # exit 0 when the keeper may act on that repository
+    warden-policy.py author-merges <owner/repo>  # exit 0 when a worker may merge its OWN clean PR there
 
 Exit: 0 yes · 1 no (the answer is no, and that is not an error) · 2 usage or a file that cannot be read.
 """
@@ -287,6 +288,40 @@ def operator_logins(home: Path) -> list[str]:
     return [v.lower() for v in _as_list(doc.get("aliases"))]
 
 
+def author_merges(home: Path, target: str) -> tuple[bool, str]:
+    """May a worker merge its own clean pull request in this repository? (RULES/08, 2026-12-05)
+
+    Yes when the registry row for the repository says so, and only then:
+      · `posture: direct-PR` (a project whose delivery is "push and open a PR, no pipeline"), or
+      · `author_merge: true` (the operator's explicit grant on a row of any posture).
+    `author_merge: false` refuses even a direct-PR row. A repository not in the registry, or a
+    registry that does not answer, is a refusal: this fails closed.
+    """
+    target = target.strip().strip("/").removesuffix(".git").lower()
+    path = registry_path(home)
+    try:
+        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError) as exc:
+        return False, f"{path} does not answer ({exc.__class__.__name__})"
+    for row in (doc.get("projects") or []):
+        if not isinstance(row, dict):
+            continue
+        git = row.get("git") or {}
+        owner, repo = norm(git.get("owner")), norm(git.get("repo"))
+        if not owner or not repo or f"{owner}/{repo}".lower() != target:
+            continue
+        flag = row.get("author_merge")
+        if flag is False or norm(flag) in ("false", "no", "off"):
+            return False, f"{target}: author_merge is off in {path}"
+        if flag is True or norm(flag) in ("true", "yes", "on"):
+            return True, f"{target}: author_merge is granted in {path}"
+        posture = norm(row.get("posture")).lower().split("+")[0].strip("[] ")
+        if posture == "direct-pr":
+            return True, f"{target}: posture direct-PR in {path}"
+        return False, f"{target}: posture {posture or 'unset'} grants no author merge — set author_merge: true in {path} to grant it"
+    return False, f"{target} is not in {path}"
+
+
 def kept_repos(home: Path) -> list[str]:
     logins = set(operator_logins(home))
     path = registry_path(home)
@@ -419,6 +454,14 @@ def main(argv: list[str]) -> int:
         for n in names:
             print(n)
         return 0 if names else 1
+
+    if verb == "author-merges":
+        if len(args) < 2:
+            print("usage: warden-policy.py author-merges <owner/repo>", file=sys.stderr)
+            return 2
+        yes, why = author_merges(home, args[1])
+        print(why, file=sys.stderr)
+        return 0 if yes else 1
 
     if verb == "kept":
         repos = kept_repos(home)

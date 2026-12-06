@@ -97,7 +97,18 @@ The deep reference stays where the code lives (the Galdr assets under `.agents/s
 - Output over process: always produce a tangible artifact (a file, a PR, a report, a commit), and log every significant
   action to Runes.
 
+## A worker pushes its branch and merges its own clean PR (2026-12-05)
+
+At the Allfather's word: *"reviewers and pr workers need to be able to do that."* A worker whose brief says so pushes
+`eindri/<errand>` and, where the registry grants it (posture `direct-PR`, or `author_merge: true` on the row), merges its
+own clean pull request through **one** door: `bin/agents/pr-seal.sh own <n> --repo <owner/repo> --head <sha>`. The door
+re-reads every gate at the instant of the merge (green, not pending, mergeable, no draft, no `hold` label, no
+`state/.seal-hold`, the operator's login), records a Runes entry and wakes the arm to review what merged. `main` is still
+never pushed to, and every raw `gh pr merge` road stays denied. Batch errands still commit and do not push. The whole of
+it: `RULES/08-delivery-gate.md` (the 2026-12-05 section).
+
 ## CHANGE LOG
 
+- **2026-12-05** — a worker pushes its branch and merges its own clean PR through `pr-seal.sh own` (RULES/08).
 - **2026-11-25** — written when the contract was split by topic (plan 369 item 7); its text is folded from the
   sections of the prior `AGENTS.md`, kept verbatim in `docs/contract-history/AGENTS-2026-11-24.md`.

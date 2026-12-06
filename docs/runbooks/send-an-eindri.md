@@ -208,3 +208,10 @@ below holds:
 
 - **2026-11-14** — the delivery road points at `deliver-across-the-fleet.md` (the project's `delivery` row decides who merges); the helm checks each branch first (*"so you need to make sure the PRs are right"*).
 - **2026-11-14** — written at the operator's word, from the night six errands were sent (plan 275 items 31 and the 05:30 trace).
+
+## Appended 2026-12-05 — push and merge when the brief says so
+
+The lines above that say a worker "does not push" describe the batch road. A brief that says *push and merge* lets the
+worker push `eindri/<errand>` and, where the registry grants it, merge its own clean PR with
+`bash bin/agents/pr-seal.sh own <n> --repo <owner/repo> --head <sha>` (RULES/08, 2026-12-05). Wait for green first; the
+door refuses a red or pending gate and says which. Never run `gh pr merge` yourself: it stays denied.

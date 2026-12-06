@@ -321,3 +321,39 @@ answered with *"6 yes"*: a merged change is **delivered**, not **done**.
 A worker's report, a PR body, a plan or a wake never says *done* for a change that has only merged or released; it says
 which stage it reached. A test with stand-ins proves the code, not the house; only the live run proves the house. The
 prior text of this rule stays as written above (RULES/06).
+
+## Appended 2026-12-05 — a worker pushes its branch and merges its own clean pull request
+
+At the Allfather's word, 2026-12-05: *"we fix that. reviewers and pr workers need to be able to do that"* — and the
+standing line on every errand since: *always push and merge*. Until now the fixed core said a worker never pushes and
+never merges, the worker permission profile denied every merge road, and the result was a pull request waiting for a
+hand that was busy elsewhere. This section opens **one** road and leaves the rest shut. The sections above stay as
+written (RULES/06).
+
+- **Push.** A worker may push its own branch (`eindri/<errand>`) when its brief says so. A push to `main`, a force
+  push, `--all`, `--mirror` and `--no-verify` stay refused by the profile and by `bin/gates/guards/branch-guard.sh`;
+  nothing here touches them. A worker briefed `--mode batch` still commits and does not push: the helm gathers.
+- **Merge.** A worker merges its **own** clean pull request through one door only:
+  `bin/agents/pr-seal.sh own <n> --repo <owner/repo> --head <sha>`. The door refuses unless **all** hold, read again at
+  the instant of the merge:
+  - the registry grants it for that repository (`bin/forge/warden-policy.py author-merges`): the row's posture is
+    `direct-PR`, or the row carries `author_merge: true`; `author_merge: false` refuses even a `direct-PR` row, and a
+    repository the registry does not list is refused;
+  - the head branch is `eindri/<errand>` and this machine holds that errand's record — another hand's PR is never
+    merged by this road;
+  - the head is the head the worker names, every check is green and none is pending, the pull request is mergeable, not
+    a draft, carries no `hold` label, and `state/.seal-hold` is absent;
+  - `gh` acts as one of the operator's own logins.
+- **Own means the caller's.** The door is run from a checkout standing on the pull request's head branch.
+- **The arm reviews what merged.** The door carves one Runes entry and queues one wake line naming the pull request, its
+  head and its merge commit, so the arm holder reads what landed.
+- **Raw merges stay denied.** `gh pr merge` in all its spellings, the REST and GraphQL merge calls, `judge-merge.sh` and
+  `pr-seal.sh seal` stay denied in the worker profile. The door is the only road, and it is not among the denials.
+- **Reviewers.** The judge's road (role `forseti`, `claude-judge.settings.json`, `pr-seal.sh seal … --head`) is
+  unchanged; the author's road is the judge's road with two checks added, never fewer.
+- **Where a project says no.** A project whose row has neither a `direct-PR` posture nor `author_merge: true` keeps the
+  old law: its workers push when briefed, and the reviewer merges. This fleet's registry row for the Ymir platform
+  carries `author_merge: true`; the fleet's own merge rule, kept in the home overlay, still lets the heart's reviewer
+  merge as before.
+
+The tool is `bin/agents/pr-seal.sh own`; the test is `bin/agents/tests/test_pr_seal_own.sh`.
