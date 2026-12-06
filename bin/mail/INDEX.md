@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[22]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[24]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "README.md","Gná — the one mail desk (production)","data","tested","keep",73,-,"-","-"
   "addresses.sh","addresses.sh — THE register of the mail addresses the house uses, and whether mail can reach them.","tool","wired","keep",5,61,"unproven","own"
   "connect.sh","connect.sh — THE connect door: one button to a signed-in mailbox, and the honest line per account.","tool","wired","keep",10,89,"unproven","own"
@@ -38,10 +38,11 @@ bin[22]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "gna_connect.py","'''Gná's connect door — one button to a signed-in mailbox, and the honest line per account.","tool","wired","keep",3,2293,"unproven","own"
   "gna_desk.py","'''Gná's desk — read-only, loopback, one account per request.","tool","wired","keep",3,269,"unproven","own"
   "gna_gdoc.py","card:","tool","wired","keep",1,214,"unproven","own"
-  "gna_import.py","'''Gná's importer: one account, read-only, every message once.","tool","wired","keep",4,1119,"unproven","own"
+  "gna_import.py","'''Gná's importer: one account, read-only, every message once.","tool","wired","keep",4,1235,"unproven","own"
   "gna_judge.py","'''Gná's judge: rules first, and every verdict carries the rule that gave it.","tool","wired","keep",0,229,"unproven","-"
   "gna_notify.py","'''gna_notify.py — tell the arm about mail that arrived, once, as it arrives.","tool","wired","keep",2,371,"unproven","own"
   "gna_store.py","'''Gná's store: one message once, and the account is the boundary.","tool","wired","keep",0,273,"unproven","-"
+  "handle.sh","handle.sh — the operator's own marks on a mail thread: done (with one line how), read, and their undo.","tool","wired","keep",5,125,"unproven","own"
   "inbound-test.sh","inbound-test.sh — THE acceptance test for 'people can mail us' (plan 116 §15.3.4).","tool","wired","keep",3,141,"unproven","own"
   "install.sh","install.sh — seat Gná's desk on THIS machine.","tool","tested","keep",69,59,"tested","own"
   "ledger.sh","ledger.sh — the one mail record: what went out, what came in, and when.","tool","wired","keep",4,279,"unproven","own"
@@ -49,11 +50,12 @@ bin[22]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_draft_age.py","'''The proofs for `bin/mail/draft-age.sh` — a draft cannot grow old quietly.","tool","wired","keep",2,494,"unproven","-"
   "test_gna.py","'''The proofs plan 116 asks for before the desk is shown to a human.'''","tool","wired","keep",3,889,"unproven","-"
   "test_headers.py","'''The RFC headers: a reply can name the message it answers (plan 305 §7.1, phase 7).","tool","wired","keep",0,718,"unproven","-"
-  "test_threads.py","'''The proofs plan 305 phase 1 asks for: three fixtures — answered, unanswered, waiting.","tool","wired","keep",0,536,"unproven","-"
-  "threads.sh","threads.sh — the join: one row per conversation, and the lane that conversation is in.","tool","wired","keep",2,722,"unproven","own"
+  "test_read_sync.py","'''The read sync (2026-12-05): what the operator read in Gmail reaches the house as marks, and one","tool","wired","keep",0,110,"unproven","-"
+  "test_threads.py","'''The proofs plan 305 phase 1 asks for: three fixtures — answered, unanswered, waiting.","tool","wired","keep",0,599,"unproven","-"
+  "threads.sh","threads.sh — the join: one row per conversation, and the lane that conversation is in.","tool","wired","keep",4,799,"unproven","own"
 
-**Tally.** verdict: wired=20, tested=2
+**Tally.** verdict: wired=22, tested=2
 
-**Tally.** disposition: keep=22
+**Tally.** disposition: keep=24
 
-**Tally.** state: unproven=20, -=1, tested=1
+**Tally.** state: unproven=22, -=1, tested=1
