@@ -38,6 +38,18 @@ hoard_state_dir YMIR_STATE_DIR
 eindri_helm_state STATE "$YMIR_STATE_DIR"
 
 EINDRI_STATE="$STATE"
+
+# due NAME SECONDS — true (and stamps now) when NAME last ran SECONDS or more ago; 0 means every call.
+due() {
+  local stamp="$STATE/.handoff-$1.at" now last
+  now=$(date +%s)
+  [ "${2:-0}" -le 0 ] 2>/dev/null && return 0
+  last=$(cat "$stamp" 2>/dev/null || echo 0)
+  case "$last" in ''|*[!0-9]*) last=0 ;; esac
+  [ $((now - last)) -ge "$2" ] || return 1
+  printf '%s\n' "$now" >"$stamp" 2>/dev/null || true
+  return 0
+}
 QUEUE="$STATE/.wake-queue"
 
 case "${1-}" in
@@ -230,7 +242,11 @@ case "$ACTION" in
       mark_seat_done "$STATE/$sid.meta"
     done < <(finished_silently)
 
-    if [ -x "$SCRIPT_DIR/eindri-liveness.sh" ]; then
+    # NOT EVERY TICK (2026-12-06). The arm calls this sweep every 5 s. The shelf scan below is cheap and stays on
+    # every tick (a filed report is a wake within seconds); the liveness sweep and the seal watch (a `gh pr list`
+    # over the network) ran every tick too — ~720 GitHub calls an hour and hundreds of processes a second, which
+    # box-watch named as the heart's top CPU. Each now runs at most once per its own interval, by a stamp.
+    if [ -x "$SCRIPT_DIR/eindri-liveness.sh" ] && due liveness "${EINDRI_LIVENESS_EVERY:-30}"; then
       liveness_out="$("$SCRIPT_DIR/eindri-liveness.sh" sweep 2>&1)"
       liveness_rc=$?
       [ -n "$liveness_out" ] && printf '%s\n' "$liveness_out"
@@ -240,7 +256,7 @@ case "$ACTION" in
     # is the seat's act (bin/agents/pr-seal.sh seal <n>), never the sweep's — but
     # the arm's road must be walked every sweep, or the word that a PR is green
     # waits for a human to run a command he does not know about.
-    if [ -x "$SCRIPT_DIR/pr-seal.sh" ]; then
+    if [ -x "$SCRIPT_DIR/pr-seal.sh" ] && due seal-watch "${EINDRI_SEAL_EVERY:-60}"; then
       seal_out="$("$SCRIPT_DIR/pr-seal.sh" watch --quiet 2>&1)"
       seal_rc=$?
       [ -n "$seal_out" ] && printf '%s\n' "$seal_out"

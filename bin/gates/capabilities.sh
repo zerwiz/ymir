@@ -112,6 +112,13 @@ PYVERDICT
 fi
 
 NAMING_FILES=$(git -c safe.directory='*' ls-files '.agents/skills/*/SKILL.md' '.agents/skills/*/assets/*.md' AGENTS.md | tr '\n' ' ')
+# ONE BLOB, NOT ONE GREP PER FILE (2026-12-06). The loops below asked `grep -qlF name file` for every door
+# against every naming file (and every module against every test file): ~1,000 doors × hundreds of files is
+# hundreds of thousands of processes per run, ~500 a second for minutes on every proof of main. The same
+# question asked once of the files joined (each ended by a newline, so no match spans two files) gives the
+# same verdict with one grep per door.
+NAMING_BLOB="$(mktemp)"
+for _nf in $NAMING_FILES; do [ -f "$_nf" ] && { cat "$_nf"; printf '\n'; }; done >"$NAMING_BLOB" 2>/dev/null
 
 # TRACKED, once. A verdict read out of the working tree is a verdict about THIS MACHINE:
 # `__pycache__/test_grants.cpython-314.pyc` CONTAINS the string 'test_grants', so a local
@@ -120,6 +127,8 @@ NAMING_FILES=$(git -c safe.directory='*' ls-files '.agents/skills/*/SKILL.md' '.
 # Compiled artefacts are not evidence. Everything a verdict rests on must be in the commit.
 AGENT_TEST_FILES=$(git -c safe.directory='*' ls-files '.agents/tests/*' | tr '\n' ' ')
 PY_TEST_FILES=$(git -c safe.directory='*' ls-files 'src/ymir_runtime/tests/*' | tr '\n' ' ')
+PY_TEST_BLOB="$(mktemp)"
+for _tf in $PY_TEST_FILES; do [ -f "$_tf" ] && { cat "$_tf"; printf '\n'; }; done >"$PY_TEST_BLOB" 2>/dev/null
 
 # An empty tracked list is not a normal state — it means git refused the listing (CI
 # checkouts are often owned by another user) and every verdict below would silently
@@ -130,7 +139,7 @@ if [ -z "${AGENT_TEST_FILES:-}" ]; then
 fi
 
 FRAGDIR=".agents/assets/agents/capabilities"
-FRAG_TMP="$(mktemp -d)"; trap 'rm -rf "$FRAG_TMP" "$INVENTORY_MAP"' EXIT
+FRAG_TMP="$(mktemp -d)"; trap 'rm -rf "$FRAG_TMP" "$INVENTORY_MAP" "$NAMING_BLOB" "$PY_TEST_BLOB"' EXIT
 FRAG_SUM="$FRAG_TMP/.summary"
 FRAG_STAMP="$(date -u +%Y-%m-%d)"
 
@@ -198,10 +207,7 @@ for f in $(find bin -name '*.sh' -not -path '*/.git/*' -not -path 'bin/collab/ki
   tested=no
   grep -qE "^${n}$(printf "\t")(tested|wired)$" "$INVENTORY_MAP" 2>/dev/null && tested=yes
   named=no
-  for _nf in $NAMING_FILES; do
-    [ -f "$_nf" ] || continue
-    grep -qlF "$n" "$_nf" 2>/dev/null && { named=yes; break; }
-  done
+  grep -qF -- "$n" "$NAMING_BLOB" 2>/dev/null && named=yes
   v="uncalled"; [ "$tested" = yes ] && v="tested"; [ "$named" = yes ] && v="${v}+named"
   d="keep (a human or a cron row must run it)"
   [ "$tested" = no ] && [ "$named" = no ] && d="**decide** — unnamed and untested: move it to src/ or hodd/reference/ (Rule 11), never delete"
@@ -250,10 +256,7 @@ PYD
     */test_*.py|*/*_test.py|*/tests/*) tested=yes ;;
   esac
   if [ "$tested" = no ]; then
-    for _tf in $PY_TEST_FILES; do
-      [ -f "$_tf" ] || continue
-      grep -qlF "$m" "$_tf" 2>/dev/null && { tested=yes; break; }
-    done
+    grep -qF -- "$m" "$PY_TEST_BLOB" 2>/dev/null && tested=yes
   fi
   reach=no;   grep -qlr "ymir_runtime" bin/ 2>/dev/null && reach="yes (bin/ imports the engine)"
   printf '| `%s` | %s | %s | %s |\n' "$m" "$owns" "$tested" "$reach"
