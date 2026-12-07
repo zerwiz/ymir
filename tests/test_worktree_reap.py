@@ -196,6 +196,25 @@ class Reaper(unittest.TestCase):
         self.assertIn('"keep:done-unlanded","unfetched"', self.run_reaper("sweep"))
         self.assertTrue(fresh.exists())
 
+    def test_the_content_check_never_runs_the_regenerate_driver(self):
+        # A woven file's merge driver re-weaves on a real merge; the sweep only asks a question.
+        # Measured 2026-12-07: the driver cost ~10 s a tree and stalled every session start.
+        marker = Path(self.tmp.name) / "driver-ran"
+        (self.repo / ".gitattributes").write_text("a.txt merge=regenerate\n")
+        sh("git", "add", ".gitattributes", cwd=self.repo)
+        sh("git", *GIT_ID, "commit", "-q", "-m", "attrs", cwd=self.repo)
+        sh("git", "push", "-q", "origin", "main", cwd=self.repo)
+        sh("git", "config", "merge.regenerate.driver", f"touch {marker}; false", cwd=self.repo)
+        wt = self.errand("woven", status="done: committed")
+        (wt / "a.txt").write_text("branch\n")
+        sh("git", *GIT_ID, "commit", "-q", "-am", "branch side", cwd=wt)
+        (self.repo / "a.txt").write_text("main\n")
+        sh("git", *GIT_ID, "commit", "-q", "-am", "main side", cwd=self.repo)
+        sh("git", "push", "-q", "origin", "main", cwd=self.repo)
+        out = self.run_reaper("sweep")
+        self.assertIn('"keep:done-unlanded","woven"', out)
+        self.assertFalse(marker.exists(), "the sweep ran the repo's merge driver")
+
     def test_record_keeps_owner_errand_and_road(self):
         self.errand("recorded")
         self.assertIn('"recorded","test","sindri","eindri/recorded"', self.run_reaper("list"))
