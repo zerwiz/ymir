@@ -38,7 +38,7 @@ function resolveHome(): string {
 // a new live generation so monitoring can arm again without restarting Pi. Terminal
 // quit leaves the final generation stopped so late callbacks cannot rearm. Stale
 // callbacks from a prior generation are no-ops against the active replacement.
-import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { execFile, execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -938,16 +938,14 @@ export default function (pi: ExtensionAPI) {
   //
   // Best-effort and never fatal: a session that cannot seat is still a session. The digest and the
   // wake list go into the context so a fresh window opens knowing what was waiting.
+  //
+  // It runs in the BACKGROUND (execFile, not execFileSync). Measured 2026-12-07 on a dev seat with
+  // 44 worktrees: the digest took 49-60 s, and while it ran synchronously pi drew nothing and
+  // answered nothing, so a fresh session looked dead for two minutes. Nothing here reads the
+  // digest's output, so waiting on it bought nothing.
   function seatTheSession(): void {
     const ctxState = process.env.YMIR_STATE_DIR?.trim() || `${resolvedLockPath().split("/.local/")[0]}/.local/state/ymir`;
-    try {
-      execFileSync("bash", [join(resolvedRoot(), "bin", "time", "saga-session-start.sh")], {
-        encoding: "utf8",
-        timeout: 120_000,
-        stdio: ["ignore", "pipe", "pipe"],
-        env: { ...process.env, YMIR_STATE_DIR: ctxState },
-      });
-    } catch (e: any) {
+    const shout = (e: any) =>
       // Deliberately swallowed, and deliberately SHOUTED: a gate that cannot start must say so,
       // because "the door failed" and "the door was never called" look identical from outside.
       console.error(
@@ -955,6 +953,23 @@ export default function (pi: ExtensionAPI) {
           String(e?.stderr || e?.message || e).split("\n")[0]
         }. Wakes in the queue may wait until a human runs it.`,
       );
+    try {
+      const child = execFile(
+        "bash",
+        [join(resolvedRoot(), "bin", "time", "saga-session-start.sh")],
+        {
+          encoding: "utf8",
+          timeout: 120_000,
+          maxBuffer: 16 * 1024 * 1024,
+          env: { ...process.env, YMIR_STATE_DIR: ctxState },
+        },
+        (err, _stdout, stderr) => {
+          if (err) shout({ ...err, stderr: stderr || (err as any).stderr, message: err.message });
+        },
+      );
+      child.stdin?.end();
+    } catch (e: any) {
+      shout(e);
     }
   }
   pi.on?.("session_shutdown", () => {

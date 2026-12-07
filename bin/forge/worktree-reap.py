@@ -328,10 +328,36 @@ def refresh(repo: Path) -> None:
     git("fetch", "--quiet", "origin", base.split("/", 1)[1], cwd=repo, timeout=60)
 
 
+PARKED: dict[str, dict[str, str]] = {}
+
+
+def parked_remote(repo: Path) -> dict[str, str]:
+    """Every `refs/parked/*` on origin, asked ONCE per repo per sweep (ref -> sha).
+
+    Measured 2026-12-07: one `ls-remote` per worktree cost 1-3 s each, about 50 s over 44 trees,
+    and the session-start digest waited on all of it. One call per repo answers the same question."""
+    key = str(repo)
+    if key not in PARKED:
+        refs: dict[str, str] = {}
+        if os.environ.get("YMIR_WORKTREE_FETCH") != "off":
+            rc, out = git("ls-remote", "origin", "refs/parked/*", cwd=repo, timeout=15)
+            if rc == 0:
+                for line in out.splitlines():
+                    parts = line.split()
+                    if len(parts) == 2:
+                        refs[parts[1]] = parts[0]
+        PARKED[key] = refs
+    return PARKED[key]
+
+
 def content_in(repo: Path, base: str, head: str) -> bool:
     """True when merging `head` into `base` changes nothing: its work is already there by content
     (a squash-merged pull request leaves its commits 'unmerged' but its diff landed)."""
-    rc, out = git("merge-tree", "--write-tree", base, head, cwd=repo)
+    # The repo's `merge=regenerate` driver (.gitattributes) re-weaves a woven document on a real
+    # merge. merge-tree runs it too, and here it cost ~10 s a tree (measured 2026-12-07: 54 s for one
+    # branch, 8 ms without it) while only asking a question. Here the driver is `false`: a woven file
+    # both sides changed reads as a conflict, so the tree is KEPT (never reaped on a guess).
+    rc, out = git("-c", "merge.regenerate.driver=false", "merge-tree", "--write-tree", base, head, cwd=repo)
     if rc != 0 or not out:
         return False
     rc2, base_tree = git("rev-parse", f"{base}^{{tree}}", cwd=repo)
@@ -353,9 +379,8 @@ def landed(path: str, repo: Path, errand: str, head: str) -> str:
     refs = [r for r in out.splitlines() if r and not r.endswith("/HEAD")] if rc == 0 else []
     if any(r.startswith("refs/parked/") or "/parked/" in r for r in refs):
         return "parked"
-    rc, out = git("ls-remote", "origin", f"refs/parked/{errand}", cwd=repo, timeout=15)
-    if rc == 0 and out:
-        sha = out.split()[0]
+    sha = parked_remote(repo).get(f"refs/parked/{errand}", "")
+    if sha:
         if git("merge-base", "--is-ancestor", head, sha, cwd=repo)[0] == 0:
             return "parked"
     if refs:
