@@ -263,6 +263,12 @@ export interface PullRequest {
   deletions: number;
   issue?: string;
   updatedAt: string;
+  /** plan 401: the registry project this PR belongs to, and its GitHub page. */
+  project?: string;
+  projectName?: string;
+  url?: string;
+  /** The head commit the card was read at: a seal merges this head or nothing. */
+  head?: string;
 }
 
 /** The Glitnir payload (2026-09-24 audit): real PR cards + the compliance card,
@@ -270,6 +276,24 @@ export interface PullRequest {
 export interface ReviewsInfo {
   cards: PullRequest[];
   ghError?: string;
+  /** plan 401: which rows were read — the watched ones, or every registry row. */
+  scope?: ReviewsScope;
+  /** One row per repository asked: a failed read names itself, never a silent zero. */
+  repos?: ReviewRepoRow[];
+  /** Every project the registry names, watched or not. */
+  projects?: { id: string; name: string; repo: string; watch: boolean }[];
+}
+
+export type ReviewsScope = 'watched' | 'all';
+
+export interface ReviewRepoRow {
+  repo: string;
+  project: string;
+  name: string;
+  ok: boolean;
+  error?: string;
+  open: number;
+  readAt: string;
 }
 
 export interface FileNode {

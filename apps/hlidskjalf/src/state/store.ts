@@ -10,6 +10,7 @@ import type {
   ProcessInfo,
   PullRequest,
   ReviewsInfo,
+  ReviewsScope,
   RecallEpisode,
   RealmId,
   RealmDef,
@@ -192,6 +193,8 @@ interface YmirState {
   recall: RecallEpisode[];
   processes: ProcessInfo[];
   reviews: ReviewsInfo | null;
+  /** plan 401: the board reads the watched projects, or every registry project. */
+  reviewsScope: ReviewsScope;
   files: FileNode;
   chat: ChatMessage[];
   chatSessions: ChatSession[];
@@ -218,6 +221,7 @@ interface YmirState {
   refreshA2A: () => Promise<void>;
   refreshDoors: () => Promise<void>;
   refreshReviews: () => Promise<void>;
+  setReviewsScope: (scope: ReviewsScope) => Promise<void>;
   refreshWell: () => Promise<void>;
   setSelectedSession: (id: string | null) => void;
   loadSessionDetail: (id: string) => Promise<void>;
@@ -290,6 +294,7 @@ function emptyState() {
     recall: [] as YmirState['recall'],
     processes: [] as YmirState['processes'],
     reviews: null as YmirState['reviews'],
+    reviewsScope: readReviewsScope(),
     // Skrymir's root is the WHOLE home (plan 275 item 21); folders load on open.
     files: { name: 'ymirhome', type: 'dir', path: '', children: [] } as YmirState['files'],
     chat: [] as YmirState['chat'],
@@ -329,6 +334,12 @@ function initialRealm(_session: Session | null): RealmId {
   // One runtime (plan 275): a single workspace. The stored mode and the tenant
   // grants are no longer a switch — every session serves the one active workspace.
   return DEFAULT_REALM;
+}
+
+/** plan 401: the Glitnir board's scope survives a reload. */
+const REVIEWS_SCOPE_KEY = 'glitnir.scope';
+function readReviewsScope(): ReviewsScope {
+  try { return localStorage.getItem(REVIEWS_SCOPE_KEY) === 'all' ? 'all' : 'watched'; } catch { return 'watched'; }
 }
 
 export const useYmir = create<YmirState>((set, get) => ({
@@ -418,7 +429,7 @@ export const useYmir = create<YmirState>((set, get) => ({
 
       const [usage, reviews, recall] = await Promise.all([
         gateApi.usage().then((v) => ok(v, get().usage)).catch(() => get().usage),
-        gateApi.reviews().then((v) => ok(v, get().reviews)).catch(() => get().reviews),
+        gateApi.reviews(get().reviewsScope).then((v) => ok(v, get().reviews)).catch(() => get().reviews),
         gateApi.well('').then((v) => ok(v, get().recall)).catch(() => get().recall),
       ]);
       set({ usage, reviews, recall });
@@ -474,8 +485,15 @@ export const useYmir = create<YmirState>((set, get) => ({
     // The board must show a PR that opened since the page loaded (2026-09-24
     // audit): refresh the Glitnir cards on a gentle 30s beat. The server memo
     // (60s) caps the gh read, so this is one cheap round-trip, never a throng.
-    const info = await gateApi.reviews().catch(() => undefined);
-    if (info) set({ reviews: info, live: true });
+    const scope = get().reviewsScope;
+    const info = await gateApi.reviews(scope).catch(() => undefined);
+    // a slow answer for the scope he just left never paints over the one he chose
+    if (info && get().reviewsScope === scope) set({ reviews: info, live: true });
+  },
+  setReviewsScope: async (scope) => {
+    try { localStorage.setItem(REVIEWS_SCOPE_KEY, scope); } catch { /* private mode: the choice lives for the session */ }
+    set({ reviewsScope: scope });
+    await get().refreshReviews();
   },
   refreshWell: async () => {
     // The well had no beat of its own (plan 369 item 3): it was read ONCE, at boot. A first read

@@ -50,6 +50,16 @@
 #                                .seal-hold. It carves a Runes entry and queues a wake, so the arm
 #                                reviews what merged. main is never pushed to: only gh merges.
 #
+#   pr-seal.sh operator <n> --repo <owner/repo> --head <sha>
+#                                THE OPERATOR'S ROAD (plan 401, 2026-12-08, at the Allfather's word:
+#                                "somebody needs to merge also"): the operator's own click on Seal in
+#                                Glitnir (Hlidskjalf's Reviews gate) IS the approval, and the merge
+#                                happens at once. Every check of the judge's road still holds at the
+#                                instant of the merge: the house's repository, gh acting as the
+#                                operator's own login, the head he saw, every check green and none
+#                                pending, mergeable, no draft, no `hold` label, no .seal-hold. Never
+#                                forced. One Runes entry, and a wake so the arm knows what landed.
+#
 # Exit: 0 judged / sealed · 1 a condition failed or gh failed (the finding is
 # printed and named) · 2 usage · 3 something is ready and the seat must act ·
 # 4 (judge's road only) not now — pending, held or unreadable; the same approval
@@ -505,7 +515,10 @@ PY
     judged_refuse "$n" "method" "a gathered batch would be squashed" 1; return
   fi
   if [ "$flag" = --merge ]; then subject="Merge pull request #$n from $branch"; else subject="$title (#$n)"; fi
-  if [ "$ROAD" = author ]; then
+  if [ "$ROAD" = operator ]; then
+    body="$(printf '%s\n\nSealed by the operator'"'"'s own click in Glitnir at head %s and merged at once by the operator'"'"'s road (plan 401): every required check green, mergeable, no hold.\n' \
+      "$title" "$sha")"
+  elif [ "$ROAD" = author ]; then
     body="$(printf '%s\n\nMerged at head %s by its own author'"'"'s road (RULES/08, 2026-12-05): every required check green, mergeable, no hold; the arm reviews what merged.\n' \
       "$title" "$sha")"
   else
@@ -522,7 +535,7 @@ PY
   [ -n "$merge_commit" ] || merge_commit=unknown
   if [ -x "$RUNES" ]; then
     "$RUNES" "$SEAT_PRIMARY@$SEAT_HOST" pr-seal --message \
-      "$([ "$ROAD" = author ] && printf 'the author merged its own %s PR #%s at head %s' "$repo" "$n" "$sha" || printf 'the judge approved %s PR #%s at head %s' "$repo" "$n" "$sha"); merged ${flag#--} -> $merge_commit${review:+ (review $review)}" >/dev/null \
+      "$(case "$ROAD" in author) printf 'the author merged its own %s PR #%s at head %s' "$repo" "$n" "$sha" ;; operator) printf 'the operator sealed %s PR #%s at head %s in Glitnir' "$repo" "$n" "$sha" ;; *) printf 'the judge approved %s PR #%s at head %s' "$repo" "$n" "$sha" ;; esac); merged ${flag#--} -> $merge_commit${review:+ (review $review)}" >/dev/null \
       || printf 'warn: PR #%s merged, but the Runes entry could not be carved — record it by hand\n' "$n" >&2
   else
     printf 'warn: PR #%s merged, but the ledger door %s is missing — record it by hand\n' "$n" "$RUNES" >&2
@@ -531,6 +544,9 @@ PY
   if [ "$ROAD" = author ]; then
     # the arm reviews what merged: one wake line, naming the PR, the head and the merge commit
     printf 'PR #%s (%s, head %s) was merged by its own author via pr-seal.sh own -> %s — review what landed\n' \
+      "$n" "$repo" "${sha:0:12}" "$merge_commit" >>"$QUEUE" 2>/dev/null || true
+  elif [ "$ROAD" = operator ]; then
+    printf 'PR #%s (%s, head %s) was sealed by the operator in Glitnir via pr-seal.sh operator -> %s — main moved\n' \
       "$n" "$repo" "${sha:0:12}" "$merge_commit" >>"$QUEUE" 2>/dev/null || true
   fi
   printf 'sealed[1]{pr,repo,head,method,merge_commit}:\n  "#%s","%s","%s","%s","%s"\n' "$n" "$repo" "${sha:0:12}" "${flag#--}" "$merge_commit"
@@ -567,6 +583,18 @@ case "$ACTION" in
       esac
     done
     SEAL_ROAD=author seal_judged "$_n" "$_repo" "$_head" "" ;;
-  *) printf 'error: unknown action %s (watch|seal|own)\nhelp: pr-seal.sh watch | pr-seal.sh seal <n> | pr-seal.sh own <n> --repo <r> --head <sha>\n' "$ACTION" >&2; exit 2 ;;
+  operator)
+    # the operator's road: SEAL_ROAD is set HERE, never read from the caller's environment
+    _n="${1-}"; shift || true
+    _repo=""; _head=""
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --repo) [ $# -ge 2 ] || { printf 'error: --repo needs a value\n' >&2; exit 2; }; _repo="$2"; shift 2 ;;
+        --head) [ $# -ge 2 ] || { printf 'error: --head needs a value\n' >&2; exit 2; }; _head="$2"; shift 2 ;;
+        *) printf 'error: unknown operator flag %s\n' "$1" >&2; exit 2 ;;
+      esac
+    done
+    SEAL_ROAD=operator seal_judged "$_n" "$_repo" "$_head" "" ;;
+  *) printf 'error: unknown action %s (watch|seal|own|operator)\nhelp: pr-seal.sh watch | pr-seal.sh seal <n> | pr-seal.sh own <n> --repo <r> --head <sha> | pr-seal.sh operator <n> --repo <r> --head <sha>\n' "$ACTION" >&2; exit 2 ;;
 esac
 exit $?
