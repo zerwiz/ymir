@@ -113,6 +113,7 @@ export function PRCard({ pr }: { pr: PullRequest }) {
       </div>
 
       <div className="row" style={{ gap: 'var(--ymir-space-3)', flexWrap: 'wrap' }}>
+        {pr.projectName && pr.number > 0 ? <RuneTag label={pr.projectName} glyph="ᛥ" color="var(--realm-tint)" /> : null}
         <RuneTag label={pr.repo} glyph="ᚱ" color="var(--ymir-cyan-1)" />
         <span className="mono muted" style={{ fontSize: 11 }}>@{pr.author}</span>
         {pr.issue ? <span className="mono muted" style={{ fontSize: 11 }}>closes {pr.issue}</span> : null}
@@ -145,9 +146,15 @@ export function PRCard({ pr }: { pr: PullRequest }) {
         <button className="btn" onClick={requestChanges} disabled={frozen}>
           Request changes
         </button>
-        <button className="btn" onClick={viewDiff}>
-          View diff
-        </button>
+        {pr.url ? (
+          <a className="btn" href={`${pr.url}/files`} target="_blank" rel="noreferrer" title="Opens the pull request's changes on GitHub">
+            View diff on GitHub
+          </a>
+        ) : (
+          <button className="btn" onClick={viewDiff}>
+            View diff
+          </button>
+        )}
       </div>
     </article>
   );

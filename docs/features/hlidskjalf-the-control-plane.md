@@ -63,6 +63,23 @@ ledger's service trends and each app's last soak, judged against plan 286 §5 an
 per row (**holds**, **grows**, **restarts**, or **unknown**). The full how-to is its own page:
 [The Health view](the-health-view.md).
 
+### Reviews: every project's pull requests in one list
+
+The **Reviews** gate (`#/reviews`, Glitnir) shows the open pull requests of every project in your home's
+registry (`hodd/identity/projects.yaml`), not just Ymir's.
+
+- **Watched** (the default) reads the projects you own, plus any row marked `watch: true`. **Every
+  project** reads every row that has a `git:` block, including upstreams and organisations' repositories.
+  The choice is kept when you reload.
+- **To add a project,** give its row a `git: { owner, repo }` block. To keep an organisation's repository in
+  Watched, add `watch: true` to its row; `watch: false` takes one of your own off the board. The board
+  re-reads the registry within five minutes.
+- **The chips filter by project.** Each chip shows that project's open count. A project whose read failed
+  shows as *unread*, with GitHub's error, and is left out of the counts.
+- **Freshness:** a project with open PRs is re-read within a minute, a quiet one every five. The line under
+  the tiles says how many repositories were read and how old the newest read is.
+- Sealing is still your click, and Mjollnir never force-merges.
+
 - **Local, full stop.** The SPA (`:3888`) and the gate (`:3889`) bind loopback, and
   the gate refuses a wider bind unless `YMIR_ALLOW_WIDE_BIND=1`.
 - **No account, no grant.** There is nothing to sign in with and nothing to grant;
@@ -91,3 +108,4 @@ per row (**holds**, **grows**, **restarts**, or **unknown**). The full how-to is
 - **2026-11-14** — the halls carry no login (plan 275 item 30): the in-app login, the invite codes, the GitHub door and the tunnel-to-a-hall are removed; the page now says what is true.
 - **2026-11-14** — the Runtime page gained the **Health** view (plan 286 P6): the leak ledger's service trends and every app's last soak, judged by plan 286 §5 — [The Health view](the-health-view.md).
 - **2026-11-14** — the realm list left the code: Hlidskjalf ships a generic pair and reads the realms from the home's registry at run time, so a realm's own name is never in the public tree and a home with none still opens (RULES/04).
+- **2026-12-08** — Hœnir (heimdall), plan 401: the Reviews gate reads every project in the registry (Watched or Every project), filters by project, names a repository it could not read, and counts real pull requests only. Why: the operator asked to watch every project's PRs in one list, and the board could only read one repository.

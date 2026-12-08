@@ -1093,96 +1093,185 @@ function smidjaStats() {
 // found nothing and the board was blank). Now: reviewDecision + mergeable are
 // fetched, the repo is passed explicitly, a gh failure is REPORTED not
 // swallowed, and the payload distinguishes real PR cards from the lint card.
-async function reviews() {
-  const cards: unknown[] = [];
-  let ghError = '';
+//
+// Plan 401 (2026-12-08): the board watches EVERY project, not one repository.
+// The list is the operator's registry, asked through the same door the review
+// keeper uses (`bin/forge/warden-policy.py projects`) — never a second list and
+// never a default string here. `?scope=watched` (default) reads the rows the
+// registry marks watched (his own hand, or `watch: true`); `?scope=all` reads
+// every row. Each repository is read on its own, bounded, and answers for
+// itself: a repo whose read failed is a named row, never a silent zero.
+type ReviewProject = { id: string; name: string; repo: string; kept: boolean; watch: boolean };
+type ReviewRepoRow = { repo: string; project: string; name: string; ok: boolean; error?: string; open: number; readAt: string };
 
-  // 1. Real pull requests — Glitnir's cards. `--repo` is explicit so the read
-  //    works from a packaged install (no .git to detect a remote from); the
-  //    default is the repo itself (Rule 07 — one documented default).
+async function reviewProjects(): Promise<{ projects: ReviewProject[]; error?: string }> {
+  return memoAsync('review-projects', 5 * 60_000, async () => {
+    const r = await spawnRead(['python3', 'bin/forge/warden-policy.py', 'projects', '--json'], 20);
+    try {
+      const doc = JSON.parse(r.out || '{}') as { projects?: ReviewProject[]; source?: string };
+      const projects = doc.projects ?? [];
+      return projects.length ? { projects } : { projects, error: `the registry names no repository (${doc.source ?? 'projects.yaml'})` };
+    } catch {
+      return { projects: [], error: `the registry could not be read: ${(r.err || r.out || 'warden-policy.py projects gave nothing').slice(0, 200)}` };
+    }
+  });
+}
+
+/** One bounded child, stdout AND stderr kept — a failure must be able to say why. */
+async function spawnRead(cmd: string[], killAfterS: number): Promise<{ code: number; out: string; err: string }> {
   try {
-    const repo =
-      (run(['git', '-C', ROOT, 'remote', 'get-url', 'origin']).match(/[:/]([^/:]+\/[^/]+?)(?:\.git)?$/) ?? [])[1] ?? 'zerwiz/ymir';
-    const list = JSON.parse(
-      (await runAsync([
-        'gh', 'pr', 'list', '--repo', repo, '--state', 'open', '--limit', '50',
-        '--json', 'number,title,author,headRefName,isDraft,updatedAt,additions,deletions,statusCheckRollup,reviewDecision,mergeable',
-      ], 15000)) || '[]',
-    ) as Array<{
-      number: number;
-      title: string;
-      author?: { login?: string };
-      headRefName?: string;
-      isDraft?: boolean;
-      updatedAt?: string;
-      additions?: number;
-      deletions?: number;
-      reviewDecision?: string;
-      mergeable?: string;
-      statusCheckRollup?: Array<{ name?: string; context?: string; status?: string; conclusion?: string }>;
-    }>;
-    for (const pr of list) {
-      const checks = (pr.statusCheckRollup ?? []).map((c) => ({
-        name: c.name ?? c.context ?? 'check',
-        state:
-          c.conclusion === 'SUCCESS' || c.status === 'IN_PROGRESS' || c.status === 'QUEUED'
-            ? 'nominal'
-            : c.conclusion
-              ? 'down'
-              : 'nominal',
-      }));
+    const proc = Bun.spawn(['timeout', String(killAfterS), ...cmd], { cwd: ROOT, stdout: 'pipe', stderr: 'pipe' });
+    const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+    const code = await proc.exited;
+    return { code, out: out.trim(), err: err.trim() };
+  } catch (e) {
+    return { code: 127, out: '', err: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+type GhPr = {
+  number: number;
+  title: string;
+  url?: string;
+  author?: { login?: string };
+  headRefName?: string;
+  isDraft?: boolean;
+  updatedAt?: string;
+  additions?: number;
+  deletions?: number;
+  reviewDecision?: string;
+  mergeable?: string;
+  statusCheckRollup?: Array<{ name?: string; context?: string; status?: string; conclusion?: string; state?: string }>;
+};
+
+/** A repository's open PRs, as cards. Memoised per repo: a busy repo re-reads
+ *  within a minute, a quiet one every five, a failed one after thirty seconds —
+ *  so watching every project never spends the rate limit on empty repos. */
+const REVIEW_REPO_CACHE = new Map<string, { t: number; ttl: number; v: { row: ReviewRepoRow; cards: unknown[] } }>();
+async function reviewRepo(p: ReviewProject): Promise<{ row: ReviewRepoRow; cards: unknown[] }> {
+  const hit = REVIEW_REPO_CACHE.get(p.repo);
+  if (hit && Date.now() - hit.t < hit.ttl) return hit.v;
+  return memoAsync('review-repo:' + p.repo, 0, async () => {
+    const r = await spawnRead([
+      'gh', 'pr', 'list', '--repo', p.repo, '--state', 'open', '--limit', '50',
+      '--json', 'number,title,url,author,headRefName,isDraft,updatedAt,additions,deletions,statusCheckRollup,reviewDecision,mergeable',
+    ], 20);
+    const readAt = new Date().toISOString();
+    let list: GhPr[] | null = null;
+    if (r.code === 0) {
+      try { list = JSON.parse(r.out || '[]') as GhPr[]; } catch { list = null; }
+    }
+    if (!list) {
+      const why = r.code === 124 ? 'gh timed out after 20 s' : (r.err || r.out || `gh exited ${r.code}`).split('\n')[0].slice(0, 200);
+      const v = { row: { repo: p.repo, project: p.id, name: p.name, ok: false, error: why, open: 0, readAt }, cards: [] };
+      REVIEW_REPO_CACHE.set(p.repo, { t: Date.now(), ttl: 30_000, v });
+      return v;
+    }
+    const cards = list.map((pr) => {
+      const checks = (pr.statusCheckRollup ?? []).map((c) => {
+        const verdict = c.conclusion ?? c.state; // CheckRun → conclusion · StatusContext → state
+        return {
+          name: c.name ?? c.context ?? 'check',
+          state:
+            verdict === 'SUCCESS' || verdict === 'NEUTRAL' || verdict === 'SKIPPED' || c.status === 'IN_PROGRESS' || c.status === 'QUEUED' || verdict === 'PENDING' || verdict === 'EXPECTED'
+              ? 'nominal'
+              : verdict
+                ? 'down'
+                : 'nominal',
+        };
+      });
       const failing = checks.some((c) => c.state === 'down');
       const approved = pr.reviewDecision === 'APPROVED' && !failing;
-      cards.push({
-        id: `pr-${pr.number}`,
+      return {
+        id: `pr-${p.repo}#${pr.number}`,
         number: pr.number,
         title: pr.title,
-        repo,
+        repo: p.repo,
+        project: p.id,
+        projectName: p.name,
+        url: pr.url,
         author: pr.author?.login ?? 'unknown',
         realm: 'work',
-        // draft → open (awaiting the Allfather); CI failing → changes (blocked);
-        // GitHub APPROVED + green → approved (ready to seal).
-        state: pr.isDraft ? 'open' : failing ? 'changes' : approved ? 'approved' : 'open',
+        // draft → draft; CI failing → changes (blocked); GitHub APPROVED + green
+        // → approved (ready to seal); else open (awaiting the Allfather).
+        state: pr.isDraft ? 'draft' : failing ? 'changes' : approved ? 'approved' : 'open',
         mergeable: pr.mergeable ?? undefined,
         checks,
         checklist: [{ label: `branch ${pr.headRefName ?? '?'}`, done: true }],
         additions: pr.additions ?? 0,
         deletions: pr.deletions ?? 0,
-        updatedAt: pr.updatedAt ?? new Date().toISOString(),
-      });
-    }
-  } catch (e) {
-    // The Allfather must SEE a dead gh, never a silent blank board.
-    ghError = e instanceof Error ? e.message : String(e);
-  }
-
-  // 2. The compliance card (lint + governed-path checks) always stands, but IT
-  //    IS NOT A PULL REQUEST — the board counts real PRs (number > 0) apart.
-  const out = await runAsync(['bash', 'bin/agents/brokk-lint.sh', '--quiet'], 60000);
-  const compliance = await runAsync(['bash', '.agents/skills/galdr-ymirsystem/scripts/compliance-check.sh', '--json'], 60000);
-  let gates: { id: string; status: string; detail: string }[] = [];
-  try {
-    gates = JSON.parse(compliance).checks ?? [];
-  } catch {
-    /* ignore */
-  }
-  const lintOk = out.trim() === '';
-  const failing = !lintOk || gates.some((g) => g.status !== 'PASS');
-  cards.push({
-    id: 'lint', number: 0, title: 'Brokk lint + compliance gate', repo: 'Ymir', author: 'brokk', realm: 'work',
-    // A gate with any failing check is never APPROVED — it awaits the Allfather's seal.
-    state: failing ? 'changes' : 'open',
-    checks: [
-      { name: 'lint', state: lintOk ? 'nominal' : 'down' },
-      ...gates.map((g) => ({ name: g.id, state: g.status === 'PASS' ? 'nominal' : 'down' })),
-    ],
-    checklist: [
-      { label: `lint: ${lintOk ? 'clean' : 'issues found'}`, done: lintOk },
-      ...gates.map((g) => ({ label: `${g.id}: ${g.detail}`, done: g.status === 'PASS' })),
-    ],
-    additions: 0, deletions: 0, updatedAt: new Date().toISOString(),
+        updatedAt: pr.updatedAt ?? readAt,
+      };
+    });
+    const v = { row: { repo: p.repo, project: p.id, name: p.name, ok: true, open: cards.length, readAt }, cards };
+    REVIEW_REPO_CACHE.set(p.repo, { t: Date.now(), ttl: cards.length ? 60_000 : 5 * 60_000, v });
+    return v;
   });
-  return { cards, ghError };
+}
+
+/** Run `fn` over `items`, at most `limit` at once, results in input order. */
+async function boundedMap<T, R>(items: T[], limit: number, fn: (t: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
+/** The lint + compliance card: Ymir's own gate, NOT a pull request. It is
+ *  memoised on its own so changing the board's scope never re-runs it. */
+async function complianceCard(): Promise<unknown> {
+  return memoAsync('reviews-compliance', 60_000, async () => {
+    const out = await runAsync(['bash', 'bin/agents/brokk-lint.sh', '--quiet'], 60000);
+    const compliance = await runAsync(['bash', '.agents/skills/galdr-ymirsystem/scripts/compliance-check.sh', '--json'], 60000);
+    let gates: { id: string; status: string; detail: string }[] = [];
+    try {
+      gates = JSON.parse(compliance).checks ?? [];
+    } catch {
+      /* ignore */
+    }
+    const lintOk = out.trim() === '';
+    const failing = !lintOk || gates.some((g) => g.status !== 'PASS');
+    return {
+      id: 'lint', number: 0, title: 'Brokk lint + compliance gate', repo: 'Ymir', project: 'ymir-platform', projectName: 'Ymir', author: 'brokk', realm: 'work',
+      // A gate with any failing check is never APPROVED — it awaits the Allfather's seal.
+      state: failing ? 'changes' : 'open',
+      checks: [
+        { name: 'lint', state: lintOk ? 'nominal' : 'down' },
+        ...gates.map((g) => ({ name: g.id, state: g.status === 'PASS' ? 'nominal' : 'down' })),
+      ],
+      checklist: [
+        { label: `lint: ${lintOk ? 'clean' : 'issues found'}`, done: lintOk },
+        ...gates.map((g) => ({ label: `${g.id}: ${g.detail}`, done: g.status === 'PASS' })),
+      ],
+      additions: 0, deletions: 0, updatedAt: new Date().toISOString(),
+    };
+  });
+}
+
+async function reviews(scope: 'watched' | 'all' = 'watched') {
+  const reg = await reviewProjects();
+  const chosen = scope === 'all' ? reg.projects : reg.projects.filter((p) => p.watch);
+  // the repos and Ymir's own gate are read side by side: a cold board waits for the slower, not the sum
+  const [reads, gate] = await Promise.all([boundedMap(chosen, 4, reviewRepo), complianceCard()]);
+  const cards: unknown[] = reads.flatMap((r) => r.cards);
+  const repos = reads.map((r) => r.row);
+  cards.push(gate);
+  const failed = repos.filter((r) => !r.ok);
+  // ghError stays for an older client: a dead registry, or every repo failing, is board-wide.
+  const ghError = reg.error ?? (repos.length && failed.length === repos.length ? `every repository failed to read — ${failed[0].error}` : '');
+  return {
+    cards,
+    ghError,
+    scope,
+    repos,
+    projects: reg.projects.map((p) => ({ id: p.id, name: p.name, repo: p.repo, watch: p.watch })),
+  };
 }
 
 /* ---- /api/files (realm tree) --------------------------------------------- */
@@ -2867,7 +2956,14 @@ const server = Bun.serve({
       // The reviews gate shells out twice (lint + compliance), each with a 60s cap,
       // so an unmemoised poll leaves Glitnir hanging for a minute and reads as a
       // dead surface. One answer per minute is what a human review board needs.
-      if (p === '/api/reviews') return json(await memoAsync('reviews', 60_000, reviews));
+      if (p === '/api/reviews') {
+        // plan 401: one board over every watched project (default) or every registry row (?scope=all)
+        const scope = url.searchParams.get('scope') === 'all' ? 'all' : 'watched';
+        // A cold read (every repo + the lint gate) outlives Bun's 10 s idle cut, which
+        // dropped the reply and left the first paint blank; this one route may wait.
+        srv.timeout(req, 120);
+        return json(await memoAsync('reviews:' + scope, 15_000, () => reviews(scope)));
+      }
       // Skrymir's root is the WHOLE home (plan 275 item 21); `realm` is honoured
       // as the folder it now is, so an old client still lands somewhere true.
       if (p === '/api/files') {

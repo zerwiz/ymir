@@ -4,6 +4,7 @@ import type {
   FileNode,
   ProcessInfo,
   ReviewsInfo,
+  ReviewsScope,
   RecallEpisode,
   RealmId,
   RuneEntry,
@@ -703,7 +704,7 @@ export const gateApi = {
   well: (q: string) => get<RecallEpisode[]>(`/api/well?q=${encodeURIComponent(q)}`),
   runes: () => get<RuneEntry[]>('/api/runes'),
   processes: () => get<ProcessInfo[]>('/api/processes'),
-  reviews: () => get<ReviewsInfo>('/api/reviews'),
+  reviews: (scope: ReviewsScope = 'watched') => get<ReviewsInfo>(`/api/reviews${scope === 'all' ? '?scope=all' : ''}`),
   files: (path?: string) =>
     // ONE folder at a time (plan 275 item 21): the whole home is Skrymir's root and
     // a folder is read when it is opened, so a tree never walks the home to paint.

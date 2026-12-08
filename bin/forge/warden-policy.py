@@ -44,6 +44,7 @@ gated (the door still keeps every other law of the house).
     warden-policy.py repos                   # every repository the operator's registry claims
     warden-policy.py operator-logins         # the GitHub logins the home records as the operator's own
     warden-policy.py kept                    # the repositories the keeper may judge, comment on and merge
+    warden-policy.py projects [--json]       # every registry repository with its project, and whether the review board watches it
     warden-policy.py keeps <owner/repo>      # exit 0 when the keeper may act on that repository
     warden-policy.py author-merges <owner/repo>  # exit 0 when a worker may merge its OWN clean PR there
 
@@ -347,6 +348,50 @@ def kept_repos(home: Path) -> list[str]:
     return sorted(found)
 
 
+# ── the projects a review board watches (plan 401) ──
+# The board (Glitnir, in Hlidskjalf) reads its repositories from HERE, never from a second list. A
+# row is WATCHED by default when the operator's hand is on it (`kept`, the keeper's own rule), and the
+# registry may say otherwise per row with `watch: true` (an organisation's repository he works in) or
+# `watch: false` (one of his own he does not want on the board). An upstream the house only tracks is
+# listed, never watched by default — its PRs are not his to review.
+def _truthy(value) -> bool | None:
+    if value is True or str(value).lower() in ("true", "yes", "on", "1"):
+        return True
+    if value is False or str(value).lower() in ("false", "no", "off", "0"):
+        return False
+    return None
+
+
+def review_projects(home: Path) -> tuple[list[dict], str]:
+    path = registry_path(home)
+    try:
+        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError) as exc:
+        return [], f"{path} does not answer ({exc.__class__.__name__})"
+    kept = set(kept_repos(home))
+    rows: dict[str, dict] = {}
+    for row in (doc.get("projects") or []):
+        if not isinstance(row, dict):
+            continue
+        git = row.get("git") or {}
+        if not isinstance(git, dict):
+            continue
+        owner, repo = norm(git.get("owner")), norm(git.get("repo"))
+        if not (owner and repo):
+            continue
+        slug = f"{owner}/{repo}".lower()
+        mine = slug in kept
+        said = _truthy(row.get("watch", git.get("watch")))
+        watch = said if said is not None else mine
+        pid = norm(row.get("id")) or slug
+        name = norm(row.get("name")) or repo
+        if slug in rows:  # two rows for one repository: the board shows it once, watched if either says so
+            rows[slug]["watch"] = rows[slug]["watch"] or watch
+            continue
+        rows[slug] = {"id": pid, "name": name, "repo": slug, "kept": mine, "watch": watch}
+    return sorted(rows.values(), key=lambda r: (not r["watch"], r["name"].lower())), str(path)
+
+
 # ── output ─────────────────────────────────────────────────────────────────
 def toon_rows(name: str, rows: list[tuple[str, ...]], cols: list[str]) -> str:
     out = [f"{name}[{len(rows)}]{{{','.join(cols)}}}:"
@@ -462,6 +507,17 @@ def main(argv: list[str]) -> int:
         yes, why = author_merges(home, args[1])
         print(why, file=sys.stderr)
         return 0 if yes else 1
+
+    if verb == "projects":
+        rows, source = review_projects(home)
+        if "--json" in argv:
+            print(json.dumps({"projects": rows, "source": source}))
+        else:
+            print(toon_rows("projects", [(r["id"], r["name"], r["repo"], "yes" if r["kept"] else "no",
+                                          "yes" if r["watch"] else "no") for r in rows],
+                            ["id", "name", "repo", "kept", "watch"]))
+            print(f"# {source}")
+        return 0 if rows else 1
 
     if verb == "kept":
         repos = kept_repos(home)
