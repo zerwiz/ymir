@@ -78,7 +78,17 @@ registry (`hodd/identity/projects.yaml`), not just Ymir's.
   shows as *unread*, with GitHub's error, and is left out of the counts.
 - **Freshness:** a project with open PRs is re-read within a minute, a quiet one every five. The line under
   the tiles says how many repositories were read and how old the newest read is.
-- Sealing is still your click, and Mjollnir never force-merges.
+- **Seal — merge merges.** It asks you to confirm, then merges the PR on GitHub at the head you were looking
+  at. At the moment of the merge it checks again: every check green and none pending, mergeable, no draft, no
+  `hold` label, the head unchanged, and `gh` acting as your own login. If any of that fails, nothing merges and a
+  message names the reason. A pending check says to try again in a moment. It is never forced. A Runes entry is
+  written and the arm is told that main moved. The same door is `bin/agents/pr-seal.sh operator <n> --repo
+  <owner/repo> --head <sha>` from a terminal.
+- **Request changes** posts your note as a comment on the PR, where its author sees it.
+- A card with failing CI shows *CI failing* and cannot be sealed. The lint card is Ymir's own gate, not a PR, so
+  it has no buttons.
+- To stop every merge from anywhere for a while, create `state/.seal-hold`; label a single PR `hold` to keep
+  just that one.
 
 - **Local, full stop.** The SPA (`:3888`) and the gate (`:3889`) bind loopback, and
   the gate refuses a wider bind unless `YMIR_ALLOW_WIDE_BIND=1`.
@@ -109,3 +119,4 @@ registry (`hodd/identity/projects.yaml`), not just Ymir's.
 - **2026-11-14** — the Runtime page gained the **Health** view (plan 286 P6): the leak ledger's service trends and every app's last soak, judged by plan 286 §5 — [The Health view](the-health-view.md).
 - **2026-11-14** — the realm list left the code: Hlidskjalf ships a generic pair and reads the realms from the home's registry at run time, so a realm's own name is never in the public tree and a home with none still opens (RULES/04).
 - **2026-12-08** — Hœnir (heimdall), plan 401: the Reviews gate reads every project in the registry (Watched or Every project), filters by project, names a repository it could not read, and counts real pull requests only. Why: the operator asked to watch every project's PRs in one list, and the board could only read one repository.
+- **2026-12-08** — Hœnir (heimdall), plan 401: Seal merges (the operator's road of `pr-seal.sh`) and Request changes posts the note on the PR. Before this, both only changed the card on screen. Why: the operator asked who merges after he seals, and the answer was no one.

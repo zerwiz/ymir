@@ -441,10 +441,10 @@ export class GateError extends Error {
   }
 }
 
-async function get<T>(path: string): Promise<T> {
+async function get<T>(path: string, timeoutMs = 10_000): Promise<T> {
   // Bound every call so one slow endpoint can never stall a combined load.
   const ctrl = new AbortController();
-  const timer = window.setTimeout(() => ctrl.abort(), 10_000);
+  const timer = window.setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const res = await fetch(`${BASE}${path}`, { credentials: 'include', headers: desktopHeaders(), signal: ctrl.signal });
     noteUnauthorized(path, res.status);
@@ -704,7 +704,15 @@ export const gateApi = {
   well: (q: string) => get<RecallEpisode[]>(`/api/well?q=${encodeURIComponent(q)}`),
   runes: () => get<RuneEntry[]>('/api/runes'),
   processes: () => get<ProcessInfo[]>('/api/processes'),
-  reviews: (scope: ReviewsScope = 'watched') => get<ReviewsInfo>(`/api/reviews${scope === 'all' ? '?scope=all' : ''}`),
+  // A cold board reads every watched repository and the lint gate (~25 s); the 10 s
+  // default abandoned that first read, so the board waited for a later poll.
+  reviews: (scope: ReviewsScope = 'watched') => get<ReviewsInfo>(`/api/reviews${scope === 'all' ? '?scope=all' : ''}`, 90_000),
+  /** plan 401: the operator's click merges, through bin/agents/pr-seal.sh's operator road. */
+  sealPr: (pr: { repo: string; number: number; head: string }) =>
+    post<{ ok: boolean; mergeCommit?: string; method?: string; condition?: string; detail?: string; retry?: boolean }>('/api/reviews/seal', pr),
+  /** plan 401: Request changes posts the note on the PR. */
+  commentPr: (pr: { repo: string; number: number; note: string }) =>
+    post<{ ok: boolean; url?: string; detail?: string }>('/api/reviews/comment', pr),
   files: (path?: string) =>
     // ONE folder at a time (plan 275 item 21): the whole home is Skrymir's root and
     // a folder is read when it is opened, so a tree never walks the home to paint.

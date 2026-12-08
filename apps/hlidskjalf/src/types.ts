@@ -267,6 +267,8 @@ export interface PullRequest {
   project?: string;
   projectName?: string;
   url?: string;
+  /** The head commit the card was read at: a seal merges this head or nothing. */
+  head?: string;
 }
 
 /** The Glitnir payload (2026-09-24 audit): real PR cards + the compliance card,

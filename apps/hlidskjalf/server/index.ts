@@ -1135,6 +1135,7 @@ type GhPr = {
   url?: string;
   author?: { login?: string };
   headRefName?: string;
+  headRefOid?: string;
   isDraft?: boolean;
   updatedAt?: string;
   additions?: number;
@@ -1154,7 +1155,7 @@ async function reviewRepo(p: ReviewProject): Promise<{ row: ReviewRepoRow; cards
   return memoAsync('review-repo:' + p.repo, 0, async () => {
     const r = await spawnRead([
       'gh', 'pr', 'list', '--repo', p.repo, '--state', 'open', '--limit', '50',
-      '--json', 'number,title,url,author,headRefName,isDraft,updatedAt,additions,deletions,statusCheckRollup,reviewDecision,mergeable',
+      '--json', 'number,title,url,author,headRefName,headRefOid,isDraft,updatedAt,additions,deletions,statusCheckRollup,reviewDecision,mergeable',
     ], 20);
     const readAt = new Date().toISOString();
     let list: GhPr[] | null = null;
@@ -1190,6 +1191,7 @@ async function reviewRepo(p: ReviewProject): Promise<{ row: ReviewRepoRow; cards
         project: p.id,
         projectName: p.name,
         url: pr.url,
+        head: pr.headRefOid,
         author: pr.author?.login ?? 'unknown',
         realm: 'work',
         // draft → draft; CI failing → changes (blocked); GitHub APPROVED + green
@@ -1257,8 +1259,16 @@ async function complianceCard(): Promise<unknown> {
 async function reviews(scope: 'watched' | 'all' = 'watched') {
   const reg = await reviewProjects();
   const chosen = scope === 'all' ? reg.projects : reg.projects.filter((p) => p.watch);
-  // the repos and Ymir's own gate are read side by side: a cold board waits for the slower, not the sum
-  const [reads, gate] = await Promise.all([boundedMap(chosen, 4, reviewRepo), complianceCard()]);
+  // The repos and Ymir's own gate are read side by side, and the board never waits on the gate: a
+  // cold lint run (two scripts, up to 12 s each) would hold every PR card back. If the gate has
+  // not answered by the time the repos have, a placeholder stands in and the next poll has it.
+  const gateRun = complianceCard().catch(() => null);
+  const reads = await boundedMap(chosen, 8, reviewRepo); // ~5 s per gh read: 8 at once paints 15 repos in ~10 s
+  const gate = await Promise.race([gateRun, new Promise<null>((r) => setTimeout(() => r(null), 500))]) ?? {
+    id: 'lint', number: 0, title: 'Brokk lint + compliance gate', repo: 'Ymir', project: 'ymir-platform', projectName: 'Ymir', author: 'brokk', realm: 'work',
+    state: 'open', checks: [], checklist: [{ label: 'the gate is still running — it shows on the next refresh', done: false }],
+    additions: 0, deletions: 0, updatedAt: new Date().toISOString(),
+  };
   const cards: unknown[] = reads.flatMap((r) => r.cards);
   const repos = reads.map((r) => r.row);
   cards.push(gate);
@@ -1272,6 +1282,82 @@ async function reviews(scope: 'watched' | 'all' = 'watched') {
     repos,
     projects: reg.projects.map((p) => ({ id: p.id, name: p.name, repo: p.repo, watch: p.watch })),
   };
+}
+
+/* ---- /api/reviews/seal · /api/reviews/comment (plan 401) ------------------ *
+ * The operator's click is the act. Seal used to change the card on screen and
+ * print "rune carved" while nothing reached GitHub; now it calls the operator's
+ * road of bin/agents/pr-seal.sh, which re-checks everything at the instant of
+ * the merge (the house's repository, gh as his own login, the head he saw, every
+ * check green and none pending, mergeable, no draft, no hold label, no brake),
+ * merges without force, carves the Runes entry and wakes the arm. Request
+ * changes posts his note on the PR. Both doors answer only his own window:
+ * loopback peer, a loopback host, same origin, a JSON body. */
+function ownWindowOnly(req: Request, peer: string): Response | null {
+  const bare = peer.replace(/^::ffff:/, '');
+  const url = new URL(req.url);
+  if (!['127.0.0.1', '::1'].includes(bare) || !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) ||
+      ['forwarded', 'x-forwarded-for', 'cf-connecting-ip'].some((k) => req.headers.has(k))) {
+    return json({ ok: false, error: 'a merge is sealed only from this machine’s own window', condition: 'not this seat' }, 403);
+  }
+  if (req.headers.get('origin') !== url.origin || req.headers.get('sec-fetch-site') === 'cross-site') {
+    return json({ ok: false, error: 'a same-origin request from the hall is required', condition: 'not this window' }, 403);
+  }
+  if (!(req.headers.get('content-type') ?? '').includes('application/json')) {
+    return json({ ok: false, error: 'a JSON body is required', condition: 'bad request' }, 415);
+  }
+  return null;
+}
+
+/** Forget what was read of one repository, so the board shows the merge at once. */
+function forgetRepo(repo: string): void {
+  REVIEW_REPO_CACHE.delete(repo);
+  MEMO.delete('reviews:watched');
+  MEMO.delete('reviews:all');
+}
+
+const REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
+
+/** The TOON row a door printed, as fields: `name[1]{…}:\n  "a","b"` → ['a','b']. */
+function toonRow(out: string, name: string): string[] | null {
+  const i = out.indexOf(`${name}[1]{`);
+  if (i < 0) return null;
+  const line = out.slice(i).split('\n')[1] ?? '';
+  return [...line.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]);
+}
+
+async function sealPr(body: { repo?: string; number?: number; head?: string }) {
+  const repo = String(body.repo ?? '');
+  const n = Number(body.number);
+  const head = String(body.head ?? '');
+  if (!REPO_RE.test(repo) || !Number.isInteger(n) || n <= 0 || !/^[0-9a-f]{40}$/.test(head)) {
+    return { status: 400, body: { ok: false, condition: 'bad request', detail: 'repo, number and the 40-hex head are required' } };
+  }
+  const r = await spawnRead(['bash', 'bin/agents/pr-seal.sh', 'operator', String(n), '--repo', repo, '--head', head], 110);
+  const sealed = toonRow(r.out, 'sealed');
+  if (r.code === 0 && sealed) {
+    forgetRepo(repo);
+    return { status: 200, body: { ok: true, repo, number: n, method: sealed[3] ?? '', mergeCommit: sealed[4] ?? '' } };
+  }
+  const refused = toonRow(r.out, 'seal-refused');
+  const condition = refused?.[1] ?? (r.code === 124 ? 'timed out' : 'failed');
+  const detail = refused?.[2] ?? ((r.err || r.out).split('\n').filter(Boolean).pop() ?? `pr-seal.sh exited ${r.code}`).slice(0, 300);
+  // exit 4 is "not now" (pending, held, unreadable): the same click may be tried again on the same head
+  return { status: 200, body: { ok: false, repo, number: n, condition, detail, retry: r.code === 4 } };
+}
+
+async function commentPr(body: { repo?: string; number?: number; note?: string }) {
+  const repo = String(body.repo ?? '');
+  const n = Number(body.number);
+  const note = String(body.note ?? '').trim();
+  if (!REPO_RE.test(repo) || !Number.isInteger(n) || n <= 0 || !note || note.length > 20_000) {
+    return { status: 400, body: { ok: false, detail: 'repo, number and a note are required' } };
+  }
+  const owns = await spawnRead(['python3', 'bin/forge/warden-policy.py', 'owns', repo], 20);
+  if (owns.code !== 0) return { status: 200, body: { ok: false, detail: owns.err || `${repo} is not in the registry` } };
+  const r = await spawnRead(['gh', 'pr', 'comment', String(n), '--repo', repo, '--body', `**Changes requested** (from Glitnir)\n\n${note}`], 30);
+  if (r.code !== 0) return { status: 200, body: { ok: false, detail: (r.err || `gh exited ${r.code}`).split('\n')[0].slice(0, 300) } };
+  return { status: 200, body: { ok: true, url: r.out.split('\n').pop() ?? '' } };
 }
 
 /* ---- /api/files (realm tree) --------------------------------------------- */
@@ -2963,6 +3049,14 @@ const server = Bun.serve({
         // dropped the reply and left the first paint blank; this one route may wait.
         srv.timeout(req, 120);
         return json(await memoAsync('reviews:' + scope, 15_000, () => reviews(scope)));
+      }
+      if ((p === '/api/reviews/seal' || p === '/api/reviews/comment') && req.method === 'POST') {
+        const refusal = ownWindowOnly(req, REQUEST_IP.get(req) ?? '');
+        if (refusal) return refusal;
+        srv.timeout(req, 120); // the door re-reads the PR, merges and carves: it may outlive the 10 s idle cut
+        const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+        const r = p === '/api/reviews/seal' ? await sealPr(b) : await commentPr(b);
+        return json(r.body, r.status);
       }
       // Skrymir's root is the WHOLE home (plan 275 item 21); `realm` is honoured
       // as the folder it now is, so an old client still lands somewhere true.

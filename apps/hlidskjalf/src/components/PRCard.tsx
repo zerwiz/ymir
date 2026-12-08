@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import type { PullRequest } from '../types';
+import { gateApi } from '../services/api';
 import { StatusChip } from './Status';
 import { RuneTag } from './RuneTag';
 import { useUI } from '../state/ui';
@@ -20,8 +22,12 @@ export function PRCard({ pr }: { pr: PullRequest }) {
   const { openModal, toast } = useUI();
   const updateReview = useYmir((s) => s.updateReview);
   const pushStream = useYmir((s) => s.pushStream);
+  const refreshReviews = useYmir((s) => s.refreshReviews);
+  const [busy, setBusy] = useState<'' | 'seal' | 'comment'>('');
 
-  const frozen = pr.state === 'approved' || pr.state === 'merged';
+  // plan 401: the lint card is Ymir's own gate, not a pull request — nothing to merge or comment on
+  const isPr = pr.number > 0 && Boolean(pr.head) && pr.repo.includes('/');
+  const merged = pr.state === 'merged';
   const failing = pr.checks.some((c) => c.state === 'down');
 
   function emit(kind: 'rune' | 'ratatoskr', message: string) {
@@ -38,24 +44,40 @@ export function PRCard({ pr }: { pr: PullRequest }) {
     });
   }
 
+  async function doSeal() {
+    setBusy('seal');
+    try {
+      const r = await gateApi.sealPr({ repo: pr.repo, number: pr.number, head: pr.head as string });
+      if (r.ok) {
+        updateReview(pr.id, { state: 'merged', checklist: pr.checklist.map((c) => ({ ...c, done: true })) });
+        emit('rune', `pr.merged ${pr.repo}#${pr.number} — sealed by the operator → ${(r.mergeCommit ?? '').slice(0, 12)}`);
+        toast({ kind: 'ok', title: `#${pr.number} merged`, body: `${pr.repo} · ${r.method ?? ''} → ${(r.mergeCommit ?? '').slice(0, 12)} · rune carved` });
+        void refreshReviews();
+      } else {
+        toast({
+          kind: 'warn',
+          title: `#${pr.number} not merged — ${r.condition ?? 'refused'}`,
+          body: `${r.detail ?? ''}${r.retry ? ' · try again in a moment' : ''}`,
+        });
+      }
+    } catch (e) {
+      toast({ kind: 'warn', title: `#${pr.number} not merged`, body: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy('');
+    }
+  }
+
   function seal() {
     openModal({
       variant: 'confirm',
-      tone: failing ? 'warn' : 'ok',
+      tone: 'ok',
       glyph: 'ᛉ',
-      title: `Seal PR #${pr.number}?`,
-      body: failing
-        ? 'CI is failing on at least one rune. The Allfather may still seal — human judgement overrides the gate — but Mjollnir will not force-merge.'
-        : 'A rune seals every approval. Mjollnir strikes and returns, but never force-merges without the Allfather.',
-      confirmLabel: 'Seal — approve',
-      onSubmit: () => {
-        updateReview(pr.id, {
-          state: 'approved',
-          checklist: pr.checklist.map((c) => ({ ...c, done: true })),
-        });
-        emit('rune', `pr.sealed #${pr.number} — Allfather approved`);
-        toast({ kind: 'ok', title: `PR #${pr.number} sealed`, body: 'Observed into the well; rune carved.' });
-      },
+      title: `Merge ${pr.repo} #${pr.number}?`,
+      body:
+        `This merges the pull request on GitHub now, at the head you are looking at (${(pr.head ?? '').slice(0, 7)}). ` +
+        'It is checked again at the instant of the merge — every check green, mergeable, no hold, the head unchanged — and refused, with the reason, if any of that fails. Never forced. A rune is carved.',
+      confirmLabel: 'Merge now',
+      onSubmit: () => void doSeal(),
     });
   }
 
@@ -65,13 +87,29 @@ export function PRCard({ pr }: { pr: PullRequest }) {
       tone: 'warn',
       glyph: 'ᚱ',
       title: `Request changes on #${pr.number}`,
-      body: 'The review is returned to the smith with your note.',
-      confirmLabel: 'Request changes',
-      fields: [{ name: 'note', label: 'Review note', type: 'textarea', placeholder: 'What must change?' }],
+      body: 'Your note is posted as a comment on the pull request, where its author will see it.',
+      confirmLabel: 'Post the note',
+      fields: [{ name: 'note', label: 'What must change?', type: 'textarea', placeholder: 'What must change?' }],
       onSubmit: (values) => {
-        updateReview(pr.id, { state: 'changes' });
-        emit('ratatoskr', `pr.changes #${pr.number} — ${values.note || 'changes requested'}`);
-        toast({ kind: 'warn', title: `Changes requested on #${pr.number}`, body: values.note || undefined });
+        const note = (values.note ?? '').trim();
+        if (!note) {
+          toast({ kind: 'warn', title: 'Nothing posted', body: 'Write what must change first.' });
+          return;
+        }
+        setBusy('comment');
+        void gateApi
+          .commentPr({ repo: pr.repo, number: pr.number, note })
+          .then((r) => {
+            if (r.ok) {
+              updateReview(pr.id, { state: 'changes' });
+              emit('ratatoskr', `pr.changes ${pr.repo}#${pr.number} — ${note.slice(0, 80)}`);
+              toast({ kind: 'warn', title: `Changes requested on #${pr.number}`, body: 'Posted on the pull request.' });
+            } else {
+              toast({ kind: 'warn', title: `Note not posted on #${pr.number}`, body: r.detail });
+            }
+          })
+          .catch((e) => toast({ kind: 'warn', title: `Note not posted on #${pr.number}`, body: e instanceof Error ? e.message : String(e) }))
+          .finally(() => setBusy(''));
       },
     });
   }
@@ -139,23 +177,34 @@ export function PRCard({ pr }: { pr: PullRequest }) {
         ))}
       </div>
 
-      <div className="pr-actions">
-        <button className="btn btn-seal" onClick={seal} disabled={frozen}>
-          <span aria-hidden="true">ᛉ</span> {pr.state === 'approved' ? 'Sealed' : 'Seal — approve'}
-        </button>
-        <button className="btn" onClick={requestChanges} disabled={frozen}>
-          Request changes
-        </button>
-        {pr.url ? (
-          <a className="btn" href={`${pr.url}/files`} target="_blank" rel="noreferrer" title="Opens the pull request's changes on GitHub">
-            View diff on GitHub
-          </a>
-        ) : (
-          <button className="btn" onClick={viewDiff}>
-            View diff
+      {isPr ? (
+        <div className="pr-actions">
+          <button
+            className="btn btn-seal"
+            onClick={seal}
+            disabled={merged || failing || busy !== ''}
+            title={failing ? 'A check is failing — it cannot be merged until it is green' : 'Merge this pull request on GitHub now'}
+          >
+            <span aria-hidden="true">ᛉ</span> {merged ? 'Merged' : busy === 'seal' ? 'Merging…' : failing ? 'CI failing' : 'Seal — merge'}
           </button>
-        )}
-      </div>
+          <button className="btn" onClick={requestChanges} disabled={merged || busy !== ''}>
+            {busy === 'comment' ? 'Posting…' : 'Request changes'}
+          </button>
+          {pr.url ? (
+            <a className="btn" href={`${pr.url}/files`} target="_blank" rel="noreferrer" title="Opens the pull request's changes on GitHub">
+              View diff on GitHub
+            </a>
+          ) : (
+            <button className="btn" onClick={viewDiff}>
+              View diff
+            </button>
+          )}
+        </div>
+      ) : (
+        <p className="muted" style={{ fontSize: 12, margin: 0 }}>
+          {pr.number === 0 ? 'Ymir’s own lint and compliance gate — not a pull request, nothing to merge.' : 'No head was read for this card — reload to merge it.'}
+        </p>
+      )}
     </article>
   );
 }
