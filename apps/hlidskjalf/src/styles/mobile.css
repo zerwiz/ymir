@@ -123,6 +123,15 @@
     min-height: 300px;
   }
 
+  /* --- Files (Skrymir): the tree above, the file below, each scrolling its own box;
+         the stage itself stays still (components.css, .files-gate). ------------- */
+  .files-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 2fr);
+    gap: var(--ymir-space-3);
+    min-height: 320px;
+  }
+
   /* --- Login: single column, scrollable ------------------------- */
   .login {
     align-items: start;

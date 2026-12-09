@@ -136,7 +136,7 @@ export function Shell() {
     >
       <Rail />
       <Topbar />
-      <main className="stage" role="main">
+      <main className="stage" role="main" data-gate={gate}>
         <div className="stage-header-row">
           {gateDef ? (
             <div className="stage-deck">

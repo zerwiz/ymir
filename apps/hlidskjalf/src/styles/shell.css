@@ -547,6 +547,17 @@
   padding: var(--ymir-space-5) var(--ymir-space-5) var(--ymir-space-6);
 }
 
+/* The Files gate is one fixed region with two scroll columns of its own: the stage
+   becomes a column that its content fills instead of a page that scrolls. It still
+   scrolls (overflow-y) when the window is shorter than the gate's floor. */
+.stage[data-gate='files'] {
+  display: flex;
+  flex-direction: column;
+}
+.stage[data-gate='files'] > .stage-header-row {
+  flex: none;
+}
+
 .stage-head {
   display: flex;
   align-items: flex-end;

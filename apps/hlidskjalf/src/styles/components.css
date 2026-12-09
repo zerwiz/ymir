@@ -757,18 +757,49 @@
   color: var(--ymir-text-1);
 }
 
-/* Files */
+/* Files (Skrymir). The gate is one fixed region: the stage does not scroll (shell.css,
+   `.stage[data-gate='files']`), the layout fills what is left of it, and the tree and the
+   file each scroll their own column. Every link of the flex/grid chain carries
+   `min-height: 0`, or a long file grows its box and the page scrolls instead (the
+   Allfather's word, 2026-12-09: scroll the file, not the tree). */
+.files-gate {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.files-gate > .stage-head {
+  flex: none;
+}
 .files-layout {
+  flex: 1 1 auto;
+  /* A floor for a very short window: below it the stage scrolls, rather than a pane
+     being crushed to nothing. At 1280×720 and above the layout fits and nothing scrolls. */
+  min-height: 240px;
   display: grid;
   /* `1fr` = minmax(auto, 1fr): a single wide line of file content widened the column and the whole
      hall scrolled sideways (measured 2026-10-31 on the Files gate: a 2527px jsonl line). */
   grid-template-columns: 300px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: var(--ymir-space-4);
-  min-height: 420px;
+}
+.files-pane {
+  min-height: 0;
+  overflow: hidden;
+}
+.files-pane > .panel-head {
+  flex: none;
+  min-width: 0;
+}
+.files-pane > .panel-head .panel-title {
+  min-width: 0;
 }
 .file-tree {
+  flex: 1 1 auto;
+  min-height: 0;
   padding: var(--ymir-space-2) 0;
-  overflow-y: auto;
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 .file-node {
   display: flex;
@@ -795,15 +826,77 @@
   text-align: center;
 }
 .file-preview {
+  flex: 1 1 auto;
+  min-height: 0;
   font-family: var(--ymir-font-mono);
   font-size: 12px;
   line-height: 20px;
   color: var(--ymir-text-1);
   padding: var(--ymir-space-4);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.file-message {
+  margin: 0;
+  color: var(--ymir-text-2);
   white-space: pre-wrap;
-  word-break: break-word;
-  overflow-y: auto;
-  max-height: 520px;
+  overflow-wrap: anywhere;
+}
+
+/* Code viewer (CodeView): numbered lines, no wrap, horizontal scroll. The gutter and the
+   text are two <pre> blocks with the same line height, so their lines stay aligned. */
+.file-preview.code-preview {
+  padding: 0;
+}
+.code-view {
+  min-width: max-content;   /* the scroll box spans the longest line, so the gutter sticks */
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.code-notice {
+  position: sticky;
+  left: 0;
+  width: max-content;
+  max-width: 100%;
+  padding: 6px var(--ymir-space-4);
+  font-size: 11px;
+  color: var(--ymir-text-2);
+}
+.code-body {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: stretch;
+}
+.code-gutter,
+.code-text {
+  margin: 0;
+  font-family: var(--ymir-font-mono);
+  font-size: 12px;
+  line-height: 20px;
+  white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.code-gutter {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  flex: none;
+  min-width: 4ch;
+  padding: var(--ymir-space-3) 10px var(--ymir-space-3) var(--ymir-space-3);
+  text-align: right;
+  color: var(--ymir-text-3);
+  background: var(--ymir-bg-2);
+  border-right: 1px solid var(--ymir-steel-1);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.code-text {
+  flex: 1 1 auto;
+  padding: var(--ymir-space-3) var(--ymir-space-4);
+  color: var(--ymir-text-1);
+  tab-size: 4;
 }
 
 /* Markdown reader (react-markdown + remark-gfm) */

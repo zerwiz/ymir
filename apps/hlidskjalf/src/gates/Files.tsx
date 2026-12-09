@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useYmir } from '../state/store';
 import { gateApi } from '../services/api';
 import { Markdown } from '../components/Markdown';
+import { CodeView } from '../components/CodeView';
 import type { FileNode } from '../types';
 
 interface FlatNode {
@@ -180,10 +181,17 @@ export function Files() {
     preview?.body != null &&
     /\.(md|markdown)$/i.test(selectedNode.name);
 
+  // A file with a body that is not markdown goes to the numbered viewer; every
+  // message (a directory, reading…, a note, an error) stays a quiet line.
+  const isCode =
+    selectedNode?.type === 'file' && !loading && preview?.body != null && preview.body !== '' && !isMarkdown;
+
   const fileCount = flat.filter((f) => f.node.type === 'file').length;
 
+  // The gate is one fixed region: the stage stops scrolling (shell.css,
+  // `.stage[data-gate='files']`) and the tree and the file each scroll their own column.
   return (
-    <>
+    <div className="files-gate">
       <div className="stage-head">
         <div>
           <h1 className="stage-title">Skrymir</h1>
@@ -194,7 +202,7 @@ export function Files() {
       </div>
 
       <div className="files-layout">
-        <section className="panel">
+        <section className="panel files-pane">
           <div className="panel-head">
             <div className="panel-title">
               <span className="glyph" aria-hidden="true">ᛊ</span>
@@ -239,21 +247,30 @@ export function Files() {
           </div>
         </section>
 
-        <section className="panel">
+        <section className="panel files-pane">
           <div className="panel-head">
             <div className="panel-title">
               <span className="glyph" aria-hidden="true">ᛊ</span>
-              {selected || root.name}
+              <span className="truncate">{selected || root.name}</span>
             </div>
             <span className="mono dim" style={{ fontSize: 10 }}>
               {selectedNode?.size ? `${selectedNode.size} bytes` : selectedNode?.type === 'dir' ? 'directory' : ''}
             </span>
           </div>
-          <div className={`file-preview${isMarkdown ? ' md-preview' : ''}`}>
-            {isMarkdown ? <Markdown source={body} /> : body}
+          <div
+            key={selected}
+            className={`file-preview${isMarkdown ? ' md-preview' : isCode ? ' code-preview' : ''}`}
+          >
+            {isMarkdown ? (
+              <Markdown source={body} />
+            ) : isCode && selectedNode ? (
+              <CodeView name={selectedNode.name} source={body} />
+            ) : (
+              <p className="file-message">{body}</p>
+            )}
           </div>
         </section>
       </div>
-    </>
+    </div>
   );
 }
