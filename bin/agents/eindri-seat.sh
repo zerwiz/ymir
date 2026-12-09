@@ -7,6 +7,7 @@
 # idle — "sent but never started". This is the missing half, in our idiom.
 #
 #   bin/agents/eindri-seat.sh <name> --role <role> [--model <model>] -- "<brief>"
+#   bin/agents/eindri-seat.sh list                 # who stands (raises no seat)
 #
 # It seats through bin/seat/herdr-run.sh (the house door, so the model->harness rule
 # and the pane bookkeeping stay in one place), waits for the pane to settle,
@@ -19,7 +20,7 @@
 # Nothing is claimed that the pane does not show.
 set -u
 
-VERSION="1.0.0"
+VERSION="1.1.0"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do
   [ "$PWD" = / ] && break; cd ..; done; pwd)"
@@ -32,6 +33,44 @@ esac
 
 NAME="${1:-}"; shift || true
 [ -n "$NAME" ] || { printf 'error: a name is required\nhelp: bin/agents/eindri-seat.sh <name> --role <role> -- "<brief>"\n' >&2; exit 2; }
+
+# A WORD IS NOT AN ERRAND (2026-12-09). The helm ran `eindri-seat.sh list`
+# meaning "show me the seats". `list` is the NAME argument, so this door seated
+# a pi worker in a pane with no brief to read at all — a seat, a context and a
+# model's money spent on a request for the seats. Two guards follow, and the
+# first is also the answer:
+#
+#   eindri-seat.sh list         → who stands (bin/seat/herdr-run.sh agent-status)
+#   eindri-seat.sh <name>       → refused: a name with no task is not an errand
+#
+# The subcommand reading applies ONLY when no brief was handed, so a worker
+# genuinely named `list` and given a task still seats like any other.
+_brief=""; _sep=0; _skip=0
+for _a in "$@"; do
+  if [ "$_skip" = 1 ]; then _skip=0; continue; fi
+  if [ "$_sep" = 1 ]; then _brief="$_brief $_a"; continue; fi
+  case "$_a" in
+    --) _sep=1 ;;
+    --role|--role-guess|--kind|--model|--sender|--effort) _skip=1 ;;
+    -*) ;;
+    *) _brief="$_brief $_a" ;;
+  esac
+done
+unset _a _sep _skip
+
+case "$NAME" in
+  list|seats|--list|-l|--seats)
+    case "$_brief" in
+      *[![:space:]]*) : ;;  # a task was handed: `list` is a name, seat it
+      *) exec "$SCRIPT_DIR/../seat/herdr-run.sh" agent-status ;;
+    esac ;;
+esac
+
+case "$_brief" in
+  *[![:space:]]*) : ;;
+  *) printf 'error: no brief — a name is not an errand\nhelp: bin/agents/eindri-seat.sh <name> --role <role> -- "<brief>"\nsee:  bin/seat/herdr-run.sh agent-status   (who stands, and in what state)\n      bin/agents/agent-census.sh --digest  (counts and every stale seat)\n' >&2
+     exit 2 ;;
+esac
 
 # hand the rest to the house door, which owns the harness rule and the pane log
 SEAT_OUT="$("$SCRIPT_DIR/../seat/herdr-run.sh" eindri "$NAME" "$@" 2>&1)"
