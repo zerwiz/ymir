@@ -1309,6 +1309,21 @@ step_record() {
 
 # ── 5b. smidja db (visualizer readiness) ─────────────────────────────
 step_smidja() {
+  # THE SMITHY ITSELF, ON EVERY SEAT (plan 314): the factory engine behind `eindri-start.sh --factory`. It installs
+  # into its own app home through the one apps door; Gróa's nightly Nornir row keeps it current afterwards.
+  if [ "${YMIR_SMIDJA_INSTALL:-1}" = 0 ]; then
+    add smidja-engine SKIP "YMIR_SMIDJA_INSTALL=0"
+  elif [ ! -x "$ROOT/bin/apps/apps.sh" ]; then
+    add smidja-engine SKIP "no bin/apps/apps.sh in this tree"
+  elif "$ROOT/bin/apps/apps.sh" check smidja >/dev/null 2>&1; then
+    add smidja-engine OK "installed in its own home (bin/apps/apps.sh check smidja)"
+  elif [ "$CHECK" = 1 ]; then
+    add smidja-engine WARN "not installed or red — a full run installs it (bin/apps/apps.sh install smidja)"
+  elif "$ROOT/bin/apps/apps.sh" install smidja >/dev/null 2>&1; then
+    add smidja-engine OK "installed in its own home — smidja doctor says what it still needs"
+  else
+    add smidja-engine WARN "the install did not finish (it needs git, uv and bun) — run bin/apps/apps.sh install smidja"
+  fi
   role_gate smidja heart,dev "the smithy" || return 0
   if [ -x "$SCRIPT_DIR/../desktop/smidja-bootstrap.sh" ]; then
     if [ "$CHECK" = 1 ]; then

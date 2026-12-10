@@ -466,7 +466,7 @@ and the fix, never a shrug.
 ## The steps
 
 ```
-install[39]{step,what,self-heals}:
+install[40]{step,what,self-heals}:
   "panes","the run shown in a herdr pane","bin/seat/herdr-run.sh sits a pane beside the caller when inside herdr; inline otherwise — a pane that cannot be raised never loses the work"
   "prereqs","git python3 bun docker|podman gh · mcp<2","bin/engine/prereq-ensure.sh installs bun+uv+mcp in user space; engram is an honest optional SKIP"
   "memory-well","the engram engine (Mimirsbrunn)","optional; reported with the exact next command, never a fake fix"
@@ -496,6 +496,7 @@ install[39]{step,what,self-heals}:
   "memory","engram store + harness MCP registrations","raises the bridge; reports MCP coverage — the store is ONE well in the hoard ($YMIR_HOME/hodd/memory/kaia.engram), resolved via hoard-lib or ENGRAM_DB"
   "record","the RECORD's offices — the engram store, the journal fold receiver, the record crons (heart only)","asserts the store is present and bin/records/journal-receive.sh is executable, and counts the @heart jobs in the cron config; a body SKIPs the whole step with the reason — the record lives on the heart, and a body that ran it would fork the chain (Law 7)"
   "vault","Hnitbjörg — the encrypted document vault: a LUKS2 container (bin/vault/hnitbjorg.sh), sealed by default, opened only with sudo and the operator's passphrase (or a phone key held on the phone over USB/MTP)","bin/vault/hnitbjorg-ensure.sh ensures cryptsetup + the vault dir and NEVER creates a vault — init asks for a passphrase only the operator may type; the home is resolved through bin/vault/hoard-lib.sh (never guessed); repairable via bin/agents/eir-doctor.sh vault"
+  "smidja-engine","the smithy itself, in its own app home, on every seat (every role)","step_smidja in bin/engine/ymir-install.sh runs bin/apps/apps.sh install smidja when apps.sh check smidja is not green (needs git, uv, bun; a WARN names the command when it cannot). --check only reports. YMIR_SMIDJA_INSTALL=0 skips it. Groa's nightly Nornir row keeps it current"
   "smidja","smidja/smidja_data/smidja.db","bin/desktop/smidja-bootstrap.sh creates it from the tracer schema + a bootstrap session"
   "visualizer","the Smíðja visualizer UI (Vue, served on :8437)","builds ./dist with bun when absent — the API serves the UI from dist, and without it the API answers but shows no interface"
   "loaders","agents/skills into the harnesses","runs bin/seat/valknut-load.sh, then bin/seat/valknut-load.sh --install to seat the post-merge rebind hook. The harnesses load their surfaces from their OWN homes — Pi reads ${HOME}/.pi/agent/extensions/ — so a merged extension fix is invisible until the bind re-runs. The same rebind rides the updater (bin/agents/groa-update.sh) after every pull, and the post-merge hook after every merge: no install and no update leaves the surfaces stale"

@@ -23,7 +23,7 @@ import sys
 from pathlib import Path
 from typing import Mapping, Sequence
 
-from . import __version__, heartbeat, identity, landed as landed_mod, paths, proc, supervisor, watch
+from . import __version__, factory, heartbeat, identity, landed as landed_mod, paths, proc, supervisor, watch
 from .dispatch import ModelUnavailable, TableRefusal
 from .dispatch import resolve as resolve_dispatch
 from .errors import EngineError, EngineRefusal, NoHelm, SeatNotFound
@@ -61,6 +61,7 @@ def _add_errand_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--isolation", default="auto", choices=("auto", "herdr", "utgard", "on", "off"))
     parser.add_argument("--role", default="")
     parser.add_argument("--sender", default="", help="who is answered (default: bin/agents/sender.sh resolves it)")
+    parser.add_argument("--factory", default="", help="seat the errand as a Smiðja run (sdlc)")
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--worth-a-smith", default="unknown")
     parser.add_argument("--worth-why", default="not consulted by the engine")
@@ -75,6 +76,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("version", help="print the engine version")
 
     sub.add_parser("watch", help="Sýn — the standing arm's own verbs (status|start|stop|restart|run)")
+
+    sub.add_parser("factory", help="the Smiðja road (choose|run|verdict)")
 
     sub.add_parser(
         "supervise",
@@ -156,6 +159,10 @@ def main(
     # rather than re-spelled here, so there is one place its arguments live.
     if arguments[:1] == ["supervise"]:
         return supervisor.main(
+            arguments[1:], env=env, runner=runner or proc.run, probe=probe or proc.which
+        )
+    if arguments[:1] == ["factory"]:
+        return factory.main(
             arguments[1:], env=env, runner=runner or proc.run, probe=probe or proc.which
         )
     args = build_parser().parse_args(arguments)
@@ -326,6 +333,7 @@ def main(
             force=args.force,
             role=args.role,
             sender=args.sender,
+            factory=args.factory,
             worth_a_smith=args.worth_a_smith,
             worth_why=args.worth_why,
         )
