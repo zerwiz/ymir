@@ -409,6 +409,11 @@ class FakeStore:
 
 
 class ApiTest(unittest.TestCase):
+    def test_the_default_port_is_a_random_five_digit_port(self) -> None:
+        # RULES/07 C: never a well-known or four-digit default; a random number in 10000-32767.
+        self.assertGreaterEqual(api.DEFAULT_PORT, 10000)
+        self.assertLessEqual(api.DEFAULT_PORT, 32767)
+
     def test_refuses_any_bind_but_loopback(self) -> None:
         with self.assertRaises(ValueError):
             api.server(FakeStore(), "0.0.0.0", 0)

@@ -19,7 +19,7 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 from .common import ScanError
 
 LOOPBACK = {"127.0.0.1", "localhost"}
-DEFAULT_PORT = 8325
+DEFAULT_PORT = 27431  # RULES/07 C: a random five-digit port in 10000-32767, checked free with ss -ltnH
 BY = {"seat": "e.seat", "project": "e.project", "tool": "e.tool", "model": "e.model",
       "day": "to_char(e.ts AT TIME ZONE 'UTC', 'YYYY-MM-DD')"}
 RATE = ("count(*) AS calls, count(*) FILTER (WHERE e.is_error) AS failed, "

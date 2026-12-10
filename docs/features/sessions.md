@@ -64,8 +64,9 @@ The `error_kind` column is plain pattern matching and is the firmer of the two.
 
 ### The API
 
-Loopback only, no login, GET only. Put your own gate in front of it. Port `8325` (`--port`, or
-`YMIR_SESSIONS_API_PORT`).
+Loopback only, no login, GET only. Put your own gate in front of it. Port `27431` (`--port`, or
+`YMIR_SESSIONS_API_PORT`) — a random five-digit number in `10000–32767`, checked free with `ss -ltnH`,
+as RULES/07 C requires.
 
 | Path | Answers |
 |---|---|
@@ -113,3 +114,5 @@ that recurs in three or more sessions, or a session that ended on an error, beco
 
 - 2026-11-24 — added with plan 368.
 - 2026-12-10 — the fleet scanner: `collect`, `ship`, `report`, `score`, `nightly`, `serve` (plan 368, "The build").
+- 2026-12-10 — the API's default port is `27431`, a random five-digit number in `10000–32767` (RULES/07 C), not a
+  four-digit default.

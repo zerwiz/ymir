@@ -59,3 +59,7 @@ plan's reward variable, errands that reach a sealed PR, is not measured.
 - 2026-12-10 — errand rework-1029, attempt 2: the judge's PR #1029 items were folded into *The fix* and *The test*
   (the NUL is dropped from the values with `store.nul_free` and its three tests; the pull request body's harness and
   model names are code spans), and the `## Correction` section was removed so the change log is the last section.
+- 2026-12-10 — errand rework-1029-de102a9, attempt 3: the judge's item on PR #1029 — the `serve` API's default port
+  is now `27431` (a random five-digit number in `10000–32767`, checked free with `ss -ltnH`, RULES/07 C) instead of
+  the four-digit `8325`, in `src/ymir_runtime/sessions/api.py`, `docs/features/sessions.md` (*The API*) and the pull
+  request body.
