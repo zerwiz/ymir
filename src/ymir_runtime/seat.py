@@ -541,6 +541,7 @@ def seat(
 
     if errand.factory:
         errand = _factory_errand(roots, errand, seat_id, project, brief_text, environ, runner)
+    asking = _asking_runner(roots, errand, environ, runner) if errand.factory else runner
 
     try:
         selection = harness.resolve(
@@ -549,7 +550,7 @@ def seat(
             effort=errand.effort,
             config_dir=config,
             env=environ,
-            runner=runner,
+            runner=asking,
         )
     except ValueError as exc:
         raise EngineRefusal(str(exc), "pass an explicit --model provider/model that this machine serves") from exc
@@ -803,6 +804,23 @@ def seat(
         ])
 
     return seat_id
+
+
+def _asking_runner(roots, errand: Errand, environ: Mapping[str, str], runner: proc.Runner) -> proc.Runner:
+    """The runner that answers "can pi serve this model?" for a factory errand.
+
+    The online lane's key lives in the vault, and `pi --list-models` only names the provider's models when it
+    holds it. Only these questions see the key (the factory runner reads it again for itself), so it never
+    reaches the seat record or the launch script.
+    """
+    keyed = factory_mod.lane_env(errand.model, root=roots.root, env=environ, runner=runner)
+
+    def run(argv, **kwargs):
+        if kwargs.get("env") is None:
+            kwargs["env"] = keyed
+        return runner(argv, **kwargs)
+
+    return run
 
 
 def _factory_errand(roots, errand: Errand, seat_id: str, project: Path, brief_text: str,
