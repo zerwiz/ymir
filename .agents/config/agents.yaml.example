@@ -58,6 +58,9 @@ agents:
   mimir:   { model: opencode-go/deepseek-v4.1-flash }
   snotra:  { model: opencode-go/deepseek-v4.1-flash }
   forseti: { model: opencode-go/deepseek-v4.1-flash }
+  # The picture judge looks at stills and clips, so its model must see pictures: online first.
+  # Seat it only on a machine that holds the media, never on the heart.
+  picture-judge: { harness: claude, model: opus }
   galdr:   { model: opencode-go/deepseek-v4.1-flash }
   tyr:     { model: opencode-go/deepseek-v4.1-flash }
   # The council's chair: Móðguðr, the bridge-keeper. Read-only, and the seat that decides
