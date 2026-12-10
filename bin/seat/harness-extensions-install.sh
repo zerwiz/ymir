@@ -265,6 +265,8 @@ if command -v claude >/dev/null 2>&1; then
   copy_tree "$ROOT/.claude/hooks" "$HOME/.claude/hooks" "claude-hooks" || true
   # (plus the reply-back Stop hook, below: a turn's answer returns to its sender)
   # (and find-before-forge.sh, PreToolUse Write: a new script is shown the closest capability cards)
+  # PreToolUse helm_guard.py (Bash|Write|Edit|MultiEdit) the helm takes the house's doors (plan 343),
+  # run from the pin, no script copied. Then:
   # FIVE user-scope hooks, each wired as ONE NAMED entry in ~/.claude/settings.json, so they
   # serve EVERY project on the machine and never a single repo:
   #   SessionStart  saga-session.sh    Sága's ONE digest: it resolves the CURRENT home (project, then pin)
@@ -291,8 +293,14 @@ if command -v claude >/dev/null 2>&1; then
 import json, os, shutil, sys, datetime
 dst, mode, arm_opt = sys.argv[1], sys.argv[2], sys.argv[3]
 
+# The helm guard (plan 343) runs straight from the pin; a machine without it is not stopped.
+HELM_GUARD_CMD = 'g="${YMIR_RUNTIME:-$HOME/ymir-runtime}/bin/gates/checks/helm_guard.py"; [ -f "$g" ] || exit 0; exec python3 "$g" --claude'
+
 # (name, event, fragment, entry) — entry is the exact object to append when absent.
 desired = [
+    ("claude-helm-guard", "PreToolUse", "helm_guard.py", {
+        "matcher": "Bash|Write|Edit|MultiEdit",
+        "hooks": [{"type": "command", "command": HELM_GUARD_CMD, "timeout": 30}]}),
     # Sága's ONE digest (plan 275 item 28). It RESOLVES the current home at run time
     # (the project, then the pin), so one entry serves every checkout on the machine —
     # the three hardcoded per-home entries it replaces are pruned below.

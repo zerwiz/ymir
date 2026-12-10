@@ -79,6 +79,11 @@ jobs:
           node-version: '24'
           cache: npm
 
+      # uv builds the core's locked environment (pyproject.toml, uv.lock, .python-version) for the
+      # pytest gate, fetching that Python itself.
+      - name: Seat uv
+        uses: astral-sh/setup-uv@v6
+
       # THE WARD CACHE. Part F of plan 243 has the wards key a verdict on a file's content, and
       # this is where that verdict survives between runs: a cache restored here means an
       # unchanged file is never re-scanned twice. It is restored even when the key misses
