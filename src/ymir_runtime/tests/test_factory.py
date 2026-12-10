@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ymir_runtime import factory, proc
+from ymir_runtime import factory, harness, proc
 
 BRIEF = """## Bearings
 Every change leaves by pull request. Open a PR when done.
@@ -111,6 +111,18 @@ class Model(unittest.TestCase):
                 return proc.Completed(argv, 0, default + "\n", "")
             return proc.Completed(argv, 0 if argv[-1] in served else 1, "", "")
         return run
+
+    def test_the_lane_is_the_house_classifier(self):
+        # judge of #1028, fifth round: factory.is_local once restated its own hints and disagreed with harness
+        for model in ["apodex/x", "lmstudio/x", "localai/x", "llama-swap/m", "ollama/m", "on/m", "nomodel", ""]:
+            sel = harness.HarnessSelection.__new__(harness.HarnessSelection)
+            object.__setattr__(sel, "model", model)
+            self.assertEqual(factory.is_local(model), sel.is_local, model)
+            self.assertEqual(factory.is_local(model), harness.model_is_local(model), model)
+        for hint in harness.LOCAL_PROVIDER_HINTS:
+            self.assertTrue(factory.is_local(f"{hint}/m"), hint)
+        self.assertTrue(factory.is_local("apodex/x"))
+        self.assertFalse(hasattr(factory, "_LOCAL"))
 
     def test_online_first_then_home_then_local(self):
         pick = lambda env, served: factory.pick_model(

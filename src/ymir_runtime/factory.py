@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Mapping, Sequence
 
-from . import heartbeat, paths, proc, worktree as worktree_mod
+from . import harness, heartbeat, paths, proc, worktree as worktree_mod
 
 
 @dataclass(frozen=True)
@@ -52,7 +52,6 @@ CONFIG = "smidja/smidja_smidja_config/smidja.config.yaml"
 #: else's machine (RULES/07-A). `config/vault-keys.yaml.example` documents the shape; the live file is
 #: the operator's and stays in the home.
 VAULT_KEYS_FILE = ("config", "vault-keys.yaml")
-_LOCAL = ("llama", "ollama", "lmstudio", "local")
 
 _APPENDED = re.compile(r"\n(?:---\s*\n\s*)?<!-- (?:well-recall|eindri-sender):")
 _TASK = re.compile(r"(?ms)^# Task\b[^\n]*\n(.*?)(?=^# |\Z)")
@@ -153,7 +152,9 @@ def choose(brief: str, *, project: Path, seat_id: str, env: Mapping[str, str],
 
 
 def is_local(model: str) -> bool:
-    return model.split("/", 1)[0].lower().startswith(_LOCAL)
+    # RESOLVE, NEVER RESTATE (RULES/07-A; judge of #1028, fifth round): the lane is the house's one classifier, the
+    # rule the seat record's model_local is written from, so a run's lane never contradicts its seat.
+    return harness.model_is_local(model)
 
 
 def vault_keys(env: Mapping[str, str]) -> dict[str, str]:

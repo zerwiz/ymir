@@ -29,6 +29,14 @@ ADAPTERS = ("sdk-tui",)
 
 LOCAL_PROVIDER_HINTS = ("llama", "apodex")
 
+
+def model_is_local(model: str) -> bool:
+    """The house's one local-provider rule: a `provider/model` whose provider holds a LOCAL_PROVIDER_HINTS entry."""
+    provider = model.split("/", 1)[0] if "/" in model else ""
+    if not provider:
+        return False
+    return any(hint in provider for hint in LOCAL_PROVIDER_HINTS)
+
 Catalog = Callable[[], Iterable[str]]
 Probe = Callable[[str], str]
 
@@ -53,10 +61,7 @@ class HarnessSelection:
 
     @property
     def is_local(self) -> bool:
-        provider = self.model.split("/", 1)[0] if "/" in self.model else ""
-        if not provider:
-            return False
-        return any(hint in provider for hint in LOCAL_PROVIDER_HINTS)
+        return model_is_local(self.model)
 
 
 def default_catalog(*, runner: proc.Runner = proc.run) -> list[str]:
