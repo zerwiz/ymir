@@ -10,9 +10,9 @@ did not run them:
 - `bin/gates/checks.d/9270-door-token.sh` was **not executable**, so the gate row it carries could never run.
 - `bin/ward/tests/test_door_ward.py` had **no shebang and was not executable**: under `bin/`, a Python file is a door
   and must be runnable on its own (RULES/12, RULES/23).
-- Two tests spelled a **plain-HTTP URL** in an added line, which RULES/39 (network N1/N7) refuses:
-  `FLEET_SNOTRA_URL=http://override.example/mcp` in `bin/fleet/tests/test_fleet_ensure_record_doors.sh`, and a
-  `heart.example` address in the same file's assertion. Neither is fetched; both are shapes.
+- Two tests wrote a URL with the **plain-HTTP scheme** in an added line — the `FLEET_SNOTRA_URL` override value, and the
+  heart-road assertion that compares against it, both in `bin/fleet/tests/test_fleet_ensure_record_doors.sh`. RULES/39
+  (network N1/N7) refuses that scheme in a new line. Neither is fetched; both are shapes.
 - The ward test used a **real tailnet-shaped address** from the CGNAT range, which `public-data-guard` refuses because a
   fixture is judged like any other file (RULES/04).
 

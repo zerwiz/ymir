@@ -64,7 +64,7 @@ bin[48]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_box_watch.sh","test_box_watch.sh — the box watch names the culprit, says it once, and never kills (2026-12-03).","tool","wired","keep",2,84,"unproven","-"
   "test_browserkill_note.sh","test_browserkill_note.sh — plan 271 piece 5: a planted scope stop is named, with the GPU's side.","tool","wired","keep",0,27,"unproven","-"
   "test_contracts.sh","test_contracts.sh — plan 350 F: the behaviour contracts.","tool","wired","keep",1,44,"unproven","-"
-  "test_door_ward.py","'''The record doors refuse a request without a bearer token (plan 194).","data","wired","keep",1,291,"-","-"
+  "test_door_ward.py","'''The record doors refuse a request without a bearer token (plan 194).","tool","wired","keep",1,292,"unproven","-"
   "test_garmr_identity_named.sh","test_garmr_identity_named.sh — a CRITICAL must name what changed, or it is not a CRITICAL.","tool","wired","keep",1,40,"unproven","-"
   "test_restart_storm.sh","test_restart_storm.sh — the storm ward's proof, with no real fault (plan 286 P4).","tool","wired","keep",0,183,"unproven","-"
   "test_soak_sampler.sh","test_soak_sampler.sh — the leak ledger's proof, without a real leak (plan 286 P0).","tool","wired","keep",0,204,"unproven","-"
@@ -82,4 +82,4 @@ bin[48]{file,does,kind,verdict,disposition,callers,lines,state,help}:
 
 **Tally.** disposition: keep=47, migrate → src/ymir_runtime/hermes/common.py=1
 
-**Tally.** state: unproven=38, tested=7, -=3
+**Tally.** state: unproven=39, tested=7, -=2

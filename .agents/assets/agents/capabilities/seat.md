@@ -85,6 +85,7 @@
 | test_seat_reap.sh | The ward for "the arm closes finished Eindri seats" (2026-11-10). | tested | keep (a human or a cron row must run it) |
 | test_seat_reap_one_digest_hook.sh | test_seat_reap_one_digest_hook.sh — seat-reap accepts the house's one  | tested | keep (a human or a cron row must run it) |
 | test_seat_reap_tabs.sh | The ward for "the reaper sees hand-seated tabs, not only `eindri-*` work | tested | keep (a human or a cron row must run it) |
+| test_valknut_worktree_seal.sh | A worktree made on ANY road carries no second extension home, and --chec | tested | keep (a human or a cron row must run it) |
 | test_worth_a_smith.sh | test_worth_a_smith.sh — a short question is answered in hand; a long b | tested | keep (a human or a cron row must run it) |
 | valknut-load.sh | valknut-load.sh — Valknut, the knot that binds the repo distro into ea | tested+named | keep (a human or a cron row must run it) |
 | who.sh | who.sh — WHO IS WHERE: every agent in a pane, its project, its errand, | tested+named | keep (a human or a cron row must run it) |
