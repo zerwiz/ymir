@@ -2,15 +2,19 @@
 # machine-record.sh — what THIS machine can run, measured and written as one record (plan 386, phase 1).
 #
 #   machine-record.sh write                   measure and write <state>/fleet/capability/<host>.json
+#   machine-record.sh print                   measure and print the record, writing nothing. It also runs fed on
+#                                             stdin (`ssh <seat> bash -s -- print`), which is how
+#                                             `registry-check.sh derive` asks another seat
 #   machine-record.sh show                    every record this machine can read
 #   machine-record.sh fit [vram=<MiB>] [harness=<name>] [model=<provider/model>] [disk=<GiB>] [always-on]
 #                                             the machines whose record meets every need
 #
 # Nothing is typed by hand and no machine, count or role is assumed: the name comes from the host, roles from the
-# fleet registry in the home, models from bin/model/catalog.sh. A thing that cannot be read is left empty and named
-# in `unread`, never guessed.
+# fleet registry in the home, models from bin/model/catalog.sh, the rail from its own /v1/models on loopback, the
+# card from nvidia-smi. A thing that cannot be read is left empty and named in `unread`, never guessed.
 #
 # Env: YMIR_SEAT · YMIR_STATE_DIR · YMIR_MACHINE_NVIDIA_SMI · YMIR_MACHINE_CATALOG · YMIR_FLEET_REGISTRY
+#      YMIR_RAIL_PORTS (default "8080 8090 11434") · LLAMA_SWAP_API_KEY (else read from the vault)
 
 # card:
 #   id: machine-record
@@ -21,18 +25,27 @@
 #   test: bin/fleet/tests/test_job.sh
 # end card
 set -u
-ROOT="$(CDPATH='' cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+_self="${BASH_SOURCE[0]:-}"
+if [ -n "$_self" ] && [ -f "$_self" ]; then
+  ROOT="$(CDPATH='' cd "$(dirname "$_self")/../.." && pwd)"
+else  # fed on stdin: the tree this seat runs from
+  ROOT="$HOME/ymir-runtime"; [ -d "$ROOT/bin" ] || ROOT="$HOME/ymir"
+fi
 STATE="${YMIR_STATE_DIR:-}"
-if [ -z "$STATE" ]; then
+if [ -z "$STATE" ] && [ "${1:-}" != print ]; then
   # shellcheck disable=SC1091
   . "$ROOT/bin/vault/hoard-lib.sh" 2>/dev/null && hoard_state_dir STATE 2>/dev/null
 fi
-[ -n "$STATE" ] || { echo "machine-record: the state dir did not resolve (set YMIR_STATE_DIR)" >&2; exit 3; }
+[ -n "$STATE" ] || [ "${1:-}" = print ] || { echo "machine-record: the state dir did not resolve (set YMIR_STATE_DIR)" >&2; exit 3; }
 REG="${YMIR_FLEET_REGISTRY:-${YMIR_HOME:-$HOME/Documents/ymirhome}/hodd/data/fleet.json}"
+if [ -z "${LLAMA_SWAP_API_KEY+x}" ] && [ -r "$ROOT/bin/vault/hodd.sh" ]; then
+  LLAMA_SWAP_API_KEY="$(bash "$ROOT/bin/vault/hodd.sh" get secrets/platform.env LLAMA_SWAP_API_KEY 2>/dev/null)" || LLAMA_SWAP_API_KEY=""
+  export LLAMA_SWAP_API_KEY
+fi
 case "${1:-}" in
-  write|show|fit)
+  write|print|show|fit)
     exec env MR_ROOT="$ROOT" MR_DIR="$STATE/fleet/capability" MR_REG="$REG" python3 - "$@" <<'PY'
-import json, os, shutil, subprocess, sys, time
+import json, os, shutil, subprocess, sys, time, urllib.error, urllib.request
 root, store, reg = os.environ["MR_ROOT"], os.environ["MR_DIR"], os.environ["MR_REG"]
 verb, needs = sys.argv[1], sys.argv[2:]
 
@@ -43,7 +56,29 @@ def run(argv):
     except (OSError, subprocess.TimeoutExpired):
         return 127, ""
 
+def rail_models():
+    """The ids the rails on this machine serve, or None when none answered or one refused the key."""
+    key = os.environ.get("LLAMA_SWAP_API_KEY")
+    found, answered, locked = set(), False, False
+    for port in os.environ.get("YMIR_RAIL_PORTS", "8080 8090 11434").split():
+        req = urllib.request.Request(f"http://127.0.0.1:{int(port)}/v1/models")
+        if key:
+            req.add_header("Authorization", "Bearer " + key)
+        try:
+            with urllib.request.urlopen(req, timeout=8) as res:
+                found.update(m["id"] for m in json.load(res)["data"])
+                answered = True
+        except urllib.error.HTTPError as e:
+            locked = locked or e.code in (401, 403)
+        except Exception:
+            pass  # nothing there, or not a model server
+    return sorted(found) if answered and not locked else None
+
 def measure():
+    home = os.path.expanduser("~")
+    # a shell with no login (ssh, a unit) misses the user's own bin folders, where the harnesses live
+    path = os.pathsep.join([os.environ.get("PATH", "")] + [os.path.join(home, d) for d in (
+        ".pi/agent/bin", ".local/bin", ".bun/bin", ".local/share/mise/shims", ".npm-global/bin")])
     host = os.environ.get("YMIR_SEAT") or os.uname().nodename.split(".")[0]
     unread = []
     try:
@@ -71,8 +106,12 @@ def measure():
             models.append(f"{cells[0]}/{cells[1]}")
     if not models:
         unread.append("models")
+    rail = rail_models()
+    if rail is None:
+        unread.append("rail")
     return {"host": host, "at": int(time.time()), "roles": roles, "always_on": "heart" in roles,
-            "gpus": gpus, "harnesses": [h for h in ("claude", "codex", "hermes", "opencode", "pi") if shutil.which(h)],
+            "gpus": gpus, "harnesses": [h for h in ("claude", "codex", "hermes", "opencode", "pi") if shutil.which(h, path=path)],
+            "rail": rail, "pin": any(os.path.isdir(os.path.join(home, d, "bin")) for d in ("ymir-runtime", "ymir")),
             "disk_free_gib": shutil.disk_usage(os.path.expanduser("~")).free // 2**30,
             "models": sorted(set(models)), "unread": unread}
 
@@ -100,6 +139,9 @@ def meets(r, need):
         return r.get("always_on", False)
     sys.exit(f"machine-record: unknown need '{need}' (vram= harness= model= disk= always-on)")
 
+if verb == "print":
+    print(json.dumps(measure()))
+    sys.exit(0)
 if verb == "write":
     rec = measure()
     os.makedirs(store, exist_ok=True)
@@ -121,6 +163,6 @@ for r in rows:
 sys.exit(0 if rows else 1)
 PY
     ;;
-  -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' ;;
-  *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+  -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
 esac

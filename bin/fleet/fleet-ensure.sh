@@ -697,6 +697,9 @@ ensure() {
   fi
   materialize_units "$owed"
   purge_stale_units "$owed"
+  # Every raise re-measures this machine (the scheduler's 15-minute tick keeps it current): the fleet registry
+  # is derived from these records, so a seat with none is a seat nothing knows about.
+  bash "$SCRIPT_DIR/machine-record.sh" write || say "fleet: the capability record was not written (bin/fleet/machine-record.sh write)" >&2
   linger_assert || return 1
   retire_manual_stack
   wire_mcp
