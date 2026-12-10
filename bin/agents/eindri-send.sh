@@ -254,11 +254,12 @@ if [ "$VERDICT" = text ]; then
   # waiting for a person to press Enter. Refusing to CLEAR is right — those words may be the Allfather's — but refusing
   # to DELIVER is not: the house has a second road for exactly this, the holder's wake queue, which is what
   # bin/agents/answer.sh already uses (plan 369 item 8). So the box keeps its words and the line still arrives.
+  # The queue reaches the arm's holder, not necessarily $PANE, so the queued line names the pane it was meant for.
   printf '%s: REFUSED to touch the box — the input box of %s already holds someone'"'"'s text.\n' "$SELF" "$PANE" >&2
   printf '  it reads: "%s"\n' "$DRAFT" >&2
   printf '  nothing was sent and nothing was cleared: those words may be the Allfather'"'"'s.\n' >&2
   _arm="$ROOT/bin/voice/rodd-arm.sh"
-  if [ -x "$_arm" ] && _q="$(timeout 30 bash "$_arm" tell --from "$SELF" "$TEXT" 2>&1)"; then
+  if [ -x "$_arm" ] && _q="$(timeout 30 bash "$_arm" tell --from "$SELF" "[for $PANE — its input box was full, so this came by the wake queue] $TEXT" 2>&1)"; then
     printf '%s: delivered by the wake queue instead (the box keeps its words).\n' "$SELF" >&2
     printf '%s\n' "$_q" >&2
     printf 'eindri-send[1]{target,machine,pane,editor,road,sent,state,resent}:\n'
