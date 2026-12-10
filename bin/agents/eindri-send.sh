@@ -249,10 +249,23 @@ EDITOR="$(box)"
 VERDICT="$(printf '%s' "$EDITOR" | row_of_box)"; VERDICT="${VERDICT:-unknown}"
 DRAFT="$(printf '%s' "$EDITOR" | draft_of_box)"
 if [ "$VERDICT" = text ]; then
-  printf '%s: REFUSED — the input box of %s already holds someone'"'"'s text.\n' "$SELF" "$PANE" >&2
+  # A FULL BOX MUST NOT SWALLOW THE LINE (measured 2026-12-10). A judge's verdict was refused because the helm's
+  # box held someone else's unsent words, so the message never reached the helm at all and the verdict sat in a pane
+  # waiting for a person to press Enter. Refusing to CLEAR is right — those words may be the Allfather's — but refusing
+  # to DELIVER is not: the house has a second road for exactly this, the holder's wake queue, which is what
+  # bin/agents/answer.sh already uses (plan 369 item 8). So the box keeps its words and the line still arrives.
+  printf '%s: REFUSED to touch the box — the input box of %s already holds someone'"'"'s text.\n' "$SELF" "$PANE" >&2
   printf '  it reads: "%s"\n' "$DRAFT" >&2
   printf '  nothing was sent and nothing was cleared: those words may be the Allfather'"'"'s.\n' >&2
-  printf '  clear or send it in the pane itself, then call again.\n' >&2
+  _arm="$ROOT/bin/voice/rodd-arm.sh"
+  if [ -x "$_arm" ] && _q="$(timeout 30 bash "$_arm" tell --from "$SELF" "$TEXT" 2>&1)"; then
+    printf '%s: delivered by the wake queue instead (the box keeps its words).\n' "$SELF" >&2
+    printf '%s\n' "$_q" >&2
+    printf 'eindri-send[1]{target,machine,pane,editor,road,sent,state,resent}:\n'
+    printf '  "%s","%s","%s","text","wake-queue","yes","queued","no"\n' "$PANE" "this machine" "$PANE"
+    exit 0
+  fi
+  printf '  the wake queue did not take it either — clear or send the box in the pane itself, then call again.\n' >&2
   exit 3
 fi
 
