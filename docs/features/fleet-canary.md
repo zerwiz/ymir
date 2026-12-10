@@ -68,3 +68,8 @@ it every hour, `6` every sixth hour.
 | `YMIR_CANARY_DELIVER_EVERY` | `0` (the pull request half is off) |
 | `YMIR_CANARY_GIMLE` | the heart's `gimle/desk/data` |
 | `YMIR_CANARY_BRIDGE_URL`, `_DOORS_URL`, `_HONCHO_URL` | loopback; honcho on the heart |
+
+## CHANGE LOG
+
+- **2026-12-10** — opened with the canary (plan 392). Same day, the heart's PR loop (forseti): the pull request half
+  is off by default (`YMIR_CANARY_DELIVER_EVERY=0`) until a live cycle proves it, on the judge's item 2 for PR #1033.
