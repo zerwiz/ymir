@@ -28,13 +28,13 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[26]{file,does,kind,verdict,disposition,callers,lines,state,help}:
-  "approve.sh","approve.sh — one gesture answers one question.","tool","wired","keep",6,63,"unproven","stamped"
+bin[27]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+  "approve.sh","approve.sh — one gesture answers one question.","tool","wired","keep",8,63,"unproven","stamped"
   "intake-gate.sh","intake-gate.sh — is this message signal, or noise?","tool","wired","keep",0,81,"unproven","stamped"
   "mail.sh","mail.sh — the operator-only mail door: a system tells the Allfather, and nobody else.","tool","wired","keep",7,225,"unproven","own"
-  "open-target.sh","open-target.sh — EVERY message carries a target, and the target really opens (plan 230 N1).","tool","wired","keep",4,268,"unproven","own"
+  "open-target.sh","open-target.sh — EVERY message carries a target, and the target really opens (plan 230 N1).","tool","wired","keep",6,514,"unproven","own"
   "pi_follow_check.mjs","// pi_follow_check — the pi extension against a stand-in pi and a stand-in door.","data","wired","keep",1,40,"-","-"
-  "send.sh","send.sh — THE HOTLINE: one door a system calls when it has something to say.","tool","tested","migrate → src/ymir_runtime/send.py",120,534,"tested","own"
+  "send.sh","send.sh — THE HOTLINE: one door a system calls when it has something to say.","tool","tested","migrate → src/ymir_runtime/send.py",121,564,"tested","own"
   "telegram-buttons.mjs","// telegram-buttons.mjs — the one place that knows Telegram's button grammar.","tool","wired","keep",3,414,"-","stamped"
   "telegram-buttons.sh","telegram-buttons.sh — make a Telegram button that actually renders.","tool","wired","keep",8,46,"unproven","own"
   "telegram-format.py","'''telegram-format — make a reply readable on a phone before it is sent.","tool","wired","keep",2,147,"unproven","own"
@@ -46,18 +46,19 @@ bin[26]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "telegram-roster.sh","telegram-roster.sh — who speaks in a chat, remembered (thin door over the tool).","tool","wired","keep",3,28,"unproven","own"
   "telegram-seat.sh","telegram-seat.sh — WHICH BOT IS WHOSE, and a repair when a journal disagrees.","tool","wired","keep",0,143,"unproven","own"
   "telegram-transport.sh","telegram-transport.sh — a stale transport is released AT ONCE, not waited out.","tool","wired","keep",4,159,"unproven","own"
-  "test_alert_owner_road.py","'''The proofs that an alert reaches an AGENT as a turn — not only a bot post nobody answers (2026-11-21).","tool","wired","keep",0,283,"unproven","-"
-  "test_open_target.sh","test_open_target.sh — every kind of target resolves, and every dead one says so (plan 230 §6).","tool","wired","keep",0,86,"unproven","-"
-  "test_send_buttons.py","'''The proofs for the controls `bin/notify/send.sh` carries — a nag that cannot be acted on.","tool","wired","keep",1,162,"unproven","-"
-  "test_send_names_the_machine.sh","test_send_names_the_machine.sh — every alarm line says WHICH MACHINE raised it.","tool","wired","keep",1,33,"unproven","-"
+  "test_alert_owner_road.py","'''The proofs that an alert reaches an AGENT as a turn — not only a bot post nobody answers (2026-11-21).","tool","wired","keep",0,314,"unproven","-"
+  "test_open_target.sh","test_open_target.sh — every kind of target resolves, and every dead one says so (plan 230 §6).","tool","wired","keep",0,146,"unproven","-"
+  "test_send_buttons.py","'''The proofs for the controls `bin/notify/send.sh` carries — a nag that cannot be acted on.","tool","wired","keep",1,170,"unproven","-"
+  "test_send_names_the_machine.sh","test_send_names_the_machine.sh — every alarm line says WHICH MACHINE raised it.","tool","wired","keep",1,37,"unproven","-"
   "test_telegram_buttons.sh","test_telegram_buttons.sh — the button grammar, proved both ways.","tool","wired","keep",0,77,"unproven","-"
   "test_telegram_format.sh","The ward for telegram-format: reads well, protects structure, refuses jargon.","tool","wired","keep",0,27,"unproven","-"
   "test_telegram_reader.sh","test_telegram_reader.sh — the hand-over: never two readers, and the reader follows the arm.","tool","wired","keep",2,136,"unproven","-"
   "test_telegram_roster.sh","test_telegram_roster.sh — the roster records who speaks, once, per chat.","tool","wired","keep",0,52,"unproven","-"
   "test_telegram_templates.sh","The ward for the Telegram templates: every shape here must be one the bridge can render","tool","wired","keep",0,19,"unproven","-"
+  "test_toast_never_leaks.py","'''A test never reaches the operator's desktop, and a real click survives its caller.","tool","wired","keep",0,221,"unproven","-"
 
-**Tally.** verdict: wired=25, tested=1
+**Tally.** verdict: wired=26, tested=1
 
-**Tally.** disposition: keep=25, migrate → src/ymir_runtime/send.py=1
+**Tally.** disposition: keep=26, migrate → src/ymir_runtime/send.py=1
 
-**Tally.** state: unproven=23, -=2, tested=1
+**Tally.** state: unproven=24, -=2, tested=1

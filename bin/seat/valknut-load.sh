@@ -36,11 +36,14 @@ PI_GLOBAL="${HOME}/.pi/agent/agents"
 # carries, which a bare sed did not — so the pin was silently ignored and a Gróa run from a working tree
 # bound that tree into the seat's settings (2026-11-12, 44 refused extensions). The pin wins whichever
 # checkout runs this loader; the working tree is the answer only on a machine with no pin.
-_pin=""
+_pin=""; PI_EXT_FROM_PIN=0
 [ -r "$ROOT/bin/pi/arm-pin-lib.sh" ] && . "$ROOT/bin/pi/arm-pin-lib.sh" 2>/dev/null && arm_pin_dir _pin
-[ -n "$_pin" ] && [ -d "$_pin/.pi/extensions" ] && PI_EXT_SRC="${PI_EXT_SRC:-$_pin/.pi/extensions}"
+[ -z "${PI_EXT_SRC:-}" ] && [ -n "$_pin" ] && [ -d "$_pin/.pi/extensions" ] && { PI_EXT_SRC="$_pin/.pi/extensions"; PI_EXT_FROM_PIN=1; }
 PI_EXT_SRC="${PI_EXT_SRC:-$ROOT/.pi/extensions}"
 unset _pin
+# Which runtime serves, for the root checks and the root record below.
+YMIR_RUNTIME_ROOT=""; YMIR_RUNTIME_SOURCE=""; YMIR_RUNTIME_REASON=""
+[ -r "$ROOT/bin/seat/runtime-root.sh" ] && . "$ROOT/bin/seat/runtime-root.sh" && ymir_runtime_resolve "$ROOT"
 # The operator's home, through the ONE resolver (RULES/07). A render never guesses: if the home
 # cannot be resolved, config_out refuses rather than write a placeholder path.
 YMIR_HOME_RESOLVED=""
@@ -125,13 +128,16 @@ pi_ext_resolve() {
   local here seat
   here="$(git_common_dir "$ROOT")"; seat="$(git_common_dir "$PI_EXT_SEAT")"
   [ -n "$here" ] && [ "$here" = "$seat" ] || return 0   # a different repository: not shared
-  if [ "$PI_EXT_STATE" = absent ]; then
+  # The question is what THIS worktree carries; the pin's tree is not its copy.
+  local own="$PI_EXT_SRC"
+  [ "$PI_EXT_FROM_PIN" = 1 ] && own="$ROOT/.pi/extensions"
+  if [ ! -e "$own" ] && [ ! -L "$own" ]; then
     PI_EXT_STATE=shared
     PI_EXT_SERVING="$PI_EXT_SEAT/.pi/extensions"
-  elif [ -L "$PI_EXT_SRC" ]; then
+  elif [ -L "$own" ]; then
     PI_EXT_STATE=shared-link
-    PI_EXT_SERVING="$(cd "$PI_EXT_SRC" 2>/dev/null && pwd -P)"
-    [ -n "$PI_EXT_SERVING" ] || PI_EXT_SERVING="$PI_EXT_SRC"
+    PI_EXT_SERVING="$(cd "$own" 2>/dev/null && pwd -P)"
+    [ -n "$PI_EXT_SERVING" ] || PI_EXT_SERVING="$own"
   else
     PI_EXT_STATE=shared-copy
   fi

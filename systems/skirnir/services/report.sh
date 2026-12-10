@@ -95,7 +95,7 @@ PY
 
 printf '%s\n' "$OUT"
 if [ "$NOTIFY" -eq 1 ] && [ -x "$ROOT/bin/notify/send.sh" ]; then
-  bash "$ROOT/bin/notify/send.sh" --source assistant --severity MEDIUM \
+  bash "$ROOT/bin/notify/send.sh" --source assistant --severity MEDIUM --done \
     --message "Skírnir's day: $(printf '%s' "$OUT" | grep -A1 '^traffic1' | tail -1 | tr -d '"') — open questions: $(printf '%s' "$OUT" | grep '^waiting[0-9]' | sed 's/waiting//')" \
     --key "assistant-report:$(date +%Y-%m-%d)" >/dev/null 2>&1 || true
 fi

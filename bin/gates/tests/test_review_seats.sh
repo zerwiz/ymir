@@ -26,6 +26,12 @@ judge() { out="$(eval "$@" 2>&1)"; rc=$?; }
 echo "test_review_seats"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/state/eindri-reports" "$tmp/state/.reviewed"
+# a proof never reaches the operator: shim notifiers, no owner road, a dead Bot API
+mkdir -p "$tmp/shim"
+printf '#!/bin/sh\nexit 0\n' >"$tmp/shim/notify-send"; cp "$tmp/shim/notify-send" "$tmp/shim/omarchy-notification-send"
+chmod +x "$tmp/shim/"*
+export PATH="$tmp/shim:$PATH" YMIR_NOTIFY_OWNER_ROAD=0 YMIR_NOTIFY_VAULT=0 TELEGRAM_API_BASE="http://127.0.0.1:9"
+unset YMIR_NOTIFY_ALLOW_TOAST
 
 # ── 1 · notify writes the arm's queue, under the home it resolves ────────────────────────────────
 judge "YMIR_HOME='$tmp' bash '$root/bin/notify/send.sh' --source review --severity HIGH --message 'a verdict that must reach the arm'"

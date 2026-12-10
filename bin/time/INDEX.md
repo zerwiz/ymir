@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[72]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[73]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "brokk-wake-grant.sh","--help is answered before anything runs (bin/gates/help-line.py)","tool","wired","keep",0,130,"unproven","stamped"
   "brokk-wake-lib.sh","Shared durable wake queue and portable lock helpers.","lib","tested","keep",4,1883,"tested","-"
   "calendar-ask.sh","bin/time/managandr/calendar-ask.sh -> systems/snotra/services/calendar/calendar-ask.sh — Mánagandr's read door (plan 374 A6).","tool","tested","keep",4,21,"tested","forwards"
@@ -66,6 +66,7 @@ bin[72]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "nornir-job-observer.sh","nornir-job-observer.sh - Huginn, the raven of observation.","tool","wired","keep",0,183,"unproven","stamped"
   "nornir-job-plan-watch.sh","nornir-job-plan-watch.sh — the clock that watches the master plan.","tool","wired","keep",2,183,"unproven","stamped"
   "nornir-job-private-scan.sh","nornir-job-private-scan.sh — the twice-daily sweep of the Ymir repository for things that belong in the home.","tool","wired","keep",2,365,"unproven","stamped"
+  "nornir-job-reap-watch.sh","card:","tool","wired","keep",0,77,"unproven","stamped"
   "nornir-job-skillopt-sleep.sh","nornir-job-skillopt-sleep.sh — SkillOpt overnight self-evolution.","tool","wired","keep",1,79,"unproven","stamped"
   "nornir-job-snotra-autojoin.sh","nornir-job-snotra-autojoin.sh — the clock that keeps Snotra in the Allfather's meetings.","tool","wired","keep",0,54,"no-caller","stamped"
   "nornir-job-snotra-mail.sh","nornir-job-snotra-mail.sh — Snotra listens for the answers.","tool","wired","keep",0,53,"unproven","stamped"
@@ -102,8 +103,8 @@ bin[72]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "week-pass-lib.sh","week-pass-lib.sh — the one law the three weekly passes share.","lib","wired","keep",3,135,"unproven","-"
   "well-vault-sync.sh","well-vault-sync.sh — Völundr's memory across the Allfather's machines.","tool","wired","keep",2,107,"unproven","own"
 
-**Tally.** verdict: wired=66, tested=6
+**Tally.** verdict: wired=67, tested=6
 
-**Tally.** disposition: keep=72
+**Tally.** disposition: keep=73
 
-**Tally.** state: unproven=59, tested=6, no-caller=5, -=1, forward=1
+**Tally.** state: unproven=60, tested=6, no-caller=5, -=1, forward=1

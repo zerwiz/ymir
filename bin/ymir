@@ -1,0 +1,3 @@
+#!/bin/sh
+# ymir — the shim for the core's one entry point (`ymir <verb>`); all logic lives in the ymir/ package.
+exec uv run --quiet --frozen --no-dev --project "$(dirname "$(realpath "$0")")" ymir "$@"
