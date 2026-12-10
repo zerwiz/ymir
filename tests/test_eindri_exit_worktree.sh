@@ -27,6 +27,15 @@ out="$("$CTL" exit reaptest-owed 2>&1)"
 check "an unmerged worktree is kept" test -d "$R/.yggdrasil/owed"
 check "…with its branch and commit in the exit line" grep -q "worktree KEPT: owed @ $sha — not merged into origin/main" <<<"$out"
 
+# plan 403 §6.3/§4.4: a SQUASH merge keeps different SHAs and the same patch. Ancestry alone would keep
+# this worktree for ever; the shared patch-identity test is what lets the seat take it with it.
+git -C "$R" worktree add -q "$R/.yggdrasil/squashed" squashed
+meta squashed
+refuse "the squashed branch is NOT an ancestor of main (the case has teeth)" git -C "$R" merge-base --is-ancestor squashed refs/remotes/origin/main
+out="$("$CTL" exit reaptest-squashed 2>&1)"
+check "a worktree landed by squash is removed with the seat" test ! -e "$R/.yggdrasil/squashed"
+check "…and the exit line says so" grep -q 'worktree removed (squashed' <<<"$out"
+
 out="$("$CTL" exit reaptest-nothing 2>&1)"; rc=$?
 check "a seat with no worktree still exits 0" test "$rc" = 0
 

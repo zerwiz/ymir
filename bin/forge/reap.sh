@@ -10,24 +10,35 @@
 # end card
 # reap.sh — sweep one repository's finished worktrees and branches, and write down what cannot be got back.
 #
-#   reap.sh <repo> [--dry-run|--apply] [--record <dir>]
+#   reap.sh <repo> [--base <branch>] [--dry-run|--apply] [--record <dir>]
 #
 # --dry-run is the DEFAULT: one table of what would happen, nothing removed. --apply is the word that acts.
 #
+# THE BASE. Everything below is judged against ONE base: `--base <branch>` when named, else the
+# repository's own `origin/HEAD`. There is NO main/master guess — a repository whose default is
+# `preview` is read as preview, and one whose `origin/HEAD` cannot be resolved is refused and named
+# (plan 403 §6.1). Setting it: `git -C <repo> remote set-head origin -a`.
+#
 # What it does:
-#   worktree  removed when its branch is an ancestor of origin/main AND its tree is clean. A dirty one is
-#             named and left. The main checkout is never touched; neither is a detached or locked worktree,
+#   worktree  removed when its branch is LANDED in the base AND its tree is clean. A dirty one is named
+#             and left. The main checkout is never touched; neither is a detached or locked worktree,
 #             nor one a live process stands in.
-#   branch    (local) deleted when it is merged into origin/main, or when origin/<name> holds every one of
+#   branch    (local) deleted when it is landed in the base, or when origin/<name> holds every one of
 #             its commits. A branch that is checked out in a worktree that stays is never touched.
 #   local-only branch (no origin/<name>, or commits origin/<name> does not hold): never deleted silently.
 #             --apply writes one row per branch — name, commit, subject, date — into
 #             <record>/<date>-<repo>.md BEFORE anything is deleted, and refuses the whole run when that
 #             record cannot be written.
-#   remote    branches merged into origin/main are deleted with `git push --no-verify` in batches: a ref
+#   remote    branches landed in the base are deleted with `git push --no-verify` in batches: a ref
 #             deletion is not a code push, and the pre-push gate judges the CURRENT branch. Each deletion
 #             is pinned to the commit that was judged, so a branch that moved meanwhile is left alone.
-#             An unmerged remote branch is never deleted.
+#             An unlanded remote branch is never deleted.
+#
+# LANDED, not merely an ancestor: ancestry first, then patch identity (`git cherry` empty), which is what
+# proves a SQUASH- or rebase-merged branch — this house merges by squash, and such a branch is no longer
+# an ancestor of anything. The test lives in bin/forge/landed-lib.sh, shared with eindri-control.sh exit.
+# Its limit is its own: a one-commit branch squashed onto the base is proven landed; a many-commit
+# branch squashed into one is not.
 #
 # THE HONEST LIMIT: after `git gc --prune` the record is all that remains of a deleted local-only branch.
 # Work worth keeping deserves a push, not a deletion.
@@ -35,6 +46,7 @@
 # --apply refuses on a dirty main checkout, and when origin cannot be read. A dry run still answers there,
 # and says that --apply would refuse.
 #
+# --base <branch>  the branch everything is judged against, `main` reading origin/main (default: origin/HEAD)
 # --record <dir>   default $YMIR_HOME/hodd/data/retired-branches
 # Exit: 0 done · 1 refused, or a deletion failed · 2 usage.
 set -u
@@ -43,23 +55,27 @@ VERSION="1.0.0"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BATCH=40
 
+# shellcheck source=/dev/null
+. "$SCRIPT_DIR/landed-lib.sh" || { printf 'error: bin/forge/landed-lib.sh is missing — nothing can be called landed\n' >&2; exit 1; }
+
 usage() { sed -n '/^# end card/,/^set -u/p' "${BASH_SOURCE[0]}" | sed '1d;$d' | sed 's/^# \{0,1\}//'; }
 die() { printf 'error: %s\n' "$1" >&2; [ -z "${2-}" ] || printf 'help: %s\n' "$2" >&2; exit "${3:-1}"; }
 
-REPO_ARG=""; APPLY=0; RECORD_DIR=""
+REPO_ARG=""; APPLY=0; RECORD_DIR=""; BASE_ARG=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
     -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
     --dry-run) APPLY=0 ;;
     --apply) APPLY=1 ;;
+    --base) [ -n "${2-}" ] || die "--base needs a branch" "reap.sh <repo> --base origin/<branch>" 2; BASE_ARG="$2"; shift ;;
     --record) [ -n "${2-}" ] || die "--record needs a directory" "reap.sh <repo> --apply --record <dir>" 2; RECORD_DIR="$2"; shift ;;
-    -*) die "unknown flag $1" "reap.sh <repo> [--dry-run|--apply] [--record <dir>]" 2 ;;
+    -*) die "unknown flag $1" "reap.sh <repo> [--base <branch>] [--dry-run|--apply] [--record <dir>]" 2 ;;
     *) [ -z "$REPO_ARG" ] || die "one repository at a time" "reap.sh <repo>" 2; REPO_ARG="$1" ;;
   esac
   shift
 done
-[ -n "$REPO_ARG" ] || die "which repository?" "reap.sh <repo> [--dry-run|--apply] [--record <dir>]" 2
+[ -n "$REPO_ARG" ] || die "which repository?" "reap.sh <repo> [--base <branch>] [--dry-run|--apply] [--record <dir>]" 2
 git -C "$REPO_ARG" rev-parse --git-dir >/dev/null 2>&1 || die "$REPO_ARG is not a git repository" "" 2
 
 # The main checkout is the first entry git lists, whichever worktree was named.
@@ -87,16 +103,20 @@ else
   done < <(g for-each-ref --format='%(refname) %(objectname)' refs/remotes/origin)
 fi
 
-DEFAULT="$(g symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null)"; DEFAULT="${DEFAULT#origin/}"
-if [ -z "$DEFAULT" ]; then
-  for b in main master; do g rev-parse -q --verify "refs/remotes/origin/$b" >/dev/null 2>&1 && { DEFAULT="$b"; break; }; done
+# THE BASE: named, else this repository's own origin/HEAD — never a main/master guess (plan 403 §6.1).
+if [ -n "$BASE_ARG" ]; then
+  BASE="$(landed_base "$MAIN" "$BASE_ARG")" \
+    || die "no $BASE_ARG in $MAIN — the base named cannot be read" "git -C $MAIN fetch origin, or reap.sh $MAIN --base origin/<branch>"
+else
+  BASE="$(landed_base "$MAIN")" \
+    || die "cannot resolve origin/HEAD in $MAIN — the default branch is not guessed from main/master" "git -C $MAIN remote set-head origin -a, or name one: reap.sh $MAIN --base origin/<branch>"
 fi
-[ -n "$DEFAULT" ] || die "no origin/main in $MAIN — nothing can be called merged" "git -C $MAIN fetch origin"
-BASE="refs/remotes/origin/$DEFAULT"
-g rev-parse -q --verify "$BASE" >/dev/null 2>&1 || die "no origin/$DEFAULT in $MAIN" "git -C $MAIN fetch origin"
+BASE_NAME="$(landed_name "$BASE")"            # origin/main
+BASE_BRANCH="${BASE_NAME#origin/}"            # main
 
-merged() { g merge-base --is-ancestor "$1" "$BASE" 2>/dev/null; }
-protected() { case "$1" in "$DEFAULT"|main|master|HEAD) return 0 ;; esac; return 1; }
+# LANDED — ancestry, else patch identity, so a SQUASH-merged branch counts (bin/forge/landed-lib.sh).
+merged() { landed_in "$MAIN" "$BASE" "$1"; }
+protected() { case "$1" in "$BASE_BRANCH"|main|master|HEAD) return 0 ;; esac; return 1; }
 
 # .yggdrasil/ holds the worktrees themselves; a repo that forgot to ignore it is not "dirty" for that.
 main_dirty="$(g status --porcelain 2>/dev/null | grep -v '^?? \.yggdrasil/' | grep -c .)"
@@ -137,7 +157,7 @@ judge_worktree() {  # <path> <sha> <branch or ''> <locked> <prunable>
     elif [ -n "$dirty" ]; then why="DIRTY: $(printf '%s\n' "$dirty" | grep -c .) uncommitted change(s)"
     elif occupied "$path"; then why="in use: a live process stands in it"
     elif [ -z "$br" ]; then why="detached HEAD, no branch to judge"
-    elif ! merged "$sha"; then why="not merged into origin/$DEFAULT"
+    elif ! merged "$sha"; then why="not merged into $BASE_NAME"
     fi
   fi
   if [ -z "$why" ]; then
@@ -175,9 +195,9 @@ while read -r br sha; do
     LOCAL_DELETE+=("$br"$'\t'"$sha")
     if [ -z "$twin" ]; then
       LOCAL_RECORD+=("$br"$'\t'"$sha"$'\t'"merged")
-      row branch "$br" "$sha" record+delete "local-only, merged into origin/$DEFAULT"
+      row branch "$br" "$sha" record+delete "local-only, merged into $BASE_NAME"
     else
-      row branch "$br" "$sha" delete "merged into origin/$DEFAULT"
+      row branch "$br" "$sha" delete "merged into $BASE_NAME"
     fi
   else
     LOCAL_DELETE+=("$br"$'\t'"$sha")
@@ -199,7 +219,7 @@ while IFS= read -r br; do
   if ! merged "$sha"; then remote_unmerged=$((remote_unmerged + 1)); continue; fi
   if [ -n "${HELD[$br]-}" ]; then row remote "$br" "$sha" keep "merged, but checked out in a worktree that stays"; continue; fi
   REMOTE_DELETE+=("$br"$'\t'"$sha")
-  row remote "$br" "$sha" delete "merged into origin/$DEFAULT"
+  row remote "$br" "$sha" delete "merged into $BASE_NAME"
 done < <(printf '%s\n' "${!REMOTE[@]}" | LC_ALL=C sort)
 [ "$remote_unmerged" = 0 ] || NOTES+=("$remote_unmerged unmerged remote branch(es) are left on origin, not listed")
 

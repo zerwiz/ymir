@@ -14,7 +14,7 @@ out="$("$REAP" "$R" 2>&1)"; rc=$?
 check "the default is a dry run and exits 0" test "$rc" = 0
 check "the dry run deletes nothing" test "$before" = "$(snapshot)"
 check "the dry run writes no record" test ! -e "$REC"
-check "it counts" grep -q '^counts: repo=proj worktrees=3 local_branches=8 remote_branches=5' <<<"$out"
+check "it counts" grep -q '^counts: repo=proj worktrees=3 local_branches=9 remote_branches=6' <<<"$out"
 check "the dirty worktree is named" grep -q 'yggdrasil/dirty.*DIRTY' <<<"$out"
 
 printf 'stray\n' >"$R/stray.txt"
@@ -57,6 +57,24 @@ refuse "the merged remote branch is deleted" on_origin remote-merged
 refuse "the other merged remote branch is deleted" on_origin merged-pushed
 check "an unmerged remote branch stays" on_origin ahead
 check "origin/main stays" on_origin main
+# plan 403 §6.3: a SQUASH merge keeps different SHAs and the same patch — ancestry alone calls it unlanded
+refuse "a branch landed by squash is deleted too" has_branch squashed
+check "…and its remote copy with it" test -z "$(on_origin squashed)"
+
+# ── the base: plan 403 §6.1 — `--base`, a non-main default, and a refusal instead of a guess ──────
+make_preview_repo
+out="$("$REAP" "$R2" 2>&1)"; rc=$?
+check "a repo whose default is not main is swept against its own origin/HEAD" test "$rc" = 0
+check "…its merged branch is named for deletion" grep -q 'landed-preview.*delete' <<<"$out"
+check "…and the unlanded one is kept" grep -q 'owed-preview.*record+delete' <<<"$out"
+check "…never against main" test -z "$(git -C "$R2" rev-parse -q --verify origin/main)"
+git -C "$R2" symbolic-ref --delete refs/remotes/origin/HEAD
+refuse "with no origin/HEAD and no --base, the door refuses instead of guessing main" "$REAP" "$R2"
+msg="$("$REAP" "$R2" 2>&1)"
+check "…and the refusal names the door that sets it" grep -q 'remote set-head origin -a' <<<"$msg"
+check "…with --base it answers" "$REAP" "$R2" --base preview --dry-run
+refuse "a --base that cannot be read is refused" "$REAP" "$R2" --base no-such-branch
+refuse "--base with no branch is a usage error" "$REAP" "$R2" --base
 
 refuse "a path that is no repository is refused" "$REAP" "$T/userhome"
 refuse "an unknown flag is refused" "$REAP" "$R" --yes

@@ -13,6 +13,12 @@ VERB="${1:-}"; TARGET="${2:-}"
 [ -n "$VERB" ] && [ -n "$TARGET" ] || { printf 'error: usage: bin/agents/eindri-control.sh <interrupt|exit|read> <agent-or-pane>\n' >&2; exit 2; }
 command -v herdr >/dev/null 2>&1 || { printf 'error: herdr not on PATH\n' >&2; exit 1; }
 
+# The landed test is SHARED with bin/forge/reap.sh — one answer to "is this branch in the base?", so the
+# seat's exit and the sweep can never disagree about a squash-merged branch (plan 403 §6.3).
+# shellcheck source=/dev/null
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../forge/landed-lib.sh" || {
+  printf 'error: bin/forge/landed-lib.sh is missing — the exit cannot judge a worktree\n' >&2; exit 1; }
+
 # The worktree an errand made: what its meta records, else <this tree>/.yggdrasil/<id>.
 errand_worktree() {  # <errand-id> -> path, or nothing
   local id=$1 root state="" d wt
@@ -41,12 +47,15 @@ retire_worktree() {  # <errand-id> -> one clause for the exit line, or nothing
   main="$(git -C "$wt" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
   [ -n "$main" ] || { printf 'worktree KEPT: %s (git cannot read it)' "$wt"; return 0; }
   branch="$(git -C "$wt" symbolic-ref --quiet --short HEAD)" || branch="detached"
+  full="$(git -C "$wt" rev-parse HEAD 2>/dev/null)"
   sha="$(git -C "$wt" rev-parse --short HEAD 2>/dev/null)"
   git -C "$main" fetch --quiet origin >/dev/null 2>&1
+  base="$(landed_base "$main")" || base=""
   if ! dirty="$(git -C "$wt" status --porcelain 2>/dev/null)"; then why="git status failed"
   elif [ -n "$dirty" ]; then why="$(printf '%s\n' "$dirty" | grep -c .) uncommitted change(s)"
   elif [ "$branch" = detached ]; then why="detached HEAD"
-  elif ! git -C "$main" merge-base --is-ancestor "$sha" refs/remotes/origin/main 2>/dev/null; then why="not merged into origin/main"
+  elif [ -z "$base" ]; then why="origin/HEAD cannot be resolved (git -C $main remote set-head origin -a)"
+  elif ! landed_in "$main" "$base" "$full"; then why="not merged into $(landed_name "$base")"
   else
     for p in /proc/[0-9]*; do
       c="$(readlink "$p/cwd" 2>/dev/null)" || continue
@@ -69,7 +78,7 @@ case "$VERB" in
       || { printf 'eindri-control[1]{verb,target,state}:\n  "interrupt","%s","failed"\n' "$TARGET" >&2; exit 1; } ;;
   exit)
     # Stop the agent AND THE WORK IT STARTED. Then the worktree it made: gone when its
-    # branch is merged into origin/main and the tree is clean, else KEPT and named in the
+    # branch is landed in origin/HEAD and the tree is clean, else KEPT and named in the
     # exit line, so the helm learns what is still owed (plan 403). The branch is never
     # deleted here — that is bin/forge/reap.sh's act.
     # A seat that has already lost its pane (the common close path) must not turn a

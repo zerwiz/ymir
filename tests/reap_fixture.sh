@@ -24,6 +24,8 @@ make_repo() {  # sets R (the clone) and O (the bare origin)
   printf '.yggdrasil/\n' >"$R/.gitignore"; git -C "$R" add .gitignore
   commit "$R" a.txt "first"
   git -C "$R" push -q origin main
+  # the remote's own default, so `origin/HEAD` is what a door resolving it reads (plan 403 §6.1)
+  git -C "$R" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
   # merged, pushed, with a clean worktree and a remote twin
   git -C "$R" branch merged-pushed; git -C "$R" push -q origin merged-pushed
   git -C "$R" worktree add -q "$R/.yggdrasil/clean" merged-pushed
@@ -42,7 +44,15 @@ make_repo() {  # sets R (the clone) and O (the bare origin)
   git -C "$R" switch -q -c ahead main; commit "$R" ahead.txt "pushed part"; git -C "$R" push -q origin ahead
   commit "$R" ahead2.txt "unpushed part"
   # local-only but merged
+  # merged by SQUASH: main holds the same patch under a different commit, so an ancestry test calls
+  # it "not merged" while patch identity sees it landed (plan 403 §6.3). One commit, because
+  # `git cherry` compares patch-ids one commit at a time.
+  git -C "$R" switch -q -c squashed main
+  commit "$R" squash.txt "squashed work"
+  git -C "$R" push -q origin squashed
   git -C "$R" switch -q main
+  git -C "$R" merge -q --squash squashed && git -C "$R" commit -qm "squashed work (landed by squash)"
+  git -C "$R" push -q origin main
   git -C "$R" branch merged-local
   # merged and only on origin
   git -C "$R" push -q origin main:remote-merged
@@ -52,3 +62,20 @@ make_repo() {  # sets R (the clone) and O (the bare origin)
 has_branch() { git -C "$R" rev-parse -q --verify "refs/heads/$1"; }
 on_origin()  { git -C "$O" rev-parse -q --verify "refs/heads/$1"; }
 snapshot()   { git -C "$R" for-each-ref refs/heads; git -C "$O" for-each-ref refs/heads; git -C "$R" worktree list; }
+
+# make_preview_repo — a repository whose default branch is neither main nor master (plan 403 §6.1:
+# "a repo whose default cannot be resolved is refused and named" was proved on ymir-homepage, whose
+# default is `preview`). Sets R2 (the clone) and O2 (the bare origin).
+make_preview_repo() {
+  O2="$T/origin-preview.git"; R2="$T/preview"
+  git init -q --bare "$O2"
+  git -C "$O2" symbolic-ref HEAD refs/heads/preview
+  git clone -q "$O2" "$R2" 2>/dev/null
+  printf '.yggdrasil/\n' >"$R2/.gitignore"; git -C "$R2" add .gitignore
+  commit "$R2" base.txt "first"
+  git -C "$R2" push -q origin preview
+  git -C "$R2" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/preview
+  git -C "$R2" branch landed-preview; git -C "$R2" push -q origin landed-preview
+  git -C "$R2" switch -q -c owed-preview preview; commit "$R2" p.txt "preview work"
+  git -C "$R2" switch -q preview
+}

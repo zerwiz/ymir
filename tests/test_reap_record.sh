@@ -52,6 +52,7 @@ else printf '  FAIL  the door deleted a branch it had not recorded\n'; fails=1; 
 S="$(mktemp -d "${TMPDIR:-/tmp}/reap-sabotage.XXXXXX")"
 trap 'rm -rf "$S"' EXIT
 mkdir -p "$S/bin/forge"; cp -r "$ROOT/bin/vault" "$S/bin/vault"
+cp "$ROOT/bin/forge/landed-lib.sh" "$S/bin/forge/landed-lib.sh"   # the door's shared landed test
 sed 's/^  write_record || die /  true || die /' "$ROOT/bin/forge/reap.sh" >"$S/bin/forge/reap.sh"
 chmod +x "$S/bin/forge/reap.sh"
 if cmp -s "$ROOT/bin/forge/reap.sh" "$S/bin/forge/reap.sh"; then
