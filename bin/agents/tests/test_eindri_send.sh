@@ -68,6 +68,24 @@ eval "${!#}"
 STUB
 chmod +x "$T/bin/herdr" "$T/bin/ssh"
 
+# ── the ARM, stubbed (judge of PR #1038, item 3) ─────────────────────────────────────
+# The judge showed the queue fallback firing for EVERY pane: a worker's line landed in the holder's
+# queue with exit 0 and bin/agents/eindri-answer.sh then marked a question answered that the worker
+# never heard. So the door now asks which pane is the holder's (bin/fleet/arm-holder-pane.sh) and only
+# that pane may take the queue. Both doors are stubbed here, so no case depends on whether THIS machine
+# happens to hold an arm, a worker, or nothing at all — the state the judge's 33/2 run tripped over.
+cat >"$T/bin/arm-holder" <<'STUB'
+#!/usr/bin/env bash
+cat "${STUB_DIR:?}/holder-pane" 2>/dev/null || printf 'not-found\n'
+STUB
+cat >"$T/bin/arm-door" <<'STUB'
+#!/usr/bin/env bash
+S="${STUB_DIR:?}"
+printf 'tell\t%s\n' "$*" >>"$S/arm.log"
+exit "$(cat "$S/arm-rc" 2>/dev/null || echo 0)"
+STUB
+chmod +x "$T/bin/arm-holder" "$T/bin/arm-door"
+
 # herdr 0.9.x's verb list (the shape measured on this machine).
 printf 'Commands:\n  list       List agents\n  prompt     Submit a prompt to an agent\n  send-keys  Send key presses to an agent\n' >"$T/stub/help.txt"
 
@@ -84,10 +102,16 @@ claude_box() {  # claude: the box is bounded by two rules, and its prompt marker
 # ── the door, fenced ─────────────────────────────────────────────────────────────────
 send() {  # send <args…> — the door under the stub PATH and the throwaway home
   env PATH="$T/bin:$PATH" YMIR_FLEET_REGISTRY="$HOME/hodd/data/fleet.json" YMIR_MSG_FROM="agent test-helm (probe)" \
+      EINDRI_SEND_HOLDER="$T/bin/arm-holder" EINDRI_SEND_ARM="$T/bin/arm-door" \
       bash "$DOOR" "$@" >"$T/out" 2>"$T/err"
   echo $?
 }
-reset() { : >"$T/stub/sent.log"; : >"$T/stub/ssh.log"; printf 'working\n' >"$T/stub/status"; rm -f "$T/stub/noagent"; }
+reset() {
+  : >"$T/stub/sent.log"; : >"$T/stub/ssh.log"; : >"$T/stub/arm.log"
+  printf 'working\n' >"$T/stub/status"; rm -f "$T/stub/noagent"
+  printf 'not-found\n' >"$T/stub/holder-pane"; printf '0\n' >"$T/stub/arm-rc"
+  printf 'Commands:\n  list       List agents\n  prompt     Submit a prompt to an agent\n  send-keys  Send key presses to an agent\n' >"$T/stub/help.txt"
+}
 
 # ── 1. an empty box, a worker that goes working → one send, and it carries the stamp ──
 reset; pi_box '' >"$T/stub/pane.txt"
@@ -107,6 +131,76 @@ for shape in pi claude; do
   if [ ! -s "$T/stub/sent.log" ]; then good "nothing was sent into the $shape box"; else bad "nothing was sent into the $shape box" "$(cat "$T/stub/sent.log")"; fi
   grep -q 'nothing was cleared' "$T/err" && good "the refusal says it cleared nothing ($shape)" || bad "the refusal says it cleared nothing ($shape)" "$(head -3 "$T/err")"
 done
+
+# ── 2b. a full box on a WORKER's pane is a REFUSAL — the queue is the HOLDER's wire only ──
+# The judge of PR #1038 (item 1): the fallback fired for every pane, so a worker's, a stall's or an
+# answer's line landed in the holder's own queue with exit 0, and eindri-answer.sh read that 0 as
+# "spoken in the worker's pane" and marked the question answered. A worker's box is refused, full stop.
+reset; pi_box "the operator's half-written sentence" >"$T/stub/pane.txt"
+printf 'w9:p5\n' >"$T/stub/holder-pane"          # the arm holder stands in ANOTHER pane
+rc="$(send w1:p1 'the brief')"
+if [ "$rc" = 3 ]; then good 'a worker pane with a full box is refused, not queued to the holder'
+else bad 'a worker pane with a full box is refused, not queued to the holder' "rc=$rc $(head -2 "$T/err")"; fi
+[ ! -s "$T/stub/arm.log" ] && good 'and the holder'"'"'s wake queue was never written' \
+  || bad 'and the holder'"'"'s wake queue was never written' "$(cat "$T/stub/arm.log")"
+[ ! -s "$T/stub/sent.log" ] && good 'and nothing was typed into the worker'"'"'s box' \
+  || bad 'and nothing was typed into the worker'"'"'s box' "$(cat "$T/stub/sent.log")"
+grep -q 'is not the arm holder' "$T/err" && good 'the refusal says why the queue was not taken' \
+  || bad 'the refusal says why the queue was not taken' "$(head -4 "$T/err")"
+
+# ── 2c. a full box on the HOLDER's OWN pane → the queue, and a row that keeps its word ──
+# The Allfather's road for this: refusing to clear is right, refusing to DELIVER is not. The row is the
+# documented TOON — target is what the caller named, the machine is named, road=wake-queue, state=queued.
+reset; pi_box "words someone else left unsent" >"$T/stub/pane.txt"
+printf 'w1:p1\n' >"$T/stub/holder-pane"
+rc="$(send w1:p1 'the verdict')"
+if [ "$rc" = 0 ]; then good 'the holder'"'"'s own full box is delivered by its wake queue' \
+  else bad 'the holder'"'"'s own full box is delivered by its wake queue' "rc=$rc $(head -3 "$T/err")"; fi
+[ "$(grep -c '^tell' "$T/stub/arm.log")" = 1 ] && good 'the queue took exactly one line' \
+  || bad 'the queue took exactly one line' "$(cat "$T/stub/arm.log")"
+grep -qF '"w1:p1","this machine","w1:p1","text","wake-queue","yes","queued","no"' "$T/out" \
+  && good 'the queued row is the documented TOON: target, machine, pane, road, sent, state' \
+  || bad 'the queued row is the documented TOON: target, machine, pane, road, sent, state' "$(cat "$T/out")"
+[ "$(sed -n '2p' "$T/out" | cut -d'"' -f2)" = 'w1:p1' ] && good 'the row'"'"'s target is the pane the caller named' \
+  || bad 'the row'"'"'s target is the pane the caller named' "$(cat "$T/out")"
+[ ! -s "$T/stub/sent.log" ] && good 'and the box still keeps its words — nothing was typed' \
+  || bad 'and the box still keeps its words — nothing was typed' "$(cat "$T/stub/sent.log")"
+grep -q 'nothing was cleared' "$T/err" && good 'and the refusal to clear is still said' \
+  || bad 'and the refusal to clear is still said' "$(head -3 "$T/err")"
+
+# an errand id named as the target is reported as IT, not as the pane it resolved to
+reset; pi_box "words in the box" >"$T/stub/pane.txt"
+printf 'w1:p1\n' >"$T/stub/holder-pane"
+printf 'id=holder-errand\nseat_pane=w1:p1\n' >"$HOME/state/holder-errand.meta"
+rc="$(send holder-errand 'the verdict')"
+[ "$(sed -n '2p' "$T/out" | cut -d'"' -f2)" = 'holder-errand' ] \
+  && good 'a queued row names the errand the caller gave, not only its pane' \
+  || bad 'a queued row names the errand the caller gave, not only its pane' "$(cat "$T/out")"
+rm -f "$HOME/state/holder-errand.meta"
+
+# ── 2d. the holder's box is full AND the arm refuses → exit 3, nothing claimed ────────
+reset; pi_box "words in the box" >"$T/stub/pane.txt"
+printf 'w1:p1\n' >"$T/stub/holder-pane"; printf '3\n' >"$T/stub/arm-rc"
+rc="$(send w1:p1 'the verdict')"
+if [ "$rc" = 3 ]; then good 'a queue that refuses leaves the door at exit 3 (no false green)' \
+  else bad 'a queue that refuses leaves the door at exit 3 (no false green)' "rc=$rc $(head -3 "$T/err")"; fi
+grep -q 'did not take it either' "$T/err" && good 'and it says the queue refused it too' \
+  || bad 'and it says the queue refused it too' "$(head -4 "$T/err")"
+[ ! -s "$T/stub/sent.log" ] && good 'and nothing was typed into the holder'"'"'s box' \
+  || bad 'and nothing was typed into the holder'"'"'s box' "$(cat "$T/stub/sent.log")"
+
+# ── 2e. a full box on ANOTHER MACHINE is never queued to THIS arm (judge item 2) ──────
+# The stub holder names w1:p1 and the far pane is also w1:p1: if the remote guard were removed, this
+# case would queue a far machine'"'"'s line into this machine'"'"'s queue — which is exactly the bug.
+reset; pi_box "words in the far box" >"$T/stub/pane.txt"
+printf 'w1:p1\n' >"$T/stub/holder-pane"
+rc="$(send faraway:w1:p1 'the verdict')"
+if [ "$rc" = 3 ]; then good 'a full box on another machine is refused here, not queued locally' \
+  else bad 'a full box on another machine is refused here, not queued locally' "rc=$rc $(head -3 "$T/err")"; fi
+[ ! -s "$T/stub/arm.log" ] && good 'and this machine'"'"'s arm was not handed a far pane'"'"'s line' \
+  || bad 'and this machine'"'"'s arm was not handed a far pane'"'"'s line' "$(cat "$T/stub/arm.log")"
+grep -q 'stands on faraway' "$T/err" && good 'and the refusal names the machine that owns that queue' \
+  || bad 'and the refusal names the machine that owns that queue' "$(head -4 "$T/err")"
 
 # ── 3. the claude shape with an EMPTY box still delivers (the marker is not text) ────
 reset; claude_box '❯' >"$T/stub/pane.txt"
