@@ -33,6 +33,16 @@ for _ in $(seq 1 60); do curl -s -m 1 -o /dev/null "http://127.0.0.1:$GATE_PORT/
 
 export YMIR_HLIDSKJALF_PORT="$GATE_PORT"
 export YMIR_OPEN_TARGET_DRY=1
+export YMIR_GIMLE_URL=""             # this seat has no Gimlé until a proof gives it one
+
+# a proof never reaches the desktop: the notifiers on PATH are shims that do nothing
+mkdir -p "$TMP/shim"
+printf '#!/bin/sh\nexit 0\n' >"$TMP/shim/notify-send"
+cp "$TMP/shim/notify-send" "$TMP/shim/omarchy-notification-send"
+chmod +x "$TMP/shim/"*
+export PATH="$TMP/shim:$PATH"
+# an empty home for the proofs that must not read this seat's config
+mkdir -p "$TMP/home/config"
 
 printf 'a file\n'
 : >"$TMP/note.md"
@@ -74,6 +84,35 @@ out="$("$DOOR" toast --title "Digest" --body x --target "file:$TMP/gone.md" --dr
 case "$out" in *"(target missing)"*) pass "a message with a dead target says (target missing)" ;; *) fail "no (target missing)" "$out" ;; esac
 out="$("$DOOR" toast --title "Digest" --body x --target "file:$TMP/note.md" --dry-run 2>&1)"
 case "$out" in *"click=$DOOR"*) pass "a good target carries the click" ;; *) fail "no click" "$out" ;; esac
+
+printf 'a Gimlé surface — the online front (plan 285)\n'
+G="https://gimle.example.org"
+out="$(YMIR_GIMLE_URL="$G/" "$DOOR" resolve gimle desk 2>&1)"; rc=$?
+[ "$rc" = 0 ] && pass "gimle: resolves when a base is configured" || fail "gimle: exited $rc" "$out"
+case "$out" in *"\"$G/desk\""*) pass "the route rides the base" ;; *) fail "wrong url" "$out" ;; esac
+out="$(YMIR_HOME="$TMP/home" "$DOOR" resolve gimle desk 2>&1)"; rc=$?
+[ "$rc" = 4 ] && pass "gimle: with no base is named (exit 4)" || fail "gimle: unconfigured exited $rc" "$out"
+printf 'YMIR_GIMLE_URL="%s"\n' "$G" >"$TMP/home/config/gimle.env"
+out="$(unset YMIR_GIMLE_URL; YMIR_HOME="$TMP/home" "$DOOR" resolve gimle desk 2>&1)"
+case "$out" in *"$G/desk"*) pass "the base is read from the home's config/gimle.env" ;; *) fail "config not read" "$out" ;; esac
+
+printf 'a dead target never makes a dead click\n'
+out="$(YMIR_HLIDSKJALF_PORT=9 YMIR_GIMLE_URL="$G" "$DOOR" resolve yl fleet 2>&1)"; rc=$?
+[ "$rc" = 0 ] && pass "yl: falls back to Gimlé when the local gate is down" || fail "no fallback, exit $rc" "$out"
+case "$out" in *"$G/#/fleet"*) pass "it carries the route" ;; *) fail "wrong fallback" "$out" ;; esac
+out="$(YMIR_HLIDSKJALF_PORT=9 "$DOOR" toast --title "Digest" --target yl:fleet --dry-run 2>&1)"
+case "$out" in *"(no link)"*"click=none"*) pass "a target that cannot open says (no link) and carries no click" ;; *) fail "a dead click" "$out" ;; esac
+out="$(YMIR_GIMLE_URL="$G" "$DOOR" toast --title "Digest" --dry-run 2>&1)"
+case "$out" in *"(no link)"*) fail "Gimlé is configured, yet no link" "$out" ;; *"click=$DOOR gimle"*) pass "with no target, Gimlé is the default" ;; *) fail "no default click" "$out" ;; esac
+
+printf 'what the seat says it can do\n'
+out="$(VISUAL="" EDITOR="" "$DOOR" --check 2>&1)"
+case "$out" in *"set VISUAL or EDITOR"*) pass "a missing editor is named, with the fallback" ;; *) fail "editor not named" "$out" ;; esac
+out="$(VISUAL="" EDITOR="vim" YMIR_OPEN_TARGET_DRY=0 PATH="$TMP/opener:$PATH" bash -c '
+  mkdir -p "$1/opener"; printf "#!/bin/sh\necho \"\$1\" >\"$1/xdg\"\n" >"$1/opener/xdg-open"
+  printf "#!/bin/sh\nexit 0\n" >"$1/opener/vim"; chmod +x "$1/opener/"*
+  "$2" file "$1/note.md"' _ "$TMP" "$DOOR" 2>&1)"
+case "$out" in *"with xdg-open"*) pass "a terminal editor cannot answer a click: the file goes to xdg-open" ;; *) fail "a click into a terminal editor" "$out" ;; esac
 
 printf 'opening is a verb, not a hope\n'
 out="$("$DOOR" file "$TMP/note.md" 2>&1)"; rc=$?

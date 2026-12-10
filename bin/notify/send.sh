@@ -25,9 +25,9 @@
 # draft), so its layout survives instead of being rechunked. A button that could not render is a
 # REFUSAL (exit 2), never a message that arrives as prose.
 #
-# --target is plan 230: every message carries something to OPEN (file: · plan: · pr: · yl:), and
+# --target is plan 230: every message carries something to OPEN (file: · plan: · pr: · yl: · gimle:), and
 # the desktop leg hands it to bin/notify/open-target.sh, which owns both the toast and the click.
-# A message with no target is still allowed — it says `(no link)` in its own title.
+# A message with no target opens Gimlé's front where one is configured, else says `(no link)` in its title.
 #
 # Why one door (plan 100): every subsystem used to invent its own spout — a desktop popup,
 # a file, or nothing at all — and 16 of 20 events spoke to nobody. This is the one sentence
@@ -134,6 +134,13 @@ fi
 SAID_TG=0
 tg_post() {  # <text> <markup-or-empty> <who-label>
   local text="$1" markup="$2"
+  # A test or a worktree never reaches his phone. A loopback API base is a proof's own stand-in.
+  case "${TELEGRAM_API_BASE:-}" in
+    *//127.0.0.1:*|*//localhost:*) ;;
+    *) if [ -r "$ROOT/bin/notify/open-target.sh" ]; then
+         bash "$ROOT/bin/notify/open-target.sh" --guard || return 1
+       fi ;;
+  esac
   if [ "${YMIR_NOTIFY_VAULT:-1}" = 1 ]; then
     eval "$(bash "$ROOT/bin/vault/hodd.sh" emit secrets/platform.env 2>/dev/null | grep -E '^export (TELEGRAM|SKIRNIR_TELEGRAM)_(BOT_TOKEN|OWNER_ID|ALERT_CHAT)=')"
   fi

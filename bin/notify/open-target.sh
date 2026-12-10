@@ -8,36 +8,46 @@
 #
 #   open-target.sh <kind> <value>                 open it (this is what a click runs)
 #   open-target.sh toast --title T [--body B] [--target <kind>:<value>] [--urgency low|normal|critical]
-#                        [--glyph G] [--app NAME] [--exec "cmd"] [--dry-run]
+#                        [--glyph G] [--app NAME] [--exec "cmd"] [--expire <ms>] [--dry-run]
 #   open-target.sh resolve <kind> <value>         say whether it exists; change nothing
 #   open-target.sh --check                        what this seat can open and show with
+#   open-target.sh --guard                        may this caller reach the operator? (0 yes · 4 no, said why)
 #
-# THE FOUR KINDS (one resolver, plan 230 §3):
+# THE KINDS (one resolver, plan 230 §3):
 #   file:<path>          a path, absolute or home-relative (hodd/… resolves inside the home)
 #   plan:<number>        the plan ledger file for that number
 #   pr:<url>             a pull request, opened in the browser on his own login
-#   yl:<route>           a Hlidskjalf route → http://127.0.0.1:<port>/#/<route> when the gate is up
+#   yl:<route>           a Hlidskjalf route → http://127.0.0.1:<port>/#/<route> when the gate is up,
+#                        else the same route on Gimlé
+#   gimle:<route>        a page on Gimlé, the fleet's online front (plan 285). A toast with no target
+#                        of its own opens Gimlé's front when a base is configured.
 #
-# A MESSAGE WITH NO TARGET SAYS SO IN ITS TITLE: `(no link)`. A message whose target has vanished
-# says `(target missing)` and files one finding with the hotline, so a dead target is fixed rather
-# than clicked again.
+# A MESSAGE THAT CAN OPEN NOTHING SAYS SO IN ITS TITLE: `(no link)`. A message whose target has
+# vanished says `(target missing)` and files one finding with the hotline, so a dead target is fixed
+# rather than clicked again.
+#
+# A TEST OR A WORKTREE NEVER REACHES THE OPERATOR: a toast is refused when this code runs from a git
+# worktree, under a throwaway home, or beneath a test script. YMIR_NOTIFY_ALLOW_TOAST=1 allows it.
 #
 # Exit: 0 opened / sent · 3 the target is missing (nothing was opened) · 4 nothing on this seat can
-# open or show it (named, never silent) · 2 usage.
+# open or show it, or the toast was refused (named, never silent) · 2 usage.
 #
 # Env (Rule 07 — one documented default each):
 #   YMIR_HLIDSKJALF_PORT  3888        the gate the yl: routes belong to
 #   YMIR_NOTIFY_APP       Ymir        the app name the toast shows
 #   YMIR_OPEN_TARGET_DRY  1=do not open anything, only say what would happen
+#   YMIR_GIMLE_URL        (none)      Gimlé's base URL; unset → read from <home>/config/gimle.env
+#   YMIR_NOTIFY_ALLOW_TOAST  0        1=a test or a worktree may really reach the operator
+#   YMIR_NOTIFY_CLICK_ROAD   (found)  dbus · notify-send · none: what carries a click to us
 set -u
 
-VERSION="1.0.0"
+VERSION="1.1.0"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 GATE_PORT="${YMIR_HLIDSKJALF_PORT:-3888}"
 APP_NAME="${YMIR_NOTIFY_APP:-Ymir}"
 
-usage() { sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '/^set -u$/q; 2,$p' "$0" | sed 's/^# \{0,1\}//'; }
 die()   { printf 'open-target: %s\n' "$*" >&2; exit 4; }
 
 # the home, from the one resolver (never a path restated)
@@ -59,6 +69,56 @@ opener() {
   return 1
 }
 
+# Gimlé's base URL is configuration, never code (Rule 07): the environment, else the home's file.
+# A variable that is set and empty means this seat has none.
+gimle_base() {
+  local u="" web="http" f="${HOME_R:-}/config/gimle.env"
+  if [ -n "${YMIR_GIMLE_URL+set}" ]; then u="$YMIR_GIMLE_URL"
+  elif [ -r "$f" ]; then
+    u="$(sed -n 's/^[[:space:]]*\(export[[:space:]]\{1,\}\)\{0,1\}YMIR_GIMLE_URL=//p' "$f" | tail -1)"
+    u="${u%\"}"; u="${u#\"}"; u="${u%\'}"; u="${u#\'}"
+  fi
+  case "$u" in https://*|"$web"://*) printf '%s' "${u%/}" ;; *) return 1 ;; esac
+}
+
+# ── the guard: a test or a worktree never reaches the operator ──────────────────────────────
+# Prints why and returns 0 when this caller is not the running house.
+unreal_caller() {
+  [ "${YMIR_NOTIFY_ALLOW_TOAST:-0}" = 1 ] && return 1
+  [ -n "${YMIR_TEST:-}${PYTEST_CURRENT_TEST:-}" ] && { printf 'a test is running'; return 0; }
+  # a linked worktree has a .git FILE; the pin and a clone have a directory
+  if [ -f "$ROOT/.git" ] && grep -q '/worktrees/' "$ROOT/.git" 2>/dev/null; then
+    printf 'this code runs from a git worktree'; return 0
+  fi
+  local t="${TMPDIR:-}"; t="${t%/}"
+  case "${HOME_R:-}" in /tmp/*) printf 'the home is a throwaway one'; return 0 ;; esac
+  if [ -n "$t" ]; then
+    case "${HOME_R:-}" in "$t"/*) printf 'the home is a throwaway one'; return 0 ;; esac
+  fi
+  local pid=$$ arg depth=0
+  while [ "${pid:-0}" -gt 1 ] && [ "$depth" -lt 32 ] && [ -r "/proc/$pid/cmdline" ]; do
+    while IFS= read -r -d '' arg; do
+      case "$arg" in
+        *[[:space:]]*) ;;   # a script's path, never a sentence that merely names one
+        */tests/test_*.sh|*/tests/test_*.py|tests/test_*.sh|tests/test_*.py|*.test.sh)
+          printf 'a test is calling (%s)' "${arg##*/}"; return 0 ;;
+      esac
+    done <"/proc/$pid/cmdline"
+    pid="$(awk '/^PPid:/{print $2}' "/proc/$pid/status" 2>/dev/null)"
+    depth=$((depth + 1))
+  done
+  return 1
+}
+
+verb_guard() {
+  local why
+  if why="$(unreal_caller)"; then
+    printf 'open-target: refused — %s, so nothing may reach the operator (YMIR_NOTIFY_ALLOW_TOAST=1 allows it)\n' "$why" >&2
+    return 4
+  fi
+  return 0
+}
+
 # The editor is preferred for a FILE when he has said which one he uses ($VISUAL → $EDITOR).
 editor() {
   local c
@@ -66,6 +126,9 @@ editor() {
     [ -n "$c" ] || continue
     # keep "code --wait" style values working, but only the program is checked
     set -- $c
+    # a terminal editor has no terminal under a click: it would open nothing anyone can see
+    case "${1##*/}" in vi|vim|nvim|nano|pico|ed|ex|micro|hx|helix|joe|kak) continue ;; esac
+    case " $* " in *" -nw "*|*" -t "*|*" --tty "*) continue ;; esac
     command -v "$1" >/dev/null 2>&1 && { printf '%s' "$*"; return 0; }
   done
   return 1
@@ -136,6 +199,12 @@ resolve_target() {
       local route="${value#/}"; route="${route#\#/}"
       [ -n "$route" ] || route="fleet"
       if ! curl -s -m 2 -o /dev/null "http://127.0.0.1:$GATE_PORT/" 2>/dev/null; then
+        local front
+        if front="$(gimle_base)"; then
+          printf 'open-target: the local gate is down, so %s opens on Gimlé\n' "$route" >&2
+          printf '%s/#/%s' "$front" "$route"
+          return 0
+        fi
         printf 'open-target: the gate is not up on %s, so the route %s cannot open\n' \
           "127.0.0.1:$GATE_PORT" "$route" >&2
         return 4
@@ -147,8 +216,16 @@ resolve_target() {
       fi
       printf 'http://127.0.0.1:%s/#/%s' "$GATE_PORT" "$route"
       return 0 ;;
+    gimle)
+      local base
+      if ! base="$(gimle_base)"; then
+        printf 'open-target: no Gimlé on this seat (set YMIR_GIMLE_URL or write it in <home>/config/gimle.env)\n' >&2
+        return 4
+      fi
+      printf '%s/%s' "$base" "${value#/}"
+      return 0 ;;
     *)
-      printf 'open-target: unknown target kind %s (file · plan · pr · yl)\n' "$kind" >&2
+      printf 'open-target: unknown target kind %s (file · plan · pr · yl · gimle)\n' "$kind" >&2
       return 4 ;;
   esac
 }
@@ -161,9 +238,122 @@ file_finding() {  # <line>
     --message "$1" >/dev/null 2>&1 || true
 }
 
+# ── the desktop session, which a scheduled job does not have ────────────────────────────────
+desktop_env() {
+  local line key
+  export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+  if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "$XDG_RUNTIME_DIR/bus" ]; then
+    export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+  fi
+  command -v systemctl >/dev/null 2>&1 || return 0
+  while IFS= read -r line; do
+    case "$line" in
+      DISPLAY=*|WAYLAND_DISPLAY=*|XAUTHORITY=*|XDG_CURRENT_DESKTOP=*)
+        key="${line%%=*}"; [ -n "${!key:-}" ] || export "${line?}" ;;
+    esac
+  done < <(systemctl --user show-environment 2>/dev/null)
+}
+
+# ── how a click comes back to us ────────────────────────────────────────────────────────────
+# Ubuntu confines `notify-send` with an AppArmor profile that lets it show a toast but not ask for
+# actions nor hear one: --action prints "Actions are not supported" and the click goes nowhere. So
+# the first road speaks the notification protocol itself, over the session bus.
+bus_python() {
+  local py
+  for py in python3 /usr/bin/python3; do
+    command -v "$py" >/dev/null 2>&1 && "$py" -c 'from gi.repository import Gio' >/dev/null 2>&1 \
+      && { printf '%s' "$py"; return 0; }
+  done
+  return 1
+}
+
+# bus_notify probe · bus_notify send <app> <urgency> <icon> <title> <body> <expire>
+# `send` waits, and prints "default" when he clicks. Exit 3: this road is closed, nothing was shown.
+bus_notify() {
+  local py
+  py="$(bus_python)" || return 3
+  "$py" - "$@" <<'PY'
+import sys
+from gi.repository import Gio, GLib
+
+NAME, PATH = "org.freedesktop.Notifications", "/org/freedesktop/Notifications"
+try:
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    caps = bus.call_sync(NAME, PATH, NAME, "GetCapabilities", None, GLib.VariantType("(as)"),
+                         Gio.DBusCallFlags.NONE, 5000, None).unpack()[0]
+except GLib.Error:
+    sys.exit(3)
+if "actions" not in caps:
+    sys.exit(3)
+if sys.argv[1] == "probe":
+    sys.exit(0)
+app, urgency, icon, title, body, expire = sys.argv[2:8]
+loop, mine = GLib.MainLoop(), []
+
+
+def heard(_bus, _sender, _path, _iface, signal, params):
+    got = params.unpack()
+    if not mine or got[0] != mine[0]:
+        return
+    if signal == "ActionInvoked" and got[1] == "default":
+        print("default", flush=True)
+        loop.quit()
+    elif signal == "NotificationClosed":
+        loop.quit()
+
+
+bus.signal_subscribe(NAME, NAME, None, PATH, None, Gio.DBusSignalFlags.NONE, heard)
+hints = {"urgency": GLib.Variant("y", {"low": 0, "critical": 2}.get(urgency, 1))}
+args = GLib.Variant("(susssasa{sv}i)", (app, 0, icon, title, body, ["default", "Open"], hints,
+                                         int(expire) if expire.isdigit() else -1))
+try:
+    mine.append(bus.call_sync(NAME, PATH, NAME, "Notify", args, GLib.VariantType("(u)"),
+                              Gio.DBusCallFlags.NONE, 5000, None).unpack()[0])
+except GLib.Error:
+    sys.exit(3)
+GLib.timeout_add_seconds(86400, loop.quit)
+loop.run()
+PY
+}
+
+click_road() {
+  [ -n "${YMIR_NOTIFY_CLICK_ROAD:-}" ] && { printf '%s' "$YMIR_NOTIFY_CLICK_ROAD"; return 0; }
+  if bus_notify probe >/dev/null 2>&1; then printf 'dbus'
+  elif command -v notify-send >/dev/null 2>&1 && [ ! -e /etc/apparmor.d/notify-send ]; then printf 'notify-send'
+  else printf 'none'
+  fi
+}
+
+# The process that waits for the click must outlive its caller: a scheduled job's cgroup is killed
+# when the job ends, and a waiter inside it leaves a toast that does nothing. Its own scope, else
+# its own session.
+spawn_waiter() {  # <road> <app> <urgency> <glyph> <title> <body> <click> <expire>
+  local run=(bash "$ROOT/bin/notify/open-target.sh" __wait "$@")
+  if command -v systemd-run >/dev/null 2>&1 && systemd-run --user --scope --quiet --collect true >/dev/null 2>&1; then
+    run=(systemd-run --user --scope --quiet --collect -- "${run[@]}")
+  fi
+  command -v setsid >/dev/null 2>&1 && run=(setsid "${run[@]}") || run=(nohup "${run[@]}")
+  # Do not return until the waiter says it is out: a caller that ends first takes it along.
+  read -r -t 5 _ < <(exec "${run[@]}" </dev/null 2>/dev/null)
+}
+
+# --wait prints the action he chose; closing the toast prints nothing, and opens nothing.
+verb_wait() {  # <road> <app> <urgency> <glyph> <title> <body> <click> <expire>
+  local road="$1" chosen
+  shift
+  printf 'ready\n'; exec >/dev/null 2>&1
+  if [ "$road" = dbus ]; then
+    chosen="$(bus_notify send "$1" "$2" "$3" "$4" "$5" "$7")"
+  else
+    chosen="$(notify-send -a "$1" -u "$2" -i "$3" ${7:+-t "$7"} --action=default=Open --wait "$4" ${5:+"$5"} 2>/dev/null)"
+  fi
+  [ "$chosen" = default ] && bash -c "$6" >/dev/null 2>&1
+  return 0
+}
+
 # ── the verbs ───────────────────────────────────────────────────────────────────────────────
 verb_toast() {
-  local title="" body="" target="" urgency="normal" glyph="•" app="$APP_NAME" exec_cmd="" dry=0
+  local title="" body="" target="" urgency="normal" glyph="•" app="$APP_NAME" exec_cmd="" dry=0 expire=""
   while [ $# -gt 0 ]; do case "$1" in
     --title) title="${2-}"; shift 2 ;;
     --body) body="${2-}"; shift 2 ;;
@@ -172,28 +362,38 @@ verb_toast() {
     --glyph) glyph="${2-}"; shift 2 ;;
     --app) app="${2-}"; shift 2 ;;
     --exec) exec_cmd="${2-}"; shift 2 ;;
+    --expire) expire="${2-}"; shift 2 ;;
     --dry-run) dry=1; shift ;;
     *) printf 'open-target: toast: unknown option %s\n' "$1" >&2; exit 2 ;; esac; done
   [ -n "$title" ] || { printf 'open-target: toast needs --title\n' >&2; exit 2; }
 
-  # what the click will run: the named command, else the target, else nothing (and the title says so)
+  # what the click will run: the named command, else the target, else Gimlé's front, else nothing
+  # (and the title says so). A click is offered only when the target can really open.
   local click="" note=""
   if [ -n "$exec_cmd" ]; then
     click="$exec_cmd"
-  elif [ -n "$target" ]; then
-    local kind="${target%%:*}" value="${target#*:}"
-    [ "$kind" = "$target" ] && { kind="file"; value="$target"; }
-    if click_target="$(resolve_target "$kind" "$value" 2>/dev/null)"; then
-      click="$ROOT/bin/notify/open-target.sh $kind $(printf '%q' "$value")"
-    else
-      note=" (target missing)"
-      file_finding "a message pointed at a target that is not there: $target"
-    fi
   else
-    note=" (no link)"
+    [ -n "$target" ] || { gimle_base >/dev/null && target="gimle:/"; }
+    if [ -n "$target" ]; then
+      local kind="${target%%:*}" value="${target#*:}" rc=0
+      [ "$kind" = "$target" ] && { kind="file"; value="$target"; }
+      ( resolve_target "$kind" "$value" ) >/dev/null 2>&1 || rc=$?
+      if [ "$rc" = 3 ]; then
+        note=" (target missing)"
+        [ "$dry" = 1 ] || file_finding "a message pointed at a target that is not there: $target"
+      elif [ "$rc" = 0 ] && { opener >/dev/null || { [ "$kind" = file ] && editor >/dev/null; }; }; then
+        click="$ROOT/bin/notify/open-target.sh $kind $(printf '%q' "$value")"
+      else
+        note=" (no link)"
+      fi
+    else
+      note=" (no link)"
+    fi
   fi
   local shown="$title$note"
   [ "$dry" = 1 ] && { printf 'toast: %s | %s | target=%s | click=%s\n' "$shown" "$body" "${target:-none}" "${click:-none}"; return 0; }
+  verb_guard || return 4
+  desktop_env
 
   if command -v omarchy-notification-send >/dev/null 2>&1; then
     local a=(-u "$urgency" -g "$glyph" -a "$app")
@@ -202,17 +402,20 @@ verb_toast() {
     else omarchy-notification-send "${a[@]}" "$shown" >/dev/null 2>&1; fi
     [ $? -eq 0 ] && { printf 'open-target[1]{sent,click,title}: "desktop","%s","%s"\n' "$([ -n "$click" ] && echo yes || echo no)" "$shown"; return 0; }
   fi
-  if command -v notify-send >/dev/null 2>&1; then
-    if [ -n "$click" ]; then
-      # --wait blocks until he acts on it; detached so the caller is not held hostage by a toast
-      ( notify-send -a "$app" -u "$urgency" -i "$glyph" --action=default=Open --wait "$shown" ${body:+"$body"} >/dev/null 2>&1 \
-        && bash -c "$click" >/dev/null 2>&1 ) &
-      # shellcheck disable=SC2181
+  if [ -n "$click" ]; then
+    local road
+    road="$(click_road)"
+    if [ "$road" != none ]; then
+      # the wait lasts until he acts on it, so the waiting is another process's work
+      spawn_waiter "$road" "$app" "$urgency" "$glyph" "$shown" "$body" "$click" "$expire"
       printf 'open-target[1]{sent,click,title}: "desktop","yes","%s"\n' "$shown"
       return 0
     fi
-    if [ -n "$body" ]; then notify-send -a "$app" -u "$urgency" -i "$glyph" "$shown" "$body" >/dev/null 2>&1
-    else notify-send -a "$app" -u "$urgency" -i "$glyph" "$shown" >/dev/null 2>&1; fi
+    # nothing here can bring a click back: say so, never draw a dead one
+    shown="$shown (no link)"; click=""
+  fi
+  if command -v notify-send >/dev/null 2>&1; then
+    notify-send -a "$app" -u "$urgency" -i "$glyph" ${expire:+-t "$expire"} "$shown" ${body:+"$body"} >/dev/null 2>&1
     [ $? -eq 0 ] && { printf 'open-target[1]{sent,click,title}: "desktop","no","%s"\n' "$shown"; return 0; }
   fi
   printf 'open-target[1]{sent,click,title}: "none","-" "%s"\n' "$shown"
@@ -243,12 +446,15 @@ verb_resolve() {
 verb_check() {
   local o e
   o="$(opener 2>/dev/null || true)"; e="$(editor 2>/dev/null || true)"
-  printf 'open-target[1]{opener,editor,gate,notifier}:\n'
-  printf '  "%s","%s","%s","%s"\n' \
-    "${o:-none}" "${e:-none}" \
+  [ -n "$e" ] || e="none (set VISUAL or EDITOR to a windowed editor; files open with ${o:-nothing})"
+  printf 'open-target[1]{opener,editor,gate,gimle,notifier,click}:\n'
+  printf '  "%s","%s","%s","%s","%s","%s"\n' \
+    "${o:-none}" "$e" \
     "$(curl -s -m 2 -o /dev/null "http://127.0.0.1:$GATE_PORT/" && echo "up on $GATE_PORT" || echo "down")" \
+    "$(gimle_base >/dev/null && echo configured || echo "none (set YMIR_GIMLE_URL or <home>/config/gimle.env)")" \
     "$(command -v omarchy-notification-send >/dev/null 2>&1 && echo omarchy-notification-send \
-       || (command -v notify-send >/dev/null 2>&1 && echo notify-send || echo none))"
+       || (command -v notify-send >/dev/null 2>&1 && echo notify-send || echo none))" \
+    "$(desktop_env; command -v omarchy-notification-send >/dev/null 2>&1 && echo omarchy || click_road)"
   [ -n "$o" ] || return 4
   return 0
 }
@@ -257,6 +463,8 @@ case "${1-}" in
   -h|--help|"") usage; exit 2 ;;
   -v|--version) printf '%s\n' "$VERSION"; exit 0 ;;
   --check|check) verb_check ;;
+  --guard) verb_guard ;;
+  __wait) shift; verb_wait "$@" ;;
   toast) shift; verb_toast "$@" ;;
   resolve) shift; verb_resolve "${1:-file}" "${2-}" ;;
   -*) printf 'open-target: unknown flag %s\n' "$1" >&2; usage >&2; exit 2 ;;

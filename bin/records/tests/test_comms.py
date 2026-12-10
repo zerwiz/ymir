@@ -486,8 +486,13 @@ class TelegramBothWays(unittest.TestCase):
         self.assertEqual(FakeTelegram.sent[-1]["text"], "Two meetings and one letter.")
 
     def test_the_hotline_records_what_it_sends(self):
+        shim = TMP / "shim"  # the desktop notifiers do nothing: a proof shows no toast
+        shim.mkdir(exist_ok=True)
+        for name in ("notify-send", "omarchy-notification-send"):
+            (shim / name).write_text("#!/bin/sh\nexit 0\n")
+            (shim / name).chmod(0o755)
         env = {**os.environ, "TELEGRAM_BOT_TOKEN": "fixture", "TELEGRAM_OWNER_ID": "1",
-               "TELEGRAM_API_BASE": self.base, "PATH": os.environ["PATH"]}
+               "TELEGRAM_API_BASE": self.base, "PATH": f"{shim}:{os.environ['PATH']}"}
         run = subprocess.run(["bash", str(ROOT / "bin/notify/send.sh"), "--source", "errand",
                               "--severity", "INFO", "--ask", "--no-telegram", "--message", "x"],
                              env=env, capture_output=True, text=True, timeout=60)

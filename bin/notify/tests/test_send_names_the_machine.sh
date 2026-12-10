@@ -10,6 +10,10 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 DOOR="$ROOT/bin/notify/send.sh"
 pass=0; fail=0
+# a proof never reaches the desktop: the notifiers on PATH are shims that do nothing
+SHIM="$(mktemp -d)"; trap 'rm -rf "$SHIM"' EXIT
+printf '#!/bin/sh\nexit 0\n' >"$SHIM/notify-send"; cp "$SHIM/notify-send" "$SHIM/omarchy-notification-send"
+chmod +x "$SHIM/"*; export PATH="$SHIM:$PATH"
 t() { local n="$1"; shift; if "$@"; then printf '  ok   %s\n' "$n"; pass=$((pass+1)); else printf '  FAIL %s\n' "$n"; fail=$((fail+1)); fi; }
 ok() { printf '  ok   %s\n' "$1"; pass=$((pass+1)); }
 bad() { printf '  FAIL %s\n' "$1"; [ -n "${2:-}" ] && printf '        %s\n' "$2"; fail=$((fail+1)); }
