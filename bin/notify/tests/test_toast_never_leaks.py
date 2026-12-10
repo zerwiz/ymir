@@ -40,11 +40,14 @@ class Case(unittest.TestCase):
         self.stub("notify-send", f'#!/bin/sh\nprintf "%s\\n" "$*" >>"{self.log}"\n'
                   f'case " $* " in *" --wait "*) sleep "${{SHIM_WAIT:-0}}"; cat "{self.answer}" ;; esac\n')
         self.stub("omarchy-notification-send", "#!/bin/sh\nexit 1\n")
+        self.stub("xdg-open", f'#!/bin/sh\ntouch "{self.tmp}/clicked"\n')
+        self.doc = self.tmp / "doc.md"
+        self.doc.write_text("x")
         home = self.tmp / "home"
         (home / "state").mkdir(parents=True)
         self.env = {k: v for k, v in os.environ.items()
                     if not k.startswith(("TELEGRAM_", "SKIRNIR_TELEGRAM_", "YMIR_NOTIFY_", "YMIR_STATE_DIR",
-                                         "YMIR_GIMLE_"))}
+                                         "YMIR_GIMLE_", "VISUAL", "EDITOR"))}
         self.env.update(PATH=f"{self.shim}:{os.environ['PATH']}", YMIR_HOME=str(home),
                         BROKK_RUNES_FILE=str(self.tmp / "runes.md"), YMIR_NOTIFY_VAULT="0",
                         YMIR_NOTIFY_OWNER_ROAD="0",
@@ -74,7 +77,7 @@ class Case(unittest.TestCase):
 
 class NeverLeaks(Case):
     def test_the_hotline_run_from_a_test_shows_no_toast(self):
-        subprocess.run(["bash", str(SEND), "--source", "cron", "--severity", "MEDIUM", "--no-telegram",
+        subprocess.run(["bash", str(SEND), "--source", "cron", "--severity", "MEDIUM", "--ask", "--no-telegram",
                         "--message", "3 drafts are unwritten"], capture_output=True, text=True,
                        env=self.env, timeout=60)
         time.sleep(0.5)
@@ -103,7 +106,7 @@ class NeverLeaks(Case):
 
 class TheClick(Case):
     def toast(self, marker: Path, **env: str) -> subprocess.CompletedProcess:
-        return self.run_door("toast", "--title", "t", "--exec", f"touch {marker}",
+        return self.run_door("toast", "--title", "t", "--target", f"file:{self.doc}",
                              YMIR_NOTIFY_ALLOW_TOAST="1", **env)
 
     def test_the_action_runs_the_click(self):
@@ -127,7 +130,7 @@ class TheClick(Case):
         cmd = ["systemd-run", "--user", "--quiet", "--wait", "--collect"]
         cmd += [f"--setenv={k}={env[k]}" for k in
                 ("PATH", "YMIR_HOME", "YMIR_NOTIFY_ALLOW_TOAST", "YMIR_NOTIFY_CLICK_ROAD", "SHIM_WAIT")]
-        cmd += ["bash", str(DOOR), "toast", "--title", "t", "--exec", f"touch {marker}"]
+        cmd += ["bash", str(DOOR), "toast", "--title", "t", "--target", f"file:{self.doc}"]
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertFalse(marker.exists(), "the job should end before he clicks")
@@ -189,7 +192,7 @@ class OverTheSessionBus(Case):
         self.assertEqual(srv.stdout.readline().strip(), "up")
 
     def toast(self, marker: Path) -> None:
-        r = self.run_door("toast", "--title", "t", "--exec", f"touch {marker}", YMIR_NOTIFY_ALLOW_TOAST="1",
+        r = self.run_door("toast", "--title", "t", "--target", f"file:{self.doc}", YMIR_NOTIFY_ALLOW_TOAST="1",
                           YMIR_NOTIFY_CLICK_ROAD="", DBUS_SESSION_BUS_ADDRESS=self.bus)
         self.assertIn('"yes"', r.stdout, r.stdout + r.stderr)
 
@@ -207,7 +210,7 @@ class OverTheSessionBus(Case):
         self.assertFalse(self.wait_for(marker, 1.5))
 
     def test_no_road_for_a_click_says_no_link(self):
-        r = self.run_door("toast", "--title", "t", "--exec", "true", YMIR_NOTIFY_ALLOW_TOAST="1",
+        r = self.run_door("toast", "--title", "t", "--target", f"file:{self.doc}", YMIR_NOTIFY_ALLOW_TOAST="1",
                           YMIR_NOTIFY_CLICK_ROAD="none")
         self.assertIn("t (no link)", self.toasts(), r.stdout + r.stderr)
         self.assertNotIn("--action", self.toasts())

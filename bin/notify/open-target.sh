@@ -8,7 +8,7 @@
 #
 #   open-target.sh <kind> <value>                 open it (this is what a click runs)
 #   open-target.sh toast --title T [--body B] [--target <kind>:<value>] [--urgency low|normal|critical]
-#                        [--glyph G] [--app NAME] [--exec "cmd"] [--expire <ms>] [--dry-run]
+#                        [--glyph G] [--app NAME] [--exec "…/approve.sh <id>"] [--expire <ms>] [--dry-run]
 #   open-target.sh resolve <kind> <value>         say whether it exists; change nothing
 #   open-target.sh --check                        what this seat can open and show with
 #   open-target.sh --guard                        may this caller reach the operator? (0 yes · 4 no, said why)
@@ -26,6 +26,9 @@
 # vanished says `(target missing)` and files one finding with the hotline, so a dead target is fixed
 # rather than clicked again.
 #
+# A CLICK ONLY OPENS, IT NEVER STARTS: it opens a target, or the house's own question dialog
+# (--exec takes bin/notify/approve.sh <id> and nothing else). The title ends with what it opens.
+#
 # A TEST OR A WORKTREE NEVER REACHES THE OPERATOR: a toast is refused when this code runs from a git
 # worktree, under a throwaway home, or beneath a test script. YMIR_NOTIFY_ALLOW_TOAST=1 allows it.
 #
@@ -39,6 +42,7 @@
 #   YMIR_GIMLE_URL        (none)      Gimlé's base URL; unset → read from <home>/config/gimle.env
 #   YMIR_NOTIFY_ALLOW_TOAST  0        1=a test or a worktree may really reach the operator
 #   YMIR_NOTIFY_CLICK_ROAD   (found)  dbus · notify-send · none: what carries a click to us
+#   YMIR_NOTIFY_APPARMOR_PROFILE  /etc/apparmor.d/notify-send   present = notify-send is confined
 set -u
 
 VERSION="1.1.0"
@@ -316,10 +320,16 @@ loop.run()
 PY
 }
 
+# the profile that lets notify-send show a toast but never hear a click
+notify_send_confined() {
+  local f="${YMIR_NOTIFY_APPARMOR_PROFILE:-/etc/apparmor.d/notify-send}"
+  [ -e "$f" ] && [ ! -e "${f%/*}/disable/${f##*/}" ]
+}
+
 click_road() {
   [ -n "${YMIR_NOTIFY_CLICK_ROAD:-}" ] && { printf '%s' "$YMIR_NOTIFY_CLICK_ROAD"; return 0; }
   if bus_notify probe >/dev/null 2>&1; then printf 'dbus'
-  elif command -v notify-send >/dev/null 2>&1 && [ ! -e /etc/apparmor.d/notify-send ]; then printf 'notify-send'
+  elif command -v notify-send >/dev/null 2>&1 && ! notify_send_confined; then printf 'notify-send'
   else printf 'none'
   fi
 }
@@ -351,6 +361,26 @@ verb_wait() {  # <road> <app> <urgency> <glyph> <title> <body> <click> <expire>
   return 0
 }
 
+# what a click will open, in plain words, for the title
+opens_what() {  # <kind> <value>
+  local v="${2#/}"; v="${v#\#/}"
+  case "$1" in
+    file) printf 'the file %s' "${2##*/}" ;;
+    plan) printf 'plan %s' "$(printf '%s' "$2" | grep -oE '[0-9]+' | head -1)" ;;
+    pr) case "$2" in */pull/*) printf 'pull request #%s' "${2##*/pull/}" ;; *) printf 'the pull request' ;; esac ;;
+    gimle) if [ -n "$v" ]; then printf 'the %s page on Gimlé' "$v"; else printf 'Gimlé'; fi ;;
+    *) printf 'the %s page' "${v:-fleet}" ;;
+  esac
+}
+
+# the one command a click may run: it asks him a question, and decides nothing by itself
+is_question() {  # <cmd>
+  local door="$ROOT/bin/notify/approve.sh " id
+  case "$1" in "$door"*) id="${1#"$door"}" ;; *) return 1 ;; esac
+  case "$id" in ""|*[!A-Za-z0-9_-]*) return 1 ;; esac
+  return 0
+}
+
 # ── the verbs ───────────────────────────────────────────────────────────────────────────────
 verb_toast() {
   local title="" body="" target="" urgency="normal" glyph="•" app="$APP_NAME" exec_cmd="" dry=0 expire=""
@@ -369,10 +399,11 @@ verb_toast() {
 
   # what the click will run: the named command, else the target, else Gimlé's front, else nothing
   # (and the title says so). A click is offered only when the target can really open.
-  local click="" note=""
-  if [ -n "$exec_cmd" ]; then
-    click="$exec_cmd"
+  local click="" note="" what=""
+  if [ -n "$exec_cmd" ] && is_question "$exec_cmd"; then
+    click="$exec_cmd"; what="the question"
   else
+    [ -n "$exec_cmd" ] && printf 'open-target: a click only opens — the command is not run: %s\n' "$exec_cmd" >&2
     [ -n "$target" ] || { gimle_base >/dev/null && target="gimle:/"; }
     if [ -n "$target" ]; then
       local kind="${target%%:*}" value="${target#*:}" rc=0
@@ -383,6 +414,7 @@ verb_toast() {
         [ "$dry" = 1 ] || file_finding "a message pointed at a target that is not there: $target"
       elif [ "$rc" = 0 ] && { opener >/dev/null || { [ "$kind" = file ] && editor >/dev/null; }; }; then
         click="$ROOT/bin/notify/open-target.sh $kind $(printf '%q' "$value")"
+        what="$(opens_what "$kind" "$value")"
       else
         note=" (no link)"
       fi
@@ -391,6 +423,7 @@ verb_toast() {
     fi
   fi
   local shown="$title$note"
+  [ -n "$click" ] && shown="$title — opens $what"
   [ "$dry" = 1 ] && { printf 'toast: %s | %s | target=%s | click=%s\n' "$shown" "$body" "${target:-none}" "${click:-none}"; return 0; }
   verb_guard || return 4
   desktop_env
@@ -412,7 +445,7 @@ verb_toast() {
       return 0
     fi
     # nothing here can bring a click back: say so, never draw a dead one
-    shown="$shown (no link)"; click=""
+    shown="$title (no link)"; click=""
   fi
   if command -v notify-send >/dev/null 2>&1; then
     notify-send -a "$app" -u "$urgency" -i "$glyph" ${expire:+-t "$expire"} "$shown" ${body:+"$body"} >/dev/null 2>&1
@@ -455,6 +488,11 @@ verb_check() {
     "$(command -v omarchy-notification-send >/dev/null 2>&1 && echo omarchy-notification-send \
        || (command -v notify-send >/dev/null 2>&1 && echo notify-send || echo none))" \
     "$(desktop_env; command -v omarchy-notification-send >/dev/null 2>&1 && echo omarchy || click_road)"
+  if notify_send_confined; then
+    printf 'apparmor[1]{notify_send,means}:\n  "confined","notify-send cannot hear a click here; it comes back over D-Bus"\n'
+  else
+    printf 'apparmor[1]{notify_send,means}:\n  "free","no AppArmor profile holds notify-send back"\n'
+  fi
   [ -n "$o" ] || return 4
   return 0
 }

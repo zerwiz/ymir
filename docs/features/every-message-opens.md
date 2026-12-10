@@ -55,6 +55,10 @@ bin/notify/send.sh --source snotra --severity MEDIUM --message "the digest is re
 - A file opens in your editor when `$VISUAL`/`$EDITOR` names a windowed one, otherwise in the desktop's
   default handler.
 - Closing a notification opens nothing.
+- **A click only opens.** It never runs a job or approves anything by itself; a question opens a dialog
+  and waits for your answer.
+- **A toast is for you only when something needs you or finished for you.** Its title says which
+  (`Needs you:`, `Needs your answer:`, `Done:`) and what the click opens. Other notices stay in the record.
 
 ## If it does not work
 
@@ -72,4 +76,5 @@ same resolver the click uses, and it says what it found.
   the four target kinds, the three-way title rule, `send.sh --target`, and the four
   senders repointed at it.
 - **2026-12-10** — the `gimle:` kind and its default, the `yl:` fallback, the click over the session bus,
-  the refusal of tests and worktrees (fix note `docs/fixes/notify/2026-12-10-every-click-opens.md`).
+  the refusal of tests and worktrees, toasts only for what needs you or is done, plain titles, a click
+  that only opens (fix note `docs/fixes/notify/2026-12-10-every-click-opens.md`).

@@ -10,7 +10,7 @@
 #
 #   bin/notify/send.sh --source <errand|garmr|snotra|cron|people|trello|ward|engine> \
 #       --severity INFO|MEDIUM|HIGH|CRITICAL --message "one line" \
-#       [--key <stable-id>] [--record <id>] [--target <kind>:<value>] [--ask] [--dry-run] [--print-line] [--no-telegram] \
+#       [--key <stable-id>] [--record <id>] [--target <kind>:<value>] [--ask] [--done] [--dry-run] [--print-line] [--no-telegram] \
 #       [--button "<emoji> <label>|<prompt>" …] [--buttons "<CML payload>"]
 #
 #   bin/notify/send.sh --answered <alert-id> [--on <machine>]       an agent answered: the raw post is not needed
@@ -40,7 +40,8 @@
 #              (the machine named in the line, or the home's config/notify-owners.conf) through
 #              bin/fleet/arm-send.sh, so it arrives as that agent's TURN. Its arm dead → the heart's arm, and
 #              the line says so. The agent answers the operator in the chat; the raw post below waits.
-#   desktop    MEDIUM+ — systems/snotra/services/tts-lease/ymir-say.sh (quiet hours apply to MEDIUM only)
+#   desktop    only what needs him (HIGH+, --ask: "Needs you:") or finished for him (--done: "Done:") —
+#              systems/snotra/services/tts-lease/ymir-say.sh (quiet hours apply to MEDIUM only)
 #   the pocket HIGH+   — bin/ward/garmr/notify.py, which owns the ladder, budget and quiet hours
 #   telegram   HIGH+ or --ask — the Bot API directly, so it works with NO session running. When an agent
 #              was handed the line, the raw post is HELD for YMIR_NOTIFY_ANSWER_MIN minutes (default 10)
@@ -69,7 +70,7 @@ SELF="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"
 ymir_home_root HOME_R 2>/dev/null || true
 [ -n "${HOME_R:-}" ] || { printf 'error: the home is unresolved\n' >&2; exit 1; }
 
-SOURCE=""; SEVERITY="MEDIUM"; MESSAGE=""; KEY=""; RECORD=""; TARGET=""; ASK=0; DRY=0; NO_TG=0; PRINT_LINE=0
+SOURCE=""; SEVERITY="MEDIUM"; MESSAGE=""; KEY=""; RECORD=""; TARGET=""; ASK=0; DONE=0; DRY=0; NO_TG=0; PRINT_LINE=0
 BUTTONS_CML=""; BUTTON_SPECS=()
 MODE="send"; MODE_ARG=""; ON=""; HOURS=24
 while [ $# -gt 0 ]; do
@@ -83,6 +84,7 @@ while [ $# -gt 0 ]; do
     --button) BUTTON_SPECS+=("${2:-}"); shift 2 ;;
     --buttons) BUTTONS_CML="${2:-}"; shift 2 ;;
     --ask) ASK=1; shift ;;
+    --done) DONE=1; shift ;;
     --dry-run) DRY=1; shift ;;
     --print-line) PRINT_LINE=1; shift ;;
     --no-telegram) NO_TG=1; shift ;;
@@ -92,7 +94,7 @@ while [ $# -gt 0 ]; do
     --flush-due) MODE=flush-due; shift ;;
     --hours) HOURS="${2:-}"; shift 2 ;;
     --on) ON="${2:-}"; shift 2 ;;
-    -h|--help) sed -n '2,57p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,58p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'; exit 0 ;;
     --version|-v) printf '%s\n' "$VERSION"; exit 0 ;;
     *) printf 'error: unknown argument %s\n' "$1" >&2; exit 2 ;;
   esac
@@ -447,7 +449,7 @@ PY
 }
 
 if [ "$DECISION" = "send" ]; then
-  HOUR=$(date +%H)
+  HOUR="${YMIR_NOTIFY_HOUR:-$(date +%H)}"
   QUIET=0
   case "$HOUR" in 23|00|01|02|03|04|05|06) QUIET=1 ;; esac
 
@@ -480,16 +482,22 @@ json.dump({"id": os.environ["APPROVAL_ID"], "source": os.environ["APPROVAL_SRC"]
 INNER
   fi
 
-  # ── the desktop: MEDIUM+, but not at 03:00 for a MEDIUM ────────────────────
-  if [ "$SEVERITY" != "INFO" ] && [ "$DRY" = 0 ]; then
+  # ── the desktop: only what needs him, or finished for him ──────────────────
+  # The title says which, in plain words; everything else is the arm's and the record's.
+  WHY=""
+  if [ "$ASK" = 1 ]; then WHY="Needs your answer"
+  elif [ "$SEVERITY" = "HIGH" ] || [ "$SEVERITY" = "CRITICAL" ]; then WHY="Needs you"
+  elif [ "$DONE" = 1 ]; then WHY="Done"
+  fi
+  if [ -n "$WHY" ] && [ "$SEVERITY" != "INFO" ] && [ "$DRY" = 0 ]; then
     if [ "$QUIET" = 1 ] && [ "$SEVERITY" = "MEDIUM" ]; then
       :
     else
       if [ -n "$APPROVAL_ID" ]; then
-        bash "$ROOT/systems/snotra/services/tts-lease/ymir-say.sh" "$MESSAGE" --exec "$ROOT/bin/notify/approve.sh $APPROVAL_ID" \
+        bash "$ROOT/systems/snotra/services/tts-lease/ymir-say.sh" "$WHY: $MESSAGE" --exec "$ROOT/bin/notify/approve.sh $APPROVAL_ID" \
           ${TARGET:+--target "$TARGET"} >/dev/null 2>&1 && SAID_DESKTOP=1
       else
-        bash "$ROOT/systems/snotra/services/tts-lease/ymir-say.sh" "$MESSAGE" \
+        bash "$ROOT/systems/snotra/services/tts-lease/ymir-say.sh" "$WHY: $MESSAGE" \
           ${TARGET:+--target "$TARGET"} >/dev/null 2>&1 && SAID_DESKTOP=1
       fi
     fi

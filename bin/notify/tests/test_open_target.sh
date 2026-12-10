@@ -114,6 +114,27 @@ out="$(VISUAL="" EDITOR="vim" YMIR_OPEN_TARGET_DRY=0 PATH="$TMP/opener:$PATH" ba
   "$2" file "$1/note.md"' _ "$TMP" "$DOOR" 2>&1)"
 case "$out" in *"with xdg-open"*) pass "a terminal editor cannot answer a click: the file goes to xdg-open" ;; *) fail "a click into a terminal editor" "$out" ;; esac
 
+printf 'the title says what the click opens\n'
+out="$("$DOOR" toast --title "Done: the digest" --target "file:$TMP/note.md" --dry-run 2>&1)"
+case "$out" in *"Done: the digest — opens the file note.md"*) pass "a file is named" ;; *) fail "the title does not say what opens" "$out" ;; esac
+out="$("$DOOR" toast --title "Needs you: a merge" --target "pr:https://github.com/o/r/pull/7" --dry-run 2>&1)"
+case "$out" in *"opens pull request #7"*) pass "a pull request is named" ;; *) fail "the PR is not named" "$out" ;; esac
+
+printf 'a click opens, it never starts\n'
+out="$("$DOOR" toast --title "t" --exec "touch $TMP/started" --dry-run 2>&1)"
+case "$out" in *"click=touch"*) fail "a click would run a command" "$out" ;; *"(no link)"*) pass "a command is not a click" ;; *) fail "unexpected" "$out" ;; esac
+out="$("$DOOR" toast --title "t" --exec "$ROOT/bin/notify/approve.sh abc123; touch $TMP/started" --dry-run 2>&1)"
+case "$out" in *"click=none"*) pass "nothing rides behind the question dialog" ;; *) fail "a chained command was taken" "$out" ;; esac
+out="$("$DOOR" toast --title "t" --exec "$ROOT/bin/notify/approve.sh abc123" --dry-run 2>&1)"
+case "$out" in *"opens the question"*"click=$ROOT/bin/notify/approve.sh abc123"*) pass "the question dialog still opens" ;; *) fail "the question is gone" "$out" ;; esac
+
+printf 'the seat says when notify-send is confined\n'
+: >"$TMP/profile"
+out="$(YMIR_NOTIFY_APPARMOR_PROFILE="$TMP/profile" "$DOOR" --check 2>&1)"
+case "$out" in *'"confined"'*"cannot hear a click"*) pass "--check names the AppArmor confinement" ;; *) fail "confinement not reported" "$out" ;; esac
+out="$(YMIR_NOTIFY_APPARMOR_PROFILE="$TMP/no-profile" "$DOOR" --check 2>&1)"
+case "$out" in *'"free"'*) pass "and says when there is none" ;; *) fail "no free report" "$out" ;; esac
+
 printf 'opening is a verb, not a hope\n'
 out="$("$DOOR" file "$TMP/note.md" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && pass "a dry open succeeds" || fail "dry open exited $rc" "$out"
