@@ -1,0 +1,69 @@
+{
+  "about": "The roads the helm may not take, and the door for each (plan 343). Data only: bin/gates/checks/helm_guard.py reads it for both the Claude Code hook and the pi extension. `command` is a regular expression matched at the start of one simple command, after wrappers (env, sudo, timeout, bash -c) are removed and the program is reduced to its file name. `unless` lets a matched command through. `write` matches the absolute path a command or a write tool would write; `new_only` limits it to a file that does not exist yet.",
+  "rules": [
+    {
+      "id": "raw-seat",
+      "refuses": "seating an agent by hand",
+      "command": "^(claude|claude\\.exe|pi)( |$)",
+      "unless": "^\\S+ (--version|-v|-V|--help|-h|help|--list-models|mcp|config|plugin|plugins|doctor|update|auth|list|install|remove|uninstall)( |$)",
+      "door": "bin/agents/eindri-start.sh \"<request>\" --project <p> --id <errand>"
+    },
+    {
+      "id": "hand-worktree",
+      "refuses": "creating a worktree by hand",
+      "command": "^yggdrasil\\.sh create( |$)",
+      "door": "bin/agents/eindri-start.sh \"<request>\" --project <p> --id <errand> (the engine creates the worktree)"
+    },
+    {
+      "id": "hand-plan",
+      "refuses": "numbering a plan by hand",
+      "write": "/(svartalfaheim|hodd)/(.*/)?plans/[0-9]{1,4}[-_.][^/]*\\.md$",
+      "new_only": true,
+      "door": "bin/records/plan.sh new <slug> --title \"<title>\" --realm <realm> --project <p>"
+    },
+    {
+      "id": "git-push",
+      "refuses": "pushing from the helm",
+      "command": "^git( -[Cc] (\"[^\"]*\"|\\S+)| --\\S+)* push( |$)",
+      "door": "the Eindri road: bin/agents/eindri-start.sh \"ship <branches>\" --project <p> --id <errand>"
+    },
+    {
+      "id": "gh-pr-create",
+      "refuses": "opening a pull request from the helm",
+      "command": "^gh( (-R|--repo) \\S+| --repo=\\S+)* pr( (-R|--repo) \\S+| --repo=\\S+)* create( |$)",
+      "door": "the Eindri road: bin/agents/eindri-start.sh \"open the PR for <branch>\" --project <p> --id <errand>"
+    },
+    {
+      "id": "gh-pr-merge",
+      "refuses": "merging from the helm",
+      "command": "^gh( (-R|--repo) \\S+| --repo=\\S+)* pr( (-R|--repo) \\S+| --repo=\\S+)* merge( |$)",
+      "door": "the reviewer road: bin/forge/ship.sh <pr>"
+    },
+    {
+      "id": "hand-unit",
+      "refuses": "editing or enabling a user unit by hand",
+      "command": "^systemctl( \\S+)*? --user( \\S+)*? (enable|edit|reenable)( |$)|^systemctl( \\S+)*? (enable|edit|reenable)( \\S+)*? --user( |$)",
+      "write": "/\\.config/systemd/user(/|$)",
+      "door": "bin/fleet/fleet-ensure.sh ensure"
+    },
+    {
+      "id": "hand-serve",
+      "refuses": "serving a tailnet door by hand",
+      "command": "^tailscale( --\\S+)* serve( |$)",
+      "unless": "^tailscale( --\\S+)* serve (status|--help|-h)( |$)",
+      "door": "bin/fleet/fleet-ensure.sh ensure (the heart's doors)"
+    },
+    {
+      "id": "remote-typing",
+      "refuses": "typing into another machine's pane over ssh",
+      "command": "^ssh .*\\b(hdr|herdr) +pane +send-text\\b",
+      "door": "bin/fleet/fleet-tell.sh <machine> \"<text>\""
+    },
+    {
+      "id": "global-npm",
+      "refuses": "installing a global npm package by hand",
+      "command": "^npm (.* )?(i|in|install|add)( .*)? (-g|--global|--location=global)( |$)|^npm (.* )?(-g|--global|--location=global) (.* )?(i|in|install|add)( |$)",
+      "door": "the installer: bin/engine/ymir-install.sh"
+    }
+  ]
+}
