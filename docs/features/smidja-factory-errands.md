@@ -90,3 +90,10 @@ Test command: `python3 -m unittest tests.test_status`
 | `has no stamped smithy` | run the smithy's `scripts/install.py` from the project root |
 | `did not earn success: …` | read the named phase: `smidja gates <smidja_id>`; continue with `smidja resume <smidja_id>` |
 | `no helm, no errand` | seat an arm first; every errand needs someone to report to |
+
+## CHANGE LOG
+
+- **2026-12-10** — written with the feature. Re-stated the same day with the rework of pull request #1028: no model
+  is written into a config file (the factory fills it), the provider-to-variable table is the operator's
+  `$YMIR_HOME/config/vault-keys.yaml`, and a forced `--factory sdlc` refuses a seat without `uv` or `pi`. Source: the
+  judge's items 5 and 7.

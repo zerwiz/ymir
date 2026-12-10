@@ -172,3 +172,8 @@ flag cannot drift it.
 - A stray `print` in JSON mode would break a machine consumer; the single-line assertion in the first test is the ward.
 - Returning a literal `0` from the JSON path would silently drop the failing exit code; `code` is computed before the
   branch precisely so both paths share it, and the second test proves it.
+
+## CHANGE LOG
+
+- **2026-12-10** — written by the run's planner, before the code existed. Unchanged since: the plan it committed is
+  the plan it built.

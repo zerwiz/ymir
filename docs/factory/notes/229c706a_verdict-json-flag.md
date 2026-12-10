@@ -92,3 +92,8 @@ The suite is at 22 tests and passes.
 
 The plan this change was built from sits beside it at `docs/factory/specs/229c706a_verdict-json-flag.md`. Both files
 are the factory's own record of the errand; no fix note or feature page was written.
+
+## CHANGE LOG
+
+- **2026-12-10** — written by the run's documenter. The same day, the `gates` contract was corrected: the JSON example
+  and the key table say a string (`"2/2"` or `"—"`), never a list, matching `factory.py`. Source: the judge's item 6.

@@ -28,3 +28,8 @@ read-only (`file:<path>?mode=ro`).
   `bin/engine/ymir-engine.sh factory verdict <smidja_id>` answers exactly that.
 
 The reader itself runs as a scheduled job on the seat; it is not part of this change.
+
+## CHANGE LOG
+
+- **2026-12-10** — written with the factory road (pull request #1028): what `specs/` and `notes/` hold, and how the
+  session store reads the trace.
