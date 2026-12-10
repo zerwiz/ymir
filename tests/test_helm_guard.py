@@ -5,6 +5,7 @@ Enforcer `pi` is `.pi/extensions/helm-guard.ts` loaded in node with a fake `pi`,
 The session is made the helm by writing a fake arm lease that names the enforcer's own parent process.
 """
 
+import atexit
 import json
 import os
 import re
@@ -16,7 +17,26 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 INSTALLER = ROOT / "bin" / "seat" / "harness-extensions-install.sh"
-EXTENSION = ROOT / ".pi" / "extensions" / "helm-guard.ts"
+
+def extension_file():
+    """The extension on disk. A Yggdrasil worktree leaves .pi/extensions out (RULES/13), so there
+    it is read from git into a throwaway tree that sees the same bin/."""
+    path = ROOT / ".pi" / "extensions" / "helm-guard.ts"
+    if path.is_file():
+        return path
+    shown = subprocess.run(["git", "-C", str(ROOT), "show", ":.pi/extensions/helm-guard.ts"], capture_output=True)
+    if shown.returncode:
+        return path
+    tree = Path(tempfile.mkdtemp(prefix="helm-guard-ext-"))
+    atexit.register(shutil.rmtree, tree, True)
+    (tree / ".pi" / "extensions").mkdir(parents=True)
+    (tree / "bin").symlink_to(ROOT / "bin")
+    copy = tree / ".pi" / "extensions" / "helm-guard.ts"
+    copy.write_bytes(shown.stdout)
+    return copy
+
+
+EXTENSION = extension_file()
 TABLE = ROOT / "bin" / "gates" / "checks" / "helm-guard.rules.json"
 
 PLANS = "{home}/svartalfaheim/acme/projects/demo/plans"
