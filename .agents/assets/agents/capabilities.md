@@ -19,7 +19,7 @@ surfaces[4]{surface,where}:
 `.agents/assets/agents/capabilities/`, generated in the same run, so a change in one folder
 rewrites one file instead of colliding with every other branch (plan 211).
 
-capability_folders[36]{folder,index}:
+capability_folders[37]{folder,index}:
   "agents",".agents/assets/agents/capabilities/agents.md"
   "apps",".agents/assets/agents/capabilities/apps.md"
   "assistant",".agents/assets/agents/capabilities/assistant.md"
@@ -27,6 +27,7 @@ capability_folders[36]{folder,index}:
   "boards",".agents/assets/agents/capabilities/boards.md"
   "bridge",".agents/assets/agents/capabilities/bridge.md"
   "business",".agents/assets/agents/capabilities/business.md"
+  "canary",".agents/assets/agents/capabilities/canary.md"
   "collab",".agents/assets/agents/capabilities/collab.md"
   "day",".agents/assets/agents/capabilities/day.md"
   "desk",".agents/assets/agents/capabilities/desk.md"
