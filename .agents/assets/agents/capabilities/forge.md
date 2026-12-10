@@ -23,6 +23,7 @@
 | housekeeping.sh | housekeeping.sh — what the worktrees cost, what is already safe to for | tested+named | keep (a human or a cron row must run it) |
 | issue-watch.sh | issue-watch.sh — READ THE ISSUES, and close the ones that are already  | tested | keep (a human or a cron row must run it) |
 | judge-merge.sh | judge-merge.sh — the judge's verdict is the seal: APPROVE merges at on | tested+named | keep (a human or a cron row must run it) |
+| landed-lib.sh | landed-lib.sh — ONE answer to "is this branch already in the base?", s | tested | keep (a human or a cron row must run it) |
 | merge-method.sh | merge-method.sh — which `gh pr merge` flag a pull request takes (RULES | tested+named | keep (a human or a cron row must run it) |
 | merge-verdict.sh | merge-verdict.sh — may this PR be merged right now? One question, one  | tested+named | keep (a human or a cron row must run it) |
 | mjollnir-webhook.sh | mjollnir-webhook.sh — HMAC-verified GitHub webhook → Mjollnir (W0018 | tested+named | keep (a human or a cron row must run it) |
@@ -40,6 +41,7 @@
 | pr-patterns.sh | pr-patterns.sh — the ONE place the forbidden-pattern list lives. | tested | keep (a human or a cron row must run it) |
 | pr-watch.sh | pr-watch.sh — TELL HIM a PR arrived. A watcher that only queues a wake | tested | keep (a human or a cron row must run it) |
 | queue-warden.sh | queue-warden.sh — PR HYGIENE: five open at most, the stale ones named, | tested | keep (a human or a cron row must run it) |
+| reap.sh | card: | tested+named | keep (a human or a cron row must run it) |
 | review-mend.sh | review-mend.sh — the refusal becomes a router (plan 233 §13/13a/13b) | tested | keep (a human or a cron row must run it) |
 | review-rules.sh | review-rules.sh — the rules floor: load what a reviewer MUST know, or  | tested | keep (a human or a cron row must run it) |
 | review-seat.sh | review-seat.sh — the reviewer's SEAT: pi in a herdr pane, on the heart | tested | keep (a human or a cron row must run it) |
@@ -57,6 +59,7 @@
 | test_gjallarhorn_publish.sh | test_gjallarhorn_publish.sh — an app is published only behind the hall | tested | keep (a human or a cron row must run it) |
 | test_judge_merge.sh | test_judge_merge.sh — the judge's verdict is the seal (RULES/08, its s | tested+named | keep (a human or a cron row must run it) |
 | test_pr_read_back.sh | test_pr_read_back.sh — a PR body is read back after it is written (pla | tested | keep (a human or a cron row must run it) |
+| test_review_projects.sh | test_review_projects.sh — plan 401, proven: Glitnir's review board rea | tested | keep (a human or a cron row must run it) |
 | test_review_seat_keeper.sh | test_review_seat_keeper.sh — the keeper: the reviewer's seat says WHY  | tested | keep (a human or a cron row must run it) |
 | test_rework_spawn.sh | test_rework_spawn.sh — the fix step seats a worker the spawn road acce | tested | keep (a human or a cron row must run it) |
 | test_smith_gh.sh | test_smith_gh.sh — the smith's gh refuses every road to a merge, and l | tested | keep (a human or a cron row must run it) |
