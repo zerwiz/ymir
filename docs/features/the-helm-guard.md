@@ -62,3 +62,7 @@ All rules are in one file, `bin/gates/checks/helm-guard.rules.json`. Both harnes
 
 - It guards against habit. It is not a sandbox: a script that runs `git push` inside itself is not seen.
 - OpenCode, Codex, Cursor and Hermes are not guarded yet.
+
+## CHANGE LOG
+
+- 2026-12-10 — written with plan 343, when the guard was built.

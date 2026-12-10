@@ -17,3 +17,7 @@ hand-made worktrees and plan numbers, hand unit edits. A rule in a document did 
 
 `python3 tests/test_helm_guard.py` — every rule fires on its bad command and stays quiet on its door, in both the
 Claude Code hook and the pi extension. Run before the guard existed, the tests failed.
+
+## CHANGE LOG
+
+- 2026-12-10 — written with plan 343.
