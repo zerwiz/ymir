@@ -27,6 +27,24 @@ def connection(url: str) -> dict[str, str]:
     return {k: str(v) for k, v in found.items() if v}
 
 
+def nul_free(value):
+    """The same row with every NUL character removed from every string it carries.
+
+    Postgres jsonb refuses a NUL in text, and it refuses the WHOLE literal for it, so the character
+    is dropped from the values before they are serialised (2026-12-10). It was dropped from the
+    serialised text instead, by replacing the escape `\\u0000` — which is also the tail of a
+    LITERAL backslash-u-0-0-0-0 in an excerpt, json-escaped as `\\\\u0000`: stripping it there left
+    a broken escape, Postgres refused the batch, and `ship` never moved its offset.
+    """
+    if isinstance(value, str):
+        return value.replace("\x00", "")
+    if isinstance(value, dict):
+        return {nul_free(key): nul_free(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [nul_free(item) for item in value]
+    return value
+
+
 class Store:
     def __init__(self, env: Mapping[str, str] | None = None):
         env = environment(env)
@@ -60,7 +78,7 @@ class Store:
     @staticmethod
     def literal(rows: list[dict]) -> str:
         """Rows as a dollar-quoted jsonb literal whose tag the data cannot contain."""
-        body = json.dumps(rows).replace("\\u0000", "")
+        body = json.dumps(nul_free(rows))
         tag = f"$y{secrets.token_hex(8)}$"
         return f"{tag}{body}{tag}::jsonb"
 

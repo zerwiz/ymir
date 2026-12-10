@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import tarfile
@@ -301,6 +302,26 @@ def pg_bin() -> Path | None:
     return options[-1].parent if options else None
 
 
+class LiteralTest(unittest.TestCase):
+    """The jsonb literal is json no value can break, and no NUL ever reaches Postgres (2026-12-10)."""
+
+    def body(self, rows: list[dict]) -> list[dict]:
+        text = store.Store.literal(rows)
+        found = re.match(r"^(\$y[0-9a-f]{16}\$)(.*)\1::jsonb$", text, re.S)
+        self.assertIsNotNone(found, "the literal is one dollar-quoted jsonb value")
+        return json.loads(found.group(2))
+
+    def test_a_literal_escape_in_an_excerpt_is_kept_and_a_nul_is_dropped(self) -> None:
+        # `\\u0000` (the six characters an excerpt may quote) and `\x00` (the character itself) are
+        # different things: stripping the escape from the serialised json ate the first one.
+        excerpt = "log: \\u0000 here, and a NUL \x00 there"
+        self.assertEqual(self.body([call("seat-a", 1, error="timeout", excerpt=excerpt)])
+                         [0]["excerpt"], "log: \\u0000 here, and a NUL  there")
+
+    def test_a_nul_in_a_nested_script_name_is_dropped_too(self) -> None:
+        self.assertEqual(self.body([call("seat-a", 1, scripts=["x\x00.sh"])])[0]["scripts"], ["x.sh"])
+
+
 @unittest.skipUnless(os.environ.get("YMIR_TEST_PG_URL") or pg_bin(), "no Postgres to test against")
 class StoreTest(unittest.TestCase):
     """The real SQL against a real, throwaway Postgres."""
@@ -343,6 +364,13 @@ class StoreTest(unittest.TestCase):
         self.db.ingest(self.rows() + self.rows())
         self.db.migrate()
         self.assertEqual(self.counts(), [{"s": 1, "e": 2, "f": 1}])
+
+    def test_an_excerpt_with_a_literal_escape_ingests_and_reads_back(self) -> None:
+        """One excerpt holding `\\u0000` as text must not make Postgres refuse the whole batch."""
+        self.db.ingest([call("seat-a", 7, error="timeout", excerpt="log: \\u0000 and a NUL \x00 here")])
+        rows = self.db.query("SELECT excerpt FROM agent_sessions.failure WHERE event_id = 'e7'")
+        self.assertEqual(rows, [{"excerpt": "log: \\u0000 and a NUL  here"}])
+        self.assertEqual(self.counts(), [{"s": 0, "e": 1, "f": 1}])
 
     def test_score_digest_and_api_read_the_store(self) -> None:
         self.db.ingest(self.rows())
