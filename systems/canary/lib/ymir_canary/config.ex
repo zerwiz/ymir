@@ -22,7 +22,7 @@ defmodule YmirCanary.Config do
     brief_timeout_ms: 300_000,
     review_timeout_ms: 5_400_000,
     merge_timeout_ms: 1_200_000,
-    deliver_every: 1,
+    deliver_every: 0,
     remember_alert: true
   ]
 
@@ -74,7 +74,7 @@ defmodule YmirCanary.Config do
       home_sync: Path.join(root, "bin/vault/home-sync.sh"),
       # where the judge sits, when that is another machine
       heart: if(!here? && row["user"] && row["tailnet"], do: "#{row["user"]}@#{row["tailnet"]}"),
-      deliver_every: int(env("YMIR_CANARY_DELIVER_EVERY"), 1)
+      deliver_every: int(env("YMIR_CANARY_DELIVER_EVERY"), 0)
     }
 
     struct!(base, over)

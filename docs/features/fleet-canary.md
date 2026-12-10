@@ -53,7 +53,9 @@ Its `needs_you` list is empty when all is well.
 
 Each run seats one worker. Each run with a pull request also costs one review on the heart, and the
 run waits up to 90 minutes for it.
-`YMIR_CANARY_DELIVER_EVERY=6` runs the pull request half every sixth hour; `0` never.
+The pull request half is **off by default** (`YMIR_CANARY_DELIVER_EVERY=0`): a run proves the probes and the worker
+road only. Arm it on purpose once one live cycle has passed brief, review and merge: `YMIR_CANARY_DELIVER_EVERY=1` runs
+it every hour, `6` every sixth hour.
 
 ## Settings
 
@@ -63,5 +65,6 @@ run waits up to 90 minutes for it.
 | `YMIR_CANARY_BASE` | `canary/base` (never `main`) |
 | `YMIR_CANARY_PROJECT` | `~/ymir` |
 | `YMIR_CANARY_KIND` | `claude` |
+| `YMIR_CANARY_DELIVER_EVERY` | `0` (the pull request half is off) |
 | `YMIR_CANARY_GIMLE` | the heart's `gimle/desk/data` |
 | `YMIR_CANARY_BRIDGE_URL`, `_DOORS_URL`, `_HONCHO_URL` | loopback; honcho on the heart |
