@@ -157,6 +157,16 @@ export default function well(pi: any) {
       // CHARACTERS, and a later recall then reads tags as "r,u,n".
       const list = (v?: string) =>
         String(v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+      // A SLOW WRITE THAT LANDED IS WRITTEN (plan 405, F10). A cold bridge can spend minutes fetching
+      // its embedding model while the episode is already stored; the abort then told the model "NOT
+      // written" and it wrote the lesson again. Count before, and on a refused/timed-out answer
+      // (status 0) count again: a count that rose is the write, landed.
+      const episodes = async (): Promise<number | null> => {
+        const h = await call("/health");
+        const n = h.ok ? Number((h.body as any)?.episodes) : NaN;
+        return Number.isFinite(n) ? n : null;
+      };
+      const before = await episodes();
       const r = await call("/observe", {
         method: "POST",
         body: JSON.stringify({
@@ -171,6 +181,24 @@ export default function well(pi: any) {
           privacy: params.privacy,
         }),
       });
+      if (!r.ok && r.status === 0 && before !== null) {
+        const after = await episodes();
+        if (after !== null && after > before) {
+          return {
+            content: [{
+              type: "text",
+              text: `written to the well (the well answered slowly — ${r.body}; its episodes rose ${before} -> ${after}). ` +
+                "Do not write it again.",
+            }],
+          };
+        }
+        if (after === null) {
+          return {
+            content: [{ type: "text", text: `the write's fate is UNKNOWN (${r.body}), and the well cannot be counted now — recall before writing it again` }],
+            isError: true,
+          };
+        }
+      }
       if (!r.ok) {
         return { content: [{ type: "text", text: `the lesson was NOT written (${r.status}): ${r.body}` }], isError: true };
       }
