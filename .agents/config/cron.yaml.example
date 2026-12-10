@@ -75,6 +75,10 @@
 # much work exists ONLY on this machine. REPORT ONLY — removing a worktree is a human's
 # `bin/forge/housekeeping.sh clean --yes`, never a cron row's decision.
 @heart 00:45 bin/time/nornir-job-worktree-housekeeping.sh
+# The accumulation watch: a dry run of bin/forge/reap.sh over the repositories in config/reap-repos.txt,
+# and ONE wake when any holds over 20 worktrees or 100 branches. REPORT ONLY — it never deletes.
+# Not role-gated: every machine counts its own checkouts.
+09:20 bin/time/nornir-job-reap-watch.sh
 @heart 00:00 bin/time/nornir-job-git-sync.sh
 # Eir checks every surface daily (P8) — a desktop that cannot open is reported.
 @heart 08:15 bin/time/nornir-job-doctor.sh

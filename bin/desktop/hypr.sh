@@ -308,7 +308,7 @@ for m in d: print("  \"%s\",%s,%s,%s,%s" % (m.get("name",""),m.get("width",0),m.
       case "$1" in --ms) MS="${2:-5000}"; shift ;; *) TEXT="${TEXT:+$TEXT }$1" ;; esac; shift
     done
     [ -n "$TEXT" ] || usage 'notify needs the text: hypr.sh notify "<text>"'
-    display_notify "$MS" "$TEXT" || { say "no notice road here (no Hyprland, no notify-send)"; exit 3; }
+    display_notify "$MS" "$TEXT" || { say "no notice road here (no Hyprland, no desktop notifier)"; exit 3; }
     printf 'hypr-notify[1]{state,ms}:\n  "shown",%s\n' "$MS"
     ;;
 

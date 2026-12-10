@@ -10,6 +10,11 @@ only when the machine that needs it has checked that the result is there.
 
 - A home shared by git between the machines (the pieces travel in `state/claims/`).
 - `fleet-tell` set up, if stalls should reach other machines.
+- This row in your home's `config/cron.yaml`, so every machine re-measures itself and says each stalled piece once:
+
+  ```text
+  @every:15 bin/time/nornir-job-fleet-jobs.sh
+  ```
 
 ## The commands
 
@@ -33,10 +38,18 @@ bin/fleet/machine-record.sh write                         # measure this machine
 bin/fleet/machine-record.sh fit vram=8000 harness=pi      # the machines that meet the needs
 ```
 
+The whole fleet in one read — the machines, the workers on this machine, the shared jobs and what is stuck:
+
+```sh
+bin/fleet/fleet-view.sh          # machines · workers on this machine · shared jobs · what is stuck
+bin/fleet/fleet-view.sh --json
+```
+
 ## Limits
 
 - Nothing moves files between machines. You, or a sync you already run, put the result where the receiver looks.
-- Nothing runs `done`, `stalls` or `write` on a timer yet; run them yourself or from your own schedule.
+- Nothing runs `done` for you. `write` and `stalls` run every 15 minutes if your schedule carries the
+  `nornir-job-fleet-jobs.sh` row in *What you need* (see [the fleet registry](the-fleet-registry.md)).
 - A machine record stays on the machine that wrote it unless your home shares `state/fleet/`.
 - A stall is judged by the pace you gave, else by the job's own finished pieces, else one hour.
 - Names of jobs and pieces use letters, digits, `-` and `_`.
@@ -51,16 +64,7 @@ bin/fleet/machine-record.sh fit vram=8000 harness=pi      # the machines that me
 ## CHANGE LOG
 
 - 2026-11-28 — opened with plan 386.
-
-## 2026-12-03 — the fleet in one read, and the tick (plan 386, phase 4)
-
-```bash
-bin/fleet/fleet-view.sh          # machines · workers on this machine · shared jobs · what is stuck
-bin/fleet/fleet-view.sh --json
-```
-
-Add this row to your home's `config/cron.yaml` so every machine re-measures itself and says each stalled piece once:
-
-```text
-@every:15 bin/time/nornir-job-fleet-jobs.sh
-```
+- 2026-12-10 — *Limits*: said which commands run on a timer. Was: nothing runs them.
+- 2026-12-10 — folded the appended 2026-12-03 section (plan 386, phase 4) into the body: `fleet-view.sh` into *The
+  commands*, the cron row into *What you need*. The CHANGE LOG is the last section again, per RULES/06 §1. Source: the
+  rework of PR #1025.

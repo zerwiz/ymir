@@ -119,7 +119,8 @@ The repo contains only public artifacts (source code, public docs, `*.example` s
   mends what is broken.
 - **Your agent set:** `config/agents.yaml` (template `.example`, private; at `$YMIR_HOME/config/agents.yaml` after
   install) picks each agent's harness and model: `bin/fleet/agents-config.sh show|apply`, and
-  `bin/agents/agent-run.sh <agent> "<task>"`. Local models go to **pi**, hosted ones to **opencode**.
+  `bin/agents/agent-run.sh <agent> "<task>"`. Pi runs both local and hosted
+  models unless a figure's row names another harness (`models.md`).
 - **Skills:** one galdr-style skill per figure (a `SKILL.md` router + `assets/`); same-figure split pairs are
   consolidated (`ymir · urdh · saga · nornir · nsr`). The registry is `.agents/skills/README.md`.
 
@@ -130,3 +131,5 @@ The repo contains only public artifacts (source code, public docs, `*.example` s
 - **2026-12-06** — the counsellor seat, at the Allfather's word: the RULES/06 section now says a document is edited in
   place to the latest text with its history in its CHANGE LOG, and only data logs are append-only. Was: "appended to,
   never rewritten" for the rules and everything in `$YMIR_HOME`.
+- **2026-12-10** — an Eindri (errand registry-and-law-true): *Your agent set* now says pi runs both roads. Was: "Local
+  models go to **pi**, hosted ones to **opencode**". Prior text: `docs/contract-history/AGENTS-2026-12-10.md`.
