@@ -231,6 +231,15 @@ contract:
     door: bin/engine/home-seed.sh
     required: true
     why: "each agent's harness and model — the one file that decides what runs"
+  # The smithy's provider → key-variable table (PR #1028). A STUB: no provider is a default, so the shape ships
+  # empty and the factory says how to name one. Absent, no lane is handed a key and the run refuses rather than
+  # inventing a provider (RULES/07-A).
+  - path: config/vault-keys.yaml
+    kind: stub
+    template: .agents/config/vault-keys.yaml.example
+    door: bin/engine/home-seed.sh
+    required: false
+    why: "which variable each provider's key comes from; unset, no provider is named and no lane gets a key"
   # Web search and extraction (bin/web/, 2026-11-28). A STUB: no provider is a default, so the shape ships empty
   # and the scripts say how to name one.
   - path: config/web.yaml
