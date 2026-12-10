@@ -141,9 +141,26 @@ raw = [
     "`git push origin main`",
     "echo `git push origin main`",
     "sudo -u x git push origin main",
+    # the judge's fifth review (#1035): a wrapper is any word before the program, not a name
+    "nice git push origin main",
+    "nice -n 5 git push upstream main",
+    "ionice -c3 git push origin master",
+    "doas git push origin main",
+    "flock /tmp/push.lock git push origin main",
+    "taskset 0x1 git push origin main",
+    "chrt -f 50 git push origin main",
+    "xargs git push origin main",
+    "watch -n1 git push origin main",
+    "systemd-run --user git push origin main",
+    "nice xargs gh pr merge 12",
+    "git push origin HEAD:heads/main",
+    "bash -c -- 'git push origin main'",
+    "nice bash -c -- 'git push upstream main'",
 ]
 plain = ["git push origin eindri/x", "git push -u origin eindri/judge-permissions", "git push origin eindri/main-fix",
          "git push --repo origin eindri/x", "git push --repo=origin eindri/x", "echo `git push origin eindri/x`",
+         "nice -n 5 git push -u origin eindri/x", "xargs git log --oneline -1", "watch -n1 git status --short",
+         "bash -c -- 'git push origin eindri/x'", "git push origin eindri/heads-fix",
          "git status --short", "gh pr view 12 --json state", "git diff origin/main...HEAD",
          "gh pr view 12 --json mergeable,mergeStateStatus", "gh pr -R owner/repo view 12", "gh alias list"]
 fails = 0

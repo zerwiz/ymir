@@ -10,10 +10,12 @@ simple commands and judges each one's own arguments:
             `gh pr merge`, with its flags anywhere
   allowed   everything else, the errand's own branch and its pull request included
 
-Text inside a quoted argument or a heredoc body is data. The text of `bash -c`, `eval`, `$(…)`
-and its old spelling `` `…` `` is a command and is judged too. A wrapper's own options are skipped
-before the command it runs is judged, so `sudo -u x git push origin main`, `env -i …` and
-`time -p …` are read as the push they carry. The profile's other deny rules still apply.
+Text inside a quoted argument or a heredoc body is data. The text of `bash -c` (with or without a
+`--`), `eval`, `$(…)` and its old spelling `` `…` `` is a command and is judged too. A word that is
+not git, gh, a shell or eval is not the command: the first word after it that is one is judged, so
+`sudo -u x …`, `env -i …`, `time -p …`, `nice -n 5 …`, `doas …`, `flock <file> …`, `taskset <mask> …`,
+`xargs …`, `watch -n1 …` and `systemd-run --user …` are all read as the push they carry — whatever
+the wrapper is called, not a list of the ones we thought of. The profile's other deny rules still apply.
 
 CLI:
   push_guard.py hook               a Claude Code PreToolUse hook (JSON on stdin)
@@ -46,6 +48,8 @@ _WRAPPER_VALUE_OPTIONS = {
     "timeout": frozenset({"-s", "-k", "--signal", "--kill-after"}),
 }
 _SHELLS = frozenset({"bash", "sh", "zsh", "dash"})
+# the programs whose own arguments this guard reads; any other name is a wrapper at most
+_PROGRAMS = _SHELLS | frozenset({"git", "gh", "eval"})
 _GIT_VALUE_OPTIONS = frozenset({"-C", "-c", "--git-dir", "--work-tree", "--namespace"})
 _PUSH_VALUE_OPTIONS = frozenset({"-o", "--push-option", "--receive-pack", "--exec", "--repo"})
 _GH_VALUE_OPTIONS = frozenset({"-R", "--repo", "--hostname"})
@@ -160,16 +164,37 @@ def _judge_push(args: list[str]) -> str:
         i += 1
     refspecs = positionals if named_remote else positionals[1:]  # else the first is the remote
     for refspec in refspecs:
-        target = refspec.lstrip("+").rsplit(":", 1)[-1].removeprefix("refs/heads/")
+        # git resolves `refs/heads/main`, and also `heads/main`, to the same branch
+        target = refspec.lstrip("+").rsplit(":", 1)[-1].removeprefix("refs/heads/").removeprefix("heads/")
         if target in PROTECTED:
             return f"a push to {target} — a change leaves by pull request from its own branch"
     return ""
+
+
+def _reads_its_arguments(word: str) -> bool:
+    """Whether this word names a program whose arguments are judged (`$GH` for gh included)."""
+    return word.rsplit("/", 1)[-1] in _PROGRAMS or word.startswith("$")
 
 
 def _judge_argv(argv: list[str], depth: int) -> str:
     argv = _unwrap(argv)
     if not argv:
         return ""
+    if not _reads_its_arguments(argv[0]):
+        # A wrapper carries the command further along: `nice -n 5`, `doas`, `flock <file>`,
+        # `taskset <mask>`, `chrt <prio>`, `xargs`, `watch -n1`, `systemd-run --user`. Nothing here
+        # lists them; the first word that IS a program this guard reads is the one judged.
+        for i in range(1, len(argv)):
+            if _reads_its_arguments(argv[i]):
+                reason = _judge_program(argv[i:], depth)
+                if reason:
+                    return reason
+        return ""
+    return _judge_program(argv, depth)
+
+
+def _judge_program(argv: list[str], depth: int) -> str:
+    """Judge a command whose argv[0] is a program this guard reads."""
     program = argv[0].rsplit("/", 1)[-1]
     rest = argv[1:]
     if program in _SHELLS or program == "eval":
@@ -177,7 +202,11 @@ def _judge_argv(argv: list[str], depth: int) -> str:
             return judge(" ".join(rest), depth=depth + 1)
         for i, word in enumerate(rest[:-1]):
             if word.startswith("-") and not word.startswith("--") and "c" in word:
-                return judge(rest[i + 1], depth=depth + 1)
+                # `bash -c -- 'git push origin main'`: the `--` ends the shell's own options
+                j = i + 1
+                while j < len(rest) and rest[j] == "--":
+                    j += 1
+                return judge(rest[j], depth=depth + 1) if j < len(rest) else ""
         return ""
     if program == "git":
         i = 0
