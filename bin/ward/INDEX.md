@@ -39,7 +39,7 @@ bin[45]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "browserkill-install.sh","browserkill-install.sh — seat the kill tracer and its GPU note (plan 152 / 271).","tool","wired","keep",0,47,"unproven","stamped"
   "browserkill-note.sh","browserkill-note.sh — at every browser/Discord death, write down the GPU's side of it (plan 271 piece 5).","tool","wired","keep",2,35,"unproven","stamped"
   "browserkill.bt","/* plan 242 + 0002 phase 1 (2026-11-11): NAME THE SENDER.","data","wired","keep",4,75,"-","-"
-  "common.py","'''common.py — the one resolver for Garmr's settings and paths (Rule 07).","tool","wired","migrate → src/ymir_runtime/hermes/common.py",2,223,"unproven","-"
+  "common.py","'''common.py — the one resolver for Garmr's settings and paths (Rule 07).","tool","wired","migrate → src/ymir_runtime/sessions/common.py",2,223,"unproven","-"
   "contracts.sh","contracts.sh — is every system BEHAVING as it should, today, on this machine?","tool","wired","keep",3,113,"unproven","own"
   "escalate.py","'''escalate.py — the severity ladder (plan 98 §'the severity ladder').","tool","tested","keep",1,224,"tested","own"
   "garmr-bite-test.sh","garmr-bite-test.sh — the laws of the bite, proven offline (no real bite is ever taken here).","tool","wired","keep",0,96,"unproven","stamped"
@@ -77,6 +77,6 @@ bin[45]{file,does,kind,verdict,disposition,callers,lines,state,help}:
 
 **Tally.** verdict: wired=38, tested=7
 
-**Tally.** disposition: keep=44, migrate → src/ymir_runtime/hermes/common.py=1
+**Tally.** disposition: keep=44, migrate → src/ymir_runtime/sessions/common.py=1
 
 **Tally.** state: unproven=36, tested=7, -=2
