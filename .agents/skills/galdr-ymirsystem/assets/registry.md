@@ -74,7 +74,7 @@ units joined to `ymir.target` (the auto-boot law). The snotra operator commands
 without a repo checkout on its PATH.
 
 ```
-fleet[9]{service,source,unit,port,role}:
+fleet[10]{service,source,unit,port,role}:
   "well-mcp","tools/well-mcp/server.ts","well-mcp.service","8317","heart + dev door"
   "ratatoskr","packages/a2a/ratatoskr/server.ts","ratatoskr.service","8301","heart"
   "mill-worker","tools/mill/worker.sh","mill-worker.service","—","heart"
@@ -83,6 +83,7 @@ fleet[9]{service,source,unit,port,role}:
   "skills-mcp","packages/mcp/skills/server.mjs","skills-mcp.service","8319","heart + dev"
   "skuld","tools/tickets-mcp/server.mjs","skuld.service","8320","heart"
   "snotra","tools/snotra/server.mjs","snotra.service","8321","heart (read-only minutes)"
+  "door-ward","bin/ward/door_ward.py","door-ward.service","<door>+20000 on the heart · 17777 on a seat","heart + forge + dev"
   "snotra-detect","systems/snotra/services/ear/snotra-detect.sh","snotra-detect.service","—","CAPABILITY: any seat with a microphone (the ear's watch; never the heart)"
 ```
 
@@ -211,3 +212,4 @@ bin/gates/guards/fixes-guard.sh judges every outgoing branch independently. A re
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
 - **2026-11-17** — the hosted services registry gained its row shape (plan 312): `unit` or `compose`, `script`, `ports`, `dir`, `runbook`, `criticality`, `budget`, judged by `bin/records/registry-audit.sh` against `config/services.schema.json`, with the two checks (a port owned once, a path that exists) and `--answer <id>` for one read.
+- **2026-12-10** — Eindri `plan-194-token`: added the `door-ward` row (plan 194: a bearer token on every record door the tailnet reaches). Fix note `docs/fixes/ward/2026-12-10-every-tailnet-door-asks-for-a-token.md`.

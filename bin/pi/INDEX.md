@@ -31,13 +31,13 @@ folder rewrites one file instead of colliding on every branch.
 bin[23]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "arm-pin-lib.sh","arm-pin-lib.sh — where the ARM's code lives: the pinned runtime, never a working tree.","lib","wired","keep",10,113,"unproven","-"
   "arm-pin.sh","arm-pin.sh — the pin's age and reach, as one fact on the board (plan 257 H8).","tool","wired","keep",2,130,"unproven","own"
-  "arm.sh","arm.sh — the Gná arm, honestly: what the watch is, and whether THIS harness can arm it.","tool","tested","keep",82,227,"tested","own"
+  "arm.sh","arm.sh — the Gná arm, honestly: what the watch is, and whether THIS harness can arm it.","tool","tested","keep",83,227,"tested","own"
   "hnoss-ensure.sh","hnoss-ensure.sh — seat and check the Hnoss (OpenDesign) MCP bridge on a machine.","tool","tested","keep",3,201,"tested","own"
   "hnoss-mcp-launch.sh","hnoss-mcp-launch.sh — the door that seats the Hnoss (OpenDesign) MCP bridge on the","tool","tested","keep",1,234,"tested","forwards"
-  "logretta-council.sh","logretta-council.sh — the council's MODES: who divides the work, who is sent out, who rules.","tool","wired","keep",0,309,"unproven","own"
+  "logretta-council.sh","logretta-council.sh — the council's MODES: who divides the work, who is sent out, who rules.","tool","wired","keep",0,309,"no-caller","own"
   "logretta-debate.sh","logretta-debate.sh — the council's second round: seats answering SEATS, not the Allfather.","tool","wired","keep",1,118,"unproven","own"
   "logretta-ensure.sh","logretta-ensure.sh — seat the council's roster on this machine.","tool","tested","keep",6,117,"tested","own"
-  "logretta-panes.sh","logretta-panes.sh — the council, in herdr: one pane per seat, so it can be watched.","tool","wired","keep",0,118,"unproven","own"
+  "logretta-panes.sh","logretta-panes.sh — the council, in herdr: one pane per seat, so it can be watched.","tool","wired","keep",0,118,"no-caller","own"
   "logretta-report.sh","logretta-report.sh — the council's chain: every seat reports to the CHAIR, the chair rules.","tool","wired","keep",1,216,"unproven","own"
   "open-design.sh","open-design.sh — the Allfather's door to OpenDesign (Hnoss) on this seat.","tool","wired","keep",1,95,"unproven","stamped"
   "opendesign.sh","opendesign.sh — start / stop / status for OpenDesign (the design forge, Hnoss).","tool","wired","keep",1,90,"unproven","stamped"
@@ -48,7 +48,7 @@ bin[23]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "pi-model-wire.sh","pi-model-wire.sh — wire a chosen local model into the operator's pi.","tool","wired","keep",1,152,"unproven","own"
   "pi-seat.sh","pi-seat.sh — seat a Pi agent in a VISIBLE herdr pane, optionally on a local","tool","wired","keep",1,116,"unproven","own"
   "syn-supervisor.sh","syn-supervisor.sh — Sýn's MIND: the supervisor loop, measure → judge → act → prove → record.","tool","wired","keep",1,47,"unproven","own"
-  "syn-watch-arm.sh","syn-watch-arm.sh — the ARM as a SERVICE, and this is its thin client.","tool","tested","keep",18,356,"tested","own"
+  "syn-watch-arm.sh","syn-watch-arm.sh — the ARM as a SERVICE, and this is its thin client.","tool","tested","keep",19,356,"tested","own"
   "syn-watch.sh","syn-watch.sh — Sýn as a SERVICE: one supervision watcher per home, seated","tool","tested","keep",10,54,"tested","own"
   "test_lease_fields.sh","test_lease_fields.sh — the arm lease carries many key=value fields after state= (seat= charter= host=","tool","wired","keep",0,31,"unproven","-"
   "tui-frame-check.sh","tui-frame-check.sh — prove that what the TUI writes to the terminal fits the terminal.","tool","wired","keep",0,162,"unproven","own"
@@ -57,4 +57,4 @@ bin[23]{file,does,kind,verdict,disposition,callers,lines,state,help}:
 
 **Tally.** disposition: keep=23
 
-**Tally.** state: unproven=16, tested=6, no-caller=1
+**Tally.** state: unproven=14, tested=6, no-caller=3

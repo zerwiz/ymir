@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Mapping
 
 from . import backend as backend_mod
+from . import reseat as reseat_mod
 from . import heartbeat, landed as landed_mod, paths, proc, worktree as worktree_mod
 from .errors import EngineError, SeatNotFound
 
@@ -58,6 +59,8 @@ def stop(
     target = meta.get("window", "")
     seat = backend_mod.Seat(name, target, meta.get("seat_workspace", "")) if name and target else None
 
+    # Taken before the close, so the arm never reads a stop as a death and seats it again.
+    reseat_mod.claim(state, seat_id, "stopped on purpose (engine stop)")
     was_alive = bool(seat) and backend_mod.alive(seat, env=environ, runner=runner, probe=probe)
     killed = bool(seat) and backend_mod.kill(seat, env=environ, runner=runner, probe=probe)
     still_alive = bool(seat) and backend_mod.alive(seat, env=environ, runner=runner, probe=probe)

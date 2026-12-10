@@ -41,6 +41,7 @@ import fcntl
 import json
 import os
 import re
+import shlex
 import sys
 import tempfile
 import time
@@ -212,7 +213,22 @@ def settings(profile: str | Path, seat_cwd: str | Path, env: Mapping[str, str] |
             allow.append(rule)
     perms["allow"] = allow
     perms["defaultMode"] = "dontAsk"
+    _point_the_push_guard(base)
     return base
+
+
+def _point_the_push_guard(profile: dict) -> None:
+    """Point the profile's push guard at the tree that writes this seat's settings.
+
+    The shipped hook looks for the guard in the installed runtime; a seat written from a newer
+    tree uses that tree's guard. A guard that is gone (a reaped worktree) allows, never blocks:
+    the profile's deny rules still stand.
+    """
+    guard = shlex.quote(str(Path(__file__).resolve().with_name("push_guard.py")))
+    for entry in (profile.get("hooks") or {}).get("PreToolUse") or []:
+        for hook in entry.get("hooks") or []:
+            if "push_guard.py" in hook.get("command", ""):
+                hook["command"] = f"[ -f {guard} ] || exit 0; exec python3 {guard} hook"
 
 
 # ── classify a pane ──────────────────────────────────────────────────────────────

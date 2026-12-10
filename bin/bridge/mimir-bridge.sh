@@ -118,6 +118,11 @@ case "$ACTION" in
     exit 0 ;;
   stop)
     stopped=0
+    # the bridge's own transient unit (plan 405, F9): stopped through systemd, or Restart= revives it
+    if command -v systemctl >/dev/null 2>&1 \
+       && systemctl --user is-active --quiet "${YMIR_BRIDGE_UNIT:-ymir-mimir-bridge}.service" 2>/dev/null; then
+      systemctl --user stop "${YMIR_BRIDGE_UNIT:-ymir-mimir-bridge}.service" 2>/dev/null && stopped=1
+    fi
     if [ -r "$PID_FILE" ]; then pid=$(tr -d '[:space:]' <"$PID_FILE"); if kill "$pid" 2>/dev/null; then stopped=1; fi; rm -f "$PID_FILE"; fi
     if listening; then ymir_kill_matching "bin/bridge/mimir-bridge.py" 2>/dev/null && stopped=1; fi
     # A borrowed door is closed by its own owner, or a hand leaves an ssh forward
@@ -159,8 +164,45 @@ if [ "$FOREGROUND" = 1 ]; then
   # poll — the bridge is the unit, and the unit's truth is the process's.
   exec env ENGRAM_DB="$DB" MIMIRSBRUNN_PORT="$PORT" "$PY" "$BRIDGE"
 fi
-ENGRAM_DB="$DB" MIMIRSBRUNN_PORT="$PORT" nohup "$PY" "$BRIDGE" >"$LOG_FILE" 2>&1 &
-echo $! >"$PID_FILE"
+# THE BRIDGE OUTLIVES ITS CALLER, AND ITS LOG OUTLIVES A RESTART (plan 405, F9 — measured 2026-12-10).
+# A seat whose roles own no `mimir` unit raised the bridge with nohup inside the CALLER's cgroup (a
+# desktop shell's service, a session's scope), so it died with that session; the next start then
+# truncated this log and erased the only evidence of why. Each start is now stamped and APPENDED,
+# and the bridge is raised in this order:
+#   1. the seat's own mimir.service, where the roles install one (it runs --foreground);
+#   2. else its own transient user unit (systemd-run --user, Restart=on-failure), out of the caller's
+#      cgroup, with stdout/stderr appended here and its death recorded in the user journal;
+#   3. else (no user systemd: a Mac, Termux, a container, or YMIR_BRIDGE_SYSTEMD_RUN=none) nohup.
+BRIDGE_UNIT="${YMIR_BRIDGE_UNIT:-ymir-mimir-bridge}"
+SYSTEMD_RUN="${YMIR_BRIDGE_SYSTEMD_RUN:-systemd-run}"
+printf '\n==== mimir-bridge start %s (by pid %s, port %s) ====\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$$" "$PORT" >>"$LOG_FILE"
+_road="nohup"
+if [ "$SYSTEMD_RUN" != none ] && command -v systemctl >/dev/null 2>&1 \
+   && systemctl --user cat mimir.service >/dev/null 2>&1; then
+  if systemctl --user start mimir.service >/dev/null 2>&1; then
+    _road="mimir.service"
+    systemctl --user show -p MainPID --value mimir.service 2>/dev/null >"$PID_FILE" || true
+  fi
+fi
+if [ "$_road" = nohup ] && [ "$SYSTEMD_RUN" != none ] && command -v "$SYSTEMD_RUN" >/dev/null 2>&1 \
+   && command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
+  _py_abs="$(command -v "$PY" 2>/dev/null || printf '%s' "$PY")"
+  systemctl --user reset-failed "$BRIDGE_UNIT.service" >/dev/null 2>&1 || true
+  if "$SYSTEMD_RUN" --user --unit="$BRIDGE_UNIT" --collect --quiet \
+       -p Restart=on-failure -p RestartSec=5 \
+       -p "StandardOutput=append:$LOG_FILE" -p "StandardError=append:$LOG_FILE" \
+       --setenv=ENGRAM_DB="$DB" --setenv=MIMIRSBRUNN_PORT="$PORT" \
+       "$_py_abs" "$BRIDGE" >/dev/null 2>>"$LOG_FILE"; then
+    _road="$BRIDGE_UNIT.service"
+    systemctl --user show -p MainPID --value "$BRIDGE_UNIT.service" 2>/dev/null >"$PID_FILE" || true
+  fi
+  unset _py_abs
+fi
+if [ "$_road" = nohup ]; then
+  ENGRAM_DB="$DB" MIMIRSBRUNN_PORT="$PORT" nohup "$PY" "$BRIDGE" >>"$LOG_FILE" 2>&1 &
+  echo $! >"$PID_FILE"
+fi
+printf 'mimir-bridge: raised through %s\n' "$_road" >>"$LOG_FILE"
 sleep 3
 if listening; then
   printf 'well[1]{port,store,status}:\n  %s,"%s","started"\n' "$PORT" "${DB#"$ROOT"/}"

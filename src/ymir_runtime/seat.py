@@ -23,6 +23,7 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any, Mapping
 
+from . import reseat as reseat_mod
 from . import backend as backend_mod
 from . import allow, container, factory as factory_mod, harness, heartbeat, paths, proc, worktree as worktree_mod
 from .errors import EngineError, EngineRefusal, NoHelm
@@ -675,19 +676,22 @@ def seat(
     ) / "ymir" / "seats" / seat_id
     seat_state_dir.mkdir(parents=True, exist_ok=True)
 
-    try:
-        placed = backend_mod.launch(
-            chosen,
-            seat_id=seat_id,
-            pane_cmd=pane_cmd,
-            cwd=tree.path,
-            seat_state_dir=seat_state_dir,
-            env=environ,
-            runner=runner,
-            probe=probe,
-        )
-    except (RuntimeError, ValueError) as exc:
-        raise EngineRefusal(str(exc), "check the backend and the worktree, then retry") from exc
+    def place() -> backend_mod.Seat:
+        try:
+            return backend_mod.launch(
+                chosen,
+                seat_id=seat_id,
+                pane_cmd=pane_cmd,
+                cwd=tree.path,
+                seat_state_dir=seat_state_dir,
+                env=environ,
+                runner=runner,
+                probe=probe,
+            )
+        except (RuntimeError, ValueError) as exc:
+            raise EngineRefusal(str(exc), "check the backend and the worktree, then retry") from exc
+
+    placed = place()
 
     # --- PROVE THE SEAT: a spawn is not a seat until the agent list shows it ----
     # Measured 2026-11-05: this road printed `spawned … target=wQ:p1` for an errand
@@ -695,6 +699,7 @@ def seat(
     # and three errands died that way while their records claimed a worker. The
     # proof is ONE door (bin/seat/seat-prove.sh), shared with the shell road, so
     # neither road can claim a seat it never saw.
+    relaunched = ""
     if errand.factory:
         # no coding agent stands in a factory pane: the runner itself is the proof
         up = factory_mod.wait_started(state, seat_id, seconds=float(environ.get("YMIR_SEAT_SETTLE") or 60))
@@ -705,6 +710,16 @@ def seat(
         seat_pane, seat_state, seat_note = _prove_seat(
             roots, placed, tree.path, runner=runner, env=environ
         )
+        # A LAUNCH THAT PRODUCED NO AGENT IS TRIED ONCE MORE (2026-12-10). The empty pane is closed
+        # first, so two launches can never leave two workers in one worktree.
+        if not seat_pane:
+            stale_claim = reseat_mod.claim_path(state, seat_id)
+            stale_claim.unlink(missing_ok=True)  # a claim left by an earlier errand of this name
+            reseat_mod.claim(state, seat_id, f"the launch into {placed.target} produced no agent")
+            backend_mod.kill(placed, env=environ, runner=runner, probe=probe)
+            relaunched = placed.target
+            placed = place()
+            seat_pane, seat_state, seat_note = _prove_seat(roots, placed, tree.path, runner=runner, env=environ)
 
     moment = heartbeat.iso(now)
     heartbeat.baseline(state, seat_id, moment)
@@ -765,6 +780,8 @@ def seat(
         record.setdefault(key, value)
     if seat_note:
         record["seat_note"] = seat_note
+    if relaunched:
+        record["reseated_from"] = relaunched
     for key, value in (errand.extra or {}).items():
         record.setdefault(key, str(value))
     heartbeat.write_meta(state, seat_id, record)
@@ -783,7 +800,7 @@ def seat(
         heartbeat.append(
             state,
             seat_id,
-            f"failed: the launch produced NO agent — pane {placed.target} holds no agent and none "
+            f"failed: the launch produced NO agent, twice — pane {placed.target} holds no agent and none "
             f"stands in {tree.path} ({seat_state})",
         )
         # THE ARM MUST HEAR IT (the Allfather, 2026-11-10). A desktop note is not a wake:
@@ -795,6 +812,15 @@ def seat(
             f"seat '{seat_id}' was launched into {placed.target} but NO agent stands there or in "
             f"{tree.path} — the errand is not running ({seat_state})"
         )
+
+    if relaunched:
+        reseat_mod.tell_helm(
+            state,
+            f"seat {seat_id}: the launch into {relaunched} produced no agent; RE-SEATED once in {seat_pane}",
+            runner=runner,
+        )
+    else:
+        reseat_mod.claim_path(state, seat_id).unlink(missing_ok=True)  # a new errand has its one re-seat
 
     watcher = roots.root / "bin" / "eindri-watch.sh"
     if watcher.is_file():

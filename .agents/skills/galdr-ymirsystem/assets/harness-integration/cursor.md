@@ -165,7 +165,7 @@ echo "rc=$rc (expect 2)"
 
 ```bash
 bin/gates/checks/syn-arm-pretool-check.sh --cursor --command 'bin/pi/syn-watch-arm.sh &'; echo "arm -> $? (expect 2)"
-bin/gates/checks/syn-cd-pretool-check.sh  --cursor --command 'cd ../..';             echo "cd  -> $? (expect 2)"
+bin/gates/checks/syn-cd-pretool-check.sh  --cursor --command 'cd /usr/../etc';             echo "cd  -> $? (expect 2)"
 ```
 
 > Note: `--command` and `--cursor` are both parsed by the owner scripts; the hook commands above pass only `--cursor` because in the real hook the command text arrives on stdin. For a local smoke test, pass `--command` explicitly.

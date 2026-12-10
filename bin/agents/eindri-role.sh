@@ -61,7 +61,9 @@ def dispatch_rows():
             yield key, spec
 
 def find(term):
-    """A role by its key, else by its figure — the two names a caller speaks."""
+    """A role by its key, else by its figure — the two names a caller speaks. A retired figure's name
+    answers with the figure that took its work over."""
+    term = (doc.get("aliases") or {}).get(term, term)
     for key, spec in rows():
         if key == term:
             return key, spec

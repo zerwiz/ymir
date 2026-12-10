@@ -10,6 +10,8 @@
 # record) · forge (models/GPU) · dev (a full body) · hand (a phone).
 #
 # Programs:
+#   door-ward the token ward on the record doors (heart), or this seat's
+#             token forward to the heart's a2a directory       heart,forge,dev
 #   well-mcp  the well's served MCP door (:8317)          heart,dev
 #   mcp-gateway the body's one record door (:8316)        heart,forge,dev
 #   ratatoskr the A2A node (:8301)                        heart
@@ -28,8 +30,9 @@
 #   mimir     the well bridge (:4602)                     dev
 #   bifrost   the model bridge (:4603)                    dev
 #   smidja    the smithy's eye (:8437)                    dev
-#   nornir    the seat's scheduled jobs (config/cron.yaml) heart,dev
-#   syn-watch the arm: Sýn as a standing service (idle-not-dead) heart,dev
+#   nornir    the seat's scheduled jobs (config/cron.yaml) heart,forge,dev
+#   syn-watch the arm: Sýn as a standing service (idle-not-dead) heart,dev, and
+#                                                         every seat that HOSTS A HELM
 #
 # A seat rises exactly what its roles owe. The web stack (Hlidskjalf's SPA, the
 # gate, Mimir, Bifrost, Smiðja) are SERVICES — dev seats owe them as units; the
@@ -63,13 +66,13 @@ if [ -z "$AUTOBOOT_STATE_DIR" ]; then
 fi
 
 # --- the one table --------------------------------------------------------
-AUTOBOOT_PROGRAMS="a2abridge-directory well-mcp mcp-gateway ratatoskr mill-worker cards skills-mcp skuld snotra snotra-detect gna-desk embed hlidskjalf-spa hlidskjalf-gate mimir bifrost smidja nornir syn-watch"
+AUTOBOOT_PROGRAMS="a2abridge-directory door-ward well-mcp mcp-gateway ratatoskr mill-worker cards skills-mcp skuld snotra snotra-detect gna-desk embed hlidskjalf-spa hlidskjalf-gate mimir bifrost smidja nornir syn-watch"
 
 autoboot_role_programs() {  # <role> → prints the program ids the role owes
   case "${1-}" in
-    heart) printf '%s\n' "a2abridge-directory well-mcp mcp-gateway ratatoskr mill-worker cards skills-mcp skuld snotra gna-desk embed nornir syn-watch" ;;
-    forge) printf '%s\n' "embed mcp-gateway gna-desk" ;;
-    dev)   printf '%s\n' "a2abridge-directory well-mcp mcp-gateway hlidskjalf-spa hlidskjalf-gate mimir bifrost smidja nornir gna-desk syn-watch" ;;
+    heart) printf '%s\n' "a2abridge-directory door-ward well-mcp mcp-gateway ratatoskr mill-worker cards skills-mcp skuld snotra gna-desk embed nornir syn-watch" ;;
+    forge) printf '%s\n' "embed mcp-gateway gna-desk nornir door-ward" ;;
+    dev)   printf '%s\n' "a2abridge-directory door-ward well-mcp mcp-gateway hlidskjalf-spa hlidskjalf-gate mimir bifrost smidja nornir gna-desk syn-watch" ;;
     hand|*) printf '%s\n' "" ;;
   esac
 }
@@ -78,6 +81,7 @@ autoboot_role_programs() {  # <role> → prints the program ids the role owes
 autoboot_program_desc() {  # <program> → one human line
   case "${1-}" in
     a2abridge-directory) printf '%s\n' "the local A2A directory (:7777)" ;;
+    door-ward)      printf '%s\n' "the token ward on the record doors (plan 194)" ;;
     well-mcp)       printf '%s\n' "the well's MCP door (:8317)" ;;
     mcp-gateway)    printf '%s\n' "the body's one record door (:8316)" ;;
     snotra)         printf '%s\n' "the meeting ear's MCP face (:8321, read-only minutes)" ;;
@@ -122,6 +126,26 @@ autoboot_capability_programs() {  # prints this seat's capability-owed programs
   return 0
 }
 
+# --- the helm axis ----------------------------------------------------------
+# A helm cannot hold its lease without the arm, whatever the seat's role: a forge
+# seat with a helm on it had no arm unit. A seat hosts a helm when the roster in
+# the home names a primary for it that is not retired.
+AUTOBOOT_SEAT_ROSTER="${SEAT_ROSTER:-$AUTOBOOT_HOME_ROOT/hodd/identity/seats.yaml}"
+
+autoboot_hosts_helm() {  # exit 0 iff the roster seats a helm on this host
+  [ -r "$AUTOBOOT_SEAT_ROSTER" ] || return 1
+  python3 - "$AUTOBOOT_SEAT_ROSTER" "$AUTOBOOT_HOST" <<'PY' 2>/dev/null
+import sys, yaml
+seat = ((yaml.safe_load(open(sys.argv[1])) or {}).get("seats") or {}).get(sys.argv[2]) or {}
+sys.exit(0 if seat.get("primary") and seat.get("status") != "retired" else 1)
+PY
+}
+
+autoboot_helm_programs() {  # prints this seat's helm-owed programs
+  autoboot_hosts_helm && printf '%s\n' "syn-watch"
+  return 0
+}
+
 # --- the seat -------------------------------------------------------------
 autoboot_roles_result() {  # <result-var> — the seat's roles (space joined)
   local rv="$1" _ab_out=""
@@ -150,9 +174,9 @@ autoboot_owed() {  # <result-var> — this seat's owed programs, dedup'd, in reg
       case " $_ab_seen " in *" $_ab_p "*) ;; *) _ab_seen="$_ab_seen $_ab_p" ;; esac
     done
   done
-  # ... and the capability-owed programs, on the same table's discipline: a
+  # ... and the helm- and capability-owed programs, on the same table's discipline: a
   # seat's raise and its proof must never disagree about what it owes.
-  for _ab_p in $(autoboot_capability_programs); do
+  for _ab_p in $(autoboot_helm_programs) $(autoboot_capability_programs); do
     case " $_ab_seen " in *" $_ab_p "*) ;; *) _ab_seen="$_ab_seen $_ab_p" ;; esac
   done
   printf -v "$rv" '%s' "${_ab_seen# }"

@@ -23,6 +23,7 @@ import sys
 from pathlib import Path
 from typing import Mapping, Sequence
 
+from . import reseat as reseat_mod
 from . import __version__, factory, heartbeat, identity, landed as landed_mod, paths, proc, supervisor, watch
 from .dispatch import ModelUnavailable, TableRefusal
 from .dispatch import resolve as resolve_dispatch
@@ -121,6 +122,9 @@ def build_parser() -> argparse.ArgumentParser:
     send_p = sub.add_parser("send", help="deliver text to a seat")
     send_p.add_argument("seat_id")
     send_p.add_argument("text")
+
+    reseat_p = sub.add_parser("reseat", help="seat a vanished errand again, once, from its branch")
+    reseat_p.add_argument("seat_id")
 
     stop_p = sub.add_parser("stop", help="reap a seat")
     stop_p.add_argument("seat_id")
@@ -247,6 +251,11 @@ def main(
             args.worktree, "yes" if verdict.landed else "no", verdict.how, verdict.detail,
         ]), end="")
         return EXIT_OK if verdict.landed else EXIT_FAILED
+
+    if args.verb == "reseat":
+        seated, detail = reseat_mod.reseat(args.seat_id, env=env, runner=run, probe=lookup)
+        print(_row("reseat[1]{id,seated,detail}", [args.seat_id, "yes" if seated else "no", detail]), end="")
+        return EXIT_OK if seated else EXIT_FAILED
 
     if args.verb == "stop":
         try:

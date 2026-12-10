@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[45]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[48]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "10-nightly-renewal.sh","The nightly renewal ran, and finished, on this machine: Gróa's unit is not failed, and Eir's last night is recent","tool","wired","keep",0,25,"unproven","stamped"
   "20-house-units.sh","No user unit of the house sits `failed`.","tool","wired","keep",0,10,"unproven","stamped"
   "30-review-once-per-head.sh","The review watcher hands one head to review once.","tool","wired","keep",1,41,"unproven","stamped"
@@ -41,6 +41,8 @@ bin[45]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "browserkill.bt","/* plan 242 + 0002 phase 1 (2026-11-11): NAME THE SENDER.","data","wired","keep",4,75,"-","-"
   "common.py","'''common.py — the one resolver for Garmr's settings and paths (Rule 07).","tool","wired","migrate → src/ymir_runtime/hermes/common.py",2,223,"unproven","-"
   "contracts.sh","contracts.sh — is every system BEHAVING as it should, today, on this machine?","tool","wired","keep",3,113,"unproven","own"
+  "door-token.sh","door-token.sh — the record doors' tokens, one per seat: issue, rotate, revoke, list, emit (plan 194).","tool","wired","keep",4,4,"unproven","forwards"
+  "door_ward.py","'''door_ward.py - the token ward in front of the record doors (plan 194, move 2).","tool","wired","keep",5,545,"unproven","own"
   "escalate.py","'''escalate.py — the severity ladder (plan 98 §'the severity ladder').","tool","tested","keep",1,224,"tested","own"
   "garmr-bite-test.sh","garmr-bite-test.sh — the laws of the bite, proven offline (no real bite is ever taken here).","tool","wired","keep",0,96,"unproven","stamped"
   "garmr-bite.sh","garmr-bite.sh — GARMR'S TEETH.","tool","wired","keep",3,419,"unproven","own"
@@ -56,12 +58,13 @@ bin[45]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "redact.py","'''redact.py — the guardian's own ward (plan 98 §6, §'the redaction rule').","tool","wired","keep",5,113,"unproven","-"
   "restart-storm.sh","restart-storm.sh — the ward that stops a unit spinning on its own face (plan 286 P4).","tool","wired","keep",2,520,"unproven","own"
   "rules.py","'''rules.py — the judgement, deterministic and first (plan 98 §4.2).","tool","wired","keep",0,114,"unproven","-"
-  "security-audit.sh","security-audit.sh — Vörðr's eyes: WHAT IS THIS MACHINE ACTUALLY EXPOSING?","tool","tested","keep",5,403,"tested","own"
+  "security-audit.sh","security-audit.sh — Vörðr's eyes: WHAT IS THIS MACHINE ACTUALLY EXPOSING?","tool","tested","keep",6,463,"tested","own"
   "services-register.sh","services-register.sh — is the register of doors READ, or is it prose?","tool","wired","keep",1,173,"unproven","own"
   "soak-sampler.sh","soak-sampler.sh — the leak ledger: one row per house service and per Electron app, every five","tool","wired","keep",2,645,"unproven","own"
   "test_box_watch.sh","test_box_watch.sh — the box watch names the culprit, says it once, and never kills (2026-12-03).","tool","wired","keep",2,84,"unproven","-"
   "test_browserkill_note.sh","test_browserkill_note.sh — plan 271 piece 5: a planted scope stop is named, with the GPU's side.","tool","wired","keep",0,27,"unproven","-"
   "test_contracts.sh","test_contracts.sh — plan 350 F: the behaviour contracts.","tool","wired","keep",1,44,"unproven","-"
+  "test_door_ward.py","'''The record doors refuse a request without a bearer token (plan 194).","tool","wired","keep",1,292,"unproven","-"
   "test_garmr_identity_named.sh","test_garmr_identity_named.sh — a CRITICAL must name what changed, or it is not a CRITICAL.","tool","wired","keep",1,40,"unproven","-"
   "test_restart_storm.sh","test_restart_storm.sh — the storm ward's proof, with no real fault (plan 286 P4).","tool","wired","keep",0,183,"unproven","-"
   "test_soak_sampler.sh","test_soak_sampler.sh — the leak ledger's proof, without a real leak (plan 286 P0).","tool","wired","keep",0,204,"unproven","-"
@@ -75,8 +78,8 @@ bin[45]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "ward-answer.sh","ward-answer.sh — answer a ward decision.","tool","wired","keep",0,82,"unproven","own"
   "ward-ask.sh","ward-ask.sh — Vörðr reports, then ASKS.","tool","wired","keep",1,82,"unproven","own"
 
-**Tally.** verdict: wired=38, tested=7
+**Tally.** verdict: wired=41, tested=7
 
-**Tally.** disposition: keep=44, migrate → src/ymir_runtime/hermes/common.py=1
+**Tally.** disposition: keep=47, migrate → src/ymir_runtime/hermes/common.py=1
 
-**Tally.** state: unproven=36, tested=7, -=2
+**Tally.** state: unproven=39, tested=7, -=2
