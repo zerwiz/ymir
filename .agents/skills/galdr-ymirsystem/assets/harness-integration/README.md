@@ -972,8 +972,12 @@ einherjar[20]{figure,craft,domain,engine}:
   "Völundr","master smith — Smíðja's orchestrator","brokkforge","—"
 ```
 
-Bind with `bin/seat/valknut-load.sh --all` (OpenCode: `.opencode/agents/<name>.md`; Pi:
-`.pi/agents/<profile>.md`) — never edit the harness dirs.
+Bind with `bin/seat/valknut-load.sh --link-agents` (OpenCode: `.opencode/agents/<name>.md`, by the figure's `name:`;
+Claude, Codex, Cursor and Pi: `<harness>/agents/<profile>.md`) — never edit the harness dirs, and commit the new links
+with the figure. `--check-agents`, which `--check` includes, fails when a set does not match `.agents/agents/` one for
+one: a missing link, a wrong target or a leftover.
+
+With a pinned runtime serving, `--check` judges a worktree by its own `.pi/extensions`, never by the pin's.
 
 ## Pi has no agent loader (2026-09-17)
 
@@ -1754,3 +1758,9 @@ Each worker harness has one thin turn-end hook that hands the turn to `bin/agent
 ## 2026-11-27 — the OpenCode Snotra link follows the renamed card
 
 `.opencode/agents/snotra.md` pointed at `snotra-documenter.md`, which plan 374 renamed to `snotra-ear.md`; the link dangled and the `harnesses` gate went red on `main`. It now points at `../../.agents/agents/snotra-ear.md`. A card rename moves every harness link in the same change.
+
+## CHANGE LOG
+
+- 2026-12-10 — an Eindri (errand registry-and-law-true): the binding paragraph now names `--link-agents` and
+  `--check-agents`, and says how a pinned worktree is judged. Was: "Bind with `bin/seat/valknut-load.sh --all`". Why:
+  two figures had no link in any harness and nothing failed.

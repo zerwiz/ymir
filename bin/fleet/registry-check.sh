@@ -9,6 +9,8 @@
 #
 #   registry-check.sh           human report; exit 1 on any incoherence
 #   registry-check.sh --quiet   one line
+#   registry-check.sh derive [--write] [--only <seat>]
+#                               derive roles, state and GPU from the capability records (bin/fleet/registry_derive.py)
 # --help is answered before anything runs (bin/gates/help-line.py)
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'registry-check.sh — is the fleet'"'"'s registry coherent with itself, with the machine folders, and with reality?'; exit 0 ;; esac; fi
 set -uo pipefail
@@ -21,6 +23,7 @@ if [ -z "${YMIR_HOME:-}" ] && [ -r "$_ROOT/bin/vault/hoard-lib.sh" ]; then
 fi
 [ -n "${YMIR_HOME:-}" ] || { printf '%s: the home could not be resolved (bin/vault/hoard-lib.sh, RULES/07)\n' "$(basename "$0")" >&2; exit 2; }
 HOME_DIR="${YMIR_HOME}"
+if [ "${1:-}" = derive ]; then shift; exec python3 "$_DIR/registry_derive.py" --home "$HOME_DIR" --root "$_ROOT" "$@"; fi
 fails=0
 note() { printf '  %s\n' "$1"; fails=$((fails+1)); }
 quiet=0; [ "${1:-}" = "--quiet" ] && quiet=1

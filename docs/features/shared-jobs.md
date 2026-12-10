@@ -36,7 +36,8 @@ bin/fleet/machine-record.sh fit vram=8000 harness=pi      # the machines that me
 ## Limits
 
 - Nothing moves files between machines. You, or a sync you already run, put the result where the receiver looks.
-- Nothing runs `done`, `stalls` or `write` on a timer yet; run them yourself or from your own schedule.
+- Nothing runs `done` for you. `write` and `stalls` run every 15 minutes if your schedule has the
+  `nornir-job-fleet-jobs.sh` row (see [the fleet registry](the-fleet-registry.md)).
 - A machine record stays on the machine that wrote it unless your home shares `state/fleet/`.
 - A stall is judged by the pace you gave, else by the job's own finished pieces, else one hour.
 - Names of jobs and pieces use letters, digits, `-` and `_`.
@@ -51,6 +52,7 @@ bin/fleet/machine-record.sh fit vram=8000 harness=pi      # the machines that me
 ## CHANGE LOG
 
 - 2026-11-28 — opened with plan 386.
+- 2026-12-10 — *Limits*: said which commands run on a timer. Was: nothing runs them.
 
 ## 2026-12-03 — the fleet in one read, and the tick (plan 386, phase 4)
 

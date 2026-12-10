@@ -78,11 +78,12 @@ echo "Some GPU, 16384"
 S
 printf '#!/usr/bin/env bash\nprintf "models[1]{provider,model}:\\n  \\"prov\\",\\"m1\\",\\"1\\"\\n"\n' >"$T/catalog"
 chmod +x "$T/smi"; MR="$ROOT/bin/fleet/machine-record.sh"
+export YMIR_RAIL_PORTS=1 LLAMA_SWAP_API_KEY=   # no rail and no vault read: this machine's own must not answer
 printf '{"heart":"alpha","hosts":{"alpha":{"roles":["heart"]}}}' >"$T/fleet.json"
 YMIR_SEAT=alpha YMIR_FLEET_REGISTRY="$T/fleet.json" YMIR_MACHINE_NVIDIA_SMI="$T/smi" YMIR_MACHINE_CATALOG="$T/catalog" bash "$MR" write >/dev/null
 YMIR_SEAT=beta YMIR_FLEET_REGISTRY="$T/none.json" YMIR_MACHINE_NVIDIA_SMI=/bin/false YMIR_MACHINE_CATALOG="$T/none" bash "$MR" write >/dev/null
 o="$(bash "$MR" fit vram=8000 model=prov/m1 always-on)"; has "a job's needs find the machine that fits" 'machines[1]' "$o"
-o="$(bash "$MR" show)"; has "what could not be read is named, not guessed" '"roles gpus models"' "$o"
+o="$(bash "$MR" show)"; has "what could not be read is named, not guessed" '"roles gpus models rail"' "$o"
 bash "$MR" fit vram=999999 >/dev/null && bad "nothing fits" || good "no machine fits: said by exit code"
 
 printf '\nshared jobs: %s ok, %s failed\n' "$ok" "$fail"; [ "$fail" = 0 ]

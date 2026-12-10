@@ -8,7 +8,9 @@
 #
 # Usage:
 #   bin/seat/valknut-load.sh [--opencode] [--pi] [--global] [--status] [--all]
-#   bin/seat/valknut-load.sh --check        # is the extension home ONE home? (exit 1 if not)
+#   bin/seat/valknut-load.sh --check        # is the extension home ONE home, and every figure linked? (exit 1 if not)
+#   bin/seat/valknut-load.sh --check-agents # does each harness link exactly the figures in .agents/agents?
+#   bin/seat/valknut-load.sh --link-agents  # generate those links, and nothing else
 #   bin/seat/valknut-load.sh --ext-home     # which extension tree serves THIS tree?
 #   bin/seat/valknut-load.sh --install      # seat the post-merge hook (bind on merge)
 #   bin/seat/valknut-load.sh --version | -v
@@ -41,6 +43,9 @@ _pin=""
 [ -n "$_pin" ] && [ -d "$_pin/.pi/extensions" ] && PI_EXT_SRC="${PI_EXT_SRC:-$_pin/.pi/extensions}"
 PI_EXT_SRC="${PI_EXT_SRC:-$ROOT/.pi/extensions}"
 unset _pin
+# Which runtime a root agent loads (runtime-root.sh, the one reader). --check and the root record both ask.
+YMIR_RUNTIME_ROOT=""; YMIR_RUNTIME_SOURCE="checkout"; YMIR_RUNTIME_REASON=""
+[ -r "$ROOT/bin/seat/runtime-root.sh" ] && . "$ROOT/bin/seat/runtime-root.sh" && ymir_runtime_resolve "$ROOT"
 # The operator's home, through the ONE resolver (RULES/07). A render never guesses: if the home
 # cannot be resolved, config_out refuses rather than write a placeholder path.
 YMIR_HOME_RESOLVED=""
@@ -51,7 +56,7 @@ OC_LOCAL="$ROOT/.opencode/agents"
 SKILLS="$ROOT/.agents/skills"
 
 usage() {
-  sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 for a in "$@"; do
@@ -61,7 +66,7 @@ for a in "$@"; do
   esac
 done
 
-MODE_OPENCODE=0; MODE_PI=0; MODE_HERMES=0; MODE_GLOBAL=0; MODE_INSTALL=0; MODE_STATUS=0; MODE_CHECK=0; MODE_EXT_HOME=0
+MODE_OPENCODE=0; MODE_PI=0; MODE_HERMES=0; MODE_GLOBAL=0; MODE_INSTALL=0; MODE_STATUS=0; MODE_CHECK=0; MODE_EXT_HOME=0; MODE_CHECK_AGENTS=0; MODE_LINK_AGENTS=0
 for a in "$@"; do
   case "$a" in
     --opencode) MODE_OPENCODE=1 ;;
@@ -71,9 +76,11 @@ for a in "$@"; do
     --status) MODE_STATUS=1 ;;
     --check) MODE_CHECK=1 ;;
     --ext-home) MODE_EXT_HOME=1 ;;
+    --check-agents) MODE_CHECK_AGENTS=1 ;;
+    --link-agents) MODE_LINK_AGENTS=1 ;;
     --all) MODE_OPENCODE=1; MODE_PI=1; MODE_HERMES=1 ;;
     --install) MODE_INSTALL=1 ;;
-    *) printf 'error: unknown flag %s\nhelp: bin/seat/valknut-load.sh [--opencode|--pi|--global|--status|--check|--ext-home|--all]\n' "$a" >&2; exit 2 ;;
+    *) printf 'error: unknown flag %s\nhelp: bin/seat/valknut-load.sh [--opencode|--pi|--global|--status|--check|--check-agents|--link-agents|--ext-home|--all]\n' "$a" >&2; exit 2 ;;
   esac
 done
 
@@ -125,13 +132,17 @@ pi_ext_resolve() {
   local here seat
   here="$(git_common_dir "$ROOT")"; seat="$(git_common_dir "$PI_EXT_SEAT")"
   [ -n "$here" ] && [ "$here" = "$seat" ] || return 0   # a different repository: not shared
-  if [ "$PI_EXT_STATE" = absent ]; then
+  # The question is what THIS tree carries. When a pin serves, PI_EXT_SRC is the pin's tree, and asking it
+  # blamed the pin's extensions on a worktree that holds none (2026-12-10).
+  local mine="$ROOT/.pi/extensions" pinned=0
+  [ "$PI_EXT_SRC" = "$mine" ] || pinned=1
+  if [ ! -e "$mine" ] && [ ! -L "$mine" ]; then
     PI_EXT_STATE=shared
-    PI_EXT_SERVING="$PI_EXT_SEAT/.pi/extensions"
-  elif [ -L "$PI_EXT_SRC" ]; then
+    [ "$pinned" = 1 ] && [ -d "$PI_EXT_SRC" ] || PI_EXT_SERVING="$PI_EXT_SEAT/.pi/extensions"
+  elif [ -L "$mine" ]; then
     PI_EXT_STATE=shared-link
-    PI_EXT_SERVING="$(cd "$PI_EXT_SRC" 2>/dev/null && pwd -P)"
-    [ -n "$PI_EXT_SERVING" ] || PI_EXT_SERVING="$PI_EXT_SRC"
+    PI_EXT_SERVING="$(cd "$mine" 2>/dev/null && pwd -P)"
+    [ -n "$PI_EXT_SERVING" ] || PI_EXT_SERVING="$mine"
   else
     PI_EXT_STATE=shared-copy
   fi
@@ -143,6 +154,77 @@ if [ "$MODE_EXT_HOME" = "1" ]; then
   printf 'ext-home[1]{tree,state,seat_root,serving}:\n  "%s","%s","%s","%s"\n' \
     "$PI_EXT_SRC" "$PI_EXT_STATE" "${PI_EXT_SEAT:-}" "$PI_EXT_SERVING"
   exit 0
+fi
+
+# Agents for every harness: `.agents/agents/` is canonical, and each harness dir
+# is a directory of symlinks into it (Rule 02), GENERATED here, never hand-made.
+# opencode names an agent by its `name:` frontmatter (bragi.md ->
+# bragi-marketer.md), the others by the profile file name.
+AGENT_HARNESSES=".claude .codex .cursor .pi .opencode"
+agent_name_of() {  # <profile> -> the frontmatter `name:`
+  sed -n 's/^name:[[:space:]]*//p' "$1" 2>/dev/null | head -1 | tr -d '[:space:]'
+}
+agent_link_name() {  # <harness> <profile> -> the link's file name
+  local n
+  if [ "$1" = .opencode ]; then n="$(agent_name_of "$2")"; [ -n "$n" ] && printf '%s.md' "$n"
+  else basename "$2"; fi
+}
+link_agents() {  # <harness> → binds <harness>/agents, prints the count
+  local dir="$ROOT/$1/agents" made=0 f want
+  [ -d "$ROOT/$1" ] || return 1
+  mkdir -p "$dir" || return 1
+  for f in "$AGENTS"/*.md; do
+    [ -e "$f" ] || continue
+    want="$(agent_link_name "$1" "$f")"; [ -n "$want" ] || continue
+    ln -sfn "../../.agents/agents/$(basename "$f")" "$dir/$want" 2>/dev/null || return 1
+    made=$((made + 1))
+  done
+  printf '%s' "$made"
+}
+# One row per harness, `<figures>=<links>`; every missing, wrong or leftover link
+# is named. Returns the number of harnesses that do not match.
+check_agents() {
+  local h dir f want n_src n_ok faults bad=0 expected l
+  n_src=0; for f in "$AGENTS"/*.md; do [ -e "$f" ] && n_src=$((n_src + 1)); done
+  for h in $AGENT_HARNESSES; do
+    [ -d "$ROOT/$h" ] || continue
+    dir="$ROOT/$h/agents"; n_ok=0; faults=""; expected=" "
+    for f in "$AGENTS"/*.md; do
+      [ -e "$f" ] || continue
+      want="$(agent_link_name "$h" "$f")"
+      if [ -z "$want" ]; then faults="$faults $(basename "$f") has no name:;"; continue; fi
+      expected="$expected$want "
+      if [ -L "$dir/$want" ] && [ "$dir/$want" -ef "$f" ]; then n_ok=$((n_ok + 1))
+      else faults="$faults missing $want;"; fi
+    done
+    for l in "$dir"/*.md; do
+      [ -e "$l" ] || [ -L "$l" ] || continue
+      case "$expected" in *" $(basename "$l") "*) ;; *) faults="$faults leftover $(basename "$l");" ;; esac
+    done
+    if [ -z "$faults" ]; then
+      printf '  %-46s %s\n' "$h/agents" "PASS $n_src=$n_ok"
+    else
+      printf '  %-46s %s\n' "$h/agents" "FAIL $n_src!=$n_ok —$faults"
+      bad=$((bad + 1))
+    fi
+  done
+  return "$bad"
+}
+
+if [ "$MODE_LINK_AGENTS" = "1" ]; then
+  for _h in $AGENT_HARNESSES; do
+    [ -d "$ROOT/$_h" ] || continue
+    _n="$(link_agents "$_h")" || { printf 'error: could not link %s/agents\n' "$_h" >&2; exit 1; }
+    printf '  %-46s %s\n' "$_h/agents" "bound ($_n)"
+  done
+  exit 0
+fi
+
+if [ "$MODE_CHECK_AGENTS" = "1" ]; then
+  printf 'check{agent-links}:\n'
+  check_agents && exit 0
+  printf '  %-46s %s\n' "remedy" "bin/seat/valknut-load.sh --link-agents (then commit; remove a leftover by hand)"
+  exit 1
 fi
 
 # --check: is the DEPLOYED extension tree what the repo says it is?
@@ -406,6 +488,8 @@ if [ "$MODE_CHECK" = "1" ]; then
       fi
     fi
   fi
+  printf 'check{agent-links}:\n'
+  check_agents || fails=$((fails+$?))
   printf 'check{pi-extension-check}:
 '
   if [ "$fails" -eq 0 ]; then
@@ -812,31 +896,6 @@ if [ "$MODE_PI" = 1 ]; then
   fi
 fi
 
-# Agents for every harness: `.agents/agents/` is canonical, and each harness dir
-# is a directory of symlinks into it (Rule 02). Pi and opencode have their own
-# bindings above; claude, codex and cursor are bound here, so no harness is left
-# holding a hand-made subset. opencode names an agent by its `name:` frontmatter
-# (bragi.md -> bragi-marketer.md), the others by the profile file name.
-agent_name_of() {  # <profile> -> the frontmatter `name:`
-  sed -n 's/^name:[[:space:]]*//p' "$1" 2>/dev/null | head -1 | tr -d '[:space:]'
-}
-link_agents() {  # <harness-dir> [short]
-  local dir=$1 short=${2:-} made=0 f base want
-  [ -d "$(dirname "$dir")" ] || return 1
-  mkdir -p "$dir" || return 1
-  for f in "$AGENTS"/*.md; do
-    [ -e "$f" ] || continue
-    base=$(basename "$f")
-    if [ "$short" = "short" ]; then
-      want="$(agent_name_of "$f")"; [ -n "$want" ] || continue; want="$want.md"
-    else
-      want="$base"
-    fi
-    ln -sfn "../../.agents/agents/$base" "$dir/$want" 2>/dev/null || return 1
-    made=$((made + 1))
-  done
-  printf '%s' "$made"
-}
 if [ "$MODE_STATUS" = 0 ]; then
   # Skills for the CLIs whose project scope is their own directory. Pi needs no
   # link (it discovers `.agents/skills` by walking up); opencode reaches that
@@ -859,16 +918,12 @@ if [ "$MODE_STATUS" = 0 ]; then
   fi
 
   # …and AGENTS for the same harnesses, plus opencode, so every tool loads every
-  # agent — never a hand-made subset.
-  for hd in .claude .codex .cursor; do
+  # agent — never a hand-made subset. (.pi is bound with --pi above, and here.)
+  for hd in $AGENT_HARNESSES; do
     [ -d "$ROOT/$hd" ] || continue
-    n=$(link_agents "$ROOT/$hd/agents") || n=0
+    n=$(link_agents "$hd") || n=0
     add "${hd#.}-agents" "$ROOT/$hd/agents" "bound ($n)"
   done
-  if [ -d "$ROOT/.opencode" ]; then
-    n=$(link_agents "$OC_LOCAL" short) || n=0
-    add opencode-agents "$OC_LOCAL" "bound ($n)"
-  fi
 fi
 
 printf 'loaders[%s]{tool,path,status}:\n' "${#T[@]}"
