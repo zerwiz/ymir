@@ -10,7 +10,7 @@
 # end card
 # reap.sh — sweep one repository's finished worktrees and branches, and write down what cannot be got back.
 #
-#   reap.sh <repo> [--base <branch>] [--dry-run|--apply] [--record <dir>]
+#   reap.sh <repo> [--base <branch>] [--dry-run|--apply] [--record <dir>] [--keep <branch|glob>]
 #
 # --dry-run is the DEFAULT: one table of what would happen, nothing removed. --apply is the word that acts.
 #
@@ -34,6 +34,18 @@
 #             is pinned to the commit that was judged, so a branch that moved meanwhile is left alone.
 #             An unlanded remote branch is never deleted.
 #
+# THE KEEP LIST. A long-lived branch is never swept, however merged it looks: a long-lived branch usually
+# sits AT the base's tip, which is exactly what every merge test calls finished. `develop`, `staging`,
+# `preview` and `release/*` are kept by default; `--keep <branch|glob>` adds one for the run, and
+# $YMIR_HOME/config/reap-keep.txt adds them per repository, one per line as `<repo name or *> <pattern>`:
+#
+#     ymir release/*
+#     * hotfix-*
+#
+# Both sweeps honour it — the local branch and the one on origin — and the table shows such a branch as
+# `keep (long-lived)` instead of guessing it is spent. A pattern line that is not `<repo|*> <pattern>` is
+# named in the output and ignored; a keep file that exists and cannot be read refuses the run.
+#
 # LANDED, not merely an ancestor: ancestry first, then patch identity (`git cherry` empty), which is what
 # proves a SQUASH- or rebase-merged branch — this house merges by squash, and such a branch is no longer
 # an ancestor of anything. The test lives in bin/forge/landed-lib.sh, shared with eindri-control.sh exit.
@@ -48,6 +60,7 @@
 #
 # --base <branch>  the branch everything is judged against, `main` reading origin/main (default: origin/HEAD)
 # --record <dir>   default $YMIR_HOME/hodd/data/retired-branches
+# --keep <b|glob>  a long-lived branch that is never deleted; repeatable, on top of the defaults and the home's list
 # Exit: 0 done · 1 refused, or a deletion failed · 2 usage.
 set -u
 
@@ -61,7 +74,7 @@ BATCH=40
 usage() { sed -n '/^# end card/,/^set -u/p' "${BASH_SOURCE[0]}" | sed '1d;$d' | sed 's/^# \{0,1\}//'; }
 die() { printf 'error: %s\n' "$1" >&2; [ -z "${2-}" ] || printf 'help: %s\n' "$2" >&2; exit "${3:-1}"; }
 
-REPO_ARG=""; APPLY=0; RECORD_DIR=""; BASE_ARG=""
+REPO_ARG=""; APPLY=0; RECORD_DIR=""; BASE_ARG=""; KEEP_ARGS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
@@ -70,12 +83,13 @@ while [ $# -gt 0 ]; do
     --apply) APPLY=1 ;;
     --base) [ -n "${2-}" ] || die "--base needs a branch" "reap.sh <repo> --base origin/<branch>" 2; BASE_ARG="$2"; shift ;;
     --record) [ -n "${2-}" ] || die "--record needs a directory" "reap.sh <repo> --apply --record <dir>" 2; RECORD_DIR="$2"; shift ;;
-    -*) die "unknown flag $1" "reap.sh <repo> [--base <branch>] [--dry-run|--apply] [--record <dir>]" 2 ;;
+    --keep) [ -n "${2-}" ] || die "--keep needs a branch or a glob" "reap.sh <repo> --keep 'release/*'" 2; KEEP_ARGS+=("$2"); shift ;;
+    -*) die "unknown flag $1" "reap.sh <repo> [--base <branch>] [--dry-run|--apply] [--record <dir>] [--keep <b|glob>]" 2 ;;
     *) [ -z "$REPO_ARG" ] || die "one repository at a time" "reap.sh <repo>" 2; REPO_ARG="$1" ;;
   esac
   shift
 done
-[ -n "$REPO_ARG" ] || die "which repository?" "reap.sh <repo> [--base <branch>] [--dry-run|--apply] [--record <dir>]" 2
+[ -n "$REPO_ARG" ] || die "which repository?" "reap.sh <repo> [--base <branch>] [--dry-run|--apply] [--record <dir>] [--keep <b|glob>]" 2
 git -C "$REPO_ARG" rev-parse --git-dir >/dev/null 2>&1 || die "$REPO_ARG is not a git repository" "" 2
 
 # The main checkout is the first entry git lists, whichever worktree was named.
@@ -83,6 +97,34 @@ MAIN="$(git -C "$REPO_ARG" worktree list --porcelain | sed -n '1s/^worktree //p'
 [ -d "$MAIN" ] || die "cannot find the main checkout of $REPO_ARG"
 g() { git -C "$MAIN" "$@"; }
 NAME="$(basename "$MAIN" .git)"
+
+# ── the keep list: a long-lived branch is never swept (plan 403 §6.4) ────────
+# The default is the shape every repository's long-lived branches take; --keep and the home's list add to
+# it. A long-lived branch sits AT the base's tip, so every merge test calls it spent — this is the one ward
+# that answers "merged, and still not mine to delete".
+KEEP=("develop" "staging" "preview" "release/*")
+[ "${#KEEP_ARGS[@]}" = 0 ] || KEEP+=("${KEEP_ARGS[@]}")
+keep_list() {  # read $YMIR_HOME/config/reap-keep.txt: `<repo name|*> <branch|glob>`, one per line
+  local home="" file line n=0 scope pat rest
+  if [ -n "${YMIR_HOME-}" ]; then home="$YMIR_HOME"
+  elif . "$SCRIPT_DIR/../vault/hoard-lib.sh" 2>/dev/null && declare -F ymir_home_root >/dev/null 2>&1; then
+    ymir_home_root home
+  fi
+  [ -n "$home" ] || return 0
+  file="$home/config/reap-keep.txt"
+  [ -e "$file" ] || return 0
+  [ -r "$file" ] || die "refused: the keep list $file cannot be read — nothing was judged" "fix its permissions, or name the branch: reap.sh <repo> --keep <branch|glob>"
+  while IFS= read -r line || [ -n "$line" ]; do
+    n=$((n + 1))
+    read -r scope pat rest <<<"$line"
+    case "${scope-}" in ''|'#'*) continue ;; esac
+    if [ -z "${pat-}" ]; then
+      NOTES+=("$file line $n is not '<repo|*> <branch|glob>' — ignored, not guessed")
+      continue
+    fi
+    case "$scope" in "$NAME"|'*') KEEP+=("$pat") ;; esac
+  done <"$file"
+}
 
 # ── the facts, read once ─────────────────────────────────────────────────────
 NOTES=()
@@ -117,6 +159,14 @@ BASE_BRANCH="${BASE_NAME#origin/}"            # main
 # LANDED — ancestry, else patch identity, so a SQUASH-merged branch counts (bin/forge/landed-lib.sh).
 merged() { landed_in "$MAIN" "$BASE" "$1"; }
 protected() { case "$1" in "$BASE_BRANCH"|main|master|HEAD) return 0 ;; esac; return 1; }
+kept() {  # <branch> — long-lived: the shipped default, a --keep word, or the home's list
+  local br=$1 p
+  for p in "${KEEP[@]}"; do
+    case "$br" in $p) return 0 ;; esac
+  done
+  return 1
+}
+keep_list
 
 # .yggdrasil/ holds the worktrees themselves; a repo that forgot to ignore it is not "dirty" for that.
 main_dirty="$(g status --porcelain 2>/dev/null | grep -v '^?? \.yggdrasil/' | grep -c .)"
@@ -186,6 +236,7 @@ while read -r br sha; do
   [ -n "$br" ] || continue
   N_LOCAL=$((N_LOCAL + 1))
   if protected "$br"; then continue; fi
+  if kept "$br"; then row branch "$br" "$sha" keep "long-lived: the keep list names it"; continue; fi
   if [ -n "${HELD[$br]-}" ]; then row branch "$br" "$sha" keep "checked out in a worktree that stays"; continue; fi
   twin="${REMOTE[$br]-}"
   if [ -n "$twin" ] && g merge-base --is-ancestor "$sha" "$twin" 2>/dev/null; then
@@ -216,6 +267,7 @@ while IFS= read -r br; do
   [ -n "$br" ] || continue
   sha="${REMOTE[$br]}"
   protected "$br" && continue
+  if kept "$br"; then row remote "$br" "$sha" keep "long-lived: the keep list names it"; continue; fi
   if ! merged "$sha"; then remote_unmerged=$((remote_unmerged + 1)); continue; fi
   if [ -n "${HELD[$br]-}" ]; then row remote "$br" "$sha" keep "merged, but checked out in a worktree that stays"; continue; fi
   REMOTE_DELETE+=("$br"$'\t'"$sha")

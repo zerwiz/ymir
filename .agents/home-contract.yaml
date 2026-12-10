@@ -285,6 +285,12 @@ contract:
     door: "-"
     required: false
     why: "the repositories the reap watch counts (plan 403); with no file, only the runtime's own repository is watched"
+  - path: config/reap-keep.txt
+    kind: defaulted
+    template: .agents/config/reap-keep.txt.example
+    door: "-"
+    required: false
+    why: "the long-lived branches bin/forge/reap.sh never deletes, one `<repo or *> <branch or glob>` per line (plan 403 §6.4); with no file, develop, staging, preview and release/* are still kept"
   - path: config/machines/{machine}/wardens.yaml
     kind: seeded
     template: .agents/config/machine-wardens.example.yaml

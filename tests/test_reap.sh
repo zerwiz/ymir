@@ -14,8 +14,16 @@ out="$("$REAP" "$R" 2>&1)"; rc=$?
 check "the default is a dry run and exits 0" test "$rc" = 0
 check "the dry run deletes nothing" test "$before" = "$(snapshot)"
 check "the dry run writes no record" test ! -e "$REC"
-check "it counts" grep -q '^counts: repo=proj worktrees=3 local_branches=9 remote_branches=6' <<<"$out"
+check "it counts" grep -q '^counts: repo=proj worktrees=6 local_branches=12 remote_branches=7' <<<"$out"
 check "the dirty worktree is named" grep -q 'yggdrasil/dirty.*DIRTY' <<<"$out"
+# plan 403 §6.2: a worktree outside .yggdrasil is found by git, not by a folder name; a locked one and a
+# detached one are a person's word and no branch to judge, so --apply keeps both, with their branches.
+check "the worktree outside .yggdrasil is listed for removal" grep -q 'elsewhere.*remove' <<<"$out"
+check "a locked worktree is shown as keep" grep -q 'yggdrasil/locked.*keep.*locked' <<<"$out"
+check "a detached worktree is shown as keep" grep -q 'yggdrasil/detached.*keep.*detached HEAD' <<<"$out"
+# plan 403 §6.4: a long-lived branch at the base's tip is merged by every test — and still not ours to delete
+check "a long-lived branch at the base's tip is shown as keep" grep -q '"develop".*keep.*long-lived' <<<"$out"
+check "…on both sweeps" test "$(grep -c '.develop.,.*keep.*long-lived' <<<"$out")" = 2
 
 printf 'stray\n' >"$R/stray.txt"
 refuse "--apply refuses a dirty main checkout" "$REAP" "$R" --apply
@@ -39,6 +47,12 @@ check "the dirty worktree stays, with its file" test -f "$R/.yggdrasil/dirty/uns
 check "the unmerged worktree stays" test -d "$R/.yggdrasil/owed"
 check "a worktree a process stands in stays" test -d "$R/.yggdrasil/busy"
 check "…and so does its branch" has_branch busy
+check "a worktree outside .yggdrasil is removed" test ! -e "$T/elsewhere"
+check "a locked worktree stays" test -d "$R/.yggdrasil/locked"
+check "…and so does its merged branch" has_branch locked-merged
+check "a detached worktree stays" test -d "$R/.yggdrasil/detached"
+check "a long-lived branch survives --apply here" has_branch develop
+check "…and on origin" on_origin develop
 check "main stays" has_branch main
 check "a checked-out branch stays" has_branch merged-dirty
 check "the unmerged checked-out branch stays" has_branch owed
@@ -61,6 +75,29 @@ check "origin/main stays" on_origin main
 refuse "a branch landed by squash is deleted too" has_branch squashed
 check "…and its remote copy with it" test -z "$(on_origin squashed)"
 
+# ── the keep list: plan 403 §6.4 — a long-lived branch is never swept ────────────────────────────
+# A branch at the base's own tip is "merged" by ancestry and by patch; a long-lived one must still live.
+git -C "$R" branch long-lived main; git -C "$R" branch house-win main; git -C "$R" branch never-touched main
+git -C "$R" push -q origin long-lived house-win never-touched
+mkdir -p "$YMIR_HOME/config"
+printf '# <repo name|*> <branch|glob>\nproj house-*\nother-repo never-touched\n' >"$YMIR_HOME/config/reap-keep.txt"
+out="$("$REAP" "$R" --keep long-lived 2>&1)"; rc=$?
+check "--keep and the home's list are read" test "$rc" = 0
+check "a --keep branch is shown as keep" grep -q '"long-lived".*keep.*long-lived' <<<"$out"
+check "a branch the home's list names for this repo is shown as keep" grep -q '"house-win".*keep.*long-lived' <<<"$out"
+out="$("$REAP" "$R" --apply --keep long-lived 2>&1)"; rc=$?
+check "--apply succeeds with a keep list" test "$rc" = 0
+check "the --keep branch survives --apply" on_origin long-lived
+check "…and its local copy survives too" has_branch long-lived
+check "a branch the home's keep list names survives" on_origin house-win
+check "…and its local copy too" has_branch house-win
+refuse "a branch kept only for another repository is still swept" on_origin never-touched
+printf 'half-a-line\n' >"$YMIR_HOME/config/reap-keep.txt"
+out="$("$REAP" "$R" 2>&1)"
+check "a keep line that is not '<repo|*> <pattern>' is named, not guessed" grep -q 'reap-keep.txt line 1 is not' <<<"$out"
+check "…and the run still answers" test -n "$out"
+rm -f "$YMIR_HOME/config/reap-keep.txt"
+
 # ── the base: plan 403 §6.1 — `--base`, a non-main default, and a refusal instead of a guess ──────
 make_preview_repo
 out="$("$REAP" "$R2" 2>&1)"; rc=$?
@@ -78,6 +115,7 @@ refuse "--base with no branch is a usage error" "$REAP" "$R2" --base
 
 refuse "a path that is no repository is refused" "$REAP" "$T/userhome"
 refuse "an unknown flag is refused" "$REAP" "$R" --yes
+refuse "--keep with no branch is a usage error" "$REAP" "$R" --keep
 
 [ "$FAILS" = 0 ] && printf 'test_reap: all passed\n' || printf 'test_reap: %s failed\n' "$FAILS"
 [ "$FAILS" = 0 ]

@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # test_home_contract_parse.sh — `.agents/home-contract.yaml` is one YAML document a strict parser reads
-# without a repeated key, and the two rows plan 403 touched say what they must say.
+# without a repeated key, and the rows plan 403 touched say what they must say.
 #
 # WHY. Plan 403 added the reap watch's repo list to the contract, and the row was spliced INTO the
 # `config/cron.yaml` row: cron lost its `door`/`required`/`why`, `reap-repos.txt` parsed with
 # `required: true`, and both rows carried duplicate keys — a file that reads like two rows and seeds
-# like one (RULES/42: the contract is the one place a home's files are named).
+# like one (RULES/42: the contract is the one place a home's files are named). The keep list (plan 403
+# §6.4) is a third row in the same neighbourhood, so it is held to the same bar.
 #
 # Both readers are asked, because they can disagree:
 #   · a STRICT YAML parse (a key repeated in one row is a finding, not "the last one wins");
@@ -17,7 +18,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONTRACT="$ROOT/.agents/home-contract.yaml"
 
 case "${1-}" in
-  -h|--help) printf '%s\n' 'test_home_contract_parse.sh — the home contract parses as one YAML document, with no repeated key and both plan-403 rows whole.'; exit 0 ;;
+  -h|--help) printf '%s\n' 'test_home_contract_parse.sh — the home contract parses as one YAML document, with no repeated key and every plan-403 row whole.'; exit 0 ;;
   "" ) ;;
   * ) printf 'error: no arguments taken\n' >&2; exit 2 ;;
 esac
@@ -77,18 +78,20 @@ def expect(p, **want):
 bad = 0
 bad |= expect("config/cron.yaml", kind="defaulted", door="-", required=True)
 bad |= expect("config/reap-repos.txt", kind="defaulted", door="-", required=False)
-for p in ("config/cron.yaml", "config/reap-repos.txt"):
+bad |= expect("config/reap-keep.txt", kind="defaulted", door="-", required=False)
+for p in ("config/cron.yaml", "config/reap-repos.txt", "config/reap-keep.txt"):
     if not (rows.get(p) or {}).get("why"):
         print("%s has no why" % p); bad = 1
 raise SystemExit(1 if bad else 0)
 PY
-)" && ok "the contract parses as one YAML document, with no repeated key, and both rows are whole" \
+)" && ok "the contract parses as one YAML document, with no repeated key, and every plan-403 row whole" \
    || { bad "the contract does not parse clean: $(printf '%s' "$parsed" | tr '\n' ' ')"; }
 
-# ── 2 · the parser that seeds a home sees the same two rows ─────────────────────────────────────
+# ── 2 · the parser that seeds a home sees the same rows ─────────────────────────────────────────
 list="$(bash "$ROOT/bin/engine/home-seed.sh" --list 2>/dev/null)" || true
 cron="$(printf '%s\n' "$list" | awk -F'\t' '$1=="config/cron.yaml"{print $0}')"
 reap="$(printf '%s\n' "$list" | awk -F'\t' '$1=="config/reap-repos.txt"{print $0}')"
+keep="$(printf '%s\n' "$list" | awk -F'\t' '$1=="config/reap-keep.txt"{print $0}')"
 case "$cron" in
   *$'\t'"true") ok "the seeder reads config/cron.yaml as required" ;;
   *) bad "the seeder reads config/cron.yaml as ${cron##*$'\t'}" ;;
@@ -96,6 +99,10 @@ esac
 case "$reap" in
   *$'\t'"false") ok "the seeder reads config/reap-repos.txt as not required" ;;
   *) bad "the seeder reads config/reap-repos.txt as ${reap##*$'\t'}" ;;
+esac
+case "$keep" in
+  *$'\t'"false") ok "the seeder reads config/reap-keep.txt as not required" ;;
+  *) bad "the seeder reads config/reap-keep.txt as ${keep##*$'\t'}" ;;
 esac
 
 [ "$FAILS" = 0 ] && printf 'test_home_contract_parse: all passed\n' || printf 'test_home_contract_parse: %s failed\n' "$FAILS"

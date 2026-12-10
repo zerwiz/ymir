@@ -17,7 +17,7 @@ check "…and wakes nobody" test ! -s "$Q"
 YMIR_REAP_MAX_WORKTREES=2 "$JOB" >/dev/null 2>&1; rc=$?
 check "over the worktree limit it exits 3" test "$rc" = 3
 check "two repositories over raise one wake" test "$(grep -c . "$Q" 2>/dev/null)" = 1
-check "the wake names the repo, the count and the command" grep -q "$R has 3 worktrees.*reap.sh $R --dry-run" "$Q"
+check "the wake names the repo, the count and the command" grep -q "$R has 6 worktrees.*reap.sh $R --dry-run" "$Q"
 
 rm -f "$Q"
 YMIR_REAP_MAX_BRANCHES=7 "$JOB" >/dev/null 2>&1; rc=$?

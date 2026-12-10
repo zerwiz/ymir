@@ -29,6 +29,19 @@ make_repo() {  # sets R (the clone) and O (the bare origin)
   # merged, pushed, with a clean worktree and a remote twin
   git -C "$R" branch merged-pushed; git -C "$R" push -q origin merged-pushed
   git -C "$R" worktree add -q "$R/.yggdrasil/clean" merged-pushed
+  # merged and clean, but OUTSIDE .yggdrasil — plan 403 §6.2: worktrees are found with `git worktree list`,
+  # never by a folder convention (several checkouts keep theirs under a `wt-*` root beside the repository)
+  git -C "$R" branch merged-elsewhere
+  git -C "$R" worktree add -q "$T/elsewhere" merged-elsewhere
+  # a merged branch whose worktree is LOCKED: the lock is a person's word, so --apply keeps it and its branch
+  git -C "$R" branch locked-merged
+  git -C "$R" worktree add -q "$R/.yggdrasil/locked" locked-merged
+  git -C "$R" worktree lock "$R/.yggdrasil/locked"
+  # a DETACHED worktree on the base: no branch to judge, so it is kept
+  git -C "$R" worktree add -q --detach "$R/.yggdrasil/detached" main
+  # a long-lived branch sitting at the base's own tip — merged by every test there is, and (plan 403 §6.4)
+  # never swept
+  git -C "$R" branch develop; git -C "$R" push -q origin develop
   # merged, but its worktree is dirty
   git -C "$R" branch merged-dirty
   git -C "$R" worktree add -q "$R/.yggdrasil/dirty" merged-dirty
