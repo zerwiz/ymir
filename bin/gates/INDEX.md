@@ -63,7 +63,7 @@ bin[222]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "doc-sweep.sh","doc-sweep.sh — the shelf-sweeper (plan 63): find the operator's documents, inside","tool","tested","keep",0,600,"tested","own"
   "docs-claims-guard.sh","docs-claims-guard.sh — Rule 27: a user-facing document may not name a road that is closed.","tool","wired","keep",2,40,"unproven","own"
   "docs-guard.sh","docs-guard.sh — docs/ is the PUBLIC, user-facing tree.","tool","wired","keep",3,57,"unproven","stamped"
-  "doors.sh","doors.sh — a door register for ANY directory, rendered from the tree (plan 115 P7).","tool","wired","migrate → src/ymir_runtime/doors.py",12,32,"unproven","own"
+  "doors.sh","doors.sh — a door register for ANY directory, rendered from the tree (plan 115 P7).","tool","wired","migrate → src/ymir_runtime/doors.py",11,32,"unproven","own"
   "extension-api-check.sh","extension-api-check.sh — a Ymir extension must speak Pi's ACTUAL tool API.","tool","wired","keep",1,115,"unproven","stamped"
   "feature-inventory.sh","feature-inventory.sh — every feature the system CLAIMS, in one checklist.","tool","wired","keep",0,88,"unproven","own"
   "features-guard.sh","features-guard.sh — every feature page is catalogued (Rule 14).","tool","wired","keep",2,73,"unproven","own"
@@ -80,7 +80,7 @@ bin[222]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "git-clobber-guard.sh","git-clobber-guard.sh — no command that throws away uncommitted work.","tool","wired","keep",0,86,"unproven","own"
   "gitleaks.toml",".gitleaks.toml — what gitleaks reads in this repository (bin/gates/secret-scan.sh, CI).","data","wired","keep",6,25,"-","-"
   "guards-scope.test.sh","guards-scope.test.sh — prove the pre-push gate bites, and only where it should.","tool","wired","keep",0,130,"unproven","-"
-  "guards.sh","guards.sh — every TREE ward, in one command.","tool","wired","keep",33,494,"unproven","own"
+  "guards.sh","guards.sh — every TREE ward, in one command.","tool","tested","keep",33,494,"tested","own"
   "hearth-guard.sh","hearth-guard.sh — one capability, one implementation: a second copy is a fault, and two","tool","wired","keep",1,91,"unproven","own"
   "help-exempt.tsv","Entry scripts bin/gates/help-line.py does not require --help of.","data","wired","keep",2,24,"-","-"
   "help-line.py","'''help-line.py — every entry script under bin/ answers --help before it does anything.","tool","wired","keep",214,221,"unproven","stamped"
@@ -94,7 +94,7 @@ bin[222]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "identity-guard.sh","identity-guard.sh — a commit that leaves by push must not publish a private mailbox.","tool","wired","keep",12,162,"unproven","own"
   "install-hooks.sh","install-hooks.sh — seat this repository's hooks (.githooks/) so every commit and push meets the gates.","tool","wired","keep",5,20,"unproven","exempt"
   "inventory-guard.sh","inventory-guard.sh — a register that runs in no gate is a capability that is silently absent.","tool","wired","keep",4,54,"unproven","own"
-  "inventory.sh","inventory.sh — the honest index of the two shelves nobody can read.","tool","wired","keep",26,575,"unproven","stamped"
+  "inventory.sh","inventory.sh — the honest index of the two shelves nobody can read.","tool","tested","keep",26,575,"tested","stamped"
   "language-guard.sh","language-guard.sh — two tongues: English for the work, Old Norse for the names.","tool","wired","keep",2,270,"unproven","own"
   "launchd-layer.sh","launchd-layer.sh — both macOS service-layer tests, in one door (plan 293).","tool","wired","keep",1,54,"unproven","own"
   "loud-stop.sh","loud-stop.sh — source it after `set -e`: a script that stops on a failed command says where, and the house hears it","tool","wired","keep",3,54,"unproven","own"
@@ -135,7 +135,7 @@ bin[222]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "queue.sh","queue.sh — THE work queue, and it is DERIVED, never authored.","tool","wired","migrate → src/ymir_runtime/state/queue.py",10,197,"unproven","stamped"
   "readme-claims.sh","readme-claims.sh — the user-facing documents must not claim what the tree does not hold.","tool","wired","keep",1,106,"unproven","own"
   "registers-guard.sh","registers-guard.sh — every generated register is current.","tool","wired","keep",3,19,"unproven","stamped"
-  "registers.sh","registers.sh — every generated register, through one door.","tool","wired","keep",5,88,"unproven","own"
+  "registers.sh","registers.sh — every generated register, through one door.","tool","tested","keep",5,88,"tested","own"
   "repo-scrub.sh","repo-scrub.sh — purge private paths from ALL git history before going public.","tool","wired","keep",0,77,"unproven","own"
   "require-check.sh","require-check.sh — the required status check on main, read WHOLE and written without loss.","tool","wired","keep",2,139,"unproven","own"
   "retired-path-guard.sh","retired-path-guard.sh — a NEW file may not name a retired home path (plan 331.9).","tool","wired","keep",2,87,"unproven","own"
@@ -252,8 +252,8 @@ bin[222]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "ymir-config-check.sh","ymir-config-check.sh — the DOOR to the config layer (`src/ymir_runtime/config/`).","tool","wired","keep",0,44,"unproven","own"
   "ymir-update-check.sh","ymir-update-check.sh — does a newer Ymir stand on npm?","tool","wired","keep",3,71,"unproven","own"
 
-**Tally.** verdict: wired=202, tested=20
+**Tally.** verdict: wired=199, tested=23
 
 **Tally.** disposition: keep=219, migrate → src/ymir_runtime/doors.py=1, migrate → src/ymir_runtime/state/queue.py=1, migrate → src/ymir_runtime/tests/test_hermes_seat.py=1
 
-**Tally.** state: unproven=184, -=22, tested=15, no-caller=1
+**Tally.** state: unproven=181, -=22, tested=18, no-caller=1

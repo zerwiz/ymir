@@ -145,7 +145,7 @@ bin[133]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "rule.md","{NN} — {The rule, said as a sentence}","data","tested","keep",2,32,"-","-"
   "runbook.md","Runbook template","data","wired","keep",2,146,"-","-"
   "secret-scan.sh","secret-scan — a credential must never enter this repository, and a hook is cheaper than a history rewrite.","tool","wired","keep",7,37,"unproven","-"
-  "ship.sh","ship.sh — the house's git discipline as one door: branch, commit named paths, merge to the base, push.","tool","wired","keep",6,63,"unproven","own"
+  "ship.sh","ship.sh — the house's git discipline as one door: branch, commit named paths, merge to the base, push.","tool","wired","migrate → src/ymir_runtime/sessions/ship.py",6,63,"unproven","own"
   "stack.py","'''stack — turn an app's development stack on and off; never touch what runs in production.","tool","wired","keep",1,182,"no-caller","-"
   "stack.sh","stack.sh — turn an app's development stack on and off; production pieces are never stopped.","tool","wired","keep",4,11,"unproven","-"
   "standardise.py","'''standardise.py — put the collaboration kit into a repository, upgrade an older one, or say what is missing.","tool","wired","keep",3,373,"unproven","own"
@@ -165,6 +165,6 @@ bin[133]{file,does,kind,verdict,disposition,callers,lines,state,help}:
 
 **Tally.** verdict: wired=119, tested=14
 
-**Tally.** disposition: keep=130, migrate → src/ymir_runtime/dispatch/__init__.py=1, migrate → src/ymir_runtime/status.py=1, migrate → src/ymir_runtime/worktree.py=1
+**Tally.** disposition: keep=129, migrate → src/ymir_runtime/dispatch/__init__.py=1, migrate → src/ymir_runtime/status.py=1, migrate → src/ymir_runtime/worktree.py=1, migrate → src/ymir_runtime/sessions/ship.py=1
 
 **Tally.** state: -=69, unproven=54, tested=6, copy=2, no-caller=2
