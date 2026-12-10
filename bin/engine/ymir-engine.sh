@@ -9,6 +9,7 @@
 #   ymir-engine.sh status <id> [--window N] [--toon]
 #   ymir-engine.sh send <id> "<text>"
 #   ymir-engine.sh stop <id> [--remove-worktree] [--require-landed] [--force]
+#   ymir-engine.sh reseat <id>                             # a vanished seat, started again once from its branch
 #   ymir-engine.sh dispatch <role|figure> [--task T] [--brief F] [--kind K] [--toon]
 #   ymir-engine.sh landed <worktree> [--branch b] [--pr url] [--mode m] [--force]
 #   ymir-engine.sh watch <status|start|stop|restart|run>   # Sýn, the standing arm

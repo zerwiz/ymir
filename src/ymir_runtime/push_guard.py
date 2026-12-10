@@ -1,0 +1,214 @@
+"""push_guard — judge a worker's push and merge by what the command DOES, not by its text.
+
+The worker's permission profile used to fence these with wildcard rules over the whole
+command line, so an honest push-and-PR was refused: `git push -u origin eindri/x; gh pr
+create --base main` matched "git push … main", and a PR body that said "merge that first"
+matched "gh … pr … merge". Those rules are gone; this guard reads the command into its
+simple commands and judges each one's own arguments:
+
+  refused   a push whose destination is main or master · `--all` · `--mirror` ·
+            `gh pr merge`, with its flags anywhere
+  allowed   everything else, the errand's own branch and its pull request included
+
+Text inside a quoted argument or a heredoc body is data. The text of `bash -c`, `eval` and
+`$(…)` is a command and is judged too. The profile's other deny rules still apply.
+
+CLI:
+  push_guard.py hook               a Claude Code PreToolUse hook (JSON on stdin)
+  push_guard.py check <command>    exit 0 allowed · 2 refused, the reason on stderr
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shlex
+import sys
+
+PROTECTED = frozenset({"main", "master"})
+_SEPARATORS = set(";&|()")
+_HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+_WRAPPERS = frozenset({"env", "nohup", "command", "exec", "sudo", "time", "stdbuf", "setsid",
+                       "then", "do", "else", "if", "elif", "while", "until", "!", "{"})
+_SHELLS = frozenset({"bash", "sh", "zsh", "dash"})
+_GIT_VALUE_OPTIONS = frozenset({"-C", "-c", "--git-dir", "--work-tree", "--namespace"})
+_PUSH_VALUE_OPTIONS = frozenset({"-o", "--push-option", "--receive-pack", "--exec", "--repo"})
+_GH_VALUE_OPTIONS = frozenset({"-R", "--repo", "--hostname"})
+
+
+def _strip_heredocs(command: str) -> str:
+    """Drop every heredoc body: it is the command's input, not a command."""
+    kept: list[str] = []
+    waiting: list[str] = []
+    for line in command.split("\n"):
+        if waiting:
+            if line.strip() == waiting[0]:
+                waiting.pop(0)
+            continue
+        kept.append(line)
+        waiting = [m.group(2) for m in _HEREDOC.finditer(line)]
+    return "\n".join(kept)
+
+
+def _newlines_to_semicolons(command: str) -> str:
+    """An unquoted newline ends a command; a backslash-newline joins it."""
+    out: list[str] = []
+    quote = ""
+    i = 0
+    while i < len(command):
+        char = command[i]
+        if char == "\\" and quote != "'" and i + 1 < len(command):
+            if command[i + 1] != "\n":
+                out.append(command[i : i + 2])
+            i += 2
+            continue
+        if quote:
+            if char == quote:
+                quote = ""
+        elif char in "'\"":
+            quote = char
+        elif char == "\n":
+            char = " ; "
+        out.append(char)
+        i += 1
+    return "".join(out)
+
+
+def simple_commands(command: str) -> list[list[str]]:
+    """The command split into argument lists. Raises ValueError on unbalanced quotes."""
+    lexer = shlex.shlex(_newlines_to_semicolons(_strip_heredocs(command)), posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    commands: list[list[str]] = [[]]
+    skip_target = False
+    for token in lexer:
+        if token and set(token) <= _SEPARATORS | set("<>"):
+            if set(token) & set("<>"):
+                skip_target = True  # a redirection: the next word is a file, not an argument
+            else:
+                commands.append([])
+                skip_target = False
+            continue
+        if skip_target:
+            skip_target = False
+            continue
+        commands[-1].append(token)
+    return [c for c in commands if c]
+
+
+def _unwrap(argv: list[str]) -> list[str]:
+    i = 0
+    while i < len(argv):
+        word = argv[i]
+        if _ASSIGNMENT.match(word) or word in _WRAPPERS:
+            i += 1
+        elif word == "timeout":
+            i += 1
+            while i < len(argv) and argv[i].startswith("-"):
+                i += 2 if argv[i] in ("-s", "-k", "--signal", "--kill-after") else 1
+            i += 1  # the duration
+        else:
+            break
+    return argv[i:]
+
+
+def _judge_push(args: list[str]) -> str:
+    positionals: list[str] = []
+    i = 0
+    while i < len(args):
+        word = args[i]
+        if word in ("--all", "--mirror"):
+            return f"git push {word} would push main too"
+        if word in _PUSH_VALUE_OPTIONS:
+            i += 2
+            continue
+        if not word.startswith("-"):
+            positionals.append(word)
+        i += 1
+    for refspec in positionals[1:]:  # the first positional is the remote
+        target = refspec.lstrip("+").rsplit(":", 1)[-1].removeprefix("refs/heads/")
+        if target in PROTECTED:
+            return f"a push to {target} — a change leaves by pull request from its own branch"
+    return ""
+
+
+def _judge_argv(argv: list[str], depth: int) -> str:
+    argv = _unwrap(argv)
+    if not argv:
+        return ""
+    program = argv[0].rsplit("/", 1)[-1]
+    rest = argv[1:]
+    if program in _SHELLS or program == "eval":
+        if program == "eval":
+            return judge(" ".join(rest), depth=depth + 1)
+        for i, word in enumerate(rest[:-1]):
+            if word.startswith("-") and not word.startswith("--") and "c" in word:
+                return judge(rest[i + 1], depth=depth + 1)
+        return ""
+    if program == "git":
+        i = 0
+        while i < len(rest) and rest[i].startswith("-"):
+            i += 2 if rest[i] in _GIT_VALUE_OPTIONS else 1
+        if rest[i : i + 1] == ["push"]:
+            return _judge_push(rest[i + 1 :])
+        return ""
+    if program == "gh" or program.startswith("$"):
+        words: list[str] = []
+        i = 0
+        while i < len(rest) and len(words) < 2:
+            if rest[i] in _GH_VALUE_OPTIONS:
+                i += 2
+                continue
+            if not rest[i].startswith("-"):
+                words.append(rest[i])
+            i += 1
+        if words == ["pr", "merge"]:
+            return "gh pr merge — a worker merges only through bin/agents/pr-seal.sh own"
+    return ""
+
+
+def judge(command: str, *, depth: int = 0) -> str:
+    """'' when the command may run, else the reason it may not."""
+    if depth > 3:
+        return ""
+    bare = _strip_heredocs(command)
+    for inner in re.findall(r"\$\(([^()]*)\)", bare):
+        reason = judge(inner, depth=depth + 1)
+        if reason:
+            return reason
+    try:
+        commands = simple_commands(command)
+    except ValueError:
+        # unreadable quoting: judge line by line on the words alone, so a broken quote opens nothing
+        commands = [part.split() for part in re.split(r"[;&|\n]+", bare)]
+    for argv in commands:
+        reason = _judge_argv(argv, depth)
+        if reason:
+            return reason
+    return ""
+
+
+def main(argv: list[str]) -> int:
+    if argv[:1] == ["check"] and len(argv) == 2:
+        command = argv[1]
+    elif argv[:1] == ["hook"]:
+        try:
+            payload = json.load(sys.stdin)
+            command = (payload.get("tool_input") or {}).get("command") or ""
+            if payload.get("tool_name") != "Bash":
+                return 0
+        except (ValueError, AttributeError):
+            return 0
+    else:
+        print("usage: push_guard.py hook | check <command>", file=sys.stderr)
+        return 1
+    reason = judge(command)
+    if reason:
+        print(f"refused: {reason}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

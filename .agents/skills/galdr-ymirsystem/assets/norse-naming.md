@@ -333,7 +333,10 @@ the moment a reservation is made, and move the row into §3 or §7 when the
 component ships.
 
 ```
-reserved[1]{figure,role,path,claimed}:
+reserved[4]{figure,role,path,claimed}:
+  "Magni","PROPOSED, unsealed — the delivery keeper: frees a pinned pull request, as Magni freed Thor","`.agents/agents/delivery-keeper.md`","2026-12-10"
+  "Hlíf","PROPOSED, unsealed — the fleet mender: a healer's maiden on the hill of healing","`.agents/agents/fleet-mender.md`","2026-12-10"
+  "Iðunn","PROPOSED, unsealed — the release keeper: keeps the apples that keep the gods alive","`.agents/agents/release-keeper.md`","2026-12-10"
   "Máni","the calendar — who counts the months: the Nornir schedule and the Hlidskjalf calendar view","bin/nornir-* calendar surface + apps/hlidskjalf calendar","2026-09-12"
 ```
 

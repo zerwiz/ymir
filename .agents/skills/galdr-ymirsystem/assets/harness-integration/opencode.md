@@ -234,7 +234,7 @@ test -s state/.watch.heartbeat && echo "heartbeat ok"
 # 4) seatbelts (exit 2 = block)
 bin/gates/checks/syn-arm-pretool-check.sh --command 'foo & bar';             echo "expect 0 -> $?"
 bin/gates/checks/syn-arm-pretool-check.sh --command 'bin/pi/syn-watch-arm.sh &'; echo "expect 2 -> $?"
-bin/gates/checks/syn-cd-pretool-check.sh  --command 'cd ../..';              echo "expect 2 -> $?"
+bin/gates/checks/syn-cd-pretool-check.sh  --command 'cd /usr/../etc';              echo "expect 2 -> $?"
 ```
 
 ### End-to-end smoke

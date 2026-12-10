@@ -165,7 +165,7 @@ v0 inert-by-default policy owners.
 
 ```bash
 syn-arm-pretool-check.sh --command <cmd>   # denies *syn-watch-arm.sh*&  or  &*syn-watch-arm.sh*
-syn-cd-pretool-check.sh  --command <cmd>   # denies *'cd '*'/../'*
+syn-cd-pretool-check.sh  --command <cmd>   # denies a cd with `..` that lands outside the home, the checkout, temp and mount folders
 # exit 0 allow; exit 2 block with reason on stderr
 ```
 
