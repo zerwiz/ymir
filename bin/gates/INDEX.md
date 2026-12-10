@@ -221,7 +221,7 @@ bin[222]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_retired_path_guard.sh","retired-path-guard refuses a NEW file naming hodd/state/, hodd/life/ or hodd/workspaces/ (plan 331.9), names","tool","wired","keep",2,54,"unproven","-"
   "test_review_mend.sh","here='$(cd '$(dirname '${BASH_SOURCE[0]}')' && pwd)'","tool","wired","keep",0,47,"unproven","-"
   "test_review_seat_verdict.sh","test_review_seat_verdict.sh — plan 272 fault 6: a review seat ends in a verdict, or says why it has none.","tool","wired","keep",0,37,"unproven","-"
-  "test_review_seats.sh","test_review_seats.sh — proves the seats and their mouth, hermetically.","tool","wired","keep",0,92,"unproven","-"
+  "test_review_seats.sh","test_review_seats.sh — proves the seats and their mouth, hermetically.","tool","wired","keep",0,98,"unproven","-"
   "test_roster.sh","HERE=$(cd -- '$(dirname -- '${BASH_SOURCE[0]}')' && pwd)","tool","wired","keep",0,43,"unproven","-"
   "test_rules_compliance_env_file.sh","defaults-guard: prose-only — $YMIR_HOME is NAMED in this file (a gate description, a probe string, a comment) and never read.","tool","wired","keep",1,69,"-","-"
   "test_rules_compliance_fork_sync.sh","test_rules_compliance_fork_sync.sh — plan 272 fault 7.","tool","wired","keep",0,35,"unproven","-"
