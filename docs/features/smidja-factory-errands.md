@@ -36,6 +36,9 @@ bin/agents/eindri-start.sh "$(cat brief.md)" --id add-greeting --pane
 
 **See the plan without starting anything:** add `--dry-run` and read the `road_choice` row.
 
+**What you are told:** a notification when the run starts and when it ends, for example *"Smiðja run started: add a
+--json flag; click opens its phase table"*. Clicking it only opens that page. It starts nothing.
+
 **Watch a run:** the pane shows it live. `smidja phases <smidja_id>` lists the phases.
 
 **Check the result yourself:**
@@ -67,8 +70,10 @@ Test command: `python3 -m unittest tests.test_status`
 
 - Both roads use the same worktree, errand record, status log and report to the sender.
 - Smíðja runs `pi` only. Asking for another harness sends the errand to a pane (or refuses, if you forced Smíðja).
-- The model is your `--model`; otherwise `SMIDJA_ONLINE_MODEL`, your home's default model, then
-  `SMIDJA_LOCAL_MODEL` — the first one this machine serves. A model you name is never swapped for another.
+- Runs use an **online model**: your `--model`, otherwise `SMIDJA_ONLINE_MODEL` or your home's default model. The
+  provider's key is read from the vault (`secrets/platform.env`) at the moment of the run and written nowhere.
+- The local rail (`SMIDJA_LOCAL_MODEL`) is a fallback only, used when no online model is served. The errand's status
+  log says which lane the run took. A model you name is never swapped for another.
 - Review work, research, and work on an existing pull request always go to a pane.
 - Turn the automatic choice off with `YMIR_FACTORY=off`.
 

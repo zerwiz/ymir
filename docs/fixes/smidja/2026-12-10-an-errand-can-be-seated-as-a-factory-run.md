@@ -15,6 +15,10 @@ engine again: each phase fails by default and the errand's success is read from 
   `# Task` and a `Done when:` line takes the factory. The engine side is `src/ymir_runtime/factory.py`.
 - The liveness sweep judges a factory seat by its runner's pid, since no agent stands in the pane.
 
+- Models run on the online lane, with the provider key read from the vault at run time. The local rail is only a
+  fallback, and the status log names the lane.
+- A run's toasts say in plain words what happened; the click opens the run's phase table and starts nothing.
+
 ### Faults found in the smithy, fixed upstream
 A pi worker loaded every extension on the machine, so on a Ymir seat a turn did not end. The fix is in the smithy's
 repository (zerwiz/smidja#21) and is carried in this stamp.

@@ -46,6 +46,9 @@ CHAINS = {
     "sdlc": Chain("smidja_simple_sdlc.py", ("plan", "build", "test", "review", "document")),
 }
 CONFIG = "smidja/smidja_smidja_config/smidja.config.yaml"
+#: online providers whose key lives in the vault: provider → the variable pi reads
+VAULT_KEYS = {"opencode-go": "OPENCODE_API_KEY"}
+_LOCAL = ("llama", "ollama", "lmstudio", "local")
 
 _APPENDED = re.compile(r"\n(?:---\s*\n\s*)?<!-- (?:well-recall|eindri-sender):")
 _TASK = re.compile(r"(?ms)^# Task\b[^\n]*\n(.*?)(?=^# |\Z)")
@@ -145,33 +148,63 @@ def choose(brief: str, *, project: Path, seat_id: str, env: Mapping[str, str],
     return "factory", "a # Task with a testable 'done when' is a build the smithy can earn"
 
 
+def is_local(model: str) -> bool:
+    return model.split("/", 1)[0].lower().startswith(_LOCAL)
+
+
+def lane_env(model: str, *, root: Path, env: Mapping[str, str],
+             runner: proc.Runner = proc.run) -> dict[str, str]:
+    """`env`, plus the vault key `model`'s provider needs. The key is handed on, never written down."""
+    environ = dict(env)
+    name = VAULT_KEYS.get(model.split("/", 1)[0])
+    if not name or environ.get(name):
+        return environ
+    emitted = runner(["bash", str(root / "bin" / "vault" / "hodd.sh"), "emit", "secrets/platform.env"], env=environ)
+    for line in proc.out(emitted).splitlines() if proc.ok(emitted) else []:
+        if line.startswith(f"export {name}="):
+            try:
+                value = shlex.split(line.split("=", 1)[1])
+            except ValueError:
+                break
+            if value and value[0]:
+                environ[name] = value[0]
+    return environ
+
+
 def pick_model(explicit: str, *, root: Path, env: Mapping[str, str],
                runner: proc.Runner = proc.run) -> tuple[str, str]:
-    """`(model, where it came from)` — the online lane first, always one this machine serves.
+    """`(model, where it came from)` — online first, and always one this machine serves.
 
     An explicit model is judged alone: if this machine cannot serve it the errand
-    is refused, never swapped. Otherwise: SMIDJA_ONLINE_MODEL, the home's default
-    smith, then SMIDJA_LOCAL_MODEL.
+    is refused, never swapped. Otherwise the online lanes (SMIDJA_ONLINE_MODEL,
+    the home's default smith) and only when none of them is served, the local
+    rail (SMIDJA_LOCAL_MODEL) — and the answer says that it fell back.
     """
     def served(model: str) -> bool:
-        return proc.ok(runner(["bash", str(root / "bin" / "model" / "catalog.sh"), "--has", model]))
+        environ = lane_env(model, root=root, env=env, runner=runner)
+        return proc.ok(runner(["bash", str(root / "bin" / "model" / "catalog.sh"), "--has", model], env=environ))
 
     if explicit:
         if served(explicit):
             return explicit, "explicit --model"
         raise ValueError(f"this machine does not serve {explicit} (bin/model/catalog.sh --has)")
     candidates = [(env.get("SMIDJA_ONLINE_MODEL", ""), "SMIDJA_ONLINE_MODEL")]
-    default = runner(["bash", str(root / "bin" / "fleet" / "agents-config.sh"), "default"])
+    default = runner(["bash", str(root / "bin" / "fleet" / "agents-config.sh"), "default"], env=dict(env))
     if proc.ok(default):
         candidates.append((proc.out(default).strip(), "the home's default_model"))
-    candidates.append((env.get("SMIDJA_LOCAL_MODEL", ""), "SMIDJA_LOCAL_MODEL"))
+    online = [(m, s) for m, s in candidates if m and not is_local(m)]
+    local = [(m, s) for m, s in candidates if m and is_local(m)]
+    local.append((env.get("SMIDJA_LOCAL_MODEL", ""), "SMIDJA_LOCAL_MODEL"))
     tried = []
-    for model, source in candidates:
-        if not model:
-            continue
+    for model, source in online:
         if served(model):
             return model, source
         tried.append(model)
+    for model, source in local:
+        if model and served(model):
+            return model, f"LOCAL FALLBACK from {source}: no online lane served ({', '.join(tried) or 'none named'})"
+        if model:
+            tried.append(model)
     raise ValueError(
         "no model for the smithy on this machine"
         + (f" (not served: {', '.join(tried)})" if tried else "")
@@ -270,6 +303,8 @@ def prepare(roots: paths.Roots, *, seat_id: str, worktree: Path, brief: str, mod
         "db": str(default_db(env)),
         "pr": wants_pr(brief),
         "test_command": test_command(brief),
+        "root": str(roots.root),
+        "lane": "LOCAL rail" if is_local(model) else "online",
     }
     roots.state.mkdir(parents=True, exist_ok=True)
     started_path(roots.state, seat_id).unlink(missing_ok=True)
@@ -339,6 +374,43 @@ def _open_pr(spec: dict, branch: str, result: Verdict, runner: proc.Runner) -> s
     return url.group(0)
 
 
+# ── what the operator is told ───────────────────────────────────────────────
+
+def _gist(spec: dict) -> str:
+    try:
+        text = Path(spec["request"]).read_text(encoding="utf-8")
+    except OSError:
+        return spec["seat_id"]
+    first = next((line.strip() for line in text.splitlines() if line.strip()), spec["seat_id"])
+    first = first.replace("`", "").split(". ")[0].rstrip(".")
+    return first if len(first) <= 70 else first[:69].rsplit(" ", 1)[0] + "…"
+
+
+def table_path(spec: dict) -> Path:
+    return Path(spec["request"]).with_name("phase-table.md")
+
+
+def _write_table(spec: dict, headline: str, result: Verdict) -> None:
+    """The page a toast opens. Plain reading; nothing on it runs anything."""
+    why = "".join(f"- {line}\n" for line in result.why) if result.why else ""
+    table_path(spec).write_text(
+        f"# {headline}\n\nErrand `{spec['seat_id']}` · Smíðja run `{spec['smidja_id']}` · "
+        f"model `{spec['model']}` ({spec.get('lane', 'online')})\n\n{result.table()}\n"
+        + (f"\nNot done yet:\n\n{why}" if why else ""),
+        encoding="utf-8",
+    )
+
+
+def _tell(spec: dict, event: str, headline: str, result: Verdict, env: Mapping[str, str],
+          runner: proc.Runner) -> None:
+    """One toast in plain words; its click OPENS the phase table and starts nothing."""
+    _write_table(spec, headline, result)
+    door = Path(spec.get("root") or Path(__file__).resolve().parents[2]) / "bin" / "notify" / "send.sh"
+    runner(["bash", str(door), "--source", "errand", "--severity", "MEDIUM",
+            "--key", f"factory-{spec['seat_id']}-{event}", "--target", f"file:{table_path(spec)}",
+            "--message", f"{headline}; click opens its phase table"], env=dict(env))
+
+
 def _acclaim(spec: dict, state: Path, terminal: str, line: str, env: Mapping[str, str],
              runner: proc.Runner) -> bool:
     door = Path(__file__).resolve().parents[2] / "bin" / "agents" / "eindri-acclaim.sh"
@@ -366,8 +438,9 @@ def run_env(spec: dict, env: Mapping[str, str]) -> dict[str, str]:
         "SMIDJA_RUN_ID": spec["smidja_id"],
         "PYTHONUNBUFFERED": "1",
     })
-    # no silent swap to a provider the operator never chose
-    environ.setdefault("SMIDJA_FALLBACK_MODEL_PI", "")
+    # a turn the online model cannot take may fall to the local rail, if this seat names one;
+    # never to a provider the operator did not choose (the smithy's trace logs the swap)
+    environ.setdefault("SMIDJA_FALLBACK_MODEL_PI", env.get("SMIDJA_LOCAL_MODEL", ""))
     if spec.get("test_command"):
         environ["SMIDJA_TEST_CMD"] = spec["test_command"]
     return environ
@@ -385,17 +458,26 @@ def run(seat_id: str, state: Path, *, env: Mapping[str, str] | None = None,
         branch = _branch(worktree, seat_id, runner)
         argv = ["uv", "run", f"smidja/{CHAINS[spec['chain']].script}", spec["request"],
                 "--config", CONFIG, "--smidja-id", smidja_id]
-        child = launch(argv, cwd=str(worktree), env=run_env(spec, environ))
+        root = Path(spec.get("root") or Path(__file__).resolve().parents[2])
+        heartbeat.append(state, seat_id, f"working: factory {smidja_id} — model {spec['model']} "
+                                         f"on the {spec.get('lane', 'online')} lane")
+        child = launch(argv, cwd=str(worktree),
+                       env=run_env(spec, lane_env(spec["model"], root=root, env=environ, runner=runner)))
+        _tell(spec, "started", f"Smiðja run started: {_gist(spec)}", verdict(spec["db"], smidja_id, spec["chain"]),
+              environ, runner)
         seen, beat = "", time.monotonic()
         while child.poll() is None:
             now = _phase_now(spec["db"], smidja_id)
             if now != seen or time.monotonic() - beat > 600:
                 seen, beat = now, time.monotonic()
                 heartbeat.append(state, seat_id, f"working: factory {smidja_id} — {now or 'starting'}")
+                _write_table(spec, f"Smiðja run in progress: {_gist(spec)}",
+                             verdict(spec["db"], smidja_id, spec["chain"]))
             time.sleep(poll)
         result = verdict(spec["db"], smidja_id, spec["chain"])
         print(result.table())
         if not result.passed:
+            _tell(spec, "failed", f"Smiðja run failed ({result.why[0]}): {_gist(spec)}", result, environ, runner)
             line = f"factory {spec['chain']} run {smidja_id} did not earn success: {'; '.join(result.why[:4])}"
             _acclaim(spec, state, "failed", line, environ, runner)
             return 1
@@ -404,9 +486,15 @@ def run(seat_id: str, state: Path, *, env: Mapping[str, str] | None = None,
             delivered = f"opened PR {url}"
         else:
             delivered = f"committed on {branch}, not pushed"
+        _tell(spec, "passed", f"Smiðja run passed every phase: {_gist(spec)}", result, environ, runner)
         line = (f"factory {spec['chain']} run {smidja_id}: all {len(result.phases)} phases green — {delivered}")
         return 0 if _acclaim(spec, state, "done", line, environ, runner) else 1
     except Exception as exc:  # noqa: BLE001 - a runner that dies silently is a seat nobody hears from
+        try:
+            _tell(spec, "failed", f"Smiðja run stopped on an error: {_gist(spec)}",
+                  verdict(spec["db"], smidja_id, spec["chain"]), environ, runner)
+        except OSError:
+            pass
         _acclaim(spec, state, "failed", f"factory run {smidja_id} stopped: {exc}", environ, runner)
         return 1
 

@@ -103,6 +103,8 @@ class Choice(unittest.TestCase):
 class Model(unittest.TestCase):
     def runner(self, served, default):
         def run(argv, **_):
+            if "emit" in argv:
+                return proc.Completed(argv, 1, "", "")
             if argv[-1] == "default":
                 return proc.Completed(argv, 0, default + "\n", "")
             return proc.Completed(argv, 0 if argv[-1] in served else 1, "", "")
@@ -111,12 +113,40 @@ class Model(unittest.TestCase):
     def test_online_first_then_home_then_local(self):
         pick = lambda env, served: factory.pick_model(
             "", root=Path("/r"), env=env, runner=self.runner(served, "home/m"))[0]
-        env = {"SMIDJA_ONLINE_MODEL": "on/m", "SMIDJA_LOCAL_MODEL": "local/m"}
-        self.assertEqual(pick(env, {"on/m", "home/m", "local/m"}), "on/m")
-        self.assertEqual(pick(env, {"home/m", "local/m"}), "home/m")
-        self.assertEqual(pick(env, {"local/m"}), "local/m")
+        env = {"SMIDJA_ONLINE_MODEL": "on/m", "SMIDJA_LOCAL_MODEL": "llama-swap/m"}
+        self.assertEqual(pick(env, {"on/m", "home/m", "llama-swap/m"}), "on/m")
+        self.assertEqual(pick(env, {"home/m", "llama-swap/m"}), "home/m")
+        self.assertEqual(pick(env, {"llama-swap/m"}), "llama-swap/m")
         with self.assertRaises(ValueError):
             pick(env, set())
+
+    def test_the_local_rail_is_only_a_fallback_and_says_so(self):
+        # even a home whose default is local does not jump the online lane
+        env = {"SMIDJA_ONLINE_MODEL": "on/m"}
+        run = self.runner({"on/m", "llama-swap/home"}, "llama-swap/home")
+        self.assertEqual(factory.pick_model("", root=Path("/r"), env=env, runner=run)[0], "on/m")
+        run = self.runner({"llama-swap/home"}, "llama-swap/home")
+        model, source = factory.pick_model("", root=Path("/r"), env=env, runner=run)
+        self.assertEqual(model, "llama-swap/home")
+        self.assertIn("LOCAL FALLBACK", source)
+        self.assertIn("on/m", source)
+
+    def test_the_online_key_comes_from_the_vault(self):
+        def run(argv, **_):
+            return proc.Completed(argv, 0, "export OTHER=1\nexport OPENCODE_API_KEY='k y'\n", "")
+
+        got = factory.lane_env("opencode-go/m", root=Path("/r"), env={}, runner=run)
+        self.assertEqual(got, {"OPENCODE_API_KEY": "k y"})
+        self.assertEqual(factory.lane_env("llama-swap/m", root=Path("/r"), env={}, runner=run), {})
+
+    def test_the_stamped_config_names_an_online_model(self):
+        config = (Path(factory.__file__).resolve().parents[2] / factory.CONFIG).read_text(encoding="utf-8")
+        models = [line.split("model:", 1)[1].split("#")[0].strip() for line in config.splitlines()
+                  if line.strip().startswith("model: ")]
+        self.assertTrue(models)
+        for model in models:
+            self.assertIn("${SMIDJA_ONLINE_MODEL:-opencode-go/", model)
+            self.assertNotIn("LOCAL", model)
 
     def test_a_named_model_is_never_swapped(self):
         with self.assertRaises(ValueError):
@@ -157,8 +187,10 @@ class Run(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             state = Path(tmp)
             db = trace(state / "s.db", **trace_kwargs)
+            request = state / "request.md"
+            request.write_text("Add a `--json` flag. More words.\n")
             spec = {"seat_id": "t", "smidja_id": "aaaa1111", "chain": "sdlc", "model": "p/m",
-                    "worktree": tmp, "request": "r", "db": str(db), "pr": False, "test_command": ""}
+                    "worktree": tmp, "request": str(request), "db": str(db), "pr": False, "test_command": ""}
             factory.spec_path(state, "t").write_text(json.dumps(spec))
 
             def runner(argv, **_):
@@ -174,6 +206,8 @@ class Run(unittest.TestCase):
 
             code = factory.run("t", state, env={}, runner=runner, launch=Exited, poll=0)
             started = factory.started_path(state, "t").is_file()
+            self.page = factory.table_path(spec).read_text(encoding="utf-8")
+        self.toasts = [a for a in calls if any(part.endswith("notify/send.sh") for part in a)]
         acclaim = next(a for a in calls if any("eindri-acclaim.sh" in part for part in a))
         return code, acclaim, started
 
@@ -182,6 +216,18 @@ class Run(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(acclaim[acclaim.index("--terminal") + 1], "failed")
         self.assertTrue(started)
+        self.assertIn("Smiðja run failed", self.toasts[-1][-1])
+
+    def test_every_toast_says_what_happened_and_only_opens_a_page(self):
+        self.go()
+        self.assertEqual(len(self.toasts), 2)
+        self.assertEqual(self.toasts[0][-1], "Smiðja run started: Add a --json flag; click opens its phase table")
+        self.assertIn("passed every phase", self.toasts[1][-1])
+        for toast in self.toasts:
+            target = toast[toast.index("--target") + 1]
+            self.assertTrue(target.startswith("file:") and target.endswith("phase-table.md"))
+            self.assertNotIn("--button", toast)
+        self.assertIn("| phase |", self.page)
 
     def test_an_earned_run_is_reported_done_with_the_verdict_as_evidence(self):
         code, acclaim, _ = self.go()
