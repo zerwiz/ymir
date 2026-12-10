@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Iterator, Mapping
 
 from .common import CODE_ROOT, ScanError, state_dir
@@ -18,6 +18,19 @@ VERSION = "0.1.0"
 INTEGRITY = "SU+xyNrBBYrdWf12qMfYd8i7Sax8Zhnw+sQq4D5eaO4WWWp6eERN9zAl9676t4+wbw90anOZWQA4Ho52tNd8Og=="
 TARBALL = CODE_ROOT / "tools" / "session-scan" / f"session-scan-{VERSION}.tgz"
 DRIVER = CODE_ROOT / "tools" / "session-scan" / "read.mjs"
+
+
+def extract(archive: tarfile.TarFile, dest: Path) -> None:
+    """Unpack into dest. A Python without tarfile's filters (3.9.6) refuses `filter=`, so the members are checked here."""
+    if hasattr(tarfile, "data_filter"):
+        archive.extractall(dest, filter="data")
+        return
+    members = archive.getmembers()
+    for member in members:
+        path = PurePosixPath(member.name)
+        if not (member.isfile() or member.isdir()) or path.is_absolute() or ".." in path.parts:
+            raise ScanError(f"unsafe member in the session-scan tarball: {member.name}")
+    archive.extractall(dest, members=members)
 
 
 def unpacked(env: Mapping[str, str]) -> Path:
@@ -30,7 +43,7 @@ def unpacked(env: Mapping[str, str]) -> Path:
     target.parent.mkdir(parents=True, exist_ok=True)
     fresh = Path(tempfile.mkdtemp(dir=target.parent))
     with tarfile.open(TARBALL) as archive:
-        archive.extractall(fresh, filter="data")
+        extract(archive, fresh)
     shutil.rmtree(target, ignore_errors=True)
     fresh.rename(target)
     return target / "package"

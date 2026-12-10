@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import shutil
 import subprocess
+import tarfile
 import tempfile
 import threading
 import unittest
@@ -13,8 +15,11 @@ import urllib.error
 import urllib.request
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
-from ymir_runtime.sessions import api, collect, digest, report, score, shell, store
+from ymir_runtime.sessions import api, collect, digest, reader, report, score, shell, store
+from ymir_runtime.sessions.common import ScanError
 
 NODE = shutil.which("node")
 
@@ -192,6 +197,59 @@ class CollectTest(Seat):
         got = {c["harness"]: (c["tool"], c["scripts"], c["is_error"], c["model"]) for c in self.calls()}
         self.assertEqual(got["claude"], ("bash", ["go.sh"], True, "model-c"))
         self.assertEqual(got["codex"][:3], ("bash", ["tool.py"], True))
+
+
+class OldTarFile(tarfile.TarFile):
+    """A Python before tarfile's filters: `extractall` does not know `filter=`."""
+
+    def extractall(self, path=".", members=None, *, numeric_owner=False):
+        super().extractall(path, members, numeric_owner=numeric_owner)
+
+
+class ExtractTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp(prefix="ymir-scan."))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.dest = self.tmp / "dest"
+        self.dest.mkdir()
+
+    def tarball(self, name: str, kind: bytes = tarfile.REGTYPE) -> Path:
+        path = self.tmp / "t.tgz"
+        with tarfile.open(path, "w:gz") as archive:
+            member = tarfile.TarInfo(name)
+            member.type, member.linkname = kind, "../../outside"
+            member.size = 2 if kind == tarfile.REGTYPE else 0
+            archive.addfile(member, io.BytesIO(b"ok") if member.size else None)
+        return path
+
+    def extract_new(self, path: Path) -> None:
+        with tarfile.open(path) as archive:
+            reader.extract(archive, self.dest)
+
+    def extract_old(self, path: Path) -> None:
+        with OldTarFile.open(path) as archive, mock.patch.object(reader, "tarfile", SimpleNamespace()):
+            reader.extract(archive, self.dest)
+
+    @unittest.skipUnless(hasattr(tarfile, "data_filter"), "this Python has no tarfile filters")
+    def test_with_the_filter_a_member_unpacks_and_a_traversal_is_refused(self) -> None:
+        self.extract_new(self.tarball("package/a"))
+        self.assertEqual((self.dest / "package" / "a").read_bytes(), b"ok")
+        with self.assertRaises(tarfile.TarError):
+            self.extract_new(self.tarball("../escape"))
+        self.assertFalse((self.tmp / "escape").exists())
+
+    def test_without_the_filter_a_member_unpacks(self) -> None:
+        self.extract_old(self.tarball("package/a"))
+        self.assertEqual((self.dest / "package" / "a").read_bytes(), b"ok")
+
+    def test_without_the_filter_traversal_and_links_are_refused(self) -> None:
+        for name, kind in (("../escape", tarfile.REGTYPE), ("package/../../escape", tarfile.REGTYPE),
+                           (str(self.tmp / "escape"), tarfile.REGTYPE), ("package/link", tarfile.SYMTYPE),
+                           ("package/hard", tarfile.LNKTYPE)):
+            with self.subTest(name=name), self.assertRaises(ScanError):
+                self.extract_old(self.tarball(name, kind))
+        self.assertFalse((self.tmp / "escape").exists())
+        self.assertEqual(list(self.dest.iterdir()), [])
 
 
 class ShellTest(unittest.TestCase):

@@ -28,7 +28,9 @@ The planned Grafana dashboard was dropped during the build: the view belongs in 
 
 `src/ymir_runtime/tests/test_sessions_scan.py`: written first and seen failing. It covers the offset (no call counted
 twice, a half-written line waits), executed against merely named, the vault, redaction, all three harnesses, and the
-real SQL against a throwaway Postgres, run twice.
+real SQL against a throwaway Postgres, run twice. It also unpacks the reader tarball with and without `tarfile`'s
+`filter=` argument, which Python before 3.12 may not have (macOS 3.9.6); without it, each member is checked and a path
+outside the target or a link is refused.
 
 ## Not done
 
@@ -38,3 +40,5 @@ plan's reward variable, errands that reach a sealed PR, is not measured.
 ## CHANGE LOG
 
 - 2026-12-10 — written with the fix.
+- 2026-12-10 — errand rework-1029: the unpack works without `tarfile` filters, and `tools/jev/score-failures.ts` has
+  its consumer line in `dead-code.allow`; the judge's two items on PR #1029.

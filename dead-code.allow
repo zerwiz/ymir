@@ -23,3 +23,4 @@ apps/rodd/ui/worklets/mic-capture.js    # consumer: the browser AudioWorklet —
 apps/rodd/ui/worklets/audio-playback.js # consumer: the browser AudioWorklet — added by URL (audioWorklet.addModule), never imported
 apps/rodd/ui/vendor/openai-realtime-agents.umd.js  # consumer: ui/index.html loads it by <script src> (the SDK bundle the page needs at runtime)
 bin/forge/review-shelf.sh    # ticket:plan-205 — not this branch's file; `packet_field` is consumed by the review loop that plan 205 is still building
+tools/jev/score-failures.ts   # consumer: src/ymir_runtime/sessions/score.py (SCRIPT) runs it as a subprocess for ymir sessions score/nightly
