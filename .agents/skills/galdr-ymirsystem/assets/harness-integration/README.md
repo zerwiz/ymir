@@ -786,6 +786,10 @@ The rule for every harness: **a drop must not read as success.** A tool that pri
 does not, and the next session trusts it.
 Each call carries a 60s abort cap (`YMIR_WELL_TIMEOUT_MS` to tune) so a
 cold-start embedding-model fetch cannot strangle a recall on its first breath.
+`well_observe` counts the well's episodes before it writes; when the write is refused
+or times out it counts again, and a count that rose is reported **written** ("the well
+answered slowly … do not write it again"), never "NOT written". A well it cannot count
+makes the answer "fate UNKNOWN — recall before writing it again".
 
 **MCP server (stdio)** — `engram-mcp --db <store> --agent-id <harness>`, so any
 MCP-capable harness gets `remember`, `recall`, `why`, `forget`, `stats` with no
@@ -1754,3 +1758,24 @@ Each worker harness has one thin turn-end hook that hands the turn to `bin/agent
 ## 2026-11-27 — the OpenCode Snotra link follows the renamed card
 
 `.opencode/agents/snotra.md` pointed at `snotra-documenter.md`, which plan 374 renamed to `snotra-ear.md`; the link dangled and the `harnesses` gate went red on `main`. It now points at `../../.agents/agents/snotra-ear.md`. A card rename moves every harness link in the same change.
+
+## Every worktree road leaves one extension home (plan 405, 2026-12-10)
+
+`bin/seat/valknut-load.sh --seal` applies the sparse exclusion (`'/*' '!/.pi/extensions/'`) to a linked worktree
+that carries its own `.pi/extensions`, judged on the worktree itself, so a pinned runtime hides nothing. It is
+idempotent, does nothing in the seat tree, and refuses when the worktree's extensions carry local edits.
+`yggdrasil.sh create` already excludes the path; `bin/seat/herdr-run.sh`'s re-attach road (a plain `git worktree
+add` for an existing branch) now calls `--seal`. Any other road that makes a worktree of the seat calls it too.
+`--check` resolves the runtime root through `bin/seat/runtime-root.sh`; it used to die on
+`YMIR_RUNTIME_ROOT: unbound variable` before it could name a worktree's second home.
+
+**Skuld's `plans_list`** matches a namespace by its whole name, a leading path, or any whole segment, so `ymir` finds
+`<realm>/ymir` (`ledgerMatch` in `tools/tickets-mcp/ledger.mjs`).
+
+## CHANGE LOG
+
+- **2026-12-10** — this document gained a CHANGE LOG section (RULES/06). Its earlier history is its git log.
+- **2026-12-10** — an Eindri smith on plan 405, for the Allfather. §13: `well_observe` reports a slow write that
+  landed as written (was: "NOT written" on any timeout; F10). New section: `valknut-load.sh --seal`, herdr-run's
+  re-attach road seals, `--check` no longer dies unbound (F5); skuld's namespace match (F12). Fix notes under
+  `docs/fixes/extensions/`, `docs/fixes/seat/` and `docs/fixes/mcp/`, dated 2026-12-10.

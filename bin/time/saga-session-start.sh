@@ -514,6 +514,8 @@ print_head() {
   printf 'arm: %s\n' "$(head_arm)"
   section "NEEDS THE ALLFATHER"
   head_needs
+  # plan 405, F11: a seat whose checkout or home is behind origin says so here, loudly (silent when current)
+  [ -x "$SCRIPT_DIR/seat-currency.sh" ] && timeout 20 bash "$SCRIPT_DIR/seat-currency.sh" --head 2>/dev/null
   # plan 350 E: the well is read at every session start, unasked — the day's topic, then this
   # machine's and this project's open work (bin/records/well-brief.sh --head; never more than 7 lines)
   section "THE WELL (drink before you act)"

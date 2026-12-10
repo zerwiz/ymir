@@ -110,6 +110,17 @@ function ledgerPlans() {  // one read of every shelf, sorted by number then name
   return out;
 }
 
+// A namespace is <realm>/<project>; a caller often knows only one of the two (`ymir`, not
+// `<realm>/ymir`). Match the whole namespace, a leading path of it, or any WHOLE segment —
+// never a fragment of one (plan 405, F12).
+function ledgerMatch(ns, q) {
+  const want = String(q || "").replace(/^\/+|\/+$/g, "");
+  if (!want) return true;
+  const n = String(ns || "");
+  if (n === want || n.startsWith(want + "/")) return true;
+  return n.split("/").includes(want);
+}
+
 function ledgerLine(r) { return `${r.num}|${r.ns}|${r.status}|${r.rel}|${r.title}`; }
 
 function ledgerRefusal() {
@@ -119,7 +130,7 @@ function ledgerRefusal() {
 }
 
 
-export { LEDGER_HOME, ledgerShelves, ledgerPlans, ledgerLine, ledgerRefusal };
+export { LEDGER_HOME, ledgerShelves, ledgerPlans, ledgerMatch, ledgerLine, ledgerRefusal };
 
 // A door to read the shelf with no client and no SDK:
 //   node tools/tickets-mcp/ledger.mjs [--pending]     exit 0 with rows · 3 when the shelf is unreadable

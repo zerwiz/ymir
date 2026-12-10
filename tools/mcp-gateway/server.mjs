@@ -295,8 +295,38 @@ async function callUpstream(server, name, args) {
   const res = r.result || {};
   if (isReadTool(name)) writeResult(server, name, args, res);
   recordStatus(server, true, r.url);
-  if (res && Array.isArray(res.content)) return { ok: true, content: res.content, isError: !!res.isError };
-  return { ok: true, content: [{ type: "text", text: JSON.stringify(res) }], isError: !!res.isError };
+  // A tool that declares an outputSchema answers with structuredContent, and a client that checks the
+  // schema (the MCP SDK's, and pi's adapter through it) REFUSES an answer without it. The gateway is a
+  // passthrough: what the upstream structured stays structured (plan 405, F4).
+  const structured = (res && res.structuredContent && typeof res.structuredContent === "object") ? res.structuredContent : undefined;
+  if (res && Array.isArray(res.content)) return { ok: true, content: res.content, structuredContent: structured, isError: !!res.isError };
+  return { ok: true, content: [{ type: "text", text: JSON.stringify(res) }], structuredContent: structured, isError: !!res.isError };
+}
+
+// The tool's declared outputSchema, from the cached catalog of the server that owns it.
+function outputSchemaOf(server, name) {
+  const tools = ((readCatalog(server) || {}).tools) || [];
+  const t = tools.find((x) => x && x.name === name);
+  return (t && t.outputSchema && typeof t.outputSchema === "object") ? t.outputSchema : null;
+}
+
+// A detached answer for a tool that declares an outputSchema still owes structuredContent, or the
+// client refuses the whole answer. Fill the schema's required properties with an empty value of their
+// declared type, then lay the gateway's own facts beside them (queued, key, cached …).
+function structuredFor(schema, facts) {
+  if (!schema) return undefined;
+  const out = {};
+  const props = (schema.properties && typeof schema.properties === "object") ? schema.properties : {};
+  for (const k of (Array.isArray(schema.required) ? schema.required : [])) {
+    const ty = props[k] && props[k].type;
+    out[k] = ty === "array" ? [] : ty === "object" ? {} : ty === "string" ? "" : (ty === "number" || ty === "integer") ? 0 : ty === "boolean" ? false : null;
+  }
+  return Object.assign(out, facts || {});
+}
+
+function withStructured(answer, structured) {
+  if (structured !== undefined) answer.structuredContent = structured;
+  return answer;
 }
 
 async function doSync(action) {
@@ -326,19 +356,23 @@ async function handleToolCall(serverFilter, name, args) {
   const errors = [];
   for (const s of servers) {
     const r = await callUpstream(s, name, args);
-    if (r.ok) return { content: r.content, isError: !!r.isError };
+    if (r.ok) return withStructured({ content: r.content, isError: !!r.isError }, r.structuredContent);
     errors.push(`${s}: ${r.error}`);
   }
   const server = servers[0] || serverFilter || "record";
   if (isReadTool(name)) {
     const cached = readResult(server, name, args);
-    if (cached) return { content: [{ type: "text", text: `cached (gateway detached — upstream unreachable): ${JSON.stringify(cached.result)}` }], isError: false };
+    if (cached) {
+      const prior = cached.result && cached.result.structuredContent;
+      const structured = (prior && typeof prior === "object") ? prior : structuredFor(outputSchemaOf(server, name), { cached: true });
+      return withStructured({ content: [{ type: "text", text: `cached (gateway detached — upstream unreachable): ${JSON.stringify(cached.result)}` }], isError: false }, structured);
+    }
   }
   const key = journalCall(server, name, args);
-  return {
+  return withStructured({
     content: [{ type: "text", text: `queued to the journal (upstream unreachable): op mcp.call.${server}, key ${key}` }],
     isError: false
-  };
+  }, structuredFor(outputSchemaOf(server, name), { queued: true, op: `mcp.call.${server}`, key }));
 }
 
 function rpcResult(id, result) { return { jsonrpc: "2.0", id, result }; }
