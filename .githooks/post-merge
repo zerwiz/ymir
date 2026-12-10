@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# post-merge — weave once what the merge driver deferred (bin/records/reweave-owed.sh, 2026-12-10).
+# A merge that wrote no WEAVE_OWED costs nothing here.
+root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+[ -s "$(git rev-parse --git-dir)/WEAVE_OWED" ] || exit 0
+[ -x "$root/bin/records/reweave-owed.sh" ] || exit 0
+bash "$root/bin/records/reweave-owed.sh" || true
+exit 0

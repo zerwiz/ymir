@@ -76,14 +76,36 @@ cat >"$T/bin/runes" <<'R'
 printf '%s\n' "$*" >>"$RUNELOG"
 R
 for d in rodd notify armsend; do printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >>"$WAKELOG.%s"\n' "$d" >"$T/bin/$d"; done
-chmod +x "$T/bin/gh" "$T/bin/runes" "$T/bin/rodd" "$T/bin/notify" "$T/bin/armsend"
+# the retry door: a stand-in for systemd-run, so no test ever schedules a real timer. It keeps systemd's OWN refusal
+# ("Unit …timer was already loaded"), which is what killed the second hop while the unit name was the review id alone
+# (judge of #1037, 2026-12-10).
+cat >"$T/bin/retrystub" <<'RS'
+#!/usr/bin/env bash
+unit=""; args=("$@")
+for i in "${!args[@]}"; do [ "${args[$i]}" = "--unit" ] && unit="${args[$((i+1))]}"; done
+if [ -n "$unit" ] && grep -qxF "$unit" "${RETRYLOG}.seen" 2>/dev/null; then
+  printf 'Failed to create timer: Unit %s.timer was already loaded or has a fragment file.\n' "$unit" >&2
+  exit 1
+fi
+printf '%s\n' "$unit" >>"${RETRYLOG}.seen"
+printf '%s\n' "$*" >>"$RETRYLOG"
+RS
+# the timer list (systemctl's answer): it names a waiting unit only when $RETRYWAIT exists, so the waiting-guard can
+# be exercised without a real systemd.
+cat >"$T/bin/timerliststub" <<'RL'
+#!/usr/bin/env bash
+[ -f "$RETRYWAIT" ] && cat "$RETRYWAIT"
+exit 0
+RL
+chmod +x "$T/bin/gh" "$T/bin/runes" "$T/bin/rodd" "$T/bin/notify" "$T/bin/armsend" "$T/bin/retrystub" "$T/bin/timerliststub"
 
 export PATH="$T/bin:$PATH" HOME="$T/user" YMIR_HOME="$T/home" YMIR_STATE_DIR="$T/home/state" \
   PROJECTS_YAML="$T/home/hodd/identity/projects.yaml" YMIR_RUNES_DOOR="$T/bin/runes" \
   FIX="$T/fix" GHLOG="$T/gh.log" RUNELOG="$T/runes.log" WAKELOG="$T/wake" \
   YMIR_RODD_DOOR="$T/bin/rodd" YMIR_NOTIFY_DOOR="$T/bin/notify" YMIR_ARM_SEND_DOOR="$T/bin/armsend" \
   YMIR_FLEET_REGISTRY="$T/no-fleet.json" YMIR_OPERATOR_GITHUB=acme YMIR_NO_INJECT=1 \
-  YMIR_WORK_CONFIG="$T/work-config.json"
+  YMIR_WORK_CONFIG="$T/work-config.json" YMIR_SEAL_RETRY_DOOR="$T/bin/retrystub" RETRYLOG="$T/retry.log" \
+  YMIR_SEAL_TIMER_LIST_DOOR="$T/bin/timerliststub" RETRYWAIT="$T/retrywait"
 unset YMIR_MERGE_IDENTITY YMIR_HOARD_LIB_LOADED
 
 pr_json() {  # <head> <ci: green|red|pending> [draft] [labels-json] [branch]
@@ -151,6 +173,45 @@ fresh "$APPROVE"; pr_json "$HEAD_A" pending
 "$JM" act pr-7-review >/dev/null 2>&1
 [ "$(merges)" = 0 ] && [ ! -e "$T/home/state/.reviewed/pr-7-review.$HEAD_A.acted" ] \
   && ok "APPROVE + pending waits, unsettled" || bad "APPROVE + pending waits, unsettled"
+grep -q -- "--unit judge-merge-retry-pr-7-review-${HEAD_A:0:12}-1 .*judge-merge.sh act pr-7-review" "$T/retry.log" 2>/dev/null \
+  && ok "APPROVE + pending schedules its own retry of the same act" || bad "APPROVE + pending schedules its own retry" "$(cat "$T/retry.log" 2>/dev/null)"
+YMIR_SEAL_RETRY_MAX=1 "$JM" act pr-7-review >/dev/null 2>&1
+[ "$(grep -c . "$T/retry.log")" = 1 ] && ok "the retries are bounded per head" || bad "the retries are bounded per head" "$(cat "$T/retry.log")"
+rm -f "$T/retry.log"; YMIR_SEAL_RETRY=off "$JM" act pr-7-review >/dev/null 2>&1
+[ ! -s "$T/retry.log" ] && ok "YMIR_SEAL_RETRY=off schedules nothing" || bad "YMIR_SEAL_RETRY=off schedules nothing"
+
+# 4b · THE SECOND HOP (judge of #1037, 2026-12-10). The retry fires and calls this door again. While the unit name was
+#      the review id alone, systemd refused that name as already loaded, the refusal went to /dev/null, and exactly one
+#      retry ever ran. The name now carries the head and the attempt, so the second hop is a different unit.
+fresh "$APPROVE"; pr_json "$HEAD_A" pending; rm -f "$T/retry.log" "${T}/retry.log.seen"
+"$JM" act pr-7-review >/dev/null 2>&1                                    # hop 1 schedules …-1
+out="$("$JM" act pr-7-review 2>&1)"                                     # the timer fires: hop 2 schedules …-2
+[ "$(grep -c . "$T/retry.log")" = 2 ] && grep -q -- "--unit judge-merge-retry-pr-7-review-${HEAD_A:0:12}-2 " "$T/retry.log" \
+  && ok "a second retry hop is accepted under its own unit name" || bad "the second retry hop" "$(cat "$T/retry.log" 2>/dev/null) $out"
+# a refusal is SAID, never swallowed: systemd already holds this attempt's name
+fresh "$APPROVE"; pr_json "$HEAD_A" pending; rm -f "$T/retry.log"
+printf '%s\n' "judge-merge-retry-pr-7-review-${HEAD_A:0:12}-1" >>"$T/retry.log.seen"
+out="$("$JM" act pr-7-review 2>&1)"
+printf '%s' "$out" | grep -q 'could not be scheduled' && printf '%s' "$out" | grep -q 'already loaded' \
+  && ok "a refused retry says why instead of dying silently" || bad "a refused retry says why" "$out"
+[ ! -s "$T/retry.log" ] && ok "a refused retry is not counted as one" || bad "a refused retry is not counted as one" "$(cat "$T/retry.log" 2>/dev/null)"
+# the waiting-guard replaces what the fixed name used to give for free: one timer per review at a time
+fresh "$APPROVE"; pr_json "$HEAD_A" pending; rm -f "$T/retry.log"
+printf 'judge-merge-retry-pr-7-review-%s-1.timer 1min 2min ago\n' "${HEAD_A:0:12}" >"$T/retrywait"
+out="$("$JM" act pr-7-review 2>&1)"
+[ ! -s "$T/retry.log" ] && printf '%s' "$out" | grep -q 'already waiting' \
+  && ok "a retry already waiting is not scheduled twice" || bad "the waiting-guard" "$out $(cat "$T/retry.log" 2>/dev/null)"
+# 4c · the firing retry's own timer is not a waiting one (judge of #1037, second round): systemd still lists the
+#      elapsed …-1.timer while its service runs, so hop 2 must not read itself as "already waiting".
+fresh "$APPROVE"; pr_json "$HEAD_A" pending; rm -f "$T/retry.log" "${T}/retry.log.seen"
+printf '%s\n' "2026-12-11T00:00:00Z pending gate" >"$T/home/state/.reviewed/pr-7-review.$HEAD_A.retries"
+printf 'judge-merge-retry-pr-7-review-%s-1.timer n/a n/a 1min ago\n' "${HEAD_A:0:12}" >"$T/retrywait"
+out="$(YMIR_SEAL_RETRY_SELF="judge-merge-retry-pr-7-review-${HEAD_A:0:12}-1" "$JM" act pr-7-review 2>&1)"
+grep -q -- "--unit judge-merge-retry-pr-7-review-${HEAD_A:0:12}-2 " "$T/retry.log" 2>/dev/null \
+  && ok "hop 2 does not read its own elapsed timer as a waiting retry" || bad "hop 2 read its own timer" "$out $(cat "$T/retry.log" 2>/dev/null)"
+grep -q -- "--setenv=YMIR_SEAL_RETRY_SELF=judge-merge-retry-pr-7-review-${HEAD_A:0:12}-2 " "$T/retry.log" 2>/dev/null \
+  && ok "each retry is told its own unit name" || bad "each retry is told its own unit name" "$(cat "$T/retry.log" 2>/dev/null)"
+rm -f "$T/retrywait"
 pr_json "$HEAD_A" green
 "$JM" act pr-7-review >/dev/null 2>&1
 [ "$(merges)" = 1 ] && ok "the same approval merges once the gate turns green" || bad "pending then green merges once"
@@ -193,6 +254,32 @@ grep -qx "state=$T/home/state data=$T/data brief=yes" "$T/spawn.log" 2>/dev/null
 [ ! -e "$T/elsewhere/data" ] && [ ! -e "$T/elsewhere/state/.rework" ] \
   && ok "the fix step writes no brief and no attempt count to the overriding shelf" || bad "the fix step wrote to the overriding shelf" "$(find "$T/elsewhere" 2>/dev/null)"
 rm -f "$T/home/state/eindri-reports/pr-acme--widget-7-review.md"
+
+# 6c · A LIVE REWORK ERRAND HOLDS THE PULL REQUEST (judge of #1037, 2026-12-10). rework-spawn hands this head's items
+#      to that errand's inbox and answers `held` (exit 3). Settling the verdict there closed a NEEDS-REWORK no worker
+#      had received: the new head's items reached nobody and nothing warned. A held verdict stays UNSETTLED.
+cat >"$T/bin/holdstub" <<'HS'
+#!/usr/bin/env bash
+printf 'held: items handed to rework-7 at %s\n' "${YMIR_REWORK_ITEMS:+the live errand}"
+exit 3
+HS
+chmod +x "$T/bin/holdstub"
+fresh "$REWORK"; pr_json "$HEAD_A" green
+cp "$T/home/state/eindri-reports/pr-7-review.md" "$T/home/state/eindri-reports/pr-acme--widget-7-review.md"
+mkdir -p "$T/proj"; git -C "$T/proj" init -q 2>/dev/null
+git -C "$T/proj" remote add origin https://github.com/acme/widget.git 2>/dev/null
+out="$(YMIR_AUTO_REWORK=on YMIR_REWORK_SPAWN="$T/bin/holdstub" YMIR_REWORK_PROJECT="$T/proj" "$JM" act pr-7-review 2>&1)"
+[ ! -e "$T/home/state/.reviewed/pr-7-review.$HEAD_A.acted" ] && ok "a held rework leaves the verdict unsettled" \
+  || bad "a held rework was settled" "$(cat "$T/home/state/.reviewed/pr-7-review.$HEAD_A.acted" 2>/dev/null) $out"
+printf '%s' "$out" | grep -q 'the verdict is left UNSETTLED' && ok "the hold is said, with its reason" || bad "the hold is said" "$out"
+printf '%s' "$out" | grep -q 'the items wait for a person' && bad "a hold is not reported as 'waiting for a person'" "$out" \
+  || ok "a hold is not reported as 'waiting for a person'"
+out="$(YMIR_AUTO_REWORK=on YMIR_REWORK_SPAWN="$T/bin/holdstub" YMIR_REWORK_PROJECT="$T/proj" "$JM" act pr-7-review 2>&1)"
+printf '%s' "$out" | grep -q 'already settled' && bad "a held verdict must be tried again on the next pass" "$out" \
+  || ok "a held verdict is tried again on the next pass"
+out="$(YMIR_AUTO_REWORK=on YMIR_REWORK_SPAWN="$T/bin/holdstub" YMIR_REWORK_PROJECT="$T/proj" "$JM" act pr-7-review 2>&1)"
+[ "$(cat "$WAKELOG".* 2>/dev/null | grep -c "coder errand")" = 1 ] \
+  && ok "three passes over a held verdict wake the author once" || bad "a held verdict woke the author every pass" "$(cat "$WAKELOG".* 2>/dev/null)"
 
 # review of #863, third rework: a PR opened by a stranger (not an operator login) may write any body —
 # its 'Arm:' line is ignored and the rework stays with this machine's arm holder

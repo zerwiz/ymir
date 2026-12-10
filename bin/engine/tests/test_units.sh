@@ -241,5 +241,21 @@ t "Gróa no longer skips a missing pin" bash -c '! grep -q "no pinned runtime co
 t "runtime-deploy takes its units from the register" grep -q 'list --restart' "$ROOT/bin/engine/runtime-deploy.sh"
 t "no unit writer left names the tree it ran from" bash -c '! grep -nE "WorkingDirectory=\$ROOT|ExecStart=.*\$ROOT/bin" "$0"/bin/mail/install.sh "$0"/bin/forge/{issue-watch,queue-warden,review-watch,ship-watch,pr-watch,review-seat,review-shelf}.sh' "$ROOT"
 
+# A TIMER THE REGISTER OWES STARTS AT BOOT (2026-12-10): a rendered timer that reads `disabled` is enabled and
+# started; a masked one (the deliberate off) is left alone. systemctl is a stand-in that logs what it is asked.
+SC="$T/systemctl-stub"; SCLOG="$T/systemctl.log"; : >"$SCLOG"
+cat >"$SC" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$SCLOG"
+[ "$2" = is-enabled ] || exit 0
+case "$3" in review-watch.timer) echo disabled; exit 1 ;; queue-warden.timer) echo masked; exit 1 ;; *) echo enabled ;; esac
+STUB
+chmod +x "$SC"
+out="$(env -u YMIR_UNITS_NO_SYSTEMCTL YMIR_UNITS_SYSTEMCTL="$SC" SCLOG="$SCLOG" YMIR_RUNTIME_DIR="$PIN" \
+  bash "$ROOT/bin/engine/units.sh" write 2>&1)"
+t "a disabled timer the register owes is enabled and started" grep -qx -- "--user enable --now review-watch.timer" "$SCLOG"
+t "a masked timer is left off" bash -c '! grep -q -- "enable --now queue-warden.timer" "$0"' "$SCLOG"
+t "the run names the timer it enabled" bash -c 'printf "%s" "$0" | grep -q "review-watch.*enabled"' "$out"
+
 printf 'test_units: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
