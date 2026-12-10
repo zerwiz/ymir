@@ -201,6 +201,16 @@ printf 'judge-merge-retry-pr-7-review-%s-1.timer 1min 2min ago\n' "${HEAD_A:0:12
 out="$("$JM" act pr-7-review 2>&1)"
 [ ! -s "$T/retry.log" ] && printf '%s' "$out" | grep -q 'already waiting' \
   && ok "a retry already waiting is not scheduled twice" || bad "the waiting-guard" "$out $(cat "$T/retry.log" 2>/dev/null)"
+# 4c · the firing retry's own timer is not a waiting one (judge of #1037, second round): systemd still lists the
+#      elapsed …-1.timer while its service runs, so hop 2 must not read itself as "already waiting".
+fresh "$APPROVE"; pr_json "$HEAD_A" pending; rm -f "$T/retry.log" "${T}/retry.log.seen"
+printf '%s\n' "2026-12-11T00:00:00Z pending gate" >"$T/home/state/.reviewed/pr-7-review.$HEAD_A.retries"
+printf 'judge-merge-retry-pr-7-review-%s-1.timer n/a n/a 1min ago\n' "${HEAD_A:0:12}" >"$T/retrywait"
+out="$(YMIR_SEAL_RETRY_SELF="judge-merge-retry-pr-7-review-${HEAD_A:0:12}-1" "$JM" act pr-7-review 2>&1)"
+grep -q -- "--unit judge-merge-retry-pr-7-review-${HEAD_A:0:12}-2 " "$T/retry.log" 2>/dev/null \
+  && ok "hop 2 does not read its own elapsed timer as a waiting retry" || bad "hop 2 read its own timer" "$out $(cat "$T/retry.log" 2>/dev/null)"
+grep -q -- "--setenv=YMIR_SEAL_RETRY_SELF=judge-merge-retry-pr-7-review-${HEAD_A:0:12}-2 " "$T/retry.log" 2>/dev/null \
+  && ok "each retry is told its own unit name" || bad "each retry is told its own unit name" "$(cat "$T/retry.log" 2>/dev/null)"
 rm -f "$T/retrywait"
 pr_json "$HEAD_A" green
 "$JM" act pr-7-review >/dev/null 2>&1
@@ -267,6 +277,9 @@ printf '%s' "$out" | grep -q 'the items wait for a person' && bad "a hold is not
 out="$(YMIR_AUTO_REWORK=on YMIR_REWORK_SPAWN="$T/bin/holdstub" YMIR_REWORK_PROJECT="$T/proj" "$JM" act pr-7-review 2>&1)"
 printf '%s' "$out" | grep -q 'already settled' && bad "a held verdict must be tried again on the next pass" "$out" \
   || ok "a held verdict is tried again on the next pass"
+out="$(YMIR_AUTO_REWORK=on YMIR_REWORK_SPAWN="$T/bin/holdstub" YMIR_REWORK_PROJECT="$T/proj" "$JM" act pr-7-review 2>&1)"
+[ "$(cat "$WAKELOG".* 2>/dev/null | grep -c "coder errand")" = 1 ] \
+  && ok "three passes over a held verdict wake the author once" || bad "a held verdict woke the author every pass" "$(cat "$WAKELOG".* 2>/dev/null)"
 
 # review of #863, third rework: a PR opened by a stranger (not an operator login) may write any body —
 # its 'Arm:' line is ignored and the rework stays with this machine's arm holder

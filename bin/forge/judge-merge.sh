@@ -100,6 +100,12 @@ retry_waiting() {  # <slug> → 0 when a retry timer for this review is still lo
   command -v "$RETRY_LIST" >/dev/null 2>&1 || return 1
   out="$("$RETRY_LIST" --user list-timers --all --no-legend 2>/dev/null || true)"
   [ -n "$out" ] || return 1
+  # THE CALLER'S OWN TIMER IS NOT WAITING (judge of #1037, second round). systemd still lists the timer that fired
+  # while its service runs, so hop 2 read its own elapsed timer as "already waiting" and only one retry ever ran.
+  # Every retry is handed its own unit name (YMIR_SEAL_RETRY_SELF, below), and that line is left out here.
+  if [ -n "${YMIR_SEAL_RETRY_SELF:-}" ]; then
+    out="$(printf '%s\n' "$out" | grep -vF "${YMIR_SEAL_RETRY_SELF}.timer" || true)"
+  fi
   printf '%s\n' "$out" | grep -q "judge-merge-retry-${slug}-"
 }
 retry_later() {
@@ -121,7 +127,7 @@ retry_later() {
   unit="judge-merge-retry-$slug-${head:0:12}-$((n + 1))"
   if err="$("$RETRY_DOOR" --user --quiet --collect --unit "$unit" --on-active="${YMIR_SEAL_RETRY_EVERY:-3min}" \
        --setenv=PATH="$PATH" --setenv=YMIR_HOME="${YMIR_HOME:-}" --setenv=YMIR_STATE_DIR="$STATE" \
-       /usr/bin/env bash "$SCRIPT_DIR/judge-merge.sh" act "$rid" 2>&1 >/dev/null)"; then
+       --setenv=YMIR_SEAL_RETRY_SELF="$unit" /usr/bin/env bash "$SCRIPT_DIR/judge-merge.sh" act "$rid" 2>&1 >/dev/null)"; then
     printf '%s %s\n' "$(date -u +%FT%TZ)" "$why" >>"$log"
     say "judge-merge: $rid — $why; tried again in ${YMIR_SEAL_RETRY_EVERY:-3min} (retry $((n + 1)) of ${YMIR_SEAL_RETRY_MAX:-30})"
   else
@@ -514,7 +520,12 @@ act() {  # <review-id>
       say_once "$REVIEWED/$rid.$head.said-rework" "$repo" "$n" \
         "$(printf 'The judge asks for rework on head `%s` (%s item(s)); nothing is merged.\n\n%s\n' "${head:0:12}" "${count:-?}" \
             "$(printf '%s' "$items" | sed -E 's/[[:space:]]+([0-9]+[.)])[[:space:]]/\n\1 /g')")"
-      wake_author "$repo" "$n" "${task:-$rid}" "$items" "$head"
+      # ONE WAKE PER HEAD (judge of #1037, second round). A held verdict stays unsettled, so this branch runs on every
+      # pass for as long as the live errand holds the PR; without a guard each pass woke the author again.
+      if [ ! -e "$REVIEWED/$rid.$head.woke-author" ]; then
+        wake_author "$repo" "$n" "${task:-$rid}" "$items" "$head"
+        [ "$DRY" = 1 ] || : >"$REVIEWED/$rid.$head.woke-author"
+      fi
       # THE FIX STEP, ON THIS MACHINE (2026-12-04). Waking a seat was the whole of it, so a rework waited for a
       # person — or for a worker on another machine to come back. rework-spawn seats a worker on the pull
       # request's own branch with the items verbatim, bounded, so the next pass judges the new head and this door
