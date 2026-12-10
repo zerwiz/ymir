@@ -100,6 +100,16 @@
   contract: 1
   moved: zerwiz/hvergelmir@2f7ce719f511   # left Ymir with its history, 2026-11-19 (bin/apps/split-ledger.py verify: nothing lost)
 
+- id: himinbjorg
+  name: Himinbjörg
+  repo: apps/himinbjorg
+  posture: direct-PR
+  git: { host: github.com, owner: zerwiz, repo: himinbjorg, remote: origin, default_branch: main, auth: gh }
+  home: himinbjorg
+  kind: electron
+  contract: 1
+  install_default: heart   # the watchtower runs where the services it watches run (plan 370)
+
 - id: rodd
   name: Rödd
   repo: apps/rodd
