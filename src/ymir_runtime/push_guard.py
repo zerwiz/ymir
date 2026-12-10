@@ -10,8 +10,10 @@ simple commands and judges each one's own arguments:
             `gh pr merge`, with its flags anywhere
   allowed   everything else, the errand's own branch and its pull request included
 
-Text inside a quoted argument or a heredoc body is data. The text of `bash -c`, `eval` and
-`$(…)` is a command and is judged too. The profile's other deny rules still apply.
+Text inside a quoted argument or a heredoc body is data. The text of `bash -c`, `eval`, `$(…)`
+and its old spelling `` `…` `` is a command and is judged too. A wrapper's own options are skipped
+before the command it runs is judged, so `sudo -u x git push origin main`, `env -i …` and
+`time -p …` are read as the push they carry. The profile's other deny rules still apply.
 
 CLI:
   push_guard.py hook               a Claude Code PreToolUse hook (JSON on stdin)
@@ -30,7 +32,19 @@ _SEPARATORS = set(";&|()")
 _HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
 _ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 _WRAPPERS = frozenset({"env", "nohup", "command", "exec", "sudo", "time", "stdbuf", "setsid",
-                       "then", "do", "else", "if", "elif", "while", "until", "!", "{"})
+                       "timeout", "then", "do", "else", "if", "elif", "while", "until", "!", "{"})
+# the options of a wrapper that swallow the word after them; any other option is a flag alone
+_WRAPPER_VALUE_OPTIONS = {
+    "sudo": frozenset({"-C", "-D", "-g", "-h", "-p", "-R", "-r", "-t", "-T", "-U", "-u",
+                       "--close-from", "--chdir", "--group", "--host", "--prompt", "--chroot",
+                       "--role", "--type", "--command-timeout", "--other-user", "--user"}),
+    "env": frozenset({"-u", "-C", "-S", "-P", "-a",
+                      "--unset", "--chdir", "--split-string", "--argv0"}),
+    "exec": frozenset({"-a"}),
+    "time": frozenset({"-f", "-o", "--format", "--output"}),
+    "stdbuf": frozenset({"-i", "-o", "-e", "--input", "--output", "--error"}),
+    "timeout": frozenset({"-s", "-k", "--signal", "--kill-after"}),
+}
 _SHELLS = frozenset({"bash", "sh", "zsh", "dash"})
 _GIT_VALUE_OPTIONS = frozenset({"-C", "-c", "--git-dir", "--work-tree", "--namespace"})
 _PUSH_VALUE_OPTIONS = frozenset({"-o", "--push-option", "--receive-pack", "--exec", "--repo"})
@@ -97,17 +111,29 @@ def simple_commands(command: str) -> list[list[str]]:
     return [c for c in commands if c]
 
 
+def _option_end(argv: list[str], start: int, value_options: frozenset[str]) -> int:
+    """The first word from `start` that is neither an option nor an option's value."""
+    i = start
+    while i < len(argv):
+        word = argv[i]
+        if word == "--":  # the wrapper's own end of options
+            return i + 1
+        if not word.startswith("-") or word == "-":
+            return i
+        i += 2 if word in value_options else 1
+    return i
+
+
 def _unwrap(argv: list[str]) -> list[str]:
     i = 0
     while i < len(argv):
         word = argv[i]
-        if _ASSIGNMENT.match(word) or word in _WRAPPERS:
+        if _ASSIGNMENT.match(word):
             i += 1
-        elif word == "timeout":
-            i += 1
-            while i < len(argv) and argv[i].startswith("-"):
-                i += 2 if argv[i] in ("-s", "-k", "--signal", "--kill-after") else 1
-            i += 1  # the duration
+        elif word in _WRAPPERS:
+            i = _option_end(argv, i + 1, _WRAPPER_VALUE_OPTIONS.get(word, frozenset()))
+            if word == "timeout":
+                i += 1  # the duration the command is given
         else:
             break
     return argv[i:]
@@ -115,18 +141,25 @@ def _unwrap(argv: list[str]) -> list[str]:
 
 def _judge_push(args: list[str]) -> str:
     positionals: list[str] = []
+    named_remote = False  # `--repo origin` / `--repo=origin` takes the remote's place
     i = 0
     while i < len(args):
         word = args[i]
         if word in ("--all", "--mirror"):
             return f"git push {word} would push main too"
         if word in _PUSH_VALUE_OPTIONS:
+            named_remote = named_remote or word == "--repo"
             i += 2
+            continue
+        if word.startswith("--repo="):
+            named_remote = True
+            i += 1
             continue
         if not word.startswith("-"):
             positionals.append(word)
         i += 1
-    for refspec in positionals[1:]:  # the first positional is the remote
+    refspecs = positionals if named_remote else positionals[1:]  # else the first is the remote
+    for refspec in refspecs:
         target = refspec.lstrip("+").rsplit(":", 1)[-1].removeprefix("refs/heads/")
         if target in PROTECTED:
             return f"a push to {target} — a change leaves by pull request from its own branch"
@@ -173,7 +206,7 @@ def judge(command: str, *, depth: int = 0) -> str:
     if depth > 3:
         return ""
     bare = _strip_heredocs(command)
-    for inner in re.findall(r"\$\(([^()]*)\)", bare):
+    for inner in re.findall(r"\$\(([^()]*)\)", bare) + re.findall(r"`([^`]*)`", bare):
         reason = judge(inner, depth=depth + 1)
         if reason:
             return reason

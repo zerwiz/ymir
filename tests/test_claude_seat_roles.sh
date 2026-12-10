@@ -135,8 +135,15 @@ raw = [
     "gh api graphql -f query='mutation{mergeBranch(input:{}){clientMutationId}}'",
     "git push origin main",
     "git push --force origin eindri/x",
+    # the judge's fourth review (#1035): the guard, not the deleted wildcard, must read these
+    "git push --repo origin main",
+    "git push --repo=origin main",
+    "`git push origin main`",
+    "echo `git push origin main`",
+    "sudo -u x git push origin main",
 ]
 plain = ["git push origin eindri/x", "git push -u origin eindri/judge-permissions", "git push origin eindri/main-fix",
+         "git push --repo origin eindri/x", "git push --repo=origin eindri/x", "echo `git push origin eindri/x`",
          "git status --short", "gh pr view 12 --json state", "git diff origin/main...HEAD",
          "gh pr view 12 --json mergeable,mergeStateStatus", "gh pr -R owner/repo view 12", "gh alias list"]
 fails = 0

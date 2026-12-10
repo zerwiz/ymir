@@ -47,6 +47,8 @@ STILL_REFUSED = (
     "git push origin +master",
     "git push --all origin",
     "git push --mirror origin",
+    "git push --repo origin main",
+    "git push --repo=origin main",
     "timeout 120 git push upstream main 2>&1 | tail -1",
     "bash -c 'git push upstream main'",
     "echo ok\ngit push upstream master",
@@ -55,6 +57,32 @@ STILL_REFUSED = (
     "gh -R owner/repo pr merge 12",
     "gh pr -R owner/repo merge 12 --admin",
     'echo "$(gh pr merge 12)"',
+)
+
+# The guard's own reading of the command, without the profile's wildcards over the whole line:
+# each of these was allowed by the guard alone on head b45299b, so the deny list masked it.
+GUARD_REFUSED = (
+    "git push --repo origin main",
+    "git push --repo=origin main",
+    "git push --repo=upstream HEAD:main",
+    "`git push origin main`",
+    "echo `git push origin main`",
+    "sudo -u x git push origin main",
+    "sudo -E -u root git push upstream master",
+    "sudo --user=root git push origin main",
+    "env -i git push origin main",
+    "time -p git push origin main",
+)
+
+GUARD_ALLOWED = (
+    "git push --repo origin eindri/x",
+    "git push --repo=origin eindri/x",
+    "sudo -u x git push origin eindri/x",
+    "sudo -u x git push -u origin eindri/x",
+    "echo `git push origin eindri/x`",
+    "timeout 120 git push -u origin eindri/x 2>&1 | tail -1",
+    "git commit -m 'never git push origin main'",
+    "git push origin eindri/main-fix",
 )
 
 
@@ -104,6 +132,22 @@ class ReplayTest(unittest.TestCase):
                         "git push origin eindri/main-fix", "git fetch origin main && git push -u origin eindri/x"):
             with self.subTest(command):
                 self.assertEqual(push_guard.judge(command), "")
+
+    def test_the_guard_alone_refuses_what_the_deny_list_masked(self) -> None:
+        # the judge of #1035: `--repo`, backticks and sudo's options reached main while the
+        # profile's wildcards, not the guard, were what refused the plain spelling
+        for command in GUARD_REFUSED:
+            with self.subTest(command):
+                self.assertNotEqual(push_guard.judge(command), "")
+                self.assertEqual(self.decide(command), "deny")
+
+    def test_the_guard_alone_still_passes_the_errands_own_push(self) -> None:
+        for command in GUARD_ALLOWED:
+            with self.subTest(command):
+                self.assertEqual(push_guard.judge(command), "")
+                if command.startswith("sudo"):
+                    continue  # the profile denies sudo itself; the push it carries is still read here
+                self.assertEqual(self.decide(command), "allow")
 
     def test_broken_quoting_opens_nothing(self) -> None:
         self.assertNotEqual(push_guard.judge('git push upstream main "'), "")
