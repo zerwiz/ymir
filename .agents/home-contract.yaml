@@ -276,6 +276,12 @@ contract:
   - path: config/cron.yaml
     kind: defaulted
     template: .agents/config/cron.yaml.example
+  - path: config/reap-repos.txt
+    kind: defaulted
+    template: .agents/config/reap-repos.txt.example
+    door: "-"
+    required: false
+    why: "the repositories the reap watch counts (plan 403); with no file, only the runtime's own repository is watched"
     door: "-"
     required: true
     why: "the schedule; absent, the shipped default runs and the operator's edits have nowhere to live"
