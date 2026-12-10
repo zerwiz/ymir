@@ -17,13 +17,22 @@ Two faults made the same item come back.
   before the push, and to fix every finding in a touched file.
 - `.agents/assets/templates/review-brief.template.md`: the judge names the class and lists every instance, and runs
   `lessons-guard.sh --head origin/<branch>` first.
+- The verdict log and the `lessons` action met #1037's retry and held-verdict work in `bin/forge/judge-merge.sh` (judge
+  of #1039, 2026-12-11). `origin/main` was merged into the branch and both sides are kept: the per-attempt retry unit
+  name, the waiting-guard, the printed refusal, the one-wake-per-head guard and the held verdict stand beside the
+  verdict log and `lessons`. The header's `--help` range is main's range form (`2,/^# Exit:/p`), not a line count, so
+  the usage line this change adds is printed (a fixed `2,47p` had fallen out of date).
 
 ### Proof
 
-- `bin/forge/tests/test_judge_merge.sh`: 88 passed. New: a verdict is logged once with its items split; a second act on
-  the same head logs nothing; `lessons` counts the rule an item cites.
-- `bin/forge/tests/test_rework_spawn.sh`: 46 passed. New: the brief asks for the class, and names the wards as a command.
+- `bin/forge/tests/test_judge_merge.sh`: 99 passed on the merged head — both sides' cases (the retry hops, the waiting
+  guard, the held verdict) and this change's (the verdict logged once per head, `lessons` counting the rule an item
+  cites).
+- `bin/forge/tests/test_rework_spawn.sh`: 58 passed on the merged head.
+- `bash bin/forge/judge-merge.sh --help` prints the `lessons` usage line and the `Exit:` line.
 
 ## CHANGE LOG
 
 - 2026-12-10 — forseti (the heart's PR loop), for the operator. Source: the operator, 2026-12-10, "Fix all problems".
+- 2026-12-11 — forseti (rework errand `rework-1039-3d23ef9`): `origin/main` merged into the branch and both sides of
+  `judge-merge.sh` recorded, with the `--help` range in its range form. Source: the judge of #1039, item 1.
