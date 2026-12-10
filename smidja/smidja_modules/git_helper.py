@@ -70,6 +70,25 @@ def commit_all(message: str) -> str:
     return _git("rev-parse", "--short", "HEAD")
 
 
+def commit_all_or_landed(message: str, *, since: str) -> tuple[str, str]:
+    """`(short sha, note)` — commit the tree, or name the commit the agent already made.
+
+    `since` is HEAD *before the agent phase* whose work this commit lands. A builder has `bash`, so it
+    can commit its own work and leave the phase a clean tree. Measured on this road's first seated proof
+    run (`c70e09b8`): the builder ran `git add` + `git commit` itself, and `commit_all` refused with
+    "nothing to commit", failing a run whose work was already saved. A clean tree whose HEAD has moved
+    since `since` IS the work on record — return that sha and say so. A clean tree that did not move is
+    still a phase that produced nothing, and still fails.
+    """
+    try:
+        return commit_all(message), ""
+    except RuntimeError as exc:
+        head = rev("HEAD")
+        if "nothing to commit" not in str(exc) or head == since:
+            raise
+        return short_sha(head), "already committed by the agent; this phase wrote nothing twice"
+
+
 def changed_files() -> list[str]:
     out = _git("status", "--porcelain")
     return [line[3:] for line in out.splitlines() if line]

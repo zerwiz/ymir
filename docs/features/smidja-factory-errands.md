@@ -74,7 +74,9 @@ Test command: `python3 -m unittest tests.test_status`
   model is written into a config file; the smithy's own config leaves the model empty and the factory fills it.
   The provider's key is read from the vault (`secrets/platform.env`) at the moment of the run and written nowhere.
   Which variable a provider's key comes from is `$YMIR_HOME/config/vault-keys.yaml` (`provider: VARIABLE`, one a
-  line); a provider the file does not name falls to the documented default in `src/ymir_runtime/factory.py`.
+  line) — the only source of that table. The repository ships the shape at `config/vault-keys.yaml.example`; the
+  factory carries no provider default, so a provider the file does not name gets no key handed to its lane, and
+  the fix is one line in your own file.
 - The local rail (`SMIDJA_LOCAL_MODEL`) is a fallback only, used when no online model is served. The errand's status
   log says which lane the run took. A model you name is never swapped for another.
 - Review work, research, and work on an existing pull request always go to a pane.
@@ -95,5 +97,8 @@ Test command: `python3 -m unittest tests.test_status`
 
 - **2026-12-10** — written with the feature. Re-stated the same day with the rework of pull request #1028: no model
   is written into a config file (the factory fills it), the provider-to-variable table is the operator's
-  `$YMIR_HOME/config/vault-keys.yaml`, and a forced `--factory sdlc` refuses a seat without `uv` or `pi`. Source: the
-  judge's items 5 and 7.
+  `$YMIR_HOME/config/vault-keys.yaml` and nothing else (the shipped `config/vault-keys.yaml.example` documents the
+  shape), and a forced `--factory sdlc` refuses a seat without `uv` or `pi`. Source: the judge's items 5 and 7.
+- **2026-12-10** — second rework: the vault-key table has no default provider in code any more (`VAULT_KEYS_DEFAULT`
+  is gone); `vault_keys(env)` reads the operator's file, or returns an empty table. Source: the judge's items at
+  head `713fedfb`:

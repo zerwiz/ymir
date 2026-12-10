@@ -24,7 +24,10 @@ import * as os from "os";
 import * as path from "path";
 import { applyExtensionDefaults } from "./themeMap.ts";
 
-const FALLBACK_MODEL = "openrouter/google/gemini-3.5-flash";
+// The model a subagent runs on when the parent names none: the operator's own word, never ours
+// (RULES/07-A — no model id in shipped code, and no default that claims someone else's machine).
+// An empty value means "no model is named", and the spawn is refused rather than guessed.
+const SUBAGENT_MODEL = (process.env.SMIDJA_SUBAGENT_MODEL ?? "").trim();
 const THINKING_OVERRIDES = ["low", "medium", "high", "xhigh"] as const;
 type ThinkingOverride = (typeof THINKING_OVERRIDES)[number];
 
@@ -237,8 +240,18 @@ export default function (pi: ExtensionAPI) {
 			&& parentProvider !== "unknown" && parentModelId !== "unknown";
 		const parentModel = hasParentModel
 			? `${parentProvider}/${parentModelId}`
-			: FALLBACK_MODEL;
+			// a continuation keeps the model the subagent already runs on; otherwise the operator's env
+			: (state.model?.trim() || SUBAGENT_MODEL);
 		const model = options.model?.trim() || parentModel;
+		if (!model) {
+			ctx.ui.notify(
+				`Subagent #${state.id} was not started: this harness names no model, no --model was given, ` +
+					"and SMIDJA_SUBAGENT_MODEL is unset. Pass --model provider/model or set SMIDJA_SUBAGENT_MODEL.",
+				"error",
+			);
+			state.status = "error";
+			return Promise.resolve();
+		}
 		const thinking = options.thinking || pi.getThinkingLevel();
 		state.model = model;
 		state.thinking = thinking;
@@ -337,7 +350,7 @@ export default function (pi: ExtensionAPI) {
 		parameters: Type.Object({
 			task: Type.String({ description: "The complete task description for the subagent to perform" }),
 			model: Type.Optional(Type.String({
-				description: "Leave blank or omit unless the user explicitly requests a specific model. Do not choose a different model autonomously. When explicitly requested, provide the override in provider/model form. The default reuses the parent caller's current model and falls back to openrouter/google/gemini-3.5-flash only if the parent has no model.",
+				description: "Leave blank or omit unless the user explicitly requests a specific model. Do not choose a different model autonomously. When explicitly requested, provide the override in provider/model form. The default reuses the parent caller's current model; when the parent names none, SMIDJA_SUBAGENT_MODEL is read, and with that unset too the spawn is refused.",
 			})),
 			thinking: StringEnum([...THINKING_OVERRIDES], {
 				description: "Required thinking level. Use low for lightweight/simple tasks; medium for routine tasks needing moderate reasoning; high for complex, multi-step, or ambiguous work; and xhigh for the hardest tasks or when accuracy and performance are critical. Pi may clamp the value to the selected model's supported maximum.",
@@ -522,6 +535,13 @@ export default function (pi: ExtensionAPI) {
 			fs.mkdirSync(persistentDir, { recursive: true });
 
 			await spawnPromise;
+			if (!state.model) {
+				// refused before spawn (RULES/07-A): no model was named anywhere, so say so plainly
+				return {
+					content: [{ type: "text", text: `[sub-agent ${subagentType} not started: no model named — pass --model or set SMIDJA_SUBAGENT_MODEL]` }],
+					details: { subagent_type: subagentType, surface: "task-tool" },
+				};
+			}
 			try { fs.copyFileSync(state.sessionFile, persistentPath); } catch {}
 
 			const result = state.textChunks.join("");
@@ -572,7 +592,7 @@ export default function (pi: ExtensionAPI) {
 
 			// Fire-and-forget
 			spawnAgent(state, task, ctx, parsed.options);
-			ctx.ui.notify(`Subagent #${id}: ${state.model} (${state.thinking} thinking)`, "info");
+			if (state.model) ctx.ui.notify(`Subagent #${id}: ${state.model} (${state.thinking} thinking)`, "info");
 		},
 	});
 
@@ -626,7 +646,7 @@ export default function (pi: ExtensionAPI) {
 
 			// Fire-and-forget — reuses the same sessionFile for conversation history
 			spawnAgent(state, prompt, ctx, parsed.options);
-			ctx.ui.notify(`Subagent #${num}: ${state.model} (${state.thinking} thinking)`, "info");
+			if (state.model) ctx.ui.notify(`Subagent #${num}: ${state.model} (${state.thinking} thinking)`, "info");
 		},
 	});
 

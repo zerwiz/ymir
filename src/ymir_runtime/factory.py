@@ -46,10 +46,11 @@ CHAINS = {
     "sdlc": Chain("smidja_simple_sdlc.py", ("plan", "build", "test", "review", "document")),
 }
 CONFIG = "smidja/smidja_smidja_config/smidja.config.yaml"
-#: the DOCUMENTED DEFAULT for a provider whose key lives in the vault: provider → the variable pi reads.
-#: The live table is the operator's own file, `$YMIR_HOME/config/vault-keys.yaml` (one `<provider>: <VARIABLE>`
-#: per line), so a provider this house does not ship needs no code change (RULES/07, one default, one place).
-VAULT_KEYS_DEFAULT = {"opencode-go": "OPENCODE_API_KEY"}
+#: The ONE table of provider → the variable pi reads for its key: the operator's own file,
+#: `$YMIR_HOME/config/vault-keys.yaml` (one `<provider>: <VARIABLE>` per line). It is the only source —
+#: no default provider lives in this code, because a provider named here is a claim about someone
+#: else's machine (RULES/07-A). `config/vault-keys.yaml.example` documents the shape; the live file is
+#: the operator's and stays in the home.
 VAULT_KEYS_FILE = ("config", "vault-keys.yaml")
 _LOCAL = ("llama", "ollama", "lmstudio", "local")
 
@@ -156,12 +157,13 @@ def is_local(model: str) -> bool:
 
 
 def vault_keys(env: Mapping[str, str]) -> dict[str, str]:
-    """provider → the variable pi reads: the operator's file over the documented default.
+    """provider → the variable pi reads: the operator's file, and nothing else.
 
     `vault-keys.yaml` is read without a YAML library because the engine is stdlib only: a line per provider,
-    `provider: VARIABLE`, comments and blank lines ignored. A file that cannot be read leaves the default.
+    `provider: VARIABLE`, comments and blank lines ignored. No file means no table — never a provider this
+    code invented, and never one the operator did not name (RULES/07-A).
     """
-    keys = dict(VAULT_KEYS_DEFAULT)
+    keys: dict[str, str] = {}
     try:
         text = paths.ymir_home(env).joinpath(*VAULT_KEYS_FILE).read_text(encoding="utf-8")
     except OSError:

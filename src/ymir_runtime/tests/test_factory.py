@@ -135,11 +135,23 @@ class Model(unittest.TestCase):
 
     def test_the_online_key_comes_from_the_vault(self):
         def run(argv, **_):
-            return proc.Completed(argv, 0, "export OTHER=1\nexport OPENCODE_API_KEY='k y'\n", "")
+            return proc.Completed(argv, 0, "export OTHER=1\nexport ACME_API_KEY='k y'\n", "")
 
-        got = factory.lane_env("opencode-go/m", root=Path("/r"), env={}, runner=run)
-        self.assertEqual(got, {"OPENCODE_API_KEY": "k y"})
-        self.assertEqual(factory.lane_env("llama-swap/m", root=Path("/r"), env={}, runner=run), {})
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            (home / "config").mkdir()
+            (home / "config" / "vault-keys.yaml").write_text(
+                "# the operator's own table\nacme: ACME_API_KEY\n", encoding="utf-8")
+            env = {"YMIR_HOME": str(home)}
+            got = factory.lane_env("acme/m", root=Path("/r"), env=env, runner=run)
+            self.assertEqual(got.get("ACME_API_KEY"), "k y")
+            self.assertEqual(set(got) - set(env), {"ACME_API_KEY"})
+            # a provider the operator never named gets no key, whatever the vault holds
+            self.assertEqual(factory.lane_env("llama-swap/m", root=Path("/r"), env=env, runner=run), env)
+        with tempfile.TemporaryDirectory() as bare:
+            # and with no table at all, nothing is invented for any provider
+            self.assertEqual(factory.lane_env("acme/m", root=Path("/r"), env={"YMIR_HOME": bare}, runner=run),
+                             {"YMIR_HOME": bare})
 
     def test_the_stamped_config_names_an_online_model(self):
         config = (Path(factory.__file__).resolve().parents[2] / factory.CONFIG).read_text(encoding="utf-8")
@@ -153,18 +165,25 @@ class Model(unittest.TestCase):
             self.assertNotIn("opencode-go", model)
             self.assertNotIn("deepseek", model)
 
-    def test_the_vault_table_is_the_operator_file_over_the_documented_default(self):
+    def test_the_vault_table_is_the_operator_file_and_the_only_source(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             env = {"YMIR_HOME": str(home)}
-            self.assertEqual(factory.vault_keys(env)["opencode-go"], "OPENCODE_API_KEY")
+            # RULES/07-A: with no file there is no table — no provider this code invented
+            self.assertEqual(factory.vault_keys(env), {})
             (home / "config").mkdir()
             (home / "config" / "vault-keys.yaml").write_text(
                 "# the operator's own table\nacme:   ACME_KEY   # a hosted lane this house does not ship\n",
                 encoding="utf-8")
             keys = factory.vault_keys(env)
-            self.assertEqual(keys["acme"], "ACME_KEY")
-            self.assertEqual(keys["opencode-go"], "OPENCODE_API_KEY", "the default stays for an unlisted provider")
+            self.assertEqual(keys, {"acme": "ACME_KEY"}, "the file says what the table is, and nothing else does")
+
+    def test_the_shipped_template_names_no_provider(self):
+        example = (Path(factory.__file__).resolve().parents[2] / "config" / "vault-keys.yaml.example")
+        self.assertTrue(example.is_file(), "the shape of the operator's table is documented in the repo")
+        live = [line.split(":", 1)[0].strip() for line in example.read_text(encoding="utf-8").splitlines()
+                if line.strip() and not line.lstrip().startswith("#")]
+        self.assertEqual(live, [], "a template ships the shape, never a provider as a value (RULES/07-A)")
 
     def test_a_named_model_is_never_swapped(self):
         with self.assertRaises(ValueError):

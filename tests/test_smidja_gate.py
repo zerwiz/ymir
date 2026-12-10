@@ -3,6 +3,10 @@
 The model is faked; everything else is real: the config load, `run.phase`,
 `ph.call`, the gate, the trace db, and the verdict the factory road reports from.
 The engine's libraries come through uv; without uv the test says so and skips.
+
+The second class covers the commit phase's one measured fault: an agent that
+commits its own work used to fail the run (`c70e09b8`). It needs no uv — the
+git helper is stdlib only.
 """
 
 from __future__ import annotations
@@ -89,6 +93,50 @@ class FailingGate(unittest.TestCase):
         self.assertNotIn("raised", out)
         self.assertIn("phase success", out)
         self.assertIn("gate 1", out)
+
+
+class LandedCommit(unittest.TestCase):
+    """A commit the agent already made is named, not failed; a phase that produced nothing still fails."""
+
+    def git(self, cwd, *args):
+        return subprocess.run(["git", "-c", "user.name=smithy", "-c", "user.email=smithy@example.invalid",
+                               *args], cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
+
+    def test_a_commit_the_agent_already_made_is_named_not_failed(self):
+        sys.path.insert(0, str(ROOT / "smidja"))
+        try:
+            from smidja_modules import git_helper
+        finally:
+            sys.path.pop(0)
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            self.git(repo, "init", "-q")
+            (repo / "a.txt").write_text("one\n")
+            self.git(repo, "add", "-A")
+            self.git(repo, "commit", "-qm", "baseline")
+            # the builder's own habit, measured on run c70e09b8: it commits before the commit phase runs
+            (repo / "b.txt").write_text("two\n")
+            self.git(repo, "add", "-A")
+            self.git(repo, "commit", "-qm", "the agent's own commit")
+            # git_helper runs git in the PROCESS cwd, as the smithy does: a run happens at the repo root
+            here = os.getcwd()
+            os.chdir(repo)
+            try:
+                since = self.git(repo, "rev-parse", "HEAD~1")   # HEAD before the agent phase
+                sha, note = git_helper.commit_all_or_landed("the phase's message", since=since)
+            finally:
+                os.chdir(here)
+            self.assertEqual(sha, self.git(repo, "rev-parse", "--short", "HEAD"))
+            self.assertIn("already committed by the agent", note)
+            self.assertEqual(self.git(repo, "log", "--format=%s", "-2").splitlines()[0],
+                             "the agent's own commit", "the agent's words survive; no empty commit is stacked")
+            # a clean tree that did NOT move since the agent phase is a phase that produced nothing
+            os.chdir(repo)
+            try:
+                with self.assertRaises(RuntimeError):
+                    git_helper.commit_all_or_landed("the phase's message", since=self.git(repo, "rev-parse", "HEAD"))
+            finally:
+                os.chdir(here)
 
 
 if __name__ == "__main__":

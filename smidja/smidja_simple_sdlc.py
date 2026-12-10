@@ -63,11 +63,22 @@ def main(prompt: str, config: str = "smidja/smidja_smidja_config/smidja.config.y
     agents.validate(cfg, REQUIRED_AGENTS)
     run = session.ensure(cfg, smidja_id)
     baseline = git_helper.rev("HEAD")     # pinned before this run commits anything
+    landed_from = baseline                # the commit each commit phase has to land past
 
     def commit(ph, envelope) -> None:
-        """Commit what the preceding phase produced, in that agent's own words."""
+        """Commit what the preceding phase produced, in that agent's own words.
+
+        An agent that commits its own work leaves the phase a clean tree; `commit_all_or_landed` names
+        that commit instead of failing a run whose work is already on record.
+        """
+        nonlocal landed_from
         message = envelope.commit_message or f"smidja({run.smidja_id}): {envelope.summary}"
-        ph.log(sha=git_helper.commit_all(message), message=message)
+        sha, note = git_helper.commit_all_or_landed(message, since=landed_from)
+        if note:
+            ph.log(sha=sha, message=message, note=note)
+        else:
+            ph.log(sha=sha, message=message)
+        landed_from = git_helper.rev("HEAD")
 
     def record(ph, result) -> None:
         """Log a deterministic block's verdict — the same shape every smidja uses."""
