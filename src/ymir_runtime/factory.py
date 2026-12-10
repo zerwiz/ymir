@@ -62,10 +62,14 @@ def errand_part(brief: str) -> str:
 
     A seated brief carries the house core above the task and the well's recall
     below it; both talk about pull requests and 'done', and neither is the ask.
+    The core holds the sender block in its middle, so `# Task` is found first and
+    only what follows it is trimmed.
     """
-    text = _APPENDED.split(brief or "", maxsplit=1)[0]
+    text = brief or ""
     start = _TASK.search(text)
-    return text[start.start():] if start else text
+    if start:
+        text = text[start.start():]
+    return _APPENDED.split(text, maxsplit=1)[0]
 
 
 def task_text(brief: str) -> str:

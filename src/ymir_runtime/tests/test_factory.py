@@ -13,6 +13,10 @@ from ymir_runtime import factory, proc
 BRIEF = """## Bearings
 Every change leaves by pull request. Open a PR when done.
 
+<!-- eindri-sender:v1 -->
+## Your sender
+Done when: you have told them.
+
 ---
 
 # Task
