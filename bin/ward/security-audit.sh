@@ -235,6 +235,66 @@ if [ "${#WIDE_PORTS[@]}" -gt 0 ]; then
   done
 fi
 
+# ── 1c · the doors the kernel never sees: `tailscale serve` (plan 194) ───────
+# A serve is a proxy inside tailscaled: it makes NO listening socket, so `ss` shows nothing and
+# every section above reports a closed box while the tailnet reads the record. Each serve is
+# asked, and each record door bound straight onto a tailnet address is asked too. The only pass is
+# a refusal: HTTP 401 or 403 to a request with no token.
+anon_status() {  # <fixture key> <url> → the HTTP status of a tokenless MCP initialize (000: silence)
+  if [ -n "$FIXTURES" ]; then
+    if [ -r "$FIXTURES/$1.out" ]; then head -1 "$FIXTURES/$1.out" | tr -d '[:space:]'; else printf '000'; fi
+    return 0
+  fi
+  command -v curl >/dev/null 2>&1 || { printf '000'; return 0; }
+  curl -s -k -o /dev/null -w '%{http_code}' -m 3 -X POST "$2" \
+    -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
+    -d "$MCP_PROBE" 2>/dev/null || true
+}
+judge_tailnet_door() {  # <what> <status>
+  case "$2" in
+    401|403) : ;;
+    000|'')  add MEDIUM "a tailnet door could not be asked for a token" "$1 gave no answer" "raise what stands behind it, or remove the serve: tailscale serve status" ;;
+    *)       add HIGH "a tailnet door answers without a token" "$1 answered HTTP $2 to a request with no token" "publish the token ward, never the door: bin/fleet/fleet-ensure.sh doors --fix (plan 194), or: tailscale serve --tcp=<port> off" ;;
+  esac
+}
+SERVE_OUT="$(src serve.json "${YMIR_TAILSCALE_BIN:-tailscale}" serve status --json)"
+if [ -n "$SERVE_OUT" ]; then
+  while IFS="$(printf '\t')" read -r where kind target; do
+    [ -n "$where" ] || continue
+    case "$kind" in
+      static) add HIGH "a tailnet door answers without a token" "tailscale serve $where publishes $target as it is" "remove it: tailscale serve reset (then bin/fleet/fleet-ensure.sh doors --fix)" ;;
+      tcp)    judge_tailnet_door "tailscale serve :$where → $target" "$(anon_status "serve-${target##*:}" "http://$target/mcp")" ;;
+      web)    hostport="${target#*://}"; hostport="${hostport%%/*}"
+              judge_tailnet_door "tailscale serve $where → $target" "$(anon_status "serve-${hostport##*:}" "${target%/}/mcp")" ;;
+    esac
+  done < <(printf '%s' "$SERVE_OUT" | python3 -c '
+import json, sys
+try: top = json.load(sys.stdin) or {}
+except Exception: sys.exit(0)
+for d in [top] + list((top.get("Foreground") or {}).values()):
+    for port, v in (d.get("TCP") or {}).items():
+        if (v or {}).get("TCPForward"):
+            print("%s\ttcp\t%s" % (port, v["TCPForward"]))
+    for host, v in (d.get("Web") or {}).items():
+        port = host.rsplit(":", 1)[-1]
+        for path, h in ((v or {}).get("Handlers") or {}).items():
+            if h.get("Proxy"):
+                t = h["Proxy"]
+                if "://" not in t:
+                    t = "http://" + (t if ":" in t else "127.0.0.1:" + t)
+                print("%s%s\tweb\t%s" % (port, path, t.replace("https+insecure://", "https://")))
+            else:
+                print("%s%s\tstatic\t%s" % (port, path, "a path" if h.get("Path") else "a fixed text"))
+' 2>/dev/null)
+fi
+RECORD_PORTS=" ${YMIR_MCP_WELL_PORT:-8317} ${YMIR_CARDS_PORT:-8318} ${YMIR_MCP_SKILLS_PORT:-8319} ${YMIR_MCP_TICKETS_PORT:-8320} ${YMIR_MCP_SNOTRA_PORT:-8321} ${YMIR_A2A_DIRECTORY_PORT:-7777} "
+while IFS= read -r addr; do
+  [ -n "$addr" ] || continue
+  case "$RECORD_PORTS" in *" ${addr##*:} "*) ;; *) continue ;; esac
+  judge_tailnet_door "$addr (a record door bound on the tailnet)" "$(anon_status "tailnet-${addr##*:}" "http://$addr/mcp")"
+done < <(printf '%s\n' "$SS_OUT" | awk '/LISTEN/' \
+  | grep -oE '(100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]+\.[0-9]+|\[fd7a:115c:a1e0:[0-9a-f:]*\]):[0-9]+' | sort -u)
+
 SMB_OUT="$(smb_shares)"
 if [ -n "$SMB_OUT" ]; then
   # Each share is a `[name]` header followed by its keys. Both keys are judged, and

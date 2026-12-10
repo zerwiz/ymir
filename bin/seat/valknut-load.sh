@@ -12,6 +12,8 @@
 #   bin/seat/valknut-load.sh --check-agents # does each harness link exactly the figures in .agents/agents?
 #   bin/seat/valknut-load.sh --link-agents  # generate those links, and nothing else
 #   bin/seat/valknut-load.sh --ext-home     # which extension tree serves THIS tree?
+#   bin/seat/valknut-load.sh --seal         # a worktree of the seat carrying its own .pi/extensions:
+#                                           #   apply the sparse exclusion (refused over local edits)
 #   bin/seat/valknut-load.sh --install      # seat the post-merge hook (bind on merge)
 #   bin/seat/valknut-load.sh --version | -v
 #
@@ -56,7 +58,7 @@ OC_LOCAL="$ROOT/.opencode/agents"
 SKILLS="$ROOT/.agents/skills"
 
 usage() {
-  sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 for a in "$@"; do
@@ -66,7 +68,7 @@ for a in "$@"; do
   esac
 done
 
-MODE_OPENCODE=0; MODE_PI=0; MODE_HERMES=0; MODE_GLOBAL=0; MODE_INSTALL=0; MODE_STATUS=0; MODE_CHECK=0; MODE_EXT_HOME=0; MODE_CHECK_AGENTS=0; MODE_LINK_AGENTS=0
+MODE_OPENCODE=0; MODE_PI=0; MODE_HERMES=0; MODE_GLOBAL=0; MODE_INSTALL=0; MODE_STATUS=0; MODE_CHECK=0; MODE_EXT_HOME=0; MODE_SEAL=0; MODE_CHECK_AGENTS=0; MODE_LINK_AGENTS=0
 for a in "$@"; do
   case "$a" in
     --opencode) MODE_OPENCODE=1 ;;
@@ -76,11 +78,12 @@ for a in "$@"; do
     --status) MODE_STATUS=1 ;;
     --check) MODE_CHECK=1 ;;
     --ext-home) MODE_EXT_HOME=1 ;;
+    --seal) MODE_SEAL=1 ;;
     --check-agents) MODE_CHECK_AGENTS=1 ;;
     --link-agents) MODE_LINK_AGENTS=1 ;;
     --all) MODE_OPENCODE=1; MODE_PI=1; MODE_HERMES=1 ;;
     --install) MODE_INSTALL=1 ;;
-    *) printf 'error: unknown flag %s\nhelp: bin/seat/valknut-load.sh [--opencode|--pi|--global|--status|--check|--check-agents|--link-agents|--ext-home|--all]\n' "$a" >&2; exit 2 ;;
+    *) printf 'error: unknown flag %s\nhelp: bin/seat/valknut-load.sh [--opencode|--pi|--global|--status|--check|--check-agents|--link-agents|--ext-home|--seal|--all]\n' "$a" >&2; exit 2 ;;
   esac
 done
 
@@ -149,6 +152,40 @@ pi_ext_resolve() {
 }
 
 pi_ext_resolve
+
+# ── --seal: EVERY ROAD THAT MAKES A WORKTREE LEAVES ONE HOME (plan 405, F5) ──────
+# `yggdrasil.sh create` excludes .pi/extensions by a per-worktree sparse-checkout, but a worktree
+# made on another road (herdr-run re-attaching an existing branch: a plain `git worktree add`) came
+# out with its own copy, and a pi seated there loaded every extension twice. This is the one seal
+# every road calls after it makes a worktree. It acts only on a worktree of the SEATED repository
+# (state shared-copy), never on the seat tree or another repository, and never over local edits.
+if [ "$MODE_SEAL" = "1" ]; then
+  # A LINKED worktree (its git dir is not the common dir) that holds a real .pi/extensions directory.
+  # Judged on the worktree itself, so a pinned runtime (which the resolver reads instead) hides nothing.
+  _seal_linked=0
+  [ "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" \
+    != "$(git -C "$ROOT" rev-parse --path-format=absolute --git-dir 2>/dev/null)" ] && _seal_linked=1
+  if [ "$_seal_linked" = 0 ]; then
+    printf 'seal[1]{tree,state,action}:\n  "%s","%s","none — not a linked worktree"\n' "$ROOT" "$PI_EXT_STATE"; exit 0
+  fi
+  if [ ! -d "$ROOT/.pi/extensions" ] || [ -L "$ROOT/.pi/extensions" ]; then
+    printf 'seal[1]{tree,state,action}:\n  "%s","%s","none — already one home"\n' "$ROOT" "$PI_EXT_STATE"; exit 0
+  fi
+  if [ -n "$(git -C "$ROOT" status --porcelain -- .pi/extensions 2>/dev/null)" ]; then
+    printf 'error: %s/.pi/extensions carries local changes; sealing would hide them\nhelp: commit or move them, then: bin/seat/valknut-load.sh --seal\n' "$ROOT" >&2
+    exit 1
+  fi
+  if ! git -C "$ROOT" sparse-checkout set --no-cone '/*' '!/.pi/extensions/' >/dev/null 2>&1; then
+    printf "error: could not apply the sparse exclusion in %s\nhelp: git -C %s sparse-checkout set --no-cone '/*' '!/.pi/extensions/'\n" "$ROOT" "$ROOT" >&2
+    exit 1
+  fi
+  pi_ext_resolve
+  if [ -e "$ROOT/.pi/extensions" ]; then
+    printf 'error: %s/.pi/extensions is still checked out after the seal\n' "$ROOT" >&2; exit 1
+  fi
+  printf 'seal[1]{tree,state,action}:\n  "%s","%s","sparse: .pi/extensions not checked out"\n' "$ROOT" "$PI_EXT_STATE"
+  exit 0
+fi
 
 if [ "$MODE_EXT_HOME" = "1" ]; then
   printf 'ext-home[1]{tree,state,seat_root,serving}:\n  "%s","%s","%s","%s"\n' \
@@ -382,6 +419,15 @@ if [ "$MODE_CHECK" = "1" ]; then
   # holds — settings extensions[], the MCP doors, the .ymir-root record — is judged by the one ward. A path into
   # any Ymir checkout that is not the runtime is REFUSED with the remedy named; the fallback to the checkout
   # when nothing is pinned is allowed, and said so.
+  # The runtime root is RESOLVED here, never assumed exported (plan 405, F5): `set -u` made an unset
+  # YMIR_RUNTIME_ROOT kill --check before it could name a worktree's second home.
+  if [ -z "${YMIR_RUNTIME_ROOT:-}" ] && [ -r "$ROOT/bin/seat/runtime-root.sh" ]; then
+    # shellcheck disable=SC1091
+    . "$ROOT/bin/seat/runtime-root.sh" 2>/dev/null && declare -f ymir_runtime_resolve >/dev/null 2>&1 \
+      && ymir_runtime_resolve "$ROOT" 2>/dev/null || true
+  fi
+  YMIR_RUNTIME_ROOT="${YMIR_RUNTIME_ROOT:-}"; YMIR_RUNTIME_SOURCE="${YMIR_RUNTIME_SOURCE:-checkout}"
+  YMIR_RUNTIME_REASON="${YMIR_RUNTIME_REASON:-}"
   if [ -r "$ROOT/bin/seat/runtime-roots.py" ] && command -v python3 >/dev/null 2>&1 && [ -n "$YMIR_RUNTIME_ROOT" ]; then
     if _wt="$(python3 "$ROOT/bin/seat/runtime-roots.py" scan --runtime "$YMIR_RUNTIME_ROOT" \
                 --source "$YMIR_RUNTIME_SOURCE" --only pi 2>/dev/null)"; then

@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { ledgerPlans, ledgerLine, ledgerRefusal } from "./ledger.mjs";
+import { LEDGER_HOME, ledgerPlans, ledgerMatch, ledgerLine, ledgerRefusal } from "./ledger.mjs";
 
 const DB = process.env.SKULD_PGHOST || "127.0.0.1";
 const ROLE = process.env.SKULD_PGROLE || "skuld";
@@ -188,7 +188,13 @@ server.registerTool("plans_list", {
   inputSchema: { namespace: z.string().optional() }
 }, async (a) => {
   let plans = ledgerPlans();
-  if (a.namespace) plans = plans.filter(r => r.ns === String(a.namespace) || r.ns.startsWith(String(a.namespace) + "/"));
+  const all = plans.length;
+  // plan 405, F12: `ymir` finds `<realm>/ymir` (ledgerMatch), and LEDGER_HOME is imported, so the
+  // empty answer no longer throws.
+  if (a.namespace) plans = plans.filter(r => ledgerMatch(r.ns, a.namespace));
+  if (!plans.length && all) {
+    return { content: [{ type: "text", text: `(no plans in namespace ${a.namespace}) — ${all} plan(s) stand on other shelves under ${path.join(LEDGER_HOME, "svartalfaheim")}` }] };
+  }
   if (!plans.length) {
     return { content: [{ type: "text", text: `(no plans) — no plan shelf answered under ${path.join(LEDGER_HOME, "svartalfaheim")}; an unreadable home is not an empty shelf` }], isError: true };
   }

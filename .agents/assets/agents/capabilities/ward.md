@@ -16,6 +16,7 @@
 | 40-arm-receipts.sh | A report handed to the arm gets its RECEIVED (plan 350 B): none waits pa | tested | keep (a human or a cron row must run it) |
 | 50-well-recall.sh | A recall from the well returns episodes (plan 350 E): the well is not me | tested | keep (a human or a cron row must run it) |
 | contracts.sh | contracts.sh — is every system BEHAVING as it should, today, on this m | tested | keep (a human or a cron row must run it) |
+| door-token.sh | door-token.sh — the record doors' tokens, one per seat: issue, rotate, | tested | keep (a human or a cron row must run it) |
 | garmr-bite-test.sh | garmr-bite-test.sh — the laws of the bite, proven offline (no real bit | tested | keep (a human or a cron row must run it) |
 | garmr-bite.sh | garmr-bite.sh — GARMR'S TEETH. The hound may contain, within a written | tested | keep (a human or a cron row must run it) |
 | garmr-canary.sh | garmr-canary.sh — the deletion tripwire: files that must never vanish. | tested | keep (a human or a cron row must run it) |
