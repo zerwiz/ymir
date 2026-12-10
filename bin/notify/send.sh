@@ -40,8 +40,9 @@
 #              (the machine named in the line, or the home's config/notify-owners.conf) through
 #              bin/fleet/arm-send.sh, so it arrives as that agent's TURN. Its arm dead → the heart's arm, and
 #              the line says so. The agent answers the operator in the chat; the raw post below waits.
-#   desktop    only what needs him (HIGH+, --ask: "Needs you:") or finished for him (--done: "Done:") —
-#              systems/snotra/services/tts-lease/ymir-say.sh (quiet hours apply to MEDIUM only)
+#   desktop    MEDIUM+ — systems/snotra/services/tts-lease/ymir-say.sh (quiet hours apply to MEDIUM only).
+#              The title says what the line is when it is one of those: "Needs you:" (HIGH+),
+#              "Needs your answer:" (--ask), "Done:" (--done); a plain MEDIUM keeps its own words.
 #   the pocket HIGH+   — bin/ward/garmr/notify.py, which owns the ladder, budget and quiet hours
 #   telegram   HIGH+ or --ask — the Bot API directly, so it works with NO session running. When an agent
 #              was handed the line, the raw post is HELD for YMIR_NOTIFY_ANSWER_MIN minutes (default 10)
@@ -56,6 +57,17 @@
 # the next line carries the count of the repeats it stood for. The group key never carries a changing number:
 # a stamp segment in --key (an hour, a date) and the digits of an auto-keyed message are folded away, because
 # a key that changes every hour is not a key (the hound said the same thing 36 times in 9 hours).
+#
+# Env (Rule 07 — one documented default each):
+#   YMIR_NOTIFY_HOUR           the hour quiet hours are judged by, 00-23 (default: the current hour, `date +%H`)
+#   YMIR_NOTIFY_ANSWER_MIN     minutes an agent is given to answer before the raw post (10)
+#   YMIR_NOTIFY_OWNER_ROAD     1 = hand a HIGH+ line to the owner's arm first (1)
+#   YMIR_NOTIFY_HEART          the heart's machine, overriding the fleet record (the record's heart)
+#   YMIR_NOTIFY_HOST           the machine a line is about (default: this host's short name)
+#   YMIR_NOTIFY_ARM_SEND       the arm wire (bin/fleet/arm-send.sh)
+#   YMIR_NOTIFY_ARM_TIMEOUT    seconds one hand-off may take (30)
+#   YMIR_NOTIFY_FLUSH_SCHEDULE 1 = schedule the held raw post's deadline (1)
+#   YMIR_NOTIFY_VAULT          1 = read the Bot token from the vault (1)
 #
 # Exit: 0 delivered or deliberately suppressed (the report says which) · 1 nothing delivered
 # and the Rune could not be written either · 2 usage.
@@ -94,7 +106,7 @@ while [ $# -gt 0 ]; do
     --flush-due) MODE=flush-due; shift ;;
     --hours) HOURS="${2:-}"; shift 2 ;;
     --on) ON="${2:-}"; shift 2 ;;
-    -h|--help) sed -n '2,58p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '/^set -u$/q; 2,$p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'; exit 0 ;;
     --version|-v) printf '%s\n' "$VERSION"; exit 0 ;;
     *) printf 'error: unknown argument %s\n' "$1" >&2; exit 2 ;;
   esac
@@ -482,22 +494,25 @@ json.dump({"id": os.environ["APPROVAL_ID"], "source": os.environ["APPROVAL_SRC"]
 INNER
   fi
 
-  # ── the desktop: only what needs him, or finished for him ──────────────────
-  # The title says which, in plain words; everything else is the arm's and the record's.
+  # ── the desktop: MEDIUM+, but not at 03:00 for a MEDIUM ────────────────────
+  # The title says what the line is, in plain words, when it needs him or finished for him; a plain
+  # MEDIUM keeps its own words. Every one of them still toasts, as it always has (the judge's item 1
+  # on PR 1030: removing the MEDIUM leg silently took three callers' desktop road).
   WHY=""
   if [ "$ASK" = 1 ]; then WHY="Needs your answer"
   elif [ "$SEVERITY" = "HIGH" ] || [ "$SEVERITY" = "CRITICAL" ]; then WHY="Needs you"
   elif [ "$DONE" = 1 ]; then WHY="Done"
   fi
-  if [ -n "$WHY" ] && [ "$SEVERITY" != "INFO" ] && [ "$DRY" = 0 ]; then
+  if [ "$SEVERITY" != "INFO" ] && [ "$DRY" = 0 ]; then
     if [ "$QUIET" = 1 ] && [ "$SEVERITY" = "MEDIUM" ]; then
       :
     else
+      TITLE="${WHY:+$WHY: }$MESSAGE"
       if [ -n "$APPROVAL_ID" ]; then
-        bash "$ROOT/systems/snotra/services/tts-lease/ymir-say.sh" "$WHY: $MESSAGE" --exec "$ROOT/bin/notify/approve.sh $APPROVAL_ID" \
+        bash "$ROOT/systems/snotra/services/tts-lease/ymir-say.sh" "$TITLE" --exec "$ROOT/bin/notify/approve.sh $APPROVAL_ID" \
           ${TARGET:+--target "$TARGET"} >/dev/null 2>&1 && SAID_DESKTOP=1
       else
-        bash "$ROOT/systems/snotra/services/tts-lease/ymir-say.sh" "$WHY: $MESSAGE" \
+        bash "$ROOT/systems/snotra/services/tts-lease/ymir-say.sh" "$TITLE" \
           ${TARGET:+--target "$TARGET"} >/dev/null 2>&1 && SAID_DESKTOP=1
       fi
     fi

@@ -57,8 +57,10 @@ bin/notify/send.sh --source snotra --severity MEDIUM --message "the digest is re
 - Closing a notification opens nothing.
 - **A click only opens.** It never runs a job or approves anything by itself; a question opens a dialog
   and waits for your answer.
-- **A toast is for you only when something needs you or finished for you.** Its title says which
-  (`Needs you:`, `Needs your answer:`, `Done:`) and what the click opens. Other notices stay in the record.
+- **A toast says what it is when it is one of those.** A line that needs you says `Needs you:`, a question says
+  `Needs your answer:`, and a line that finished something says `Done:` — and the title ends with what the click
+  opens. A plain MEDIUM line still toasts (never in the small hours) with its own words, and everything else stays
+  in the record and wakes the arm.
 
 ## If it does not work
 
@@ -76,5 +78,8 @@ same resolver the click uses, and it says what it found.
   the four target kinds, the three-way title rule, `send.sh --target`, and the four
   senders repointed at it.
 - **2026-12-10** — the `gimle:` kind and its default, the `yl:` fallback, the click over the session bus,
-  the refusal of tests and worktrees, toasts only for what needs you or is done, plain titles, a click
+  the refusal of tests and worktrees, plain titles, a click
   that only opens (fix note `docs/fixes/notify/2026-12-10-every-click-opens.md`).
+- **2026-12-10** — rework of PR 1030: a plain MEDIUM line toasts again, as it did before, and only the titles are
+  new. Was: "toasts only for what needs you or is done". Why: removing the MEDIUM leg was not asked for and took
+  three callers' desktop road. Source: PR 1030 judge, item 1.

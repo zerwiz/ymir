@@ -132,16 +132,23 @@ class Case(unittest.TestCase):
 
 
 class TheDesktopIsForHim(Case):
-    """A toast is for what needs him, or what finished for him, and its title says which."""
+    """Every line above INFO toasts; the title says what needs him, or that it is done."""
 
-    def said(self, *args: str) -> str:
-        r = self.send("--source", "cron", *args, YMIR_NOTIFY_HOUR="12", YMIR_NOTIFY_OWNER_ROAD="0")
+    def said(self, *args: str, hour: str = "12") -> str:
+        r = self.send("--source", "cron", *args, YMIR_NOTIFY_HOUR=hour, YMIR_NOTIFY_OWNER_ROAD="0")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         lines = self.legs.read_text().splitlines() if self.legs.exists() else []
         return "\n".join(l for l in lines if "ymir-say.sh" in l)
 
-    def test_a_passing_note_shows_no_toast(self):
-        self.assertEqual(self.said("--severity", "MEDIUM", "--message", "a sweep ran"), "")
+    def test_a_plain_medium_still_toasts(self):
+        """PR 1030 item 1: a plain MEDIUM keeps its desktop road, and gains no title it did not ask for."""
+        said = self.said("--severity", "MEDIUM", "--message", "a sweep ran")
+        self.assertIn("a sweep ran", said)
+        self.assertNotIn("Needs you:", said)
+        self.assertNotIn("Done:", said)
+
+    def test_a_medium_waits_for_the_morning(self):
+        self.assertEqual(self.said("--severity", "MEDIUM", "--message", "a sweep ran", hour="03"), "")
 
     def test_what_needs_him_says_so(self):
         self.assertIn("Needs you: the disk is full", self.said("--severity", "HIGH", "--message", "the disk is full"))

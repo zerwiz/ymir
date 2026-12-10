@@ -315,6 +315,12 @@ contract:
     door: "-"
     required: false
     why: "which machine's arm owns an alert from a source; absent, the machine named in the line owns it"
+  - path: config/gimle.env
+    kind: seeded
+    template: .agents/config/gimle.env.example
+    door: bin/engine/home-seed.sh
+    required: false
+    why: "the online front a toast with no target opens (gimle:<route>); absent, the toast says (no link)"
   - path: config/soak.yaml
     kind: defaulted
     template: .agents/config/soak.example.yaml
