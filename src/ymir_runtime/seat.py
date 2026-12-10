@@ -824,7 +824,8 @@ def _asking_runner(roots, errand: Errand, environ: Mapping[str, str], runner: pr
 
 
 def _factory_errand(roots, errand: Errand, seat_id: str, project: Path, brief_text: str,
-                    environ: Mapping[str, str], runner: proc.Runner) -> Errand:
+                    environ: Mapping[str, str], runner: proc.Runner,
+                    probe=proc.which) -> Errand:
     """Make an errand ready for the factory road, or fail it before anything is created.
 
     An `EngineError`, never the strangler's hinge: on a refusal the shell door
@@ -834,6 +835,12 @@ def _factory_errand(roots, errand: Errand, seat_id: str, project: Path, brief_te
         raise EngineError(f"unknown factory '{errand.factory}' (known: {', '.join(factory_mod.CHAINS)})")
     if errand.harness not in ("", "pi"):
         raise EngineError(f"the smithy runs pi only — a factory errand cannot run on '{errand.harness}'")
+    # A run that cannot start is refused HERE, before the worktree and the pane are made: the chains are uv
+    # scripts and their worker is pi, so a seat without either would seat a run whose runner dies at once. The
+    # words are `factory.choose`'s own, so a forced road and a chosen one refuse in one voice.
+    for tool in ("uv", "pi"):
+        if not probe(tool):
+            raise EngineError(f"{tool} is not on PATH, so the smithy cannot run here")
     if not factory_mod.stamped(project, seat_id, errand.factory, env=environ, runner=runner):
         raise EngineError(f"{project} has no stamped smithy (smidja/) — stamp it with the smithy's scripts/install.py")
     try:

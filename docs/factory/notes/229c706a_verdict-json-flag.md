@@ -31,7 +31,7 @@ changed.
 ### The JSON object
 
 ```json
-{"smidja_id": "aaaa1111", "passed": true, "why": [], "phases": [{"seq": 1, "name": "plan", "owner": "x", "status": "success", "gates": []}]}
+{"smidja_id": "aaaa1111", "passed": true, "why": [], "phases": [{"seq": 1, "name": "plan", "owner": "x", "status": "success", "gates": "2/2"}]}
 ```
 
 | Key | Type | Where it comes from |
@@ -40,6 +40,7 @@ changed.
 | `passed` | boolean | `Verdict.passed` |
 | `why` | list of strings | `Verdict.why` — empty when the run earned success |
 | `phases` | list of objects | `Verdict.phases`, already plain dicts with `seq`, `name`, `owner`, `status`, `gates` |
+| `phases[].gates` | string | how many of that phase's gates passed, `"2/2"` — or `"—"` when the phase has none. It is a string, never a list: read it as text, do not iterate it |
 
 The object is serialised by `json.dumps` with no `indent` and no `sort_keys`, and printed once, so it is a single
 line. A missing or unreadable trace is not a special case: `verdict()` already returns a failing `Verdict` with a

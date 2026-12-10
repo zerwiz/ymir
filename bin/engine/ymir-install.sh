@@ -1308,6 +1308,17 @@ step_record() {
 }
 
 # ── 5b. smidja db (visualizer readiness) ─────────────────────────────
+# The smithy's install DEPENDS on uv (2026-12-10, the judge's item 2): its `install.sh --check` refuses without uv, and
+# every chain is a `uv run` script. step_prereqs provisions uv, but `--check` skips provisioning and a seat can reach
+# this step before the PATH it wrote is adopted — so the dependency is stated here, once, instead of assumed.
+ensure_uv_for_smidja() {
+  have uv && return 0
+  [ -x "$SCRIPT_DIR/prereq-ensure.sh" ] || return 1
+  "$SCRIPT_DIR/prereq-ensure.sh" uv >/dev/null 2>&1 || true
+  [ -x "$HOME/.local/bin/uv" ] && export PATH="$HOME/.local/bin:$PATH"
+  have uv
+}
+
 step_smidja() {
   # THE SMITHY ITSELF, ON EVERY SEAT (plan 314): the factory engine behind `eindri-start.sh --factory`. It installs
   # into its own app home through the one apps door; Gróa's nightly Nornir row keeps it current afterwards.
@@ -1319,6 +1330,8 @@ step_smidja() {
     add smidja-engine OK "installed in its own home (bin/apps/apps.sh check smidja)"
   elif [ "$CHECK" = 1 ]; then
     add smidja-engine WARN "not installed or red — a full run installs it (bin/apps/apps.sh install smidja)"
+  elif ! ensure_uv_for_smidja; then
+    add smidja-engine WARN "uv is not installed and could not be fetched — the chains are uv scripts (bin/engine/prereq-ensure.sh uv)"
   elif "$ROOT/bin/apps/apps.sh" install smidja >/dev/null 2>&1; then
     add smidja-engine OK "installed in its own home — smidja doctor says what it still needs"
   else

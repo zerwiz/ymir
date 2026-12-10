@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 from ymir_runtime import heartbeat, paths
-from ymir_runtime.seat import _worth_a_smith, seat as seat_verb, task_section
+from ymir_runtime.seat import _factory_errand, _worth_a_smith, seat as seat_verb, task_section
 from ymir_runtime.errors import EngineError, EngineRefusal, NoHelm
 from ymir_runtime.seat import Errand
 from ymir_runtime.tests.support import (
@@ -428,6 +428,53 @@ class WorthTest(unittest.TestCase):
             model="llama-swap/qwen3.6-35b-a3b@iq3_s",
             backend="tmux",
         )
+
+
+class FactoryRoadTest(unittest.TestCase):
+    """A forced factory road refuses where an unforced one refuses: no uv or pi, no run.
+
+    The judge's item 7: `eindri-start.sh --factory sdlc` planned a run on a seat without uv, so the worktree and
+    the pane were made and the runner then died on `uv`. Both roads refuse in one voice, before anything exists.
+    """
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+        self.repo = make_repo(self.tmp / "repo")
+        self.env = engine_env(self.tmp, repo=self.repo)
+        self.roots = paths.resolve(self.env)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _errand(self) -> Errand:
+        return Errand(task_id="factory-one", project_dir=str(self.repo), factory="sdlc")
+
+    @staticmethod
+    def _probe(*absent: str):
+        return lambda name: "" if name in absent else f"/usr/bin/{name}"
+
+    def _seat(self, probe) -> Errand:
+        return _factory_errand(self.roots, self._errand(), "factory-one", self.repo, "# Task\nforge it\n",
+                              self.env, Recorder(), probe=probe)
+
+    def test_a_forced_run_without_uv_is_refused_and_creates_nothing(self) -> None:
+        runner = Recorder()
+        with self.assertRaises(EngineError) as caught:
+            _factory_errand(self.roots, self._errand(), "factory-one", self.repo, "# Task\nforge it\n",
+                            self.env, runner, probe=self._probe("uv"))
+        self.assertIn("uv is not on PATH, so the smithy cannot run here", str(caught.exception))
+        self.assertEqual(runner.calls, [], "the refusal comes before any door is asked")
+
+    def test_a_forced_run_without_pi_is_refused(self) -> None:
+        with self.assertRaises(EngineError) as caught:
+            self._seat(self._probe("pi"))
+        self.assertIn("pi is not on PATH, so the smithy cannot run here", str(caught.exception))
+
+    def test_with_both_present_the_stamp_is_still_the_guard(self) -> None:
+        with self.assertRaises(EngineError) as caught:
+            self._seat(self._probe())
+        self.assertIn("stamped smithy", str(caught.exception))
 
 
 if __name__ == "__main__":  # pragma: no cover

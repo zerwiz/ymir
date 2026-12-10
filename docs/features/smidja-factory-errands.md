@@ -70,11 +70,16 @@ Test command: `python3 -m unittest tests.test_status`
 
 - Both roads use the same worktree, errand record, status log and report to the sender.
 - Smíðja runs `pi` only. Asking for another harness sends the errand to a pane (or refuses, if you forced Smíðja).
-- Runs use an **online model**: your `--model`, otherwise `SMIDJA_ONLINE_MODEL` or your home's default model. The
-  provider's key is read from the vault (`secrets/platform.env`) at the moment of the run and written nowhere.
+- Runs use an **online model**: your `--model`, otherwise `SMIDJA_ONLINE_MODEL` or your home's default model. No
+  model is written into a config file; the smithy's own config leaves the model empty and the factory fills it.
+  The provider's key is read from the vault (`secrets/platform.env`) at the moment of the run and written nowhere.
+  Which variable a provider's key comes from is `$YMIR_HOME/config/vault-keys.yaml` (`provider: VARIABLE`, one a
+  line); a provider the file does not name falls to the documented default in `src/ymir_runtime/factory.py`.
 - The local rail (`SMIDJA_LOCAL_MODEL`) is a fallback only, used when no online model is served. The errand's status
   log says which lane the run took. A model you name is never swapped for another.
 - Review work, research, and work on an existing pull request always go to a pane.
+- A forced `--factory sdlc` refuses on a seat without `uv` or `pi`, before the worktree or the pane is made — the
+  same words the automatic choice prints ("`uv` is not on PATH, so the smithy cannot run here").
 - Turn the automatic choice off with `YMIR_FACTORY=off`.
 
 ## If it does not work

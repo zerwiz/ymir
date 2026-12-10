@@ -147,8 +147,24 @@ class Model(unittest.TestCase):
                   if line.strip().startswith("model: ")]
         self.assertTrue(models)
         for model in models:
-            self.assertIn("${SMIDJA_ONLINE_MODEL:-opencode-go/", model)
-            self.assertNotIn("LOCAL", model)
+            # RULES/07: no model or provider as a value in a tracked config — the online lane is named by env
+            self.assertIn("${SMIDJA_ONLINE_MODEL", model)
+            self.assertNotIn("/", model.replace("${SMIDJA_ONLINE_MODEL:-}", ""))
+            self.assertNotIn("opencode-go", model)
+            self.assertNotIn("deepseek", model)
+
+    def test_the_vault_table_is_the_operator_file_over_the_documented_default(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            env = {"YMIR_HOME": str(home)}
+            self.assertEqual(factory.vault_keys(env)["opencode-go"], "OPENCODE_API_KEY")
+            (home / "config").mkdir()
+            (home / "config" / "vault-keys.yaml").write_text(
+                "# the operator's own table\nacme:   ACME_KEY   # a hosted lane this house does not ship\n",
+                encoding="utf-8")
+            keys = factory.vault_keys(env)
+            self.assertEqual(keys["acme"], "ACME_KEY")
+            self.assertEqual(keys["opencode-go"], "OPENCODE_API_KEY", "the default stays for an unlisted provider")
 
     def test_a_named_model_is_never_swapped(self):
         with self.assertRaises(ValueError):

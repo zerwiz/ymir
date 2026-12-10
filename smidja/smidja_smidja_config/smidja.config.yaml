@@ -29,7 +29,7 @@ trigger:
 
 defaults:
   coding_agent: pi
-  model: ${SMIDJA_ONLINE_MODEL:-opencode-go/deepseek-v4.1-flash}   # ONLINE LANE. A local rail is the logged fallback only (SMIDJA_FALLBACK_MODEL_PI)
+  model: ${SMIDJA_ONLINE_MODEL:-}   # ONLINE LANE; no literal here (RULES/07) — the factory picks one. A local rail is the logged fallback only (SMIDJA_FALLBACK_MODEL_PI)
   thinking: medium                 # off | minimal | low | medium | high | xhigh | max
   harness_engineering: []          # pi extensions loaded into the harness (-e)
   # Roster-wide allowlist; any agent may override with its own list.
@@ -65,7 +65,7 @@ observability:
 
 agents:
   - name: planner
-    model: ${SMIDJA_PLANNER_MODEL:-${SMIDJA_ONLINE_MODEL:-opencode-go/deepseek-v4.1-flash}}
+    model: ${SMIDJA_PLANNER_MODEL:-${SMIDJA_ONLINE_MODEL:-}}
     thinking: high
     color: "#96a0a8"                 # optional hex — the agent's lane color in the visualizer
     purpose: Turn a request into a plan the builder can implement without asking questions.
@@ -131,7 +131,7 @@ agents:
   # phase over smidja_modules/quality.py. See SKILL.md hard rule 8.
 
   - name: reviewer
-    model: ${SMIDJA_REVIEWER_MODEL:-${SMIDJA_ONLINE_MODEL:-opencode-go/deepseek-v4.1-flash}}
+    model: ${SMIDJA_REVIEWER_MODEL:-${SMIDJA_ONLINE_MODEL:-}}
     thinking: high
     color: "#fb7185"
     purpose: Confirm that what was built is what was asked for; change nothing.
@@ -149,7 +149,7 @@ agents:
       - write
 
   - name: documenter
-    model: ${SMIDJA_DOCUMENTER_MODEL:-${SMIDJA_ONLINE_MODEL:-opencode-go/deepseek-v4.1-flash}}
+    model: ${SMIDJA_DOCUMENTER_MODEL:-${SMIDJA_ONLINE_MODEL:-}}
     color: "#cfc3a9"
     purpose: Write up the change that was just made, from the diff; document only.
     prompt_engineering:

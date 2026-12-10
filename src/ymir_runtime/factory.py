@@ -46,8 +46,11 @@ CHAINS = {
     "sdlc": Chain("smidja_simple_sdlc.py", ("plan", "build", "test", "review", "document")),
 }
 CONFIG = "smidja/smidja_smidja_config/smidja.config.yaml"
-#: online providers whose key lives in the vault: provider → the variable pi reads
-VAULT_KEYS = {"opencode-go": "OPENCODE_API_KEY"}
+#: the DOCUMENTED DEFAULT for a provider whose key lives in the vault: provider → the variable pi reads.
+#: The live table is the operator's own file, `$YMIR_HOME/config/vault-keys.yaml` (one `<provider>: <VARIABLE>`
+#: per line), so a provider this house does not ship needs no code change (RULES/07, one default, one place).
+VAULT_KEYS_DEFAULT = {"opencode-go": "OPENCODE_API_KEY"}
+VAULT_KEYS_FILE = ("config", "vault-keys.yaml")
 _LOCAL = ("llama", "ollama", "lmstudio", "local")
 
 _APPENDED = re.compile(r"\n(?:---\s*\n\s*)?<!-- (?:well-recall|eindri-sender):")
@@ -152,11 +155,32 @@ def is_local(model: str) -> bool:
     return model.split("/", 1)[0].lower().startswith(_LOCAL)
 
 
+def vault_keys(env: Mapping[str, str]) -> dict[str, str]:
+    """provider → the variable pi reads: the operator's file over the documented default.
+
+    `vault-keys.yaml` is read without a YAML library because the engine is stdlib only: a line per provider,
+    `provider: VARIABLE`, comments and blank lines ignored. A file that cannot be read leaves the default.
+    """
+    keys = dict(VAULT_KEYS_DEFAULT)
+    try:
+        text = paths.ymir_home(env).joinpath(*VAULT_KEYS_FILE).read_text(encoding="utf-8")
+    except OSError:
+        return keys
+    for line in text.splitlines():
+        line = line.split("#", 1)[0].strip()
+        provider, sep, variable = line.partition(":")
+        provider = provider.strip().strip("\"'")
+        variable = variable.strip().strip("\"'")
+        if sep and provider and variable:
+            keys[provider] = variable
+    return keys
+
+
 def lane_env(model: str, *, root: Path, env: Mapping[str, str],
              runner: proc.Runner = proc.run) -> dict[str, str]:
     """`env`, plus the vault key `model`'s provider needs. The key is handed on, never written down."""
     environ = dict(env)
-    name = VAULT_KEYS.get(model.split("/", 1)[0])
+    name = vault_keys(env).get(model.split("/", 1)[0])
     if not name or environ.get(name):
         return environ
     emitted = runner(["bash", str(root / "bin" / "vault" / "hodd.sh"), "emit", "secrets/platform.env"], env=environ)
