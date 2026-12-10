@@ -103,3 +103,6 @@ carries their terms automatically.
 Appended 2026-11-19 (the app split): "pi-desktop" above is no longer vendored in this tree. The modified fork,
 Sessrúmnir, lives in github.com/zerwiz/sessrumnir with its full history, and carries the upstream LICENSE and NOTICE
 at that repository's root.
+
+Appended 2026-12-10 (plan 368): `tools/session-scan/session-scan-0.1.0.tgz` is the unmodified npm package
+**session-scan 0.1.0**, MIT, (c) its authors (github.com/mpazik/session-scan). The tarball carries its own LICENSE.

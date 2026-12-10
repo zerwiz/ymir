@@ -11,6 +11,12 @@
   sessions.sh summary --json                    this seat's summaries only (what another seat may fetch)
   sessions.sh export --otlp URL                 optional OTLP/HTTP export of the spans (off unless you name a URL)
 
+The fleet scanner's verbs (src/ymir_runtime/sessions/, each takes --help):
+  sessions.sh collect | ship | sync             executed tool calls → this seat's NDJSON → the heart's Postgres
+  sessions.sh report [--from F] [--public]      failure rate by seat, project, tool, script, model and day
+  sessions.sh score | digest | nightly          julia scores failures; worst classes → tickets and lessons
+  sessions.sh ingest | migrate | serve          on the heart: load, create tables, the read-only loopback API
+
 THIS MACHINE IS COMPLETE ALONE (the Allfather, 2026-11-24: "not all have a heart"). Scan, index, redaction, project join,
 the judge pass, alerts and every face run on the one machine; no heart, ssh ring or second machine is needed. `--fleet`
 only ADDS: this machine fetches other seats' summaries itself and names the seat of every row. The heart may compute,
@@ -642,7 +648,13 @@ def toon(name: str, rows: list[dict], cols: list[str]) -> str:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="sessions.sh", description=__doc__.split("\n")[0])
+    argv = list(sys.argv[1:] if argv is None else argv)
+    sys.path.insert(0, str(HERE.parents[1] / "src"))
+    from ymir_runtime.sessions import cli as scanner
+    if argv[:1] and argv[0] in scanner.VERBS:
+        return scanner.main(argv)
+    ap = argparse.ArgumentParser(prog="sessions.sh", description=__doc__.split("\n")[0],
+                                 epilog="fleet scanner verbs: " + " · ".join(scanner.VERBS))
     ap.add_argument("cmd", choices=["scan", "list", "decisions", "updates", "alerts", "judge", "brief", "summary", "export"])
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--project", default="")

@@ -30,6 +30,11 @@
 @dev 05:40 systems/skirnir/services/assistant-brief.sh refresh
 # The work road (plan 365): labelled issues enter the queue every ten minutes; nothing happens until `intake.repos` names a repo.
 @heart @every:10 bin/time/nornir-job-work-intake.sh
+# EVERY SEAT'S SESSIONS (plan 368): read the new executed tool calls and ship them to the heart. Any role: every
+# machine owns its own logs.
+@hourly:37 bin/records/sessions.sh sync
+# The heart scores the day's failures with julia and turns the worst classes into skuld tickets and well lessons.
+@heart 02:40 bin/records/sessions.sh nightly
 # Queued answers are re-sent every minute until the sender's turn is free (plan 365 R2). Any role: the sender may be anywhere.
 @every:1 bin/agents/answer.sh retry
 @heart 07:00 bin/time/nornir-job-daily-briefing.sh

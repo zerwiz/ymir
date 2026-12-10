@@ -736,8 +736,18 @@ The line the agent prints is one shape — `groa: <moved|current|check-only|offl
 into the arm holder's chat, and carved into Runes only when something actually moved. `--dry` writes the brief and
 prints the facts without spawning; `--no-agent` forces the direct road.
 
+## The session rows (plan 368)
+
+| row | seats | what |
+|---|---|---|
+| `@hourly:37 bin/records/sessions.sh sync` | every seat | reads the new executed tool calls from this seat's agent logs and ships them to the heart |
+| `@heart 02:40 bin/records/sessions.sh nightly` | the heart | julia scores the failures; the worst causes become skuld tickets and well lessons |
+
+Setup (the database address, julia's door) is in `docs/features/sessions.md`.
+
 ## CHANGE LOG
 
+- **2026-12-10** — added the session rows (`cron.yaml.example`), with plan 368's fleet scanner.
 - **2026-11-08** — Appended with the job, its three roads, the model resolved from the home, and the four faults found
   by running it.
 
