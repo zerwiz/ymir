@@ -26,11 +26,14 @@ Run one cycle without a pull request, with the alert in dry-run:
 bin/canary/canary.sh once --no-deliver --quiet-alert
 ```
 
-Run it every hour as a service:
+The hourly service is installed and started by the fleet step, on every seat that does work:
 
 ```bash
-bin/engine/units.sh write ymir-canary
+bin/fleet/fleet-ensure.sh ensure
 ```
+
+Each run cleans up after itself. A run with a pull request files its request in the home first, as
+any errand does.
 
 ## What you see
 

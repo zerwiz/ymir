@@ -13,6 +13,7 @@ defmodule YmirCanary.Cycle do
     report: "the report (reply.sh)",
     wake: "the helm's wake queue",
     pr: "the pull request",
+    brief: "the request brief reaching the judge",
     review: "the heart's review",
     merge: "the merge"
   ]
@@ -59,7 +60,7 @@ defmodule YmirCanary.Cycle do
           stopped ->
             {[skipped(name, "after the break at #{stopped}") | rows], run, stopped}
 
-          name in [:pr, :review, :merge] and not deliver? ->
+          name in [:pr, :brief, :review, :merge] and not deliver? ->
             {[skipped(name, "not this run") | rows], run, stopped}
 
           true ->

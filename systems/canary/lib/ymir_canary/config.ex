@@ -8,7 +8,8 @@ defmodule YmirCanary.Config do
     :root, :state, :machine, :seat_key, :project,
     :bridge_url, :doors_url, :honcho_url,
     :eindri_start, :reply, :engine, :notify, :gh, :git,
-    :repo, :base, :kind, :gimle,
+    :repo, :base, :kind, :gimle, :home, :home_sync, :heart,
+    ssh: "ssh",
     heartbeat_stale_s: 60,
     interval_ms: 3_600_000,
     poll_ms: 5_000,
@@ -18,6 +19,7 @@ defmodule YmirCanary.Config do
     report_timeout_ms: 300_000,
     wake_timeout_ms: 120_000,
     pr_timeout_ms: 300_000,
+    brief_timeout_ms: 300_000,
     review_timeout_ms: 5_400_000,
     merge_timeout_ms: 1_200_000,
     deliver_every: 1,
@@ -68,6 +70,10 @@ defmodule YmirCanary.Config do
       base: env("YMIR_CANARY_BASE") || "canary/base",
       kind: env("YMIR_CANARY_KIND") || "claude",
       gimle: gimle,
+      home: Path.dirname(state),
+      home_sync: Path.join(root, "bin/vault/home-sync.sh"),
+      # where the judge sits, when that is another machine
+      heart: if(!here? && row["user"] && row["tailnet"], do: "#{row["user"]}@#{row["tailnet"]}"),
       deliver_every: int(env("YMIR_CANARY_DELIVER_EVERY"), 1)
     }
 

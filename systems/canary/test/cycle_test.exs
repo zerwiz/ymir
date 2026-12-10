@@ -65,12 +65,35 @@ defmodule YmirCanary.CycleTest do
     assert %{"green" => true, "needs_you" => []} = gimle_record(ctx)
   end
 
-  test "the run closes its worker's pane on the house's shelf and deletes nothing", ctx do
+  test "the run cleans up its worker and records, and nothing else", ctx do
+    other = Path.join(ctx.state, "someone-elses.meta")
+    File.write!(other, "kept")
+
     Cycle.run(ctx.cfg, deliver: false)
 
-    assert File.read!(ctx.closed) =~ ~r/^#{Regex.escape(ctx.state)} stop canary-\S+\n$/
-    assert [meta] = Path.wildcard(Path.join(ctx.state, "canary-*.meta"))
-    assert File.exists?(meta)
+    assert File.read!(ctx.closed) =~ ~r/^#{Regex.escape(ctx.state)} stop canary-\S+ --remove-worktree --force\n$/
+    assert Path.wildcard(Path.join(ctx.state, "canary-*")) == []
+    assert File.read!(other) == "kept"
+  end
+
+  test "the request is filed and shipped before the pull request is marked ready", ctx do
+    {cfg, log} = brief_doors(ctx, "exit 0")
+
+    assert {:ok, _, _} = YmirCanary.Road.brief(cfg, %{pr: "7", stamp: "1"})
+
+    assert File.read!(Path.join(ctx.dir, "hodd/data/pr-op--repo-7/brief.md")) =~ "# Task"
+    assert [begin, ship, ready] = log |> File.read!() |> String.split("\n", trim: true)
+    assert begin == "sync begin"
+    assert ship =~ "hodd/data/pr-op--repo-7/brief.md"
+    assert ready == "gh pr ready 7 -R op/repo"
+  end
+
+  test "a brief that cannot be shipped leaves the pull request a draft", ctx do
+    {cfg, log} = brief_doors(ctx, ~s([ "$1" = begin ]))
+
+    assert {:error, why} = YmirCanary.Road.brief(cfg, %{pr: "7", stamp: "1"})
+    assert why =~ "could not be shipped"
+    refute File.read!(log) =~ "pr ready"
   end
 
   test "a killed arm is caught in one cycle and named", ctx do
@@ -171,6 +194,14 @@ defmodule YmirCanary.CycleTest do
     #{send_line}
     printf '  "arm","holder","%s",""\\n' "$said" > "$tree/.canary-work/reply.out"
     """)
+  end
+
+  defp brief_doors(ctx, sync_exit) do
+    log = Path.join(ctx.dir, "doors.log")
+    sync = script(ctx.dir, "sync.sh", ~s(printf 'sync %s\\n' "$*" >> '#{log}'\n#{sync_exit}\n))
+    gh = script(ctx.dir, "gh-ready.sh", ~s(#!/bin/sh\nprintf 'gh %s\\n' "$*" >> '#{log}'\n))
+    File.chmod!(gh, 0o755)
+    {%{ctx.cfg | home: ctx.dir, home_sync: sync, gh: gh, heart: nil, repo: "op/repo"}, log}
   end
 
   defp gh(dir, head, comment) do

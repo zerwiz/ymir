@@ -173,7 +173,8 @@ defmodule YmirCanary.Road do
     Judge it like any pull request: its review and merge are two of the links being proven.
     """
 
-    args = ["pr", "create", "-R", cfg.repo, "--base", cfg.base, "--head", branch,
+    # a draft until its request is filed: the keeper on the heart skips drafts
+    args = ["pr", "create", "--draft", "-R", cfg.repo, "--base", cfg.base, "--head", branch,
             "--title", "canary: beat #{run.stamp}", "--body", body]
 
     case Shell.run(cfg.gh, args) do
@@ -189,6 +190,63 @@ defmodule YmirCanary.Road do
       {:error, reason} ->
         {:error, "gh pr create failed (#{reason})"}
     end
+  end
+
+  @doc """
+  Files the request where a real errand's brief lives, `hodd/data/<id>/brief.md` in the home, under the
+  id the judge reads for a pull request. Ships it, makes sure the heart has it, then marks the pull
+  request ready. No brief, no review: the canary is held to the same bar as any change.
+  """
+  def brief(cfg, run) do
+    id = "pr-#{String.replace(cfg.repo, "/", "--")}-#{run.pr}"
+    path = "hodd/data/#{id}/brief.md"
+    file = Path.join(cfg.home, path)
+    sync = fn args -> Shell.run("bash", [cfg.home_sync | args]) end
+
+    with {:ok, _} <- step("the home could not be read", sync.(["begin"])),
+         :ok <- File.mkdir_p(Path.dirname(file)),
+         :ok <- File.write(file, request(cfg, run)),
+         {:ok, _} <- step("the brief could not be shipped", sync.(["ship", "canary: the request for #{id}", path])),
+         {:ok, _} <- step("the brief did not reach the heart", on_heart(cfg, path)),
+         ready = Shell.run(cfg.gh, ["pr", "ready", run.pr, "-R", cfg.repo]),
+         {:ok, _} <- step("the pull request could not be marked ready", ready) do
+      {:ok, "the request is filed and the pull request is ready", run}
+    else
+      {:error, reason} -> {:error, to_string(reason)}
+    end
+  end
+
+  defp step(_what, {:ok, out}), do: {:ok, out}
+  defp step(what, {:error, reason}), do: {:error, "#{what} (#{reason})"}
+
+  defp on_heart(%{heart: nil}, _path), do: {:ok, "the judge reads this home"}
+
+  # the heart pulls its home, then must hold the file; `path` is built from the repository and PR number
+  defp on_heart(cfg, path) do
+    script =
+      ~s(cd "${YMIR_RUNTIME_DIR:-$HOME/ymir-runtime}" && { bash bin/vault/home-sync.sh begin >/dev/null 2>&1; ) <>
+        ~s(. bin/vault/hoard-lib.sh && ymir_home_root h && test -f "$h/#{path}"; })
+
+    Shell.run(cfg.ssh, ["-o", "BatchMode=yes", "-o", "ConnectTimeout=8", cfg.heart, script])
+  end
+
+  defp request(cfg, run) do
+    """
+    # Task
+
+    The hourly end-to-end canary (plan 392): prove the delivery road with one small change in #{cfg.repo},
+    pull request ##{run.pr}, onto the throwaway branch `#{cfg.base}`.
+
+    1. Add one beat file, `.canary/#{cfg.seat_key}/#{run.stamp}.txt`, holding the run's nonce.
+    2. Add its fix note, `docs/fixes/canary/beat-#{cfg.seat_key}-#{run.stamp}.md`.
+    3. Remove the previous run's beat file and fix note, if there are any.
+
+    # Delivery contract
+
+    - Mode: push-and-PR; delivery is reviewer-merges.
+    - Done when: the diff holds exactly the changes above and nothing else.
+    - Law: no private data. Never merged to main.
+    """
   end
 
   @doc """
@@ -266,7 +324,7 @@ defmodule YmirCanary.Road do
     end
   end
 
-  @doc "Close what the run opened: the worker's pane, and a pull request that never merged."
+  @doc "Clean up after every run: the worker's pane, worktree and records, and a pull request that never merged."
   def cleanup(cfg, run) do
     if run[:pr] && !run[:merged] do
       Shell.run(cfg.gh, ["pr", "close", run.pr, "-R", cfg.repo, "--delete-branch",
@@ -277,15 +335,26 @@ defmodule YmirCanary.Road do
     :ok
   end
 
-  # The pane is closed; nothing is deleted. The worktree and the errand's records stay for the
-  # house's own reaper (bin/forge/worktree-reap.py): a checker does not remove files.
   defp close_worker(cfg, run) do
     # said first, so the liveness sweep does not report the closed pane as a dead worker
     File.write(Path.join(cfg.state, "#{run.id}.status"), "done: closed by the canary\n", [:append])
+    stop = [cfg.engine, "stop", run.id, "--remove-worktree", "--force"]
 
-    with {:error, reason} <- Shell.run("bash", [cfg.engine, "stop", run.id], env: house_env(cfg)) do
-      IO.puts(:stderr, "canary: could not close the worker #{run.id}: #{reason}")
+    case Shell.run("bash", stop, env: house_env(cfg)) do
+      {:ok, _} ->
+        Shell.run(cfg.git, ["-C", cfg.project, "branch", "-D", "eindri/#{run.id}"])
+        forget(cfg, run.id)
+
+      # the records are kept, so the worker can still be found and closed by hand
+      {:error, reason} ->
+        IO.puts(:stderr, "canary: could not close the worker #{run.id}: #{reason}")
     end
+  end
+
+  # only what carries this run's own id; the pull request's brief stays, as any errand's does
+  defp forget(cfg, "canary-" <> _ = id) do
+    for suffix <- ~w(launch.sh meta sender status), do: File.rm(Path.join(cfg.state, "#{id}.#{suffix}"))
+    File.rm_rf(Path.join([cfg.home, "hodd/data", id]))
   end
 
   # a canary started from inside a seat must not hand that seat's private shelf to the engine
