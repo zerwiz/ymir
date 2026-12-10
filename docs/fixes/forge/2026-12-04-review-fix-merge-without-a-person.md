@@ -38,28 +38,3 @@ The brief carries the judge's first item verbatim (`bin/forge/gather.sh:70` trun
 
 It does not fix a red gate, and it does not answer a question that needs the operator. It does not touch a claim or a
 lease. And it stops at three attempts by design.
-
-## Correction (2026-12-05, the third rework of #998): the bound is per pull request, and the row carries the return address
-
-Two statements above are stale, and the code is the truth for both.
-
-**The bound.** Item 2 of *The change* and the last line of *What it does not do* say "three attempts per head". The
-count is kept **per pull request, across every head**: `bin/forge/rework-spawn.sh:115-122` writes one line per seated
-worker to `<state>/.rework/pr-<number>[.<owner>-<repo>]` and compares that count with `MAX` before anything is
-spawned, because a worker's push makes a new head and a count per head would never stop. The same block holds the
-second half: a repeat call on a head that already has a worker waits for its push instead of seating a second one.
-The mutation is pinned — counting per head instead of per pull request fails three rows of
-`bin/forge/tests/test_rework_spawn.sh`.
-
-**The row.** The `## Proof` block above shows a six-column dry run; this head prints **seven**, and the sixth carries
-the return address the spawn road demands (`--reply-to arm:<machine>`, or `YMIR_REWORK_REPLY_TO=issue:<owner>/<repo>#<pr>`):
-
-    rework-spawn[1]{pr,head,attempts,report,brief,reply_to,would_seat}
-      "998","8c857a5c70c1","1/3","…/eindri-reports/pr-zerwiz--ymir-998-review.md","…/data/rework-998-8c857a5/brief.md",
-        "arm:<machine>","einherjar-spawn.sh rework-998-8c857a5 … --mode local-only --harness pi --effort high --reply-to arm:<machine>"
-
-Measured at this head on 2026-12-05 with the state and data shelves pointed at a scratch folder and the same pull
-request read from `gh`, so the row is the script's own output and the home was not touched. Without that column the
-proof above would print a row the script no longer writes.
-
-`bin/forge/tests/test_rework_spawn.sh` 27 passed, 0 failed; gate row `9220-rework-spawn` PASS.

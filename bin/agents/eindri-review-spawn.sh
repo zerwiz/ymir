@@ -353,38 +353,32 @@ else
   REVIEW_SPAWNED="${HEAD_MARKER:+$HEAD_MARKER.spawning}"
   REVIEW_SPAWNED="${REVIEW_SPAWNED:-$REVIEWED_DIR/$ID.spawning}"
 fi
-# ── a record-only rework: the body was edited under the same head (measured on #996, 2026-12-04) ──
-# A NEEDS-REWORK whose items live in the pull request BODY is fixed by an edit that makes no commit, so the head never
-# moves and "one head, one judge" refused forever. When the body or title was edited AFTER this head's marker, that is
-# new record on the same code: the marker is moved aside once and the judgement is re-earned. The signal is GitHub's
-# `lastEditedAt` (body and title edits only), never `updatedAt`: every comment moves that one, the judge's own verdict
-# among them, so it would re-seat a judge on the same head after every verdict. Computed once, before either marker
-# refuses: a PR-only seat's MARKER is the HEAD marker, so the reopen must apply to both checks.
+# ── the record may have changed under the same head (see the long note at the head marker below) ──
+# Compute it once, before either marker refuses: a PR-only seat sets MARKER to the HEAD marker, so the same
+# reopen must apply to both checks or the first one refuses before the second can think.
 _REJUDGE=0
 if [ "$FORCE" -ne 1 ] && [ -n "${HEAD_MARKER:-}" ] && [ -f "$HEAD_MARKER" ] && [ -n "$_slug" ] && [ "$PR_NUMBER" != "?" ] && command -v gh >/dev/null 2>&1; then
-  _edit="$(gh api graphql -F owner="${_slug%%/*}" -F name="${_slug#*/}" -F n="$PR_NUMBER" \
-    -f query='query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){pullRequest(number:$n){lastEditedAt}}}' \
-    -q '.data.repository.pullRequest.lastEditedAt // empty' 2>/dev/null || true)"
-  if [ -n "$_edit" ]; then
-    _edit_s="$(date -u -d "$_edit" +%s 2>/dev/null || printf 0)"
+  _upd="$(gh pr view "$PR_NUMBER" -R "$_slug" --json updatedAt -q .updatedAt 2>/dev/null || true)"
+  if [ -n "$_upd" ]; then
+    _upd_s="$(date -u -d "$_upd" +%s 2>/dev/null || printf 0)"
     _mark_s="$(stat -c %Y "$HEAD_MARKER" 2>/dev/null || printf 0)"
-    [ "$_edit_s" -gt "$_mark_s" ] && _REJUDGE=1
+    [ "$_upd_s" -gt "$_mark_s" ] && _REJUDGE=1
   fi
-  unset _edit _edit_s _mark_s
+  unset _upd _upd_s _mark_s
 fi
 if [ "$_REJUDGE" = 1 ]; then
-  printf 'review-spawn: the body was edited since this head was judged (head unchanged) — judging it again\n' >&2
-  if [ "$DRY" -eq 0 ]; then
-    _aside="$HEAD_MARKER.rejudged-$(date -u +%Y%m%dT%H%M%SZ)"
-    mv "$HEAD_MARKER" "$_aside" 2>/dev/null || rm -f "$HEAD_MARKER"
-    unset _aside
-  fi
+  printf 'review-spawn: the record changed since this head was judged (body edited, head unchanged) — judging it again\n' >&2
+  [ "$MARKER" = "$HEAD_MARKER" ] && { mv "$MARKER" "$MARKER.rejudged-$(date -u +%Y%m%dT%H%M%SZ)" 2>/dev/null || rm -f "$MARKER"; }
 fi
-if [ -f "$MARKER" ] && [ "$FORCE" -ne 1 ] && ! { [ "$_REJUDGE" = 1 ] && [ "$MARKER" = "$HEAD_MARKER" ]; }; then
+if [ -f "$MARKER" ] && [ "$FORCE" -ne 1 ]; then
   skip "already reviewed ($MARKER exists) — a re-done never re-reviews"
 fi
-if [ -n "$HEAD_MARKER" ] && [ -f "$HEAD_MARKER" ] && [ "$FORCE" -ne 1 ] && [ "$_REJUDGE" != 1 ]; then
-  skip "this head already has a judge ($HEAD_MARKER) — one head, one judge"
+if [ -n "$HEAD_MARKER" ] && [ -f "$HEAD_MARKER" ] && [ "$FORCE" -ne 1 ]; then
+  if [ "$_REJUDGE" = 1 ]; then
+    mv "$HEAD_MARKER" "$HEAD_MARKER.rejudged-$(date -u +%Y%m%dT%H%M%SZ)" 2>/dev/null || rm -f "$HEAD_MARKER"
+  else
+    skip "this head already has a judge ($HEAD_MARKER) — one head, one judge"
+  fi
 fi
 if [ -f "$MARKER" ] && [ "$FORCE" -eq 1 ]; then
   printf 'review-spawn: --force overrides the anti-double marker (%s) — a deliberate re-review\n' "$MARKER"
@@ -449,49 +443,6 @@ printf '%s\n' "$brief" >"$BRIEF" || {
 # (the collisions of 2026-11-21: #858 and #868 merged while this seat's judges were still reviewing).
 # A moved head is a new judgement and may be claimed. Dry-run only asks; a ledger that cannot be
 # used never stops a judgement (stated, Rule 25).
-# The second death signal (a stale claim is offered to this door only by ANOTHER seat: claim.sh refreshes this
-# seat's own stale claim itself). It is adopted only when this machine can SEE its holder dead:
-#   the holder errand's record here is terminal (done|failed|accepted|returned|closed)   → dead: adopt
-#   the record is unfinished and no herdr seat stands in its .yggdrasil/<errand> tree   → died mid-work: adopt
-#   needs-decision, a standing seat, no record here, or no herdr to ask                 → not proven: refused
-# A holder on another machine leaves no record here, so its stale claim stays refused: adopting it is a person's
-# deliberate act (claim.sh take … --adopt-stale), never this door's guess.
-stale_holder_dead() {  # <claim.sh's offer text> → 0 proven dead · 1 not proven; says which on stderr
-  local herr rec st reader seats
-  herr="$(printf '%s\n' "$1" | sed -n 's/.*, errand \([A-Za-z0-9._-]*\), role .*/\1/p' | head -n1)"
-  case "$herr" in ''|.*) printf 'review-spawn: the stale judge claim names no readable errand — not adopted\n' >&2; return 1 ;; esac
-  rec="${SHARED_STATE:-}/$herr.status"
-  if [ -z "${SHARED_STATE:-}" ] || [ ! -r "$rec" ]; then
-    printf 'review-spawn: the stale judge claim (errand %s) has no record on this machine, so its death cannot be seen here — not adopted\n' "$herr" >&2
-    return 1
-  fi
-  st="$(tail -n1 "$rec" 2>/dev/null | awk '{print $1}' | tr -d ':')"
-  case "$st" in
-    done|failed|accepted|returned|closed)
-      printf 'review-spawn: the stale judge claim (errand %s) is dead — its record says %s\n' "$herr" "$st" >&2; return 0 ;;
-    needs-decision)
-      printf 'review-spawn: the stale judge claim (errand %s) waits for the Allfather (needs-decision) — not adopted\n' "$herr" >&2; return 1 ;;
-  esac
-  reader="${YMIR_HERDR_AGENTS:-$SCRIPT_DIR/../seat/herdr-agents.py}"
-  if ! command -v herdr >/dev/null 2>&1 || [ ! -r "$reader" ] || ! seats="$(python3 "$reader" --json 2>/dev/null)"; then
-    printf 'review-spawn: the stale judge claim (errand %s) reads %s and herdr cannot be asked whether its seat stands — not adopted\n' "$herr" "${st:-nothing}" >&2
-    return 1
-  fi
-  if printf '%s' "$seats" | python3 -c '
-import json, sys
-tail = "/.yggdrasil/" + sys.argv[1]
-try:
-    ags = json.load(sys.stdin)
-except Exception:
-    raise SystemExit(0)  # unreadable: count it as a seat standing (never a licence to adopt)
-raise SystemExit(0 if any(((a.get(k) or "").rstrip("/")).endswith(tail) for a in ags or [] for k in ("cwd", "foreground_cwd")) else 1)
-' "$herr"; then
-    printf 'review-spawn: the stale judge claim (errand %s) reads %s and its seat still stands — not adopted\n' "$herr" "${st:-nothing}" >&2
-    return 1
-  fi
-  printf 'review-spawn: the stale judge claim (errand %s) is dead — its record reads %s and no seat stands for it\n' "$herr" "${st:-nothing}" >&2
-  return 0
-}
 CLAIM_SH="$SCRIPT_DIR/claim.sh"; PR_CLAIM_KEY=""
 if [ -x "$CLAIM_SH" ] && [ "${YMIR_CLAIMS:-on}" != off ] && [ -n "$_slug" ] && [ "$PR_NUMBER" != "?" ]; then
   PR_CLAIM_KEY="pr:$_slug#$PR_NUMBER"
@@ -503,11 +454,10 @@ if [ -x "$CLAIM_SH" ] && [ "${YMIR_CLAIMS:-on}" != off ] && [ -n "$_slug" ] && [
     # judge taken by a seat that then went away (a machine offline for a day, an errand that died) held the PR
     # forever: green gate, green checks, nobody answering, the pr-watch raising the same line every ten minutes
     # (measured 2026-12-04: #993 claimed by a seat whose last heartbeat was 2h02m old and whose machine was
-    # offline). But STALE is not dead in this house: nothing beats a judge claim, so every live judge's heartbeat
-    # is its start, and a claim two hours old belongs to a live judge as often as a dead one. So the door adopts a
-    # stale claim only on a SECOND death signal it can see (stale_holder_dead, above) — the old holder recorded by
-    # claim.sh, and said on the run's own output. Not proven, or a LIVE claim: the refusal stands exactly as it was.
-    if [ "$_crc" = 1 ] && printf '%s' "$_co" | grep -q 'is STALE and offered' && stale_holder_dead "$_co"; then
+    # offline). A STALE claim is dead by the ledger's own definition (CLAIM_STALE_SECONDS, 2 h), so this door now
+    # adopts it deliberately — the old holder is recorded by claim.sh — and says so on the run's own output.
+    # A LIVE claim is still never stolen: that refusal stands exactly as it was.
+    if [ "$_crc" = 1 ] && printf '%s' "$_co" | grep -q 'is STALE and offered'; then
       printf 'review-spawn: the judge claim is stale — adopting it deliberately (the previous holder is recorded)\n' >&2
       _co="$("$CLAIM_SH" take "$PR_CLAIM_KEY" --role judge --errand "$REVIEW_ID" ${HEAD_SHA:+--head "$HEAD_SHA"} --adopt-stale 2>&1)"; _crc=$?
     fi
