@@ -695,6 +695,11 @@ ensure() {
     say "fleet: (check) would materialize + raise: $owed"
     return 0
   fi
+  # the plane (plan 392) runs on Elixir wherever a seat does work; a failure is said, never fatal
+  case " $AUTOBOOT_HOST_ROLES " in *" heart "*|*" forge "*|*" dev "*)
+    python3 -I "$SCRIPT_DIR/../engine/elixir_ensure.py" ensure \
+      || say "fleet: elixir — NOT installed; the canary cannot run here (bin/engine/prereq-ensure.sh elixir)" ;;
+  esac
   materialize_units "$owed"
   purge_stale_units "$owed"
   linger_assert || return 1
