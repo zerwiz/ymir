@@ -393,6 +393,11 @@ bin/gates/checks/syn-asset-pretool-check.sh --path "<file>"          # exit 2 wh
 bin/gates/checks/syn-asset-pretool-check.sh --note "<asset path>"     # record an asset as read
 ```
 
+**The helm guard (plan 343)** refuses the session that holds the arm the roads that skip the house's doors.
+One rule table, `bin/gates/checks/helm-guard.rules.json`, judged by `bin/gates/checks/helm_guard.py`; pi relays
+`tool_call` through `.pi/extensions/helm-guard.ts`, Claude Code through a user-scope `PreToolUse` hook seated by
+`bin/seat/harness-extensions-install.sh`. Workers pass. How to use it: `docs/features/the-helm-guard.md`.
+
 Who governs what:
 
 ```

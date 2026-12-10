@@ -74,7 +74,7 @@ bin[87]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "project_brief.py","'''project_brief — the 'this project' section of the session-start digest (see project-brief.sh).'''","tool","wired","keep",1,143,"unproven","stamped"
   "project_registry.py","'''project_registry.py — the reader behind bin/records/project.sh (plan 345).","tool","wired","keep",1,392,"unproven","own"
   "projects-status.sh","projects-status.sh — every project the user works on: worktrees, PRs, CI, kit (plan 367).","tool","wired","keep",2,6,"unproven","forwards"
-  "projects.sh","projects.sh — `ymir projects`: see, add and tend every project you work on (plan 367).","tool","wired","keep",1,126,"unproven","own"
+  "projects.sh","projects.sh — `ymir projects`: see, add and tend every project you work on (plan 367).","tool","wired","keep",3,126,"unproven","own"
   "projects_status.py","'''projects_status.py — every project the user works on, with its worktrees, PRs, CI and kit (plan 367).","tool","wired","keep",3,447,"unproven","own"
   "regenerate-on-merge.sh","regenerate-on-merge.sh — the merge driver for WOVEN documents (Þættir, plan 174).","tool","wired","keep",3,38,"unproven","stamped"
   "registries-refresh.sh","registries-refresh.sh — write the four measured registries for this host into the home.","tool","wired","keep",0,35,"unproven","stamped"

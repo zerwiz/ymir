@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[39]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[40]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "ear.sh","ear.sh — turn a recording into words, with whichever engine this machine has.","tool","wired","keep",1,59,"unproven","stamped"
   "echo-cancel.sh","echo-cancel.sh — Ymir's own microphone without the speakers in it (plan 275 S22).","tool","wired","keep",0,78,"no-caller","stamped"
   "head-proxy.py","'''head-proxy.py — a loopback OpenAI-compatible door in front of an online head.","tool","wired","keep",1,248,"unproven","own"
@@ -38,7 +38,7 @@ bin[39]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "kokoro-serve-start.sh","kokoro-serve-start.sh — the ExecStart of kokoro-serve.service: look at the port, then start the engine on it","tool","wired","keep",1,44,"no-caller","stamped"
   "kokoro_url.py","'''kokoro_url.py — the Python face of bin/voice/kokoro-lib.sh (plan 326.0, Rule 07).","tool","wired","keep",0,59,"unproven","stamped"
   "mic-check.sh","mic-check.sh — what the microphone gives the machine, measured, never guessed (plan 326.6).","tool","wired","keep",1,98,"unproven","own"
-  "model-sync.sh","model-sync.sh — take the voice models over the LOCAL NETWORK, never from the internet.","tool","wired","keep",0,101,"no-caller","stamped"
+  "model-sync.sh","model-sync.sh — take the voice models over the LOCAL NETWORK, never from the internet.","tool","wired","keep",0,115,"unproven","stamped"
   "rodd-arm.sh","rodd-arm.sh — Rödd knocks on the arm, and hears the answer.","tool","tested","keep",31,730,"tested","own"
   "rodd-head.py","'''rodd-head.py — whose mind answers in Rödd's window, and where that key lives.","tool","tested","keep",3,234,"tested","own"
   "rodd-helm.sh","rodd-helm.sh — Nanna's duty loop: she holds the helm and carries its five duties.","tool","wired","keep",3,231,"unproven","own"
@@ -54,23 +54,24 @@ bin[39]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_todo_write_race.sh","test_todo_write_race.sh — two writers of the to-do list no longer collide on one temp file (2026-11-19).","tool","wired","keep",0,42,"unproven","-"
   "test_todos_digest.sh","test_todos_digest.sh — the session digest counts HIS list, and names the halves apart.","tool","wired","keep",1,111,"unproven","-"
   "test_voice_beside_call.sh","test_voice_beside_call.sh — plan 271 pieces 1 and 2, proven on stand-ins, nothing raised.","tool","wired","keep",0,48,"unproven","-"
+  "test_voice_door_dry_order.sh","test_voice_door_dry_order.sh — what the door would raise, and IN WHICH ORDER (2026-12-06).","tool","wired","keep",1,122,"unproven","-"
   "test_voice_idle.sh","test_voice_idle.sh — the voice engine lets the card go when nobody is on the line.","tool","wired","keep",1,117,"unproven","-"
   "test_voice_vad_model.sh","test_voice_vad_model.sh — the voice's detector weights: ONE answer for where they live, and a","tool","wired","keep",3,150,"unproven","-"
   "test_voices.sh","test_voices.sh — the voices door lists, resolves by name, refuses an ambiguous name and writes its catalogue.","tool","wired","keep",0,66,"unproven","-"
   "todos.sh","todos.sh — the Allfather's to-do, READ by anyone who must know it (the arm holder first).","tool","wired","keep",8,129,"unproven","own"
-  "voice-door.sh","voice-door.sh — the real-time voice door: speak to Ymir on whatever seat you are at.","tool","wired","keep",5,558,"unproven","own"
+  "voice-door.sh","voice-door.sh — the real-time voice door: speak to Ymir on whatever seat you are at.","tool","wired","keep",6,593,"unproven","own"
   "voice-ensure.sh","voice-ensure.sh — ensure the voice engines: whisper.cpp (speech → text),","tool","wired","keep",6,225,"unproven","own"
   "voice-idle.sh","voice-idle.sh — the voice engine lets the card go when nobody is on the line.","tool","wired","keep",3,138,"unproven","own"
   "voice-model-lib.sh","voice-model-lib.sh — WHERE THE VOICE'S MODEL WEIGHTS LIVE, and the one pinned upstream.","lib","wired","keep",3,72,"unproven","-"
-  "voice-toolbox.py","'''voice-toolbox.py — the house's hands for a browser face.","tool","wired","keep",1,521,"unproven","own"
+  "voice-toolbox.py","'''voice-toolbox.py — the house's hands for a browser face.","tool","wired","keep",1,567,"unproven","own"
   "voice_mcp.py","'''voice_mcp.py — the voice's MCP adapter: every server this seat knows, as hands.","tool","wired","keep",0,411,"unproven","stamped"
   "voice_tools.py","'''voice-tools.py — the hands of the voice.","tool","tested","keep",5,3338,"tested","-"
   "voices.py","'''voices.py — every Kokoro voice this machine holds, by id and by name (plan 326.1–326.5).","tool","wired","keep",1,371,"unproven","own"
   "voices.sh","voices.sh — the door to every Kokoro voice on this machine (plan 326.1–326.5).","tool","wired","keep",3,41,"unproven","own"
   "ymir-vad.py","'''","tool","wired","keep",3,187,"unproven","stamped"
 
-**Tally.** verdict: wired=36, tested=3
+**Tally.** verdict: wired=37, tested=3
 
-**Tally.** disposition: keep=39
+**Tally.** disposition: keep=40
 
-**Tally.** state: unproven=32, no-caller=3, tested=3, -=1
+**Tally.** state: unproven=34, tested=3, no-caller=2, -=1
