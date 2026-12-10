@@ -163,6 +163,10 @@ class Judgement(unittest.TestCase):
     def test_every_phase_green_is_success(self):
         self.assertTrue(self.judge().passed)
 
+    def test_the_table_never_carries_a_login_name(self):
+        result = self.judge(phases=[("request", "success")] + GREEN)
+        self.assertIn("| request | engineer |", result.table())
+
     def test_a_failing_gate_is_never_success(self):
         result = self.judge(gates=[("build", "diff_matches_claims", 0)])
         self.assertFalse(result.passed)

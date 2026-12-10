@@ -259,7 +259,9 @@ def verdict(db: str | Path, smidja_id: str, chain: str = "sdlc") -> Verdict:
         if "::" in phase["phase_id"]:
             continue  # a subagent's lane belongs to the phase that dispatched it
         mine = [ok for (pid, _), ok in last.items() if pid == phase["phase_id"]]
-        rows.append({"seq": phase["seq"], "name": phase["name"], "owner": phase["owner"],
+        # the request phase is owned by the person's login name, and this table goes into public pull requests
+        owner = "engineer" if phase["name"] == "request" else phase["owner"]
+        rows.append({"seq": phase["seq"], "name": phase["name"], "owner": owner,
                      "status": phase["status"],
                      "gates": f"{sum(mine)}/{len(mine)}" if mine else "—"})
         if phase["status"] != "success":
