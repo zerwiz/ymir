@@ -22,6 +22,9 @@
 //   MCP_GATEWAY_PORT                listen port (default 8316)
 //   MCP_GATEWAY_HOST                the seat's short hostname (report only)
 //   MCP_GATEWAY_UPSTREAM_TIMEOUT_MS per-upstream request timeout (default 1500)
+//   MCP_GATEWAY_TOKEN_CMD           a program that prints this seat's door token (plan 194)
+//   MCP_GATEWAY_TOKEN_HOSTS         the hosts that token is sent to (the heart's tailnet
+//                                   address). Nowhere else: not loopback, never the LAN.
 //   MCP_GATEWAY_ALLOWED_ORIGINS     comma-separated browser origins to admit in
 //                                   ADDITION to the body's own loopback pages
 //                                   (a page served from http://127.0.0.1:… etc.
@@ -126,6 +129,19 @@ function recordStatus(server, ok, detail) {
   try { fs.writeFileSync(statusFile(), JSON.stringify(all, null, 2)); } catch { /* best-effort */ }
 }
 
+// ── this seat's door token (plan 194): read from the vault by reference, kept in memory ──
+const TOKEN_CMD = process.env.MCP_GATEWAY_TOKEN_CMD || "";
+const TOKEN_HOSTS = new Set(String(process.env.MCP_GATEWAY_TOKEN_HOSTS || "").split(/[\s,]+/).filter(Boolean));
+let token = { value: "", until: 0 };
+function doorToken() {
+  if (!TOKEN_CMD) return "";
+  if (Date.now() < token.until) return token.value;
+  const r = spawnSync(TOKEN_CMD, ["emit"], { encoding: "utf8", timeout: 15000 });
+  const value = r.status === 0 ? String(r.stdout || "").trim() : "";
+  token = { value, until: Date.now() + (value ? 60000 : 5000) };
+  return value;
+}
+
 // ── HTTP JSON-RPC against an upstream MCP server ─────────────────────────────
 function post(url, bodyObj, sid) {
   return new Promise((resolve) => {
@@ -138,6 +154,10 @@ function post(url, bodyObj, sid) {
       "content-length": String(data.length)
     };
     if (sid) headers["mcp-session-id"] = sid;
+    if (TOKEN_HOSTS.has(u.hostname)) {
+      const t = doorToken();
+      if (t) headers.authorization = `Bearer ${t}`;
+    }
     const req = http.request(
       { hostname: u.hostname, port: u.port || 80, path: (u.pathname || "/") + (u.search || ""), method: "POST", headers },
       (res) => {
@@ -200,6 +220,7 @@ async function upstreamRpc(server, method, params) {
       const sid2 = await ensureSession(url);
       r = await post(url, { jsonrpc: "2.0", id: `gw-${Date.now()}`, method, params: params || {} }, sid2 || undefined);
     }
+    if (r.status === 401) token.until = 0;      // a rotated token is read again next time
     if (!r.ok) { errors.push(`${url}: ${r.error || `HTTP ${r.status}`}`); continue; }
     const j = parseRpc(r.body);
     if (j && j.result !== undefined) return { ok: true, result: j.result, url };

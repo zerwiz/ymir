@@ -2,9 +2,11 @@
 # fleet-ensure keeps the record doors reachable on every seat (plan 405, steps 1-3).
 #
 #   F3  the heart's record doors bind loopback only, so no seat reached them: on a HEART, `doors --fix`
-#       (and `ensure`) publishes each door on the TAILNET with `tailscale serve --bg --tcp <p>
-#       tcp://127.0.0.1:<p>` — ports from the env knobs (RULES/07), idempotent, never funnel, never
-#       0.0.0.0. tailscale absent, or without operator rights: a clean skip with the remedy.
+#       (and `ensure`) publishes on the TAILNET the TOKEN WARD in front of each door (plan 194), with
+#       `tailscale serve --bg --tcp <p> tcp://127.0.0.1:<p+20000>` — ports from the env knobs
+#       (RULES/07), idempotent, never funnel, never 0.0.0.0, never the bare door. A ward that is not
+#       standing publishes nothing and takes an open serve down. tailscale absent, or without
+#       operator rights: a clean skip with the remedy.
 #   F1  a unit whose ExecStart names a script that moved restarted 2881 times with status 127:
 #       `stale` names it STALE; `stale --fix` re-renders it, resets the failure and restarts it.
 #   F7  a seat's snotra pointed straight at the heart: `wire --check` names a record door that is
@@ -33,6 +35,14 @@ cat > "$t/bin/tailscale" <<EOF
 echo "\$*" >> "$t/tailscale.calls"
 case "\$1 \$2" in
   "serve status") cat "$t/serve.json"; exit 0 ;;
+  serve\ --tcp=*)
+    python3 - "$t/serve.json" "\${2#--tcp=}" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1])) or {}
+d.get("TCP", {}).pop(sys.argv[2], None)
+json.dump(d, open(sys.argv[1], "w"))
+PY
+    exit 0 ;;
   "serve --bg")
     [ "\${TS_DENY:-0}" = 1 ] && { echo "Access denied: serve config denied" >&2; exit 1; }
     python3 - "$t/serve.json" "\$4" "\$5" <<'PY'
@@ -52,12 +62,19 @@ echo "\$*" >> "$t/systemctl.calls"
 exit 0
 EOF
 chmod +x "$t/bin/tailscale" "$t/bin/systemctl"
+# the ward: the real port table, and a `check` that stands or not by WARD_DOWN
+cat > "$t/ward.py" <<EOF
+import os, subprocess, sys
+if sys.argv[1] == "check":
+    sys.exit(1 if os.environ.get("WARD_DOWN") == "1" else 0)
+sys.exit(subprocess.call([sys.executable, "$root/bin/ward/door_ward.py", *sys.argv[1:]]))
+EOF
 
 reg() { printf '{"heart":"heartbox","hosts":{"heartbox":{"roles":[%s]}}}\n' "$1" > "$t/ymirhome/hodd/data/fleet.json"; }
 fe() {  # <args...> — fleet-ensure, hermetic
   env HOME="$t/home" YMIR_HOME="$t/ymirhome" YMIR_FLEET_REGISTRY="$t/ymirhome/hodd/data/fleet.json" YMIR_HOST="${FE_HOST:-heartbox}" \
       FLEET_TEMPLATE_ROOT="$t/tree" YMIR_RUNTIME_PIN_RESOLVED=1 YMIR_RUNTIME_DIR="$t/no-pin" \
-      YMIR_TAILSCALE_BIN="${TSBIN:-$t/bin/tailscale}" PATH="$t/bin:$PATH" bash "$FE" "$@" 2>&1
+      YMIR_TAILSCALE_BIN="${TSBIN:-$t/bin/tailscale}" YMIR_DOOR_WARD_BIN="$t/ward.py" PATH="$t/bin:$PATH" bash "$FE" "$@" 2>&1
 }
 
 # ═══ step 1 · the heart's doors on the tailnet (F3) ═══════════════════════════
@@ -67,8 +84,9 @@ out="$(fe doors)"; rc=$?
 printf '%s' "$out" | grep -q '"8317","absent"' && ok "doors: status names each door's serve" || bad "doors status: $out"
 out="$(fe doors --fix)"; rc=$?
 [ "$rc" = 0 ] && ok "doors --fix: every door is published" || bad "doors --fix rc $rc: $out"
-for p in 8317 8318 8319 8320 8321; do
-  grep -qx "serve --bg --tcp $p tcp://127.0.0.1:$p" "$t/tailscale.calls" && ok "doors --fix: :$p served to 127.0.0.1:$p" || bad "no serve for $p: $(cat "$t/tailscale.calls")"
+for p in 8317 8318 8319 8320 8321 7777; do
+  grep -qx "serve --bg --tcp $p tcp://127.0.0.1:$((p + 20000))" "$t/tailscale.calls" && ok "doors --fix: :$p served to its ward" || bad "no serve for $p: $(cat "$t/tailscale.calls")"
+  grep -qx "serve --bg --tcp $p tcp://127.0.0.1:$p" "$t/tailscale.calls" && bad "the bare door :$p was published" || ok "doors --fix: the bare door :$p is never published"
 done
 grep -qE 'funnel|0\.0\.0\.0' "$t/tailscale.calls" && bad "a door went to funnel or 0.0.0.0" || ok "doors: never funnel, never 0.0.0.0"
 : > "$t/tailscale.calls"
@@ -78,7 +96,19 @@ out="$(fe doors)"; [ $? = 0 ] && printf '%s' "$out" | grep -q '"8321","served"' 
 
 printf '{}' > "$t/serve.json"; : > "$t/tailscale.calls"
 out="$(YMIR_MCP_WELL_PORT=18317 fe doors --fix)"
-grep -qx 'serve --bg --tcp 18317 tcp://127.0.0.1:18317' "$t/tailscale.calls" && ok "doors: the ports come from the env knobs" || bad "env port: $(cat "$t/tailscale.calls")"
+grep -qx 'serve --bg --tcp 18317 tcp://127.0.0.1:38317' "$t/tailscale.calls" && ok "doors: the ports come from the env knobs" || bad "env port: $(cat "$t/tailscale.calls")"
+
+# ── an open serve (the hand mend of 2026-12-10) is named, moved behind the ward, or taken down ──
+printf '{"TCP":{"8317":{"TCPForward":"127.0.0.1:8317"}}}' > "$t/serve.json"
+out="$(fe doors)"; rc=$?
+[ "$rc" = 1 ] && printf '%s' "$out" | grep -q '"8317","OPEN"' && ok "doors: a serve straight to the door is OPEN" || bad "open status rc $rc: $out"
+: > "$t/tailscale.calls"; out="$(fe doors --fix)"
+grep -qx 'serve --tcp=8317 off' "$t/tailscale.calls" && grep -qx 'serve --bg --tcp 8317 tcp://127.0.0.1:28317' "$t/tailscale.calls" \
+  && ok "doors --fix: an open serve is moved behind the ward" || bad "open fix: $(cat "$t/tailscale.calls")"
+printf '{"TCP":{"8317":{"TCPForward":"127.0.0.1:8317"}}}' > "$t/serve.json"; : > "$t/tailscale.calls"
+out="$(WARD_DOWN=1 fe doors --fix)"; rc=$?
+[ "$rc" = 1 ] && grep -qx 'serve --tcp=8317 off' "$t/tailscale.calls" && ! grep -q 'serve --bg' "$t/tailscale.calls" \
+  && ok "doors --fix: with the ward down, the open serve is taken down and nothing is published" || bad "ward down rc $rc: $out"
 
 printf '{}' > "$t/serve.json"
 out="$(TS_DENY=1 fe doors --fix)"; rc=$?
@@ -146,8 +176,22 @@ out="$(FE_HOST=seatbox fe wire --check)"; [ $? = 0 ] && ok "wire --check: clean 
 out="$(FE_HOST=seatbox YMIR_RECORD_ROAD=gateway fe wire)"
 grep -q '127.0.0.1:8316/mcp/snotra' "$A" && ok "wire: YMIR_RECORD_ROAD=gateway puts the seat back on its gateway" || bad "gateway knob: $(cat "$A")"
 grep -q 'ensure' "$t/heart-doors.calls" && ok "wire: the gateway road raises the ssh forward" || bad "gateway road: no heart-doors ensure"
+out="$(FE_HOST=seatbox fe wire)"
+python3 - "$A" "$M" <<'PY' && ok "wire: a seat's record doors name a token REFERENCE, in both files (plan 194)" || bad "token reference: $(cat "$A")"
+import json, sys
+for p in sys.argv[1:]:
+    d = json.load(open(p))["mcpServers"]
+    for door in ("well", "bolthorn", "skuld", "snotra"):
+        h = d[door]["headers"]["Authorization"]
+        assert h.startswith("!") and h.endswith('/ward/door-token.sh" header'), h
+        assert "Bearer " not in h, h
+PY
+printf '{"mcpServers":{"a2abridge":{"command":"x","env":{"A2A_DIRECTORY":"http://127.0.0.1:7777"}}}}\n' > "$A"
+out="$(FE_HOST=seatbox fe wire)"
+grep -q '127.0.0.1:17777' "$A" && ok "wire: a2abridge points at this seat's token forward" || bad "a2a: $(cat "$A")"
 out="$(FE_HOST=heartbox fe wire)"
-grep -q 'heart.example:8317/mcp' "$A" && ok "wire: the heart itself uses the same tailnet doors (one road for every seat)" || bad "heart seat: $(cat "$A")"
+grep -q 'http://127.0.0.1:8317/mcp' "$A" && ! grep -q 'Authorization' "$A" \
+  && ok "wire: the heart itself uses its loopback doors, with no token" || bad "heart seat: $(cat "$A")"
 printf '{"heart":"heartbox","hosts":{"heartbox":{"roles":["heart"]},"seatbox":{"roles":["forge"]}}}\n' > "$t/ymirhome/hodd/data/fleet.json"
 out="$(FE_HOST=seatbox fe wire)"
 grep -q '127.0.0.1:8316/mcp/well' "$A" && ok "wire: with no tailnet address in the registry, the gateway road stands" || bad "no tailnet: $(cat "$A")"
