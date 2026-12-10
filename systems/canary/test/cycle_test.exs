@@ -160,6 +160,14 @@ defmodule YmirCanary.CycleTest do
     assert {:ok, _, _} = YmirCanary.Road.review(cfg, %{pr: "7"})
   end
 
+  test "an approval declared void does not pass", ctx do
+    said = "The judge approved head `eeeeeeeeeeee`, but the verdict is **void**: its own run shows a failure"
+    cfg = %{ctx.cfg | gh: gh(ctx.dir, "eeeeeeeeeeee", said)}
+
+    assert {:error, why} = YmirCanary.Road.review(%{cfg | review_timeout_ms: 200}, %{pr: "7"})
+    assert why =~ "declared void"
+  end
+
   test "an approval of an older head does not pass", ctx do
     cfg = %{ctx.cfg | gh: gh(ctx.dir, "dddddddddddd", "The judge approved head `cccccccccccc`")}
 

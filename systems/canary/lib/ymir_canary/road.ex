@@ -286,8 +286,11 @@ defmodule YmirCanary.Road do
         head = String.slice(oid, 0, 12)
 
         cond do
-          Enum.any?(said, &String.starts_with?(&1, "The judge approved head `#{head}`")) ->
+          Enum.any?(said, &approval?(&1, head)) ->
             {:ok, "the heart approved pull request ##{run.pr}", run}
+
+          Enum.any?(said, &String.starts_with?(&1, "The judge approved head `#{head}`")) ->
+            {:wait, "the approval of head #{head} was declared void"}
 
           Enum.any?(said, &String.starts_with?(&1, "The judge asks for rework on head `#{head}`")) ->
             {:wait, "the judge asked for rework on head #{head}"}
@@ -305,6 +308,12 @@ defmodule YmirCanary.Road do
       _ ->
         {:wait, "gh answered without the fields the check needs"}
     end
+  end
+
+  # "The judge approved head `…`, but the verdict is **void**" opens like an approval and is not one
+  defp approval?(body, head) do
+    [first | _] = String.split(body, "\n", parts: 2)
+    String.starts_with?(first, "The judge approved head `#{head}`") and not Regex.match?(~r/\bvoid\b/i, first)
   end
 
   def merge(cfg, run) do
