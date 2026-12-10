@@ -26,6 +26,62 @@ Add `--fleet` to `list` to also fetch other seats' summaries. This machine asks 
 default never asks. Panels: **Sessions** (all tools), **Decisions** (failures across tools) and the **Projects** panel's
 sessions column all read this machine's index.
 
+## The fleet scanner — what fails, on every machine
+
+The commands above answer *what happened here*. The scanner answers *what keeps failing, everywhere*. Every machine
+reads its own Claude Code, Codex and pi logs, keeps one line per **executed** tool call, and sends it to the heart's
+Postgres. A call with no result never ran and is not counted; `cat guards.sh` is not a run of `guards.sh`.
+
+You need Node 22.18 or newer on each machine. The reader is
+[session-scan](https://github.com/mpazik/session-scan), shipped inside Ymir; nothing is downloaded.
+
+| Command | Where | What it does |
+|---|---|---|
+| `ymir sessions collect` | any machine | Reads only files that grew since last time; appends to `state/sessions/outbox/<machine>.ndjson`. First read: the last 30 days (`--all` for everything). |
+| `ymir sessions report` | any machine | Failure rate by machine, harness, project, tool, script, model and day, and the error kinds. `--from <folder>` merges several machines' files; `--public` hides names. |
+| `ymir sessions ship` | any machine | Sends new lines to the heart. With no heart it says so and keeps them. |
+| `ymir sessions sync` | every machine, hourly | `collect` then `ship`. |
+| `ymir sessions score` | where julia is reachable, with the database | julia gives each failure a cause class and a risk. |
+| `ymir sessions nightly` | the heart, daily | `score`, then the digest: the three largest causes become one skuld ticket each and a lesson in the well. `--dry-run` writes neither. |
+| `ymir sessions serve` | the heart | The read-only JSON API below. |
+
+### Set it up on a fleet
+
+1. On the heart, create a Postgres database and put its address in the vault's `secrets/platform.env` as
+   `YMIR_SESSIONS_PG_URL=postgresql://<user>:<password>@127.0.0.1:5432/<database>`.
+   Run `ymir sessions migrate`; it creates the `agent_sessions` tables and is safe to repeat.
+2. Every other machine needs only its row in the fleet registry and ssh to the heart: `ship` sends the lines to the
+   heart's pinned runtime. The database never leaves loopback and no other machine holds its password.
+3. For scoring, set `JEV_LOCAL_URL` (`http://<rail>/v1/systemone`) and `JEV_LOCAL_API_KEY` to a rail that serves
+   `julia-1`. The default is this machine's own rail.
+4. Add the two schedule rows from `config/cron.yaml.example` to your own `config/cron.yaml`.
+
+### How much to trust julia
+
+julia is small and fast. Measured on nine clear-cut errors it named the cause 7 times, and it reads
+"No such file" as `environment`. Its risk number did not follow real harm at all, so nothing acts on it.
+The `error_kind` column is plain pattern matching and is the firmer of the two.
+
+### The API
+
+Loopback only, no login, GET only. Put your own gate in front of it. Port `27431` (`--port`, or
+`YMIR_SESSIONS_API_PORT`) — a random five-digit number in `10000–32767`, checked free with `ss -ltnH`,
+as RULES/07 C requires.
+
+| Path | Answers |
+|---|---|
+| `/sessions/summary?days=30` | `{days, calls, failed, rate, sessions, seats[], error_kinds[]}` |
+| `/sessions/failures?by=seat\|project\|tool\|model\|day&days=30` | `{by, days, rows: [{<by>, calls, failed, rate}]}` |
+| `/sessions/classes?days=30` | `{days, classes: [{cause_class, failures, risk, seats, ticket_id}]}` |
+| `/sessions/<session id>/timeline?seat=<seat>` | `{sid, events: [{seat, event_id, ts, harness, project, tool, scripts, model, is_error, exit_code, error_kind, excerpt, cause_class, risk}]}` |
+| `/sessions/lessons` | `{lessons: [{cause_class, day, content}]}` |
+
+### What leaves the machine
+
+Machine, session id, time, harness, project folder name, worktree name, tool, script file names, model, whether it
+failed, and for a failure the last 240 characters of its output with secrets, e-mail addresses and your home path
+masked. Never prompts, replies, full commands or successful output. A session inside the vault is not read out at all.
+
 ## What is stored, and what is not
 
 Spans follow the OpenTelemetry GenAI conventions, pinned to version 1.37.0 (they are still marked Development), with
@@ -47,6 +103,9 @@ that recurs in three or more sessions, or a session that ended on an error, beco
 ## If it does not work
 
 - *Empty panels:* run `ymir sessions scan` first.
+- *`no database`:* this machine was asked to write to Postgres and has no `YMIR_SESSIONS_PG_URL`.
+- *`the heart did not take the lines`:* check `ssh` to the heart works and its runtime is current. Nothing is lost; the next run sends them again.
+- *`julia did not answer`:* `JEV_LOCAL_URL` points at a rail without `julia-1`, or the key is wrong.
 - *A tool's sessions are missing:* the scan reads the tool's default folder under your home; a tool you moved is not found.
 - *No next updates:* a project needs sessions that joined it. Sessions join by working folder or git remote, through
   the projects cloned on this machine (`ymir projects`).
@@ -54,3 +113,6 @@ that recurs in three or more sessions, or a session that ended on an error, beco
 ## CHANGE LOG
 
 - 2026-11-24 — added with plan 368.
+- 2026-12-10 — the fleet scanner: `collect`, `ship`, `report`, `score`, `nightly`, `serve` (plan 368, "The build").
+- 2026-12-10 — the API's default port is `27431`, a random five-digit number in `10000–32767` (RULES/07 C), not a
+  four-digit default.

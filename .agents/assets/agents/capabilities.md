@@ -98,6 +98,18 @@ capability_folders[37]{folder,index}:
 | `reseat` | reseat — a seat that vanished is seated again, once, from its own bran | yes | yes (bin/ imports the engine) |
 | `seat` | seat(errand) -> seat_id — the one verb that puts an errand in the worl | yes | yes (bin/ imports the engine) |
 | `send` | send(seat_id, text) — the data plane, durable first. | yes | yes (bin/ imports the engine) |
+| `api` | `serve` — a read-only JSON API over the session record, on loopback on | yes | yes (bin/ imports the engine) |
+| `cli` | `ymir sessions <verb>` — the scanner's verbs (the older seat-index ver | yes | yes (bin/ imports the engine) |
+| `collect` | `collect` — read what is new on this machine and append it to one NDJS | yes | yes (bin/ imports the engine) |
+| `common` | What every scanner module asks the same way: roots, the seat's name, t | yes | yes (bin/ imports the engine) |
+| `digest` | `digest` — nightly: the worst cause classes become one skuld ticket ea | yes | yes (bin/ imports the engine) |
+| `mcp` | One MCP tool call over streamable HTTP, to the record doors (skuld, th | yes | yes (bin/ imports the engine) |
+| `reader` | The vendored `session-scan` reader: verify the pinned tarball, unpack  | yes | yes (bin/ imports the engine) |
+| `report` | `report` — failure rate by seat, project, tool, script, model and day, | yes | yes (bin/ imports the engine) |
+| `score` | `score` — julia, through the vendored jev client, gives every unscored | yes | yes (bin/ imports the engine) |
+| `shell` | Which scripts did a shell command RUN? A name mention (`cat x.sh`, `gr | yes | yes (bin/ imports the engine) |
+| `ship` | `ship` — send this seat's new NDJSON lines to the heart. | yes | yes (bin/ imports the engine) |
+| `store` | The heart's Postgres, through `psql`. The connection comes from `YMIR_ | yes | yes (bin/ imports the engine) |
 | `__main__` | `python3 -m ymir_runtime.state` — the door the shims call. | yes | yes (bin/ imports the engine) |
 | `envelope` | envelopes — the durable, typed wrappers state files travel in. | yes | yes (bin/ imports the engine) |
 | `lock` | locks (Gleipnir) — the session lock, in Python, as the ONE implementat | yes | yes (bin/ imports the engine) |
@@ -129,6 +141,7 @@ capability_folders[37]{folder,index}:
 | `test_rail` | fleet/rail.py — the living rail resolver (plan 51, Parts 9a/9b/9c). | yes | yes (bin/ imports the engine) |
 | `test_reseat` | A vanished seat is noticed on one poll and re-seated once; the helm is | yes | yes (bin/ imports the engine) |
 | `test_seat` | seat.py — the whole errand, end to end, in a temp home and a real repo | yes | yes (bin/ imports the engine) |
+| `test_sessions_scan` | The fleet session scanner (plan 368) — synthetic logs only. | yes | yes (bin/ imports the engine) |
 | `test_state` | state/ — locks (Gleipnir) · runes · envelopes · queues, beside their m | yes | yes (bin/ imports the engine) |
 | `test_state_parity` | state/ PARITY — the shim against the shell it replaced, byte for byte. | yes | yes (bin/ imports the engine) |
 | `test_supervisor` | supervisor.py — Sýn's mind: measure → judge → act → prove → record. | yes | yes (bin/ imports the engine) |

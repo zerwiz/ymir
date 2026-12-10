@@ -75,6 +75,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("version", help="print the engine version")
 
+    sub.add_parser("sessions", help="the fleet session scanner — collect · ship · report · score · digest · serve")
+
     sub.add_parser("watch", help="Sýn — the standing arm's own verbs (status|start|stop|restart|run)")
 
     sub.add_parser(
@@ -158,6 +160,11 @@ def main(
     # The supervisor's five steps carry their own flags (a registry, a judge door, a
     # runbook index, a cadence), exactly as the arm's do: the verb is handed over
     # rather than re-spelled here, so there is one place its arguments live.
+    # The session scanner (plan 368) carries its own verbs the same way.
+    if arguments[:1] == ["sessions"]:
+        from .sessions import cli
+
+        return cli.main(arguments[1:])
     if arguments[:1] == ["supervise"]:
         return supervisor.main(
             arguments[1:], env=env, runner=runner or proc.run, probe=probe or proc.which
