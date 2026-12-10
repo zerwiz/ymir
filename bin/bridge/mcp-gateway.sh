@@ -154,6 +154,18 @@ print(json.dumps({
 PY
 }
 
+heart_tailnet_host() {  # the heart's tailnet host, or nothing on the heart itself
+  python3 - "$REGISTRY" "$HOST" <<'PY' 2>/dev/null
+import json, sys
+try: doc = json.load(open(sys.argv[1]))
+except Exception: sys.exit(0)
+hosts = doc.get("hosts") or {}
+if "heart" in ((hosts.get(sys.argv[2]) or {}).get("roles") or []): sys.exit(0)
+t = (hosts.get(str(doc.get("heart") or "")) or {}).get("tailnet") or ""
+print(t.split("://")[-1].split(":")[0].split("/")[0])
+PY
+}
+
 # ── the verbs ────────────────────────────────────────────────────────────────
 gw_url() { printf 'http://127.0.0.1:%s' "$GATEWAY_PORT"; }
 
@@ -174,6 +186,9 @@ cmd_serve() {
   export MCP_GATEWAY_PORT="$GATEWAY_PORT"
   export MCP_GATEWAY_ALLOWED_ORIGINS="${MCP_GATEWAY_ALLOWED_ORIGINS:-}"
   export MCP_GATEWAY_UPSTREAMS="${MCP_GATEWAY_UPSTREAMS:-$(resolve_upstreams)}"
+  # plan 194: the heart's tailnet doors ask for this seat's token, read from the vault by reference
+  export MCP_GATEWAY_TOKEN_CMD="${MCP_GATEWAY_TOKEN_CMD:-$SCRIPT_DIR/../ward/door-token.sh}"
+  export MCP_GATEWAY_TOKEN_HOSTS="${MCP_GATEWAY_TOKEN_HOSTS-$(heart_tailnet_host)}"
   exec "$NODE" "$server"
 }
 

@@ -101,14 +101,33 @@ re-verifies them and Eir's `claudehooks` surface fails when either is stale.
 | `YMIR_RECORD_ROAD` | pi's record doors point at |
 |---|---|
 | `auto` (default) | the heart's tailnet doors, when the registry names the heart's tailnet address; else this seat's gateway |
-| `heart` | the heart's tailnet doors, `http://<heart>:<port>/mcp` |
+| `heart` | the heart's tailnet doors, `http://<heart>:<port>/mcp`, with this seat's token; on the heart itself, `http://127.0.0.1:<port>/mcp` |
 | `gateway` | this seat's gateway, `http://127.0.0.1:8316/mcp/<door>`, with its journal |
 
 On the heart road there is no journal: a write fails while the heart is dark, and nothing is queued. Check with
 `bin/fleet/fleet-ensure.sh wire --check`. `bin/bridge/mcp-config.sh seat` still seats the other harnesses on the
 gateway; aligning them with pi's road is a follow-up.
 
+## The doors ask for a token (plan 194)
+
+Every record door the tailnet can reach refuses a request without a bearer token. Loopback on the heart asks for none.
+Give a seat its token once, from any machine that can open the vault, then sync the home:
+
+```
+bin/ward/door-token.sh issue <seat>
+```
+
+`bin/fleet/fleet-ensure.sh wire` then writes a reference to it into pi's config, never the value. Replace a token with
+`rotate <seat>`, remove it with `revoke <seat>`; the heart notices as soon as its copy of the vault changes.
+
+| you see | do |
+|---|---|
+| `401` from a record door | the seat has no token, or the heart's vault is older than the rotation: `bin/ward/door-token.sh list` on both |
+| `heart_tailnet_doors` says `OPEN` | `bin/fleet/fleet-ensure.sh doors --fix` |
+| `heart_tailnet_doors` says `closed: ward down` | `systemctl --user restart door-ward`, then the line above |
+
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
 - **2026-12-10** — an Eindri smith on plan 405: added *Which road pi takes to the record* (`YMIR_RECORD_ROAD`). Fix note `docs/fixes/fleet/2026-12-10-one-road-for-the-record-doors.md`.
+- **2026-12-10** — Eindri `plan-194-token`: added *The doors ask for a token*; the `heart` road carries a token reference. Fix note `docs/fixes/ward/2026-12-10-every-tailnet-door-asks-for-a-token.md`.

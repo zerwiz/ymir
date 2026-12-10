@@ -30,3 +30,5 @@ PR, for the Allfather to decide.
 ## CHANGE LOG
 
 - **2026-12-10** — written by an Eindri smith on the plan 405 errand, for the Allfather. Source: plan 405.
+
+**Superseded the same day (plan 194):** what is published is now the token ward in front of each door, never the door. See `docs/fixes/ward/2026-12-10-every-tailnet-door-asks-for-a-token.md`.
