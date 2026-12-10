@@ -124,6 +124,24 @@ if [ "$count" -ge "$MAX" ] && [ "$FORCE" -ne 1 ]; then
   printf 'rework-spawn: %s has been sent to a worker %s time(s) — stopping rather than spinning; a person should read it\n' "$PR" "$count" >&2
   exit 1
 fi
+# ONE WORKER PER PULL REQUEST, whoever seated it (2026-12-10). The count above only knows this door's own seats;
+# on 2026-12-10 the helm seated rework-1021 and rework-1025 by hand while this door seated rework-1021-2f9ce6e and
+# rework-1025-aa1ec53, and two workers fixed the same items on one branch. Any rework errand for this PR whose last
+# status is not terminal and was written within YMIR_REWORK_LIVE_SECONDS (default 7200) holds it.
+if [ "$FORCE" -ne 1 ]; then
+  now="$(date +%s)"
+  for st in "$STATE/rework-$PR.status" "$STATE"/rework-"$PR"-*.status; do
+    [ -f "$st" ] || continue
+    case "$st" in *-review.status) continue ;; esac
+    last="$(grep -v '^[[:space:]]*$' "$st" 2>/dev/null | tail -1)"
+    case "$last" in done:*|failed:*|unproven:*|needs-decision:*|"") continue ;; esac
+    age=$(( now - $(stat -c %Y "$st" 2>/dev/null || echo 0) ))
+    [ "$age" -lt "${YMIR_REWORK_LIVE_SECONDS:-7200}" ] || continue
+    printf 'rework-spawn: %s is still working on %s (%s) — not seating a second worker on the same branch\n' \
+      "$(basename "$st" .status)" "$PR" "${last:0:60}"
+    exit 0
+  done
+fi
 if [ -f "$tried" ] && grep -q " $HEAD\$" "$tried" && [ "$FORCE" -ne 1 ]; then
   printf 'rework-spawn: a worker was already seated for %s at %s — waiting for its push\n' "$PR" "${HEAD:0:12}"
   exit 0
@@ -184,7 +202,9 @@ $items
 3. Run the tests the change names, plus the gate rows it touches, before you push.
 4. Commit under the account's no-reply identity. Before the push, \`git pull --rebase origin $BRANCH\`; never
    force-push.
-5. Write one line to the arm: what you changed, per item, and what you could not do.
+5. Do not wait for CI. Push, write your line and finish: the judge reads your head while the gates run, and the
+   merge door merges only when both have passed. A red gate comes back to you as an item.
+6. Write one line to the arm: what you changed, per item, and what you could not do.
 
 **Never:** force-push · push to main · delete a record · invent a fix you did not prove. If an item cannot be
 answered without a decision, say so in your line and stop — that is a finding, not a failure.

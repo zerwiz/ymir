@@ -25,7 +25,12 @@
 #                         next head is judged again by review-watch
 #     · head moved      → settled, nothing said: the new head is new work
 #     · pending / held  → one PR comment per head and reason; NOT settled, so the next pass
-#                         tries the same approval again once the gate turns
+#                         tries the same approval again once the gate turns. A pending gate (or a
+#                         mergeability GitHub has not computed yet) also schedules ITS OWN retry: a
+#                         transient user timer runs `act <review-id>` again in YMIR_SEAL_RETRY_EVERY
+#                         (default 3min), at most YMIR_SEAL_RETRY_MAX times per head (default 30). An
+#                         approval no longer waits for review-watch's clock, which was found stopped on
+#                         2026-12-10 while approved PRs sat green. YMIR_SEAL_RETRY=off turns it off.
 #   NEEDS-REWORK  → one PR comment carrying the items, a wake for the author's seat; nothing merges
 #   anything else → nothing; an unreadable verdict is never read as consent
 #
@@ -46,7 +51,7 @@ ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 case "${1-}" in
   -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  -h|--help|"") sed -n '2,42p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'; exit 0 ;;
+  -h|--help|"") sed -n '2,46p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'; exit 0 ;;
 esac
 
 if [ -z "${YMIR_HOARD_LIB_LOADED:-}" ]; then
@@ -73,6 +78,30 @@ DRY=0; ARGS=()
 for a in "$@"; do case "$a" in --dry-run) DRY=1 ;; *) ARGS+=("$a") ;; esac; done
 
 say() { printf '%s\n' "$*"; }
+
+# retry_later <rid> <head> <why> — schedule this act again on a transient user timer (see the header). The unit
+# name is the review id, so a second schedule while one waits is refused by systemd and costs nothing.
+RETRY_DOOR="${YMIR_SEAL_RETRY_DOOR:-systemd-run}"
+retry_later() {
+  local rid="$1" head="$2" why="$3" log n unit
+  [ "$DRY" = 1 ] && return 0
+  [ "${YMIR_SEAL_RETRY:-on}" = off ] && return 0
+  command -v "$RETRY_DOOR" >/dev/null 2>&1 || return 0
+  log="$REVIEWED/$rid.$head.retries"
+  n=0; [ -f "$log" ] && n="$(grep -c . "$log" 2>/dev/null)"; n="${n:-0}"
+  if [ "$n" -ge "${YMIR_SEAL_RETRY_MAX:-30}" ]; then
+    say "judge-merge: $rid — retried $n times at ${head:0:12} and still $why; review-watch's pass is the road now"
+    return 0
+  fi
+  unit="judge-merge-retry-$(printf '%s' "$rid" | tr -c 'A-Za-z0-9-' '-')"
+  if "$RETRY_DOOR" --user --quiet --collect --unit "$unit" --on-active="${YMIR_SEAL_RETRY_EVERY:-3min}" \
+       --setenv=PATH="$PATH" --setenv=YMIR_HOME="${YMIR_HOME:-}" --setenv=YMIR_STATE_DIR="$STATE" \
+       /usr/bin/env bash "$SCRIPT_DIR/judge-merge.sh" act "$rid" >/dev/null 2>&1; then
+    printf '%s %s\n' "$(date -u +%FT%TZ)" "$why" >>"$log"
+    say "judge-merge: $rid — $why; tried again in ${YMIR_SEAL_RETRY_EVERY:-3min} (retry $((n + 1)) of ${YMIR_SEAL_RETRY_MAX:-30})"
+  fi
+  return 0
+}
 
 # The merge tier (plan 365, plan 338): an approval merges at once only for a tier whose switch is on. T0 (documents,
 # fix notes, lock files) is on; T1 (ordinary code) is off until the Allfather turns it on; T2 (rules, config, gates,
@@ -435,7 +464,8 @@ act() {  # <review-id>
           # change-log lines only (bin/forge/judge-carry.py); anything else is new work, judged again
           carry_over "$repo" "$n" "$head" "$rid"; rc=$?
           [ "$rc" = 0 ] && return 0
-          [ "$rc" = 3 ] && { say "judge-merge: $rid — the approval carries; the new head's merge waits for its gates"; return 0; }
+          [ "$rc" = 3 ] && { say "judge-merge: $rid — the approval carries; the new head's merge waits for its gates"
+                             retry_later "$rid" "$head" "the carried head's gates are not done"; return 0; }
           printf '%s: %s\n' "$cond" "$detail" >"$settled" ;;
         "not open"|"conflicts")
           printf '%s: %s\n' "$cond" "$detail" >"$settled" ;;
@@ -448,6 +478,7 @@ act() {  # <review-id>
           # pending, held, draft, not yet mergeable, a hand that is not the operator's: not now
           say_once "$REVIEWED/$rid.$head.said-$(printf '%s' "${cond:-unknown}" | tr -c 'a-z0-9' '-')" "$repo" "$n" \
             "The judge approved head \`${head:0:12}\`; the merge waits — ${cond:-not ready}: $detail. It is tried again on the next pass."
+          case "$cond" in "pending gate"|"not mergeable yet") retry_later "$rid" "$head" "$cond" ;; esac
           ;;
       esac
       return 0 ;;

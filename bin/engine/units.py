@@ -431,6 +431,7 @@ class Run:
         self.dry, self.restart = dry, restart
         self.rows: list[tuple[str, str, str, str]] = []
         self.changed: list[str] = []
+        self.owed_timers: list[str] = []   # timers rendered from the register: each must start at boot
         self.problems = 0
 
     def row(self, name: str, kind: str, state: str, detail: str, bad: bool = False) -> None:
@@ -469,8 +470,11 @@ class Run:
         self.row(name, kind, "written" if old is None else "moved", str(target))
 
 
+SYSTEMCTL = os.environ.get("YMIR_UNITS_SYSTEMCTL") or "systemctl"   # a test names a stand-in here
+
+
 def have_systemd() -> bool:
-    return not os.environ.get("YMIR_UNITS_NO_SYSTEMCTL") and shutil.which("systemctl") is not None
+    return not os.environ.get("YMIR_UNITS_NO_SYSTEMCTL") and shutil.which(SYSTEMCTL) is not None
 
 
 def retire_unit(name: str, dry: bool, why: str = "this machine's wardens.yaml does not name it") -> str:
@@ -498,17 +502,28 @@ def retire_unit(name: str, dry: bool, why: str = "this machine's wardens.yaml do
 
 
 def systemctl(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True, timeout=60)
+    return subprocess.run([SYSTEMCTL, "--user", *args], capture_output=True, text=True, timeout=60)
 
 
 def finish(run: Run) -> None:
-    if run.dry or not run.changed or not have_systemd():
+    if run.dry or not have_systemd():
         return
-    systemctl("daemon-reload")
-    if run.restart:
-        for fn in run.changed:
-            if fn.endswith((".service", ".timer")) and systemctl("is-active", fn).stdout.strip() == "active":
-                systemctl("try-restart", fn)
+    if run.changed:
+        systemctl("daemon-reload")
+        if run.restart:
+            for fn in run.changed:
+                if fn.endswith((".service", ".timer")) and systemctl("is-active", fn).stdout.strip() == "active":
+                    systemctl("try-restart", fn)
+    # A TIMER THE REGISTER OWES STARTS AT BOOT (2026-12-10). review-watch.timer had been started by hand but never
+    # enabled, so the heart's reboot that morning left the verdict sweep dead all day and approved, green pull
+    # requests waited for a person. A timer this register owes that reads `disabled` is enabled and started; a
+    # deliberate off is `systemctl --user mask`, which reads `masked` and is left alone.
+    for t in dict.fromkeys(run.owed_timers):
+        if systemctl("is-enabled", t).stdout.strip() == "disabled":
+            ok = systemctl("enable", "--now", t).returncode == 0
+            run.row(t[:-len(".timer")], "timer", "enabled" if ok else "FAIL",
+                    "was disabled; a timer the register owes starts at boot (mask it to keep it off)"
+                    if ok else f"could not enable {t} (systemctl --user enable --now {t})", bad=not ok)
 
 
 def parse_sets(items: list[str]) -> dict[str, str]:
@@ -616,7 +631,11 @@ def cmd_write(args: argparse.Namespace) -> int:
                 continue
             for fn, text in files.items():
                 run.put(udir / fn, text, e["name"], e["kind"])
+                if fn.endswith(".timer"):
+                    run.owed_timers.append(fn)
         else:  # adopt: retarget whatever file the other installer wrote
+            if (udir / f"{e['name']}.timer").exists():
+                run.owed_timers.append(f"{e['name']}.timer")
             for suffix in ("service", "timer"):
                 parts = [udir / f"{e['name']}.{suffix}"] + sorted(udir.glob(f"{e['name']}.{suffix}.d/*.conf"))
                 for f in parts:

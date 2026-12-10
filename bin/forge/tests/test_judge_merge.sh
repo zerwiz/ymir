@@ -76,14 +76,19 @@ cat >"$T/bin/runes" <<'R'
 printf '%s\n' "$*" >>"$RUNELOG"
 R
 for d in rodd notify armsend; do printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >>"$WAKELOG.%s"\n' "$d" >"$T/bin/$d"; done
-chmod +x "$T/bin/gh" "$T/bin/runes" "$T/bin/rodd" "$T/bin/notify" "$T/bin/armsend"
+# the retry door: a stand-in for systemd-run, so no test ever schedules a real timer
+cat >"$T/bin/retrystub" <<'RS'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$RETRYLOG"
+RS
+chmod +x "$T/bin/gh" "$T/bin/runes" "$T/bin/rodd" "$T/bin/notify" "$T/bin/armsend" "$T/bin/retrystub"
 
 export PATH="$T/bin:$PATH" HOME="$T/user" YMIR_HOME="$T/home" YMIR_STATE_DIR="$T/home/state" \
   PROJECTS_YAML="$T/home/hodd/identity/projects.yaml" YMIR_RUNES_DOOR="$T/bin/runes" \
   FIX="$T/fix" GHLOG="$T/gh.log" RUNELOG="$T/runes.log" WAKELOG="$T/wake" \
   YMIR_RODD_DOOR="$T/bin/rodd" YMIR_NOTIFY_DOOR="$T/bin/notify" YMIR_ARM_SEND_DOOR="$T/bin/armsend" \
   YMIR_FLEET_REGISTRY="$T/no-fleet.json" YMIR_OPERATOR_GITHUB=acme YMIR_NO_INJECT=1 \
-  YMIR_WORK_CONFIG="$T/work-config.json"
+  YMIR_WORK_CONFIG="$T/work-config.json" YMIR_SEAL_RETRY_DOOR="$T/bin/retrystub" RETRYLOG="$T/retry.log"
 unset YMIR_MERGE_IDENTITY YMIR_HOARD_LIB_LOADED
 
 pr_json() {  # <head> <ci: green|red|pending> [draft] [labels-json] [branch]
@@ -151,6 +156,12 @@ fresh "$APPROVE"; pr_json "$HEAD_A" pending
 "$JM" act pr-7-review >/dev/null 2>&1
 [ "$(merges)" = 0 ] && [ ! -e "$T/home/state/.reviewed/pr-7-review.$HEAD_A.acted" ] \
   && ok "APPROVE + pending waits, unsettled" || bad "APPROVE + pending waits, unsettled"
+grep -q -- "--unit judge-merge-retry-pr-7-review .*judge-merge.sh act pr-7-review" "$T/retry.log" 2>/dev/null \
+  && ok "APPROVE + pending schedules its own retry of the same act" || bad "APPROVE + pending schedules its own retry" "$(cat "$T/retry.log" 2>/dev/null)"
+YMIR_SEAL_RETRY_MAX=1 "$JM" act pr-7-review >/dev/null 2>&1
+[ "$(grep -c . "$T/retry.log")" = 1 ] && ok "the retries are bounded per head" || bad "the retries are bounded per head" "$(cat "$T/retry.log")"
+rm -f "$T/retry.log"; YMIR_SEAL_RETRY=off "$JM" act pr-7-review >/dev/null 2>&1
+[ ! -s "$T/retry.log" ] && ok "YMIR_SEAL_RETRY=off schedules nothing" || bad "YMIR_SEAL_RETRY=off schedules nothing"
 pr_json "$HEAD_A" green
 "$JM" act pr-7-review >/dev/null 2>&1
 [ "$(merges)" = 1 ] && ok "the same approval merges once the gate turns green" || bad "pending then green merges once"

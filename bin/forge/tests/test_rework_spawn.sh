@@ -118,5 +118,22 @@ H="$(bash "$ROOT/bin/forge/rework-spawn.sh" --help)"
 ok "--help carries the exit line" 'printf "%s\n" "$H" | grep -q "^Exit: 0 seated"'
 ok "--help carries item 5" 'printf "%s\n" "$H" | grep -q "records the attempt"'
 
+# ONE WORKER PER PR, whoever seated it (2026-12-10): a live rework errand seated by another road holds the PR
+rm -rf "$T/state/.rework"; : >"$T/log"
+printf '5555555%s' "${HEAD2:7}" >"$T/head"; verdict "$(cat "$T/head")"
+printf 'working: launched by hand\n' >"$T/state/rework-7.status"
+run 7; rc=$?
+ok "a live rework errand from another road: exit 0" '[ $rc = 0 ]'
+ok "a live rework errand from another road: nothing seated" '[ ! -s "$T/log" ]'
+ok "the refusal names the live errand" 'grep -q "rework-7 is still working on 7" "$T/out"'
+printf 'done: pushed\n' >>"$T/state/rework-7.status"
+run 7 >/dev/null 2>&1
+ok "a finished errand does not hold the PR" '[ "$(grep -c . "$T/log")" = 1 ]'
+printf 'working: still\n' >"$T/state/rework-7-old.status"; touch -d '3 hours ago' "$T/state/rework-7-old.status"
+rm -rf "$T/state/.rework"; : >"$T/log"; printf '6666666%s' "${HEAD2:7}" >"$T/head"; verdict "$(cat "$T/head")"
+run 7 >/dev/null 2>&1
+ok "a status older than two hours does not hold the PR" '[ "$(grep -c . "$T/log")" = 1 ]'
+ok "the brief tells the worker not to wait for CI" 'grep -q "Do not wait for CI" "$T/data/rework-7-6666666/brief.md"'
+
 printf 'rework-spawn: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
