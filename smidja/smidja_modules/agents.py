@@ -27,19 +27,21 @@ from .data_types import (AgentCall, AgentConfig, EnvelopeBase, EventRecord,
                          smidjaConfig, UsageBreakdown)
 from .utils import new_id, now_iso
 
-# ── the always-available primary fallback model: Nemotron 3 Ultra Free ─────
-# Slow but good, and always reachable. When an agent's configured model fails
-# to resolve or its dispatch produces no usable output, the send() path retries
-# ONCE on the fallback model, then records a `model_fallback` trace event.
-# Surface-aware: Nemotron works in BOTH coding agents.
-#  * opencode (ocrd profile) → opencode/nemotron-3-ultra-free (native alias)
-#  * pi harness            → openrouter/nvidia/nemotron-3-ultra-550b-a55b:free
-# Override with SMIDJA_FALLBACK_MODEL_PI / SMIDJA_FALLBACK_MODEL_OPENCODE (or set
-# the var to "" to disable the retry entirely).
-FALLBACK_MODEL_PI = os.environ.get(
-    "SMIDJA_FALLBACK_MODEL_PI", "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free")
-FALLBACK_MODEL_OPENCODE = os.environ.get(
-    "SMIDJA_FALLBACK_MODEL_OPENCODE", "opencode/nemotron-3-ultra-free")
+# ── the fallback model: the operator's, never a shipped default ────────────
+# When an agent's configured model fails to resolve or its dispatch produces no
+# usable output, the send() path may retry ONCE on a fallback model, then
+# records a `model_fallback` trace event.
+#
+# The fallback is the OPERATOR'S choice, read from the seat's environment:
+# SMIDJA_FALLBACK_MODEL_PI / SMIDJA_FALLBACK_MODEL_OPENCODE. A model id is a
+# claim about someone else's machine, so neither has a shipped value (RULES/07-A);
+# the seat sets it from the operator's own model (src/ymir_runtime/factory.py
+# run_env: SMIDJA_LOCAL_MODEL). Empty — the default — disables the retry.
+# Surface-aware: the id must suit the coding agent reading it, e.g.
+#  * opencode (ocrd profile) → an opencode alias, `opencode/<model>`
+#  * pi harness            → a bare model id, `openrouter/<vendor>/<model>`
+FALLBACK_MODEL_PI = os.environ.get("SMIDJA_FALLBACK_MODEL_PI", "")
+FALLBACK_MODEL_OPENCODE = os.environ.get("SMIDJA_FALLBACK_MODEL_OPENCODE", "")
 
 
 def _fallback_model(agent) -> str | None:
@@ -476,7 +478,7 @@ def _execute(run, phase: Phase, call: AgentCall, agent, agent_dir) -> EnvelopeBa
             cwd=str(run.repo_root),
         )
         # Primary attempt on the configured model; a hard failure retries ONCE
-        # on the always-available fallback (Nemotron 3 Ultra Free). A dispatch
+        # on the fallback the operator named (empty: no retry at all). A dispatch
         # that raises (model unresolvable / provider down) or returns no output
         # is a dead model, not an agent failure — so the phase survives on the
         # fallback with a fresh session rather than aborting the whole run.

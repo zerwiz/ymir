@@ -11,6 +11,7 @@ git helper is stdlib only.
 
 from __future__ import annotations
 
+import ast
 import os
 import shutil
 import subprocess
@@ -137,6 +138,52 @@ class LandedCommit(unittest.TestCase):
                     git_helper.commit_all_or_landed("the phase's message", since=self.git(repo, "rev-parse", "HEAD"))
             finally:
                 os.chdir(here)
+
+
+class FallbackModel(unittest.TestCase):
+    """The fallback model is the operator's: neither surface ships a default (RULES/07-A)."""
+
+    def test_no_model_id_is_baked_into_the_fallback(self):
+        src = (ROOT / "smidja" / "smidja_modules" / "agents.py").read_text(encoding="utf-8")
+        seen = []
+        for node in ast.walk(ast.parse(src)):
+            if not isinstance(node, ast.Assign):
+                continue
+            names = [t.id for t in node.targets if isinstance(t, ast.Name)]
+            if not any(n.startswith("FALLBACK_MODEL_") for n in names):
+                continue
+            call = node.value
+            self.assertIsInstance(call, ast.Call, "a fallback model is read from env, not assigned")
+            self.assertEqual(ast.unparse(call.func), "os.environ.get")
+            self.assertEqual(len(call.args), 2, "every read carries its documented default")
+            self.assertEqual(ast.literal_eval(call.args[1]), "",
+                             f"{names[0]} ships no model id: the operator names the fallback")
+            seen += names
+        self.assertEqual(sorted(seen), ["FALLBACK_MODEL_OPENCODE", "FALLBACK_MODEL_PI"])
+
+    def test_an_empty_fallback_disables_the_retry(self):
+        sys.path.insert(0, str(ROOT / "smidja"))
+        try:
+            from smidja_modules import agents
+        finally:
+            sys.path.pop(0)
+        saved = {k: os.environ.pop(k, None) for k in
+                 ("SMIDJA_FALLBACK_MODEL_PI", "SMIDJA_FALLBACK_MODEL_OPENCODE")}
+        try:
+            # the constants are read at import; re-read them the way the module does
+            self.assertEqual(os.environ.get("SMIDJA_FALLBACK_MODEL_PI", ""), "")
+            agent = type("A", (), {"coding_agent": "pi", "model": "p/m"})()
+            agents.FALLBACK_MODEL_PI = ""
+            agents.FALLBACK_MODEL_OPENCODE = ""
+            self.assertIsNone(agents._fallback_model(agent), "no fallback named, no retry")
+            agents.FALLBACK_MODEL_PI = "p/fb"
+            self.assertEqual(agents._fallback_model(agent), "p/fb")
+            agent.model = "p/fb"
+            self.assertIsNone(agents._fallback_model(agent), "already on the fallback, no second try")
+        finally:
+            for k, v in saved.items():
+                if v is not None:
+                    os.environ[k] = v
 
 
 if __name__ == "__main__":
