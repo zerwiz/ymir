@@ -57,7 +57,7 @@
 | test_gjallarhorn_publish.sh | test_gjallarhorn_publish.sh — an app is published only behind the hall | tested | keep (a human or a cron row must run it) |
 | test_judge_merge.sh | test_judge_merge.sh — the judge's verdict is the seal (RULES/08, its s | tested+named | keep (a human or a cron row must run it) |
 | test_pr_read_back.sh | test_pr_read_back.sh — a PR body is read back after it is written (pla | tested | keep (a human or a cron row must run it) |
-| test_review_projects.sh | test_review_projects.sh — plan 401, proven: Glitnir's review board rea | tested | keep (a human or a cron row must run it) |
+| test_review_projects.sh | test_review_projects.sh — plan 401, proven: Glitnir's review board rea | uncalled | **decide** — unnamed and untested: move it to src/ or hodd/reference/ (Rule 11), never delete |
 | test_review_seat_keeper.sh | test_review_seat_keeper.sh — the keeper: the reviewer's seat says WHY  | tested | keep (a human or a cron row must run it) |
 | test_rework_spawn.sh | test_rework_spawn.sh — the fix step seats a worker the spawn road acce | tested | keep (a human or a cron row must run it) |
 | test_smith_gh.sh | test_smith_gh.sh — the smith's gh refuses every road to a merge, and l | tested | keep (a human or a cron row must run it) |

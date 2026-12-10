@@ -186,13 +186,12 @@ else
 fi
 
 # --- surfaces ---------------------------------------------------------------
-# Galdr is dual-surface: the agent must resolve to the canonical skill.
-if [ -L "$ROOT/.agents/agents/galdr.md" ] && [ "$(readlink "$ROOT/.agents/agents/galdr.md")" = "../skills/galdr-ymirsystem/SKILL.md" ]; then
-  add surfaces "Galdr agent+skill dual-surface" PASS "agent symlinks the skill"
-elif diff -q "$ROOT/.agents/agents/galdr.md" "$GALDR/SKILL.md" >/dev/null 2>&1; then
-  add surfaces "Galdr agent+skill dual-surface" PASS "agent mirrors the skill"
+# The galdr figure is retired into an alias: its card must point at a figure that carries the skill.
+if grep -q '^alias_of: sindri$' "$ROOT/.agents/agents/galdr.md" 2>/dev/null \
+   && grep -q '^  - galdr-ymirsystem$' "$ROOT/.agents/agents/sindri-developer.md" 2>/dev/null; then
+  add surfaces "the galdr skill has an owner" PASS "galdr is an alias of sindri, which carries the skill"
 else
-  add surfaces "Galdr agent+skill dual-surface" FAIL "agent and skill differ"
+  add surfaces "the galdr skill has an owner" FAIL "the galdr alias or sindri's skill row is missing"
 fi
 
 # --- hoard -------------------------------------------------------------------

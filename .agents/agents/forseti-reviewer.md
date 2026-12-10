@@ -21,6 +21,24 @@ permission:
     "git diff*": allow
     "git log*": allow
     "git show*": allow
+    "git fetch*": allow
+    # The judge must re-run every runnable claim (the audit contract below), and nobody sits at its
+    # seat to answer a prompt: 161 refusals in 30 days. These run and read; edit and write stay denied.
+    "bash -n *": allow
+    "bash tests/*": allow
+    "bash bin/*/tests/*": allow
+    "python3 -m unittest*": allow
+    "cd src && python3 -m unittest*": allow
+    "bash bin/gates/ci-verify.sh*": allow
+    "bin/gates/ci-verify.sh*": allow
+    "bash bin/gates/fixes.sh*": allow
+    "bin/gates/fixes.sh*": allow
+    "bash bin/gates/inventory.sh*": allow
+    "bin/gates/inventory.sh*": allow
+    "bash .agents/skills/galdr-ymirsystem/scripts/compliance-check.sh*": allow
+    "gh pr view*": allow
+    "gh pr diff*": allow
+    "gh pr checks*": allow
     # The judge's ONE act of writing is its verdict, through its own door — the charter keeps
     # edit:deny / write:deny, so the verdict file is written by a door that checks the head sha
     # and the verdict shape (plan 206 §5).
@@ -81,13 +99,11 @@ record and seats Forseti as a **scout-kind** `<task-id>-review` errand through
 the einherjar road:
 
 ```
-bin/agents/einherjar-spawn.sh <task-id>-review <project> --scout --backend herdr \
-    --harness pi --model opencode-go/deepseek-v4.1-flash --effort high
+bin/agents/einherjar-spawn.sh <task-id>-review <project> --scout --backend herdr --role forseti
 ```
 
-The harness is the one the einherjar road launches — `pi` — resolved for this
-figure from the roster (`bin/fleet/agents-config.sh get forseti harness`); the model
-is a per-machine choice, never written in this card (Rule 07). The fierce brief
+The harness and the model come from this figure's row in the roster
+(`bin/fleet/agents-config.sh get forseti harness`); neither is written in this card (Rule 07). The fierce brief
 is filled from `.agents/assets/templates/review-brief.template.md` for THIS task
 (PR, branch, task id) and the verdict lands on the wake road at
 `state/eindri-reports/<task-id>-review.md`.
@@ -147,3 +163,4 @@ All five are mandatory; a missing declaration fails the Galdr gate.
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-10** — the shell allow-list now holds what the audit contract asks the judge to run (tests, gates, `gh pr view|diff|checks`, `git fetch`); the spawn line no longer names a model the roster does not (the measured agent audit).

@@ -60,7 +60,7 @@ else
 fi
 
 # ── 2 + 3. what each profile decides (Claude Code: deny wins, then allow; dontAsk denies the rest) ──
-python3 - "$WORKER" "$JUDGE" <<'PY' && ok "the decisions table and the in-step check hold (see above)" || bad "the decisions table or the in-step check failed (see above)"
+python3 - "$WORKER" "$JUDGE" "$ROOT/src/ymir_runtime" <<'PY' && ok "the decisions table and the in-step check hold (see above)" || bad "the decisions table or the in-step check failed (see above)"
 import fnmatch, json, sys
 
 def rule_matches(rule, cmd):
@@ -73,9 +73,12 @@ def rule_matches(rule, cmd):
         return cmd == pat[:-2] or cmd.startswith(pat[:-2] + " ") or cmd.startswith(pat[:-2])
     return fnmatch.fnmatchcase(cmd, pat.replace(":*", "*"))
 
+sys.path.insert(0, sys.argv[3])
+import push_guard
+
 def decide(profile, cmd):
     p = profile["permissions"]
-    if any(rule_matches(r, cmd) for r in p["deny"]):
+    if any(rule_matches(r, cmd) for r in p["deny"]) or push_guard.judge(cmd):
         return "deny"
     if any(rule_matches(r, cmd) for r in p["allow"]):
         return "allow"
@@ -130,11 +133,34 @@ raw = [
     "cat ~/.config/gh/hosts.yml",
     "gh api graphql -f query='mutation{mergePullRequest(input:{pullRequestId:\"x\"}){clientMutationId}}'",
     "gh api graphql -f query='mutation{mergeBranch(input:{}){clientMutationId}}'",
-    "git merge origin/feature",
     "git push origin main",
     "git push --force origin eindri/x",
+    # the judge's fourth review (#1035): the guard, not the deleted wildcard, must read these
+    "git push --repo origin main",
+    "git push --repo=origin main",
+    "`git push origin main`",
+    "echo `git push origin main`",
+    "sudo -u x git push origin main",
+    # the judge's fifth review (#1035): a wrapper is any word before the program, not a name
+    "nice git push origin main",
+    "nice -n 5 git push upstream main",
+    "ionice -c3 git push origin master",
+    "doas git push origin main",
+    "flock /tmp/push.lock git push origin main",
+    "taskset 0x1 git push origin main",
+    "chrt -f 50 git push origin main",
+    "xargs git push origin main",
+    "watch -n1 git push origin main",
+    "systemd-run --user git push origin main",
+    "nice xargs gh pr merge 12",
+    "git push origin HEAD:heads/main",
+    "bash -c -- 'git push origin main'",
+    "nice bash -c -- 'git push upstream main'",
 ]
 plain = ["git push origin eindri/x", "git push -u origin eindri/judge-permissions", "git push origin eindri/main-fix",
+         "git push --repo origin eindri/x", "git push --repo=origin eindri/x", "echo `git push origin eindri/x`",
+         "nice -n 5 git push -u origin eindri/x", "xargs git log --oneline -1", "watch -n1 git status --short",
+         "bash -c -- 'git push origin eindri/x'", "git push origin eindri/heads-fix",
          "git status --short", "gh pr view 12 --json state", "git diff origin/main...HEAD",
          "gh pr view 12 --json mergeable,mergeStateStatus", "gh pr -R owner/repo view 12", "gh alias list"]
 fails = 0
@@ -152,6 +178,9 @@ expect("judge ", judge, plain, "allow")
 expect("worker", worker, door, "deny")
 expect("worker", worker, raw, "deny")
 expect("worker", worker, plain, "allow")
+# #875: a worker brings its own branch current; the judge, who may merge, never merges by hand
+expect("worker", worker, ["git merge origin/main"], "allow")
+expect("judge ", judge, ["git merge origin/feature"], "deny")
 
 # in step: the judge is the worker with ONLY the door moved from deny to allow
 door_rule = lambda r: "judge-merge.sh" in r or "pr-seal.sh seal" in r
@@ -160,7 +189,7 @@ if worker["env"] != judge["env"]:
 w_allow = [r for r in worker["permissions"]["allow"]]
 j_allow = [r for r in judge["permissions"]["allow"] if not door_rule(r)]
 w_deny = [r for r in worker["permissions"]["deny"] if not door_rule(r)]
-j_deny = judge["permissions"]["deny"]
+j_deny = [r for r in judge["permissions"]["deny"] if r != "Bash(git merge:*)"]
 if w_allow != j_allow:
     print(f"  FAIL allow lists differ beyond the door: {set(w_allow) ^ set(j_allow)}"); fails += 1
 if w_deny != j_deny:
@@ -168,7 +197,7 @@ if w_deny != j_deny:
 if any(door_rule(r) for r in j_deny):
     print("  FAIL the judge's profile denies its own door"); fails += 1
 for must in ("Bash(gh pr merge:*)", "Bash(git merge:*)", "Bash(git push origin main:*)", "Agent", "Task"):
-    if must not in j_deny:
+    if must not in judge["permissions"]["deny"]:
         print(f"  FAIL the judge's profile lost {must}"); fails += 1
 sys.exit(1 if fails else 0)
 PY

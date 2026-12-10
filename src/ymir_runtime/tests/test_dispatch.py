@@ -50,6 +50,8 @@ agents:
   sindri: { model: "llama.cpp/model-alpha@q4" }
   bragi: { model: "opencode-go/bragi-a" }
   kvasir: { model: "llama.cpp/scout-a@q4" }
+  huginn: { model: "llama.cpp/scout-a@q4" }
+  fleet-mender: { model: "opencode-go/mender-a" }
 """
 
 HOARD_B = """\
@@ -63,6 +65,8 @@ agents:
   sindri: { model: "llama-swap/model-beta@q8" }
   bragi: { model: "opencode-go/bragi-b" }
   kvasir: { model: "llama-swap/scout-b@q8" }
+  huginn: { model: "llama-swap/scout-b@q8" }
+  fleet-mender: { model: "opencode-go/mender-b" }
 """
 
 
@@ -189,8 +193,8 @@ class RegistryTest(unittest.TestCase):
 
     def test_a_figure_the_hoard_does_not_name_refuses(self) -> None:
         with self.assertRaises(ModelUnavailable) as caught:
-            HoardModels(root=REPO, override=self.a).configured("huginn")
-        self.assertEqual(caught.exception.key, "agents.huginn")
+            HoardModels(root=REPO, override=self.a).configured("mimir")
+        self.assertEqual(caught.exception.key, "agents.mimir")
 
     def test_an_agent_without_a_model_falls_to_default_model(self) -> None:
         path = _write_hoard(self.tmp / "c", "version: 1\ndefault_model: opencode-go/fallback\nagents:\n  sindri: {}\n")
@@ -285,7 +289,12 @@ class ResolveTest(unittest.TestCase):
     def test_scout_kind_is_carried(self) -> None:
         resolution = resolve(role="scout", kind="scout", models=self._models(), root=REPO)
         self.assertEqual(resolution.kind, "scout")
-        self.assertEqual(resolution.figure, "kvasir")
+        self.assertEqual(resolution.figure, "huginn")
+
+    def test_a_retired_figure_name_resolves_to_its_heir(self) -> None:
+        for retired, heir in (("kvasir", "huginn"), ("galdr", "sindri"), ("vor", "fleet-mender"),
+                              ("syn", "fleet-mender"), ("groa", "fleet-mender")):
+            self.assertEqual(resolve(role=retired, models=self._models(), root=REPO).figure, heir, retired)
 
     def test_an_unsupported_kind_refuses(self) -> None:
         with self.assertRaises(TableRefusal):
@@ -315,7 +324,7 @@ class ModuleCliTest(unittest.TestCase):
     def test_choose_reads_the_table(self) -> None:
         code, out, _ = self._run(["choose", "scout", "the", "codebase"])
         self.assertEqual(code, dispatch_cli.EXIT_OK)
-        self.assertIn('"scout","kvasir"', out)
+        self.assertIn('"scout","huginn"', out)
 
     def test_an_unknown_role_refuses_with_exit_one(self) -> None:
         code, _, err = self._run(["resolve", "--role", "captain"])

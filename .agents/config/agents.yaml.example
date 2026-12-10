@@ -76,6 +76,11 @@ agents:
   groa:    { model: opencode-go/deepseek-v4.1-flash }
   volundr: { model: opencode-go/deepseek-v4.1-flash }
   elder:   { model: opencode-go/deepseek-v4.1-flash }
+  # The three keepers the agent audits called for. Online lane: a local rail only when every
+  # online provider is down. galdr, kvasir, vor, syn and groa above are retired aliases.
+  delivery-keeper: { model: opencode-go/deepseek-v4.1-flash }
+  fleet-mender:    { model: opencode-go/deepseek-v4.1-flash }
+  release-keeper:  { model: opencode-go/deepseek-v4.1-flash }
   # The Allfather's assistant: the voice in and out of the house — Telegram, the desk,
   # a door call from another system. Headless by design; he is never a window.
   skirnir: { model: opencode-go/deepseek-v4.1-flash }

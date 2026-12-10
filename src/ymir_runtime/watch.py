@@ -50,6 +50,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
+from . import reseat as reseat_mod
 from . import identity as identity_mod
 from . import paths as paths_mod
 from . import proc
@@ -1120,6 +1121,11 @@ def errand_wake(paths: ArmPaths, *, runner: proc.Runner = proc.run, now: float |
         if pane not in agents:
             if unspoken and moment - meta_mtime < ERRAND_SETTLE_SECONDS:
                 continue
+            if not unspoken and (
+                (reseat_mod.in_flight(paths.state, seat_id) and not meta.get("reseated"))
+                or not reseat_mod.ineligible(paths.state, seat_id, meta)
+            ):
+                continue  # it is being seated again; the re-seat tells the helm itself
             key, fact = f"{seat_id}|dead", f"{pane}|{last}"
             if woke.get(key) == fact or not mark(key, fact):
                 continue
@@ -1447,6 +1453,8 @@ def cycle(
         pin=pin,
         pin_behind=pin_behind,
     )
+    # A vanished seat is re-seated BEFORE the handoff sweep, which would record it dead.
+    reseat_mod.sweep(paths.state, env=env, runner=runner, probe=probe)
     sweep_handoff(paths, env=env, runner=runner)
     follow_telegram(paths, session, env=env, runner=runner, now=now)
     if not emit and paths.event.exists() and paths.event.stat().st_size > 0:

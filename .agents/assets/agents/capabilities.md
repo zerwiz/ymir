@@ -94,6 +94,8 @@ capability_folders[37]{folder,index}:
 | `library` | library.py — the library of records: one corpus, one contract, one doo | yes | yes (bin/ imports the engine) |
 | `paths` | Where the engine's roots live — the ONE Python reader of the home law. | yes | yes (bin/ imports the engine) |
 | `proc` | One place that runs a process, so every module is testable without a s | yes | yes (bin/ imports the engine) |
+| `push_guard` | push_guard — judge a worker's push and merge by what the command DOES, | yes | yes (bin/ imports the engine) |
+| `reseat` | reseat — a seat that vanished is seated again, once, from its own bran | yes | yes (bin/ imports the engine) |
 | `seat` | seat(errand) -> seat_id — the one verb that puts an errand in the worl | yes | yes (bin/ imports the engine) |
 | `send` | send(seat_id, text) — the data plane, durable first. | yes | yes (bin/ imports the engine) |
 | `__main__` | `python3 -m ymir_runtime.state` — the door the shims call. | yes | yes (bin/ imports the engine) |
@@ -107,6 +109,7 @@ capability_folders[37]{folder,index}:
 | `support` | Test doubles and fixtures for the engine's unit suite. | yes | yes (bin/ imports the engine) |
 | `test_allow` | allow.py — the operator's model allow-list, its grants, and the use lo | yes | yes (bin/ imports the engine) |
 | `test_backend` | backend.py — herdr first, tmux the verified fallback, nothing assumed. | yes | yes (bin/ imports the engine) |
+| `test_cd_seatbelt` | The cd seatbelt judges where a `cd` lands, not the text of the command | yes | yes (bin/ imports the engine) |
 | `test_claude_seat` | claude_seat.py — a Claude worker starts with no human click (2026-11-2 | yes | yes (bin/ imports the engine) |
 | `test_cli` | __main__.py — the door face, its exit codes, and the compat line. | yes | yes (bin/ imports the engine) |
 | `test_config` | config/ — load-with-schema, a loud refusal naming the key and the file | yes | yes (bin/ imports the engine) |
@@ -122,7 +125,9 @@ capability_folders[37]{folder,index}:
 | `test_landed` | landed.py — the teardown gate, proven on real repositories. | yes | yes (bin/ imports the engine) |
 | `test_lifecycle` | status · send · stop — the other three verbs, read from the record. | yes | yes (bin/ imports the engine) |
 | `test_paths` | paths.py — the home law, read once. | yes | yes (bin/ imports the engine) |
+| `test_push_guard` | The refused pushes of the 2026-12-10 agent audits, replayed against th | yes | yes (bin/ imports the engine) |
 | `test_rail` | fleet/rail.py — the living rail resolver (plan 51, Parts 9a/9b/9c). | yes | yes (bin/ imports the engine) |
+| `test_reseat` | A vanished seat is noticed on one poll and re-seated once; the helm is | yes | yes (bin/ imports the engine) |
 | `test_seat` | seat.py — the whole errand, end to end, in a temp home and a real repo | yes | yes (bin/ imports the engine) |
 | `test_state` | state/ — locks (Gleipnir) · runes · envelopes · queues, beside their m | yes | yes (bin/ imports the engine) |
 | `test_state_parity` | state/ PARITY — the shim against the shell it replaced, byte for byte. | yes | yes (bin/ imports the engine) |

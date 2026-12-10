@@ -679,7 +679,7 @@ echo '{"stop_hook_active":false}' | bin/gates/guards/syn-turnend-guard.sh; echo 
 ```bash
 bin/gates/checks/syn-arm-pretool-check.sh --command 'bin/pi/syn-watch-arm.sh --restart &'; echo "expected 2, got $?"
 bin/gates/checks/syn-arm-pretool-check.sh --command 'bin/pi/syn-watch-arm.sh --restart';  echo "expected 0, got $?"
-bin/gates/checks/syn-cd-pretool-check.sh  --command 'cd ../../etc';                    echo "expected 2, got $?"
+bin/gates/checks/syn-cd-pretool-check.sh  --command 'cd /usr/../etc';                    echo "expected 2, got $?"
 bin/gates/checks/syn-cd-pretool-check.sh  --command 'ls -la';                          echo "expected 0, got $?"
 ```
 

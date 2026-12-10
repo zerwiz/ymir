@@ -279,7 +279,18 @@ import json,sys
 try: d=json.load(sys.stdin)
 except Exception: raise SystemExit(0)
 print(f"last checkpoint: {d.get(chr(34)+chr(115)+chr(116)+chr(101)+chr(112)+chr(34),"?")} (next: {d.get(chr(34)+chr(110)+chr(101)+chr(120)+chr(116)+chr(34),"?")})")' 2>/dev/null)"
-  if [ "$kind" = finished ]; then
+  # A seat that filed its report did its work, whatever happened to its pane afterwards.
+  # Measured 2026-12-10: four finished errands had their panes closed and were recorded `failed:`.
+  [ -s "$STATE/eindri-reports/$id.md" ] && kind=reported
+  # A seat that DIED with its work unfinished is seated again, once, from its branch (the engine
+  # holds the rules and tells the helm). Only when that is not possible is it recorded failed.
+  if [ "$kind" = failed ] && [ -x "$SCRIPT_DIR/../engine/ymir-engine.sh" ] \
+     && BROKK_STATE_OVERRIDE="$STATE" "$SCRIPT_DIR/../engine/ymir-engine.sh" reseat "$id" >/dev/null 2>&1; then
+    return 0
+  fi
+  if [ "$kind" = reported ]; then
+    line="done: filed its report and left no terminal word — $evidence"
+  elif [ "$kind" = finished ]; then
     line="done: finished with $commits commit(s) and no terminal word — ${cp:-no checkpoint saved}; run eindri-acclaim to close it"
   else
     line="failed: [liveness] the pane held no agent — $evidence (status claimed: ${claim})${cp:+ · $cp}"
@@ -302,7 +313,9 @@ import json,sys
 try: d=json.load(sys.stdin)
 except Exception: raise SystemExit(0)
 print(f"last checkpoint: {d.get(chr(34)+chr(115)+chr(116)+chr(101)+chr(112)+chr(34),"?")} (next: {d.get(chr(34)+chr(110)+chr(101)+chr(120)+chr(116)+chr(34),"?")})")' 2>/dev/null)"
-  if [ "$kind" = finished ]; then
+  if [ "$kind" = reported ]; then
+    eindri_queue_wake "seat $id FINISHED: its report is filed, no terminal word — read $STATE/eindri-reports/$id.md and close it"
+  elif [ "$kind" = finished ]; then
     eindri_queue_wake "seat $id FINISHED: $commits commit(s) in its worktree, pane done, no terminal word — review and close it"
   else
     eindri_queue_wake "seat $id is DEAD: $evidence (status said: ${claim}) — corrected at the sweep by bin/agents/eindri-liveness.sh"
