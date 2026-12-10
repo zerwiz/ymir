@@ -121,5 +121,31 @@ t "<machine>:<who> is refused by name until plan 340.5 (exit 64)" [ "$rc" -eq 64
 "$TELL" --dry-run arm "$(printf 'a\nb')" >/dev/null 2>&1; rc=$?
 t "tell.sh refuses a two-line message (exit 64)" [ "$rc" -eq 64 ]
 
+echo "the gimle road (the desk drawer)"
+G="$T/gimle"; mkdir -p "$G"
+export GIMLE_PI_HOME="$G"
+"$TELL" gimle:abc123 "hello" >/dev/null 2>&1; rc=$?
+t "a desk that is not draining its inbox is refused, nothing written (exit 3)" bash -c '[ "$1" -eq 3 ] && [ ! -e "$2/inbox.jsonl" ]' _ "$rc" "$G"
+touch "$G/inbox.alive"
+out="$("$TELL" --dry-run --from arm gimle:abc123 "hello" 2>&1)"; rc=$?
+t "gimle:<handle> takes the gimle road, stamped, and writes nothing on a dry run" bash -c 'grep -q "road gimle" <<<"$1" && grep -q "\[from arm\] hello" <<<"$1" && [ "$2" -eq 0 ] && [ ! -e "$3/inbox.jsonl" ]' _ "$out" "$rc" "$G"
+"$TELL" --from arm gimle:abc123 "the errand is done" >/dev/null 2>&1; rc=$?
+"$TELL" --from arm gimle "anyone there?" >/dev/null 2>&1
+t "the line lands in the inbox with its sender and its session" python3 -c '
+import json, sys
+rows = [json.loads(l) for l in open(sys.argv[1])]
+assert rows[0] == dict(rows[0], **{"from": "arm", "to": "abc123", "text": "the errand is done"}), rows[0]
+assert rows[1]["to"] == "" and rows[1]["text"] == "anyone there?", rows[1]
+' "$G/inbox.jsonl"
+"$TELL" gimle:'a;b' "x" >/dev/null 2>&1; rc=$?
+t "a handle that is not letters and digits is refused (exit 64)" [ "$rc" -eq 64 ]
+touch -d '2 minutes ago' "$G/inbox.alive"
+"$TELL" gimle "late" >/dev/null 2>&1; rc=$?
+t "a desk that stopped draining two minutes ago is refused (exit 3)" [ "$rc" -eq 3 ]
+printf '{"abc123": "/x/2026_abc.jsonl", "default": "abc123"}' >"$G/handles.json"
+out="$("$TELL" --list 2>/dev/null)"
+t "--list names the desk's sessions" bash -c 'grep -q "gimle:abc123,gimle" <<<"$1"' _ "$out"
+unset GIMLE_PI_HOME
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

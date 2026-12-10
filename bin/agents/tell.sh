@@ -16,6 +16,8 @@
 #   herdr:<pane|name> or a pane id (wXX:pY) or an errand id (the pane's name)
 #                                                                    -> bin/agents/eindri-send.sh
 #   window:<pid|word>            an agent in a plain terminal window -> bin/agents/window-tell.sh
+#   gimle                        the Gimlé desk agent's default session -> bin/agents/gimle-tell.sh
+#   gimle:<handle>               one desk session (the operator's pi in the desk drawer) -> gimle-tell.sh
 #   a bare word                  a herdr pane named so, else a terminal-window agent matching it
 #
 # Promises: every line is stamped "[from <who>]" by the road that carries it (--from, else
@@ -37,6 +39,7 @@ say() { printf 'tell: %s\n' "$*"; }
 EINDRI_SEND="$HERE/eindri-send.sh"
 WINDOW_TELL="$HERE/window-tell.sh"
 HERMES_TELL="$HERE/hermes-tell.sh"
+GIMLE_TELL="$HERE/gimle-tell.sh"
 RODD_ARM="$ROOT/bin/voice/rodd-arm.sh"
 
 # herdr panes as tab-separated rows: pane_id  name  agent  status  title
@@ -67,6 +70,10 @@ list() {
   # terminal windows
   if [ -x "$WINDOW_TELL" ] && [ -n "${WAYLAND_DISPLAY:-}" ]; then
     "$WINDOW_TELL" --list 2>/dev/null | awk -F',' 'NR>1 {sub(/^ +/,"",$1); printf "  window:%s,window,%s,-,%s · %s\n",$1,$4,$2,$6}'
+  fi
+  # the Gimlé desk's sessions
+  if [ -x "$GIMLE_TELL" ]; then
+    "$GIMLE_TELL" --list 2>/dev/null | awk -F',' 'NR>1 {sub(/^ +/,"",$1); printf "  %s,gimle,%s,-,\"the desk drawer\"\n",$1,$2}'
   fi
   # Hermes
   if [ -x "$HERMES_TELL" ]; then
@@ -124,6 +131,10 @@ case "$who" in
   hermes:*)
     road=hermes-api; target="Hermes session ${who#hermes:}"
     argv=("$HERMES_TELL" --from "$FROM" --session "${who#hermes:}") ;;
+  gimle|gimle:*)
+    h="${who#gimle}"; h="${h#:}"
+    road=gimle; target="the Gimlé desk agent${h:+ gimle:$h}"
+    argv=("$GIMLE_TELL" --from "$FROM" "${h:--}") ;;
   window:*)
     road=window; target="terminal window ${who#window:}"
     argv=("$WINDOW_TELL" --from "$FROM" "${who#window:}") ;;
@@ -151,7 +162,7 @@ esac
 say "road $road → $target"
 if [ "$DRY" = 1 ]; then
   case "$road" in
-    window|hermes-api) "${argv[0]}" --dry-run "${argv[@]:1}" "$line"; exit $? ;;
+    window|hermes-api|gimle) "${argv[0]}" --dry-run "${argv[@]:1}" "$line"; exit $? ;;
     *) say "dry run — would hand: [from $FROM] $line"; exit 0 ;;
   esac
 fi
