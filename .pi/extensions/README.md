@@ -42,6 +42,7 @@ are **retired**.
 | `gna-pi-watch.ts` | **Gná** (Frigg's messenger) | watcher continuity: arm, re-arm, deliver actionable wakes; emits the Skuld dispatch offer |
 | `gna-telegram-follow.ts` | **Gná** | a pi session that takes the arm connects the machine's Telegram bot by itself (`bin/notify/telegram-reader.sh`) |
 | `skuld-branch-supervision/index.ts` | **Skuld** (the Norn of what shall be) | supervision branch: handles routine wakes with a cheaper model; `/skuld-model` |
+| `helm-guard.ts` | the helm guard | refuses the arm holder the wrong roads (raw seats, pushes, hand units) and names the door; the rules are `bin/gates/checks/helm-guard.rules.json` |
 | `ymir-well.ts` | **Mimirsbrunn** (the well) | `well_recall` / `well_observe` over the `:4602` bridge |
 | `excalidraw/index.ts` | the excalidraw door | the team whiteboard fork: read its `tickets/` from the files, and probe/raise/lower its board, text-to-diagram bridge and room server |
 | `ymirhome.ts` | the ymirhome door | the door into `$YMIR_HOME` |
