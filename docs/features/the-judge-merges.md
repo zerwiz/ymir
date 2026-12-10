@@ -44,11 +44,11 @@ it is the default road; elsewhere set `YMIR_REVIEW_KEEPER=1`.
 |---|---|---|
 | APPROVE | all green | merged at once: squash with a written body (a gathered batch takes a merge commit), pinned to the approved head, one Rune |
 | APPROVE | red | no merge; one comment names the failing check; the next head is reviewed again |
-| APPROVE | pending | no merge yet; one comment; the same approval merges when the gate turns green |
+| APPROVE | pending | no merge yet; one comment; the door schedules its own retry (a transient user timer, one attempt at a time, bounded per head), and the same approval merges when the gate turns green |
 | APPROVE | head moved, only a clean merge of the base branch or `## CHANGE LOG` lines since | the approval carries: the new head merges when its gates are green |
 | APPROVE | head moved, anything else | no merge; the new head is reviewed |
 | APPROVE | no `judged-head:` line in the report | no merge; an approval must name the head it read |
-| NEEDS-REWORK | any | one comment with the items; the opener's arm holder is told (arm wire and its pane), and a **local worker is seated at once** on the pull request's own branch — bounded, so at most three workers per pull request, counted across heads |
+| NEEDS-REWORK | any | one comment with the items; the opener's arm holder is told (arm wire and its pane), and a **local worker is seated at once** on the pull request's own branch — bounded, so at most three workers per pull request, counted across heads. If a rework errand is already live on it, the items go to that errand's inbox instead and the verdict is held, unsettled, for the next pass |
 
 ## The fix step: a rework is answered on this machine
 
@@ -64,6 +64,10 @@ as soon as a head is judged NEEDS-REWORK).
   head would never stop. At the fourth the door says so and stops — a rework that cannot converge is a fault to
   read, not a wheel to spin. `--max <n>` moves the bound, `--force` seats past it once.
 - A second call for a head that already has a worker waits for that worker's push.
+- **A live worker is handed the new items, not a silent verdict.** While any rework errand for that pull request is
+  still live — whoever seated it — the door seats nobody: the new head's items go into that errand's inbox, once per
+  head, and the door answers `held` (exit 3). `judge-merge` then leaves the verdict **unsettled**, so the next pass
+  tries again. (It used to answer 0, and the verdict was settled with the items delivered to nobody.)
 - The worker answers this machine's arm holder (`--reply-to arm:<machine>`): its report reaches the wake queue,
   never an input box. A seat that would rather answer on the pull request itself sets
   `YMIR_REWORK_REPLY_TO=issue:<owner>/<repo>#<n>`.
@@ -82,6 +86,9 @@ closes without a person in it.
 - One head gets one judge: every road (an errand's `done`, the keeper) shares the marker
   `state/.reviewed/pr-<owner>--<repo>-<n>.<head>`.
 - A hand-off nobody acts on expires after `YMIR_REVIEW_HANDOFF_TTL` seconds (default one hour) and is handed on again.
+- The seal retry is a user timer per head: the unit name carries the review, the head and the attempt (systemd refuses
+  a name it has already loaded, which is why a fixed name died after one hop), a retry already waiting is not
+  scheduled again, and a refusal is printed rather than swallowed. `YMIR_SEAL_RETRY=off` turns it off.
 - You can still merge anything from your hall yourself.
 
 ## If it does not work
@@ -99,6 +106,7 @@ closes without a person in it.
 
 ## CHANGE LOG
 
+- 2026-12-10 — the seal retry is per attempt with a waiting-guard and says its refusal; a live rework errand is handed the new head's items in its inbox and the verdict stays unsettled (`held`, exit 3). Source: the judge's verdict on PR 1037, head b998392bd.
 - 2026-12-05 — the fix step refuses when no local clone of the pull request's repository is named, rather than seating a worker in the door's own tree.
 - 2026-12-04 — the NEEDS-REWORK row names the fix step: a local worker is seated on the pull request's own branch, at most three per pull request across heads, and `YMIR_AUTO_REWORK=off` is the switch.
 - 2026-11-21 — kept repositories, the operator's own login, one head one judge, and the approval that carries over a base merge or change-log lines.

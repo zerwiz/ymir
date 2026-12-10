@@ -28,10 +28,16 @@
 #                         tries the same approval again once the gate turns. A pending gate (or a
 #                         mergeability GitHub has not computed yet) also schedules ITS OWN retry: a
 #                         transient user timer runs `act <review-id>` again in YMIR_SEAL_RETRY_EVERY
-#                         (default 3min), at most YMIR_SEAL_RETRY_MAX times per head (default 30). An
-#                         approval no longer waits for review-watch's clock, which was found stopped on
+#                         (default 3min), at most YMIR_SEAL_RETRY_MAX times per head (default 30). Every
+#                         attempt carries its OWN unit name (review, head, attempt), because systemd
+#                         refuses a name it has already loaded and the second hop used to die there in
+#                         silence; a retry already waiting is not scheduled twice, and a refusal is said.
+#                         An approval no longer waits for review-watch's clock, which was found stopped on
 #                         2026-12-10 while approved PRs sat green. YMIR_SEAL_RETRY=off turns it off.
-#   NEEDS-REWORK  → one PR comment carrying the items, a wake for the author's seat; nothing merges
+#   NEEDS-REWORK  → one PR comment carrying the items, a wake for the author's seat; nothing merges, and the
+#                   fix step is asked to seat a worker. When a rework errand is ALREADY live on that pull request
+#                   the fix step hands the items to that errand's inbox and answers `held` (exit 3): the verdict is
+#                   left UNSETTLED, so the next pass tries again — a held verdict is never a settled one.
 #   anything else → nothing; an unreadable verdict is never read as consent
 #
 # The approved head is the head the spine recorded when it seated the judge
@@ -52,7 +58,7 @@ ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 case "${1-}" in
   -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  -h|--help|"") sed -n '2,47p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'; exit 0 ;;
+  -h|--help|"") sed -n '2,/^# Exit:/p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'; exit 0 ;;
 esac
 
 if [ -z "${YMIR_HOARD_LIB_LOADED:-}" ]; then
@@ -80,26 +86,54 @@ for a in "$@"; do case "$a" in --dry-run) DRY=1 ;; *) ARGS+=("$a") ;; esac; done
 
 say() { printf '%s\n' "$*"; }
 
-# retry_later <rid> <head> <why> — schedule this act again on a transient user timer (see the header). The unit
-# name is the review id, so a second schedule while one waits is refused by systemd and costs nothing.
+# retry_later <rid> <head> <why> — schedule this act again on a transient user timer (see the header).
+#
+# THE UNIT NAME IS PER ATTEMPT (judge of #1037, 2026-12-10). The name used to be the review id alone, so the SECOND
+# hop — the retry firing and calling this door again — asked systemd for a name it had already loaded and was refused
+# ("Unit …timer was already loaded", reproduced with `systemd-run --user`); the refusal went to /dev/null, so exactly
+# one retry ever ran and nothing said why. The name now carries the head and the attempt, and the refusal is printed.
+# A per-attempt name would let two passes queue two timers for one review, so a waiting-guard answers first: while a
+# retry for this review is loaded, no second one is scheduled.
 RETRY_DOOR="${YMIR_SEAL_RETRY_DOOR:-systemd-run}"
+RETRY_LIST="${YMIR_SEAL_TIMER_LIST_DOOR:-systemctl}"
+retry_waiting() {  # <slug> → 0 when a retry timer for this review is still loaded
+  local slug="$1" out
+  command -v "$RETRY_LIST" >/dev/null 2>&1 || return 1
+  out="$("$RETRY_LIST" --user list-timers --all --no-legend 2>/dev/null || true)"
+  [ -n "$out" ] || return 1
+  # THE CALLER'S OWN TIMER IS NOT WAITING (judge of #1037, second round). systemd still lists the timer that fired
+  # while its service runs, so hop 2 read its own elapsed timer as "already waiting" and only one retry ever ran.
+  # Every retry is handed its own unit name (YMIR_SEAL_RETRY_SELF, below), and that line is left out here.
+  if [ -n "${YMIR_SEAL_RETRY_SELF:-}" ]; then
+    out="$(printf '%s\n' "$out" | grep -vF "${YMIR_SEAL_RETRY_SELF}.timer" || true)"
+  fi
+  printf '%s\n' "$out" | grep -q "judge-merge-retry-${slug}-"
+}
 retry_later() {
-  local rid="$1" head="$2" why="$3" log n unit
+  local rid="$1" head="$2" why="$3" log n unit slug err
   [ "$DRY" = 1 ] && return 0
   [ "${YMIR_SEAL_RETRY:-on}" = off ] && return 0
   command -v "$RETRY_DOOR" >/dev/null 2>&1 || return 0
+  slug="$(printf '%s' "$rid" | tr -c 'A-Za-z0-9-' '-')"
   log="$REVIEWED/$rid.$head.retries"
   n=0; [ -f "$log" ] && n="$(grep -c . "$log" 2>/dev/null)"; n="${n:-0}"
   if [ "$n" -ge "${YMIR_SEAL_RETRY_MAX:-30}" ]; then
     say "judge-merge: $rid — retried $n times at ${head:0:12} and still $why; review-watch's pass is the road now"
     return 0
   fi
-  unit="judge-merge-retry-$(printf '%s' "$rid" | tr -c 'A-Za-z0-9-' '-')"
-  if "$RETRY_DOOR" --user --quiet --collect --unit "$unit" --on-active="${YMIR_SEAL_RETRY_EVERY:-3min}" \
+  if retry_waiting "$slug"; then
+    say "judge-merge: $rid — a retry for ${head:0:12} is already waiting; not scheduling a second"
+    return 0
+  fi
+  unit="judge-merge-retry-$slug-${head:0:12}-$((n + 1))"
+  if err="$("$RETRY_DOOR" --user --quiet --collect --unit "$unit" --on-active="${YMIR_SEAL_RETRY_EVERY:-3min}" \
        --setenv=PATH="$PATH" --setenv=YMIR_HOME="${YMIR_HOME:-}" --setenv=YMIR_STATE_DIR="$STATE" \
-       /usr/bin/env bash "$SCRIPT_DIR/judge-merge.sh" act "$rid" >/dev/null 2>&1; then
+       --setenv=YMIR_SEAL_RETRY_SELF="$unit" /usr/bin/env bash "$SCRIPT_DIR/judge-merge.sh" act "$rid" 2>&1 >/dev/null)"; then
     printf '%s %s\n' "$(date -u +%FT%TZ)" "$why" >>"$log"
     say "judge-merge: $rid — $why; tried again in ${YMIR_SEAL_RETRY_EVERY:-3min} (retry $((n + 1)) of ${YMIR_SEAL_RETRY_MAX:-30})"
+  else
+    # a refusal is SAID: silence is how one retry came to look like thirty (judge of #1037)
+    say "judge-merge: $rid — the retry ($unit) could not be scheduled: $(printf '%s' "$err" | grep -v '^[[:space:]]*$' | head -1)"
   fi
   return 0
 }
@@ -363,7 +397,7 @@ merge_rule_allows() {  # <owner/repo> — sets MERGE_RULE and MERGE_RULE_FROM
 }
 
 act() {  # <review-id>
-  local rid="$1" side report v result count items named repo n head task settled out rc cond detail
+  local rid="$1" side report v result count items named repo n head task settled out rc cond detail held
   side="$REVIEWED/$rid.judged"
   report="$REPORTS/$rid.md"
   [ -r "$side" ] || { say "judge-merge: $rid — no judged record ($side); the spine did not seat this review, nothing to act on"; return 0; }
@@ -503,12 +537,18 @@ PY
       say_once "$REVIEWED/$rid.$head.said-rework" "$repo" "$n" \
         "$(printf 'The judge asks for rework on head `%s` (%s item(s)); nothing is merged.\n\n%s\n' "${head:0:12}" "${count:-?}" \
             "$(printf '%s' "$items" | sed -E 's/[[:space:]]+([0-9]+[.)])[[:space:]]/\n\1 /g')")"
-      wake_author "$repo" "$n" "${task:-$rid}" "$items" "$head"
+      # ONE WAKE PER HEAD (judge of #1037, second round). A held verdict stays unsettled, so this branch runs on every
+      # pass for as long as the live errand holds the PR; without a guard each pass woke the author again.
+      if [ ! -e "$REVIEWED/$rid.$head.woke-author" ]; then
+        wake_author "$repo" "$n" "${task:-$rid}" "$items" "$head"
+        [ "$DRY" = 1 ] || : >"$REVIEWED/$rid.$head.woke-author"
+      fi
       # THE FIX STEP, ON THIS MACHINE (2026-12-04). Waking a seat was the whole of it, so a rework waited for a
       # person — or for a worker on another machine to come back. rework-spawn seats a worker on the pull
       # request's own branch with the items verbatim, bounded, so the next pass judges the new head and this door
       # merges it. The worker is cut from the repository's own clone (clone_of), never from the pin's release
       # folder, which is not a git working tree. Best effort: a failed fix never hides the verdict.
+      held=0
       if [ "$DRY" != 1 ] && [ "${YMIR_AUTO_REWORK:-on}" != off ] && [ -x "$ROOT/bin/forge/rework-spawn.sh" ]; then
         # The fix step reads THIS door's shelf: rework-spawn prefers BROKK_STATE_OVERRIDE / BROKK_DATA_OVERRIDE, so a
         # seat's shell that exports them would send it to another shelf, where it finds no verdict, exits 0 with
@@ -519,9 +559,19 @@ PY
           YMIR_REWORK_ITEMS="$(printf '%s' "$items" | sed -E 's/[[:space:]]+([0-9]+[.)])[[:space:]]/\n\1 /g')" \
           timeout 300 bash bin/forge/rework-spawn.sh "$n" ${repo:+--repo "$repo"} 2>&1)"; _rrc=$?
         printf '%s\n' "$_rw" | tail -3
-        [ "$_rrc" = 0 ] || say "judge-merge: $rid — the fix step did not seat a worker (exit $_rrc); the items wait for a person"
+        case "$_rrc" in
+          0) ;;
+          3) # A LIVE ERRAND HOLDS THE PULL REQUEST (judge of #1037, 2026-12-10). rework-spawn hands this head's
+             # items to that errand's inbox and answers 3. Settling here would have closed a verdict no worker
+             # ever received — the new head's items reached nobody and nothing said so. Held, so the next pass
+             # tries again (the inbox hand is one per head, so a sweep every three minutes does not repeat it).
+             held=1
+             say "judge-merge: $rid — a live rework errand holds $repo#$n; the items of ${head:0:12} were handed to it and the verdict is left UNSETTLED for the next pass" ;;
+          *) say "judge-merge: $rid — the fix step did not seat a worker (exit $_rrc); the items wait for a person" ;;
+        esac
         unset _rw _rrc
       fi
+      if [ "$held" = 1 ]; then return 0; fi
       [ "$DRY" = 1 ] || printf 'needs-rework: %s\n' "$items" >"$settled"
       return 0 ;;
     *)
