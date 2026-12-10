@@ -42,3 +42,6 @@ file failed before its change.
 ## CHANGE LOG
 
 - 2026-12-10 — written with the fix.
+- 2026-12-10 — judge rework of PR #1025: this change no longer edits the harness-integration skill asset (its own
+  appendix of dated sections waits for its own fold); `docs/features/shared-jobs.md` is folded instead, and the four new
+  doors under `bin/` now carry their exec bit (rules-compliance was red on it).
