@@ -463,6 +463,14 @@ head_arm() {  # who holds the Gná arm, in one line, read from the arm's own rec
   seat="$(printf '%s' "$row" | cut -d'"' -f2)"; role="$(printf '%s' "$row" | cut -d'"' -f4)"
   host="$(printf '%s' "$row" | cut -d'"' -f8)";  pid="$(printf '%s' "$row" | cut -d'"' -f20)"
   hb="$(printf '%s' "$row" | cut -d'"' -f22)"
+  # A LEASE NAMING A DEAD PID IS NOT AN ARM (measured 2026-12-10). The lock named pid 2952252 for a day while that
+  # process was gone: every door answered "held", the tell went into a queue nobody read, and 359 wakes piled up behind
+  # it. The lease's own liveness is the first thing this line must ask, so a dead holder reads as what it is — vacant,
+  # and takeable — instead of as a holder that is merely quiet.
+  if [ -n "${pid:-}" ] && [ "$pid" != "—" ] && ! kill -0 "$pid" 2>/dev/null; then
+    printf 'the lease names pid %s, and that process is DEAD — the arm is vacant whatever the record says; bin/voice/rodd-arm.sh hold takes it\n' "$pid"
+    return 0
+  fi
   printf 'held by %s (%s) on %s · arm pid %s · heartbeat %ss · tell it: bin/voice/rodd-arm.sh tell --from <you> "…"\n' \
     "${seat:-unnamed}" "${role:-?}" "${host:-?}" "${pid:-?}" "${hb:-?}"
 }
