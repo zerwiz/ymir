@@ -291,9 +291,18 @@ build() {
   fi
   unset _odrerir_board
   if ! prove "$tmp"; then say "FAIL	the release did not prove — it stays unbuilt at $tmp"; return 1; fi
-  now_iso > "$tmp/.release-proved"
   rm -rf "$d"; mv_t "$tmp" "$d"
+  core_venv "$d" "$log" || { say "FAIL	the core's environment did not build — see $log"; return 1; }
+  now_iso > "$d/.release-proved"
   say "release	$d	built and proved"
+}
+
+# The core's own environment (plan 318 §6 step 1): `.venv` built from the lock, in the release's FINAL folder,
+# because a venv holds absolute paths. A machine without uv says so; `ymir` there is not available yet.
+core_venv() {  # <release-dir> <log>
+  [ -f "$1/uv.lock" ] || return 0
+  command -v uv >/dev/null 2>&1 || { say "venv	SKIP	no uv on this machine — bin/ymir will not run from this release"; return 0; }
+  uv sync --frozen --no-dev --project "$1" >>"$2" 2>&1
 }
 
 # ── flip and rollback: one atomic rename ──────────────────────────────────────────────────────────────────────
