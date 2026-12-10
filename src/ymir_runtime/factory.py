@@ -13,7 +13,7 @@ results; the exit of the process in the pane decides nothing.
 
     python3 -m ymir_runtime factory choose  --project <dir> --id <id> --brief-text <text>
     python3 -m ymir_runtime factory run     <seat-id> --state <dir>
-    python3 -m ymir_runtime factory verdict <smidja-id> [--db <path>] [--chain sdlc]
+    python3 -m ymir_runtime factory verdict <smidja-id> [--db <path>] [--chain sdlc] [--json]
 """
 
 from __future__ import annotations
@@ -521,15 +521,22 @@ def main(argv: Sequence[str], *, env: Mapping[str, str] | None = None,
     judge.add_argument("smidja_id")
     judge.add_argument("--db", default="")
     judge.add_argument("--chain", default="sdlc", choices=sorted(CHAINS))
+    judge.add_argument("--json", dest="as_json", action="store_true",
+                       help="print one JSON object instead of the table")
     args = parser.parse_args(list(argv))
 
     if args.verb == "run":
         return run(args.seat_id, Path(args.state), env=environ, runner=runner)
     if args.verb == "verdict":
         result = verdict(args.db or default_db(environ), args.smidja_id, args.chain)
+        code = 0 if result.passed else 1
+        if args.as_json:
+            print(json.dumps({"smidja_id": args.smidja_id, "passed": result.passed,
+                              "why": result.why, "phases": result.phases}))
+            return code
         print(result.table())
         print("verdict: success" if result.passed else "verdict: FAIL — " + "; ".join(result.why))
-        return 0 if result.passed else 1
+        return code
     road, why = choose(args.brief_text, project=Path(args.project), seat_id=args.id, env=environ,
                        harness=args.harness, work=args.work, pr=args.pr, role=args.role,
                        runner=runner, probe=probe)

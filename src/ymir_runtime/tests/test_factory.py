@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import sqlite3
 import tempfile
@@ -234,6 +236,66 @@ class Run(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(acclaim[acclaim.index("--terminal") + 1], "done")
         self.assertIn("factory verdict aaaa1111", acclaim[acclaim.index("--evidence") + 1])
+
+
+class VerdictDoor(unittest.TestCase):
+    """The door's own output: one JSON object with --json, the same table without it."""
+
+    def door(self, *args, **kwargs):
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp:
+            db = trace(Path(tmp) / "s.db", **kwargs)
+            with contextlib.redirect_stdout(out):
+                code = factory.main(["verdict", "aaaa1111", "--db", str(db), *args], env={})
+        return code, out.getvalue()
+
+    def test_json_is_one_object_with_the_four_keys_for_a_passing_run(self):
+        code, out = self.door("--json")
+        self.assertEqual(code, 0)
+        payload = json.loads(out)
+        self.assertEqual(out.strip().count("\n"), 0, "exactly one line")
+        self.assertEqual(set(payload), {"smidja_id", "passed", "why", "phases"})
+        self.assertEqual(payload["smidja_id"], "aaaa1111")
+        self.assertIs(payload["passed"], True)
+        self.assertEqual(payload["why"], [])
+        self.assertEqual([p["name"] for p in payload["phases"]], [n for n, _ in GREEN])
+        for phase in payload["phases"]:
+            self.assertEqual(set(phase), {"seq", "name", "owner", "status", "gates"})
+
+    def test_json_says_why_a_run_did_not_earn_success_and_exits_one(self):
+        code, out = self.door("--json", gates=[("build", "diff_matches_claims", 0)])
+        self.assertEqual(code, 1)
+        payload = json.loads(out)
+        self.assertIs(payload["passed"], False)
+        self.assertIn("gate diff_matches_claims failed in phase build", payload["why"])
+
+    def test_json_over_no_trace_still_speaks_json_and_exits_one(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = factory.main(["verdict", "aaaa1111", "--db", "/nonexistent/s.db", "--json"], env={})
+        self.assertEqual(code, 1)
+        payload = json.loads(out.getvalue())
+        self.assertIs(payload["passed"], False)
+        self.assertTrue(payload["why"])
+        self.assertEqual(payload["phases"], [])
+
+    def test_without_the_flag_the_table_and_the_line_are_unchanged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = trace(Path(tmp) / "s.db")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = factory.main(["verdict", "aaaa1111", "--db", str(db)], env={})
+            self.assertEqual(code, 0)
+            self.assertEqual(out.getvalue(),
+                             factory.verdict(db, "aaaa1111").table() + "\nverdict: success\n")
+            self.assertNotIn("{", out.getvalue())
+
+    def test_without_the_flag_a_failed_run_keeps_its_table_and_exits_one(self):
+        code, out = self.door(gates=[("build", "diff_matches_claims", 0)])
+        self.assertEqual(code, 1)
+        self.assertTrue(out.startswith("| # | phase |"))
+        self.assertEqual(out.splitlines()[-1],
+                         "verdict: FAIL — gate diff_matches_claims failed in phase build")
 
 
 if __name__ == "__main__":
