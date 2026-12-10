@@ -26,8 +26,12 @@ OUT="${YMIR_WEAVE_OUT:-$ROOT/FEATURES.md}"   # plan 243 A: FEATURES.md is built,
 [ -f "$CAT/_sections.md" ] || { echo "weave-features: no section order" >&2; exit 2; }
 
 if [ "${1:-}" = "--install" ]; then
+  # RELATIVE, never "$ROOT/...": .git/config is shared by every worktree and git runs a driver from the top of
+  # the worktree that is merging. An absolute path seated whichever worktree ran the gates last; on 2026-12-10
+  # it pointed into a rework worktree that was then reaped, so every merge's driver failed (seat-woven-driver.sh
+  # learned the same on 2026-11-10).
   git -C "$ROOT" config merge.regenerate.driver \
-    "bash \"$ROOT/bin/records/regenerate-on-merge.sh\" %O %A %B %L %P"
+    "bash bin/records/regenerate-on-merge.sh %O %A %B %L %P"
   printf 'seated merge.regenerate.driver for this clone\n'
   exit 0
 fi
