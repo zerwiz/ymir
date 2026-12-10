@@ -98,3 +98,27 @@ def test_a_host_without_systemd_is_a_clean_skip(units, tmp_path):
     results = units.run(PATH=str(tmp_path / "empty"))
     assert [r.status for r in results] == ["SKIP"]
     assert "systemctl" in results[0].detail
+
+
+# The four false alarms of the first fleet run (2026-12-10), as the units were really written.
+def test_combined_shell_flags_still_mean_inline_code(units):
+    units("desk.service", exec_unit("/bin/bash -lc 'bash /x/a.sh save; bash /x/b.sh check'", "WorkingDirectory=%h\n"))
+    units("e.service", exec_unit("/bin/sh -ec 'exit 0'", "WorkingDirectory=%h\n"))
+    assert not stale(units.run())
+
+
+def test_bun_run_judges_the_file_after_the_subcommand(units, user_home):
+    write(user_home / ".bun" / "bin" / "bun", "", 0o755)
+    write(user_home / "app" / "server" / "index.ts", "")
+    units("ok.service", exec_unit("%h/.bun/bin/bun run server/index.ts", "WorkingDirectory=%h/app\n"))
+    units("gone.service", exec_unit("%h/.bun/bin/bun run server/gone.ts", "WorkingDirectory=%h/app\n"))
+    got = stale(units.run())
+    assert list(got) == ["gone.service"]
+    assert "server/gone.ts" in got["gone.service"]
+
+
+def test_a_word_that_is_not_a_file_name_is_not_judged(units, user_home):
+    write(user_home / ".bun" / "bin" / "bun", "", 0o755)
+    units("task.service", exec_unit("%h/.bun/bin/bun run start", "WorkingDirectory=%h\n"))
+    units("loader.service", exec_unit("/usr/bin/env node --import tsx %h/.bun/bin/bun", "WorkingDirectory=%h\n"))
+    assert not stale(units.run())

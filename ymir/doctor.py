@@ -166,10 +166,17 @@ def _missing_file(r: Resolver, command: str, workdir: str) -> str:
         name = Path(program).name
     if not INTERPRETERS.match(name):
         return ""
+    shell = name.endswith("sh")
     while words and words[0].startswith("-"):
-        if words.pop(0) in ("-c", "-m", "-e", "--eval"):
-            return ""  # inline code or a module: there is no script file to look for
-    if not words:
+        flag = words.pop(0)
+        # inline code or a module: there is no script file to look for. A shell bundles its
+        # flags, so `-lc` and `-ec` are `-c` too.
+        if flag in ("-c", "-m", "-e", "--eval") or (shell and re.fullmatch(r"-[a-z]*c[a-z]*", flag)):
+            return ""
+    if name == "bun" and words[:1] == ["run"]:
+        words.pop(0)
+    # only a word that reads as a file is judged: `bun run start` and `--import tsx` name no file
+    if not words or not ("/" in words[0] or Path(words[0]).suffix):
         return ""
     script = _expand(r, words[0])
     if script is None:
