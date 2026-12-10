@@ -93,6 +93,22 @@ missing, keeps a backup, and `--check` reports it stale until it is there. Nothi
 An update seats both through migration `.agents/migrations/0021-the-claude-hooks.sh`; Gróa's update
 re-verifies them and Eir's `claudehooks` surface fails when either is stale.
 
+## Which road pi takes to the record (plan 405)
+
+`bin/fleet/fleet-ensure.sh wire` writes pi's four record doors (`well`, `bolthorn`, `skuld`, `snotra`) into both
+`~/.pi/agent/mcp-adapter.json` and `~/.pi/agent/mcp.json`, built from the fleet registry. One setting picks the road:
+
+| `YMIR_RECORD_ROAD` | pi's record doors point at |
+|---|---|
+| `auto` (default) | the heart's tailnet doors, when the registry names the heart's tailnet address; else this seat's gateway |
+| `heart` | the heart's tailnet doors, `http://<heart>:<port>/mcp` |
+| `gateway` | this seat's gateway, `http://127.0.0.1:8316/mcp/<door>`, with its journal |
+
+On the heart road there is no journal: a write fails while the heart is dark, and nothing is queued. Check with
+`bin/fleet/fleet-ensure.sh wire --check`. `bin/bridge/mcp-config.sh seat` still seats the other harnesses on the
+gateway; aligning them with pi's road is a follow-up.
+
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-10** — an Eindri smith on plan 405: added *Which road pi takes to the record* (`YMIR_RECORD_ROAD`). Fix note `docs/fixes/fleet/2026-12-10-one-road-for-the-record-doors.md`.
