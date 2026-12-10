@@ -16,6 +16,10 @@
 #      head — each worker's push makes a new head, so a count per head would never stop; a loop that cannot
 #      converge is a fault to report, not a wheel to spin;
 #   3. writes one brief that names the branch, the head and every item, verbatim;
+#   3b. when a rework errand is ALREADY LIVE on the same pull request (whoever seated it), seats nobody: the items of
+#      the new head go INTO that errand's inbox, once per head, and the door answers `held` (exit 3). It used to exit 0
+#      here, so judge-merge settled the NEEDS-REWORK verdict and the new head's items reached no worker and nothing
+#      warned (judge of #1037, 2026-12-10); exit 3 is not success, so the caller leaves the verdict unsettled;
 #   4. seats a worker through the ONE spawn road (einherjar-spawn.sh), cut from the repository's own clone
 #      (YMIR_REWORK_PROJECT, which judge-merge sets; never the pin's release folder, which is not a git tree),
 #      local-only so it pushes to the branch that already has the pull request instead of opening a second one,
@@ -24,7 +28,7 @@
 #      with exit 2, so the spawn died before a worker was seated (measured 2026-12-04);
 #   5. records the attempt, so review-watch's next pass judges the new head and judge-merge merges it.
 #
-# Exit: 0 seated or nothing to do · 1 a fault or the bound reached · 2 usage.
+# Exit: 0 seated or nothing to do · 1 a fault or the bound reached · 2 usage · 3 held: a live rework errand holds the pull request, and this head's items are in its inbox.
 set -uo pipefail
 VERSION="1.0.0"
 if [ "${1-}" = "--help" ] || [ "${1-}" = "-h" ]; then
@@ -124,6 +128,61 @@ if [ "$count" -ge "$MAX" ] && [ "$FORCE" -ne 1 ]; then
   printf 'rework-spawn: %s has been sent to a worker %s time(s) — stopping rather than spinning; a person should read it\n' "$PR" "$count" >&2
   exit 1
 fi
+# ONE WORKER PER PULL REQUEST, whoever seated it (2026-12-10). The count above only knows this door's own seats;
+# on 2026-12-10 the helm seated rework-1021 and rework-1025 by hand while this door seated rework-1021-2f9ce6e and
+# rework-1025-aa1ec53, and two workers fixed the same items on one branch. Any rework errand for this PR whose last
+# status is not terminal and was written within YMIR_REWORK_LIVE_SECONDS (default 7200) holds it.
+#
+# AND THE ITEMS GO TO THAT LIVE ERRAND (judge of #1037, 2026-12-10): the live worker is the one who knows the branch,
+# so a new head's items are handed to its inbox rather than dropped. The hand is once per head (a sweep every three
+# minutes must not fill the inbox) and the door answers `held` (exit 3), so the door that called it leaves the verdict
+# unsettled instead of settling one no worker ever received.
+STEER="${YMIR_STEER_DOOR:-$ROOT/bin/agents/eindri-dispatch.sh}"
+hand_to_live() {  # <errand-id> <head> — 0 when this head's items are in that errand's inbox
+  local id="$1" head="$2" marker text landed n
+  marker="$STATE/.rework/$id.${head:0:12}.handed"
+  if [ -e "$marker" ]; then
+    printf 'rework-spawn: %s is still working on %s (%s); the items of %s were already handed to it — held, not settled\n' \
+      "$id" "$PR" "${head:0:12}" "${head:0:12}"
+    return 0
+  fi
+  text="PR #$PR — the judge asks for rework at head ${head:0:12}. A live errand already holds this pull request, so these items come to your inbox instead of a second worker: fix them on the branch of the pull request and push to that same branch.
+$items"
+  mkdir -p "$DATA/$id/inbox" "$STATE/.rework" 2>/dev/null || true
+  # the house road first (bin/agents/eindri-dispatch.sh steer: the inbox AND the live lane); the inbox file, in the
+  # door's own shape, is the fallback so a seat without the door still hands the items over
+  if [ -x "$STEER" ] || [ -r "$STEER" ]; then
+    BROKK_DATA_OVERRIDE="$DATA" BROKK_STATE_OVERRIDE="$STATE" timeout 60 bash "$STEER" steer "$id" "$text" \
+      >/dev/null 2>&1 || true
+  fi
+  if ! grep -rqF "${head:0:12}" "$DATA/$id/inbox" 2>/dev/null; then
+    n=1; while [ -e "$DATA/$id/inbox/steer-$n.md" ]; do n=$((n+1)); done
+    printf '%s\n%s\n' "# steer (rework-spawn → Eindri $id)" "$text" >"$DATA/$id/inbox/steer-$n.md" 2>/dev/null || true
+  fi
+  landed="$(grep -rlF "${head:0:12}" "$DATA/$id/inbox" 2>/dev/null | head -1)"
+  if [ -z "$landed" ]; then
+    printf 'rework-spawn: %s is still working on %s (%s) and its inbox %s took nothing — not seating a second worker on the same branch\n' \
+      "$id" "$PR" "${head:0:12}" "$DATA/$id/inbox" >&2
+    return 1
+  fi
+  printf 'held: items handed to %s at %s\n' "$id" "${head:0:12}" >"$marker" 2>/dev/null || true
+  printf 'rework-spawn: %s is still working on %s (%s) — the items of %s were handed to its inbox (%s); held, not settled\n' \
+    "$id" "$PR" "${head:0:12}" "${head:0:12}" "$landed"
+  return 0
+}
+if [ "$FORCE" -ne 1 ]; then
+  now="$(date +%s)"
+  for st in "$STATE/rework-$PR.status" "$STATE"/rework-"$PR"-*.status; do
+    [ -f "$st" ] || continue
+    case "$st" in *-review.status) continue ;; esac
+    last="$(grep -v '^[[:space:]]*$' "$st" 2>/dev/null | tail -1)"
+    case "$last" in done:*|failed:*|unproven:*|needs-decision:*|"") continue ;; esac
+    age=$(( now - $(stat -c %Y "$st" 2>/dev/null || echo 0) ))
+    [ "$age" -lt "${YMIR_REWORK_LIVE_SECONDS:-7200}" ] || continue
+    if hand_to_live "$(basename "$st" .status)" "$HEAD"; then exit 3; fi
+    exit 1
+  done
+fi
 if [ -f "$tried" ] && grep -q " $HEAD\$" "$tried" && [ "$FORCE" -ne 1 ]; then
   printf 'rework-spawn: a worker was already seated for %s at %s — waiting for its push\n' "$PR" "${HEAD:0:12}"
   exit 0
@@ -181,10 +240,19 @@ $items
    \`git push origin HEAD:$BRANCH\`. Never open a second pull request.
 2. Answer every item above, one at a time. If an item is a document, a body or a label rather than code, fix that in
    place; a record-only item needs no new commit.
-3. Run the tests the change names, plus the gate rows it touches, before you push.
+   **Fix the class, not the line.** An item names one place; the fault is a kind. Search the whole change for every other
+   instance of the same kind (\`git diff origin/main...HEAD\` and \`git grep\` over the files it touches) and fix
+   them all, or the next judgement finds the one you left. Measured 2026-12-10: #1028 lost two rounds this way
+   (one model literal removed, two more left), #1035 two more (one wrapper command at a time).
+3. Run the tests the change names, plus the gate rows it touches, before you push, and run the wards the judge would:
+   \`bash bin/gates/guards.sh --base origin/main\` (it carries \`lessons-guard.sh\`: a model id as a default, a new
+   four-digit port, an appended or after-the-log section, a stale capability register). Fix every finding it prints
+   for a file you touched; read its notes too.
 4. Commit under the account's no-reply identity. Before the push, \`git pull --rebase origin $BRANCH\`; never
    force-push.
-5. Write one line to the arm: what you changed, per item, and what you could not do.
+5. Do not wait for CI. Push, write your line and finish: the judge reads your head while the gates run, and the
+   merge door merges only when both have passed. A red gate comes back to you as an item.
+6. Write one line to the arm: what you changed, per item, and what you could not do.
 
 **Never:** force-push · push to main · delete a record · invent a fix you did not prove. If an item cannot be
 answered without a decision, say so in your line and stop — that is a finding, not a failure.

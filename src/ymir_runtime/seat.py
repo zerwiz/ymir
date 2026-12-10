@@ -25,7 +25,7 @@ from typing import Any, Mapping
 
 from . import reseat as reseat_mod
 from . import backend as backend_mod
-from . import allow, container, harness, heartbeat, paths, proc, worktree as worktree_mod
+from . import allow, container, factory as factory_mod, harness, heartbeat, paths, proc, worktree as worktree_mod
 from .errors import EngineError, EngineRefusal, NoHelm
 
 SAFE_ID = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -107,6 +107,8 @@ class Errand:
     force: bool = False
     role: str = ""
     sender: str = ""
+    #: a Smiðja chain name (`sdlc`): the errand is seated AS a factory run, not a pane agent
+    factory: str = ""
     worth_a_smith: str = "unknown"
     worth_why: str = "not consulted by the engine"
     extra: Mapping[str, str] = field(default_factory=dict)
@@ -538,6 +540,10 @@ def seat(
     if not plan.supported:
         raise EngineRefusal(plan.refusal, "bin/agents/einherjar-spawn.sh keeps this road until the sandbox module owns it")
 
+    if errand.factory:
+        errand = _factory_errand(roots, errand, seat_id, project, brief_text, environ, runner)
+    asking = _asking_runner(roots, errand, environ, runner) if errand.factory else runner
+
     try:
         selection = harness.resolve(
             harness=errand.harness,
@@ -545,7 +551,7 @@ def seat(
             effort=errand.effort,
             config_dir=config,
             env=environ,
-            runner=runner,
+            runner=asking,
         )
     except ValueError as exc:
         raise EngineRefusal(str(exc), "pass an explicit --model provider/model that this machine serves") from exc
@@ -652,9 +658,16 @@ def seat(
             claude_seat.trust(tree.path, environ)
         except (ImportError, OSError, ValueError, TimeoutError):
             pass
-    launch_cmd = harness.build_launch_command(
-        selection, str(prompt_path), launch_cwd=pins_root, runner=runner, seat_cwd=tree.path, errand_id=seat_id
-    )
+    factory_fields: dict[str, str] = {}
+    if errand.factory:
+        launch_cmd, factory_fields = factory_mod.prepare(
+            roots, seat_id=seat_id, worktree=tree.path, brief=brief_text, model=selection.model,
+            chain=errand.factory, env=environ,
+        )
+    else:
+        launch_cmd = harness.build_launch_command(
+            selection, str(prompt_path), launch_cwd=pins_root, runner=runner, seat_cwd=tree.path, errand_id=seat_id
+        )
     script = _launch_script(roots, seat_id, tree.path, launch_cmd, lock=errand.lock)
     pane_cmd = f"bash {proc.shell_quote(str(script))}"
 
@@ -686,20 +699,27 @@ def seat(
     # and three errands died that way while their records claimed a worker. The
     # proof is ONE door (bin/seat/seat-prove.sh), shared with the shell road, so
     # neither road can claim a seat it never saw.
-    seat_pane, seat_state, seat_note = _prove_seat(
-        roots, placed, tree.path, runner=runner, env=environ
-    )
-    # A LAUNCH THAT PRODUCED NO AGENT IS TRIED ONCE MORE (2026-12-10). The empty pane is closed
-    # first, so two launches can never leave two workers in one worktree.
     relaunched = ""
-    if not seat_pane:
-        stale_claim = reseat_mod.claim_path(state, seat_id)
-        stale_claim.unlink(missing_ok=True)  # a claim left by an earlier errand of this name
-        reseat_mod.claim(state, seat_id, f"the launch into {placed.target} produced no agent")
-        backend_mod.kill(placed, env=environ, runner=runner, probe=probe)
-        relaunched = placed.target
-        placed = place()
-        seat_pane, seat_state, seat_note = _prove_seat(roots, placed, tree.path, runner=runner, env=environ)
+    if errand.factory:
+        # no coding agent stands in a factory pane: the runner itself is the proof
+        up = factory_mod.wait_started(state, seat_id, seconds=float(environ.get("YMIR_SEAT_SETTLE") or 60))
+        seat_pane, seat_state, seat_note = (
+            (placed.target, "factory-running", "") if up else ("", "the factory runner never started", "")
+        )
+    else:
+        seat_pane, seat_state, seat_note = _prove_seat(
+            roots, placed, tree.path, runner=runner, env=environ
+        )
+        # A LAUNCH THAT PRODUCED NO AGENT IS TRIED ONCE MORE (2026-12-10). The empty pane is closed
+        # first, so two launches can never leave two workers in one worktree.
+        if not seat_pane:
+            stale_claim = reseat_mod.claim_path(state, seat_id)
+            stale_claim.unlink(missing_ok=True)  # a claim left by an earlier errand of this name
+            reseat_mod.claim(state, seat_id, f"the launch into {placed.target} produced no agent")
+            backend_mod.kill(placed, env=environ, runner=runner, probe=probe)
+            relaunched = placed.target
+            placed = place()
+            seat_pane, seat_state, seat_note = _prove_seat(roots, placed, tree.path, runner=runner, env=environ)
 
     moment = heartbeat.iso(now)
     heartbeat.baseline(state, seat_id, moment)
@@ -748,6 +768,8 @@ def seat(
             "launch": str(script),
             "spawn_gen": spawn_gen,
             "role": errand.role,
+            "road": "pane",
+            **factory_fields,
             "sender": sender,
             "sender_recorded": "yes" if sender_kept else "no",
         }
@@ -808,6 +830,51 @@ def seat(
         ])
 
     return seat_id
+
+
+def _asking_runner(roots, errand: Errand, environ: Mapping[str, str], runner: proc.Runner) -> proc.Runner:
+    """The runner that answers "can pi serve this model?" for a factory errand.
+
+    The online lane's key lives in the vault, and `pi --list-models` only names the provider's models when it
+    holds it. Only these questions see the key (the factory runner reads it again for itself), so it never
+    reaches the seat record or the launch script.
+    """
+    keyed = factory_mod.lane_env(errand.model, root=roots.root, env=environ, runner=runner)
+
+    def run(argv, **kwargs):
+        if kwargs.get("env") is None:
+            kwargs["env"] = keyed
+        return runner(argv, **kwargs)
+
+    return run
+
+
+def _factory_errand(roots, errand: Errand, seat_id: str, project: Path, brief_text: str,
+                    environ: Mapping[str, str], runner: proc.Runner,
+                    probe=proc.which) -> Errand:
+    """Make an errand ready for the factory road, or fail it before anything is created.
+
+    An `EngineError`, never the strangler's hinge: on a refusal the shell door
+    would seat a free-form pane, which is not what was asked for.
+    """
+    if errand.factory not in factory_mod.CHAINS:
+        raise EngineError(f"unknown factory '{errand.factory}' (known: {', '.join(factory_mod.CHAINS)})")
+    if errand.harness not in ("", "pi"):
+        raise EngineError(f"the smithy runs pi only — a factory errand cannot run on '{errand.harness}'")
+    # A run that cannot start is refused HERE, before the worktree and the pane are made: the chains are uv
+    # scripts and their worker is pi, so a seat without either would seat a run whose runner dies at once. The
+    # words are `factory.choose`'s own, so a forced road and a chosen one refuse in one voice.
+    for tool in ("uv", "pi"):
+        if not probe(tool):
+            raise EngineError(f"{tool} is not on PATH, so the smithy cannot run here")
+    if not factory_mod.stamped(project, seat_id, errand.factory, env=environ, runner=runner):
+        raise EngineError(f"{project} has no stamped smithy (smidja/) — stamp it with the smithy's scripts/install.py")
+    try:
+        model, _ = factory_mod.pick_model(errand.model, root=roots.root, env=environ, runner=runner)
+    except ValueError as exc:
+        raise EngineError(str(exc)) from exc
+    return replace(errand, harness="pi", model=model,
+                   mode="direct-PR" if factory_mod.wants_pr(brief_text) else "local-only")
 
 
 def errand_from(errand: Errand) -> dict[str, str]:  # pragma: no cover - convenience

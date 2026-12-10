@@ -76,6 +76,7 @@ capability_folders[37]{folder,index}:
 | `table` | `dispatch/table.py` — the decision table, read as DATA. | yes | yes (bin/ imports the engine) |
 | `doors` | doors.py — a door register for ANY directory, rendered from the tree. | yes | yes (bin/ imports the engine) |
 | `errors` | The engine's own failures, so a caller can tell them apart. | yes | yes (bin/ imports the engine) |
+| `factory` | The factory road — an errand seated AS a Smiðja run, not as a free-for | yes | yes (bin/ imports the engine) |
 | `__main__` | `python3 -m ymir_runtime.fleet` — the door face of the living rail res | yes | yes (bin/ imports the engine) |
 | `rail` | fleet/rail.py — the LIVING rail resolver (plan 51, Parts 9a/9b/9c). | yes | yes (bin/ imports the engine) |
 | `grants` | The grants law — explicit, signed, cross-operator shares of a company  | yes | yes (bin/ imports the engine) |
@@ -127,6 +128,7 @@ capability_folders[37]{folder,index}:
 | `test_config` | config/ — load-with-schema, a loud refusal naming the key and the file | yes | yes (bin/ imports the engine) |
 | `test_container` | container.py — the sandbox decision, and the refusals it must make. | yes | yes (bin/ imports the engine) |
 | `test_dispatch` | dispatch/ — the decision table as Python reading data (plan 58, Part 1 | yes | yes (bin/ imports the engine) |
+| `test_factory` | The factory road: which road a brief takes, and who says 'done'. | yes | yes (bin/ imports the engine) |
 | `test_grants` | grants/ — the realm law: a cross-operator share is signed by each Heim | yes | yes (bin/ imports the engine) |
 | `test_harness` | harness.py — the choice, the provenance, and the exact launch line. | yes | yes (bin/ imports the engine) |
 | `test_heartbeat` | heartbeat.py — the silence judgement, identical to the shell condition | yes | yes (bin/ imports the engine) |

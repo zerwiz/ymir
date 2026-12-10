@@ -19,6 +19,13 @@
 #       # print the seat plan — the project, its clone, the worktree, the branch,
 #       # the pane's folder — and seat nothing.
 #
+# TWO ROADS (plan 315): herdr panes are versatile, Smiðja is controlled.
+#   --factory sdlc   seat the errand AS a Smiðja run: plan → build → test → review → document, gated, traced in
+#                    smidja.db; done only when the trace says every phase earned it.
+#   --pane           a free-form agent in a herdr pane (also --tab, --space, --main; or --factory off).
+#   neither          Smiðja when the brief has a `# Task` and a testable `Done when:` line (and the project is
+#                    stamped, the work is a build, the harness is pi); a pane otherwise. The reason is printed.
+#
 # TWO BEARINGS EVERY ERRAND CARRIES (plan 291, 2026-11-14):
 #   · a generated "Bearings" section is prepended to every brief, on both roads and for
 #     every harness: the shipped fixed core + the home's overlay, the project's records
@@ -83,7 +90,7 @@ SESSION="${YMIR_HERDR_SESSION:-brokk}"
 
 case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;; -h|--help|"") sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 
-REQ=""; ROLE=""; ROLE_GIVEN=""; SEAT=""; MODEL=""; EFFORT=""; KIND="${YMIR_HERDR_KIND:-pi}"; MAIN=""; TASK_ID=""; PROJECT_DIR=""; PROJECT_EXPLICIT=""; DRY=0; KIND_EXPLICIT=""; MODEL_EXPLICIT=""; CLAIM_PR=""; CLAIM_PLAN=""; SENDER_ARG=""; WORK_MODE=""; PERM_MODE=""
+REQ=""; ROLE=""; ROLE_GIVEN=""; SEAT=""; MODEL=""; EFFORT=""; KIND="${YMIR_HERDR_KIND:-pi}"; MAIN=""; TASK_ID=""; PROJECT_DIR=""; PROJECT_EXPLICIT=""; DRY=0; KIND_EXPLICIT=""; MODEL_EXPLICIT=""; CLAIM_PR=""; CLAIM_PLAN=""; SENDER_ARG=""; WORK_MODE=""; PERM_MODE=""; FACTORY=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --role) ROLE=${2-}; ROLE_GIVEN=${2-}; shift 2 ;;
@@ -93,6 +100,7 @@ while [ $# -gt 0 ]; do
     --perm) PERM_MODE=${2-}; shift 2 ;;
     --model) MODEL=${2-}; MODEL_EXPLICIT=$MODEL; shift 2 ;;
     --effort) EFFORT=${2-}; shift 2 ;;
+    --factory) FACTORY=${2-}; [ -n "$FACTORY" ] || { printf 'error: --factory needs a chain (sdlc) or off\n' >&2; exit 2; }; shift 2 ;;
     --id) TASK_ID=${2-}; shift 2 ;;
     --project) PROJECT_DIR=${2-}; PROJECT_EXPLICIT=1; shift 2 ;;
     --pr) CLAIM_PR=${2-}; shift 2 ;;
@@ -258,6 +266,36 @@ if [ "$PROJECT_KIND" = other ]; then
   fi
 fi
 
+# 2d-road. PANE OR SMITHY (plan 315). A forced choice is obeyed or refused, never swapped; an unforced one is
+#     decided by the engine from the request as the caller wrote it, and the reason is printed.
+ENGINE_CAN=0
+[ "${YMIR_ENGINE:-auto}" != "off" ] && [ -x "$SCRIPT_DIR/../engine/ymir-engine.sh" ] \
+  && { [ "$PROJECT_RESOLVED" = 0 ] || [ "$PROJECT_KIND" = ymir ]; } && ENGINE_CAN=1
+ROAD=pane; ROAD_WHY="a pane was asked for"
+if [ -n "$FACTORY" ] && [ "$FACTORY" != off ]; then
+  [ -z "$SEAT$MAIN" ] || { printf 'error: --factory and %s name two different roads\n' "${SEAT:-$MAIN}" >&2; exit 2; }
+  [ "$ENGINE_CAN" = 1 ] || { printf 'error: --factory needs the engine and this repository (project %s, YMIR_ENGINE=%s)\n' "$PROJECT_KIND" "${YMIR_ENGINE:-auto}" >&2; exit 1; }
+  ROAD=factory; ROAD_WHY="--factory $FACTORY"
+elif [ -z "$FACTORY$SEAT$MAIN" ]; then
+  if [ "$ENGINE_CAN" = 1 ]; then
+    _choice="$("$SCRIPT_DIR/../engine/ymir-engine.sh" factory choose --project "$PROJECT_PATH" --id "${TASK_ID:-$LABEL}" \
+      --brief-text="$RAW_REQ" --harness="$KIND_EXPLICIT" --work="$WORK_MODE" --pr="$CLAIM_PR" --role="$ROLE_GIVEN" 2>/dev/null)" || _choice=""
+    ROAD_WHY="the engine could not judge the brief"
+    case "$_choice" in
+      factory$'\t'*) ROAD=factory; FACTORY=sdlc; ROAD_WHY="${_choice#*$'\t'}" ;;
+      pane$'\t'*)    ROAD_WHY="${_choice#*$'\t'}" ;;
+    esac
+    unset _choice
+  else
+    ROAD_WHY="the engine does not seat this project"
+  fi
+fi
+if [ "$ROAD" = factory ]; then
+  [ -z "$KIND_EXPLICIT" ] || [ "$KIND_EXPLICIT" = pi ] || { printf 'error: the smithy runs pi only — --factory cannot run on --kind %s\n' "$KIND_EXPLICIT" >&2; exit 2; }
+  # the run needs a name; and its model is the caller's or the smithy's online-first pick, not the role's row
+  TASK_ID="${TASK_ID:-$LABEL}"; KIND=pi; MODEL="$MODEL_EXPLICIT"
+fi
+
 # 2d'. THE WELL IS READ BEFORE WORK (plan 350 E): the top episodes for THIS task, asked of the raw task
 #      text before the bearings are prepended, and appended after it as data. Never doubled; a well that
 #      does not answer is said in the section, never a refusal to launch.
@@ -325,6 +363,7 @@ if [ "$DRY" = 1 ]; then
     "${ROLE_GIVEN:-none}" "$([ -n "$ROLE_GIVEN" ] && echo none || echo "$ROLE")" \
     "$(basename "$("$SCRIPT_DIR/../seat/claude-seat.sh" profile "$ROLE_GIVEN" 2>/dev/null || echo unknown)")"
   printf 'sender[1]{errand,origin}:\n  "%s","%s"\n' "$ERRAND" "${SENDER:-unknown}"
+  printf 'road_choice[1]{road,why}:\n  "%s","%s"\n' "$ROAD" "$ROAD_WHY"
   printf 'bearings[1]{marker,core_carried}:\n  "%s","%s"\n' \
     "$("$SCRIPT_DIR/eindri-bearings.sh" --marker 2>/dev/null || echo none)" \
     "$(case "$REQ" in *eindri-bearings*) echo yes;; *) echo no;; esac)"
@@ -396,15 +435,17 @@ if [ -n "$TASK_ID" ] && [ -z "$SEAT" ] && [ -z "$MAIN" ] \
   if [ -n "$SENDER" ]; then engine_args+=(--sender "$SENDER"); fi
   if [ -n "$MODEL" ]; then engine_args+=(--model "$MODEL"); fi
   if [ -n "$EFFORT" ]; then engine_args+=(--effort "$EFFORT"); fi
+  if [ "$ROAD" = factory ]; then engine_args+=(--factory "$FACTORY"); fi
   engine_rc=0
   engine_out="$("$SCRIPT_DIR/../engine/ymir-engine.sh" "${engine_args[@]}")" || engine_rc=$?
   if [ "$engine_rc" -eq 0 ]; then
     SEATED_OK=1
     printf '%s' "$engine_out"
     printf 'eindri-start[1]{role,seat,a2a,request,label}:\n  "%s","engine","none","%s","%s"\n' "$ROLE" "$REQ" "$LABEL"
+    printf 'road_choice[1]{road,why}:\n  "%s","%s"\n' "$ROAD" "$ROAD_WHY"
     exit 0
   fi
-  if [ "$engine_rc" -ne 4 ]; then
+  if [ "$engine_rc" -ne 4 ] || [ "$ROAD" = factory ]; then
     printf 'error: the engine failed to seat %s (exit %s) — the old road was NOT run, because a half-seat is worse than none\nhelp: bin/engine/ymir-engine.sh seat %s --project %s\n' \
       "$TASK_ID" "$engine_rc" "$TASK_ID" "$PROJECT_DIR" >&2
     exit 1

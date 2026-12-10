@@ -189,6 +189,17 @@ judge() {  # <id> -> "verdict\tevidence"
   pane="$(meta_field "$STATE/$id.meta" window)"
   wt="$(meta_field "$STATE/$id.meta" worktree)"
 
+  # A Smiðja seat holds no agent in its pane (plan 315): its runner is the worker, and the runner's pid is the evidence.
+  if [ "$(meta_field "$STATE/$id.meta" road)" = factory ]; then
+    cmd="$(head -1 "$STATE/$id.factory.started" 2>/dev/null)"
+    if [ -n "$cmd" ] && kill -0 "$cmd" 2>/dev/null; then
+      printf 'ALIVE\tthe factory runner is pid %s (%s)\n' "$cmd" "$claim"
+    else
+      verdict_dead "$id" "the factory runner (pid ${cmd:-unknown}) is gone and filed no terminal line"
+    fi
+    return 0
+  fi
+
   if [ "$backend" = tmux ]; then
     cmd="$(tmux_window "$pane")"
     if [ -z "$cmd" ]; then

@@ -12,7 +12,7 @@ and report it truthfully*:
 2. **The model bridges** — Ymir's own files. They are why this index exists:
 
 backend[176]{file,does,kind,verdict,disposition,callers,lines,state,help}:
-  "README.md","`.agents/backend/` — the backend layer, file by file","data","tested","keep",74,-,"-","-"
+  "README.md","`.agents/backend/` — the backend layer, file by file","data","tested","keep",75,-,"-","-"
   "cmux.sh","bin/backends/cmux.sh - the cmux session-provider adapter (EXPERIMENTAL).","data","tested","keep",1,650,"tested","-"
   "fm-afk-launch.sh","fm-afk-launch.sh - the single owner of the away-mode daemon TERMINAL lifecycle:","provenance","tested","keep",5,655,"tested","-"
   "fm-afk-return.sh","fm-afk-return.sh - deterministic away-mode return catch-up gate.","provenance","tested","keep",3,242,"tested","-"

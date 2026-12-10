@@ -72,6 +72,7 @@
 | identity-guard.sh | identity-guard.sh — a commit that leaves by push must not publish a pr | tested | keep (a human or a cron row must run it) |
 | inventory-guard.sh | inventory-guard.sh — a register that runs in no gate is a capability t | tested | keep (a human or a cron row must run it) |
 | language-guard.sh | language-guard.sh — two tongues: English for the work, Old Norse for t | tested | keep (a human or a cron row must run it) |
+| lessons-guard.sh | lessons-guard.sh — the judge's recurring items, caught before the push | tested | keep (a human or a cron row must run it) |
 | maker-guard.sh | maker-guard.sh — the ward over what a commit or a pull request SAYS (R | tested | keep (a human or a cron row must run it) |
 | mcp-parity-guard.sh | mcp-parity-guard.sh — every door in bin/mcp/doors.yaml has its MCP too | tested | keep (a human or a cron row must run it) |
 | merge-guard.sh | merge-guard.sh — the arm holder alone merges; a worker never merges it | tested | keep (a human or a cron row must run it) |
@@ -150,6 +151,7 @@
 | test_hermes_seat.sh | test_hermes_seat.sh — the acceptance test for plan 177 H1/H2/H3: Herme | tested+named | keep (a human or a cron row must run it) |
 | test_home_sync_clock.sh | test_home_sync_clock.sh — the clock commits the records the house writ | tested | keep (a human or a cron row must run it) |
 | test_hypr_door_guard.sh | test_hypr_door_guard.sh — the ward that keeps every Hyprland act in di | tested | keep (a human or a cron row must run it) |
+| test_lessons_guard.sh | test_lessons_guard.sh — the judge's recurring items are caught before  | tested | keep (a human or a cron row must run it) |
 | test_main_red.sh | test_main_red.sh — the alarm BITES, and it stays quiet where it must. | tested | keep (a human or a cron row must run it) |
 | test_maker_names.sh | test_maker_names.sh — RULES/53: the maker ward refuses a model, a make | tested | keep (a human or a cron row must run it) |
 | test_mcp_parity_guard.sh | test_mcp_parity_guard.sh — a door in the register with no MCP tool fai | tested | keep (a human or a cron row must run it) |
@@ -178,6 +180,7 @@
 | test_review_mend.sh | dry-run on PR 624 (missing CHANGE LOG) -> rung per finding + next: | tested | keep (a human or a cron row must run it) |
 | test_review_seat_verdict.sh | test_review_seat_verdict.sh — plan 272 fault 6: a review seat ends in  | tested | keep (a human or a cron row must run it) |
 | test_review_seats.sh | test_review_seats.sh — proves the seats and their mouth, hermetically. | tested | keep (a human or a cron row must run it) |
+| test_reweave_once_after_merge.sh | test_reweave_once_after_merge.sh — a merge that conflicts on woven reg | tested | keep (a human or a cron row must run it) |
 | test_roster.sh | (no header line) | tested | keep (a human or a cron row must run it) |
 | test_rules_compliance_env_file.sh | !/usr/bin/env bash | tested | keep (a human or a cron row must run it) |
 | test_rules_compliance_fork_sync.sh | test_rules_compliance_fork_sync.sh — plan 272 fault 7. | tested | keep (a human or a cron row must run it) |
