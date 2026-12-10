@@ -459,7 +459,8 @@ else
   if [ "${YMIR_NO_INJECT:-0}" != 1 ] && [ -x "$SCRIPT_DIR/../../systems/snotra/services/tts-lease/ymir-say.sh" ]; then
     if [ "$kind" = "QUESTION" ]; then
       "$SCRIPT_DIR/../../systems/snotra/services/tts-lease/ymir-say.sh" alarm "Eindri $AGENT asks — answer it" >/dev/null 2>&1 || true
-    else
+    elif ! grep -qs '^road=factory$' "$STATE/$AGENT.meta"; then
+      # (a factory run tells the operator itself, in plain words, with its phase table to open)
       "$SCRIPT_DIR/../../systems/snotra/services/tts-lease/ymir-say.sh" note "Eindri $AGENT reported" >/dev/null 2>&1 || true
     fi
   fi
