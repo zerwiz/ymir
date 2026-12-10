@@ -75,7 +75,7 @@ class Case(unittest.TestCase):
                     "bin/notify/telegram-buttons.sh", "bin/notify/telegram-buttons.mjs"):
             (root / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / rel, root / rel)
-        log = self.tmp / "legs.log"
+        log = self.legs = self.tmp / "legs.log"
         self.arm_log = self.tmp / "arm.log"
         quiet = f'#!/bin/sh\nprintf "%s\\n" "$0 $*" >>"{log}"\nexit 0\n'
         for rel in ("bin/vault/hodd.sh", "bin/records/runes-append.sh",
@@ -129,6 +129,37 @@ class Case(unittest.TestCase):
         s["seen"] = {k: v - seconds for k, v in s.get("seen", {}).items()}
         s["counts"] = {k: [t - seconds for t in v] for k, v in s.get("counts", {}).items()}
         self.state.write_text(json.dumps(s))
+
+
+class TheDesktopIsForHim(Case):
+    """Every line above INFO toasts; the title says what needs him, or that it is done."""
+
+    def said(self, *args: str, hour: str = "12") -> str:
+        r = self.send("--source", "cron", *args, YMIR_NOTIFY_HOUR=hour, YMIR_NOTIFY_OWNER_ROAD="0")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        lines = self.legs.read_text().splitlines() if self.legs.exists() else []
+        return "\n".join(l for l in lines if "ymir-say.sh" in l)
+
+    def test_a_plain_medium_still_toasts(self):
+        """PR 1030 item 1: a plain MEDIUM keeps its desktop road, and gains no title it did not ask for."""
+        said = self.said("--severity", "MEDIUM", "--message", "a sweep ran")
+        self.assertIn("a sweep ran", said)
+        self.assertNotIn("Needs you:", said)
+        self.assertNotIn("Done:", said)
+
+    def test_a_medium_waits_for_the_morning(self):
+        self.assertEqual(self.said("--severity", "MEDIUM", "--message", "a sweep ran", hour="03"), "")
+
+    def test_what_needs_him_says_so(self):
+        self.assertIn("Needs you: the disk is full", self.said("--severity", "HIGH", "--message", "the disk is full"))
+
+    def test_a_question_says_it_wants_an_answer(self):
+        self.assertIn("Needs your answer: allow it?",
+                      self.said("--severity", "MEDIUM", "--ask", "--message", "allow it?"))
+
+    def test_what_finished_for_him_says_done(self):
+        self.assertIn("Done: your report is ready",
+                      self.said("--severity", "MEDIUM", "--done", "--message", "your report is ready"))
 
 
 class OwnerRoad(Case):

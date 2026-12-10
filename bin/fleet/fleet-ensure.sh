@@ -870,6 +870,17 @@ status() {
   return "$rc"
 }
 
+# The canary (plan 392) stands on every seat that does work: its toolchain, its unit, running.
+# A failure is said and is not fatal — a seat without its checker still serves.
+raise_canary() {
+  case " $AUTOBOOT_HOST_ROLES " in *" heart "*|*" forge "*|*" dev "*) ;; *) return 0 ;; esac
+  python3 -I "$SCRIPT_DIR/../engine/elixir_ensure.py" ensure \
+    || { say "fleet: canary — NOT ARMED: no Elixir (bin/engine/prereq-ensure.sh elixir)"; return 0; }
+  { bash "$SCRIPT_DIR/../engine/units.sh" write ymir-canary \
+      && systemctl --user enable --now ymir-canary.service; } \
+    || say "fleet: canary — NOT ARMED: the unit did not start (systemctl --user status ymir-canary)"
+}
+
 ensure() {
   local owed="" roles="" _p="" _keep=""
   EMBED_MISSING=0
@@ -908,6 +919,9 @@ ensure() {
   done
   materialize_units "$owed"
   purge_stale_units "$owed"
+  # Every raise re-measures this machine (the scheduler's 15-minute tick keeps it current): the fleet registry
+  # is derived from these records, so a seat with none is a seat nothing knows about.
+  bash "$SCRIPT_DIR/machine-record.sh" write || say "fleet: the capability record was not written (bin/fleet/machine-record.sh write)" >&2
   linger_assert || return 1
   retire_manual_stack
   wire_mcp
@@ -919,6 +933,7 @@ ensure() {
   done
   unset _p _stale_before
   heart_doors --fix || true
+  raise_canary
   raise_verify "$owed"
 }
 

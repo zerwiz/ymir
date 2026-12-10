@@ -107,6 +107,21 @@ units:
     extra: ["Nice=10", "CPUWeight=20", "CPUQuota=50%", "IOSchedulingClass=idle", "SuccessExitStatus=3"]
     timer: { description: "desk-failsafe — every 60 seconds", boot: 90s, every: 60s, accuracy: 5s }
 
+  # plan 392: the end-to-end canary. Every hour it drives a dummy errand down the real roads and probes
+  # the long-lived services; the first broken link raises one alert. It needs Elixir
+  # (bin/engine/prereq-ensure.sh elixir). A hand seats no workers, so it is not owed one.
+  - name: ymir-canary
+    mode: render
+    kind: service
+    roles: [heart, forge, dev]
+    description: "ymir-canary — every link of the fleet's road, proven every hour (plan 392)"
+    workdir: "."
+    exec: "/usr/bin/env bash bin/canary/canary.sh run"
+    restart: always
+    extra: ["RestartSec=60", "Nice=10"]
+    unit_extra: ["After=network-online.target"]
+    wanted_by: default.target
+
   - name: review-watch
     mode: render
     kind: timer

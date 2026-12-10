@@ -10,18 +10,26 @@ One door with two jobs. It **sends** the desktop toast, and it **opens** what th
 when you click. Every subsystem that used to call a notifier itself now goes through it, so the
 manner cannot drift and a dead link cannot hide.
 
-A target is one of four kinds:
+A target is one of five kinds:
 
 - a **file** — `file:<path>`, absolute or home-relative (`hodd/…` resolves inside your home);
 - a **plan** — `plan:230`, resolved to that number's file in the plan ledger;
 - a **pull request** — `pr:https://…`, opened in your own browser;
-- a **Hlidskjalf route** — `yl:fleet`, opened at `http://127.0.0.1:3888/#/fleet`.
+- a **Hlidskjalf route** — `yl:fleet`, opened at `http://127.0.0.1:3888/#/fleet`, or the same route on
+  Gimlé when that local gate is down;
+- a **Gimlé page** — `gimle:<route>`, on your fleet's online front. A message with no target of its own
+  opens the front.
 
 ## What you need
 
-Nothing new: `xdg-open` (or `open` on macOS) for opening, and either Omarchy's own
-`omarchy-notification-send` or `notify-send` for the toast. If neither notifier exists the message
-is still recorded — a silent host is not a lost message.
+`xdg-open` (or `open` on macOS) for opening, and either Omarchy's own `omarchy-notification-send` or
+`notify-send` for the toast. If neither notifier exists the message is still recorded — a silent host is
+not a lost message.
+
+On GNOME the click comes back over the session bus, which needs python's `gi` (`python3-gi`). Ubuntu
+does not let `notify-send` hear a click.
+
+For Gimlé, copy `config/gimle.env.example` to `<your home>/config/gimle.env` and set the address.
 
 ## The commands
 
@@ -36,19 +44,28 @@ bin/notify/send.sh --source snotra --severity MEDIUM --message "the digest is re
 
 ## Limits — what it will not do
 
-- **A message with no target says so in its title**: `(no link)`. That is deliberate; you learn at
+- **A message that can open nothing says so in its title**: `(no link)`. That is deliberate; you learn at
   a glance which few messages are dead ends.
+- **A test or a git worktree cannot reach you.** Its toast and its Telegram post are refused.
+  `YMIR_NOTIFY_ALLOW_TOAST=1` allows one on purpose.
 - **A target that has gone says `(target missing)`**, opens nothing, and files one finding with the
   hotline so the dead link gets fixed instead of clicked again.
-- **A route is not a promise.** `yl:` opens the gate's own URL; if the gate is down the door says
+- **A route is not a promise.** If the local gate is down and no Gimlé is configured, the door says
   so (exit 4) and opens nothing.
-- A file opens in your editor when `$VISUAL`/`$EDITOR` is set, otherwise in the desktop's default
-  handler.
+- A file opens in your editor when `$VISUAL`/`$EDITOR` names a windowed one, otherwise in the desktop's
+  default handler.
+- Closing a notification opens nothing.
+- **A click only opens.** It never runs a job or approves anything by itself; a question opens a dialog
+  and waits for your answer.
+- **A toast says what it is when it is one of those.** A line that needs you says `Needs you:`, a question says
+  `Needs your answer:`, and a line that finished something says `Done:` — and the title ends with what the click
+  opens. A plain MEDIUM line still toasts (never in the small hours) with its own words, and everything else stays
+  in the record and wakes the arm.
 
 ## If it does not work
 
-`open-target.sh --check` names each piece and whether it answers: the opener, the editor, the gate
-and the notifier. If the click does nothing, run `open-target.sh resolve <kind> <value>` — it is the
+`open-target.sh --check` names each piece and whether it answers: the opener, the editor, the gate,
+Gimlé, the notifier and the road a click comes back by. If the click does nothing, run `open-target.sh resolve <kind> <value>` — it is the
 same resolver the click uses, and it says what it found.
 
 ## Files
@@ -60,3 +77,9 @@ same resolver the click uses, and it says what it found.
 - **2026-11-09** — written with the door it describes (plan 230 N1/N2, plan 231 R4):
   the four target kinds, the three-way title rule, `send.sh --target`, and the four
   senders repointed at it.
+- **2026-12-10** — the `gimle:` kind and its default, the `yl:` fallback, the click over the session bus,
+  the refusal of tests and worktrees, plain titles, a click
+  that only opens (fix note `docs/fixes/notify/2026-12-10-every-click-opens.md`).
+- **2026-12-10** — rework of PR 1030: a plain MEDIUM line toasts again, as it did before, and only the titles are
+  new. Was: "toasts only for what needs you or is done". Why: removing the MEDIUM leg was not asked for and took
+  three callers' desktop road. Source: PR 1030 judge, item 1.

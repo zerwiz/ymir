@@ -2221,3 +2221,18 @@ The Claude seat's permission profile is chosen by ROLE (RULES/08). `einherjar-sp
 ## 2026-11-24 — the spawner counts a herdr server only when herdr can be driven (plan 366)
 
 `bin/agents/einherjar-spawn.sh` finds herdr in `~/.local/bin` and `~/.cargo/bin` when a unit PATH lacks it, prefers tmux when a server runs but the binary is out of reach, and a dry run prints its plan with no backend. This ended the heart refusing to follow `main` (its proof of `opencode-launcher` failed on "herdr is not on PATH").
+
+## 2026-12-10 — the core: one Python machine, one resolver, `ymir doctor` (plan 318 step 1)
+
+The core is the `ymir` package at the root: `pyproject.toml` (hatchling; it also packages `src/ymir_runtime`),
+`.python-version`, `uv.lock`. `bin/ymir <verb>` is a one-line shim to it.
+
+| Module | Holds |
+|---|---|
+| `ymir/resolve.py` | the ONE resolver for core code: tree root, source clone, home and shelves, runtime pin, state, fleet registry, every port, record-door and a2a addresses. New core code asks it and never builds a path or names a port itself. |
+| `ymir/proc.py` | the one subprocess helper: always a timeout, stderr kept |
+| `ymir/doctor.py` | `ymir doctor`; a check is a function `Resolver -> [Result]` listed in `CHECKS` |
+| `ymir/cli.py` | the verbs |
+
+Tests are `tests/core/` (`uv run --frozen pytest`), gated by `bin/gates/checks.d/9270-pytest.sh`. A release build
+creates `.venv` with `uv sync --frozen --no-dev`. User page: `docs/features/ymir-doctor.md`.

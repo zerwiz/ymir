@@ -12,7 +12,8 @@ needs the API's own `reply_markup`. Two silent failures are what these proofs st
     complains.
 
 The Bot API is stood in for by a local HTTP server (TELEGRAM_API_BASE is configuration, Rule 07),
-so nothing here talks to Telegram and no phone rings.
+so nothing here talks to Telegram and no phone rings. The desktop notifiers are shims on PATH, so no
+toast is shown either.
 
     python3 bin/notify/tests/test_send_buttons.py
     python3 bin/notify/tests/test_send_buttons.py ButtonsArrive    # one proof
@@ -84,8 +85,15 @@ class Case(unittest.TestCase):
         (self.home / "hodd/secrets").mkdir(parents=True)
         (self.home / "state").mkdir(parents=True, exist_ok=True)
         self.runes = self.tmp / "runes.md"
+        shim = self.tmp / "shim"
+        shim.mkdir()
+        for name in ("notify-send", "omarchy-notification-send"):
+            (shim / name).write_text("#!/bin/sh\nexit 0\n")
+            (shim / name).chmod(0o755)
         self.env = {
             **os.environ,
+            "PATH": f"{shim}:{os.environ['PATH']}",
+            "YMIR_NOTIFY_VAULT": "0",
             "YMIR_HOME": str(self.home),
             "BROKK_HOME": str(ROOT),
             "BROKK_ROOT_OVERRIDE": str(ROOT),
@@ -94,7 +102,7 @@ class Case(unittest.TestCase):
             "TELEGRAM_OWNER_ID": "4242",
             "TELEGRAM_API_BASE": f"http://127.0.0.1:{port}",
         }
-        for name in ("TELEGRAM_ALERT_CHAT", "SKIRNIR_TELEGRAM_BOT_TOKEN"):
+        for name in ("TELEGRAM_ALERT_CHAT", "SKIRNIR_TELEGRAM_BOT_TOKEN", "YMIR_NOTIFY_ALLOW_TOAST"):
             self.env.pop(name, None)
 
     def door(self, *args: str) -> subprocess.CompletedProcess:

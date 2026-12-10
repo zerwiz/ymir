@@ -38,7 +38,7 @@ cause on every branch is designed out (plan 211).
 Counts live in each folder's own index; this page lists the folders.
 
 
-folders[38]{folder,what,index}:
+folders[39]{folder,what,index}:
   "agents","the Einherjar and Eindri doors — spawn, brief, sweep, recover","bin/agents/INDEX.md"
   "apps","(no purpose recorded)","bin/apps/INDEX.md"
   "assistant","Skirnir's mouth and the assistant doors an answer comes through","bin/assistant/INDEX.md"
@@ -46,6 +46,7 @@ folders[38]{folder,what,index}:
   "boards","the board doors — what is queued, claimed and shown","bin/boards/INDEX.md"
   "bridge","the wires between engines: mimir, well-door, constellation","bin/bridge/INDEX.md"
   "business","(no purpose recorded)","bin/business/INDEX.md"
+  "canary","(no purpose recorded)","bin/canary/INDEX.md"
   "collab","the collaboration kit and what a counterpart is given","bin/collab/INDEX.md"
   "day","(no purpose recorded)","bin/day/INDEX.md"
   "desk","(no purpose recorded)","bin/desk/INDEX.md"

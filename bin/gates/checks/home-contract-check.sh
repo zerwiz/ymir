@@ -60,6 +60,29 @@ while IFS= read -r l; do
   [ -n "$l" ] && say "a line the parser cannot read" "$l" "the shape is strict: path · kind · template · door · required · why"
 done <<<"$bad_shape"
 
+# ── a key named TWICE in one row is two rows wearing one hat, and it fails silently ──
+# Measured 2026-12-10 (PR #1021): a new `reap-repos.txt` block was spliced into the middle of the
+# `config/cron.yaml` row. The parser keeps the LAST value of a repeated key, so `cron.yaml` lost its door,
+# required and why and was judged by the reap row's, while `reap-repos.txt` came out `required: true`. Every
+# ward passed, because the merged row still had a path, a kind and a template: no rule was broken that anyone
+# could see. One row is one of each key.
+dup_keys="$(awk '
+  BEGIN { row = 0; inblock = 0 }
+  /^contract:/ { inblock = 1; next }
+  /^[^ \t#]/   { inblock = 0 }
+  inblock && /^  - path:/ { row++; delete seen; next }
+  inblock && /^[ \t]*$/ { next }
+  inblock && /^[ \t]*#/ { next }
+  inblock && /^    [A-Za-z_]+:/ {
+    key = $1; sub(/:$/, "", key)
+    if (key in seen) print NR ": " key " — named twice in row " row
+    seen[key] = 1
+  }
+' "$CONTRACT")"
+while IFS= read -r l; do
+  [ -n "$l" ] && say "a key named twice in one row" "$l" "one row, one of each key: the later value silently replaces the earlier one, and the row above loses it"
+done <<<"$dup_keys"
+
 rows=0
 declare -A SEEN=()
 named_templates=" "

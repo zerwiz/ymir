@@ -129,3 +129,6 @@ All topics live in `.agents/assets/agents/contract/`. The lines below are genera
 - **2026-12-06** — the counsellor seat, at the Allfather's word (RULES/06 rewritten): *The first law* now says a document shows
   the latest text with its history in its CHANGE LOG, and data logs stay append-only; Delivery item 2 says an
   added-lines-only `RULES/` push. Was: "Append-only records stay append-only". Prior text: `docs/contract-history/AGENTS-2026-12-06.md`.
+- **2026-12-10** — an Eindri (errand registry-and-law-true): the provider and harness text in `models.md` and
+  `home-and-private-data.md` was corrected (online first; pi for both roads; the registry says which machine serves
+  what). The core's own body is unchanged. Prior text: `docs/contract-history/AGENTS-2026-12-10.md`.
