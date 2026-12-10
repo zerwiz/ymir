@@ -36,7 +36,7 @@ SOFTWARE.
 Applied to:
 
 ```
-mit[6]{component,copyright,used_for}:
+mit[10]{component,copyright,used_for}:
   "treehouse","Copyright (c) kunchenguid","Yggdrasil git worktrees"
   "sandcastle","Copyright (c) Matt Pocock","Utgard sandboxes"
   "no-mistakes","Copyright (c) kunchenguid","clean-PR gate"
@@ -46,6 +46,7 @@ mit[6]{component,copyright,used_for}:
   "firstmate","Copyright (c) kunchenguid","the fleet"
   "axi","Copyright (c) kunchenguid","agent ergonomics"
   "lavish-axi","Copyright (c) kunchenguid","HTML-artifact editor"
+  "session-scan","Copyright (c) 2026 Marek Pazik","the fleet session scanner — unmodified npm tarball at tools/session-scan/"
 ```
 
 ---
@@ -54,13 +55,13 @@ mit[6]{component,copyright,used_for}:
 
 ```
 apache[2]{component,copyright,note}:
-  "pi-desktop","Copyright 2026 Pi Desktop GUI Contributors","vendored and re-themed as apps/sessrumnir (Sessrumnir) — a MODIFIED fork; changes and upstream commit recorded in apps/sessrumnir/NOTICE"
+  "pi-desktop","Copyright 2026 Pi Desktop GUI Contributors","no longer vendored in this tree: the modified fork, Sessrúmnir, lives at github.com/zerwiz/sessrumnir with its full history, and carries the upstream LICENSE and NOTICE at that repository's root"
   "a2aproject/a2a","The A2A Project","the A2A 1.0 protocol; no a2a source is redistributed here"
 ```
 
 The full Apache License, Version 2.0 text is shipped at the repository root
-(`LICENSE`) and, for the vendored fork, at `apps/sessrumnir/LICENSE` together with
-its `apps/sessrumnir/NOTICE`.
+(`LICENSE`); the modified fork carries its own copy of the upstream LICENSE and
+NOTICE at its repository.
 
 ---
 
@@ -100,9 +101,12 @@ npm-installed dependencies (react, vite, electron, astro, the editors, …)
 ship inside their own packages, each with its licence text beside it — npm
 carries their terms automatically.
 
-Appended 2026-11-19 (the app split): "pi-desktop" above is no longer vendored in this tree. The modified fork,
-Sessrúmnir, lives in github.com/zerwiz/sessrumnir with its full history, and carries the upstream LICENSE and NOTICE
-at that repository's root.
+## CHANGE LOG
 
-Appended 2026-12-10 (plan 368): `tools/session-scan/session-scan-0.1.0.tgz` is the unmodified npm package
-**session-scan 0.1.0**, MIT, (c) its authors (github.com/mpazik/session-scan). The tarball carries its own LICENSE.
+- **2026-12-10** — the records rework of plan 368 (PR #1029), errand rework-1029. Added
+  **session-scan 0.1.0** (MIT) to the MIT list as a plain entry: the unmodified npm tarball at
+  `tools/session-scan/`. Folded the `Appended 2026-11-19` paragraph into the `pi-desktop` entry (no
+  longer vendored here; the modified fork, Sessrúmnir, lives at github.com/zerwiz/sessrumnir with
+  the upstream LICENSE and NOTICE), and corrected the Apache paragraph that still pointed at
+  `apps/sessrumnir/`. Why: RULES/06 §1 forbids an `Appended <date>` body section and asks older ones
+  be folded on the next touch. Source: the judge's items on PR #1029.
