@@ -167,6 +167,8 @@ rm -rf "$T/state/.rework"; : >"$T/log"; printf '6666666%s' "${HEAD2:7}" >"$T/hea
 run 7 >/dev/null 2>&1
 ok "a status older than two hours does not hold the PR" '[ "$(grep -c . "$T/log")" = 1 ]'
 ok "the brief tells the worker not to wait for CI" 'grep -q "Do not wait for CI" "$T/data/rework-7-6666666/brief.md"'
+ok "the brief asks the class fixed, not the line" 'grep -q "Fix the class, not the line" "$T/data/rework-7-6666666/brief.md"'
+ok "the brief names the wards to run, as a command" 'grep -q "bash bin/gates/guards.sh --base origin/main" "$T/data/rework-7-6666666/brief.md"'
 
 printf 'rework-spawn: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

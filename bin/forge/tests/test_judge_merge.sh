@@ -227,6 +227,14 @@ fresh "$REWORK"; pr_json "$HEAD_A" green
 [ "$(merges)" = 0 ] && ok "NEEDS-REWORK merges nothing" || bad "NEEDS-REWORK merges nothing"
 [ "$(comments)" = 1 ] && grep -q 'fix note is missing' "$GHLOG" && ok "NEEDS-REWORK posts the items as one comment" || bad "rework comment" "$(cat "$GHLOG" 2>/dev/null)"
 grep -q 'NEEDS-REWORK' "$T/home/state/.wake-queue" 2>/dev/null && ok "NEEDS-REWORK wakes the author's seat" || bad "rework wake"
+# the verdict log (2026-12-10): once per head, the items split, the rules they cite tagged; `lessons` counts them
+python3 -c 'import json,sys; r=[json.loads(l) for l in open(sys.argv[1])]; assert len(r)==1 and r[0]["result"]=="NEEDS-REWORK" and len(r[0]["items"])==2' \
+  "$T/home/state/verdicts.jsonl" 2>/dev/null && ok "the verdict is logged once, its items split" || bad "verdict log" "$(cat "$T/home/state/verdicts.jsonl" 2>/dev/null)"
+"$JM" act pr-7-review >/dev/null 2>&1
+[ "$(grep -c . "$T/home/state/verdicts.jsonl" 2>/dev/null)" = 1 ] && ok "a second act on the same head logs nothing new" || bad "verdict logged twice"
+fresh '"NEEDS-REWORK","1","1. a model id as a default breaks RULES/07-A","holds seal"'; pr_json "$HEAD_A" green
+"$JM" act pr-7-review >/dev/null 2>&1
+"$JM" lessons 2>/dev/null | grep -q '"RULES/07-A","1"' && ok "lessons counts the rule an item cites" || bad "lessons" "$("$JM" lessons 2>&1)"
 grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}.* — judge PR #7 .*NEEDS-REWORK.*'$'\t''class=report$' "$T/home/state/.wake-queue" 2>/dev/null \
   && ok "the rework wake is in the house format (sol stamp — text, tab, class)" || bad "wake format" "$(cat -A "$T/home/state/.wake-queue" 2>/dev/null)"
 grep -q '^here-only .*start a coder errand on branch eindri/widget-fix' "$WAKELOG.armsend" 2>/dev/null \

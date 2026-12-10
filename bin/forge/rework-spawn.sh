@@ -240,7 +240,14 @@ $items
    \`git push origin HEAD:$BRANCH\`. Never open a second pull request.
 2. Answer every item above, one at a time. If an item is a document, a body or a label rather than code, fix that in
    place; a record-only item needs no new commit.
-3. Run the tests the change names, plus the gate rows it touches, before you push.
+   **Fix the class, not the line.** An item names one place; the fault is a kind. Search the whole change for every other
+   instance of the same kind (\`git diff origin/main...HEAD\` and \`git grep\` over the files it touches) and fix
+   them all, or the next judgement finds the one you left. Measured 2026-12-10: #1028 lost two rounds this way
+   (one model literal removed, two more left), #1035 two more (one wrapper command at a time).
+3. Run the tests the change names, plus the gate rows it touches, before you push, and run the wards the judge would:
+   \`bash bin/gates/guards.sh --base origin/main\` (it carries \`lessons-guard.sh\`: a model id as a default, a new
+   four-digit port, an appended or after-the-log section, a stale capability register). Fix every finding it prints
+   for a file you touched; read its notes too.
 4. Commit under the account's no-reply identity. Before the push, \`git pull --rebase origin $BRANCH\`; never
    force-push.
 5. Do not wait for CI. Push, write your line and finish: the judge reads your head while the gates run, and the

@@ -97,6 +97,31 @@ run >/dev/null 2>&1; [ $? = 1 ] && ok "CI still refuses a concrete home path in 
 ev 'a clean body, nothing to see' 'written by Claude' 'eindri/wards-learn'
 run >/dev/null 2>&1; [ $? = 1 ] && ok "CI still refuses a maker's name in the title (RULES/53)" || bad "a maker name in the title passed"
 
+# ── local mode: WHICH pull request, and whether it was read at all (judge of #1039, 2026-12-10) ──
+# The ward called `gh pr view <n>` with no repository, so the number was answered by whatever clone the
+# shell stood in — another repository's same-numbered PR, or an empty body for one that does not exist —
+# and it said OK about a body it had never read. GH_REPO is passed through as -R, and an unread PR is
+# `not checked` (exit 3), never clean.
+mkdir -p "$T/bin"
+cat >"$T/bin/gh" <<'GH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$GH_LOG"
+[ "${GH_ANSWER:-clean}" = clean ] || exit 1
+printf '%s' '{"body":"a clean body, nothing to see","headRefName":"eindri/wards-learn","title":"a plain title","baseRefName":"main","commits":[{"oid":"a"},{"oid":"b"}],"author":{"login":"ada"},"headRefOid":"abcdef1234567"}'
+GH
+chmod +x "$T/bin/gh"
+guard_local() { PATH="$T/bin:$PATH" GH_LOG="$T/gh.log" bash bin/gates/guards/pr-identity-guard.sh 7; }
+out="$(GH_REPO=acme/widget guard_local 2>&1)"; rc=$?
+[ "$rc" = 0 ] && ok "a readable pull request is judged clean (local mode)" || bad "local clean: rc=$rc $out"
+grep -q -- '-R acme/widget' "$T/gh.log" 2>/dev/null && ok "GH_REPO is passed to gh, so the number is read where the caller meant" \
+  || bad "GH_REPO was not passed: $(cat "$T/gh.log" 2>/dev/null)"
+: >"$T/gh.log"
+out="$(GH_REPO=acme/widget GH_ANSWER=unreadable guard_local 2>&1)"; rc=$?
+[ "$rc" = 3 ] && ok "a pull request gh cannot read is NOT CHECKED (exit 3)" || bad "unread: rc=$rc $out"
+printf '%s' "$out" | grep -q 'not checked' && ! printf '%s' "$out" | grep -q 'OK' \
+  && ok "an unread pull request is never reported clean" || bad "unread said clean: $out"
+printf '%s' "$out" | grep -q 'acme/widget#7' && ok "the refusal names the pull request it could not read" || bad "unread reason: $out"
+
 # ── the door (pr-open.sh) writes the same block and refuses the same faults ─────────────────
 cat >/tmp/pid-good.txt <<'B'
 house: example-house

@@ -48,6 +48,7 @@
 #   judge-merge.sh act <review-id> [--dry-run]    act on one finished review
 #   judge-merge.sh sweep [--dry-run]              act on every finished, unsettled review
 #   judge-merge.sh verdict <report-path>          print the parsed verdict (result<TAB>count<TAB>list)
+#   judge-merge.sh lessons                        which rules the judges keep citing (from state/verdicts.jsonl)
 #
 # Exit: 0 acted or nothing to do · 1 a fault · 2 usage.
 set -u
@@ -448,6 +449,22 @@ act() {  # <review-id>
       --store episodic --tags "verdict,review,$(printf '%s' "$result" | tr 'A-Z' 'a-z')" --source judge --task "${task:-$rid}" \
       --key "verdict:$rid:$head" >/dev/null 2>&1 || true
   fi
+  # THE VERDICT LOG (2026-12-10): every verdict, once per head, in an append-only data log with the rules its items
+  # cite. The report file is rewritten by each new judgement, so a PR's earlier rounds were lost and nothing could
+  # show which rule keeps coming back; `judge-merge.sh lessons` counts them (a rule seen twice wants a ward).
+  if [ "$DRY" != 1 ] && [ "$result" != UNKNOWN ] && [ ! -e "$REVIEWED/$rid.$head.logged" ]; then
+    python3 - "$STATE/verdicts.jsonl" "$rid" "$repo" "$n" "$head" "$result" "${count:-}" "${items:-}" <<'PY' 2>/dev/null \
+      && : >"$REVIEWED/$rid.$head.logged"
+import json, re, sys, datetime
+path, rid, repo, n, head, result, count, items = sys.argv[1:9]
+parts = [p.strip() for p in re.split(r"\s(?=\d+[.)]\s)", " " + items) if p.strip()]
+rules = sorted(set(m.replace(" ", "") for m in re.findall(r"RULES/\d+(?:[-\s]?[A-Z])?\b", items)))
+row = {"at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "review": rid, "repo": repo,
+       "pr": n, "head": head, "result": result, "count": count, "rules": rules, "items": parts}
+with open(path, "a", encoding="utf-8") as fh:
+    fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+PY
+  fi
   case "$result" in
     APPROVE)
       # an approval must NAME the head it judged: a report with no `judged-head:` line cannot prove
@@ -566,11 +583,32 @@ act() {  # <review-id>
 case "$ACTION" in
   verdict) [ -n "${ARGS[0]:-}" ] || { printf 'usage: judge-merge.sh verdict <report>\n' >&2; exit 2; }; parse_verdict "${ARGS[0]}" | tr '\037' '\t' ;;
   act)     [ -n "${ARGS[0]:-}" ] || { printf 'usage: judge-merge.sh act <review-id>\n' >&2; exit 2; }; act "${ARGS[0]}" ;;
+  lessons)
+    # which rules the judges keep citing: a rule that comes back is a ward not yet built (2026-12-10)
+    python3 - "$STATE/verdicts.jsonl" <<'PY'
+import collections, json, sys
+rows = []
+try:
+    rows = [json.loads(l) for l in open(sys.argv[1], encoding="utf-8") if l.strip()]
+except OSError:
+    pass
+rework = [r for r in rows if r.get("result") == "NEEDS-REWORK"]
+by_rule = collections.Counter(rule for r in rework for rule in r.get("rules", []))
+rounds = collections.Counter(f'{r.get("repo")}#{r.get("pr")}' for r in rows)
+print(f"lessons[{len(by_rule)}]{{rule,items_citing_it}}:")
+for rule, c in by_rule.most_common():
+    print(f'  "{rule}","{c}"')
+print(f"rounds[{len(rounds)}]{{pr,judgements}}:")
+for pr, c in rounds.most_common(10):
+    print(f'  "{pr}","{c}"')
+print(f"verdicts: {len(rows)} logged, {len(rework)} asked for rework")
+PY
+    ;;
   sweep)
     command -v gh >/dev/null 2>&1 || { printf 'judge-merge: gh is not on PATH — no verdict can be carried out here\n' >&2; exit 1; }
     for side in "$REVIEWED"/*.judged; do
       [ -r "$side" ] || continue
       act "$(basename "$side" .judged)"
     done ;;
-  *) printf 'judge-merge: unknown action %s (act|sweep|verdict)\n' "$ACTION" >&2; exit 2 ;;
+  *) printf 'judge-merge: unknown action %s (act|sweep|verdict|lessons)\n' "$ACTION" >&2; exit 2 ;;
 esac
