@@ -40,7 +40,7 @@ PI_GLOBAL="${HOME}/.pi/agent/agents"
 # checkout runs this loader; the working tree is the answer only on a machine with no pin.
 _pin=""
 [ -r "$ROOT/bin/pi/arm-pin-lib.sh" ] && . "$ROOT/bin/pi/arm-pin-lib.sh" 2>/dev/null && arm_pin_dir _pin
-[ -n "$_pin" ] && [ -d "$_pin/.pi/extensions" ] && PI_EXT_SRC="${PI_EXT_SRC:-$_pin/.pi/extensions}"
+[ -z "${PI_EXT_SRC:-}" ] && [ -n "$_pin" ] && [ -d "$_pin/.pi/extensions" ] && PI_EXT_SRC="$_pin/.pi/extensions"
 PI_EXT_SRC="${PI_EXT_SRC:-$ROOT/.pi/extensions}"
 unset _pin
 # Which runtime a root agent loads (runtime-root.sh, the one reader). --check and the root record both ask.
