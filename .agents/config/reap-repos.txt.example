@@ -1,0 +1,4 @@
+# The repositories bin/time/nornir-job-reap-watch.sh counts. Copy to $YMIR_HOME/config/reap-repos.txt.
+# One path per line; `~/` is your home directory. With no file, only the runtime's own repository is watched.
+# ~/code/my-project
+# ~/code/another-project

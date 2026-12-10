@@ -51,7 +51,7 @@ bin[95]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "desk-inventory.sh","desk-inventory.sh — which panes held a LIVE agent, written down before the desk can lose them.","tool","wired","keep",2,277,"unproven","own"
   "desk-notify.sh","desk-notify.sh — the death is SPOKEN: one line to the Allfather, not a discovery hours later.","tool","wired","keep",2,184,"unproven","own"
   "desk-watch.sh","desk-watch.sh — a desk restart is noticed, and its hands are either raised or NAMED.","tool","wired","keep",2,167,"unproven","own"
-  "door.py","'''door.py — the six verbs, dispatched through the one resolver.","tool","wired","keep",5,143,"unproven","own"
+  "door.py","'''door.py — the six verbs, dispatched through the one resolver.","tool","wired","keep",6,143,"unproven","own"
   "errand-procs.py","'''errand-procs.py — the processes an errand's worker left running in its worktree, listed or stopped.","tool","wired","keep",2,141,"unproven","own"
   "fleet-plans.sh","fleet-plans.sh — read every LIVE host's claims over the tailnet; merge; report collisions + dark hosts.","tool","wired","keep",0,94,"unproven","stamped"
   "harness-contract-install.sh","harness-contract-install.sh — every harness reads ONE contract, and an update keeps it true.","tool","wired","keep",1,81,"unproven","own"
@@ -123,10 +123,10 @@ bin[95]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "verify-seat.sh","verify-seat.sh — is this seat actually whole?","tool","tested","keep",3,177,"tested","own"
   "who.sh","who.sh — WHO IS WHERE: every agent in a pane, its project, its errand, and who holds the lock.","tool","wired","keep",4,143,"unproven","stamped"
   "whose-tree.sh","whose-tree.sh — whose code am I standing in?","tool","wired","keep",0,120,"unproven","stamped"
-  "ymir-mcp.py","'''ymir-mcp.py (seat copy) — a thin pointer, kept because files are moved, never deleted (Rule 11).","tool","tested","keep",16,13,"forward","forwards"
+  "ymir-mcp.py","'''ymir-mcp.py (seat copy) — a thin pointer, kept because files are moved, never deleted (Rule 11).","tool","tested","migrate → src/ymir_runtime/sessions/mcp.py",16,13,"forward","forwards"
 
 **Tally.** verdict: wired=84, tested=11
 
-**Tally.** disposition: keep=92, migrate → src/ymir_runtime/backend.py=1, migrate → src/ymir_runtime/dispatch/resolve.py=1, migrate → src/ymir_runtime/claude_seat.py=1
+**Tally.** disposition: keep=91, migrate → src/ymir_runtime/backend.py=1, migrate → src/ymir_runtime/dispatch/resolve.py=1, migrate → src/ymir_runtime/claude_seat.py=1, migrate → src/ymir_runtime/sessions/mcp.py=1
 
 **Tally.** state: unproven=82, tested=10, -=2, forward=1

@@ -72,6 +72,7 @@ class Table:
     version: int
     model_from: str
     roles: tuple[Role, ...]
+    aliases: tuple[tuple[str, str], ...] = ()  # (retired figure, the figure that took its work over)
 
     # ── lookups ──────────────────────────────────────────────────────────────
 
@@ -98,7 +99,11 @@ class Table:
         )
 
     def find(self, term: str) -> Role:
-        """A role by its key, else by its figure — as `bin/agents/eindri-role.sh for` does."""
+        """A role by its key, else by its figure — as `bin/agents/eindri-role.sh for` does.
+
+        A retired figure's name answers with the figure that took its work over.
+        """
+        term = dict(self.aliases).get(term, term)
         try:
             return self.get(term)
         except TableRefusal:
@@ -261,6 +266,7 @@ def read(path: str | Path | None = None, *, root: str | Path | None = None) -> T
         version=int(document.get("version") or 1),
         model_from=model_from,
         roles=tuple(roles),
+        aliases=tuple((str(k), str(v)) for k, v in (document.get("aliases") or {}).items()),
     )
 
 

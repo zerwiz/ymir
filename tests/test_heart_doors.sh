@@ -27,7 +27,7 @@ check "the offset is configuration"                       '[ "$(YMIR_HEART_DOOR_
 check "the tailnet stays as a fallback"                   'printf %s "$DEV" | grep -q "host-a.example.org:8320"'
 
 check "snotra is a record door for every harness"         'grep -q "^RECORD_DOORS = (\"well\", \"bolthorn\", \"skuld\", \"snotra\")" "$ROOT/bin/bridge/mcp-config-seat.py"'
-check "fleet-ensure seats snotra on the gateway"          'grep -q "snotra = snotra_override or (\"%s/snotra\" % base)" "$ROOT/bin/fleet/fleet-ensure.sh"'
+check "fleet-ensure's gateway road carries snotra"        'grep -q "^RECORD_DOORS=\"well bolthorn skuld snotra\"" "$ROOT/bin/fleet/fleet-ensure.sh" && grep -qF "http://127.0.0.1:%s/mcp/%s" "$ROOT/bin/fleet/fleet-ensure.sh"'
 check "fleet-ensure no longer dials the heart's tailnet for snotra" '! grep -q "http://%s:8321/mcp" "$ROOT/bin/fleet/fleet-ensure.sh"'
 
 H="$ROOT/bin/bridge/heart-doors.sh"

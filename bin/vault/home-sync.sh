@@ -40,6 +40,10 @@
 # end card
 set -uo pipefail
 
+# A git hook exports GIT_DIR (and in a worktree, more): left set, every `git -C <home>` below would work on the
+# calling repository with the home as its work tree (2026-12-10: a pre-push merged code into the home). Clear them.
+unset $(git rev-parse --local-env-vars 2>/dev/null) 2>/dev/null || true
+
 VERSION="1.0.0"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"

@@ -138,11 +138,15 @@ while IFS= read -r f; do
   # `.env.local` is the house's own env FILE, not an mDNS host: every new document that named
   # `$YMIR_HOME/.env.local` was refused (measured 2026-11-14, plan 275 item 22) because the regex
   # read the filename's second half as a hostname. A filename is excluded; a `host.local` is not.
+  # A QUOTED `.local` is an XDG path component too (2026-12-10, PR #1035): `Path.home() / ".local" / "state"`
+  # ends the token with a quote, so `\.local\b([^/]|$)` read the XDG directory as a hostname. Only a quote
+  # on BOTH sides is excluded — `"printer.local"` keeps its word before the suffix and is still refused.
   done < <(grep -nE '(\b192\.168\.[0-9]+\.|\b10\.[0-9]+\.[0-9]+\.[0-9]+|\.local\b([^/]|$)|http://)' "$tmp" 2>/dev/null \
              | grep -vE '127\.0\.0\.1|localhost|<[a-z-]+>' \
              | grep -vE 'xmlns(:[a-z]+)?=|<!DOCTYPE|http://169\.254\b' \
              | grep -vE 'http://\$\{?[A-Za-z_]+' \
              | grep -vE '\.env\.local([^/]|$)' \
+             | grep -vE "[\"']\.local[\"']" \
              | grep -vE "http://%s|http://\{host\}|http://\{h\}|f\"http://" | head -20)   # a format/f-string host is not an address
   rm -f "$tmp"
 done <<EOF

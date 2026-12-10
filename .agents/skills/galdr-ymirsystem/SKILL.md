@@ -58,13 +58,13 @@ galdr[1]{role,operator,naming}:
 
 ## Surfaces
 
-Galdr is dual-surface: the same content loads as a skill (canonical) and as an
-agent (a symlink, so the two can never drift).
+This file is the skill. The figure that carries it is **Sindri**; `.agents/agents/galdr.md` is an alias card
+that points there.
 
 ```
 surfaces[2]{path,kind}:
   ".agents/skills/galdr-ymirsystem/SKILL.md","skill (canonical)"
-  ".agents/agents/galdr.md","agent (symlink → the skill)"
+  ".agents/agents/galdr.md","alias card → sindri"
 ```
 
 ## Mandate
@@ -212,3 +212,4 @@ updates/migrations · secrets/Hodd), indexed by the `ymir` skill asset
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-10** — the `galdr` figure card is retired into an alias of Sindri; this skill keeps its name and content.

@@ -15,6 +15,9 @@
 #   fleet-ensure.sh verify              # the proof alone (exit non-zero on gaps)
 #   fleet-ensure.sh unit <program>      # materialize ONE unit (the single renderer:
 #                                       #   bin/pi/syn-watch.sh start asks it to seat the arm)
+#   fleet-ensure.sh doors [--fix]       # the heart's record doors on the tailnet (tailscale serve)
+#   fleet-ensure.sh stale [--fix]       # owned units whose ExecStart script moved: STALE / re-render
+#   fleet-ensure.sh wire [--check]      # pi's record MCPs on the one road (YMIR_RECORD_ROAD)
 #   fleet-ensure.sh --well-url <url>    # the served well URL for this seat's mcp
 # Env: BROKK_ROOT_OVERRIDE · BROKK_HOME · YMIR_HOST (role read) · HLIDSKJALF_PORT
 #      · HLIDSKJALF_API_PORT · SMIDJA_VIZ_API_PORT · SMIDJA_DB
@@ -24,7 +27,7 @@ say() { printf '%s\n' "$*"; }
 
 VERSION="2.0.0"
 case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  -h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+  -h|--help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # plan 272, fault 12: a unit this script renders is settled through the register right after it is written
@@ -171,7 +174,7 @@ fi
 # Which unit files the templates can materialize (all programs + the target)
 PROGRAM_UNIT_SRC() {  # <program> → the template path
   case "${1-}" in
-    well-mcp|ratatoskr|mill-worker|cards|skills-mcp|skuld|snotra|snotra-detect|gna-desk|embed|mcp-gateway)
+    well-mcp|ratatoskr|mill-worker|cards|skills-mcp|skuld|snotra|snotra-detect|gna-desk|embed|mcp-gateway|door-ward)
       printf '%s\n' "$FLEET_TEMPLATE_ROOT/tools/mill/systemd/$1.service" ;;
     syn-watch)
       printf '%s\n' "$FLEET_TEMPLATE_ROOT/tools/mill/systemd/ymir-syn-watch.service" ;;
@@ -407,7 +410,7 @@ materialize_units() {  # <owed...> — every owed unit + the target; purge the s
       # the templated units: their ExecStart carries the DURABLE roots
       # (__YMIR_BIN_DIR__ = the pinned runtime, never a disposable worktree), which
       # is what the watch needs to reach the doors it calls.
-      hlidskjalf-spa|hlidskjalf-gate|mimir|bifrost|smidja|nornir|mcp-gateway|syn-watch|snotra-detect|gna-desk)
+      hlidskjalf-spa|hlidskjalf-gate|mimir|bifrost|smidja|nornir|mcp-gateway|door-ward|syn-watch|snotra-detect|gna-desk)
         case "$p" in
           gna-desk)
             if mail_accounts_declared; then materialize_web_unit "$p"
@@ -572,21 +575,29 @@ raise_verify() {  # <owed...>
   return "$ver"
 }
 
-# ── where the heart's doors listen (ticket ymir/80) ─────────────────────────────
-# Three cases, decided by the role and the fleet registry, never by a guess:
-#   · a single machine, or a heart with no other host: loopback only (the template default);
-#   · a heart serving a fleet with a tailnet address: loopback AND that address — the hands reach
-#     Skuld, skills, Snotra and Ratatoskr over the tailnet; the LAN never;
-#   · a heart serving a fleet with no tailnet: loopback only, and said — the house never widens to
-#     the LAN by itself (no credential stands on these doors). Collaborators come through Gimlé's
-#     own tunnel and sign-in, never through these doors.
-# An operator's own YMIR_FLEET_BIND in fleet.env is never overwritten.
+# ── where the heart's doors listen (ticket ymir/80, plan 194) ───────────────────
+# The record doors ask for no credential, so they listen on LOOPBACK and nowhere else. The fleet
+# reaches them over the tailnet through the token ward (bin/ward/door_ward.py), which `tailscale
+# serve` publishes (heart_doors below). Until plan 194 this function wrote the heart's tailnet
+# address into YMIR_FLEET_BIND, which put every record door on the tailnet with no token.
+# Ratatoskr (the A2A node) is not a record door and keeps its tailnet listener, by its own knob.
+# A block this script wrote itself is retired; a line the operator wrote is named, never edited.
 heart_bind() {
   case " $AUTOBOOT_HOST_ROLES " in *" heart "*) ;; *) return 0 ;; esac
   local envf="$HOME/.config/ymir/fleet.env" tail
-  if [ -f "$envf" ] && grep -qE '^YMIR_FLEET_BIND=' "$envf"; then
-    say "fleet: the doors' bind is the operator's (fleet.env) — left as it is"; return 0
+  if [ -f "$envf" ] && grep -q '^# written by bin/fleet/fleet-ensure.sh (ticket ymir/80)' "$envf"; then
+    cp -p "$envf" "$envf.bak-plan194"
+    awk '/^# written by bin\/fleet\/fleet-ensure.sh \(ticket ymir\/80\)/ {ours=1; next}
+         ours && /^# Loopback for its own clients/ {next}
+         ours && /^YMIR_FLEET_BIND(_SHARED)?=/ {next}
+         {ours=0; print}' "$envf.bak-plan194" > "$envf"
+    say "fleet: retired the tailnet bind this script wrote into $envf (kept: $envf.bak-plan194) — restart the record doors"
   fi
+  if [ -f "$envf" ] && grep -E '^YMIR_FLEET_BIND(_SHARED)?=' "$envf" | grep -vqE "^[A-Z_]+=[\"']?(127\.0\.0\.1)?[\"']?$"; then
+    say "fleet: WARNING: $envf widens the record doors past loopback, where they ask for no token (plan 194)" >&2
+    say "fleet:   remedy: remove the YMIR_FLEET_BIND lines and restart the doors; the tailnet comes through the ward" >&2
+  fi
+  [ -f "$envf" ] && grep -qE '^RATATOSKR_HOST=' "$envf" && return 0
   tail="$(python3 - "$AUTOBOOT_FLEET_REGISTRY" "$AUTOBOOT_HOST" <<'PY' 2>/dev/null
 import json, sys
 try: doc = json.load(open(sys.argv[1]))
@@ -602,66 +613,272 @@ if len(hosts) > 1:
         except OSError: print(name)
 PY
 )"
-  if [ -z "$tail" ]; then
-    say "fleet: the heart's doors stay on loopback — no other host, or no tailnet address in the registry (the LAN is never opened by itself)"
-    return 0
-  fi
+  [ -n "$tail" ] || return 0
   mkdir -p "$(dirname "$envf")"
-  {
-    printf '# written by bin/fleet/fleet-ensure.sh (ticket ymir/80): this heart serves a fleet over its tailnet.\n'
-    printf '# Loopback for its own clients, the tailnet for its hands, never the LAN. Edit to change; never overwritten.\n'
-    printf 'YMIR_FLEET_BIND="127.0.0.1 %s"\n' "$tail"
-    printf 'YMIR_FLEET_BIND_SHARED=%s\n' "$tail"
-  } >>"$envf"
-  say "fleet: the heart's doors listen on loopback + $tail (tailnet) — written to $envf"
+  printf '# Ratatoskr only: loopback and the tailnet. The record doors stay on loopback (plan 194).\nRATATOSKR_HOST="127.0.0.1 %s"\n' "$tail" >>"$envf"
+  say "fleet: Ratatoskr listens on loopback + $tail (tailnet); the record doors stay on loopback — written to $envf"
 }
 
 # ── the seat's pi mcp-adapter.json wiring (the doors the harness drinks from) ──────
-wire_mcp() {  # every record MCP is fronted by THIS seat's own gateway
-  # (bin/bridge/mcp-gateway.sh, :8316): the harness points at one local door, and the
-  # gateway resolves the heart's address at request time (tailnet first, LAN
-  # fallback, loopback on the heart). A heart-address change is a re-resolve
-  # inside the gateway, never a rewire of the seat. Snotra stands behind the
-  # gateway too (2026-11-23): the heart's doors face loopback, so a seat that is
-  # not the heart reaches all three through bin/bridge/heart-doors.sh (one ssh
-  # forward), which the gateway tries first. FLEET_SNOTRA_URL still overrides.
+wire_mcp() {  # the record MCPs, on the ONE road record_wiring resolves (plan 405, F7)
+  # The gateway road needs the ssh road to the heart's doors (bin/bridge/heart-doors.sh, one ssh
+  # forward the gateway tries first); the heart road reaches the doors the heart publishes on the
+  # tailnet (heart_doors, step 1) and needs no forward.
   mkdir -p "$HOME/.pi/agent"
   case " $AUTOBOOT_HOST_ROLES " in
     *" heart "*) ;;
-    *) if [ "$CHECK_ONLY" = 1 ]; then
-         "$FLEET_BIN_DIR/bridge/heart-doors.sh" status >/dev/null 2>&1 \
-           || say "fleet: heart-doors — the ssh road to the heart's doors is down (bin/bridge/heart-doors.sh ensure)" >&2
-       else
-         "$FLEET_BIN_DIR/bridge/heart-doors.sh" ensure >/dev/null 2>&1 \
-           || say "fleet: heart-doors — could not raise the ssh road to the heart (bin/bridge/heart-doors.sh status)" >&2
+    *) if [ "$(record_wiring road 2>/dev/null | tail -1)" = gateway ]; then
+         if [ "$CHECK_ONLY" = 1 ]; then
+           "$FLEET_BIN_DIR/bridge/heart-doors.sh" status >/dev/null 2>&1 \
+             || say "fleet: heart-doors — the ssh road to the heart's doors is down (bin/bridge/heart-doors.sh ensure)" >&2
+         else
+           "$FLEET_BIN_DIR/bridge/heart-doors.sh" ensure >/dev/null 2>&1 \
+             || say "fleet: heart-doors — could not raise the ssh road to the heart (bin/bridge/heart-doors.sh status)" >&2
+         fi
        fi ;;
   esac
-  python3 - "$GATEWAY_PORT" "$WELL_OVERRIDE" "${FLEET_SNOTRA_URL:-}" "$HOME" <<'PY'
+  record_wiring write
+}
+
+# ── the record doors' wiring: ONE road, checked and written by one resolver (plan 405, F7) ──
+# Measured 2026-12-10: one seat's snotra pointed straight at the heart while another went through its
+# gateway — two roads, neither written down. The Allfather's word that day (through the counsellor): a seat's pi
+# points its record MCPs straight at the HEART'S TAILNET DOORS (which step 1 publishes), so every
+# seat uses the heart and nothing clashes. So the road is one knob, YMIR_RECORD_ROAD:
+#   heart    http://<the heart's tailnet address, from the fleet registry>:<port>/mcp, with a token
+#            REFERENCE (plan 194): `Authorization: !<runtime>/bin/ward/door-token.sh header`, which
+#            reads this seat's token from the vault when pi connects. The value is never in the file.
+#            On the heart itself the same doors are 127.0.0.1 and ask for no token.
+#            a2abridge sends no header, so its A2A_DIRECTORY points at this seat's own forward.
+#   gateway  http://127.0.0.1:<this seat's gateway>/mcp/<door> (cache + journal when the heart is dark)
+#   auto     (the default) heart, whenever the registry names the heart's tailnet address — the heart
+#            included (the council's word, plan 405 §A: ONE road to the record for every seat); else
+#            gateway. The config is GENERATED from the registry, never written by hand. On the heart road a
+#            write fails when the heart is dark (no journal queues it): a seat reads its local copy, never
+#            writes past the heart.
+# Both of pi's files (mcp-adapter.json and pi's own mcp.json) carry the same four doors; anything
+# else the operator seated there is kept. --well-url and FLEET_SNOTRA_URL still override one door.
+RECORD_DOORS="well bolthorn skuld snotra"
+RECORD_ROAD="${YMIR_RECORD_ROAD:-auto}"
+record_wiring() {  # check|write|road — exit 1 on drift (check); `road` prints the road alone
+  python3 -c '
 import json, os, sys
-gp, well_override, snotra_override, home = sys.argv[1:5]
-base = "http://127.0.0.1:%s/mcp" % gp
-well = well_override or ("%s/well" % base)
-snotra = snotra_override or ("%s/snotra" % base)
-p = os.path.join(home, ".pi/agent/mcp-adapter.json")
-try: d = json.load(open(p))
+(mode, gp, well_override, snotra_override, home, doors, road, reg, me,
+ wp, sp, tp, np_, bindir, fwd) = sys.argv[1:16]
+try: doc = json.load(open(reg))
+except Exception: doc = {}
+hosts = doc.get("hosts") or {}
+heart = str(doc.get("heart") or "")
+mine = (hosts.get(me) or {}).get("roles") or []
+addr = ((hosts.get(heart) or {}).get("tailnet") or "").split("://")[-1].split(":")[0].split("/")[0]
+if road == "auto":
+    road = "heart" if addr else "gateway"
+if road == "heart" and not addr:
+    print("fleet: YMIR_RECORD_ROAD=heart, but the registry names no tailnet address for the heart — using the gateway")
+    road = "gateway"
+if road not in ("heart", "gateway"):
+    print("fleet: unknown YMIR_RECORD_ROAD=%s (heart|gateway|auto)" % road); sys.exit(2)
+if mode == "road":
+    print(road); sys.exit(0)
+ports = {"well": wp, "bolthorn": sp, "skuld": tp, "snotra": np_}
+on_heart = "heart" in mine
+token_ref = {"Authorization": "!\"%s/ward/door-token.sh\" header" % bindir}
+if road == "heart":
+    host = "127.0.0.1" if on_heart else addr
+    want = {d: "http://%s:%s/mcp" % (host, ports[d]) for d in doors.split()}
+else:
+    want = {d: "http://127.0.0.1:%s/mcp/%s" % (gp, d) for d in doors.split()}
+if well_override: want["well"] = well_override
+if snotra_override: want["snotra"] = snotra_override
+rows = []
+for name in ("mcp-adapter.json", "mcp.json"):
+    p = os.path.join(home, ".pi/agent", name)
+    if mode == "check" and not os.path.exists(p):
+        continue
+    try: d = json.load(open(p)) or {}
+    except Exception: d = {}
+    servers = d.setdefault("mcpServers", {})
+    for door, url in want.items():
+        cur = servers.get(door)
+        got = cur.get("url", "") if isinstance(cur, dict) else ""
+        entry = {"url": url}
+        if road == "heart" and not on_heart and url.startswith("http://%s:" % addr):
+            entry["headers"] = token_ref
+        held = (cur.get("headers") if isinstance(cur, dict) else None) or None
+        if got != url or held != entry.get("headers"):
+            rows.append((name, door, got or "absent", url + (" +token reference" if "headers" in entry else "")))
+            if mode == "write":
+                servers[door] = entry
+    bridge = servers.get("a2abridge")
+    if road == "heart" and not on_heart and isinstance(bridge, dict):
+        local = "http://127.0.0.1:%s" % fwd
+        now = (bridge.get("env") or {}).get("A2A_DIRECTORY", "")
+        if now != local:
+            rows.append((name, "a2abridge", now or "default", local))
+            if mode == "write":
+                bridge.setdefault("env", {})["A2A_DIRECTORY"] = local
+    if mode == "write":
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        json.dump(d, open(p, "w"), indent=2)
+if mode == "write":
+    print("fleet: record doors wired by the %s road (%d entr%s changed)" % (road, len(rows), "y" if len(rows) == 1 else "ies"))
+    sys.exit(0)
+if rows:
+    print("record_doors[%d]{file,door,now,want}:" % len(rows))
+    for r in rows: print("  \"%s\",\"%s\",\"%s\",\"%s\"" % r)
+    print("fleet: a record door is off the %s road — mend: bin/fleet/fleet-ensure.sh wire" % road)
+    sys.exit(1)
+print("record_doors: every record door is on the %s road" % road)
+' "$1" "$GATEWAY_PORT" "$WELL_OVERRIDE" "${FLEET_SNOTRA_URL:-}" "$HOME" "$RECORD_DOORS" "$RECORD_ROAD" \
+    "$AUTOBOOT_FLEET_REGISTRY" "$AUTOBOOT_HOST" "${YMIR_MCP_WELL_PORT:-8317}" "${YMIR_MCP_SKILLS_PORT:-8319}" \
+    "${YMIR_MCP_TICKETS_PORT:-8320}" "${YMIR_MCP_SNOTRA_PORT:-8321}" "$FLEET_BIN_DIR" "${YMIR_DOOR_FORWARD_PORT:-17777}"
+}
+wire_check() { record_wiring check; }
+
+# ── the heart's doors on the tailnet (plan 405, F3 · plan 194) ──────────────────────
+# The heart's record doors bind loopback (2026-11-12). On a HEART, `tailscale serve` publishes on the
+# tailnet the TOKEN WARD in front of each door (bin/ward/door_ward.py, <port> + 20000), never the door
+# itself, never funnel and never a wide bind. Nothing is published unless its ward answers 401 to a
+# tokenless request, and a serve that still points at a bare door is OPEN: `--fix` moves it behind the
+# ward, or takes it down when the ward is not standing. Ports come from the knobs the gateway reads
+# (RULES/07). YMIR_HEART_TAILNET_SERVE=0 publishes nothing; the list is YMIR_HEART_TAILNET_DOORS.
+TAILSCALE_BIN="${YMIR_TAILSCALE_BIN:-tailscale}"
+DOOR_WARD="${YMIR_DOOR_WARD_BIN:-$SCRIPT_DIR/../ward/door_ward.py}"
+heart_tailnet_ports() {
+  if [ -n "${YMIR_HEART_TAILNET_DOORS:-}" ]; then printf '%s\n' "$YMIR_HEART_TAILNET_DOORS"; return; fi
+  python3 "$DOOR_WARD" ports | awk '{printf "%s ", $1}'
+}
+ward_stands() {  # <ward port> [tries] — exit 0 iff it refuses a tokenless request
+  local i
+  for i in $(seq 1 "${2:-1}"); do
+    python3 "$DOOR_WARD" check "$1" >/dev/null 2>&1 && return 0
+    [ "$i" = "${2:-1}" ] || sleep 1
+  done
+  return 1
+}
+heart_doors() {  # [--fix] — status rows; --fix serves what is absent. exit 1 on a gap in status.
+  local fix="${1:-}" p w ports served now rc=0 n=0 out
+  case " $AUTOBOOT_HOST_ROLES " in *" heart "*) ;; *)
+    say "fleet: heart doors — skip: this seat is not the heart (roles: $AUTOBOOT_HOST_ROLES)"; return 0 ;; esac
+  if [ "${YMIR_HEART_TAILNET_SERVE:-1}" = 0 ]; then
+    say "fleet: heart doors — skip: YMIR_HEART_TAILNET_SERVE=0 (the seats reach the doors by bin/bridge/heart-doors.sh)"; return 0
+  fi
+  if ! command -v "$TAILSCALE_BIN" >/dev/null 2>&1; then
+    say "fleet: heart doors — skip: tailscale is absent here, so the doors stay on loopback"
+    say "fleet:   remedy: install tailscale and join the tailnet, or reach the doors by bin/bridge/heart-doors.sh"
+    return 0
+  fi
+  served="$("$TAILSCALE_BIN" serve status --json 2>/dev/null | python3 -c '
+import json, sys
+try: d = json.load(sys.stdin) or {}
 except Exception: d = {}
-d.setdefault("mcpServers", {})
-d["mcpServers"]["well"] = {"url": well}
-d["mcpServers"]["bolthorn"] = {"url": "%s/bolthorn" % base}
-d["mcpServers"]["skuld"] = {"url": "%s/skuld" % base}
-d["mcpServers"]["snotra"] = {"url": snotra}
-os.makedirs(os.path.dirname(p), exist_ok=True)
-json.dump(d, open(p, "w"), indent=2)
-PY
+print(" ".join("%s=%s" % (p, (v or {}).get("TCPForward", "") or "web") for p, v in (d.get("TCP") or {}).items()))' 2>/dev/null)"
+  ports="$(heart_tailnet_ports)"
+  for p in $ports; do n=$((n+1)); done
+  printf 'heart_tailnet_doors[%s]{port,state}:\n' "$n"
+  for p in $ports; do
+    w=$((p + ${YMIR_DOOR_WARD_OFFSET:-20000}))
+    case " $served " in
+      *" $p=127.0.0.1:$w "*) now=warded ;;
+      *" $p="*) now=OPEN ;;
+      *) now=absent ;;
+    esac
+    if [ "$now" = warded ]; then
+      if ward_stands "$w"; then printf '  "%s","served"\n' "$p"
+      else printf '  "%s","served, ward down"\n' "$p"; rc=1; fi
+      continue
+    fi
+    if [ "$fix" != --fix ]; then
+      printf '  "%s","%s"\n' "$p" "$now"; rc=1; continue
+    fi
+    # an open serve is taken down first, whatever happens next
+    if [ "$now" = OPEN ] && ! out="$("$TAILSCALE_BIN" serve --tcp="$p" off 2>&1)"; then
+      printf '  "%s","OPEN"\n' "$p"
+      say "fleet: heart doors — could not take down the open serve on :$p: $out" >&2; rc=1; continue
+    fi
+    if ! ward_stands "$w" 5; then
+      printf '  "%s","closed: ward down"\n' "$p"; rc=1; continue
+    fi
+    if out="$("$TAILSCALE_BIN" serve --bg --tcp "$p" "tcp://127.0.0.1:$w" 2>&1)"; then
+      printf '  "%s","served"\n' "$p"
+    else
+      printf '  "%s","skipped"\n' "$p"
+      case "$out" in *[Aa]ccess\ denied*|*denied*|*permission*|*operator*)
+        say "fleet: heart doors — skip: tailscale refused this user ($out)"
+        say "fleet:   remedy: sudo tailscale set --operator=$USER   (once, by the seat's admin), then: bin/fleet/fleet-ensure.sh doors --fix"
+        return 0 ;;
+      esac
+      say "fleet: heart doors — tailscale serve :$p failed: $out" >&2; rc=1
+    fi
+  done
+  [ "$rc" = 0 ] || say "fleet: a heart door is not served behind its ward — mend: systemctl --user restart door-ward && bin/fleet/fleet-ensure.sh doors --fix"
+  return "$rc"
+}
+
+# ── a unit whose script moved (plan 405, F1) ────────────────────────────────────────
+# Measured 2026-12-10: mcp-gateway.service still ran bin/mcp-gateway.sh after the script moved to
+# bin/bridge/, and restarted 2881 times with status 127. Every owned unit's ExecStart is read; a
+# script path in it that no longer exists makes the unit STALE. `stale --fix` (and `ensure`)
+# re-renders it from its template, resets the failure and restarts it.
+unit_missing_paths() {  # <unit-file> -> each absolute ExecStart path that does not exist
+  local u="$1" line w
+  while IFS= read -r line; do
+    line="${line#ExecStart=}"; line="${line//%h/$HOME}"
+    for w in $line; do
+      w="${w#[-@+!:]}"
+      case "$w" in /*) [ -e "$w" ] || printf '%s\n' "$w" ;; esac
+    done
+  done < <(grep -E '^ExecStart=' "$u" 2>/dev/null)
+}
+stale_units() {  # [--fix] — exit 1 on a stale unit left standing
+  local fix="${1:-}" p u miss rc=0 n=0 rows="" owed=""
+  autoboot_owed owed
+  for p in $AUTOBOOT_PROGRAMS; do
+    u="$HOME/.config/systemd/user/$(autoboot_unit_of "$p")"
+    [ -f "$u" ] || continue
+    miss="$(unit_missing_paths "$u" | head -1)"
+    [ -n "$miss" ] || continue
+    if [ "$fix" = --fix ] && case " $owed " in *" $p "*) true ;; *) false ;; esac; then
+      materialize_units "$p" >/dev/null 2>&1 || true
+      systemctl --user daemon-reload >/dev/null 2>&1 || true
+      systemctl --user reset-failed "$(autoboot_unit_of "$p")" >/dev/null 2>&1 || true
+      systemctl --user restart "$(autoboot_unit_of "$p")" >/dev/null 2>&1 || true
+      if [ -z "$(unit_missing_paths "$u" | head -1)" ]; then
+        rows="$rows  \"$p\",\"re-rendered\",\"$miss\"\n"; n=$((n+1)); continue
+      fi
+    fi
+    rows="$rows  \"$p\",\"STALE\",\"$miss\"\n"; n=$((n+1)); rc=1
+  done
+  if [ "$n" = 0 ]; then say "stale_units: none — every owned unit's ExecStart names a script that exists"; return 0; fi
+  printf 'stale_units[%s]{program,state,missing}:\n' "$n"; printf '%b' "$rows"
+  [ "$rc" = 0 ] || say "fleet: a unit names a script that moved — mend: bin/fleet/fleet-ensure.sh stale --fix (a unit no role owes is purged by ensure)"
+  return "$rc"
 }
 
 status() {
+  local rc=0
   if [ -x "$SCRIPT_DIR/../engine/ymir-autoboot.sh" ]; then
-    "$SCRIPT_DIR/../engine/ymir-autoboot.sh" status
+    "$SCRIPT_DIR/../engine/ymir-autoboot.sh" status || rc=1
   else
     say "error: no ymir-autoboot.sh — the proof is missing" >&2
     return 1
   fi
+  autoboot_owed_roles AUTOBOOT_HOST_ROLES
+  stale_units || rc=1
+  heart_doors || rc=1
+  wire_check || rc=1
+  return "$rc"
+}
+
+# The canary (plan 392) stands on every seat that does work: its toolchain, its unit, running.
+# A failure is said and is not fatal — a seat without its checker still serves.
+raise_canary() {
+  case " $AUTOBOOT_HOST_ROLES " in *" heart "*|*" forge "*|*" dev "*) ;; *) return 0 ;; esac
+  python3 -I "$SCRIPT_DIR/../engine/elixir_ensure.py" ensure \
+    || { say "fleet: canary — NOT ARMED: no Elixir (bin/engine/prereq-ensure.sh elixir)"; return 0; }
+  { bash "$SCRIPT_DIR/../engine/units.sh" write ymir-canary \
+      && systemctl --user enable --now ymir-canary.service; } \
+    || say "fleet: canary — NOT ARMED: the unit did not start (systemctl --user status ymir-canary)"
 }
 
 ensure() {
@@ -695,12 +912,28 @@ ensure() {
     say "fleet: (check) would materialize + raise: $owed"
     return 0
   fi
+  # a unit whose script moved is named before it is re-rendered, so it is restarted after (F1)
+  _stale_before=""
+  for _p in $owed; do
+    [ -n "$(unit_missing_paths "$HOME/.config/systemd/user/$(autoboot_unit_of "$_p")" | head -1)" ] && _stale_before="$_stale_before $_p"
+  done
   materialize_units "$owed"
   purge_stale_units "$owed"
+  # Every raise re-measures this machine (the scheduler's 15-minute tick keeps it current): the fleet registry
+  # is derived from these records, so a seat with none is a seat nothing knows about.
+  bash "$SCRIPT_DIR/machine-record.sh" write || say "fleet: the capability record was not written (bin/fleet/machine-record.sh write)" >&2
   linger_assert || return 1
   retire_manual_stack
   wire_mcp
   raise_units "$owed" || return 1
+  for _p in $_stale_before; do
+    systemctl --user reset-failed "$(autoboot_unit_of "$_p")" >/dev/null 2>&1 || true
+    systemctl --user restart "$(autoboot_unit_of "$_p")" >/dev/null 2>&1 \
+      && say "fleet: $(autoboot_unit_of "$_p") named a script that moved — re-rendered, reset and restarted"
+  done
+  unset _p _stale_before
+  heart_doors --fix || true
+  raise_canary
   raise_verify "$owed"
 }
 
@@ -731,5 +964,13 @@ case "${1-}" in
     fi
     web_app_dirs
     materialize_web_unit "$p" ;;
-  *) say "error: unknown command (status|ensure|verify|unit)" >&2; exit 2 ;;
+  doors)  # the heart's record doors on the tailnet (plan 405, F3): status, or --fix
+    shift; autoboot_owed_roles AUTOBOOT_HOST_ROLES; heart_doors "${1-}"; exit $? ;;
+  stale)  # owned units whose ExecStart script is missing (plan 405, F1): status, or --fix
+    shift; autoboot_owed_roles AUTOBOOT_HOST_ROLES; web_app_dirs; stale_units "${1-}"; exit $? ;;
+  wire)   # pi's record MCPs on the one road (plan 405, F7): write, or --check
+    shift; autoboot_owed_roles AUTOBOOT_HOST_ROLES
+    if [ "${1-}" = --check ]; then record_wiring check; exit $?; fi
+    wire_mcp; exit $? ;;
+  *) say "error: unknown command (status|ensure|verify|unit|doors|stale|wire)" >&2; exit 2 ;;
 esac

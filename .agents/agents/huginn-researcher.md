@@ -34,6 +34,12 @@ capabilities:
   - analysis
   - summarization
   - entity_extraction
+  - reconnaissance
+  - code_search
+  - dependency_discovery
+  - ownership_mapping
+aliases:
+  - kvasir
 ymir_tools:
   - vector_db
   - hermes_runner
@@ -77,6 +83,13 @@ endpoint (`http://127.0.0.1:1234/v1`).
 - `summarization` — compress findings without losing the grounding.
 - `entity_extraction` — build the entity/fact graph.
 
+## Reconnaissance (taken over from Kvasir)
+
+Map the terrain before others work in it: files, entry points, owners, dependencies. Report with `file:line`
+evidence and change nothing. For translation work, the map is
+`.agents/skills/bragi-translation/assets/programs.md`: report which programs and models this seat has and
+where the records are kept.
+
 ## Tools
 
 `vector_db` (recall) · `hermes_runner` (realm runner) · `herder` (panes) ·
@@ -102,3 +115,4 @@ All five are mandatory; a missing declaration fails the Galdr gate.
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-10** — took over Kvasir's reconnaissance; `kvasir` is now an alias of this card (the measured agent audit).

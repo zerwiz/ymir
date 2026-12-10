@@ -23,6 +23,7 @@ import sys
 from pathlib import Path
 from typing import Mapping, Sequence
 
+from . import reseat as reseat_mod
 from . import __version__, heartbeat, identity, landed as landed_mod, paths, proc, supervisor, watch
 from .dispatch import ModelUnavailable, TableRefusal
 from .dispatch import resolve as resolve_dispatch
@@ -74,6 +75,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("version", help="print the engine version")
 
+    sub.add_parser("sessions", help="the fleet session scanner — collect · ship · report · score · digest · serve")
+
     sub.add_parser("watch", help="Sýn — the standing arm's own verbs (status|start|stop|restart|run)")
 
     sub.add_parser(
@@ -119,6 +122,9 @@ def build_parser() -> argparse.ArgumentParser:
     send_p.add_argument("seat_id")
     send_p.add_argument("text")
 
+    reseat_p = sub.add_parser("reseat", help="seat a vanished errand again, once, from its branch")
+    reseat_p.add_argument("seat_id")
+
     stop_p = sub.add_parser("stop", help="reap a seat")
     stop_p.add_argument("seat_id")
     stop_p.add_argument("--remove-worktree", action="store_true")
@@ -154,6 +160,11 @@ def main(
     # The supervisor's five steps carry their own flags (a registry, a judge door, a
     # runbook index, a cadence), exactly as the arm's do: the verb is handed over
     # rather than re-spelled here, so there is one place its arguments live.
+    # The session scanner (plan 368) carries its own verbs the same way.
+    if arguments[:1] == ["sessions"]:
+        from .sessions import cli
+
+        return cli.main(arguments[1:])
     if arguments[:1] == ["supervise"]:
         return supervisor.main(
             arguments[1:], env=env, runner=runner or proc.run, probe=probe or proc.which
@@ -240,6 +251,11 @@ def main(
             args.worktree, "yes" if verdict.landed else "no", verdict.how, verdict.detail,
         ]), end="")
         return EXIT_OK if verdict.landed else EXIT_FAILED
+
+    if args.verb == "reseat":
+        seated, detail = reseat_mod.reseat(args.seat_id, env=env, runner=run, probe=lookup)
+        print(_row("reseat[1]{id,seated,detail}", [args.seat_id, "yes" if seated else "no", detail]), end="")
+        return EXIT_OK if seated else EXIT_FAILED
 
     if args.verb == "stop":
         try:

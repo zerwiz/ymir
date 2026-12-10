@@ -52,10 +52,11 @@ grep -q 'npm ci --omit=dev --ignore-scripts' "$E" && ok "dependencies install wi
 # 5. the agent card does not publish the LAN address by default
 grep -q 'hostname -I' "$E" && bad "the agent card still publishes the LAN address" || ok "the agent card URL is loopback unless named"
 
-# 6. the heart stays reachable for its fleet (ticket ymir/80): loopback + tailnet, never the LAN by itself
+# 6. the record doors stay on loopback (plan 194): the fleet reaches them through the token ward
 grep -q '^heart_bind()' "$E" && grep -q 'heart_bind$' "$E" && ok "the fleet step decides the heart's bind" || bad "nothing sets the heart's bind"
-grep -qF 'YMIR_FLEET_BIND="127.0.0.1 %s"' "$E" && ok "a fleet heart listens on loopback + its tailnet" || bad "a fleet heart is not given its tailnet"
-grep -qF "grep -qE '^YMIR_FLEET_BIND=' \"\$envf\"" "$E" && ok "the operator's own bind is never overwritten" || bad "the operator's bind may be overwritten"
+sed -n '/^heart_bind()/,/^}/p' "$E" | grep -qE "printf .*YMIR_FLEET_BIND" && bad "the fleet step still widens the record doors past loopback" || ok "the fleet step never widens the record doors"
+sed -n '/^heart_bind()/,/^}/p' "$E" | grep -qF 'RATATOSKR_HOST="127.0.0.1 %s"' && ok "Ratatoskr keeps its tailnet listener" || bad "Ratatoskr lost its tailnet listener"
+grep -q "grep -qE '^RATATOSKR_HOST=' \"\$envf\" && return 0" "$E" && ok "the operator's own bind is never overwritten" || bad "the operator's bind may be overwritten"
 grep -q '"lan"' "$E" && sed -n '/^heart_bind()/,/^}/p' "$E" | grep -q '"lan"' && bad "the heart's bind reads the LAN address" || ok "the heart's bind never reads the LAN address"
 grep -q '_own = (hh.get("tailnet")' "$ROOT/bin/bridge/mcp-gateway.sh" && ok "the heart's gateway falls back to its own tailnet address" || bad "the heart's gateway knows loopback only"
 grep -q 'test_fleet_doors_loopback.sh' "$ROOT/tests/run.sh" && ok "this test is registered in tests/run.sh" || bad "this test is not registered in tests/run.sh"

@@ -615,6 +615,10 @@ $PROMPT" ;;
         export YMIR_WORKTREE_ROAD="${YMIR_WORKTREE_ROAD:-herdr-run}" YMIR_WORKTREE_OWNER="${YMIR_WORKTREE_OWNER:-${ROLE:-}}"
         if git -C "$_top" show-ref --verify --quiet "refs/heads/yggdrasil/$NAME"; then
           git -C "$_top" worktree add "$wt_path" "yggdrasil/$NAME" >&2 || true
+          # plan 405, F5: a plain worktree add skips the sparse exclusion yggdrasil.sh create applies, and
+          # a pi seated there loads every extension twice. Seal it through its own loader (Rule 13).
+          [ -x "$wt_path/bin/seat/valknut-load.sh" ] && { bash "$wt_path/bin/seat/valknut-load.sh" --seal >&2 \
+            || printf 'herdr-run: could not seal %s — run: bin/seat/valknut-load.sh --seal (in the worktree)\n' "$wt_path" >&2; }
           [ -d "$wt_path" ] && python3 "$SCRIPT_DIR/../forge/worktree-reap.py" record --path "$wt_path" --repo "$_top" \
             --branch "yggdrasil/$NAME" --errand "$NAME" --road "$YMIR_WORKTREE_ROAD" --owner "$YMIR_WORKTREE_OWNER" >/dev/null 2>&1 || true
         else

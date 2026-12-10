@@ -50,7 +50,12 @@ scaffolds (Rule 04).
 ## 2. HTTP bridge (`:4602`)
 
 Raised by `bin/bridge/mimir-bridge.sh --start`; also raised by `scripts/start.sh` and
-`bin/time/saga-session-start.sh`, so it is up whenever the stack is up.
+`bin/time/saga-session-start.sh`, so it is up whenever the stack is up. `--start` raises it through the seat's own
+`mimir.service` where the roles install one (the `dev` role); otherwise as its own transient user unit
+(`systemd-run --user --unit=ymir-mimir-bridge`, `Restart=on-failure`), so it never lives in, or dies with, the cgroup
+of the session that asked; otherwise (no user systemd, or `YMIR_BRIDGE_SYSTEMD_RUN=none`) with nohup.
+`$YMIR_HOME/state/mimir-bridge.log` is appended, with a stamp per start, never truncated, so a death is still
+readable after the revival.
 
 ```
 GET  /health                 -> {status, store, episodes, agents}
@@ -61,6 +66,11 @@ GET  /timeline?entity        -> {facts:[...]}
 GET  /inspect                -> {store, episodes, agents}
 POST /observe {content,...}  -> {id, agent_id, episodes}
 ```
+
+**Through the gateway.** A seat's MCP gateway (`tools/mcp-gateway/server.mjs`) passes each tool's
+`structuredContent` through: the well's tools declare an `outputSchema`, and a client that checks it (the MCP SDK,
+pi's adapter) refuses an answer without one. A detached answer (a cached read, a queued write) carries a structured
+part shaped from the same schema.
 
 The recall limit `k` is an integer from 1 through 1000. The bridge
 returns at most that many results after scope filtering. The CLI transports
@@ -207,7 +217,9 @@ mimir-log[4]{verb,direction,meaning}:
 
 **`bin/time/well-vault-sync.sh`** rides only the log. `--mode push` exports then
 publishes it; `--mode pull` exports this seat's memory, unions origin's log, and
-re-seeds the local index. `--mode sync` is both. The binary engram is never
+re-seeds the local index. `--mode sync` is both. `--dry-run` writes nothing at all (no export, union or
+reseed, no fetch, nothing staged, no commit, no push): it compares the log with the origin ref the home already holds
+and names what a real run would take and publish. An unknown flag is refused (exit 2). The binary engram is never
 git-merged, and a pull that would overwrite a dirty tracked file is *refused* —
 so a seat's memory is never lost. Because the whole log rides the vault, **a seat
 holds the whole memory with the heart down**, and publishes its own when the heart
@@ -475,3 +487,4 @@ different home; it does not move or reconcile either home's existing records.
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-10** — an Eindri smith on plan 405, for the Allfather. §2: the bridge is raised as its own unit and its log is appended (was: nohup in the caller's cgroup, log truncated on each start; F9); the gateway keeps `structuredContent` (F4). §8: `well-vault-sync.sh --dry-run` writes nothing and an unknown flag is refused (was: the dry run exported, unioned, reseeded and staged; F6). Fix notes `docs/fixes/bridge/2026-12-10-the-well-bridge-outlives-its-caller.md`, `docs/fixes/mcp/2026-12-10-the-gateway-keeps-structured-content.md`, `docs/fixes/records/2026-12-10-the-well-sync-dry-run-writes-nothing.md`.
