@@ -21,11 +21,23 @@ if command -v bun >/dev/null 2>&1; then RUN="bun"
 elif command -v node >/dev/null 2>&1 && node --experimental-strip-types -e '' >/dev/null 2>&1; then RUN="node --experimental-strip-types"
 fi
 [ -n "$RUN" ] || { printf '1..0 # skip no TypeScript-capable runtime (bun, or node with type stripping)\n'; exit 0; }
-[ -f "$EXT" ] || { printf '1..0 # skip %s is not checked out in this tree\n' "$EXT"; exit 0; }
 
 TMP="$(mktemp -d)"
 # run_case runs inside $(...), so each bridge's pid is kept in a file the EXIT trap reads.
 trap 'for p in $(cat "$TMP/pids" 2>/dev/null); do kill "$p" 2>/dev/null; done; rm -rf "$TMP"' EXIT
+
+# A sealed worktree sparse-excludes `.pi/extensions/` (plan 405 F5), so the file this test proves is
+# absent exactly where workers and reviewers run, and a skip there would hide F10 answered nowhere.
+# When it is absent, the copy under test comes from the tree's own HEAD; skip only outside a tree.
+if [ ! -f "$EXT" ]; then
+  if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1 && git -C "$ROOT" cat-file -e 'HEAD:.pi/extensions/ymir-well.ts' 2>/dev/null; then
+    git -C "$ROOT" show 'HEAD:.pi/extensions/ymir-well.ts' >"$TMP/ymir-well.ts"
+    EXT="$TMP/ymir-well.ts"
+  else
+    printf '1..0 # skip %s is not checked out and HEAD carries no copy\n' "$ROOT/.pi/extensions/ymir-well.ts"
+    exit 0
+  fi
+fi
 free_port() { python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1]);s.close()'; }
 
 # The bridge: /health counts episodes; /observe counts at once (mode=lands) or never (mode=lost),

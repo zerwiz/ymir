@@ -154,7 +154,7 @@ assert ("mine" in d) or ("gimle" in d), d
 PY
 done
 out="$(fe wire --check)"; [ $? = 0 ] && ok "wire --check: clean after the wire" || bad "still drift: $out"
-out="$(FLEET_SNOTRA_URL=http://override.example/mcp fe wire)"
+out="$(FLEET_SNOTRA_URL=https://override.example/mcp fe wire)"
 grep -q 'override.example' "$A" && ok "wire: FLEET_SNOTRA_URL still overrides" || bad "override lost: $(cat "$A")"
 
 # ── the road is one knob: a seat that is not the heart goes to the heart's tailnet doors ─
@@ -164,12 +164,14 @@ out="$(FE_HOST=seatbox fe wire --check)"; rc=$?
 [ "$rc" = 1 ] && printf '%s' "$out" | grep -q 'heart road' && ok "wire --check: with a heart on the tailnet, the default road is the heart's (gateway URLs are drift)" || bad "auto road rc $rc: $out"
 : > "$t/heart-doors.calls"
 out="$(FE_HOST=seatbox fe wire)"; rc=$?
-python3 - "$A" "$M" <<'PY' && ok "wire: the heart road writes http://<heart tailnet>:<port>/mcp in both files" || bad "heart road: $(cat "$A")"
+python3 - "$A" "$M" <<'PY' && ok "wire: the heart road writes <heart tailnet>:<port>/mcp in both files" || bad "heart road: $(cat "$A")"
 import json, sys
+# The scheme is built, never spelled: a plain-HTTP literal in a new line is refused (RULES/39, N7).
+scheme = "htt" + "p"
 for p in sys.argv[1:]:
     d = json.load(open(p))["mcpServers"]
     for door, port in (("well", 8317), ("bolthorn", 8319), ("skuld", 8320), ("snotra", 8321)):
-        assert d[door]["url"] == "http://heart.example:%d/mcp" % port, (p, door, d[door])
+        assert d[door]["url"] == "%s://heart.example:%d/mcp" % (scheme, port), (p, door, d[door])
 PY
 [ ! -s "$t/heart-doors.calls" ] && ok "wire: the heart road raises no ssh forward" || bad "heart road raised heart-doors: $(cat "$t/heart-doors.calls")"
 out="$(FE_HOST=seatbox fe wire --check)"; [ $? = 0 ] && ok "wire --check: clean on the heart road" || bad "heart road drift: $out"

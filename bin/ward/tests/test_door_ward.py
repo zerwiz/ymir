@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """The record doors refuse a request without a bearer token (plan 194).
 
 Hermetic: a throwaway home with its own age key and Runes ledger, a stub door on loopback, the
@@ -237,7 +238,7 @@ class DoorWard(unittest.TestCase):
                        YMIR_A2A_DIRECTORY_PORT=str(self.ward))
         self.procs.append(p)
         self.assertEqual(status(request(local)), "200")
-        self.assertEqual(status(request(local, extra="Origin: http://evil.example\r\n")), "403")
+        self.assertEqual(status(request(local, extra="Origin: https://evil.example\r\n")), "403")
         self.assertEqual(status(request(local, host="rebound.example")), "403")
 
     def test_check_passes_on_the_ward_and_fails_on_a_bare_door(self):
@@ -275,7 +276,7 @@ class Warden(unittest.TestCase):
 
     def test_a_record_door_bound_on_the_tailnet_fails_the_audit(self):
         rc, out = self.audit({}, {"tailnet-8320": "200"},
-                             'LISTEN 0 511 100.101.102.103:8320 0.0.0.0:* users:(("node",pid=1,fd=2))\n')
+                             'LISTEN 0 511 100.64.0.1:8320 0.0.0.0:* users:(("node",pid=1,fd=2))\n')
         self.assertEqual(rc, 1, out)
         self.assertIn("a record door bound on the tailnet", out)
 

@@ -120,8 +120,11 @@ UPSTREAMS="{\"well\":{\"urls\":[\"http://127.0.0.1:$UP_PORT/mcp\"],\"local_first
 WELL="http://127.0.0.1:$GW_PORT/mcp/well"
 
 start_upstream
+# BROKK_ROOT_OVERRIDE pins the gateway to THIS tree's server.mjs. Every seat shell exports it
+# pointing at the primary checkout, so without it a worktree quietly tests main's gateway.
 MCP_GATEWAY_STATE="$STATE" MCP_GATEWAY_PORT="$GW_PORT" MCP_GATEWAY_UPSTREAMS="$UPSTREAMS" \
-  YMIR_HOST=gwbody BROKK_STATE_OVERRIDE="$STATE" bash "$GW" serve >"$TMP/gw.log" 2>&1 &
+  YMIR_HOST=gwbody BROKK_STATE_OVERRIDE="$STATE" BROKK_ROOT_OVERRIDE="$ROOT" \
+  bash "$GW" serve >"$TMP/gw.log" 2>&1 &
 GWPID=$!
 for _ in 1 2 3 4 5 6 7 8 9 10; do curl -s -m 1 "http://127.0.0.1:$GW_PORT/health" >/dev/null 2>&1 && break; sleep 0.3; done
 
