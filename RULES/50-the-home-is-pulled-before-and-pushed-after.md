@@ -29,10 +29,23 @@ guidance for automated writers on a shared branch is the shape above: short-live
 on a rejected push. The public repo keeps its delivery gate (every change by PR, the Allfather seals); the home does not
 need one, because nothing in it ships to a user.
 
+## When the home door is on
+
+A fleet whose registry says `"home_door": true` has **one writer: the heart** (plan 126). The law above still holds;
+the door changes who does the git. `begin` refreshes the seat's backup from the heart, and `ship` sends the named files
+there. A write carries the hash it was read from, and a stale one is refused. A log is appended to and never merged.
+With the heart down, writes wait in the seat's journal and are sent in order. A seat never commits or pushes its clone.
+
+**The lock is for local work, never for the network.** The heart's tree has one writer lock, shared by the door and by
+`home-sync.sh`. It is taken for a merge, a staging and a commit, and dropped before any fetch, push or retry sleep —
+from `home-sync.sh` and from the hourly `home-sync-clock.sh` alike. A GitHub that hangs must cost a seat's write
+nothing: held across the network, the lock stopped the door for 20.2 s and the canary's write timed out (2026-12-11).
+
 ## Numbers
 
 A number (a plan, a rule, a ticket) is an allocation. Allocate it **after** `begin`, through its own door
 (`bin/records/plan.sh next`, which refuses on a stale ledger), and `ship` the file that claims it in the same minute.
+With the home door on, `bin/records/plan.sh new` asks the heart, which takes the number and writes the file in one act.
 
 ## Seated by
 
@@ -47,3 +60,5 @@ A number (a plan, a rule, a ticket) is an allocation. Allocate it **after** `beg
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
 - **2026-11-20** — correction to the row "GENERATED FILES ARE REGENERATED, NOT RESOLVED": its last clause, "the next run re-stamps it", is superseded. Since PR #831 `learn-home.sh` no longer re-stamps a fact whose text is unchanged, so an unchanged night writes nothing; the fact keeps the stamp it was last written with. A conflict on that shelf is still resolved by `merge=ours`, and the next run rewrites only a fact whose text moved, then ships it itself through `home-sync.sh ship`.
 - 2026-11-10 — review-mend: added missing heading for #636
+- **2026-12-11** — an Eindri (errand heart-home-door): added *When the home door is on*, and the heart's role under *Numbers*, at the Allfather's word that the heart is the main data store (plan 126).
+- **2026-12-11** — an Eindri (errand rework-1042-f1cba4d): *When the home door is on* now states the lock law — held for local work only, never across a fetch or a push. Why: on the heart the off-site push held it for 20.2 s and a seat's write could not be applied (the judge's item on pull request #1042).

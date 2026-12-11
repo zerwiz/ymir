@@ -13,6 +13,7 @@
 #   home-sync.sh ship "<msg>" <path>…    # begin, stage NAMED paths, commit, push (retries)
 #   home-sync.sh ship --dry-run "<msg>" <path>…   # show what would be staged; touch nothing
 #   home-sync.sh status                  # ahead / behind / dirty, one TOON row
+#   home-sync.sh push                    # push what is already committed (the heart's door); stages nothing
 #   home-sync.sh setup                   # seat the merge drivers and the mail redaction filter
 #   home-sync.sh filter-check <path>…    # does this seat redact every named path? (exit 1 when not)
 #
@@ -23,8 +24,15 @@
 #   - a real conflict is refused with the names, never resolved silently
 #   - only the named paths are committed, whatever another seat has staged; when their dirty files
 #     keep this tree from merging, the merge and the push are made in a temporary clean worktree
+#   - the home's writer lock (shared with the heart's door) is held for LOCAL work only — a merge, a commit —
+#     and never across a fetch or a push, so a slow or absent GitHub cannot hold a seat's write (plan 126)
 #   - the mail spine is REDACTED by a clean filter, and git config does not travel: `setup` seats
 #     it and `ship` REFUSES the spine on a seat without it (plan 116 §18, RULES/24)
+#
+# THE HOME DOOR (plan 126, 2026-12-11): when the fleet registry says "home_door": true, a seat that is not
+# the heart never commits or pushes. `begin` sends its journal and refreshes the backup, `ship` sends the
+# named files to the heart (queued while the heart is down; exit 3 on a stale write), `status` shows the
+# journal. bin/vault/home_door.py does it. On the heart nothing changes but one lock shared with the door.
 #
 # Env: YMIR_HOME (via hoard-lib) · HOME_SYNC_REMOTE (origin) · HOME_SYNC_BRANCH (main)
 #      HOME_SYNC_TRIES (5) · YMIR_OFFLINE=1 (a stated skip of the fetch, Rule 25)
@@ -51,7 +59,7 @@ REMOTE="${HOME_SYNC_REMOTE:-origin}"
 BRANCH="${HOME_SYNC_BRANCH:-main}"
 TRIES="${HOME_SYNC_TRIES:-5}"
 
-usage() { sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,39p' "$0" | sed 's/^# \{0,1\}//'; }
 case "${1-}" in "") usage >&2; exit 2 ;; -h|--help) usage; exit 0 ;; -v|--version) echo "$VERSION"; exit 0 ;; esac
 
 hoard="$(bash "$ROOT/bin/vault/hodd.sh" path 2>/dev/null || true)"
@@ -59,6 +67,8 @@ hoard="$(bash "$ROOT/bin/vault/hodd.sh" path 2>/dev/null || true)"
 HOME_DIR="$(dirname "$hoard")"
 g() { git -C "$HOME_DIR" "$@"; }
 g rev-parse --git-dir >/dev/null 2>&1 || { echo "home-sync: $HOME_DIR is not a git repo" >&2; exit 1; }
+DOOR_PY="$SCRIPT_DIR/home_door.py"
+home_door_mode() { [ -f "$DOOR_PY" ] && YMIR_HOME="$HOME_DIR" python3 "$DOOR_PY" mode 2>/dev/null || echo off; }
 
 setup() {
   # `merge=ours` is not built in; it needs a driver per clone. union is built in.
@@ -143,12 +153,22 @@ merge_origin() {
   fi
 }
 
-begin() {
-  setup; fetch || true
+# begin_locked — the local half of begin (the drivers and the merge). Call it holding the lock; the fetch
+# that must come before it is the caller's, and it is never made here.
+begin_locked() {
+  setup
   local rc=0; merge_origin || rc=$?
   [ "$rc" = 4 ] || return "$rc"
   echo "home-sync: begin goes on with the tree behind — read the newest copy with 'git show $REMOTE/$BRANCH:<path>'; ship merges your named paths in a clean worktree" >&2
   return 0
+}
+
+begin() {
+  fetch || true        # network first, outside the lock
+  lock_home
+  local rc=0; begin_locked || rc=$?
+  unlock_home
+  return "$rc"
 }
 
 # push_clean — merge this seat's HEAD onto origin in a throwaway worktree and push that, leaving the
@@ -182,6 +202,23 @@ status() {
   printf 'home-sync[1]{home,ahead,behind,dirty_tracked}:\n  "%s",%s,%s,%s\n' "$HOME_DIR" "$a" "$b" "$d"
 }
 
+# one writer at a time with the heart's door, which takes this same lock.
+#
+# NETWORK I/O IS NEVER INSIDE IT (2026-12-11, the judge's item on pull request 1042): with an unreachable
+# origin a fetch sat in this lock for 20.2 s, the door's own writes queued behind it, and the canary gave up
+# with a BrokenPipeError in the door's log. So the lock is taken for LOCAL work only — the merge, the staging,
+# the commit — and released before any fetch, push or retry sleep.
+lock_home() {
+  command -v flock >/dev/null 2>&1 || return 0
+  exec 9>>"$(g rev-parse --absolute-git-dir)/ymir-home-door.lock"
+  flock -w 600 9 || { echo "home-sync: the home stayed locked for 10 minutes — try again" >&2; exit 1; }
+}
+
+unlock_home() {
+  command -v flock >/dev/null 2>&1 || return 0
+  flock -u 9 2>/dev/null || true
+}
+
 ship() {
   if [ "${1-}" = "--dry-run" ]; then
     shift; local m="${1:-}"; shift || true
@@ -211,8 +248,10 @@ ship() {
     printf 'help: run `home-sync.sh setup` (it seats filter.%s from %s), then ship again\n' "$REDACT_NAME" "$REDACT_SCRIPT" >&2
     exit 1
   fi
+  fetch || true
+  lock_home
   local rc=0
-  begin || rc=$?; [ "$rc" = 0 ] || exit "$rc"
+  begin_locked || rc=$?; [ "$rc" = 0 ] || { unlock_home; exit "$rc"; }
   # A TRACKED file under an ignored folder (the vault, hodd/secrets/platform.env.age) is added on purpose: it is
   # already in the home's history, and a sign-in that cannot ship it leaves a grant on one machine (2026-11-30).
   # An UNTRACKED ignored path is still refused — nothing new under an ignored folder enters the home by this door.
@@ -228,7 +267,13 @@ ship() {
     # `-- "$@"`: another seat's staged files stay staged and out of this commit
     g commit -q -m "$msg" -- "$@" || { echo "home-sync: commit refused (a guard?) — see above" >&2; exit 1; }
   fi
-  local i=1
+  unlock_home          # the push is network: it never holds the door's writer
+  push_loop "$@"
+}
+
+# push_loop [path…] — push what is committed; merge and retry on a lost race. It stages nothing.
+push_loop() {
+  local rc=0 i=1
   local clean=0 pushed
   while [ "$i" -le "$TRIES" ]; do
     pushed=0
@@ -240,13 +285,13 @@ ship() {
     if [ "$pushed" = 1 ]; then
       printf 'home-sync: shipped %s path(s) to %s/%s (try %s)\n' "$#" "$REMOTE" "$BRANCH" "$i"
       # a shipped plan's card follows it onto the board (plan 335); paths that are not plans are ignored there
-      ( cd "$HOME_DIR" && YMIR_HOME="$HOME_DIR" bash "$ROOT/bin/boards/plan-card-after.sh" "$@" ) 2>/dev/null || true
+      [ $# -eq 0 ] || ( cd "$HOME_DIR" && YMIR_HOME="$HOME_DIR" bash "$ROOT/bin/boards/plan-card-after.sh" "$@" ) 2>/dev/null || true
       return 0
     fi
     # Lost the race: another seat pushed between our fetch and our push. Merge, retry.
     sleep "$(( (RANDOM % 3) + i ))"
-    fetch || true
-    rc=0; merge_origin || rc=$?
+    fetch || true          # network, then local: the lock is taken for the merge alone
+    lock_home; rc=0; merge_origin || rc=$?; unlock_home
     case "$rc" in 0) clean=0 ;; 4) clean=1 ;; *) exit "$rc" ;; esac
     i=$((i+1))
   done
@@ -255,9 +300,25 @@ ship() {
 }
 
 cmd="$1"; shift
+if [ "$(home_door_mode)" = seat ]; then
+  case "$cmd" in
+    begin|status) setup; YMIR_HOME="$HOME_DIR" exec python3 "$DOOR_PY" "$cmd" ;;
+    ship)
+      if [ "${1-}" != "--dry-run" ]; then
+        [ $# -ge 2 ] || { echo 'usage: home-sync.sh ship "<message>" <path> [path…]' >&2; exit 2; }
+        setup
+        YMIR_HOME="$HOME_DIR" python3 "$DOOR_PY" ship "$@" || exit $?
+        shift
+        ( cd "$HOME_DIR" && YMIR_HOME="$HOME_DIR" bash "$ROOT/bin/boards/plan-card-after.sh" "$@" ) 2>/dev/null || true
+        exit 0
+      fi ;;
+  esac
+fi
 case "$cmd" in
   begin)  begin; exit $? ;;
   ship)   ship "$@" ;;
+  push)   fetch || true; lock_home; rc=0; begin_locked || rc=$?; unlock_home
+          [ "$rc" = 0 ] || exit "$rc"; push_loop ;;
   status) status ;;
   setup)  setup; echo "home-sync: merge.ours.driver and filter.$REDACT_NAME seated in $HOME_DIR" ;;
   filter-check)
