@@ -58,6 +58,7 @@ PORTS: dict[str, Port] = {
     "mcp_snotra": Port(("YMIR_MCP_SNOTRA_PORT",), 8321, "record door: meetings (snotra)"),
     "snotra_ear": Port(("SNOTRA_EAR_PORT",), 8322, "the ear"),
     "home_door": Port(("YMIR_HOME_DOOR_PORT",), 8324, "the heart's home door"),  # allow-port: the one table of ports
+    "registry": Port(("YMIR_REGISTRY_PORT",), 8323, "the registry, read-only (plan 312)"),
     "a2a_directory": Port(("YMIR_A2A_DIRECTORY_PORT",), 7777, "the a2a directory"),
     "a2a": Port(("A2A_PORT",), 8391, "an agent's a2a card"),
     "gna_desk": Port(("GNA_DESK_PORT",), 8494, "the mail desk"),
@@ -337,6 +338,14 @@ class Resolver:
             else:
                 doors.append(Address(name, f"http://{host}:{self.port(port_name)}/mcp", host_by))
         return doors
+
+    def registry_url(self) -> str:
+        """Where the generated registry is read: env, else the heart's door."""
+        override = self.env.get("YMIR_REGISTRY_URL")
+        if override:
+            return override.rstrip("/")
+        host, _ = self._heart_host()
+        return f"http://{host}:{self.port('registry')}"
 
     def a2a_directory(self) -> Address:
         override = self._get("A2A_DIRECTORY", "A2A_DIRECTORY_URL")

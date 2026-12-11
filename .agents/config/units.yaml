@@ -122,6 +122,30 @@ units:
     unit_extra: ["After=network-online.target"]
     wanted_by: default.target
 
+  # plan 312: the registry answers in one read. The heart asks every seat every five minutes and writes
+  # one index; the second unit serves it read-only on loopback, behind the token ward.
+  - name: registry-write
+    mode: render
+    kind: timer
+    roles: [heart]
+    description: "registry-write — ask every seat and write the fleet's index (plan 312)"
+    workdir: "."
+    exec: "/usr/bin/env python3 -m ymir registry write"
+    timer: { description: "registry-write — every 5 minutes", boot: 2min, every: 5min, accuracy: 30s }
+
+  - name: ymir-registry
+    mode: render
+    kind: service
+    roles: [heart]
+    description: "ymir-registry — the fleet's index, read-only on loopback (plan 312)"
+    workdir: "."
+    exec: "/usr/bin/env python3 -m ymir registry serve"
+    env: { PYTHONUNBUFFERED: "1" }
+    restart: always
+    extra: ["RestartSec=30", "NoNewPrivileges=true"]
+    unit_extra: ["After=network-online.target"]
+    wanted_by: default.target
+
   - name: review-watch
     mode: render
     kind: timer
