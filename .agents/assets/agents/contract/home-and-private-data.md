@@ -77,6 +77,9 @@ at the ledger. The private contract lives at `$YMIR_HOME/AGENTS.md` (untracked);
 - Edit the home through `bin/vault/home-sync.sh`: `begin` before the edit, `ship "<msg>" <named paths…>` straight after.
   It commits, pushes, and merges and retries on a lost race; it never forces (RULES/50). Allocate a plan number only
   after `begin`, and ship the file that claims it in the same minute.
+- **Where the fleet registry says `"home_door": true`, the heart is the one writer** (plan 126). The same `begin` and
+  `ship` send your files to the heart; a seat's clone is a backup and never commits. A refused write (`stale base`) is
+  mended with `bin/vault/home-door.sh take <path>`, then edit and ship again. With the heart down, writes are queued.
 - **Stage named files in the home; never `git add -A`.** A scratch file written seconds earlier (a plaintext backup, a
   decrypted copy) would be swept into a commit and pushed. This happened on 2026-09-17 and cost a history rewrite; the
   incident is recorded in `hodd/docs/secrets-vault.md`.
@@ -133,3 +136,5 @@ The repo contains only public artifacts (source code, public docs, `*.example` s
   never rewritten" for the rules and everything in `$YMIR_HOME`.
 - **2026-12-10** — an Eindri (errand registry-and-law-true): *Your agent set* now says pi runs both roads. Was: "Local
   models go to **pi**, hosted ones to **opencode**". Prior text: `docs/contract-history/AGENTS-2026-12-10.md`.
+- **2026-12-11** — an Eindri (errand heart-home-door): *Editing the home* says what changes when the home door is on
+  (plan 126: the heart is the one data store).

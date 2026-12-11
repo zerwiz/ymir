@@ -11,6 +11,7 @@
 #
 # Usage:
 #   bin/pi/logretta-panes.sh up [--room R]      # raise the council, one pane per seat
+#   bin/pi/logretta-panes.sh sit                # one idle shell per seat, for a sitting to run in; prints seat<TAB>pane
 #   bin/pi/logretta-panes.sh status             # which seats stand, in which pane
 #   bin/pi/logretta-panes.sh down               # close the council's panes
 #
@@ -78,6 +79,43 @@ cmd_up() {
   done < <(seats)
 }
 
+# A sitting runs its seats as commands, so it needs shells — `up`'s panes hold a live pi and would read the
+# command as chat. Its own workspace, reused between sittings; a pane is found again by its label.
+cmd_sit() {
+  local label="${COUNCIL_LABEL:-council}-sitting" ws root name _m _l pane rows
+  ws=$(herdr workspace list 2>/dev/null | LABEL="$label" python3 -c "
+import os,sys,json
+for w in json.load(sys.stdin).get('result',{}).get('workspaces') or []:
+    if w.get('label') == os.environ['LABEL']: print(w.get('workspace_id')); break
+" 2>/dev/null)
+  if [ -z "$ws" ]; then
+    root=$(herdr workspace create --cwd "$ROOT" --label "$label" --no-focus 2>/dev/null | jget "['root_pane']['pane_id']")
+    [ -n "$root" ] || { printf 'council[1]{error}: "herdr refused the workspace — is its server running?"\n' >&2; exit 4; }
+    ws=${root%%:*}
+  fi
+  rows=$(herdr pane list 2>/dev/null | WS="$ws" python3 -c "
+import os,sys,json
+for p in json.load(sys.stdin).get('result',{}).get('panes') or []:
+    if p.get('workspace_id') == os.environ['WS']: print(p.get('pane_id') + '\t' + (p.get('label') or ''))
+")
+  local direction=right
+  while IFS=$'\t' read -r name _m _l; do
+    [ -n "$name" ] || continue
+    pane=$(printf '%s\n' "$rows" | awk -F'\t' -v s="$name" '$2 == s { print $1; exit }')
+    if [ -z "$pane" ]; then
+      pane=$(printf '%s\n' "$rows" | awk -F'\t' '$1 != "" && $2 == "" { print $1; exit }')
+      if [ -z "$pane" ]; then
+        pane=$(herdr pane split "$(printf '%s\n' "$rows" | tail -n 1 | cut -f1)" --direction "$direction" --cwd "$ROOT" --no-focus 2>/dev/null | jget "['pane']['pane_id']")
+        [ "$direction" = right ] && direction=down || direction=right
+        [ -n "$pane" ] || { printf 'council[1]{error}: "could not split a pane for %s"\n' "$name" >&2; continue; }
+      fi
+      herdr pane rename "$pane" "$name" >/dev/null 2>&1
+      rows=$(printf '%s\n' "$rows" | awk -F'\t' -v p="$pane" '$1 != p'; printf '%s\t%s\n' "$pane" "$name")
+    fi
+    printf '%s\t%s\n' "$name" "$pane"
+  done < <(seats)
+}
+
 cmd_status() {
   local seated
   seated=$(herdr workspace list 2>/dev/null | python3 -c "
@@ -102,7 +140,7 @@ cmd_down() {
   seated=$(herdr workspace list 2>/dev/null | python3 -c "
 import sys,json
 d=json.load(sys.stdin)
-print('\n'.join(w.get('workspace_id') for w in (d.get('result',{}).get('workspaces') or []) if w.get('label')=='${COUNCIL_LABEL:-council}'))
+print('\n'.join(w.get('workspace_id') for w in (d.get('result',{}).get('workspaces') or []) if w.get('label') in ('${COUNCIL_LABEL:-council}', '${COUNCIL_LABEL:-council}-sitting')))
 " 2>/dev/null)
   [ -n "$seated" ] || { printf 'council[1]{state}:\n  "nothing raised"\n'; exit 0; }
   for w in $seated; do herdr workspace close "$w" >/dev/null 2>&1 && printf '  closed %s\n' "$w"; done
@@ -111,6 +149,7 @@ print('\n'.join(w.get('workspace_id') for w in (d.get('result',{}).get('workspac
 CMD="${1-}"; shift || true
 case "$CMD" in
   up) cmd_up "$@" ;;
+  sit) cmd_sit ;;
   status) cmd_status ;;
   down) cmd_down ;;
   *) printf 'council[1]{error}: "unknown command: %s"\n' "$CMD" >&2; exit 2 ;;

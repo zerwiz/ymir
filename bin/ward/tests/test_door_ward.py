@@ -108,7 +108,7 @@ class DoorWard(unittest.TestCase):
             json.dump({"heart": "heartbox", "hosts": {"heartbox": {"roles": ["heart"], "tailnet": "127.0.0.1"},
                                                       "seatbox": {"roles": ["forge"]}}}, fh)
         cls.runes = os.path.join(cls.tmp, "runes.md")
-        cls.port, *unused = door_numbers(6)
+        cls.port, *unused = door_numbers(7)
         unused = [str(p) for p in unused]
         cls.door = http.server.ThreadingHTTPServer(("127.0.0.1", cls.port), Door)
         threading.Thread(target=cls.door.serve_forever, daemon=True).start()
@@ -120,6 +120,7 @@ class DoorWard(unittest.TestCase):
                    "YMIR_MCP_WELL_PORT": str(cls.port), "YMIR_CARDS_PORT": unused[0],
                    "YMIR_MCP_SKILLS_PORT": unused[1], "YMIR_MCP_TICKETS_PORT": unused[2],
                    "YMIR_MCP_SNOTRA_PORT": unused[3], "YMIR_A2A_DIRECTORY_PORT": unused[4],
+                   "YMIR_HOME_DOOR_PORT": unused[5],
                    "YMIR_DOOR_WARD_OFFSET": str(OFFSET)}
         issued = cls.run_ward("issue", "seatbox")
         assert issued.returncode == 0, issued.stderr + issued.stdout

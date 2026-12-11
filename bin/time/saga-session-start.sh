@@ -175,6 +175,11 @@ stage_prepare() {
   gleipnir_lock_reap
   lock_take
   stage_bootstrap >/dev/null 2>&1 || true
+  # THE BACKUP IS FRESH AT SESSION START (plan 126): a seat that writes through the heart sends its journal
+  # and pulls the heart's commits before anything reads the home. A heart that is away is said, in one line.
+  if [ "$(timeout 10 python3 "$SCRIPT_DIR/../vault/home_door.py" mode 2>/dev/null)" = seat ]; then
+    timeout 60 python3 "$SCRIPT_DIR/../vault/home_door.py" begin 2>&1 | head -5 || true
+  fi
   # THE STAGES THAT MUTATE THE HALL ARE THE HELM'S (the seat law: a session that does not
   # hold the arm is read-only for spawn, steer, merge and drain). A worker's session start
   # must not sweep the hall or write the wake queue; it announces only what went WRONG.

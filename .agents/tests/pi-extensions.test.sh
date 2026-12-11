@@ -27,6 +27,13 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 HOME_TREE="$ROOT/.pi/extensions"          # THE home (source of truth)
 HOME_EXT="${PI_EXT_HOME:-$HOME/.pi/agent/extensions}"   # global; must hold NO extension
 
+SPARSE_COPY=""
+if [ ! -d "$HOME_TREE" ] && git -C "$ROOT" sparse-checkout list 2>/dev/null | grep -qxF '!/.pi/extensions/'; then
+  # Run from an errand worktree: the tree is deliberately not checked out, so judge the one HEAD carries.
+  SPARSE_COPY=$(mktemp -d) && git -C "$ROOT" archive HEAD .pi/extensions | tar -x -C "$SPARSE_COPY" \
+    && HOME_TREE="$SPARSE_COPY/.pi/extensions"
+fi
+
 fail=0
 ok()  { printf 'ok - %s\n' "$1"; }
 bad() { printf 'not ok - %s\n' "$1" >&2; fail=1; }
@@ -66,7 +73,7 @@ done
 [ "$nodirs" -eq 0 ] && [ "$withidx" -gt 0 ] && ok "every extension folder has an index.ts ($withidx)"
 
 # ── 3. every relative import resolves IN THE HOME (where pi loads it) ────────
-TMP_MISSING=$(mktemp); trap 'rm -f "$TMP_MISSING"' EXIT
+TMP_MISSING=$(mktemp); trap 'rm -f "$TMP_MISSING"; rm -rf "${SPARSE_COPY:-}"' EXIT
 for f in "$HOME_TREE"/*.ts "$HOME_TREE"/*.js "$HOME_TREE"/*/*.ts; do
   [ -e "$f" ] || continue
   d="$(dirname "$f")"
@@ -138,7 +145,7 @@ fi
 # PI_SETTINGS) are what a machine uses anyway — nothing here is hardcoded.
 SCRATCH=$(mktemp -d 2>/dev/null) || SCRATCH=""
 if [ -n "$SCRATCH" ]; then
-  trap 'rm -rf "$SCRATCH"; rm -f "${TMP_MISSING:-}"' EXIT
+  trap 'rm -rf "$SCRATCH" "${SPARSE_COPY:-}"; rm -f "${TMP_MISSING:-}"' EXIT
   mkdir -p "$SCRATCH/repo/.pi/extensions/lib" "$SCRATCH/repo/bin/pi" "$SCRATCH/repo/bin/seat" "$SCRATCH/repo/RULES"
   echo 'export default 1' > "$SCRATCH/repo/.pi/extensions/one.ts"
   echo 'export default 2' > "$SCRATCH/repo/.pi/extensions/two.ts"
@@ -188,9 +195,14 @@ if [ -n "$SCRATCH" ]; then
     ( cd "$1" && PI_EXT_HOME="$SCRATCH/ext-home" PI_SETTINGS="$SCRATCH/settings.json" \
         "$1/bin/seat/valknut-load.sh" --ext-home 2>/dev/null | sed -n '2p' | cut -d'"' -f4 )
   }
+  # --check also judges the machine (is the one-home door seated and first on PATH?). This section proves the
+  # worktree road, so it brings its own seat: a scratch HOME with a stand-in door that loads nothing.
+  mkdir -p "$SCRATCH/seat/.pi/agent/bin"
+  printf '#!/bin/sh\n# pi-door stand-in\n[ "$1" = --why ] && printf %s\n' "'  \"pass\",\"test\"\\n'" >"$SCRATCH/seat/.pi/agent/bin/pi"
+  chmod +x "$SCRATCH/seat/.pi/agent/bin/pi"
   check_in() {  # <tree> -> valknut-load --check, run through that tree's own loader
-    ( cd "$1" && PI_EXT_HOME="$SCRATCH/ext-home" PI_SETTINGS="$SCRATCH/settings.json" \
-        "$1/bin/seat/valknut-load.sh" --check ) >/dev/null 2>&1
+    ( cd "$1" && HOME="$SCRATCH/seat" PATH="$SCRATCH/seat/.pi/agent/bin:$PATH" YMIR_HOME="$SCRATCH/seat" YMIR_RUNTIME_DIR= PI_EXT_HOME="$SCRATCH/ext-home" PI_SETTINGS="$SCRATCH/settings.json" \
+        "$1/bin/seat/valknut-load.sh" --check ) >"$SCRATCH/check.log" 2>&1
   }
   [ "$(state_of "$SCRATCH/repo")" = own ] \
     && ok "the seated tree is its own home (state: own)" \
@@ -207,7 +219,7 @@ if [ -n "$SCRATCH" ]; then
     || bad "a sparse worktree of the seat is not ONE home (got: $(state_of "$WTP"))"
   check_in "$WTP" \
     && ok "valknut-load --check PASSES inside the sparse worktree" \
-    || bad "valknut-load --check fails inside the sparse worktree"
+    || { bad "valknut-load --check fails inside the sparse worktree"; grep -E 'FAIL|error' "$SCRATCH/check.log" >&2; }
   mkdir -p "$WTP/.pi/extensions" && echo 'export default 3' > "$WTP/.pi/extensions/three.ts"
   [ "$(state_of "$WTP")" = shared-copy ] \
     && ok "a worktree that carries its own tree is named as a second home (state: shared-copy)" \

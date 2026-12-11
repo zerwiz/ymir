@@ -301,6 +301,24 @@ case "${1:-}" in
     [ "$SCOPE" = project ] && OWNER="${OWNER:-$PROJECT}"
     set_ledger_for_scope "$SCOPE" "${OWNER:-}" || exit 2
     require_ledger || exit 2
+    # THE HEART IS THE ONE WRITER OF NUMBERS (plan 126): with the home door on, the heart takes the number,
+    # writes the plan and its index row and commits them in one act. No heart, no number.
+    if [ "$(YMIR_HOME="$HOME_DIR" python3 "$ROOT/bin/vault/home_door.py" mode 2>/dev/null || echo off)" != off ]; then
+      body="$(mktemp)"; trap 'rm -f "$body"' EXIT
+      {
+        printf '# Plan __N__ - %s\nowner: %s\nowner_name: %s\nStatus: open\nPriority: %s\n' "$title" "$SCOPE" "${OWNER:-$PROJECT}" "$priority"
+        [ -n "$from_meeting" ] && printf 'from_meeting: %s\n' "$from_meeting"
+        printf '\n**Opened %s.**\n' "$(bash "$ROOT/bin/time/sol.sh" iso --plain 2>/dev/null | cut -c1-10)"
+      } > "$body"
+      floor="$(board_highest)"; seed=()
+      [ -f "$LEDGER/README.md" ] && seed=(--seed-file "$LEDGER/README.md")
+      claimed="$(YMIR_HOME="$HOME_DIR" python3 "$ROOT/bin/vault/home_door.py" plan --ledger "${LEDGER#$HOME_DIR/}" \
+        --name "__PAD__-${slug}.md" --body-file "$body" --row "| __N__ | [$title](__FILE__) | open |" \
+        --floor "$((10#${floor:-0}))" ${seed[@]+"${seed[@]}"})" || { printf 'plan: FAILED — no plan was created\n' >&2; exit 1; }
+      printf 'created %s\n  shelf: %s (%s)\n  number %s, taken by the heart\n' "$HOME_DIR/${claimed#*$'\t'}" "$LEDGER" "$SCOPE" "${claimed%%$'\t'*}"
+      bash "$ROOT/bin/boards/plan-card-after.sh" "$HOME_DIR/${claimed#*$'\t'}" 2>/dev/null || true
+      exit 0
+    fi
     refuse_stale_ledger || exit 1
     n="$(next_number)"; n="${n:-1}"; pad="$(printf '%03d' "$n")"; f="$LEDGER/${pad}-${slug}.md"
     [ -e "$f" ] && { printf 'plan: %s exists\n' "$f" >&2; exit 1; }
