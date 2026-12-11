@@ -42,7 +42,7 @@ import { execFile, execFileSync, spawn, spawnSync, type ChildProcess } from "nod
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, sep, join } from "node:path";
+import { dirname, isAbsolute, resolve, sep, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, Theme } from "@earendil-works/pi-coding-agent";
 import { Box, Container, Text, type Component } from "@earendil-works/pi-tui";
@@ -239,6 +239,12 @@ function machineStateDir(): string {
 // A seat (Eindri-home) keeps a per-home lock; the primary's lock is machine-global.
 function isSeatHome(): boolean {
   return Boolean(process.env.BROKK_STATE_OVERRIDE) || process.env.BROKK_HOME_KIND === "eindri";
+}
+
+// The machine's OWN primary lock — the one a helm session takes. A seat home keeps a per-home lock
+// under its own state dir, so holding one is no claim to the helm (features council, 2026-12-11).
+function isPrimaryLockPath(): boolean {
+  return resolve(resolvedLockPath()) === resolve(machineStateDir(), "brokk.lock");
 }
 
 function derivedLockPath(): string {
@@ -520,16 +526,28 @@ export default function (pi: ExtensionAPI) {
   // A HELM WITH NO ARM CHILD HEARS NOTHING (2026-12-11). The arm raises a wake into one delivery
   // slot and only a waiting client carries it into the session. The client was started by a tool
   // call and dropped for good once five retries were spent, so a wake sat in the slot for a day.
-  // Every cycle, a helm session without a child gets one back: the one that owns the lock, or the one
-  // that armed before (or sits in the helm's pane) once the lock is nobody's. A lock held by another
-  // live session is never taken.
+  // Every cycle, a helm session without a child gets one back: the one that armed before (or sits in
+  // the helm's pane) once the lock is nobody's, or the machine's own primary holder. A lock held by
+  // another live session is never taken.
+  //
+  // ONLY THE HELM KEEPS AN ARM CLIENT (features council, 2026-12-11). A seat-home Eindri worker OWNS
+  // its own seat lock once session start seats it, so arming on "owned" alone gave every pi worker an
+  // arm client of its own and sometimes a detached watch daemon beside the helm's. Holding a lock is
+  // not being the helm: the helm flag, the helm's remembered herdr pane, or the machine's primary lock
+  // (never a seat home's) may arm here. A deliberate `gna_watch_arm` is still honoured — that is a
+  // hand asking, not a keeper guessing.
   function keepArmed(): void {
     const owner = generation;
     if (!generationIsLive(owner) || owner.child || owner.retryTimer || owner.restoring) return;
     if (Date.now() - gaveUpAt < armKeepBackoffMs) return;
     const ownership = lockOwnership();
     if (ownership === "other") return;
-    if (ownership !== "owned" && !((helm || isRememberedHelmPane()) && lockIsFree())) return;
+    const helmish = helm || isRememberedHelmPane();
+    if (ownership === "owned") {
+      if (!helmish && (isSeatHome() || !isPrimaryLockPath())) return;
+    } else if (!(helmish && lockIsFree())) {
+      return;
+    }
     owner.retryFailures = 0;
     startArm(owner);
   }

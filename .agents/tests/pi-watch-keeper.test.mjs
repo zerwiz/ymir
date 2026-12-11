@@ -52,11 +52,11 @@ lib("typebox", "export const Type = { Object: () => ({}) };\n");
 
 const arm = join(root, "bin", "pi", "syn-watch-arm.sh");
 writeFileSync(arm, `#!/usr/bin/env bash
-echo x >>"$BROKK_STATE_OVERRIDE/starts"
+echo x >>"$KEEPER_TEST_STATE/starts"
 echo "watcher: started pid=$$ recovery-generation=t.$$"
 while :; do
-  if [ -s "$BROKK_STATE_OVERRIDE/.arm.event" ]; then
-    line="$(head -n1 "$BROKK_STATE_OVERRIDE/.arm.event")"; rm -f "$BROKK_STATE_OVERRIDE/.arm.event"
+  if [ -s "$KEEPER_TEST_STATE/.arm.event" ]; then
+    line="$(head -n1 "$KEEPER_TEST_STATE/.arm.event")"; rm -f "$KEEPER_TEST_STATE/.arm.event"
     printf '%s\\n' "$line"; exit 0
   fi
   [ "\${1-}" = "--handling-delivered" ] && exit 0
@@ -73,12 +73,14 @@ for (const [file, body] of [["agents/eindri-handoff.sh", ""], ["time/saga-sessio
 Object.assign(process.env, {
   HOME: work,
   YMIR_HOME: work, BROKK_HOME: root, BROKK_ROOT_OVERRIDE: root, BROKK_STATE_OVERRIDE: state,
+  BROKK_MACHINE_STATE_DIR: join(work, "machine"), KEEPER_TEST_STATE: state,
   BROKK_PI_ARM_KEEP_MS: "200", BROKK_PI_ARM_KEEP_BACKOFF_MS: "200",
   HERDR_PANE_ID: "w9:p9",
 });
 // A state override is a seat home, whose lock is `<state>/.lock` — the scratch one, wherever the temp
-// directory is.
+// directory is. The machine's own primary lock sits beside it under BROKK_MACHINE_STATE_DIR.
 const machineLock = join(state, ".lock");
+const primaryLock = join(work, "machine", "brokk.lock");
 writeFileSync(join(state, ".lock-path"), `${machineLock}\n`);
 
 let failed = 0;
@@ -121,10 +123,23 @@ try {
   await new Promise((r) => setTimeout(r, 700));
   check(starts() === 0, "a session beside a live helm starts no arm client");
 
-  // This session owns the lock (what session start does): the keeper arms it, with no tool call.
+  // A WORKER IS NOT THE HELM (features council, 2026-12-11). This is a seat home (BROKK_STATE_OVERRIDE
+  // names one), and session start seats the session on its OWN seat lock: the keeper sees "owned" and
+  // must still start nothing, or every pi worker gets an arm client and a detached watch daemon.
   rmSync(`${machineLock}.child`, { force: true });
   writeFileSync(machineLock, `${process.pid}\n`);
-  check(await until(() => starts() === 1), "the session that owns the lock is armed within one cycle, by itself");
+  await new Promise((r) => setTimeout(r, 900));
+  check(readFileSync(machineLock, "utf8").trim() === String(process.pid), "the worker really owns its seat lock");
+  check(starts() === 0, "a worker session that owns its seat lock starts no arm client");
+
+  // The machine's PRIMARY helm (no seat marker, the machine's own lock): the keeper arms it, with no
+  // tool call, because holding the primary lock is being the helm.
+  delete process.env.BROKK_STATE_OVERRIDE;
+  let lockPath = primaryLock;
+  mkdirSync(dirname(primaryLock), { recursive: true });
+  writeFileSync(primaryLock, `${process.pid}\n`);
+  writeFileSync(join(state, ".lock-path"), `${primaryLock}\n`);
+  check(await until(() => starts() === 1), "the session that owns the machine's primary lock is armed within one cycle, by itself");
   check(existsSync(join(state, ".pi-helm-pane")), "the helm's pane is remembered");
 
   // The wake: the arm fills its slot, and the line is in the session's turn.
@@ -136,18 +151,18 @@ try {
   // lock without an arm child. The keeper takes nothing from it.
   handlers.session_shutdown();
   await new Promise((r) => setTimeout(r, 300));
-  writeFileSync(machineLock, `${other.pid}\n`);
-  rmSync(`${machineLock}.child`, { force: true });
+  writeFileSync(lockPath, `${other.pid}\n`);
+  rmSync(`${lockPath}.child`, { force: true });
   let before = starts();
   handlers.session_start({}, {});
   await new Promise((r) => setTimeout(r, 900));
-  check(starts() === before && readFileSync(machineLock, "utf8").trim() === String(other.pid), "a live session with no arm child keeps its lock");
+  check(starts() === before && readFileSync(lockPath, "utf8").trim() === String(other.pid), "a live session with no arm child keeps its lock");
 
   // The seat-lock stand-in holds it (no session does): the helm takes it back and arms by itself.
   before = starts();
-  writeFileSync(machineLock, `${standIn.pid}\n`);
+  writeFileSync(lockPath, `${standIn.pid}\n`);
   check(await until(() => starts() > before), "the helm arms again over the seat-lock stand-in");
-  check(readFileSync(machineLock, "utf8").trim() === String(process.pid), "and holds the lock itself");
+  check(readFileSync(lockPath, "utf8").trim() === String(process.pid), "and holds the lock itself");
 } finally {
   handlers.session_shutdown?.();
   other.kill();
