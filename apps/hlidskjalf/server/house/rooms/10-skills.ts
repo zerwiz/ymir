@@ -281,7 +281,8 @@ async function save(ctx: HouseCtx, b: { shelf?: string; path?: string; body?: st
   return json({ ok: true, file: target, owner, warnings, index: idx, shipped });
 }
 
-async function install(ctx: HouseCtx, b: { url?: string; name?: string; branch?: string; description?: string; body?: string }) {
+/** A pack by the vendor road, or a new home skill. The Plugins room installs skill packs through here. */
+export async function install(ctx: HouseCtx, b: { url?: string; name?: string; branch?: string; description?: string; body?: string }) {
   const sh = await shelves(ctx);
   if (b.url) {
     const url = String(b.url).trim();

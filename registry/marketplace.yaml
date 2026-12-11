@@ -1,0 +1,45 @@
+# The House gate's marketplace (plan 259 §15.9, track C item 3) — public items Ymir knows, installable from
+# Hlidskjalf's Plugins room through the roads that already exist:
+#   pi-package   `pi install <source>` (pi's own package road; pi keeps them in ~/.pi/agent/npm)
+#   skill-pack   the vendor road, bin/agents/skill-vendor-sync.sh (the pack lands on the home shelf)
+# Public facts only: a package name, its upstream, its licence, one line of what it does (read from the
+# package itself). The packages Ymir REQUIRES are named once, in .agents/harnesses/pi.yaml `packages:`,
+# never here; the room marks them required by reading that list. Any other source can be typed in the room.
+version: 1
+items:
+  - id: pi-mcp-adapter
+    kind: pi-package
+    source: npm:pi-mcp-adapter
+    what: MCP servers in pi — the record doors and the ymir door reach a pi session through it
+    upstream: https://github.com/nicobailon/pi-mcp-adapter
+    license: MIT
+  - id: pi-web-access
+    kind: pi-package
+    source: npm:pi-web-access
+    what: web search, URL fetching, GitHub repository cloning and PDF extraction in pi
+    upstream: https://github.com/nicobailon/pi-web-access
+    license: MIT
+  - id: pi-telegram
+    kind: pi-package
+    source: npm:@llblab/pi-telegram
+    what: a Telegram runtime for pi — the seat's own bot
+    upstream: https://github.com/llblab/pi-telegram
+    license: MIT
+  - id: rpiv-ask-user-question
+    kind: pi-package
+    source: npm:@juicesharp/rpiv-ask-user-question
+    what: a structured question the model can put to you instead of guessing
+    upstream: https://github.com/juicesharp/rpiv-mono
+    license: MIT
+  - id: pi-hermes-memory
+    kind: pi-package
+    source: npm:pi-hermes-memory
+    what: persistent memory, session search and secret scanning for pi
+    upstream: https://github.com/chandra447/pi-hermes-memory
+    license: MIT
+  - id: mattpocock-skills
+    kind: skill-pack
+    source: https://github.com/mattpocock/skills
+    what: a developer's skill pack, synced with its upstream layout and names
+    upstream: https://github.com/mattpocock/skills
+    license: MIT
