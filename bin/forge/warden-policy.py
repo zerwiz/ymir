@@ -64,6 +64,20 @@ except ImportError:  # the policy is YAML; without a parser nothing can be judge
     print("warden-policy: python3-yaml is required to read wardens.yaml", file=sys.stderr)
     sys.exit(2)
 
+# THE C PARSER, AND ONE PARSE PER FILE (plan 409, 2026-12-11). The project registry is half a megabyte; the
+# pure-Python SafeLoader took about 5 s to read it, and review-watch called this door 22 times a pass (once to list
+# the kept repositories, once more per repository), so a pass on the heart cost minutes of CPU. libyaml's
+# CSafeLoader is the same safe loader in C (about 0.3 s); a file is parsed once per process and reused.
+_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+_PARSED: dict = {}
+
+
+def load_yaml(path: Path):
+    key = str(path)
+    if key not in _PARSED:
+        _PARSED[key] = yaml.load(path.read_text(encoding="utf-8"), Loader=_LOADER)  # noqa: S506 — a safe loader
+    return _PARSED[key]
+
 # The outward register. `seat` is how a door comes to be running on a machine: `timer` and `cron`
 # are seated by install/update and are gated by `on`; `hand` is a door a person invokes now, so it
 # is never seated and never held off — it is gated by the repository, the identity and the record.
@@ -146,7 +160,7 @@ def load_policy(home: Path, machine: str) -> tuple[dict, str]:
     if not path.exists():
         return {}, f"no wardens.yaml for {machine} ({path}) — every seated door is off"
     try:
-        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        doc = load_yaml(path)
     except (OSError, yaml.YAMLError) as exc:
         return {}, f"{path} cannot be read ({exc.__class__.__name__}) — treated as 'no door named'"
     if doc is None:
@@ -224,7 +238,7 @@ def owned_repos(home: Path) -> tuple[set[str], str]:
     """Every `owner/repo` the operator's registry claims, lowercased, and the path it came from."""
     path = registry_path(home)
     try:
-        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        doc = load_yaml(path) or {}
     except (OSError, yaml.YAMLError) as exc:
         return set(), f"{path} does not answer ({exc.__class__.__name__})"
     found: set[str] = set()
@@ -276,7 +290,7 @@ def operator_logins(home: Path) -> list[str]:
         return [v.lower() for v in _as_list(env)]
     path = Path(os.environ.get("YMIR_OPERATOR_FILE") or home / "hodd" / "identity" / "operator.yaml")
     try:
-        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        doc = load_yaml(path) or {}
     except (OSError, yaml.YAMLError):
         return []
     if not isinstance(doc, dict):
@@ -301,7 +315,7 @@ def author_merges(home: Path, target: str) -> tuple[bool, str]:
     target = target.strip().strip("/").removesuffix(".git").lower()
     path = registry_path(home)
     try:
-        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        doc = load_yaml(path) or {}
     except (OSError, yaml.YAMLError) as exc:
         return False, f"{path} does not answer ({exc.__class__.__name__})"
     for row in (doc.get("projects") or []):
@@ -327,7 +341,7 @@ def kept_repos(home: Path) -> list[str]:
     logins = set(operator_logins(home))
     path = registry_path(home)
     try:
-        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        doc = load_yaml(path) or {}
     except (OSError, yaml.YAMLError):
         return []
     found: set[str] = set()
@@ -365,7 +379,7 @@ def _truthy(value) -> bool | None:
 def review_projects(home: Path) -> tuple[list[dict], str]:
     path = registry_path(home)
     try:
-        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        doc = load_yaml(path) or {}
     except (OSError, yaml.YAMLError) as exc:
         return [], f"{path} does not answer ({exc.__class__.__name__})"
     kept = set(kept_repos(home))

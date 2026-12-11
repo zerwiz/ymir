@@ -109,8 +109,11 @@ if [ "${#REPOS[@]}" -eq 0 ] && [ "$KEEPER" = 1 ] && [ -z "${YMIR_REVIEW_REPOS:-}
   # merely tracks; the keeper never judges, comments or merges there (review of #863, 2026-11-21).
   mapfile -t REPOS < <(python3 "$ROOT/bin/forge/warden-policy.py" kept 2>/dev/null | sed -n 's/^  "\(.*\)"$/\1/p')
   [ "${#REPOS[@]}" -gt 0 ] || die "no repository is kept (warden-policy.py kept: none owned by the operator's login, none marked git.keep: true) — the keeper has nothing it may watch"
+  # the list IS the kept list: asking `keeps` again for each of them read the registry once more per repository
+  # (22 reads of a half-megabyte file a pass on the heart, plan 409's first finding, 2026-12-11)
+  REPOS_ARE_KEPT=1
 fi
-if [ "$KEEPER" = 1 ]; then
+if [ "$KEEPER" = 1 ] && [ "${REPOS_ARE_KEPT:-0}" != 1 ]; then
   # an explicit --repo or YMIR_REVIEW_REPOS is filtered by the same law: a repository that is not kept
   # is dropped by name, never watched. YMIR_REVIEW_REPOS is read HERE, before the filter (review of
   # #863, second rework): read after it, REPOS was still empty and the keeper died with 'no kept
@@ -280,14 +283,23 @@ PY
         </dev/null >/dev/null 2>&1; then okw=1; fi
     [ "$okw" = 1 ]
   }
-  clone_of() {  # <owner/repo> → the local clone the registry names for it (this tree for its own origin)
+  # one registry read per repository per pass, not one per PR (plan 409, 2026-12-11): gimle's four open PRs read the
+  # half-megabyte registry four times to learn the same "no local clone"
+  # (called in this shell, never in $(…): a subshell would forget the answer). Sets CLONE_OF.
+  declare -A CLONE_SEEN=()
+  clone_of() {  # <owner/repo> → CLONE_OF
+    local k; k="$(printf '%s' "$1" | tr 'A-Z' 'a-z')"
+    [ -n "${CLONE_SEEN[$k]+x}" ] || CLONE_SEEN[$k]="$(clone_lookup "$1")"
+    CLONE_OF="${CLONE_SEEN[$k]}"
+  }
+  clone_lookup() {  # <owner/repo> → the local clone the registry names for it (this tree for its own origin)
     local r="$1" mine
     mine="$(git -C "$ROOT" remote get-url origin 2>/dev/null | sed -E 's#\.git$##; s#^.*github\.com[:/]##' | tr 'A-Z' 'a-z')"
     if [ "$mine" = "$(printf '%s' "$r" | tr 'A-Z' 'a-z')" ]; then printf '%s\n' "${YMIR_REVIEW_PROJECT:-$ROOT}"; return; fi
     python3 - "${PROJECTS_YAML:-$_fleet_home/hodd/identity/projects.yaml}" "$r" "$_fleet_home" <<'PY' 2>/dev/null
 import os, sys, yaml
 path, want, home = sys.argv[1], sys.argv[2].lower(), sys.argv[3]
-try: doc = yaml.safe_load(open(path)) or {}
+try: doc = yaml.load(open(path), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader)) or {}
 except Exception: doc = {}
 for row in doc.get("projects") or []:
     if not isinstance(row, dict): continue
@@ -371,7 +383,7 @@ PY
       if [ "$seat_here" = 1 ] && [ "$inflight" -eq 0 ] && [ "$spawned" -eq 0 ]; then
         # the judge sits in a worktree of THAT repository's clone, never this one's (a judge of
         # another repo inside ymir's tree would fetch the wrong origin)
-        proj="$(clone_of "$repo")"
+        clone_of "$repo"; proj="$CLONE_OF"
         if [ -z "$proj" ]; then
           printf '  "%s#%s","%s","no local clone of %s is named in the registry (local_clone or repo) — cannot seat a judge here"\n' \
             "$repo" "$num" "${head:0:12}" "$repo"
@@ -391,7 +403,7 @@ PY
         handoff_host="${dev_hosts[$((handed % ${#dev_hosts[@]}))]}"
         # the line carries the repository and its clone, resolved from the registry (the home is the
         # fleet's, so the path is the receiving seat's too): a judge must sit in THAT repo's clone
-        hproj="$(clone_of "$repo")"
+        clone_of "$repo"; hproj="$CLONE_OF"
         line="review PR $url ($repo) at head ${head:0:12} with the judge (harness $judge_h) in a herdr pane on your seat — $([ "$seat_here" = 1 ] && echo "the keeper's judge is busy" || echo "the keeper has no $judge_h CLI"): bin/agents/eindri-review-spawn.sh --pr $url${hproj:+ --project $hproj}"
         if [ "$DRY" = 1 ]; then
           printf '  "%s#%s","%s","would hand to %s"\n' "$repo" "$num" "${head:0:12}" "$handoff_host"

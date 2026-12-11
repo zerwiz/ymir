@@ -84,7 +84,8 @@ def lifecycle(project: str) -> str:
     """The stage the project registry records for the project, or ""."""
     try:
         import yaml
-        doc = yaml.safe_load((home() / "hodd/identity/projects.yaml").read_text(encoding="utf-8")) or {}
+        doc = yaml.load((home() / "hodd/identity/projects.yaml").read_text(encoding="utf-8"),
+                        Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader)) or {}
         for row in doc.get("projects") or []:
             if row.get("id") == project:
                 value = ((row.get("handling") or {}).get("lifecycle") or {}).get("value")

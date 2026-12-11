@@ -406,8 +406,13 @@ def render_entry(entry: dict, pin: Path, overrides: dict[str, str]) -> dict[str,
     files = {f"{name}.service": "\n".join(lines) + "\n"}
     t = entry.get("timer")
     if t:
+        # `from: end` counts the interval from the END of a pass (OnUnitInactiveSec), so a pass longer than the
+        # interval is followed by a rest, not at once by the next pass. The default counts from the start
+        # (OnUnitActiveSec). Plan 409's first finding (2026-12-11): review-watch's pass outgrew its 3 minutes and the
+        # timer ran it back to back, about one core around the clock.
+        on = "OnUnitInactiveSec" if str(t.get("from", "start")) == "end" else "OnUnitActiveSec"
         tl = ["[Unit]", f"Description={s(t['description'])}", "", "[Timer]",
-              f"OnBootSec={s(t['boot'])}", f"OnUnitActiveSec={s(t['every'])}"]
+              f"OnBootSec={s(t['boot'])}", f"{on}={s(t['every'])}"]
         if t.get("accuracy"):
             tl.append(f"AccuracySec={t['accuracy']}")
         tl += [f"Unit={name}.service", "", "[Install]", "WantedBy=timers.target"]
