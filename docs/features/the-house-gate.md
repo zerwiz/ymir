@@ -13,7 +13,7 @@ through their JSON routes, below.
 
 ## The rooms
 
-Each room has its own page. A room is marked *planned* until its pull request lands.
+Each room has its own page. Every room of track C is built.
 
 - **Skills** — list, inspect, edit, install, retire and restore skills on every shelf:
   [the-house-skills.md](the-house-skills.md)
@@ -32,7 +32,7 @@ Each room has its own page. A room is marked *planned* until its pull request la
 
 - **Snippets** — saved prompts in the home, shared per Gimlé place: [the-house-snippets.md](the-house-snippets.md)
 
-- **Themes** — planned (item 7)
+- **Themes** — the house's accent and density, chosen once and worn by every surface: [the-house-themes.md](the-house-themes.md)
 
 ## What you need
 
@@ -90,3 +90,4 @@ reached the home.
 - 2026-12-11 — the same worker (item 4): the Connections room is built; its line points at its page.
 - 2026-12-11 — the same worker (item 5): the Harnesses room is built; its line points at its page.
 - 2026-12-11 — the same worker (item 6): the Snippets room is built; its line points at its page.
+- 2026-12-11 — the same worker (item 7): the Themes room is built; every room's line points at its page; the House's tab row keeps whole words on one line that scrolls sideways on a phone.

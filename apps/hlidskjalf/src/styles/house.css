@@ -270,3 +270,42 @@
 .house-gate .data-table td .btn {
   white-space: nowrap;
 }
+/* Themes: an accent is a card with its colour, what it may carry, and its name */
+.house-swatch {
+  flex-direction: row;
+  align-items: center;
+  text-align: left;
+  cursor: pointer;
+  min-height: 44px;
+}
+.house-swatch[aria-pressed='true'] {
+  border-color: var(--realm-tint);
+  box-shadow: inset 3px 0 0 var(--realm-tint);
+}
+.house-swatch-chip {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--ymir-steel-1);
+  background: var(--realm-tint);
+  flex-shrink: 0;
+}
+.house-gate input[type='color'] {
+  width: 64px;
+  padding: 2px;
+  background: var(--ymir-bg-0);
+  border: 1px solid var(--ymir-steel-1);
+  border-radius: var(--ymir-radius);
+}
+/* The House's own tab row: whole words on one line that scrolls sideways on a phone, never a word cut in two */
+.house-gate .stage-head > .stream-tabs {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  max-width: 100%;
+  scrollbar-width: thin;
+}
+.house-gate .stage-head > .stream-tabs .stream-tab {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  min-height: 44px;
+}
