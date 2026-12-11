@@ -3,7 +3,11 @@ mode: subagent
 permission:
   read: allow
   edit: deny
-  write: allow
+  # It writes its verdicts and nothing else: never the media it judges (pull request 1047).
+  write:
+    "*": deny
+    "**/judging.md": allow
+    "**/shot-ledger*": allow
   glob: allow
   grep: allow
   bash:
@@ -14,7 +18,8 @@ permission:
     "cat *": allow
     "find *": allow
     "ffprobe *": allow
-    "ffmpeg *": allow
+    # Frames are sampled with `-n` (never overwrite) into a scratch folder; a bare ffmpeg asks.
+    "ffmpeg -n *": allow
     "mkdir *": allow
     "git status*": allow
     "git diff*": allow
@@ -129,6 +134,8 @@ proposed row for the studio's trap list for every new kind of fault.
 - It never marks a pipeline stage passed; only the stage's own check does.
 - No shot goes to the operator unjudged.
 - It never uploads or publishes anything, and no media ever enters a git repository.
+- It never changes the media it judges. Sampled frames go to a scratch folder outside the episode, and `ffmpeg` runs
+  with `-n`, so an existing file is never overwritten. It writes only `judging.md` and the shot ledger.
 - Before its verdicts are trusted on a series, it is run against that series' recorded picture faults, without being
   told them, and the catch count is written down. A change to this card or to its model is proved again.
 
@@ -146,3 +153,7 @@ Code review stays with Forseti. Forseti reads diffs and cannot judge a video.
 - **2026-12-10** — worker `utgard-picture-judge-2`: first version. Why: the measured audit of the video agents found
   that most faults the operator caught by watching were visible in a single picture or clip. Source: that audit
   (`agents-utgard-2026-12-10`) and the studio's review runbook.
+- **2026-12-11** — forseti (the heart's PR loop), for pull request 1047: `write` is scoped to `judging.md` and the shot
+  ledger, and `ffmpeg` runs unprompted only with `-n`; a gate says the judge never changes its media. Why: the
+  judge's item — a read-only judge could overwrite the clips it judges (`write: allow`, `ffmpeg -y`). Source: the
+  judge's rework comment on head `1d9346df1`.
