@@ -1769,22 +1769,43 @@ def run_daemon(
     stat_reader: Callable[[int], str] | None = None,
     signal_zero: Callable[[int], None] | None = None,
     signal_installer: Callable[[Callable[[], None]], None] | None = None,
+    kill: Callable[[int, int], None] = os.kill,
 ) -> int:
     """The one loop, in the foreground — the unit's ExecStart.
 
     IDLE-NOT-DEAD: a dead or absent session owner is RECORDED, never a reason to
     exit. The arm stands for the next session; the durable queue holds whatever
     was raised while none was seated.
+
+    THE UNIT OUTRANKS A DETACHED ARM. A client that finds no lease seats a detached daemon, and
+    the unit that starts after it used to refuse and exit 0: `Restart=always` turned that into ten
+    starts in twenty seconds and a unit `failed` for good (2026-12-11). Under systemd the arm asks a
+    detached holder to stop and takes its place; behind any other holder it stands by and stays up.
     """
     mode = env.get("SYN_WATCH_MODE", "") or "daemon"
     mine = os.getpid()
     paths.state.mkdir(parents=True, exist_ok=True)
 
-    if lease_alive(paths, stat_reader=stat_reader, signal_zero=signal_zero) and read_lease(paths.lease).get(
-        "pid", ""
-    ) != str(mine):
-        say_err(f"refusing — an arm for {paths.state} is already up (pid {read_lease(paths.lease).get('pid', '')})")
-        return 0
+    told = ""
+    while lease_alive(paths, stat_reader=stat_reader, signal_zero=signal_zero):
+        holder = read_lease(paths.lease)
+        other = holder.get("pid", "")
+        if other == str(mine):
+            break
+        if mode != "systemd":
+            say_err(f"refusing — an arm for {paths.state} is already up (pid {other})")
+            return 0
+        if other != told:
+            told = other
+            if holder.get("mode") == "daemon":
+                say_err(f"taking over from the detached arm pid {other} — the unit is the arm of {paths.state}")
+                try:
+                    kill(int(other), signal.SIGTERM)
+                except OSError as exc:
+                    say_err(f"could not stop pid {other} ({exc}); standing by until it ends")
+            else:
+                say_err(f"standing by — the arm pid {other} ({holder.get('mode', 'unknown')}) holds {paths.state}")
+        sleep(paths.poll_seconds)
 
     generation = next_generation(paths)
     helm = identity_mod.resolve(env, runner=runner)
