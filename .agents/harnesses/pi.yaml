@@ -44,3 +44,12 @@ capabilities:
   hooks: full                # extensions subscribe to lifecycle events
   resume: full
   mcp: full
+# THE CLI ITSELF (plan 259 §15.9, track C item 5): how its version is read and how it is updated, by road.
+# bin/seat/harness-cli.sh reads where the binary really lives: a mise tool is upgraded by mise, an npm
+# package by npm, anything else by the harness's own updater (self_update). Never a second install beside it.
+cli:
+  label: "pi"
+  version: "pi --version"
+  self_update: "pi update self"
+  npm: "@earendil-works/pi-coding-agent"
+  mise: "pi"
