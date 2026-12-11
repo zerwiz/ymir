@@ -29,6 +29,13 @@ bin/vault/hodd.sh path                          # the hoard root
 ls "$(bin/vault/hodd.sh path)"/../svartalfaheim/*/projects/*/plans/ 2>/dev/null
 ```
 
+**Open a plan.** The door takes the next free number. A number another plan already
+holds, on this seat or on origin, is refused and the file that holds it is named:
+
+```bash
+bin/records/plan.sh new <slug> --title "<title>" --project <project>
+```
+
 **Append to Runes** — a significant action is recorded by the runtime; you rarely call
 it by hand, but you can:
 
@@ -114,3 +121,4 @@ what the plan says, and `opened` when it says nothing.
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-11** — Eindri plan-ledger-hygiene: added how to open a plan, and that a taken number is refused.
