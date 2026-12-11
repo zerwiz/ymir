@@ -79,6 +79,9 @@ bin/vault/home-sync.sh status
 - **Heart down:** you read your backup. Your writes wait in a journal and are sent in order later. You cannot take a
   new plan number until the heart answers.
 - **A file you have changed and not shipped is never overwritten** by the backup refresh.
+- **A refresh that is cut short finishes itself.** The backup writes the heart's files first and moves its HEAD last,
+  and it records the move it is making before it starts, so a timeout, a killed probe or a crash is picked up by the
+  next refresh instead of leaving an old copy of a file where the heart has newer text.
 - One write is limited to about 12 MB.
 - The canary shows a "Needs you" row when writes are waiting, when one was refused, or when the backup is stale.
 
@@ -94,3 +97,6 @@ bin/vault/home-sync.sh status
 ## CHANGE LOG
 
 - **2026-12-11** — an Eindri (errand heart-home-door): written with the feature (plan 126).
+- **2026-12-11** — an Eindri (errand rework-1042-ba71226): *Notes and limits* now says a refresh that is cut short
+  finishes itself. Why: the judge on pull request #1042 found the refresh could leave the heart's newer files behind
+  as stale copies, which the next ship sent back over the heart's own text (source: the judge's item on PR #1042).

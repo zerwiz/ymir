@@ -92,6 +92,37 @@ def add_line(seat: client.Seat, rel: str, line: str) -> None:
         handle.write(line + "\n")
 
 
+def cut_short(seat: client.Seat, verb: str) -> None:
+    """Make the seat's git die at its next `verb`, as a timeout or a crash would."""
+    real = seat.repo.run
+
+    def run(*args, **kwargs):
+        if args and args[0] == verb:
+            seat.repo.run = real
+            raise client.Down(f"cut short at git {verb}")
+        return real(*args, **kwargs)
+
+    seat.repo.run = run
+
+
+def cut_after_the_move(seat: client.Seat) -> None:
+    """Die once HEAD has moved and the seat's own notes are being cleared."""
+    real = seat.save
+
+    def save(notes):
+        if not notes.get("refreshing"):
+            seat.save = real
+            raise client.Down("cut short after the move")
+        real(notes)
+
+    seat.save = save
+
+
+CUTS = {"before the files": lambda seat: cut_short(seat, "checkout"),
+        "at the move": lambda seat: cut_short(seat, "reset"),
+        "after the move": cut_after_the_move}
+
+
 # ── the four proofs ─────────────────────────────────────────────────────────
 def test_a_stale_write_is_refused_and_nothing_is_lost(fleet):
     a, b = fleet.seat("a"), fleet.seat("b")
@@ -252,6 +283,47 @@ def test_the_backup_follows_the_heart_and_keeps_what_was_not_shipped(fleet):
     assert git(b.home, "rev-parse", "HEAD") == git(fleet.heart, "rev-parse", "HEAD")
     b.sync()
     assert fleet.says(LOG) == '{"n":0}\n{"from":"a"}\n{"unsent":true}\n'
+
+
+# ── a refresh the clock cut short (the judge's item, PR #1042) ─────────────────────────────────
+@pytest.mark.parametrize("how", list(CUTS))
+def test_a_refresh_cut_short_never_sends_the_hearts_own_text_back(fleet, how):
+    """A refresh interrupted between the move and its files leaves no stale copy behind: the next
+    pass finishes it, and a ship of the path the seat still holds cannot revert the heart."""
+    a, b = fleet.seat("a"), fleet.seat("b")
+    write(a, DOC, "two\n")
+    assert a.ship("a", [DOC])["refused"] == []
+    assert fleet.says(DOC) == "two\n"
+
+    CUTS[how](b)
+    with pytest.raises(client.Down):
+        b.refresh()
+
+    b.ship(f"b names {DOC}", [DOC])
+    assert fleet.says(DOC) == "two\n", "a cut refresh sent the heart's own newer text back over it"
+
+    b.sync()
+    assert (b.home / DOC).read_text() == "two\n", "the next pass finishes the move it started"
+    assert git(b.home, "rev-parse", "HEAD") == git(fleet.heart, "rev-parse", "HEAD")
+    assert git(b.home, "status", "--porcelain") == ""
+
+
+def test_a_cut_refresh_finishes_without_doubling_the_seats_own_lines(fleet):
+    a, b = fleet.seat("a"), fleet.seat("b")
+    add_line(a, LOG, '{"from":"a"}')
+    assert a.ship("log", [LOG])["refused"] == []
+    add_line(b, LOG, '{"unsent":true}')
+
+    cut_short(b, "checkout")
+    with pytest.raises(client.Down):
+        b.refresh()
+    for _ in range(2):
+        b.refresh()
+
+    assert (b.home / LOG).read_text() == '{"n":0}\n{"from":"a"}\n{"unsent":true}\n'
+    added = [line for line in git(b.home, "diff", "--unified=0", "--", LOG).splitlines()
+             if line.startswith("+") and not line.startswith("+++")]
+    assert added == ['+{"unsent":true}'], "the seat's own line waits in the working tree, once"
 
 
 def test_the_door_refuses_what_must_not_enter(fleet):

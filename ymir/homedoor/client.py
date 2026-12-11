@@ -256,58 +256,86 @@ class Seat:
         return head
 
     def refresh(self) -> dict:
-        """Move the backup to the heart's head. A file changed here and not on the heart yet stays."""
+        """Move the backup to the heart's head. A file changed here and not on the heart yet stays.
+
+        The decision is recorded in state.json before a file is touched, every file is written
+        before HEAD moves, and the record is cleared last: a refresh cut short (the session-start
+        timeout, a killed canary probe, a crash) is finished by the next one from the head it was
+        planned from. Moving HEAD first would leave the heart's newer files behind as stale
+        working copies, which the next ship would send back over the heart's own text.
+        """
         with self.lock():
+            notes = self.notes()
+            if notes.get("refreshing"):          # a refresh was cut short: finish it before planning
+                self._apply(notes, notes["refreshing"])
             new = self.fetch_head()
             notes = self.notes()
-            old = self.repo.head()
-            if self.repo.ok("rev-parse", "-q", "--verify", "MERGE_HEAD"):
-                raise DoorError("a merge is open in this seat's home — finish it first", 3)
-            if self.repo.ok("merge-base", old, new):
-                fork = self.repo.out("merge-base", old, new)
-            else:
-                raise DoorError("this home shares no history with the heart's", 3)
-            local_commits = self._diff(fork, old)
-            waiting = {row["path"] for _, e in self.pending() for row in e["body"].get("files", [])}
-            waiting |= {e["body"]["path"] for _, e in self.pending() if e["kind"] == "append"}
-            update, remove, held, tails = [], [], dict(notes["held"]), {}
-            for rel in sorted(self._diff(fork, new) | local_commits | set(held)):
-                theirs, mine = self.repo.blob(new, rel), self.repo.file_hash(rel)
-                was = held.pop(rel, None) or self.repo.blob(fork, rel)
-                known = notes["known"].get(rel, {}).get("hash")
-                if mine == theirs:
-                    continue
-                clean = mine == was or mine == known or (rel not in local_commits and mine == self.repo.blob(old, rel))
-                if not clean and (self.home / rel).is_file() and is_append_only(self.repo, rel) and rel not in waiting:
-                    local = self.repo.cleaned(rel)
-                    found = self.new_lines(rel, local, notes)
-                    if found is not None:
-                        taken = self._taken_file(rel)
-                        # lines never queued are carried over onto the heart's copy
-                        tails[rel] = found[0] if taken.is_file() or rel not in local_commits else b""
-                        clean = rel not in local_commits or taken.is_file()
-                if clean:
-                    (update if theirs != ABSENT else remove).append(rel)
-                else:
-                    held[rel] = was
-            if old != new:
-                if not self.repo.is_ancestor(old, new):
-                    self.repo.run("update-ref", f"refs/ymir/before-door/{int(time.time())}", old)
-                self.repo.run("reset", "-q", new)      # HEAD and index only; no file is touched
-            for rel in update:
-                self.repo.run("checkout", "-q", new, "--", rel)
-            for rel in remove:
-                (self.home / rel).unlink(missing_ok=True)
-            for rel in set(update) | set(remove):
-                self._taken_file(rel).unlink(missing_ok=True)
-                if tails.get(rel):
-                    with open(self.home / rel, "ab") as handle:
-                        handle.write(tails[rel])
-            notes["held"] = held
-            notes["known"] = {r: k for r, k in notes["known"].items() if not self.repo.is_ancestor(k["commit"], new)}
-            notes["refreshed_at"], notes["head"] = int(time.time()), new
+            plan = self._plan(notes, new)
+            notes["refreshing"] = plan
             self.save(notes)
-            return {"head": new, "updated": len(update) + len(remove), "held": sorted(held)}
+            return self._apply(notes, plan)
+
+    def _plan(self, notes: dict, new: str) -> dict:
+        """What the move from HEAD to the heart's head does to this seat's files."""
+        old = self.repo.head()
+        if self.repo.ok("rev-parse", "-q", "--verify", "MERGE_HEAD"):
+            raise DoorError("a merge is open in this seat's home — finish it first", 3)
+        if not self.repo.ok("merge-base", old, new):
+            raise DoorError("this home shares no history with the heart's", 3)
+        fork = self.repo.out("merge-base", old, new)
+        local_commits = self._diff(fork, old)
+        waiting = {row["path"] for _, e in self.pending() for row in e["body"].get("files", [])}
+        waiting |= {e["body"]["path"] for _, e in self.pending() if e["kind"] == "append"}
+        update, remove, held, tails = [], [], dict(notes["held"]), {}
+        for rel in sorted(self._diff(fork, new) | local_commits | set(held)):
+            theirs, mine = self.repo.blob(new, rel), self.repo.file_hash(rel)
+            was = held.pop(rel, None) or self.repo.blob(fork, rel)
+            known = notes["known"].get(rel, {}).get("hash")
+            if mine == theirs:
+                continue
+            clean = mine == was or mine == known or (rel not in local_commits and mine == self.repo.blob(old, rel))
+            if not clean and (self.home / rel).is_file() and is_append_only(self.repo, rel) and rel not in waiting:
+                local = self.repo.cleaned(rel)
+                found = self.new_lines(rel, local, notes)
+                if found is not None:
+                    taken = self._taken_file(rel)
+                    # lines never queued are carried over onto the heart's copy
+                    tails[rel] = found[0] if taken.is_file() or rel not in local_commits else b""
+                    clean = rel not in local_commits or taken.is_file()
+            if clean:
+                (update if theirs != ABSENT else remove).append(rel)
+            else:
+                held[rel] = was
+        return {"old": old, "new": new, "update": update, "remove": remove, "held": held,
+                "tails": {r: base64.b64encode(t).decode() for r, t in tails.items()}}
+
+    def _apply(self, notes: dict, plan: dict) -> dict:
+        """Do a planned refresh, twice if need be: every step writes the same bytes again."""
+        old, new, update, remove, tails = (plan["old"], plan["new"], plan["update"], plan["remove"],
+                                           plan["tails"])
+        for rel in update:
+            self.repo.run("checkout", "-q", new, "--", rel)
+        for rel in remove:
+            (self.home / rel).unlink(missing_ok=True)
+        for rel, tail in tails.items():
+            # the seat's lines never queued ride on the heart's copy; the whole file is written, so
+            # finishing an interrupted refresh writes the same bytes instead of appending them twice
+            body = b"" if rel in remove else self.repo.content(self.repo.blob(new, rel))
+            write_atomic(self.home / rel, body + base64.b64decode(tail))
+        for rel in set(update) | set(remove):
+            self._taken_file(rel).unlink(missing_ok=True)
+        if old != new:
+            if not self.repo.is_ancestor(old, new):
+                self.repo.run("update-ref", f"refs/ymir/before-door/{int(time.time())}", old)
+            # HEAD moves only once every file is written, and the index with it: a crash here
+            # leaves files that already match new, never files that trail it
+            self.repo.run("reset", "-q", new)      # HEAD and index only; no file is touched
+        notes["held"] = dict(plan["held"])
+        notes["known"] = {r: k for r, k in notes["known"].items() if not self.repo.is_ancestor(k["commit"], new)}
+        notes["refreshed_at"], notes["head"] = int(time.time()), new
+        notes.pop("refreshing", None)
+        self.save(notes)
+        return {"head": new, "updated": len(update) + len(remove), "held": sorted(plan["held"])}
 
     def _diff(self, a: str, b: str) -> set[str]:
         listed = self.repo.run("diff", "--name-only", "--no-renames", "-z", a, b).stdout.decode()
@@ -344,8 +372,9 @@ class Seat:
             notes = self.notes()
             notes["held"].pop(rel, None)
             notes["known"][rel] = {"hash": answer["hash"], "commit": answer["head"]}
-            self._taken_file(rel).unlink(missing_ok=True)
+            # the notes that hold the base are durable before the marker they replace is dropped
             self.save(notes)
+            self._taken_file(rel).unlink(missing_ok=True)
         return aside
 
     def settle_refused(self, since: set[Path]) -> None:
