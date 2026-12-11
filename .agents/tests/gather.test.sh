@@ -29,7 +29,22 @@ git -C "$REPO" config user.name t
 git -C "$REPO" remote add origin "$ORIGIN"
 
 mkdir -p "$REPO/bin/forge" "$REPO/.pi" "$REPO/RULES" "$REPO/docs"
-cp "$ROOT/bin/forge/gather.sh" "$ROOT/bin/forge/yggdrasil.sh" "$REPO/bin/forge/"
+cp "$ROOT/bin/forge/gather.sh" "$ROOT/bin/forge/yggdrasil.sh" "$ROOT/bin/forge/warden-lib.sh" "$REPO/bin/forge/"
+# The warden law is the real library; only its two outside answers are stood in, so the test never
+# reads this machine's fleet registry or asks GitHub who it is: a policy reader that names a scratch
+# machine and claims the scratch repository, and a `gh` that answers `api user`.
+cat >"$TMP/policy.py" <<'EOF'
+import sys
+verb = sys.argv[1] if len(sys.argv) > 1 else ""
+if verb in ("name", "heart"):
+    print("scratch")
+elif verb == "get":
+    print(sys.argv[sys.argv.index("--default") + 1] if "--default" in sys.argv else "")
+EOF
+mkdir -p "$TMP/shim"
+printf '#!/usr/bin/env bash\n[ "$1 $2" = "api user" ] && { echo scratch-login; exit 0; }\nexit 1\n' >"$TMP/shim/gh"
+chmod +x "$TMP/shim/gh"
+export WARDEN_POLICY="$TMP/policy.py" PATH="$TMP/shim:$PATH"
 # A stand-in PR door: prints a URL and records that it was called once.
 cat >"$REPO/bin/forge/pr-open.sh" <<'EOF'
 #!/usr/bin/env bash
@@ -104,7 +119,8 @@ branch eindri/c3 docs/c3.md "after"
 out="$(bash "$G" c1 c2 c3 --no-pr 2>&1)"; rc=$?
 [ "$rc" = 3 ] && ok "a conflict exits 3" || bad "a conflict exited $rc: $out"
 case "$out" in *eindri/c2*docs/shared.md*) ok "the conflict names the branch and the file" ;; *) bad "the conflict report is wrong: $out" ;; esac
-batch="$(ls "$STATE/gather" | grep -v "$(basename "$pb" | sed 's#.*/##')" | sed 's/\.manifest$//' | tail -1)"
+batch="$(printf '%s\n' "$out" | sed -n 's/^gather: batch \([^ ]*\) in .*/\1/p')"
+[ -n "$batch" ] && [ "yggdrasil/$batch" != "$pb" ] && ok "a second batch has its own name, even inside the same second" || bad "the second batch has no name of its own: '$batch'"
 wt="$(grep '^worktree=' "$STATE/gather/$batch.manifest" | cut -d= -f2-)"
 bash "$G" --continue "$batch" --no-pr >/dev/null 2>&1 && bad "--continue went on with conflicts unresolved" || ok "--continue refuses while conflicts remain"
 printf 'both sides\n' > "$wt/docs/shared.md"

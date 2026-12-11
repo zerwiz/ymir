@@ -39,6 +39,7 @@ GATE_FILES=(.githooks/pre-push bin/gates/guards.sh bin/gates/guards/nda-guard.sh
 overlay() { local f; for f in "${GATE_FILES[@]}"; do mkdir -p "$T/$(dirname "$f")"; cp "$ROOT/$f" "$T/$f"; done; }
 
 cd "$T" || exit 1
+HEAD0="$(git rev-parse HEAD)"   # the tree under test, before any probe branch is cut
 # A CI checkout is shallow (one commit, no local `main`), so the clone has no origin/main five deep.
 # Stand one in the clone: six empty commits on its own HEAD, named origin/main. The probe needs a
 # history to be behind, not the house's real one; a full checkout takes the real origin/main.
@@ -55,9 +56,15 @@ overlay   # the gate as it stands in the checkout under test, uncommitted (so ne
 
 # ── 1/2/3. fork point, commits only, the wall ────────────────────────────────
 printf 'scratch\n' >zz-untracked-scratch.md
+# The wall is proved against a ward that is KNOWN to overrun: the first ward of the list, in the clone,
+# sleeps two minutes. Whether the real wards overrun 2 s is the machine's speed, not the gate's law.
+SLOW="bin/gates/guards/$(bash bin/gates/guards.sh --list | head -1)"
+cp "$SLOW" "$WORK/slow.keep"
+printf '#!/usr/bin/env bash\nexec sleep 120\n' >"$SLOW"
 t0=$(date +%s)
 out="$(YMIR_GUARD_PUSH=1 YMIR_PREPUSH_BUDGET=2 bash bin/gates/guards.sh 2>&1)"
 el=$(( $(date +%s) - t0 ))
+cp "$WORK/slow.keep" "$SLOW"
 if printf '%s' "$out" | grep -q '^guards: 1 changed path(s) judged'; then
   ok fork "a branch 5 commits behind main judged its own 1 file, not main's changes"
 else
@@ -68,8 +75,8 @@ if ! printf '%s' "$out" | grep -q 'zz-untracked-scratch'; then
 else
   bad commits "an untracked file was judged in the push posture"
 fi
-if [ "$el" -le 20 ] && printf '%s' "$out" | grep -q '"DEFERRED"'; then
-  ok wall "a 2 s budget ended the run in ${el}s with the overrunning wards DEFERRED"
+if [ "$el" -lt 90 ] && printf '%s' "$out" | grep -q 'cut off at the 2s pre-push budget'; then
+  ok wall "a 2 s budget cut a 120 s ward off (run: ${el}s) and DEFERRED it"
 else
   bad wall "the budget did not cut the wards (${el}s)"
 fi
@@ -125,8 +132,12 @@ else
 fi
 
 # ── 8. the stamp: one judgement per sha ──────────────────────────────────────
-git checkout -q -b probe/current origin/main
-overlay; git add "${GATE_FILES[@]}"; git commit -q -m "probe: the gate under test" || true
+# A current branch: main is the tree under test, and the branch adds one commit on it. The overlaid
+# gate files are dropped first, or git refuses the checkout over them and the probe stays behind.
+git checkout -q -f -b probe/current "$HEAD0"
+git update-ref refs/remotes/origin/main "$HEAD0"
+overlay; printf '# A stamp probe\n\nOne line.\n\n## CHANGE LOG\n\n- written by push-road.test.sh\n' >docs/zz-push-road-stamp.md
+git add "${GATE_FILES[@]}" docs/zz-push-road-stamp.md; git commit -q -m "probe: the gate under test"
 br="$(git rev-parse --abbrev-ref HEAD)"; sha="$(git rev-parse HEAD)"
 line="refs/heads/$br $sha refs/heads/$br 0000000000000000000000000000000000000000"
 r1="$(printf '%s\n' "$line" | YMIR_SKIP_FIXES_GUARD=1 YMIR_PREPUSH_BUDGET=2 bash .githooks/pre-push 2>&1)"; rc1=$?
