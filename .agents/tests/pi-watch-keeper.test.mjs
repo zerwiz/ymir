@@ -68,7 +68,10 @@ for (const [file, body] of [["agents/eindri-handoff.sh", ""], ["time/saga-sessio
   writeFileSync(join(root, "bin", file), `#!/usr/bin/env bash\n${body}\n`);
 }
 
+// HOME is scratch too: the extension spawns its client through a LOGIN shell, and a seat whose profile
+// exports BROKK_STATE_OVERRIDE would otherwise swap in the real state and the real arm client.
 Object.assign(process.env, {
+  HOME: work,
   YMIR_HOME: work, BROKK_HOME: root, BROKK_ROOT_OVERRIDE: root, BROKK_STATE_OVERRIDE: state,
   BROKK_PI_ARM_KEEP_MS: "200", BROKK_PI_ARM_KEEP_BACKOFF_MS: "200",
   HERDR_PANE_ID: "w9:p9",
