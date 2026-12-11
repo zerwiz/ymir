@@ -34,7 +34,9 @@ function houseA11yPass() {
     const name = (el.getAttribute('aria-label') || el.textContent || el.getAttribute('placeholder') ||
       el.closest('label')?.textContent || '').trim();
     if (!name) out.unnamed.push(el.outerHTML.slice(0, 80));
-    const r = el.getBoundingClientRect();
+    // a radio or a checkbox inside its label is pressed through the whole label: the label is the target
+    const target = (el.type === 'radio' || el.type === 'checkbox') && el.closest('label') ? el.closest('label') : el;
+    const r = target.getBoundingClientRect();
     if (r.width && r.height < 44 && el.tagName !== 'TEXTAREA') out.small.push(`${el.tagName} ${name.slice(0, 30)} ${Math.round(r.height)}px`);
   }
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);

@@ -302,3 +302,26 @@
 .house-gate .data-table td .btn {
   white-space: nowrap;
 }
+/* Snippets: the places as radios, all in view */
+.house-radios {
+  border: 1px solid var(--ymir-steel-1);
+  border-radius: var(--ymir-radius);
+  padding: var(--ymir-space-2) var(--ymir-space-3);
+  margin: 0;
+  max-height: 260px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.house-radio {
+  display: flex;
+  align-items: center;
+  gap: var(--ymir-space-2);
+  min-height: 44px;
+  cursor: pointer;
+}
+.house-radio input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--realm-tint);
+}
