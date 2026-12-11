@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { gateApi, type ScanDoc, type ScanFinding, type ScanName, type ScanSeatDoc, type ScanSeverity, type ScanSource } from '../services/api';
 
 /**
@@ -30,7 +30,7 @@ const SOURCE_STATE: Record<ScanSource['state'], { glyph: string; label: string; 
 };
 
 function age(seconds: number | null | undefined): string {
-  if (seconds == null) return '';
+  if (seconds == null || !Number.isFinite(seconds)) return 'age unknown';
   if (seconds < 90) return `${seconds} s old`;
   if (seconds < 5400) return `${Math.round(seconds / 60)} min old`;
   if (seconds < 172800) return `${Math.round(seconds / 3600)} h old`;
@@ -152,6 +152,18 @@ export function Scans() {
     void load(false);
   }, [load]);
 
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  /** The WAI-ARIA tabs pattern: arrows move and select, Home and End go to the ends; only the selected tab is in the tab order. */
+  function onTabKey(e: KeyboardEvent<HTMLButtonElement>) {
+    const at = TABS.findIndex((t) => t.id === tab);
+    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: TABS.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    const next = TABS[(to + TABS.length) % TABS.length];
+    setTab(next.id);
+    tabRefs.current[next.id]?.focus();
+  }
+
   const current = TABS.find((t) => t.id === tab) ?? TABS[0];
   const seats: ScanSeatDoc[] = doc && doc.state !== 'down' ? [doc, ...(doc.fleet ?? [])] : [];
 
@@ -173,6 +185,9 @@ export function Scans() {
               type="button"
               id={`scan-tab-${t.id}`}
               aria-selected={tab === t.id}
+              tabIndex={tab === t.id ? 0 : -1}
+              ref={(el) => { tabRefs.current[t.id] = el; }}
+              onKeyDown={onTabKey}
               aria-controls="scan-panel"
               className={`chip scan-tab${tab === t.id ? ' on' : ''}`}
               onClick={() => setTab(t.id)}

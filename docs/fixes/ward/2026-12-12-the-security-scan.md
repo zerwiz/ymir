@@ -30,3 +30,6 @@ Plan 259 §15.8 asks for a security scan as a read-only view over the ward, neve
 ## CHANGE LOG
 
 - 2026-12-12 — written with the scan (errand `bilskirnir-scans`, plan 259 track D).
+- 2026-12-12 — the design steward's four fixes on #1072: a full 1 px border in the tone colour instead of a 3 px side
+  stripe; the tab bar takes arrows, Home and End (roving tab index); an unknown age reads "age unknown"; sizes from
+  the type scale (`--ymir-s-*`), and a red glyph in `--ymir-danger-text` (#1063). Screenshots retaken.
