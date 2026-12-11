@@ -15,6 +15,8 @@ Nothing here is a second resolver: it reads the same file `src/ymir_runtime/path
     units.sh write [name…] [--set K=V] [--render]
                                          render/retarget everything, write only what changed;
                                          --render re-seats an adopted unit from the register
+    units.sh ceilings                    DRY RUN: the MemoryHigh/MemoryMax each unit would carry from its
+                                         `budget:` line (plan 409 §4.4); nothing is written
 """
 from __future__ import annotations
 
@@ -848,6 +850,31 @@ def cmd_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_ceilings(args: argparse.Namespace) -> int:
+    """Plan 409 §4.4, as a DRY RUN only: the MemoryHigh and MemoryMax each house unit WOULD carry, from its `budget:`
+    line (twice and three times its memory budget). Nothing is written: whether systemd may stop a house service at
+    three times its budget is the Allfather's answer to plan 409 question 2. A unit with no budget gets no ceiling,
+    never a guessed one. Agent sessions are not units and are never capped this way."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ward"))
+    import box_ledger  # the one reader of budget lines (bin/ward/box_ledger.py)
+    rows = []
+    for r in box_ledger.budget_rows():
+        b = r["budget"] or {}
+        mem = b.get("memory_mb") if not r["fault"] else None
+        for unit in r["units"] or [r["who"]]:
+            if r["fault"]:
+                rows.append((unit, r["kind"], "-", "-", f"invalid budget: {r['fault']}"))
+            elif mem:
+                rows.append((unit, r["kind"], f"MemoryHigh={int(mem * 2)}M", f"MemoryMax={int(mem * 3)}M",
+                             f"from budget memory_mb {mem:g} ({r['source']})"))
+            else:
+                rows.append((unit, r["kind"], "-", "-", "no budget, so no ceiling"))
+    emit(rows, header="ceilings{unit,kind,memory_high,memory_max,why}")
+    print("dry run: nothing is written. The ceilings wait for the Allfather's answer to plan 409 question 2 "
+          "(may systemd stop a house service at three times its budget?)")
+    return 0
+
+
 def emit(rows, header: str = "") -> None:
     head = header or "units{unit,kind,state,detail}"
     print(head.replace("{", f"[{len(rows)}]{{", 1) + ":")
@@ -869,8 +896,10 @@ def main() -> int:
     ls = sub.add_parser("list")
     ls.add_argument("--names", action="store_true")
     ls.add_argument("--restart", action="store_true")
+    sub.add_parser("ceilings")  # a dry run only (plan 409 §4.4, question 2)
     args = ap.parse_args()
-    return {"write": cmd_write, "check": cmd_check, "drift": cmd_drift, "list": cmd_list}[args.verb](args)
+    return {"write": cmd_write, "check": cmd_check, "drift": cmd_drift, "list": cmd_list,
+            "ceilings": cmd_ceilings}[args.verb](args)
 
 
 if __name__ == "__main__":

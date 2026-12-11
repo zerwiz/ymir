@@ -10,6 +10,8 @@
 #                                                  render and retarget everything against the pinned
 #                                                  runtime; write only what changed; daemon-reload;
 #                                                  log every old line it replaced
+#   bin/engine/units.sh ceilings                   DRY RUN: MemoryHigh (2x) and MemoryMax (3x) each unit would
+#                                                  carry from its `budget:` line (plan 409 §4.4); writes nothing
 #
 # The register is config/units.yaml. The root is the pinned runtime (~/ymir-runtime by default,
 # YMIR_RUNTIME_DIR in <home>/config/runtime.env). Every installer that used to write its own unit
@@ -20,7 +22,7 @@
 set -uo pipefail
 HERE="$(CDPATH='' cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 case "${1:-}" in
-  -h|--help|"") sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help|"") sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 esac
 command -v python3 >/dev/null 2>&1 || { printf 'error: python3 is required by units.sh\n' >&2; exit 2; }
 # -I keeps a stray module in the caller's directory out, but it also hides the user site, which is exactly where

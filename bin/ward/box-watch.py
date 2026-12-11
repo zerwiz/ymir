@@ -11,6 +11,7 @@ Telegram). IT NEVER KILLS. A signal that stays red is said once; one that clears
     box-watch.py read [--json]    the reading only, nothing kept, nothing sent
     box-watch.py check --dry-run  print the notices instead of sending them
     box-watch.py ledger [<name>]  the memory ledger's view: who holds what, the trend, and what is red or off
+    box-watch.py budgets          every unit and app with its declared budget, or "no budget" (plan 409 §4.3)
 
 Signals (thresholds are the operator's, in <home>/config/box-watch.env; the defaults below are counsel):
     forks     new processes or threads a second, 1 s sample BOX_FORKS_PER_SEC=300
@@ -351,9 +352,12 @@ def main(argv: list[str]) -> int:
         print(__doc__.split("\n")[0])
         return 0
     mode = argv[0] if argv and not argv[0].startswith("-") else "check"
-    if mode not in ("check", "read", "ledger"):
-        print("usage: box-watch.py [check [--dry-run] | read [--json] | ledger [<name>]]", file=sys.stderr)
+    if mode not in ("check", "read", "ledger", "budgets"):
+        print("usage: box-watch.py [check [--dry-run] | read [--json] | ledger [<name>] | budgets]", file=sys.stderr)
         return 2
+    if mode == "budgets":
+        print(box_ledger.budget_report())
+        return 0
     cfg = settings()
     if mode == "ledger":
         print(box_ledger.report(home(), argv[1] if len(argv) > 1 else ""))
