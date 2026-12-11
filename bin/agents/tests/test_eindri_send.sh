@@ -25,6 +25,10 @@ trap 'rm -rf "$T"' EXIT
 export HOME="$T/home" YMIR_HOME="$T/home" XDG_STATE_HOME="$T/home/.local/state"
 mkdir -p "$HOME/hodd/data" "$T/bin" "$T/stub"
 export STUB_DIR="$T/stub"
+# the arm's note is fenced too (judge of PR #1038, third round): the door's fallback reads $STATE/.arm.pane, and
+# without this it read the LIVE seat's note, so a run on a seat whose helm stands in w1:p1 went 49/3
+export YMIR_STATE_DIR="$T/state"; mkdir -p "$YMIR_STATE_DIR"
+unset BROKK_STATE_OVERRIDE BROKK_HELM_STATE
 export EINDRI_SEND_WAIT=0          # the wait is the door's, and it is proven by the state it reads
 
 # ── the invented fleet registry (never a machine of the house) ────────────────────────
@@ -171,11 +175,11 @@ grep -q 'nothing was cleared' "$T/err" && good 'and the refusal to clear is stil
 # an errand id named as the target is reported as IT, not as the pane it resolved to
 reset; pi_box "words in the box" >"$T/stub/pane.txt"
 printf 'w1:p1\n' >"$T/stub/holder-pane"
-printf 'id=holder-errand\nseat_pane=w1:p1\n' >"$HOME/state/holder-errand.meta"
+mkdir -p "$HOME/state"; printf 'id=holder-errand\nseat_pane=w1:p1\n' >"$HOME/state/holder-errand.meta"
 rc="$(send holder-errand 'the verdict')"
 [ "$(sed -n '2p' "$T/out" | cut -d'"' -f2)" = 'holder-errand' ] \
   && good 'a queued row names the errand the caller gave, not only its pane' \
-  || bad 'a queued row names the errand the caller gave, not only its pane' "$(cat "$T/out")"
+  || bad 'a queued row names the errand the caller gave, not only its pane' "rc=$rc $(cat "$T/out") $(head -4 "$T/err")"
 rm -f "$HOME/state/holder-errand.meta"
 
 # ── 2d. the holder's box is full AND the arm refuses → exit 3, nothing claimed ────────
@@ -188,6 +192,17 @@ grep -q 'did not take it either' "$T/err" && good 'and it says the queue refused
   || bad 'and it says the queue refused it too' "$(head -4 "$T/err")"
 [ ! -s "$T/stub/sent.log" ] && good 'and nothing was typed into the holder'"'"'s box' \
   || bad 'and nothing was typed into the holder'"'"'s box' "$(cat "$T/stub/sent.log")"
+
+# ── 2d2. the holder door says not-found, the arm's note names the target → still exit 3, nothing queued ──
+# A not-found from the door is its answer, not a gap for a stale note to fill (judge of PR #1038, third round).
+reset; pi_box "words in the box" >"$T/stub/pane.txt"
+printf 'not-found\n' >"$T/stub/holder-pane"; printf 'w1:p1\n' >"$YMIR_STATE_DIR/.arm.pane"
+rc="$(send w1:p1 'the verdict')"
+if [ "$rc" = 3 ]; then good 'a door that says not-found is not overruled by a stale arm note' \
+  else bad 'a door that says not-found is not overruled by a stale arm note' "rc=$rc $(head -3 "$T/err")"; fi
+[ ! -s "$T/stub/arm.log" ] && good 'and nothing was queued on the note'"'"'s word' \
+  || bad 'and nothing was queued on the note'"'"'s word' "$(cat "$T/stub/arm.log")"
+rm -f "$YMIR_STATE_DIR/.arm.pane"
 
 # ── 2e. a full box on ANOTHER MACHINE is never queued to THIS arm (judge item 2) ──────
 # The stub holder names w1:p1 and the far pane is also w1:p1: if the remote guard were removed, this

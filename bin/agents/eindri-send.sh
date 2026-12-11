@@ -269,13 +269,20 @@ draft_of_box() { sed -n '2p' | cut -d'"' -f6; }
 # door for a test (the answer is still the door's, never the door's caller's). A door that cannot answer
 # (no herdr, no provable pane) falls back to the arm's own note, $STATE/.arm.pane, and an empty answer means
 # "not the holder's pane" — never "yes".
+#
+# A `not-found` FROM THE DOOR IS AN ANSWER (judge of PR #1038, third round): the door ran, proved no agent pane
+# holds the arm, and the note may be stale, so the note is read only when the door is missing or said nothing.
 holder_pane() {
   local door="${EINDRI_SEND_HOLDER:-$ROOT/bin/fleet/arm-holder-pane.sh}" out=""
   if [ -x "$door" ]; then
-    out="$(timeout 80 bash "$door" 2>/dev/null)" || out=""
+    out="$(timeout 80 bash "$door" 2>/dev/null)" || true
   fi
-  case "$out" in ''|not-found) out="$(_helm_pane)" ;; esac
-  printf '%s' "$out" | tr -dc '[:alnum:]:._-'
+  out="$(printf '%s' "$out" | head -1 | tr -dc '[:alnum:]:._-')"
+  case "$out" in
+    not-found) return 0 ;;
+    '') out="$(_helm_pane)" ;;
+  esac
+  printf '%s' "$out"
 }
 
 EDITOR="$(box)"
