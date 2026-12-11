@@ -34,6 +34,9 @@ Each room has its own page. Every room of track C is built.
 
 - **Themes** — the house's accent and density, chosen once and worn by every surface: [the-house-themes.md](the-house-themes.md)
 
+Two more rooms answer JSON only, read-only, for Bilskirnir's Library (plan 259 §15.14): **the session scores** and
+**Gróa's update loop** — [the-house-library-doors.md](the-house-library-doors.md)
+
 ## What you need
 
 - Hlidskjalf running (`scripts/start.sh`), opened on this machine. Every action answers only this machine's
@@ -91,3 +94,4 @@ reached the home.
 - 2026-12-11 — the same worker (item 5): the Harnesses room is built; its line points at its page.
 - 2026-12-11 — the same worker (item 6): the Snippets room is built; its line points at its page.
 - 2026-12-11 — the same worker (item 7): the Themes room is built; every room's line points at its page; the House's tab row keeps whole words on one line that scrolls sideways on a phone.
+- 2026-12-12 — the same worker (plan 259 §15.14): the two read-only Library doors are named here.
