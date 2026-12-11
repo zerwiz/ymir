@@ -263,7 +263,7 @@ selection would hide under closed parents).
 
 `/api/health · /api/me · /api/workspace · /api/agents · /api/tasks · /api/runes ·
 /api/well · /api/processes · /api/reviews · /api/files · /api/runtime · /api/soak · /api/cron ·
-/api/cron/seats · /api/calendar ·
+/api/cron/seats · /api/views/{workers,loops,fleet} · /api/calendar ·
 /api/loaders · /api/checks · /api/settings · /api/stream · /api/mimir …` plus the
 smithy trace: `/api/smidja/{health,sessions,sessions/:id,decisions,stats}` and
 chat: `/api/chat/history`, `POST /api/chat`.
@@ -405,6 +405,15 @@ services on a shared host; the defaults are unchanged for bare local dev. The SP
 bind host is `HLIDSKJALF_HOST` (default `127.0.0.1`); inside a container set it to
 `0.0.0.0` so the published port reaches it, and pin the host-side publish to
 `127.0.0.1` so the surface stays private.
+
+### The fleet views — workers, loops and seats (2026-12-11, plan 395 items 17–19)
+
+`/api/views/workers`, `/api/views/loops` and `/api/views/fleet` (`?probe=1` asks every seat over its road) are
+carriers over three readers: `bin/agents/workers-board.py`, `bin/time/nornir-status.py --tail 12` and
+`bin/fleet/fleet-registry.sh`. `viewDoor()` bounds and caches each; a reader that does not answer is an `error`
+object. The panels live in `src/components/FleetViews.tsx`: Workers and Fleet registry on the Fleet gate, the Review
+queue on the Cron gate. Landviði's apps read the same JSON, so a field is never renamed within a `version`; a value
+not read is the string `unmeasured`, drawn as such, never 0. The shapes: `docs/features/the-fleet-views.md`.
 
 ## Smíðja in the UI
 
@@ -1068,3 +1077,4 @@ private home/audio/report settings and synthetic-only boundary are unchanged.
 - **2026-11-24** — panels mend: Projects counts the whole dev clone (not the pinned release), never breaks a word, and renders one card per project below 700 px. Sessions leads with the all-tools view and its next updates (`/api/sessions/updates`); Smíðja runs are one section and a failed run reads FAILED. Cron shows the `UNREAD` state for a seat too old to report, kept out of the needs count. The hound badge in `Ward.tsx` no longer wraps.
 - **2026-11-24** — Plan 369 item 3: the well has its own beat. `refreshWell` (`src/state/store.ts`) reads `/api/mimir/health` and `/api/well` every 30 s from `App.tsx` and when the Well page opens; it was read once at boot, so a first read during the bridge's warm-up left the page on COLD until a reload. The Well state tile reads WARM when the bridge answers `up` with episodes. Fix note: docs/fixes/hlidskjalf/2026-11-24-the-well-is-read-again-not-once.md.
 - **2026-11-24** — Plan 369 item 4: an agent card has a fourth status, `idle` (chip **READY**, info tone), for a roster figure with no pane. `bin/desktop/hlidskjalf-agents.sh` emits it in place of `down`, so the Forge roster no longer paints every unseated Eindri red. `down` is left for a real fault. The topbar Fleet chip is red only when something is down. Fix note: docs/fixes/hlidskjalf/2026-11-24-an-unseated-eindri-is-ready-not-down.md.
+- **2026-12-11** — Plan 395 items 17–19 (plan 406 §10.4): the three fleet views, `/api/views/{workers,loops,fleet}`, and their panels (`src/components/FleetViews.tsx`). Page: docs/features/the-fleet-views.md. Fix note: docs/fixes/hlidskjalf/unversioned-2026-12-11-the-fleet-views.md.

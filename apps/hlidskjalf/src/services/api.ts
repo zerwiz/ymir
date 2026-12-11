@@ -257,6 +257,93 @@ export interface CronInfo {
 }
 export type NornirState = 'RAN' | 'ELSEWHERE' | 'DUE' | 'LATE' | 'FAILED' | 'DOWN' | 'DARK' | 'MOVED' | 'IDLE' | 'UNREAD';
 export interface NornirJob { at: string; cmd: string; gate: string; owner: string; status: NornirState; detail: string; next: string; }
+/* ---- the three Landviði views (plan 395 items 17-19; shapes in docs/features/the-fleet-views.md) ---- */
+/** A value whose source could not be read. Never drawn as a zero. */
+export type Unmeasured = 'unmeasured';
+export interface WorkerPR { number: number; repo: string | null; url: string | null; }
+export interface WorkerRow {
+  kind: 'errand' | 'pane';
+  id: string | null;
+  machine: string;
+  project: string;
+  project_path: string | null;
+  pane: string | null;
+  pane_state: string | null;
+  harness: string;
+  model: string | null;
+  role: string | null;
+  status: string;
+  claim: string | null;
+  task: string | null;
+  task_from: 'brief' | 'prompt' | 'id' | null;
+  tool: string | null;
+  tool_at: string | null;
+  worktree: string | null;
+  worktree_exists: boolean | null;
+  branch: string | null;
+  pr: WorkerPR | null;
+  launched_at: string | null;
+}
+export interface WorkersView {
+  view: 'workers';
+  version: number;
+  machine: string;
+  measured_at: string;
+  since_hours: number;
+  sources: Record<string, string>;
+  counts: { workers: number; live_panes: number; working: number; blocked: number; open_errands: number; with_pr: number };
+  groups: { machine: string; project: string; ids: string[] }[];
+  workers: WorkerRow[];
+  error?: string;
+}
+export interface LoopJob extends NornirJob {
+  last_run: string | null;
+  last_fail: string | null;
+  exit_code: number | Unmeasured | null;
+  note: string | null;
+  next_run: string | null;
+  log_tail?: string[] | null;
+  log_where?: string | null;
+  /** a MOVED row: the seat whose run these facts describe */
+  ran_on?: string;
+}
+export interface LoopsView { view: 'loops'; version: number; self: string; needs: number; counts: Record<string, number>; jobs: LoopJob[]; error?: string; }
+export interface SeatGauge { pct: number | null; detail: string; tone: string; }
+export interface SeatRow {
+  seat: string;
+  roles: string[];
+  /** up | dark, as `registry-check.sh derive` wrote it (plan 318), else unmeasured */
+  state: string;
+  gpu: unknown;
+  this_machine: boolean;
+  declared: boolean;
+  probed: boolean;
+  why: string | null;
+  road: { kind: string; why: string | null; measured_at: string | null };
+  record_measured_at: string | null;
+  arm: { state: 'held' | 'vacant'; holder: string | null; role: string | null } | Unmeasured;
+  pin: { commit: string; age: string | null; kind: string | null; behind: number | Unmeasured; behind_of: string };
+  load: string;
+  memory: SeatGauge | Unmeasured;
+  swap: SeatGauge | Unmeasured;
+  memory_why: string | null;
+  workers: { live: number; working: number; blocked: number } | Unmeasured;
+  units_down: { count: number; of: number | null; source: string } | Unmeasured;
+  units_why: string | null;
+  /** the seat's own last canary cycle (plan 392), carried as it said it */
+  canary: { green: boolean; at: string | null; links: number; broken: string[] } | Unmeasured;
+}
+export interface FleetView {
+  view: 'fleet';
+  version: number;
+  from: string;
+  measured_at: string;
+  roads_measured_at: string | null;
+  counts: { seats: number; probed: number; no_road: number };
+  seats: SeatRow[];
+  error?: string;
+}
+
 export interface NornirStatus { needs: number; counts: Record<string, number>; jobs: NornirJob[]; error?: string; }
 export interface CronSeat {
   seat: string;
@@ -730,6 +817,9 @@ export const gateApi = {
   cronStop: () => post<CronInfo & { ok: boolean; action: string; said: string }>('/api/cron/stop', {}),
   cronSeats: () => get<CronSeat[]>('/api/cron/seats'),
   cronStatus: () => get<NornirStatus>('/api/cron/status'),
+  viewWorkers: (sinceHours = 48) => get<WorkersView>(`/api/views/workers?since_hours=${sinceHours}`, 25_000),
+  viewLoops: () => get<LoopsView>('/api/views/loops', 60_000),
+  viewFleet: (probe = true) => get<FleetView>(`/api/views/fleet${probe ? '?probe=1' : ''}`, 60_000),
   loaders: () => get<LoaderRow[]>('/api/loaders'),
   checks: () => get<CheckRow[]>('/api/checks'),
   orders: () => get<OrdersInfo>('/api/orders'),

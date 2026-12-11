@@ -3,6 +3,7 @@ import { gateApi, type NornirState, type NornirStatus } from '../services/api';
 import { useYmir } from '../state/store';
 import { StatusChip } from '../components/Status';
 import { MetricTile } from '../components/MetricTile';
+import { LoopsPanel } from '../components/FleetViews';
 
 // The house tones (Hlidskjalf tokens) and marks (the same glyphs as bin/desktop/ymir-style.sh): green is
 // RAN/ELSEWHERE/MOVED, quiet is DUE/IDLE, and only LATE, FAILED, DOWN and DARK are red.
@@ -123,6 +124,8 @@ export function Cron() {
             : '—'}
         />
       </div>
+
+      <LoopsPanel />
 
       <section className="panel">
         <div className="panel-head">
