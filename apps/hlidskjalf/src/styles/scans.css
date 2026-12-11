@@ -1,7 +1,7 @@
 /* ============================================================
    HLIDSKJALF — the Scans gate (plan 259 §15.8)
    Every colour is a token. Severity and source state carry a glyph AND a word;
-   colour marks the border and the glyph only; a red glyph uses --ymir-danger-text (#1063).
+   colour marks the border and the glyph only; a red glyph uses --ymir-danger-text (pull request 1063).
    Sizes come from the type scale (--ymir-s-*), never a literal.
    Every control is at least 44 px tall (docs/design.md, plan 259 §15.15).
    ============================================================ */
