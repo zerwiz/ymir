@@ -78,8 +78,10 @@
   color: var(--ymir-warn);
 }
 .house-tag-bad {
+  /* AA: the red edge and ground say "down"; the word stays bone (red text alone read 4.11:1) */
   border-color: var(--ymir-danger);
-  color: var(--ymir-danger);
+  background: var(--ymir-danger-dim);
+  color: var(--ymir-text-0);
 }
 .house-path {
   margin: 0;
@@ -251,5 +253,19 @@
   gap: var(--ymir-space-2);
 }
 .house-gate .panel-title {
+  /* wrap between words, never inside one: its narrowest is its longest word */
+  min-width: min-content;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+/* Connections */
+.house-small {
+  font-size: 12px;
+  line-height: 1.4;
+}
+.house-gap {
+  margin-left: var(--ymir-space-2);
+}
+.house-gate .data-table td .btn {
   white-space: nowrap;
 }

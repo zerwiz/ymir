@@ -24,7 +24,8 @@ Each room has its own page. A room is marked *planned* until its pull request la
 - **Plugins** — pi packages, Ymir's own extensions, skill packs and a marketplace of public ones:
   [the-house-plugins.md](the-house-plugins.md)
 
-- **Connections** — planned (item 4)
+- **Connections** — every MCP connection, its state, and a sign-in button where one is needed:
+  [the-house-connections.md](the-house-connections.md)
 
 - **Harnesses** — planned (item 5)
 
@@ -85,3 +86,4 @@ reached the home.
   Skills. Fix note: `docs/fixes/hlidskjalf/2026-12-11-the-house-gate-and-its-skills-room.md`.
 - 2026-12-11 — the same worker (item 2): the Instructions room is built; its line points at its page.
 - 2026-12-11 — the same worker (item 3): the Plugins room is built; its line points at its page.
+- 2026-12-11 — the same worker (item 4): the Connections room is built; its line points at its page.
