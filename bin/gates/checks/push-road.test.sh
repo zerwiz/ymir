@@ -135,6 +135,11 @@ fi
 # A current branch: main is the tree under test, and the branch adds one commit on it. The overlaid
 # gate files are dropped first, or git refuses the checkout over them and the probe stays behind.
 git checkout -q -f -b probe/current "$HEAD0"
+# The hook FETCHES before it judges, so origin must be a place whose main stays at the tree under test:
+# the clone itself. Left on the source checkout, the fetch put that checkout's local main back, and the
+# probe judged every commit of whatever branch the test was run from.
+git branch -q -f main "$HEAD0"
+git remote set-url origin "$T"
 git update-ref refs/remotes/origin/main "$HEAD0"
 overlay; printf '# A stamp probe\n\nOne line.\n\n## CHANGE LOG\n\n- written by push-road.test.sh\n' >docs/zz-push-road-stamp.md
 git add "${GATE_FILES[@]}" docs/zz-push-road-stamp.md; git commit -q -m "probe: the gate under test"

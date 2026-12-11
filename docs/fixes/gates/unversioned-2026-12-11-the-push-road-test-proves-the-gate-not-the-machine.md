@@ -11,7 +11,8 @@ wrong branch.
 ## The fix
 
 The budget check plants a ward that sleeps two minutes and expects it to be cut off. The stamp check cuts its branch
-from the tree under test, and its probe document carries a CHANGE LOG.
+from the tree under test, and its probe document carries a CHANGE LOG. The clone is its own `origin`, so the hook's fetch
+cannot move the base back to the source checkout's local `main` and judge the whole branch under test.
 
 ## The test
 
