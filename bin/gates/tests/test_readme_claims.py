@@ -75,6 +75,22 @@ class Claims(unittest.TestCase):
         self.assertEqual(done.returncode, 1, done.stdout)
         self.assertIn('"MISSING PATH","bin/planted.sh"', done.stdout)
 
+    def test_a_fenced_changelog_comment_does_not_silence_the_page(self):
+        done = self.run_doc(
+            "## Use it\n\n```bash\n# changelog: print the recent entries\nbin/real.sh\n```\n\n"
+            "| X | `bin/planted.sh` |\n"
+        )
+        self.assertEqual(done.returncode, 1, done.stdout)
+        self.assertIn('"MISSING PATH","bin/planted.sh"', done.stdout)
+
+    def test_a_real_change_log_after_a_fence_still_records(self):
+        done = self.run_doc(
+            "```\n## not a heading\n```\n\n## CHANGE LOG\n\n"
+            "- **2026-11-14** — written with `bin/since-moved.sh`.\n"
+        )
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertNotIn("since-moved", done.stdout)
+
     def test_a_nested_change_log_ends_with_its_parent_section(self):
         done = self.run_doc(
             "## The door\n\n### CHANGE LOG\n\n- **2026-11-14** — written with `bin/since-moved.sh`.\n\n"

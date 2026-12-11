@@ -41,6 +41,7 @@ SHELF_PREFIXES = PREFIXES + ("systems/", "tests/", "ymir/")
 SPAN = re.compile(r"`([^`]+)`")
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
+FENCE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 CHANGE_LOG = re.compile(r"^\s*(?:the\s+)?change\s*log\b", re.IGNORECASE)
 PATH = re.compile(r"[A-Za-z0-9_.@/{},-]+")
 BRACE = re.compile(r"\{([^{}]*,[^{}]*)\}")
@@ -159,8 +160,18 @@ def main(argv: list[str]) -> int:
         # same or a higher level closes it. An entry records what was true then (RULES/06), so it is
         # never held to the tree as it is now.
         log_level = 0
+        # A fenced block's `#` lines are code (a shell comment, a Python one), never headings: a fenced
+        # `# changelog` must not open a CHANGE LOG section and silence the rest of the page.
+        fence = ""
         for number, line in enumerate(text.splitlines(), 1):
-            heading = HEADING.match(line)
+            mark = FENCE.match(line)
+            if mark:
+                run = mark.group(1)
+                if not fence:
+                    fence = run
+                elif run[0] == fence[0] and len(run) >= len(fence):
+                    fence = ""
+            heading = None if (fence or mark) else HEADING.match(line)
             if heading:
                 level = len(heading.group(1))
                 if CHANGE_LOG.match(heading.group(2)):
