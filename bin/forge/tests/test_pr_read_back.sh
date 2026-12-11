@@ -22,6 +22,13 @@ case "$1 $2" in
       same) cat "$SENT" ;;
       diff) echo "something else entirely" ;;
       empty) printf '' ;;
+      repair) echo "GraphQL: Projects (classic) is being deprecated" >&2; exit 1 ;;
+    esac ;;
+  "api "*)
+    [ "$MODE" = repair ] || exit 1
+    case "$*" in
+      *"-X PATCH"*) f="${@: -1}"; cp "${f#body=@}" "$T_FIXED" ;;
+      *) cat "$T_FIXED" 2>/dev/null || echo "not yet" ;;
     esac ;;
   *) exit 1 ;;
 esac
@@ -30,8 +37,8 @@ chmod +x "$T/bin/gh"
 printf 'The hinge is mended.\n' >"$T/body.md"
 args=(--role helm --house H --fleet F --errand e1 --authority A --proves P --title "widget: mend the hinge" --body-file "$T/body.md")
 echo "test_pr_read_back"
-for mode in same diff empty; do
-  out="$(cd "$ROOT" && PATH="$T/bin:$PATH" SENT="$T/sent" MODE="$mode" bash bin/forge/pr-open.sh "${args[@]}" 2>&1)"; rc=$?
+for mode in same diff empty repair; do
+  out="$(cd "$ROOT" && PATH="$T/bin:$PATH" SENT="$T/sent" T_FIXED="$T/fixed" MODE="$mode" bash bin/forge/pr-open.sh "${args[@]}" 2>&1)"; rc=$?
   case "$mode" in
     same) { [ "$rc" = 0 ] && printf '%s' "$out" | grep -q 'pull/9' && printf '%s' "$out" | grep -q 'matches'; } \
             && ok "a body that landed as written passes the read-back" || bad "same body" "rc=$rc $out" ;;
@@ -39,6 +46,8 @@ for mode in same diff empty; do
             && ok "a body that differs on GitHub exits 4 and still names the PR" || bad "different body" "rc=$rc $out" ;;
     empty) { [ "$rc" = 4 ] && printf '%s' "$out" | grep -q 'EMPTY'; } \
             && ok "an empty body on GitHub exits 4" || bad "empty body" "rc=$rc $out" ;;
+    repair) { [ "$rc" = 0 ] && printf '%s' "$out" | grep -q 'REST API' && cmp -s "$T/fixed" "$T/sent"; } \
+            && ok "a read gh pr view cannot make (Projects classic) is rewritten and read back through REST" || bad "REST repair" "rc=$rc $out" ;;
   esac
 done
 printf 'test_pr_read_back: %s passed, %s failed\n' "$pass" "$fail"

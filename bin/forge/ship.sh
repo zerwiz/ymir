@@ -153,7 +153,9 @@ fi
 . "$ROOT/bin/forge/merge-method.sh"
 MERGE_FLAG="$(merge_flag_for_pr "$PR" "$REPO")"
 refuse_squash_of_gather "$PR" "$MERGE_FLAG" "$REPO" || exit 1
-MERGE_OUT="$(gh pr merge "$PR" -R "$REPO" "$MERGE_FLAG" --delete-branch 2>&1)" || {
+# a PR stacked on this one's branch is moved onto its base first, or GitHub closes it when the branch goes (plan 410)
+DEL_FLAG="$(delete_branch_flag "$PR" "$REPO")"
+MERGE_OUT="$(gh pr merge "$PR" -R "$REPO" "$MERGE_FLAG" ${DEL_FLAG:+"$DEL_FLAG"} 2>&1)" || {
   printf 'ship: the merge failed — %s\n' "$(printf '%s' "$MERGE_OUT" | tail -2)" >&2
   printf 'ship[2]{pr,state}:\n  "%s","not merged"\n' "$PR"
   exit 1
