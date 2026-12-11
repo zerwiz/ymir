@@ -34,7 +34,7 @@ bin[6]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "brokk","brokk — the primary agent's CLI (Brokk, the bellows-smith).","tool","tested","keep",71,74,"tested","own"
   "heavy-slot.sh","heavy-slot.sh — this machine's HEAVY LANES: a counted number of heavy jobs at once, and a","tool","wired","keep",5,457,"unproven","own"
   "no-delete-guard.sh","no-delete-guard.sh — Rule 11, ENFORCED.","tool","wired","keep",4,136,"unproven","own"
-  "ymir","ymir — the shim for the core's one entry point (`ymir <verb>`); all logic lives in the ymir/ package.","tool","tested","keep",655,5,"tested","forwards"
+  "ymir","ymir — the shim for the core's one entry point (`ymir <verb>`); all logic lives in the ymir/ package.","tool","tested","keep",656,5,"tested","forwards"
 
 **Tally.** verdict: tested=3, wired=3
 

@@ -50,7 +50,7 @@ bin[43]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "public-surfaces.py","'''public-surfaces.py — the operator's PUBLIC SURFACES, asked of his home and never spelled here.","tool","wired","keep",2,101,"unproven","own"
   "registry-check.sh","registry-check.sh — is the fleet's registry coherent with itself, with the machine folders, and with reality?","tool","wired","keep",3,81,"unproven","stamped"
   "registry_derive.py","'''registry_derive.py — the fleet registry, derived from the capability records (`registry-check.sh derive`).","tool","wired","keep",2,253,"unproven","own"
-  "road-lib.sh","road-lib.sh — one owner for HOW this machine reaches another one (RULES/07: the fleet registry names the","lib","wired","keep",4,88,"unproven","-"
+  "road-lib.sh","road-lib.sh — one owner for HOW this machine reaches another one (RULES/07: the fleet registry names the","lib","wired","keep",5,88,"unproven","-"
   "road-up.sh","road-up.sh — the hand's road to the fleet: raise it, check it, lower it.","tool","wired","keep",2,150,"unproven","own"
   "roads.sh","Fleet roads — OUTPUT of the registry (hodd/data/fleet.json).","tool","wired","keep",5,141,"unproven","exempt"
   "roads_record.py","'''roads_record.py — the table fleet-status.sh prints, and the record it leaves (plan 393 P1).","tool","wired","keep",4,104,"unproven","exempt"

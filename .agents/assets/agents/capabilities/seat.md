@@ -28,6 +28,7 @@
 | desk-notify.sh | desk-notify.sh — the death is SPOKEN: one line to the Allfather, not a | tested+named | keep (a human or a cron row must run it) |
 | desk-watch.sh | desk-watch.sh — a desk restart is noticed, and its hands are either ra | tested+named | keep (a human or a cron row must run it) |
 | fleet-plans.sh | fleet-plans.sh — read every LIVE host's claims over the tailnet; merge | tested | keep (a human or a cron row must run it) |
+| harness-cli.sh | card: | tested | keep (a human or a cron row must run it) |
 | harness-contract-install.sh | harness-contract-install.sh — every harness reads ONE contract, and an | tested | keep (a human or a cron row must run it) |
 | harness-extensions-install.sh | harness-extensions-install.sh — every harness gets the house's extensi | tested+named | keep (a human or a cron row must run it) |
 | harness-kind.sh | harness-kind.sh — which adapter seats a worker kind, when the kind's n | tested | keep (a human or a cron row must run it) |
@@ -72,6 +73,7 @@
 | test_doors_fleet_path.sh | The ward for plan 229 — the near loop on a machine that is not this sh | tested+named | keep (a human or a cron row must run it) |
 | test_errand_procs.sh | test_errand_procs.sh — a closed seat stops what its worker left in the | tested | keep (a human or a cron row must run it) |
 | test_everything_up.sh | Wards for the "everything-up" errand: a worker seat is never the helm (S | tested | keep (a human or a cron row must run it) |
+| test_harness_cli.sh | test_harness_cli.sh — bin/seat/harness-cli.sh against scratch descript | tested | keep (a human or a cron row must run it) |
 | test_herdr_editor.sh | test_herdr_editor.sh — the input-box reader, judged on the two shapes  | tested | keep (a human or a cron row must run it) |
 | test_lock_ask.sh | The ward for bin/seat/lock-ask.sh — a read-only agent asks the lock ow | tested | keep (a human or a cron row must run it) |
 | test_pi_door.sh | The ward for bin/seat/pi-door.sh — one extension home for a seat start | tested | keep (a human or a cron row must run it) |
