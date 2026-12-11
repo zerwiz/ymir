@@ -23,6 +23,17 @@ VERSION="1.0.0"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+# --root DIR judges another checkout with THIS door's rules: the ward passes the repository it
+# is judging, while the code and libraries stay in the door's own tree.
+_args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --root) ROOT="${2-}"; shift 2 ;;
+    --root=*) ROOT="${1#--root=}"; shift ;;
+    *) _args+=("$1"); shift ;;
+  esac
+done
+set -- "${_args[@]+"${_args[@]}"}"
 
 NPM=0; PORTS=0; FILES=()
 for a in "$@"; do

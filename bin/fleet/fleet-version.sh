@@ -18,6 +18,17 @@ case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="${BROKK_ROOT_OVERRIDE:-$(CDPATH='' cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do [ "$PWD" = / ] && break; cd ..; done; pwd)}"
+# --root DIR judges another checkout with THIS door's rules: the ward passes the repository it
+# is judging, while the code and libraries stay in the door's own tree.
+_args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --root) ROOT="${2-}"; shift 2 ;;
+    --root=*) ROOT="${1#--root=}"; shift ;;
+    *) _args+=("$1"); shift ;;
+  esac
+done
+set -- "${_args[@]+"${_args[@]}"}"
 MODE=toon
 case "${1-}" in --json) MODE=json ;; check) MODE=check ;; esac
 

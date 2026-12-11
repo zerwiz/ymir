@@ -15,6 +15,6 @@ HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd -- "$HERE/../../.." && pwd)
 CODE="$ROOT"   # the ward's own tree: its libraries; ROOT becomes the repository judged
 _t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
-DOOR="$ROOT/bin/gates/registers.sh"
+DOOR="$CODE/bin/gates/registers.sh"
 [ -r "$DOOR" ] || { printf 'unavailable: bin/gates/registers.sh is missing\n' >&2; exit 3; }
-exec bash "$DOOR" check
+exec bash "$DOOR" --root "$ROOT" check

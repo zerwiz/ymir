@@ -36,7 +36,7 @@ _root() {
 ROOT="$(_root)"
 CODE="$ROOT"   # the ward's own tree: its libraries; ROOT becomes the repository judged
 _t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
-WEAVE="$ROOT/bin/records/weave.sh"
+WEAVE="$CODE/bin/records/weave.sh"
 
 case "${1-}" in
   -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
@@ -53,7 +53,7 @@ fi
 
 # The dispatcher's own word, carried up rather than paraphrased: it names the gap, and a gate that
 # does not say why is an obstacle rather than a gate.
-out="$(bash "$WEAVE" --check 2>&1)" && rc=0 || rc=$?
+out="$(bash "$WEAVE" --root "$ROOT" --check 2>&1)" && rc=0 || rc=$?
 
 printf 'weave-guard[3]{finding,index,detail}:\n'
 if [ "$rc" -eq 0 ]; then

@@ -10,9 +10,20 @@
 # An INDEX is hand-kept prose whose rows collide; this door cannot rewrite prose safely, so it
 # CHECKS completeness — every rule, plan and feature page must have a row — and names the gap.
 set -uo pipefail
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+CODE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"   # the weaver's own tree: its doors never come from the judged repo
+ROOT="$CODE"
+# --root DIR weaves and checks another checkout, running THIS tree's doors against it.
+_args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --root) ROOT="${2-}"; shift 2 ;;
+    --root=*) ROOT="${1#--root=}"; shift ;;
+    *) _args+=("$1"); shift ;;
+  esac
+done
+set -- "${_args[@]+"${_args[@]}"}"
 if [ -n "${YMIR_PLAN_DIR:-}" ]; then LEDGER="$YMIR_PLAN_DIR"; else
-hoard="$(bash "$ROOT/bin/vault/hodd.sh" path 2>/dev/null || true)"; HOME_DIR="$(dirname "${hoard:-/}")"
+hoard="$(bash "$CODE/bin/vault/hodd.sh" path 2>/dev/null || true)"; HOME_DIR="$(dirname "${hoard:-/}")"
 LEDGER="$(find "$HOME_DIR/svartalfaheim" -maxdepth 4 -type d -path '*/projects/ymir/plans' 2>/dev/null | head -1)"; fi
 bad=0
 # A ROW IS NOT A MENTION IN A COMMENT. `grep -qF` alone counted a row that had been commented out
@@ -82,9 +93,9 @@ case "${1:-}" in
     # matched the empty argument, so `weave.sh` printed its usage and wove nothing — the mode the
     # pre-commit hook calls first (plan 175 §3) answered with a manual page. Found while wiring
     # the hook; a dispatcher whose default does nothing silently is a door that opens onto a wall.
-    bash "$ROOT/bin/records/weave-features.sh" >/dev/null 2>&1 || true
-    bash "$ROOT/bin/gates/inventory.sh" >/dev/null 2>&1 || true
-    bash "$ROOT/bin/gates/capabilities.sh" >/dev/null 2>&1 || true
+    bash "$CODE/bin/records/weave-features.sh" --root "$ROOT" >/dev/null 2>&1 || true
+    bash "$CODE/bin/gates/inventory.sh" --root "$ROOT" >/dev/null 2>&1 || true
+    bash "$CODE/bin/gates/capabilities.sh" --root "$ROOT" >/dev/null 2>&1 || true
     check_rules; check_plans; check_features
     [ "$bad" -eq 0 ] && printf 'woven and checked: no drift\n' || printf 'woven; %s index drift(s) remain (see above)\n' "$bad" ;;
   *) printf 'error: unknown action %s\nhelp: weave.sh [--check|--fix-count]\n' "$1" >&2; exit 2 ;;

@@ -31,8 +31,8 @@ _root() {
   done
   printf '%s' "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 }
-ROOT="${YMIR_GUARD_ROOT:-$(_root)}"
-CODE="$ROOT"   # the ward's own tree: its libraries; ROOT becomes the repository judged
+CODE="$(_root)"   # the ward's own tree FIRST: its libraries never come from the repository judged
+ROOT="${YMIR_GUARD_ROOT:-$CODE}"
 _t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
 cd "$ROOT" 2>/dev/null || { printf 'model-rows-guard: cannot enter %s\n' "$ROOT" >&2; exit 2; }
 
@@ -59,7 +59,7 @@ skip() { printf 'model-rows-guard[1]{gate,result,note}:\n  "model rows","SKIP","
 
 [ -n "$HOME_DIR" ] || skip "no home resolved — nothing to judge on this machine"
 [ -r "$AGENTS" ] || skip "no $AGENTS — this machine declares no agent rows"
-CATALOG="$ROOT/bin/model/catalog.sh"
+CATALOG="$CODE/bin/model/catalog.sh"
 [ -x "$CATALOG" ] || skip "bin/model/catalog.sh is absent — cannot ask what this machine serves"
 
 # ONE catalogue call, then compare. `--has` per row would be one process per agent.

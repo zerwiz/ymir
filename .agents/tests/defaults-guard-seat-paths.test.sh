@@ -37,11 +37,11 @@ seed_repo() {
 }
 
 # ── 1. the mended tree is clean ───────────────────────────────────────────────
-if bash "$GUARD" check >/dev/null 2>&1; then
+if bash "$GUARD" --repo "$ROOT" check >/dev/null 2>&1; then
   ok "the mended tree passes the ward"
 else
   bad "the mended tree FAILS the ward"
-  bash "$GUARD" check 2>&1 | grep -v '^  "none"' | head -5 >&2
+  bash "$GUARD" --repo "$ROOT" check 2>&1 | grep -v '^  "none"' | head -5 >&2
 fi
 
 # ── 2. the defect that shipped: an absolute symlink in the index ─────────────
@@ -51,7 +51,7 @@ repo="$TMP/repo-link"
 seed_repo "$repo"
 ln -s $HOME_SEAT/Documents/ymirhome/state "$repo/state"
 git -C "$repo" add -f state >/dev/null 2>&1
-out="$(bash "$repo/bin/gates/guards/defaults-guard.sh" check 2>&1)"; rc=$?
+out="$(bash "$repo/bin/gates/guards/defaults-guard.sh" --repo "$repo" check 2>&1)"; rc=$?
 if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q 'absolute symlink ships a machine path'; then
   ok "an absolute tracked symlink is refused"
 else
@@ -65,11 +65,11 @@ mkdir -p "$repo/.agents/agents"
 printf 'x\n' >"$repo/.agents/agents/brokk.md"
 ln -s ../.agents/agents "$repo/.agents/rel-link"
 git -C "$repo" add -A >/dev/null 2>&1
-if bash "$repo/bin/gates/guards/defaults-guard.sh" check >/dev/null 2>&1; then
+if bash "$repo/bin/gates/guards/defaults-guard.sh" --repo "$repo" check >/dev/null 2>&1; then
   ok "a relative in-tree symlink is allowed"
 else
   bad "a relative in-tree symlink was wrongly refused"
-  bash "$repo/bin/gates/guards/defaults-guard.sh" check 2>&1 | grep -v '^  "none"' | head -3 >&2
+  bash "$repo/bin/gates/guards/defaults-guard.sh" --repo "$repo" check 2>&1 | grep -v '^  "none"' | head -3 >&2
 fi
 
 # ── 3. a guessed seat home in an executable line, anywhere in scope ───────────
@@ -83,7 +83,7 @@ repo2="$TMP/repo-lit"
 seed_repo "$repo2"
 printf '#!/usr/bin/env bash\ncat /home/someone/Documents/ymirhome/hodd/data/fleet.json\n' >"$repo2/tools/mill-worker.sh"
 git -C "$repo2" add -A >/dev/null 2>&1
-out="$(bash "$repo2/bin/gates/guards/defaults-guard.sh" check 2>&1)"; rc=$?
+out="$(bash "$repo2/bin/gates/guards/defaults-guard.sh" --repo "$repo2" check 2>&1)"; rc=$?
 if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q 'a home guessed'; then
   ok "a guessed seat path in tools/ is refused"
 else
@@ -94,7 +94,7 @@ fi
 # ── 4. a COMMENT quoting a path is prose, not a default ───────────────────────
 printf '#!/usr/bin/env bash\n# the home is ~/Documents/ymirhome\n# $HOME_SEAT/mill/legacy\n' >"$repo2/tools/mill-worker.sh"
 git -C "$repo2" add -A >/dev/null 2>&1
-if bash "$repo2/bin/gates/guards/defaults-guard.sh" check >/dev/null 2>&1; then
+if bash "$repo2/bin/gates/guards/defaults-guard.sh" --repo "$repo2" check >/dev/null 2>&1; then
   ok "a quoted path in a comment is not a finding"
 else
   bad "a quoted path in a comment WAS a finding"
