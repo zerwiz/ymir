@@ -131,7 +131,7 @@ export const GATE_META: Record<GateId, PageMeta> = {
   scans: {
     title: 'Scans',
     description:
-      'Security on every seat, read from the ward: each finding with its severity, its file or port, and the command that mends it. Read-only — the page shows the mend, the operator runs it.',
+      'Security on every seat, read from the ward, with the command that mends each finding; and work done by hand again and again, proposed as a room with its evidence. The page shows the mend; filing a proposal is its only write.',
   },
 };
 

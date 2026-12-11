@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { gateApi, type ScanDoc, type ScanFinding, type ScanName, type ScanSeatDoc, type ScanSeverity, type ScanSource } from '../services/api';
+import { gateApi, type LoopProposal, type ScanDoc, type ScanFinding, type ScanName, type ScanSeatDoc, type ScanSeverity, type ScanSource } from '../services/api';
 
 /**
  * Scans (plan 259 §15.8) — views over what the house already measures, one section per seat.
  *
- * Security reads the ward (the audit, Vörðr, the host watch, the box watch, the watchtower). The page never mends:
+ * Security reads the ward (the audit, Vörðr, the host watch, the box watch, the watchtower). Repeated work reads the
+ * session scanner, the session index and the errand reports, and proposes each piece of work done by hand again and
+ * again as a room (plan 259 §4.1); filing one is the only write, and only on this seat. The page never mends:
  * every finding carries the command that mends it and the command that looks closer, for the operator to run.
  * Each source draws its own state — live, cached with its age, down naming the road, not set naming what is
  * missing — so a source that could not be read never looks like "nothing found".
@@ -12,7 +14,79 @@ import { gateApi, type ScanDoc, type ScanFinding, type ScanName, type ScanSeatDo
 
 const TABS: Array<{ id: ScanName; label: string; deck: string }> = [
   { id: 'security', label: 'Security', deck: 'What the ward measures on each seat: the open doors, the stale watchers, the pressure, and the mend for each.' },
+  { id: 'loops', label: 'Repeated work', deck: 'Work done by hand again and again in past sessions and errands, each proposed as a room with its schedule and evidence.' },
 ];
+
+const EVIDENCE_KIND: Record<LoopProposal['evidence']['kind'], string> = {
+  script: 'a house door run by hand',
+  ask: 'the same ask, typed again',
+  errand: 'the same errand, sent again',
+};
+
+function day(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? 'date unknown' : d.toLocaleDateString();
+}
+
+function ProposalCard({ p, here }: { p: LoopProposal; here: boolean }) {
+  const [state, setState] = useState<{ kind: 'idle' | 'filing' | 'filed' | 'refused'; text?: string; paths?: string[] }>({ kind: 'idle' });
+  const ev = p.evidence;
+  async function file() {
+    setState({ kind: 'filing' });
+    try {
+      const r = await gateApi.acceptLoop(p.id);
+      setState(r.ok ? { kind: 'filed', text: r.plane, paths: r.paths } : { kind: 'refused', text: r.error ?? 'the proposal was not filed' });
+    } catch (e) {
+      setState({ kind: 'refused', text: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return (
+    <li className="scan-proposal" aria-labelledby={`proposal-${p.id}`}>
+      <div className="scan-finding-head">
+        <span className="scan-sev">
+          <span className="scan-glyph" aria-hidden="true">{p.kind === 'command' ? 'ᛏ' : 'ᚨ'}</span>
+          {p.kind === 'command' ? 'Command room' : 'Agent room'}
+        </span>
+        <h3 className="scan-what scan-proposal-title" id={`proposal-${p.id}`}>{p.title}</h3>
+        <span className="scan-where">{p.id}</span>
+      </div>
+      <dl className="scan-facts">
+        <dt>Schedule</dt>
+        <dd>{p.schedule.words}, {p.schedule.timezone || 'UTC'} time · cron <code className="scan-inline">{p.schedule.cron}</code></dd>
+        <dt>Seat</dt>
+        <dd>{p.seat.machine}</dd>
+        <dt>Evidence</dt>
+        <dd>
+          {EVIDENCE_KIND[ev.kind] ?? ev.kind}: {ev.count} time{ev.count === 1 ? '' : 's'} in {ev.sessions} session{ev.sessions === 1 ? '' : 's'} or errands, on {ev.days} days, from {day(ev.first)} to {day(ev.last)}
+        </dd>
+      </dl>
+      {p.command ? <CopyCommand label="Runs" command={p.command} /> : null}
+      <details className="scan-more">
+        <summary>Show the prompt and the examples</summary>
+        <p className="scan-prompt">{p.prompt}</p>
+        {ev.examples.length ? (
+          <ul className="scan-examples">{ev.examples.map((x) => <li key={x}><code className="scan-inline">{x}</code></li>)}</ul>
+        ) : null}
+      </details>
+      <div className="scan-file" aria-live="polite">
+        {!here ? (
+          <p className="scan-remedy">File it from that seat's own Hlidskjalf: the proposal is read there.</p>
+        ) : state.kind === 'filed' ? (
+          <p className="scan-remedy" role="status">
+            <span className="scan-glyph" aria-hidden="true">ᛟ</span> Filed in the home: {(state.paths ?? []).join(', ')}. {state.text}
+          </p>
+        ) : (
+          <>
+            <button type="button" className="btn btn-primary scan-file-btn" onClick={() => void file()} disabled={state.kind === 'filing'}>
+              {state.kind === 'filing' ? 'Filing the proposal…' : 'File this room as a proposal'}
+            </button>
+            {state.kind === 'refused' ? <p className="scan-detail" role="alert">Not filed: {state.text}</p> : null}
+          </>
+        )}
+      </div>
+    </li>
+  );
+}
 
 const SEVERITY: Record<ScanSeverity, { glyph: string; label: string; tone: string }> = {
   CRITICAL: { glyph: 'ᛪ', label: 'Critical', tone: 'danger' },
@@ -93,8 +167,9 @@ export function FindingRow({ f }: { f: ScanFinding }) {
   );
 }
 
-export function SeatSection({ doc, kept }: { doc: ScanSeatDoc; kept?: number }) {
+export function SeatSection({ doc, kept, here = true }: { doc: ScanSeatDoc; kept?: number; here?: boolean }) {
   const shown = doc.findings ?? [];
+  const proposals = doc.proposals;
   const serious = shown.filter((f) => f.severity === 'CRITICAL' || f.severity === 'HIGH').length;
   const measured = doc.measured_at ? new Date(doc.measured_at) : null;
   return (
@@ -113,6 +188,20 @@ export function SeatSection({ doc, kept }: { doc: ScanSeatDoc; kept?: number }) 
         <ul className="scan-sources" aria-label={`Sources read on ${doc.seat}`}>
           {(doc.sources ?? []).map((s) => <SourceRow key={s.id} s={s} />)}
         </ul>
+        {proposals ? (
+          <>
+            <p className="scan-summary">
+              {proposals.length === 0
+                ? 'No repeated work found in the sources that answered.'
+                : `${proposals.length} piece${proposals.length === 1 ? '' : 's'} of repeated work, each proposed as a room.`}
+            </p>
+            {proposals.length ? (
+              <ul className="scan-findings" aria-label={`Proposed rooms on ${doc.seat}`}>
+                {proposals.map((p) => <ProposalCard key={p.id} p={p} here={here} />)}
+              </ul>
+            ) : null}
+          </>
+        ) : (<>
         <p className="scan-summary">
           {shown.length === 0
             ? 'Nothing found by the sources that answered.'
@@ -123,6 +212,7 @@ export function SeatSection({ doc, kept }: { doc: ScanSeatDoc; kept?: number }) 
             {shown.map((f, i) => <FindingRow key={`${f.source}-${f.what}-${f.where}-${i}`} f={f} />)}
           </ul>
         ) : null}
+        </>)}
       </div>
     </section>
   );
@@ -217,7 +307,7 @@ export function Scans() {
         ) : !doc ? (
           <div className="panel"><div className="empty" role="status">
             <span className="glyph" aria-hidden="true">ᛃ</span>
-            <p>Reading the ward on this seat{fleet ? ' and asking every other seat' : ''}. This takes about fifteen seconds.</p>
+            <p>{tab === 'loops' ? 'Reading past sessions and errands' : 'Reading the ward'} on this seat{fleet ? ' and asking every other seat' : ''}. This takes up to fifteen seconds.</p>
           </div></div>
         ) : doc.state === 'down' ? (
           <div className="panel"><div className="empty" role="alert">
@@ -226,7 +316,7 @@ export function Scans() {
             <button type="button" className="btn" onClick={() => void load(true)}>Try the scan again</button>
           </div></div>
         ) : (
-          seats.map((d) => <SeatSection key={d.seat} doc={d} kept={d === doc ? doc.kept_s : undefined} />)
+          seats.map((d) => <SeatSection key={d.seat} doc={d} kept={d === doc ? doc.kept_s : undefined} here={d === doc} />)
         )}
       </div>
     </>
