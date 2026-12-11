@@ -65,7 +65,7 @@ def door_ports() -> list[int]:
     return [env_port("YMIR_MCP_WELL_PORT", 8317), env_port("YMIR_CARDS_PORT", 8318),
             env_port("YMIR_MCP_SKILLS_PORT", 8319), env_port("YMIR_MCP_TICKETS_PORT", 8320),
             env_port("YMIR_MCP_SNOTRA_PORT", 8321), env_port("YMIR_HOME_DOOR_PORT", 8324),  # allow-port: ymir/resolve.py's home_door
-            directory_port(), env_port("YMIR_REGISTRY_PORT", 8323)]
+            directory_port(), env_port("YMIR_REGISTRY_PORT", 11752)]  # allow-port: ymir/resolve.py's registry (11752), not the calendar's 8323
 
 
 def directory_port() -> int:

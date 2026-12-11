@@ -57,9 +57,9 @@ written on this machine and says so. `ymir registry write` writes one.
 
 ## The API
 
-On the heart: `GET http://127.0.0.1:8323/registry`, narrowed with `?kind=door&q=whiteboard`, and `GET /health`. It only
-reads, and listens on loopback only. Other machines reach it through the token ward, which refuses a request without a
-seat's bearer token.
+On the heart: `GET http://127.0.0.1:11752/registry`, narrowed with `?kind=door&q=whiteboard`, and `GET /health`. It only
+reads, and listens on loopback only. Other machines reach it through the token ward, on port 31752 (the ward publishes a
+door at port + 20000), which refuses a request without a seat's bearer token.
 
 ## Raising it
 
