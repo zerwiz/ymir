@@ -26,18 +26,19 @@
   color: var(--ymir-text-0);
   margin: 0;
   padding: var(--ymir-space-2) var(--ymir-space-3);
-  border-left: 3px solid var(--ymir-danger);
+  border: 1px solid var(--ymir-danger);
+  border-radius: var(--ymir-radius);
   background: var(--ymir-danger-dim);
 }
 .house-note {
   color: var(--ymir-text-1);
   margin: 0;
   padding: var(--ymir-space-2) var(--ymir-space-3);
-  border-left: 3px solid var(--realm-tint);
+  border: 1px solid var(--realm-tint);
+  border-radius: var(--ymir-radius);
   background: var(--ymir-bg-2);
   white-space: pre-wrap;
-  font-family: var(--ymir-font-mono);
-  font-size: 12px;
+  font: var(--ymir-s-mono-s) var(--ymir-font-mono);
 }
 .house-search {
   background: var(--ymir-bg-0);
@@ -51,8 +52,7 @@
   max-height: 560px;
 }
 .house-tag {
-  font-family: var(--ymir-font-mono);
-  font-size: 10px;
+  font: var(--ymir-s-mono-s) var(--ymir-font-mono);
   padding: 2px 8px;
   border-radius: 999px;
   border: 1px solid var(--ymir-steel-1);
@@ -94,8 +94,7 @@
   margin: 0;
   max-height: 220px;
   overflow: auto;
-  font-family: var(--ymir-font-mono);
-  font-size: 11.5px;
+  font: var(--ymir-s-mono-s) var(--ymir-font-mono);
   color: var(--ymir-text-1);
   background: var(--ymir-bg-0);
   border: 1px solid var(--ymir-steel-1);
@@ -109,18 +108,19 @@
   align-items: flex-end;
 }
 .house-danger {
-  /* AA: the danger hue marks the edge; the words stay bone (the red alone read 3.82:1) */
+  /* AA: the words stay bone; the danger is the full border (a mark at 3:1 or more) and the hover wash */
   border-color: var(--ymir-danger);
-  box-shadow: inset 3px 0 0 var(--ymir-danger);
   color: var(--ymir-text-0);
+}
+.house-danger:hover:not(:disabled) {
+  background: var(--ymir-danger-dim);
 }
 .house-install .form-grid {
   align-items: end;
 }
 .house-editor,
 .field textarea.house-editor {
-  font-family: var(--ymir-font-mono);
-  font-size: 12.5px;
+  font: var(--ymir-s-mono-m) var(--ymir-font-mono);
 }
 /* Every control in the House is a 44 px target (the house cloth, docs/design.md). */
 .house-gate .btn,
@@ -164,15 +164,16 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 12.5px;
+  font: var(--ymir-s-mono-s) var(--ymir-font-mono);
 }
 .house-checks .house-ok {
   color: var(--ymir-text-1);
 }
 .house-checks .house-bad {
   color: var(--ymir-text-0);
-  border-left: 3px solid var(--ymir-danger);
-  padding-left: var(--ymir-space-2);
+  border: 1px solid var(--ymir-danger);
+  border-radius: var(--ymir-radius);
+  padding: 2px var(--ymir-space-2);
 }
 .house-cols {
   align-items: start;
@@ -205,12 +206,45 @@
   .house-surfaces td::before {
     content: attr(data-label);
     display: block;
-    font-family: var(--ymir-font-mono);
-    font-size: 10px;
+    font: var(--ymir-s-mono-s) var(--ymir-font-mono);
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--ymir-text-2);
   }
+}
+/* The skill list: plain buttons, one tab stop each; the chosen one is marked by a full border, never a stripe */
+.house-skill-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.house-skill-list .forge-item {
+  width: 100%;
+  border: 1px solid transparent;
+}
+.house-skill-list .forge-item[aria-current='true'] {
+  background: var(--realm-tint-dim);
+  border-color: var(--realm-tint);
+  color: var(--ymir-text-0);
+}
+/* The inline confirm: the question in words, the action restated, a way to keep things as they are */
+.house-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ymir-space-2);
+  padding: var(--ymir-space-2) var(--ymir-space-3);
+  border: 1px solid var(--ymir-steel-1);
+  border-radius: var(--ymir-radius);
+  background: var(--ymir-bg-2);
+}
+.house-confirm-question {
+  margin: 0;
+  color: var(--ymir-text-0);
+}
+.house-hint {
+  margin: 0;
+  font: var(--ymir-s-caption) var(--ymir-font-body);
+  color: var(--ymir-text-1);
 }
 /* Plugins: marketplace cards and plain lists */
 .house-cards {
@@ -261,8 +295,7 @@
 }
 /* Connections */
 .house-small {
-  font-size: 12px;
-  line-height: 1.4;
+  font: var(--ymir-s-caption) var(--ymir-font-body);
 }
 .house-gap {
   margin-left: var(--ymir-space-2);
@@ -272,15 +305,28 @@
 }
 /* Themes: an accent is a card with its colour, what it may carry, and its name */
 .house-swatch {
-  flex-direction: row;
+  /* colour · name · worn on one line, what it may carry on the next: a name is never squeezed letter by letter */
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
+  column-gap: var(--ymir-space-2);
+  row-gap: var(--ymir-space-1, 4px);
   text-align: left;
   cursor: pointer;
   min-height: 44px;
 }
+.house-swatch > .house-tag {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
 .house-swatch[aria-pressed='true'] {
+  /* the worn accent: a full border, a check and the word — never a one-sided stripe */
   border-color: var(--realm-tint);
-  box-shadow: inset 3px 0 0 var(--realm-tint);
+  background: var(--realm-tint-dim);
+}
+.house-worn {
+  font: var(--ymir-s-mono-s) var(--ymir-font-mono);
+  color: var(--ymir-text-0);
 }
 .house-swatch-chip {
   width: 28px;
@@ -308,4 +354,38 @@
   flex: 0 0 auto;
   white-space: nowrap;
   min-height: 44px;
+}
+/* Snippets: the places as radios, all in view */
+.house-radios {
+  border: 1px solid var(--ymir-steel-1);
+  border-radius: var(--ymir-radius);
+  padding: var(--ymir-space-2) var(--ymir-space-3);
+  margin: 0;
+  max-height: 260px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.house-radio {
+  display: flex;
+  align-items: center;
+  gap: var(--ymir-space-2);
+  min-height: 44px;
+  cursor: pointer;
+}
+.house-radio input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--realm-tint);
+}
+.house-refusal {
+  margin: 0;
+  color: var(--ymir-text-0);
+  border: 1px solid var(--ymir-warn);
+  border-radius: var(--ymir-radius);
+  padding: var(--ymir-space-2) var(--ymir-space-3);
+}
+.house-hex {
+  width: 9ch;
+  font: var(--ymir-s-mono-m) var(--ymir-font-mono);
 }

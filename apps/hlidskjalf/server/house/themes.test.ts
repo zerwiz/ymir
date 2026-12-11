@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { contrast, groundColour, parseTheme, renderTheme, room } from './rooms/70-themes.ts';
+import { bluePurple, contrast, groundColour, houseAccentProblem, parseTheme, renderTheme, room } from './rooms/70-themes.ts';
 import type { HouseCtx } from './lib.ts';
 
 const REAL = resolve(import.meta.dir, '../../../..');
@@ -43,6 +43,20 @@ describe('the pure parts', () => {
   });
 });
 
+describe('the house accent rule', () => {
+  test('blue and purple are refused, a warm colour passes, a faint one is refused, each in a sentence', () => {
+    expect(houseAccentProblem('#3b82f6', '#0e0c09')).toContain('RULES/54');
+    expect(houseAccentProblem('#8b5cf6', '#0e0c09')).toContain('blue or purple');
+    expect(houseAccentProblem('#c9973f', '#0e0c09')).toBeNull();
+    expect(houseAccentProblem('#2a1f10', '#0e0c09')).toContain('3:1');
+    expect(houseAccentProblem('nope', '#0e0c09')).toContain('#rrggbb');
+  });
+  test('the band matches the house-colour ward: steel is grey enough to pass', () => {
+    expect(bluePurple('#96a0a8')).toBe(false);
+    expect(bluePurple('#1e3a8a')).toBe(true);
+  });
+});
+
 describe('the room', () => {
   test('no house theme until one is chosen; every preset carries its contrast', async () => {
     const v = await view();
@@ -58,6 +72,9 @@ describe('the room', () => {
     expect(readFileSync(join(ctx.home, 'hodd/identity/theme.yaml'), 'utf8')).toContain('custom: "#a08060"');
     expect((await post({ accent: 'nope' }))!.status).toBe(400);
     expect((await post({ accent: 'custom', custom: 'red; }' }))!.status).toBe(400);
+    const blue = await post({ accent: 'custom', custom: '#3366cc', density: 'comfortable' });
+    expect(blue!.status).toBe(400);
+    expect(((await blue!.json()) as any).error).toContain('blue or purple');
     expect(existsSync(join(ctx.home, 'hodd/identity/theme.yaml'))).toBe(true);
   });
 });

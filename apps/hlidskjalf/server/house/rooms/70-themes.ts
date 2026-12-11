@@ -8,7 +8,8 @@
  *   $YMIR_HOME/hodd/identity/theme.yaml    accent: <preset id | custom>, custom: "#rrggbb", density: comfortable|compact
  *
  *   GET  /api/house/themes          {theme (null when not chosen), presets[{id, name, tint, contrast}]}
- *   POST /api/house/themes/save     {accent, custom?, density}   write the house theme and ship it
+ *   POST /api/house/themes/save     {accent, custom?, density}   write the house theme and ship it; a custom house
+ *                                   accent must sit outside the blue/purple band (RULES/54) and read 3:1 on the ground
  *
  * Each preset carries its contrast against the cloth's ground (--ymir-bg-0), so a surface can tell an accent that
  * may carry text (4.5:1) from one that may only mark an edge (3:1).
@@ -46,6 +47,38 @@ export function contrast(a: string, b: string): number {
   if (!HEX.test(a) || !HEX.test(b)) return 0;
   const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
   return Math.round(((x + 0.05) / (y + 0.05)) * 100) / 100;
+}
+
+/** Hue (0–360), saturation and lightness (0–1) of a #rrggbb colour. */
+export function hsl(hex: string): { h: number; s: number; l: number } {
+  const n = parseInt(hex.slice(1), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => v / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const d = max - min;
+  if (d === 0) return { h: 0, s: 0, l };
+  const s = d / (1 - Math.abs(2 * l - 1));
+  let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h *= 60;
+  if (h < 0) h += 360;
+  return { h, s, l };
+}
+
+/** Blue or purple by the same band bin/gates/guards/house-colour-guard.sh refuses (RULES/54): hue 185°–330°, saturation
+ * at least 15 %, lightness between 6 % and 94 %. */
+export function bluePurple(hex: string): boolean {
+  const { h, s, l } = hsl(hex);
+  return h >= 185 && h <= 330 && s >= 0.15 && l >= 0.06 && l <= 0.94;
+}
+
+/** Why a custom colour may not be the HOUSE accent, in a plain sentence; null when it may. A window may wear any. */
+export function houseAccentProblem(hex: string, ground: string): string | null {
+  if (!HEX.test(hex)) return 'A house accent is a colour written #rrggbb.';
+  if (bluePurple(hex)) return `A house accent cannot be blue or purple (RULES/54): ${hex} is. Choose a bronze, steel, bone or blood — or keep it for this window only.`;
+  const c = ground ? contrast(hex, ground) : 0;
+  if (ground && c < 3) return `${hex} reads only ${c}:1 on the cloth's ground; a house accent needs at least 3:1 to mark an edge. Choose a lighter colour, or keep it for this window only.`;
+  return null;
 }
 
 export function parseTheme(text: string): Theme | null {
@@ -92,7 +125,11 @@ async function save(ctx: HouseCtx, b: Partial<Theme>) {
   const accent = String(b.accent ?? '');
   if (accent !== 'custom' && !ids.includes(accent)) return json({ ok: false, error: `no accent named ${accent || '(nothing)'}` }, 400);
   const custom = accent === 'custom' ? String(b.custom ?? '') : null;
-  if (accent === 'custom' && !HEX.test(custom ?? '')) return json({ ok: false, error: 'a custom accent is a colour written #rrggbb' }, 400);
+  if (accent === 'custom') {
+    const ground = groundColour(readText(join(ctx.root, 'midgard/design-system/tokens.css')));
+    const problem = houseAccentProblem(custom ?? '', ground);
+    if (problem) return json({ ok: false, error: problem }, 400);
+  }
   const density: Density = b.density === 'compact' ? 'compact' : 'comfortable';
   const theme: Theme = { accent, custom, density };
   const file = themeFile(ctx);
@@ -118,6 +155,7 @@ export const room: Room = {
         doc: 'docs/features/the-house-themes.md',
         theme: existsSync(file) ? parseTheme(readText(file)) : null,
         presets: presets(ctx),
+        ground: groundColour(readText(join(ctx.root, 'midgard/design-system/tokens.css'))) || null,
       });
     }
     if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
