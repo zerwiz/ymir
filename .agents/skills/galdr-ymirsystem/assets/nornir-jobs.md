@@ -745,8 +745,16 @@ prints the facts without spawning; `--no-agent` forces the direct road.
 
 Setup (the database address, julia's door) is in `docs/features/sessions.md`.
 
+## The well rows
+
+| row | seats | what |
+|---|---|---|
+| `06:35 bin/time/well-vault-sync.sh --mode sync` | every seat | unions the well's log with the home; the fetch is retried, for a machine that has just woken |
+| `@forge,dev 00:20 bin/records/mimir.sh grade --apply --no-documents` | forge and dev | grades the seat's own engram; the heart grades its own inside `nornir-job-memory-housekeeping.sh` and moves the shared documents |
+
 ## CHANGE LOG
 
+- **2026-12-11** — errand council-fix-well-vault: added *The well rows*, because grading had been scheduled on the heart only.
 - **2026-12-10** — added the session rows (`cron.yaml.example`), with plan 368's fleet scanner.
 - **2026-11-08** — Appended with the job, its three roads, the model resolved from the home, and the four faults found
   by running it.

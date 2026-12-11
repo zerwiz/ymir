@@ -79,9 +79,9 @@ trap cleanup EXIT
 
 # ── which key opens the vault, and to whom it is re-encrypted (plan 342) ───────────
 # Both walk ONE resolver (bin/vault/vault-identity-lib.sh): the SSH identity this seat
-# holds, then the retiring `age.key` while it still exists. The lock is the declared
-# GitHub keys once `age.key` is gone, so the recipient is the declaration, read through
-# the re-lock door — never a second copy of the rules in this script.
+# holds, then the retiring `age.key` while it still exists. Once the home declares its
+# recipients, the lock is that declaration, read through the re-lock door — never a
+# second copy of the rules in this script; `age.key` alone seals only an undeclared home.
 decrypt_vault() {  # <age-file> <out-file>
   local src=$1 out=$2 id
   while IFS= read -r id; do
@@ -91,8 +91,14 @@ decrypt_vault() {  # <age-file> <out-file>
   return 1
 }
 reencrypt() {  # <plaintext> <out.age>
-  local src=$1 out=$2 recipient=""
-  if [ -r "$HOARD/secrets/age.key" ]; then
+  local src=$1 out=$2 recipient="" declared=""
+  # Once the home DECLARES its recipients, every write seals to that one set, read through
+  # the re-lock door (which keeps age.key in it only while age.key still opens the vault).
+  # Sealing to age.key alone here undid a re-lock and, after --drop-legacy, let the retired
+  # key back in while cutting off every SSH-only seat (pull request 1043's judge).
+  vault_recipients_yaml declared 2>/dev/null || declared=""
+  if [ -z "$declared" ] || [ ! -r "$declared" ]; then declared=""; fi
+  if [ -z "$declared" ] && [ -r "$HOARD/secrets/age.key" ]; then
     recipient="$(age-keygen -y "$HOARD/secrets/age.key" 2>/dev/null || true)"
     [ -n "$recipient" ] || { printf 'could not read the recipient from age.key' >&2; return 1; }
     age -e -r "$recipient" -o "$out" "$src" 2>"$work/err"
