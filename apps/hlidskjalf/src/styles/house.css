@@ -128,6 +128,7 @@
 .house-gate .stream-tab,
 .house-gate .house-search,
 .house-gate .field input,
+.house-gate .field select,
 .house-gate summary {
   min-height: 44px;
 }
