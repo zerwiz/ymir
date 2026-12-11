@@ -41,6 +41,10 @@ Each source shows its own state:
 
 A source that is down is never shown as "nothing found".
 
+![The security scan at 1440 px, from fixture data](img/scans-security-1440.png)
+
+![A finding with its mend and look commands at 390 px](img/scans-security-390.png)
+
 ## Do it
 
 ```bash
