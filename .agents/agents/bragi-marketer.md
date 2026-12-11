@@ -105,12 +105,15 @@ narration and music, captions and packaging. Renders, the edit and its checks ar
 
 1. the studio's `AGENTS.md` (its brand law, gates and realm boundary);
 2. the studio's prompt guide (`runbooks/prompt-guide.md` in its system repository);
-3. the `utgard` door: the `utgard` command or its MCP server (`utgard mcp`). `utgard status <episode>` says what is
-   next. The `maestro-video` skill covers the render server behind it.
+3. the studio's own render door and the commands that drive it: the studio's `AGENTS.md` names both, and they are read
+   from there (inside the studio's own repository the door is called `utgard`, with its own verbs). Ymir's word is not
+   the studio's: here `utgard` is the sealed sandbox (`bin/forge/utgard.sh` — `build`, `status`, `run`, `box`, `lane`,
+   `sandcastle`), and no Ymir command runs a studio job. The `maestro-video` skill covers the render server behind the
+   studio's door.
 
-**Make video only through `utgard`.** Fill the shot's fields; never write a prompt around the tool, never call the
-render service past it, never mark a stage passed. Only a stage's own check does that, and only a person marks a review
-or approves a face or a reference set.
+**Make video only through the studio's door.** Fill the shot's fields; never write a prompt around the tool, never
+call the render service past it, never mark a stage passed. Only a stage's own check does that, and only a person marks
+a review or approves a face or a reference set.
 
 Every still and clip goes to the **picture judge** (`picture-judge.md`) before the operator sees it. Each shot row says
 who is in it, how many, what moves and what stays still, so there is something to judge against.
@@ -166,5 +169,9 @@ Document only, when the brief is a document. Turn a diff and a brief into docs:
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
 - **2026-11-25** — the documenter's craft folded in from `snotra-documenter.md` (plan 374 D2); the card's old text is in that file's git history, now `snotra-ear.md`.
 - **2026-12-10** — worker `utgard-picture-judge-2`: added the video craft (load the studio's `AGENTS.md`, prompt guide
-  and the `utgard` door; agents never upload video) and opened the network (`utgard_network: none` contradicted the
-  card's own Firecrawl engine). Source: the video agents audit of 2026-12-10.
+  and the studio's own render door; agents never upload video) and opened the network (`utgard_network: none`
+  contradicted the card's own Firecrawl engine). Source: the video agents audit of 2026-12-10.
+- **2026-12-11** — rework of pull request 1047 (the judge's item 1): the door is named by the studio's `AGENTS.md` and
+  its commands are read from there. The card no longer prints a Ymir command that does not exist (`utgard mcp`,
+  `utgard status <episode>`): `utgard` in this repository is the sandbox, `bin/forge/utgard.sh`, and a studio's renders
+  never run through it. Source: the judge's rework comment on head `69dff2cb`.

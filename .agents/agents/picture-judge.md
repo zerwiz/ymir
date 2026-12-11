@@ -2,11 +2,15 @@
 mode: subagent
 permission:
   read: allow
-  edit: deny
-  # It writes its verdicts and nothing else: never the media it judges (pull request 1047).
-  write:
+  # It writes its verdicts and nothing else: never the media it judges (pull request 1047). OpenCode reads this
+  # block, and its file tool is `edit`, so the scoping is written there: the first pattern denies, the ones after it
+  # allow, and OpenCode applies the last pattern that fits. Both spellings of a verdict path are named, so the allow
+  # holds whether the agent writes beside the episode or in a folder under it.
+  edit:
     "*": deny
+    "judging.md": allow
     "**/judging.md": allow
+    "shot-ledger*": allow
     "**/shot-ledger*": allow
   glob: allow
   grep: allow
@@ -136,6 +140,10 @@ proposed row for the studio's trap list for every new kind of fault.
 - It never uploads or publishes anything, and no media ever enters a git repository.
 - It never changes the media it judges. Sampled frames go to a scratch folder outside the episode, and `ffmpeg` runs
   with `-n`, so an existing file is never overwritten. It writes only `judging.md` and the shot ledger.
+  **How far this is fenced:** where a harness reads this card's `permission` block (OpenCode), `edit` is denied except
+  those two outputs and `ffmpeg` is allowed only with `-n`. A Claude seat is built from a role profile by
+  `bin/seat/claude-seat.sh` (`.agents/harnesses/claude-worker.settings.json`) and never reads this block: there this
+  gate is the instruction that binds the judge, not a permission that enforces it.
 - Before its verdicts are trusted on a series, it is run against that series' recorded picture faults, without being
   told them, and the catch count is written down. A change to this card or to its model is proved again.
 
@@ -153,7 +161,10 @@ Code review stays with Forseti. Forseti reads diffs and cannot judge a video.
 - **2026-12-10** — worker `utgard-picture-judge-2`: first version. Why: the measured audit of the video agents found
   that most faults the operator caught by watching were visible in a single picture or clip. Source: that audit
   (`agents-utgard-2026-12-10`) and the studio's review runbook.
-- **2026-12-11** — forseti (the heart's PR loop), for pull request 1047: `write` is scoped to `judging.md` and the shot
-  ledger, and `ffmpeg` runs unprompted only with `-n`; a gate says the judge never changes its media. Why: the
-  judge's item — a read-only judge could overwrite the clips it judges (`write: allow`, `ffmpeg -y`). Source: the
-  judge's rework comment on head `1d9346df1`.
+- **2026-12-11** — forseti (the heart's PR loop), for pull request 1047: the scoping is written in the key OpenCode
+  reads — `edit` denied for every path but `judging.md` and the shot ledger — and `ffmpeg` runs unprompted only with
+  `-n`; the Gates section now says the block binds where it is read and that a Claude seat, built from a role profile,
+  is bound by the gate as an instruction only. Why: the judge's items — a read-only judge could overwrite the clips it
+  judges (`write: allow`, `ffmpeg -y`) and the first wording overclaimed, because `edit: deny` refused its own verdict
+  file and the Claude seat never reads the card. Source: the judge's rework comments on heads `1d9346df1` and
+  `69dff2cb`.
