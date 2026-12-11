@@ -34,4 +34,12 @@ done
 head="$(git -C "$h" rev-parse HEAD)"
 out="$(bash "$t/tree/bin/time/well-vault-sync.sh" --mode push 2>&1)" || die "an unchanged log failed"
 [ "$(git -C "$h" rev-parse HEAD)" = "$head" ] || die "a commit was made with nothing new in the well"
+# the network is not back yet (a machine just woken): the fetch is tried again, and a real failure is named
+real="$(command -v git)"; mkdir -p "$t/shim"
+printf '#!/bin/sh\nif [ "$1" = fetch ] && [ ! -e "%s/woke" ]; then : > "%s/woke"; echo "network is unreachable" >&2; exit 128; fi\nexec %s "$@"\n' "$t" "$t" "$real" > "$t/shim/git"
+chmod +x "$t/shim/git"
+out="$(PATH="$t/shim:$PATH" YMIR_WELL_FETCH_WAIT=0 bash "$t/tree/bin/time/well-vault-sync.sh" --mode pull 2>&1)" || die "one failed fetch ended the run"
+rm -f "$t/woke"
+out="$(PATH="$t/shim:$PATH" YMIR_WELL_FETCH_TRIES=1 bash "$t/tree/bin/time/well-vault-sync.sh" --mode pull 2>&1)" && die "a fetch that never works reported success"
+printf '%s' "$out" | grep -q 'network is unreachable' || die "the git error was swallowed"
 echo "PASS well-vault-sync commits only the well's log with unrelated files staged"

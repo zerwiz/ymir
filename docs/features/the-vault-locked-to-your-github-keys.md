@@ -72,6 +72,14 @@ touches the disk except a temp file that is shredded on exit.
 Add `--ship` to send the re-locked file through `bin/vault/home-sync.sh ship` in the same
 breath.
 
+**The old key stays in until you take it out.** While `age.key` still opens the vault, a
+re-lock keeps it as a recipient, so a machine whose SSH key you have not declared yet does
+not lose its secrets. Once every machine proves it opens the vault with its own key:
+
+```bash
+bin/vault/vault-relock.sh --relock --drop-legacy
+```
+
 ### 4. Add this machine
 
 ```bash
@@ -144,6 +152,7 @@ exists. The order is one resolver, `bin/vault/vault-identity-lib.sh`:
 ```bash
 bin/vault/vault-relock.sh --plan                        # who, and what changes
 bin/vault/vault-relock.sh --relock [--ship]             # lock it, and prove it round-trips
+bin/vault/vault-relock.sh --relock --drop-legacy        # the end of the switch: age.key stops opening it
 bin/vault/vault-relock.sh --add-machine [--title NAME]  # this machine's key, then re-lock
 bin/vault/vault-relock.sh --check [--strict] [--quiet]  # does this seat open it, does it match GitHub
 bin/vault/hodd.sh emit secrets/platform.env             # read it, through this seat's SSH key
@@ -152,3 +161,4 @@ bin/vault/hodd.sh emit secrets/platform.env             # read it, through this 
 ## CHANGE LOG
 
 - **2026-11-20** — written with phase 1 of plan 342, at the Allfather's word: the re-lock door, the readers decrypting by SSH identity, the ward, and Eir's `vaultkeys` surface. The proof is `bin/vault/tests/test_vault_relock.sh`.
+- **2026-12-11** — errand council-fix-well-vault (council ruling, item 12): a re-lock keeps the old `age.key` as a recipient until `--drop-legacy`, and the first re-lock may be run by a seat that opens the vault only with `age.key`. Why: the first switch would otherwise cut off every machine whose key is not on GitHub yet.
