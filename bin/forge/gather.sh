@@ -235,6 +235,12 @@ else
 
   g fetch -q "$REMOTE" "$BASE" || err "could not fetch $REMOTE $BASE"
   BATCH="gather-$(date -u +%Y%m%d-%H%M%S)"
+  # Two gathers inside one second share that stamp: the later one takes the next free name.
+  stamp="$BATCH"; k=1
+  while [ -e "$MAIN_ROOT/.yggdrasil/$BATCH" ] || [ -e "$GDIR/$BATCH.manifest" ] \
+    || g rev-parse -q --verify "refs/heads/yggdrasil/$BATCH" >/dev/null; do
+    k=$((k+1)); BATCH="$stamp-$k"
+  done
   # Plan 339.4: the batch worktree is recorded under road `gather`; `done:` lands in
   # state/<batch>.status once its PR is open, and the reaper removes it when the branch is held.
   out="$(YMIR_WORKTREE_ROAD=gather YMIR_WORKTREE_OWNER="${YMIR_WORKTREE_OWNER:-helm}" \

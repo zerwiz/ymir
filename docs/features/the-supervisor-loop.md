@@ -92,6 +92,14 @@ the act ran and the fault survived: read the line, it carries both measurements.
 The machine-side page is `hodd/docs/runbooks/the-supervisor.md` in the home, and the loop's
 own record is `hodd/machines/<machine>/fixes.md`.
 
+## The seat is never empty
+
+Two things keep a wake from waiting unread. The unit `ymir-seat-lock` holds the session lock while no session does, on
+every heart, forge and dev seat. The helm's pi session keeps an arm client running by itself, checked every 5 seconds.
+Both are raised by `bin/fleet/fleet-ensure.sh ensure` and the pin; there is nothing to start by hand.
+
 ## CHANGE LOG
+
+- **2026-12-11** — the council-fix errand: added *The seat is never empty*.
 
 - **2026-11-17** — the page was written (plan 004): the supervisor loop — measure, judge with an agent, act under the arm, prove, record — and what it refuses.
