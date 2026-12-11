@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Every seat that hosts a helm owns the seat-lock unit, written from the register.
 
 The real unit writer renders it into a scratch unit dir, and the real `raise_seat_lock` of
