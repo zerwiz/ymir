@@ -23,6 +23,8 @@ set -u
 VERSION="1.0.0"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+CODE="$ROOT"   # the ward's own tree: its libraries; ROOT becomes the repository judged
+_t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
 
 # The patterns, each one a command that can destroy work it never saw. A BRANCH SWITCH is not
 # one of them (`git checkout -b`, `git checkout main` move the tree deliberately, and git

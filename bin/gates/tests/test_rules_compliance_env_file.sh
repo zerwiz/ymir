@@ -35,7 +35,7 @@ printf 'rules-compliance — a filename is not a hostname\n'
 
 # a throwaway repo carrying the guard at its own path (the guard locates its root from there)
 mkdir -p "$T/repo/bin/gates/guards" "$T/repo/docs/fixes/probe"
-cp "$GUARD" "$T/repo/bin/gates/guards/rules-compliance-guard.sh"
+cp "$GUARD" "$T/repo/bin/gates/guards/rules-compliance-guard.sh"; cp "$ROOT/bin/gates/guards/target.py" "$T/repo/bin/gates/guards/"
 git -C "$T/repo" init -q -b main
 git -C "$T/repo" config user.email t@example.test
 git -C "$T/repo" config user.name t

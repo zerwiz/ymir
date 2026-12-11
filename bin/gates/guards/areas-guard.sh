@@ -27,6 +27,8 @@ _root() {
   printf '%s' "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 }
 ROOT="$(_root)"
+CODE="$ROOT"   # the ward's own tree: its libraries; ROOT becomes the repository judged
+_t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
 CANON="$ROOT/.agents/areas.yaml"
 PLAIN="$ROOT/bin/collab/kit/areas/canon.yaml"
 
@@ -110,7 +112,7 @@ if [ "${#mine[@]}" -eq 0 ]; then
   printf 'areas-guard: this tree carries no areas/ shelf — not adopted (bash bin/agents/areas.sh init .)\n'
   exit 0
 fi
-bash "$ROOT/bin/agents/areas.sh" check "$ROOT" || {
+bash "$CODE/bin/agents/areas.sh" check "$ROOT" || {
   printf '\nareas-guard refused: this repository has areas it cannot answer for. an area nobody holds\n' >&2
   printf 'is not a green area; claim it, waive it with a name, or say it does not apply.\n' >&2
   exit 1

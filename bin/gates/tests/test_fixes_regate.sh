@@ -19,7 +19,7 @@ ok()  { pass=$((pass+1)); printf 'ok   %s\n' "$1"; }
 bad() { fail=$((fail+1)); printf 'FAIL %s\n' "$1"; }
 
 mkdir -p "$T/bin/gates/guards" "$T/RULES" "$T/.pi" "$T/docs/fixes/gate"
-cp "$ROOT/bin/gates/guards/fixes-guard.sh" "$T/bin/gates/guards/"
+cp "$ROOT/bin/gates/guards/fixes-guard.sh" "$ROOT/bin/gates/guards/target.py" "$T/bin/gates/guards/"
 [ -r "$ROOT/bin/gates/guards/branch-guard.sh" ] && cp "$ROOT/bin/gates/guards/branch-guard.sh" "$T/bin/gates/guards/"
 
 cd "$T" || exit 1

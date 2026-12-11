@@ -31,13 +31,17 @@ VERSION="1.0.0"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do
   [ "$PWD" = / ] && break; cd ..; done; pwd)"
+CODE="$ROOT"   # the ward's own tree: its libraries; ROOT becomes the repository judged
+_t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
 cd "$ROOT" || exit 1
 
 case "${1-}" in
   -h|--help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  --check|--scan) shift ;;
-  "") set -- --scan ;;
+  # `check` is what guards.sh passes. Until 2026-12-11 it (and no argument at all) was read as a FILE
+  # name, so the ward judged nothing and said every loop was fine.
+  check|--check|--scan) shift ;;
+  "") ;;
   -*) printf 'error: unknown flag %s\nhelp: blocking-door-guard.sh [--check|--scan]\n' "$1" >&2; exit 2 ;;
 esac
 

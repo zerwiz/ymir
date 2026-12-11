@@ -22,6 +22,8 @@ set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do
   [ "$PWD" = / ] && break; cd ..; done; pwd)"
+CODE="$ROOT"   # the ward's own tree: its libraries; ROOT becomes the repository judged
+_t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
 cd "$ROOT" || exit 2
 
 MODE="${1:---check}"
@@ -61,7 +63,7 @@ if [ "${#files[@]}" -eq 0 ]; then
   exit 0
 fi
 mapfile -t files < <(printf '%s\n' "${files[@]}" | sort -u)
-findings="$(python3 "$ROOT/bin/gates/script-audit.py" --root "$ROOT" --list all "${files[@]}" 2>/dev/null \
+findings="$(python3 "$CODE/bin/gates/script-audit.py" --root "$ROOT" --list all "${files[@]}" 2>/dev/null \
   | awk -F'\t' '$1=="errexit-no-trap" || $1=="syntax-error"')"
 if [ -z "$findings" ]; then
   printf 'script-hardening-guard[1]{gate,result}:\n  "%s","clean — %s script(s) stop loudly"\n' "$MODE" "${#files[@]}"

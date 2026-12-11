@@ -33,6 +33,8 @@ _root() {
   printf '%s' "$d"
 }
 ROOT="${YMIR_GUARD_ROOT:-$(_root)}"
+CODE="$ROOT"   # the ward's own tree: its libraries; ROOT becomes the repository judged
+_t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
 LEDGER="$ROOT/.agents/paths-ledger.yaml"
 MARK="$(mktemp)"; trap 'rm -f "$MARK"' EXIT
 

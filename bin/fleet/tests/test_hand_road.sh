@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# blocking-door: daemon — the loop is the fake tailscaled this test writes, which must stay up until killed
 # test_hand_road.sh — the hand's road (plan 393 P0 and P1).
 #
 # A phone could not reach the fleet and nothing said so loudly. Proved here with a registry of invented seats, a

@@ -51,7 +51,7 @@ printf '%s' "$out" | grep -qE ':1: protected' && ok "the refusal names the line"
 
 # ── the allow file ───────────────────────────────────────────────────────────
 mkdir -p "$T/repo/config" "$T/repo/bin/gates/guards"
-cp "$ROOT/bin/gates/guards/ndalib.py" "$ROOT/bin/gates/guards/nda-guard.py" "$T/repo/bin/gates/guards/"
+cp "$ROOT/bin/gates/guards/ndalib.py" "$ROOT/bin/gates/guards/nda-guard.py" "$ROOT/bin/gates/guards/target.py" "$T/repo/bin/gates/guards/"
 printf 'allow:\n  - word: work\n    reason: ordinary English\n  - word: plinthco\n' >"$T/repo/config/nda-allow.yaml"
 r="$(cd "$T/repo" && printf 'plinthco and zorblax\n' >f.txt && python3 bin/gates/guards/nda-guard.py tree f.txt 2>&1)"
 printf '%s' "$r" | grep -q 'plinthco' && ok "an allow entry with no reason is ignored" || bad "reasonless allow"
@@ -78,7 +78,7 @@ printf '%s' "$r" | grep -q UNARMED && ok "no home says UNARMED aloud" || bad "un
 
 # ── the git hooks, in a throwaway repo ───────────────────────────────────────
 R="$T/g"; mkdir -p "$R/bin/gates/guards" "$R/.githooks"
-cp "$ROOT/bin/gates/guards/ndalib.py" "$ROOT/bin/gates/guards/nda-guard.py" "$R/bin/gates/guards/"
+cp "$ROOT/bin/gates/guards/ndalib.py" "$ROOT/bin/gates/guards/nda-guard.py" "$ROOT/bin/gates/guards/target.py" "$R/bin/gates/guards/"
 cp "$ROOT/.githooks/pre-commit" "$ROOT/.githooks/commit-msg" "$R/.githooks/"
 ( cd "$R" && git init -q . && git config user.email t@t && git config user.name t && git config core.hooksPath .githooks \
   && echo hello >a.txt && git add a.txt && git commit -q -m "first" ) && ok "a clean commit goes through the hooks" || bad "clean commit"

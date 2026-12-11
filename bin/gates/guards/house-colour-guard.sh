@@ -45,6 +45,8 @@ _root() {
   printf '%s' "$HERE"
 }
 ROOT="${YMIR_GUARD_ROOT:-$(_root)}"
+CODE="$ROOT"   # the ward's own tree: its libraries; ROOT becomes the repository judged
+_t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
 
 self_test() {
   local t rc=0 out

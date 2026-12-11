@@ -25,7 +25,7 @@ trap 'rm -rf "$TMP"' EXIT
 # to), with a base commit and a feature branch that changes a bin/ door.
 REPO="$TMP/repo"
 mkdir -p "$REPO/bin/gates/guards" "$REPO/.pi" "$REPO/RULES" "$REPO/docs/fixes/agents"
-cp "$GUARD" "$REPO/bin/gates/guards/fixes-guard.sh"
+cp "$GUARD" "$REPO/bin/gates/guards/fixes-guard.sh"; cp "$ROOT/bin/gates/guards/target.py" "$REPO/bin/gates/guards/"
 chmod +x "$REPO/bin/gates/guards/fixes-guard.sh"
 git -C "$REPO" init -q -b main
 git -C "$REPO" config user.email t@t
@@ -50,7 +50,7 @@ git -C "$REPO" commit -qm "change with a fix note"
 WITH_NOTE="$(git -C "$REPO" rev-parse HEAD)"
 
 ZERO=0000000000000000000000000000000000000000
-run() { printf '%s\n' "$1" | bash "$REPO/bin/gates/guards/fixes-guard.sh" >/dev/null 2>&1; }
+run() { printf '%s\n' "$1" | (cd "$REPO" && bash bin/gates/guards/fixes-guard.sh) >/dev/null 2>&1; }
 
 # ── 1. a delivery with NO fix note is refused ────────────────────────────────
 if run "refs/heads/feature $NO_NOTE refs/heads/feature $BASE"; then

@@ -190,6 +190,7 @@ export default function eindri(pi: any) {
         message: { type: "string", description: "steer only: one line" },
         terminal: { type: "string", description: "close only: done | failed | needs-decision" },
         note: { type: "string", description: "close only: the one line the record should carry" },
+        pr: { type: "string", description: "close only: the pull request url a done close proves itself by (default: the PR of the errand's branch)" },
       },
       required: ["action", "id"],
     },
@@ -219,7 +220,9 @@ export default function eindri(pi: any) {
         case "close": {
           const term = String(args.terminal || "done");
           const c = run("bash", [`${ROOT}/bin/agents/eindri-acclaim.sh`, id, "--terminal", term,
-            ...(args.note ? ["--line", String(args.note)] : [])]);
+            ...(args.note ? ["--line", String(args.note)] : []),
+            // the PR is what a done close proves itself by: without it the claim ended rc 3 or rc 5, every time
+            ...(term === "done" ? ["--pr", String(args.pr || "auto")] : [])]);
           // and stop the seat, so a closed errand leaves nothing running
           const x = run("bash", [`${ROOT}/bin/agents/eindri-control.sh`, "exit", id]);
           return piOut(`closed ${id} as ${term}\n  claim rc=${c.rc} ${c.out.split("\n").slice(0, 2).join(" · ")}\n` +

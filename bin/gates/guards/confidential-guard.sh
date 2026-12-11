@@ -23,6 +23,9 @@ _root() {
   printf '%s' "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 }
 ROOT="$(_root)"
+CODE="$ROOT"   # the ward's own tree: its libraries; ROOT becomes the repository judged
+_t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
+cd "$ROOT" || exit 2
 
 case "${1-}" in
   -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
@@ -32,7 +35,7 @@ case "${1-}" in
 esac
 
 _home=""
-[ -r "$ROOT/bin/vault/hoard-lib.sh" ] && . "$ROOT/bin/vault/hoard-lib.sh"
+[ -r "$CODE/bin/vault/hoard-lib.sh" ] && . "$CODE/bin/vault/hoard-lib.sh"
 command -v ymir_home_root >/dev/null 2>&1 && ymir_home_root _home
 STATE="${YMIR_STATE_DIR:-${_home:-$HOME}/state}"
 MARKER="$STATE/confidential.session"

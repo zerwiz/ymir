@@ -25,7 +25,9 @@
 # --help is answered before anything runs (bin/gates/help-line.py)
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' "lessons-guard.sh — the judge's recurring items, caught before the push instead of a round later."; exit 0 ;; esac; fi
 set -uo pipefail
-ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "lessons-guard: not inside a git working tree" >&2; exit 2; }
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+_t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
+git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "lessons-guard: not inside a git working tree" >&2; exit 2; }
 BASE="${YMIR_GUARD_BASE:-origin/main}"; HEAD_REF="HEAD"
 while [ $# -gt 0 ]; do
   case "$1" in

@@ -340,6 +340,7 @@ export function createTools({ root, home, state, env = process.env }) {
       message: S,
       terminal: E("done", "paused", "failed", "cancelled"),
       note: S,
+      pr: S,
     },
     ["action", "id"],
     async (a) => {
@@ -374,6 +375,7 @@ export function createTools({ root, home, state, env = process.env }) {
         "--terminal",
         a.terminal || "done",
         ...(a.note ? ["--line", a.note] : []),
+        ...((a.terminal || "done") === "done" ? ["--pr", a.pr || "auto"] : []),
       ]);
       return (
         claim +

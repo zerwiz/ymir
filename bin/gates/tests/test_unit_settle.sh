@@ -28,20 +28,20 @@ grep -q 'unit_settle garmr-brain' "$ROOT/bin/ward/garmr.sh" && ok "garmr.sh sett
 
 # ── the guard names a writer that bypasses the register ──
 mkdir -p "$T/repo/bin/gates/guards" "$T/repo/bin/x" "$T/repo/config"
-cp "$ROOT/bin/gates/guards/unit-writer-guard.sh" "$T/repo/bin/gates/guards/"
+cp "$ROOT/bin/gates/guards/unit-writer-guard.sh" "$ROOT/bin/gates/guards/target.py" "$T/repo/bin/gates/guards/"
 git -C "$T/repo" init -q
 printf '#!/usr/bin/env bash\ncat > "$HOME/.config/systemd/user/thing.service" <<EOF\n[Service]\nEOF\n' >"$T/repo/bin/x/rogue.sh"
 git -C "$T/repo" add . >/dev/null 2>&1
-out="$(bash "$T/repo/bin/gates/guards/unit-writer-guard.sh" 2>&1)"; rc=$?
+out="$(cd "$T/repo" && bash bin/gates/guards/unit-writer-guard.sh 2>&1)"; rc=$?
 [ "$rc" = 1 ] && printf '%s' "$out" | grep -q 'bin/x/rogue.sh' && ok "a writer that bypasses the register is named and refused" || bad "rogue not named: $out"
 printf 'bin/x/rogue.sh\tengine-owned unit, not a Ymir tree unit\n' >"$T/repo/config/unit-writers-allow.txt"
 git -C "$T/repo" add . >/dev/null 2>&1
-bash "$T/repo/bin/gates/guards/unit-writer-guard.sh" >/dev/null 2>&1 && ok "a writer allowed with a reason passes" || bad "allowed writer refused"
+(cd "$T/repo" && bash bin/gates/guards/unit-writer-guard.sh) >/dev/null 2>&1 && ok "a writer allowed with a reason passes" || bad "allowed writer refused"
 printf 'bin/x/rogue.sh\t\n' >"$T/repo/config/unit-writers-allow.txt"
-bash "$T/repo/bin/gates/guards/unit-writer-guard.sh" >/dev/null 2>&1 && bad "an allowance with no reason was honoured" || ok "an allowance with no reason is ignored"
+(cd "$T/repo" && bash bin/gates/guards/unit-writer-guard.sh) >/dev/null 2>&1 && bad "an allowance with no reason was honoured" || ok "an allowance with no reason is ignored"
 printf '. x/unit-settle-lib.sh; unit_settle thing\n' >>"$T/repo/bin/x/rogue.sh"; git -C "$T/repo" add . >/dev/null 2>&1
-bash "$T/repo/bin/gates/guards/unit-writer-guard.sh" >/dev/null 2>&1 && ok "the same writer passes once it settles through the register" || bad "settled writer refused"
+(cd "$T/repo" && bash bin/gates/guards/unit-writer-guard.sh) >/dev/null 2>&1 && ok "the same writer passes once it settles through the register" || bad "settled writer refused"
 # the real tree is clean
-bash "$ROOT/bin/gates/guards/unit-writer-guard.sh" >/dev/null 2>&1 && ok "every unit writer in this tree settles through the register" || bad "the tree has an unsettled unit writer"
+(cd "$ROOT" && bash bin/gates/guards/unit-writer-guard.sh) >/dev/null 2>&1 && ok "every unit writer in this tree settles through the register" || bad "the tree has an unsettled unit writer"
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

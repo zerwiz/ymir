@@ -34,7 +34,7 @@ export GIT_AUTHOR_NAME=probe GIT_COMMITTER_NAME=probe \
        GIT_AUTHOR_EMAIL=probe@users.noreply.github.com GIT_COMMITTER_EMAIL=probe@users.noreply.github.com
 # the stamps live in the CLONE's git dir, never in the checkout under test
 export YMIR_GUARD_CACHE="$WORK/cache" YMIR_GUARD_NO_CACHE=1
-GATE_FILES=(.githooks/pre-push bin/gates/guards.sh bin/gates/guards/nda-guard.sh bin/gates/guards/public-guard.py
+GATE_FILES=(.githooks/pre-push bin/gates/guards.sh bin/gates/guards/nda-guard.sh bin/gates/guards/target.py bin/gates/guards/public-guard.py
             bin/gates/guards/secret-guard.sh bin/gates/guards/rules-compliance-guard.sh bin/forge/park.sh bin/forge/exec-bits.sh)
 overlay() { local f; for f in "${GATE_FILES[@]}"; do mkdir -p "$T/$(dirname "$f")"; cp "$ROOT/$f" "$T/$f"; done; }
 

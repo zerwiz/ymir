@@ -191,9 +191,10 @@ export default Plugin.define({
           message: Schema.optional(Schema.String),
           terminal: Schema.optional(Schema.String),
           note: Schema.optional(Schema.String),
+          pr: Schema.optional(Schema.String),
         }),
         output: Schema.Struct({ text: Schema.String }),
-        execute: async ({ action, id, project, harness, model, mode, message, terminal, note }) => {
+        execute: async ({ action, id, project, harness, model, mode, message, terminal, note, pr }) => {
           try {
             switch (action) {
               case "read": {
@@ -256,6 +257,7 @@ export default Plugin.define({
                 const c = await runShell("bash", [
                   `${root}/bin/agents/eindri-acclaim.sh`, id, "--terminal", term,
                   ...(note ? ["--line", note] : []),
+                  ...(term === "done" ? ["--pr", pr || "auto"] : []),
                 ], root)
                 const x = await runShell("bash", [`${root}/bin/agents/eindri-control.sh`, "exit", id], root)
                 return toolResult(`closed ${id} as ${term}\n  claim rc=0 ${c.split("\n").slice(0, 2).join(" · ")}\n` +

@@ -199,7 +199,7 @@ fi
 # wards over the whole tracked tree — secret-guard for credential values,
 # private-guard for operator identity/topology. Either red fails the gate.
 hoard_detail=""
-if out="$(bash "$ROOT/bin/gates/guards/secret-guard.sh" --all 2>&1)"; then
+if out="$(bash "$ROOT/bin/gates/guards/secret-guard.sh" --repo "$ROOT" --all 2>&1)"; then
   hoard_detail="secret-guard clean"
 else
   hoard_detail="secret-guard: $(printf '%s' "$out" | grep -m1 'secret-guard:' | cut -c1-120)"

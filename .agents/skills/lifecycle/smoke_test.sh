@@ -614,7 +614,7 @@ if [ "$DEEP" = 1 ]; then
 
   # 19. the secret ward (no secret in the tree)
   if [ -x "$ROOT/bin/gates/guards/secret-guard.sh" ]; then
-    if bash "$ROOT/bin/gates/guards/secret-guard.sh" >/dev/null 2>&1; then ok secrets "secret ward clean"
+    if bash "$ROOT/bin/gates/guards/secret-guard.sh" --repo "$ROOT" >/dev/null 2>&1; then ok secrets "secret ward clean"
     else bad secrets "secret-guard reported a finding"; fi
   else
     skip secrets "secret-guard.sh absent"

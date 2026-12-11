@@ -48,6 +48,8 @@ _root() {
   printf '%s' "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 }
 ROOT="${YMIR_GUARD_ROOT:-$(_root)}"   # a test points this at a throwaway tree
+CODE="$ROOT"   # the ward's own tree: its libraries; ROOT becomes the repository judged
+_t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
 
 # The application names, read from apps/ — never a hardcoded list.
 app_names() {
