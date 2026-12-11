@@ -10,7 +10,8 @@
 # The door's contract, asserted here with a fake `pi` that prints its argv:
 #   1. a colliding tree is opened with discovery OFF and the cwd's own pins named once
 #   2. a caller that already names its extensions is handed through untouched
-#   3. a settings entry for the SAME tree is handed through (pi de-duplicates it itself)
+#   3. a settings entry for the SAME tree, spelled as pi spells it, is handed through (pi de-duplicates it)
+#   3b. the same tree named through a LINK is not the same home to pi — the door drops it
 #   4. no tree, or no settings entry, is handed through untouched
 #   5. README.md and lib/ are not extensions, and the seat's npm packages are carried
 set -u
@@ -44,6 +45,11 @@ mkdir -p "$work/bare"
 # Another checkout of the same repository, named by the seat's settings.
 mkdir -p "$work/other/.pi/extensions"
 : >"$work/other/.pi/extensions/elder.ts"
+
+# The pin: a LINK to this checkout. pi's cwd is physical and `path.resolve` follows no symlink, so the
+# link's spelling and the checkout's are two homes to pi (2026-12-11).
+ln -sfn "$work/mine" "$work/pin"
+mine_phys="$(cd "$work/mine" && pwd -P)"
 
 # <cwd> <extensions-json> [args…] -> the argv the fake harness received
 door_out() {
@@ -83,8 +89,18 @@ case_caller_owns() {
 }
 
 case_same_tree() {
-  door_out "$work/mine" "\"$work/mine/.pi/extensions\"" --list-models >"$work/out" || return 1
+  # spelled as pi spells it: physical, so pi de-duplicates it against the cwd's own discovery
+  door_out "$work/mine" "\"$mine_phys/.pi/extensions\"" --list-models >"$work/out" || return 1
   first_line <"$work/out" | grep -qx -- '--list-models' || bad "the door rewrote a single home: $(first_line <"$work/out")"
+  return 0
+}
+
+case_link_is_not_one_home() {
+  # the pin link named in the settings, the seat started in the pin: ONE tree to a person, TWO to pi
+  door_out "$work/pin" "\"$work/pin/.pi/extensions\"" --list-models >"$work/out" || return 1
+  first_line <"$work/out" | grep -qx -- '-ne' || bad "the link's spelling was handed through: $(first_line <"$work/out")"
+  has "$work/out" "$work/pin/.pi/extensions" && bad "the link's own spelling was loaded as a pin"
+  has "$work/out" "$mine_phys/.pi/extensions/elder.ts" || bad "the cwd's own pins were not named"
   return 0
 }
 
@@ -104,7 +120,7 @@ case_why() {
   printf '{"packages":[],"extensions":["%s"]}\n' "$work/other/.pi/extensions" >"$work/settings.json"
   ( cd "$work/mine" && YMIR_PI_SETTINGS="$work/settings.json" PATH="$work/bin:$PATH" exec bash "$door" --why ) >"$work/out" || return 1
   grep -q 'onehome' "$work/out" || bad "verdict missing: $(cat "$work/out")"
-  grep -qF "$work/mine/.pi/extensions" "$work/out" || bad "the home is not named: $(cat "$work/out")"
+  grep -qF "$mine_phys/.pi/extensions" "$work/out" || bad "the home is not named: $(cat "$work/out")"
   grep -qF "$work/other/.pi/extensions" "$work/out" || bad "the other tree is not named: $(cat "$work/out")"
   return 0
 }
@@ -119,6 +135,7 @@ case_missing_harness() {
 t "a colliding tree opens with one home" case_collision
 t "a caller that names its extensions is handed through" case_caller_owns
 t "a settings entry for the same tree is handed through" case_same_tree
+t "the same tree named through a link is given one home" case_link_is_not_one_home
 t "a directory with no tree is handed through" case_no_tree
 t "settings naming no tree are handed through" case_no_entry
 t "--why names the collision and the home" case_why

@@ -44,6 +44,13 @@ ymir_runtime_resolve() {  # [<checkout>] — the tree to fall back to (default: 
     pin="$( unset YMIR_RUNTIME_DIR; . "$conf" >/dev/null 2>&1; printf '%s' "${YMIR_RUNTIME_DIR:-}" )"
   fi
   [ -n "$pin" ] || pin="${YMIR_RUNTIME_DIR:-}"
+  # No recorded choice: the one documented default (plan 269), as arm-pin-lib.sh already reads it. Without it a
+  # run whose home names no pin recorded the working tree in pi's root while ~/ymir-runtime stood seated.
+  [ -n "$pin" ] || { [ -d "$HOME/ymir-runtime/.git" ] && pin="$HOME/ymir-runtime"; }
+  # What gets WRITTEN is the release the pin resolves to today — never the pin's own path. pi de-duplicates
+  # on `path.resolve`, which follows no symlink, while its cwd is physical: a config naming the pin is a
+  # SECOND home beside the same tree, and the seat refuses every extension it would load (RULES/13). A flip
+  # re-points these configs (`release.sh flip`), so the root still follows the pin.
   if [ -n "$pin" ]; then
     case "$pin" in "~"/*) pin="$HOME/${pin#\~/}" ;; esac
     if [ -d "$pin/bin/seat" ] && [ -d "$pin/RULES" ]; then

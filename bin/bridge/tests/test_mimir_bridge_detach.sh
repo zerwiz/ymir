@@ -74,4 +74,17 @@ printf '%s' "$out" | grep -q started && ok "with no systemd-run the bridge still
 [ ! -s "$t/systemd-run.calls" ] && ok "YMIR_BRIDGE_SYSTEMD_RUN=none keeps systemd-run out of it" || bad "systemd-run was asked anyway"
 grep -q 'a second older line' "$LOG" && ok "the nohup road appends too" || bad "the nohup road truncated the log"
 
+# ── 3. a seat with a pin raises the PIN's bridge, whatever tree called (2026-12-11) ───
+mkdir -p "$t/pin/bin/bridge"; : > "$t/pin/bin/bridge/mimir-bridge.py"
+: > "$t/systemd-run.calls"
+port="$(free_port)"
+out="$(env "${common_env[@]}" MIMIRSBRUNN_PORT="$port" YMIR_RUNTIME_DIR="$t/pin" PATH="$t/bin:$PATH" bash "$root/bin/bridge/mimir-bridge.sh" --start 2>&1)"
+grep -q -- "$t/pin/bin/bridge/mimir-bridge.py" "$t/systemd-run.calls" && ok "the unit runs the pin's bridge, never the calling tree's" \
+  || bad "the unit does not run from the pin: $(cat "$t/systemd-run.calls") $out"
+
+# ── 4. a unit's short PATH: a bare interpreter name is found in ~/.local/bin ────
+mkdir -p "$t/fake-home/.local/bin"; cp "$t/py" "$t/fake-home/.local/bin/py-only-here"
+got="$(env "${common_env[@]}" YMIR_ENGRAM_PYTHON=py-only-here HOME="$t/fake-home" bash "$root/bin/bridge/mimir-bridge.sh" --python)"
+[ "$got" = "$t/fake-home/.local/bin/py-only-here" ] && ok "an interpreter outside PATH is resolved in ~/.local/bin" || bad "resolved: $got"
+
 [ "$fail" = 0 ] && echo "PASS the bridge outlives its caller and keeps its log" || { echo "FAIL mimir-bridge detach"; exit 1; }

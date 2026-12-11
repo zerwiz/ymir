@@ -17,7 +17,9 @@
 #   7. a seat that is not a recipient is refused, and says so;
 #   8. `hodd-set.sh` writes through the SSH identity when there is no `age.key`;
 #   9. the guard refuses a plain-text `.env` and a returning `age.key`, and allows an empty scaffold;
-#  10. `--check` answers for a seat that opens the vault, and for one that cannot.
+#  10. `--check` answers for a seat that opens the vault, and for one that cannot;
+#  11. a WRITE through `hodd-set.sh` never re-seals the vault to `age.key` alone: a declared
+#      SSH key still opens it, and after `--drop-legacy` a write does not let `age.key` back in.
 #
 # Usage: bash bin/vault/tests/test_vault_relock.sh
 set -u
@@ -229,6 +231,64 @@ out="$(YMIR_HOME="$LEG" HOME="$LEG/seat" bash "$HODD" emit secrets/platform.env 
 [ "$(printf '%s\n' "$out" | grep -c '^export ')" = 1 ] \
   && ok "an SSH key that is NOT a recipient does not stop the legacy fallback" \
   || bad "the fallback stopped at an unrelated SSH key: $out"
+
+# ── 8c. the first switch: sealed to age.key, re-locked to SSH keys, nobody loses access ──
+SW="$T/switch"; mkdir -p "$SW/config" "$SW/hodd/secrets" "$SW/state"
+age-keygen -o "$SW/hodd/secrets/age.key" 2>/dev/null || bad "age-keygen failed"
+cp "$HOME_DIR/config/vault-recipients.yaml" "$SW/config/"
+SWV="$SW/hodd/secrets/platform.env.age"
+age -e -r "$(age-keygen -y "$SW/hodd/secrets/age.key")" -o "$SWV" "$T/plain" || bad "could not seal the switch fixture"
+out="$(YMIR_HOME="$SW" HOME="$SEAT_A" PATH="$T/bin:$PATH" bash "$RELOCK" --relock 2>&1)"
+[ $? = 0 ] && ok "the first re-lock works from a seat whose SSH key is not a recipient yet" || bad "the first re-lock failed: $out"
+age -d -i "$T/keys/B" "$SWV" 2>/dev/null | cmp -s - "$T/plain" \
+  && ok "a declared SSH key opens the switched vault" || bad "a declared key cannot open the switched vault"
+age -d -i "$SW/hodd/secrets/age.key" "$SWV" 2>/dev/null | cmp -s - "$T/plain" \
+  && ok "age.key still opens it — an undeclared seat keeps its access" || bad "the re-lock cut off age.key"
+YMIR_HOME="$SW" HOME="$SEAT_A" PATH="$T/bin:$PATH" bash "$RELOCK" --relock --drop-legacy >/dev/null 2>&1 \
+  || bad "--drop-legacy failed"
+if age -d -i "$SW/hodd/secrets/age.key" "$SWV" >/dev/null 2>&1; then bad "age.key still opens it after --drop-legacy"; else ok "--drop-legacy takes age.key's access away"; fi
+YMIR_HOME="$SW" HOME="$SEAT_A" PATH="$T/bin:$PATH" bash "$RELOCK" --relock >/dev/null 2>&1
+if age -d -i "$SW/hodd/secrets/age.key" "$SWV" >/dev/null 2>&1; then bad "a later re-lock let age.key back in"; else ok "a later re-lock never lets age.key back in"; fi
+
+# ── 8d. a WRITE never re-seals the vault to age.key alone, and never lets it back in ──
+# The judged fault (pull request 1043): `hodd-set.sh` preferred `age.key` whenever it was
+# readable, so one write dropped every declared SSH key — undoing a re-lock — and, after
+# `--drop-legacy`, let the retiring key back in while cutting off every SSH-only seat.
+WL="$T/writer-lock"; mkdir -p "$WL/config" "$WL/hodd/secrets"
+age-keygen -o "$WL/hodd/secrets/age.key" 2>/dev/null || bad "age-keygen failed for the writer fixture"
+cat > "$WL/config/vault-recipients.yaml" <<EOF
+vault: hodd/secrets/platform.env.age
+login: example-user
+recipients:
+  - title: machine-a
+    fingerprint: $FP_A
+    machine: the first seat
+EOF
+{ age-keygen -y "$WL/hodd/secrets/age.key"; cat "$T/keys/A.pub"; } > "$T/writer-recipients" \
+  || bad "could not read the recipients for the writer fixture"
+cp "$T/plain" "$T/wl.plain"; chmod 600 "$T/wl.plain"
+age -e -R "$T/writer-recipients" -o "$WL/hodd/secrets/platform.env.age" "$T/wl.plain" \
+  || bad "could not seal the writer fixture"
+WLV="$WL/hodd/secrets/platform.env.age"
+# a write by a seat whose SSH key IS declared, while age.key sits in the home and still opens
+out="$(YMIR_HOME="$WL" HOME="$SEAT_A" PATH="$T/bin:$PATH" bash "$HODD_SET" OMEGA written-while-age-key-is-there 2>&1)"
+rc=$?
+[ "$rc" = 0 ] && ok "hodd-set.sh writes while age.key is present" || bad "hodd-set.sh failed with age.key present (rc=$rc): $out"
+age -d -i "$T/keys/A" "$WLV" >/dev/null 2>&1 \
+  && ok "the declared SSH key still opens the vault after the write" \
+  || bad "the write sealed the vault to age.key ALONE — a declared SSH key can no longer open it"
+age -d -i "$WL/hodd/secrets/age.key" "$WLV" >/dev/null 2>&1 \
+  && ok "age.key still opens it — a live legacy seat is not cut off by a write" \
+  || bad "the write dropped age.key while it still opens the vault"
+YMIR_HOME="$WL" HOME="$SEAT_A" PATH="$T/bin:$PATH" bash "$RELOCK" --relock --drop-legacy >/dev/null 2>&1 \
+  || bad "--drop-legacy failed on the writer fixture"
+out="$(YMIR_HOME="$WL" HOME="$SEAT_A" PATH="$T/bin:$PATH" bash "$HODD_SET" PSI written-after-drop-legacy 2>&1)"
+rc=$?
+[ "$rc" = 0 ] && ok "hodd-set.sh writes after --drop-legacy" || bad "hodd-set.sh failed after --drop-legacy (rc=$rc): $out"
+if age -d -i "$WL/hodd/secrets/age.key" "$WLV" >/dev/null 2>&1; then bad "a write let age.key back in after --drop-legacy"; else ok "a write after --drop-legacy does not let age.key back in"; fi
+age -d -i "$T/keys/A" "$WLV" >/dev/null 2>&1 \
+  && ok "the declared SSH key still opens it after --drop-legacy and a write" \
+  || bad "the declared key lost access after --drop-legacy and a write"
 
 # ── 9. the guard ─────────────────────────────────────────────────────────────
 G="$T/guardhome"; mkdir -p "$G/hodd/secrets"

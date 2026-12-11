@@ -174,7 +174,7 @@ fi
 # Which unit files the templates can materialize (all programs + the target)
 PROGRAM_UNIT_SRC() {  # <program> → the template path
   case "${1-}" in
-    well-mcp|ratatoskr|mill-worker|cards|skills-mcp|skuld|snotra|snotra-detect|gna-desk|embed|mcp-gateway|door-ward)
+    well-mcp|ratatoskr|mill-worker|cards|skills-mcp|skuld|snotra|snotra-detect|gna-desk|embed|mcp-gateway|door-ward|home-door)
       printf '%s\n' "$FLEET_TEMPLATE_ROOT/tools/mill/systemd/$1.service" ;;
     syn-watch)
       printf '%s\n' "$FLEET_TEMPLATE_ROOT/tools/mill/systemd/ymir-syn-watch.service" ;;
@@ -410,7 +410,7 @@ materialize_units() {  # <owed...> — every owed unit + the target; purge the s
       # the templated units: their ExecStart carries the DURABLE roots
       # (__YMIR_BIN_DIR__ = the pinned runtime, never a disposable worktree), which
       # is what the watch needs to reach the doors it calls.
-      hlidskjalf-spa|hlidskjalf-gate|mimir|bifrost|smidja|nornir|mcp-gateway|door-ward|syn-watch|snotra-detect|gna-desk)
+      hlidskjalf-spa|hlidskjalf-gate|mimir|bifrost|smidja|nornir|mcp-gateway|door-ward|home-door|syn-watch|snotra-detect|gna-desk)
         case "$p" in
           gna-desk)
             if mail_accounts_declared; then materialize_web_unit "$p"
@@ -870,6 +870,13 @@ status() {
   return "$rc"
 }
 
+# A seat that writes through the home door keeps its backup fresh on a timer (plan 126).
+raise_home_backup() {
+  [ "$(python3 "$SCRIPT_DIR/../vault/home_door.py" mode 2>/dev/null)" = seat ] || return 0
+  bash "$SCRIPT_DIR/../vault/home-sync-clock.sh" --install-timer \
+    || say "fleet: home backup — NOT ARMED: the timer was not installed (bin/vault/home-sync-clock.sh --install-timer)"
+}
+
 # The canary (plan 392) stands on every seat that does work: its toolchain, its unit, running.
 # A failure is said and is not fatal — a seat without its checker still serves.
 raise_canary() {
@@ -950,6 +957,7 @@ ensure() {
   done
   unset _p _stale_before
   heart_doors --fix || true
+  raise_home_backup
   raise_seat_lock
   raise_canary
   raise_verify "$owed"

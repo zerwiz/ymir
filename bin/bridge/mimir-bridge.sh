@@ -52,7 +52,15 @@ if [ -z "${YMIR_HOARD_LIB_LOADED:-}" ]; then
 fi
 hoard_state_dir YMIR_STATE_DIR
 hoard_data_dir YMIR_DATA_DIR
+# THE PIN SERVES, NEVER A WORKTREE (RULES/51; 2026-12-11: a bridge raised by a canary ran from a worktree that
+# was then deleted, so no restart could bring it back). A seat with a pinned runtime raises the pin's bridge,
+# whichever tree this script was called from. YMIR_BRIDGE_FROM_TREE=1 is for testing a change to the bridge.
 BRIDGE="$ROOT/bin/bridge/mimir-bridge.py"
+_pin="${YMIR_RUNTIME_DIR:-$HOME/ymir-runtime}"
+if [ "${YMIR_BRIDGE_FROM_TREE:-0}" != 1 ] && [ -r "$_pin/bin/bridge/mimir-bridge.py" ]; then
+  BRIDGE="$_pin/bin/bridge/mimir-bridge.py"
+fi
+unset _pin
 # The well is ONE memory and it lives in the hoard — always. An explicit
 # ENGRAM_DB is the operator's escape hatch; without it the hoard decides.
 if [ -n "${ENGRAM_DB:-}" ]; then
@@ -99,9 +107,18 @@ resolve_python() {
     py="$(cat "${YMIR_ENGRAM_PY:-$HOME/.config/ymir/engram-python}" 2>/dev/null)"
   fi
   if [ -z "$py" ]; then
-    for c in python3.12 python3.13; do command -v "$c" >/dev/null 2>&1 && { py="$c"; break; }; done
+    for c in python3.12 python3.13; do
+      command -v "$c" >/dev/null 2>&1 && { py="$c"; break; }
+      [ -x "$HOME/.local/bin/$c" ] && { py="$HOME/.local/bin/$c"; break; }
+    done
   fi
   [ -n "$py" ] || py=python3
+  # A unit's PATH is short: a bare name recorded from a shell (python3.12 in ~/.local/bin) is not on it,
+  # and the bridge then read "no local engine" and died at every start.
+  case "$py" in
+    */*) ;;
+    *) command -v "$py" >/dev/null 2>&1 || { [ -x "$HOME/.local/bin/$py" ] && py="$HOME/.local/bin/$py"; } ;;
+  esac
   printf '%s' "$py"
 }
 

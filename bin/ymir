@@ -1,3 +1,4 @@
 #!/bin/sh
 # ymir — the shim for the core's one entry point (`ymir <verb>`); all logic lives in the ymir/ package.
-exec uv run --quiet --frozen --no-dev --project "$(dirname "$(realpath "$0")")" ymir "$@"
+# ~/.local/bin is where uv installs itself, and a non-login ssh shell does not carry it.
+exec env PATH="$PATH:$HOME/.local/bin" uv run --quiet --frozen --no-dev --project "$(dirname "$(realpath "$0")")" ymir "$@"

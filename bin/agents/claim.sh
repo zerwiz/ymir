@@ -70,6 +70,8 @@ home_dir() {
 HOME_DIR="$(home_dir)" || { echo "claim: no home (YMIR_HOME unresolved)" >&2; exit 3; }
 CLAIMS="$HOME_DIR/state/claims"
 HS="$ROOT/bin/vault/home-sync.sh"
+# a claim only counts when other seats can see it: a write queued for an absent heart is not shared
+export YMIR_HOME_DOOR_REQUIRE_LIVE=1
 
 # ── the key grammar ───────────────────────────────────────────────────────────
 # normalise <key> → the canonical key on stdout, or return 2. owner/repo are lowercased (GitHub is

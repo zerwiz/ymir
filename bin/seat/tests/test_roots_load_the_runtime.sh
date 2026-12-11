@@ -17,6 +17,9 @@
 #   5. a session in the working tree: the door's onehome rule still applies (PR #654 kept coherent)
 #   6. an update (a second run, and migration 0022) is idempotent: everything current, no new backup
 #   7. nothing pinned: the checkout serves, and says so
+#   8. the pin is a LINK: a root config naming the pin is refused and re-pointed onto the release, a pi started
+#      in the pin has ONE load path by pi's own rule (`path.resolve`, cwd physical), and a flip re-points the
+#      configs onto the release it lands on
 set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$(cd "$here/../../.." && pwd)"
@@ -186,6 +189,73 @@ case_unpinned() {
   run "$WT" bash bin/seat/runtime-root.sh scan >"$W/o"; grep -q 'no runtime is pinned' "$W/o" || bad "scan did not note the fallback"
 }
 t "7 unpinned: the checkout serves, and the reason is printed" case_unpinned
+
+# ── 8 · the pin is a LINK: one load path, and a flip carries the configs ──────
+# The fault this guards (judged on PR #1044, 2026-12-11): a root config was written with the PIN's own path.
+# pi de-duplicates on `path.resolve` (which follows no symlink) while its cwd is physical (`process.cwd()`),
+# so a pi started in the pin loaded the release's tree AND the pin's spelling of it — two homes, every tool
+# registered twice, every extension refused.
+release() {  # <dir> — a release-shaped tree: a checkout by its own marks, and the doors that judge it
+  mkdir -p "$1/bin/seat" "$1/RULES" "$1/.pi/extensions"
+  cp "$SRC/bin/seat/runtime-root.sh" "$SRC/bin/seat/runtime-roots.py" "$SRC/bin/seat/valknut-load.sh" "$1/bin/seat/"
+  : >"$1/.pi/extensions/elder.ts"
+}
+pin_home() {  # <release-dir> — the pin links to `current`, exactly as `adopt` leaves it
+  mkdir -p "$H/local/releases"
+  ln -sfn "$1" "$H/local/current"
+  ln -sfn "$H/local/current" "$H/local/pin"
+}
+
+case_pin_link() {
+  local a="$H/local/releases/aaaabbbbcccc" pin="$H/local/pin" phys
+  release "$a"; pin_home "$a"; phys="$(cd "$a" && pwd -P)"
+  printf '%s\n' "YMIR_RUNTIME_DIR=\"$pin\"" >"$H/ymirhome/config/runtime.env"
+  # a machine that wrote the pin's own path, as the judged change did
+  printf '{"packages":["npm:pi-mcp-adapter"],"extensions":["%s/.pi/extensions"]}\n' "$pin" >"$H/.pi/agent/settings.json"
+  printf '%s\n' "$pin" >"$H/.pi/agent/extensions/.ymir-root"
+
+  # 8a · scan REFUSES the pin's spelling and names the release to write
+  run "$pin" bash "$pin/bin/seat/runtime-root.sh" scan >"$W/o" && bad "scan passed a config that names the pin"
+  grep -q '"working-tree"' "$W/o" || bad "the pin's spelling was not refused: $(cat "$W/o")"
+  grep -qF "$phys" "$W/o" || bad "the release is not named as the path to write: $(cat "$W/o")"
+
+  # 8b · repoint writes the RELEASE: the settings, and the record the deployed extensions read
+  run "$pin" bash "$pin/bin/seat/runtime-root.sh" repoint >"$W/o" || bad "repoint failed: $(cat "$W/o")"
+  settings_ext | grep -qxF "$phys/.pi/extensions" || bad "the settings still name the pin: $(settings_ext)"
+  head -1 "$H/.pi/agent/extensions/.ymir-root" | grep -qxF "$phys" || bad ".ymir-root does not name the release"
+
+  # 8c · a pi started IN THE PIN has one load path, judged by pi's own rule
+  ( cd "$pin" && HOME="$H" python3 - "$H" <<'PY'
+import json, os, sys
+home = sys.argv[1]
+cwd_tree = os.path.join(os.getcwd(), ".pi", "extensions")   # what pi discovers: process.cwd() is physical
+cfg = json.load(open(os.path.join(home, ".pi/agent/settings.json")))
+named = [os.path.normpath(os.path.abspath(os.path.expanduser(e))) for e in cfg.get("extensions", [])
+         if isinstance(e, str) and e.endswith(".pi/extensions")]
+# pi de-duplicates on path.resolve ALONE, so a second spelling of one directory is a second home
+homes = [p for p in [cwd_tree] + named if os.path.realpath(p) == os.path.realpath(cwd_tree)]
+print("load paths naming this one tree: %d" % len(homes))
+raise SystemExit(0 if len(homes) == 1 else 1)
+PY
+  ) || bad "pi started in the pin would load this tree twice"
+
+  # 8d · the door in the pin hands the session through: one home, by pi's own comparison
+  run "$pin" bash "$pin/bin/seat/pi-door.sh" --why >"$W/o" || bad "the door failed in the pin"
+  grep -q '"pass"' "$W/o" || bad "the door refused a single home: $(cat "$W/o")"
+
+  # 8e · a FLIP re-points the configs onto the release it lands on (the root follows the pin)
+  local b="$H/local/releases/ddddeeeeffff" physb
+  release "$b"; : >"$b/.release-proved"; physb="$(cd "$b" && pwd -P)"
+  ( cd "$pin" && env -i HOME="$H" YMIR_HOME="$H/ymirhome" PATH="$W/fake:/usr/bin:/bin" TERM=dumb \
+      YMIR_RELEASES="$H/local" YMIR_RUNTIME_DIR="$pin" YMIR_RELEASE_RESTART=off \
+      bash "$SRC/bin/engine/release.sh" flip ddddeeeeffff ) >"$W/o" 2>&1 || bad "the flip failed: $(cat "$W/o")"
+  grep -q 're-pointed' "$W/o" || bad "the flip re-pointed nothing: $(cat "$W/o")"
+  settings_ext | grep -qxF "$physb/.pi/extensions" || bad "the settings did not follow the flip: $(settings_ext)"
+  head -1 "$H/.pi/agent/extensions/.ymir-root" | grep -qxF "$physb" || bad "the record did not follow the flip"
+  [ "$(find "$H/.pi/agent" -maxdepth 1 -name 'settings.json.bak-runtime-*' | wc -l | tr -d ' ')" = 1 ] \
+    || bad "the flips kept more than ONE backup of a root config"
+}
+t "8 the pin is a link: one load path, and a flip carries the configs" case_pin_link
 
 printf '\n%s passed, %s failed\n' "$ok" "$fail"
 [ "$fail" -eq 0 ]

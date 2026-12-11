@@ -77,9 +77,22 @@ do_push() {
   say "well-vault-sync: exactly one new well commit pushed"
 }
 
+# A machine that has just woken runs its missed jobs before the network is back (2026-12-11: the fetch ran one
+# second after resume and failed). So the fetch is tried again, and the last error is said, never swallowed.
+fetch_origin() {
+  local tries="${YMIR_WELL_FETCH_TRIES:-6}" wait="${YMIR_WELL_FETCH_WAIT:-15}" n=1 err=""
+  while :; do
+    err="$(git fetch -q origin "$BRANCH" 2>&1)" && return 0
+    [ "$n" -ge "$tries" ] && break
+    n=$((n + 1)); sleep "$wait"
+  done
+  say "well-vault-sync: fetch failed after $n tries: $(printf '%s' "$err" | tail -1)"
+  return 1
+}
+
 do_pull() {
   export_index
-  git fetch -q origin "$BRANCH" 2>/dev/null || { say "well-vault-sync: fetch failed"; return 1; }
+  fetch_origin || return 1
   local tmp; tmp="$(mktemp)"
   if git show "origin/$BRANCH:$LOG_REL" >"$tmp" 2>/dev/null; then
     # Append-only union: our own lines stay, origin's are appended where we lack

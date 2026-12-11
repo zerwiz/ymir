@@ -27,7 +27,7 @@
 #   embed     the embedding stone (:8500)                 heart,forge
 #   hlidskjalf-spa  the high seat's SPA (:3888)            dev
 #   hlidskjalf-gate the gate API (:3889)                  dev
-#   mimir     the well bridge (:4602)                     dev
+#   mimir     the well bridge (:4602)                     heart,forge,dev
 #   bifrost   the model bridge (:4603)                    dev
 #   smidja    the smithy's eye (:8437)                    dev
 #   nornir    the seat's scheduled jobs (config/cron.yaml) heart,forge,dev
@@ -66,12 +66,12 @@ if [ -z "$AUTOBOOT_STATE_DIR" ]; then
 fi
 
 # --- the one table --------------------------------------------------------
-AUTOBOOT_PROGRAMS="a2abridge-directory door-ward well-mcp mcp-gateway ratatoskr mill-worker cards skills-mcp skuld snotra snotra-detect gna-desk embed hlidskjalf-spa hlidskjalf-gate mimir bifrost smidja nornir syn-watch"
+AUTOBOOT_PROGRAMS="a2abridge-directory door-ward home-door well-mcp mcp-gateway ratatoskr mill-worker cards skills-mcp skuld snotra snotra-detect gna-desk embed hlidskjalf-spa hlidskjalf-gate mimir bifrost smidja nornir syn-watch"
 
 autoboot_role_programs() {  # <role> → prints the program ids the role owes
   case "${1-}" in
-    heart) printf '%s\n' "a2abridge-directory door-ward well-mcp mcp-gateway ratatoskr mill-worker cards skills-mcp skuld snotra gna-desk embed nornir syn-watch" ;;
-    forge) printf '%s\n' "embed mcp-gateway gna-desk nornir door-ward" ;;
+    heart) printf '%s\n' "a2abridge-directory door-ward home-door well-mcp mcp-gateway ratatoskr mill-worker cards skills-mcp skuld snotra gna-desk embed mimir nornir syn-watch" ;;
+    forge) printf '%s\n' "embed mcp-gateway gna-desk mimir nornir door-ward" ;;
     dev)   printf '%s\n' "a2abridge-directory door-ward well-mcp mcp-gateway hlidskjalf-spa hlidskjalf-gate mimir bifrost smidja nornir gna-desk syn-watch" ;;
     hand|*) printf '%s\n' "" ;;
   esac
@@ -82,6 +82,7 @@ autoboot_program_desc() {  # <program> → one human line
   case "${1-}" in
     a2abridge-directory) printf '%s\n' "the local A2A directory (:7777)" ;;
     door-ward)      printf '%s\n' "the token ward on the record doors (plan 194)" ;;
+    home-door)      printf '%s\n' "the home door: the heart is the one writer of the home (plan 126)" ;;
     well-mcp)       printf '%s\n' "the well's MCP door (:8317)" ;;
     mcp-gateway)    printf '%s\n' "the body's one record door (:8316)" ;;
     snotra)         printf '%s\n' "the meeting ear's MCP face (:8321, read-only minutes)" ;;

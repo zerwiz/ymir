@@ -23,6 +23,7 @@
 # Modifiers: `--ship` (send the re-locked file through `bin/vault/home-sync.sh ship`)
 #            `--title <name>` (the GitHub title `--add-machine` names)
 #            `--strict` (with `--check`: a legacy key or a tracked plain `.env` is a fault)
+#            `--drop-legacy` (with `--relock`: seal to the declared keys only; `age.key` stops opening the vault)
 #            `--quiet` (with `--check`: no rows, the exit code is the answer — Eir's surface)
 #
 # THE GUARDS, every one of them learned from a vault that was lost or nearly lost:
@@ -33,6 +34,8 @@
 #   4. the write is atomic (install to a new name, then mv), mode 0600;
 #   5. the only plaintext that ever touches the disk is a 0600 temp, shredded on exit;
 #   6. nothing in this door prints a value — only titles, fingerprints and counts.
+#   7. while the legacy `age.key` opens the vault, it stays a recipient: a seat whose SSH key
+#      is not declared yet keeps its access until someone says `--drop-legacy`.
 #
 # Environment (Rule 07 — one documented default each):
 #   YMIR_VAULT_FILE         the vault file (default: `vault:` in the recipients file,
@@ -56,13 +59,14 @@ AGE="${YMIR_AGE_BIN:-age}"
 GH_BIN="${YMIR_GH_BIN:-gh}"
 CURL_BIN="${YMIR_CURL_BIN:-curl}"
 
-usage() { sed -n '2,53p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,56p' "$0" | sed 's/^# \{0,1\}//'; }
 die()  { printf 'vault-relock: %s\n' "$*" >&2; exit 1; }
 
 ACTION=""
 SHIP=0
 STRICT=0
 QUIET=0
+DROP_LEGACY=0
 TITLE=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -74,6 +78,7 @@ while [ $# -gt 0 ]; do
     --ship) SHIP=1 ;;
     --strict) STRICT=1 ;;
     --quiet) QUIET=1 ;;
+    --drop-legacy) DROP_LEGACY=1 ;;
     --title) shift; TITLE="${1-}"; [ -n "$TITLE" ] || { printf 'error: --title needs a name\n' >&2; exit 2; } ;;
     *) printf 'error: unknown argument %s\nhelp: vault-relock.sh --help\n' "$1" >&2; exit 2 ;;
   esac
@@ -345,6 +350,22 @@ selection_faults() {  # 0 when every declared key is usable
   [ "${n:-0}" -eq 0 ]
 }
 
+# The retiring key stays a recipient while it opens the vault (guard 7). Once a --drop-legacy
+# re-lock has run it opens nothing, so it is never added back.
+LEGACY_KEPT=0
+keep_legacy() {
+  local key="$HOARD/secrets/age.key" pub=""
+  LEGACY_KEPT=0
+  [ "$DROP_LEGACY" = 0 ] && [ -r "$key" ] && [ -r "$VAULT" ] || return 0
+  "$AGE" -d -i "$key" "$VAULT" >/dev/null 2>&1 || return 0
+  pub="$(grep -m1 -o 'public key: age1[a-z0-9]*' "$key" 2>/dev/null | awk '{print $3}')"
+  [ -n "$pub" ] || pub="$("${YMIR_AGE_KEYGEN_BIN:-age-keygen}" -y "$key" 2>/dev/null)"
+  [ -n "$pub" ] || die "age.key opens the vault but its public half cannot be read — nothing written
+help: install age-keygen, or pass --drop-legacy to take its access away on purpose"
+  printf '%s\n' "$pub" >> "$work/recipients"
+  LEGACY_KEPT=1
+}
+
 keys_in() { grep -cE '^[A-Za-z_][A-Za-z0-9_]*=' "$1" 2>/dev/null || true; }
 
 # ── the verbs ────────────────────────────────────────────────────────────────
@@ -389,6 +410,7 @@ do_recipients() {
   build_selection || exit 1
   selection_faults || die "a declared key cannot be used — refusing to print a partial recipient set"
   [ "$SELECTED" -gt 0 ] || die "no usable recipient"
+  keep_legacy
   cat "$work/recipients"
 }
 
@@ -416,10 +438,17 @@ help: put a key at ~/.ssh/id_ed25519, or name one with YMIR_VAULT_IDENTITY, or \
     die "nothing was written — fix the rows above (GitHub or the declaration), then re-run"
   fi
   [ "$SELECTED" -gt 0 ] || die "no usable recipient — nothing written"
+  keep_legacy
 
-  # guard 1: the plaintext must be real
-  "$AGE" -d -i "$IDENTITY" "$VAULT" > "$work/plain" 2>"$work/err" \
-    || die "cannot decrypt $VAULT with $IDENTITY — $(head -c 200 "$work/err")
+  # guard 1: the plaintext must be real. The first switch is made by a seat whose SSH key is not
+  # a recipient yet, so every identity this seat holds is tried, in the one order.
+  local opener="" cand
+  while IFS= read -r cand; do
+    [ -n "$cand" ] || continue
+    if "$AGE" -d -i "$cand" "$VAULT" > "$work/plain" 2>"$work/err"; then opener="$cand"; break; fi
+  done < <(vault_identity_candidates 2>/dev/null)
+  [ -n "$opener" ] \
+    || die "cannot decrypt $VAULT with any identity of this seat — $(head -c 200 "$work/err")
 help: this seat is not a recipient of the current vault; a seat that can open it must re-lock"
   [ -s "$work/plain" ] || die "$VAULT decrypted to NOTHING — refusing to touch it"
   local before after
@@ -429,8 +458,11 @@ help: this seat is not a recipient of the current vault; a seat that can open it
   # guard 2: encrypt, then decrypt the NEW file and compare BYTE FOR BYTE
   "$AGE" -e -R "$work/recipients" -o "$work/new.age" "$work/plain" 2>"$work/err" \
     || die "re-encryption failed — $(head -c 200 "$work/err") · nothing written"
+  # the new file is proven with this seat's own key where that key is now a recipient, else with
+  # the identity that opened the old one (guard 7 keeps it in)
   "$AGE" -d -i "$IDENTITY" "$work/new.age" > "$work/verify" 2>/dev/null \
-    || die "the re-locked file does not open with $IDENTITY — nothing written"
+    || "$AGE" -d -i "$opener" "$work/new.age" > "$work/verify" 2>/dev/null \
+    || die "the re-locked file does not open on this seat — nothing written"
   cmp -s "$work/plain" "$work/verify" \
     || die "the re-locked file does not match the old plaintext byte for byte — nothing written"
   after="$(keys_in "$work/verify")"
@@ -451,6 +483,7 @@ help: this seat is not a recipient of the current vault; a seat that can open it
   printf '  "relocked","%s","%s keys, %s recipients"\n' "$VAULT_REL" "$before" "$SELECTED" >> "$facts"
   printf '  "road","%s","%s"\n' "${GH_ROAD:--}" \
     "$([ "$GH_ROAD" = gh ] && echo 'gh api user/keys' || echo 'github.com/<login>.keys')" >> "$facts"
+  [ "$LEGACY_KEPT" = 1 ] && printf '  "legacy","age.key","still a recipient — seats not declared yet keep their access; --drop-legacy ends it"\n' >> "$facts"
   printf '  "verified","byte for byte","the new file was decrypted again and compared with the old plaintext"\n' >> "$facts"
   printf '  "backup","%s","kept beside it"\n' "$(basename "$backup")" >> "$facts"
   printf '  "record","%s","what this lock sealed to"\n' "$LOCK_STATE" >> "$facts"
