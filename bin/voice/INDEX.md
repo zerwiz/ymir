@@ -33,13 +33,13 @@ bin[40]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "echo-cancel.sh","echo-cancel.sh — Ymir's own microphone without the speakers in it (plan 275 S22).","tool","wired","keep",0,78,"no-caller","stamped"
   "head-proxy.py","'''head-proxy.py — a loopback OpenAI-compatible door in front of an online head.","tool","wired","keep",1,248,"unproven","own"
   "hermes-arm-wake.sh","hermes-arm-wake.sh — wake a Hermes session that holds the Gná arm, and show it the wakes.","tool","wired","keep",3,50,"unproven","own"
-  "house.css","/* house.css — Rödd's face, in the Allfather's hall.","data","wired","keep",1,54,"-","-"
+  "house.css","/* house.css — Rödd's face, in the Allfather's hall.","data","tested","keep",1,54,"-","-"
   "kokoro-lib.sh","kokoro-lib.sh — where the Kokoro speech engine listens: ONE value, read by the unit and every client","lib","wired","keep",4,93,"unproven","-"
   "kokoro-serve-start.sh","kokoro-serve-start.sh — the ExecStart of kokoro-serve.service: look at the port, then start the engine on it","tool","wired","keep",1,44,"no-caller","stamped"
   "kokoro_url.py","'''kokoro_url.py — the Python face of bin/voice/kokoro-lib.sh (plan 326.0, Rule 07).","tool","wired","keep",0,59,"unproven","stamped"
   "mic-check.sh","mic-check.sh — what the microphone gives the machine, measured, never guessed (plan 326.6).","tool","wired","keep",1,98,"unproven","own"
   "model-sync.sh","model-sync.sh — take the voice models over the LOCAL NETWORK, never from the internet.","tool","wired","keep",0,115,"unproven","stamped"
-  "rodd-arm.sh","rodd-arm.sh — Rödd knocks on the arm, and hears the answer.","tool","tested","keep",31,730,"tested","own"
+  "rodd-arm.sh","rodd-arm.sh — Rödd knocks on the arm, and hears the answer.","tool","tested","keep",33,730,"tested","own"
   "rodd-head.py","'''rodd-head.py — whose mind answers in Rödd's window, and where that key lives.","tool","tested","keep",3,234,"tested","own"
   "rodd-helm.sh","rodd-helm.sh — Nanna's duty loop: she holds the helm and carries its five duties.","tool","wired","keep",3,231,"unproven","own"
   "rodd-room.sh","rodd-room.sh — the ARM HOLDER's half of Rödd's room: the one writer of <state>/rodd/room.jsonl.","tool","wired","keep",4,47,"unproven","own"
@@ -70,7 +70,7 @@ bin[40]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "voices.sh","voices.sh — the door to every Kokoro voice on this machine (plan 326.1–326.5).","tool","wired","keep",3,41,"unproven","own"
   "ymir-vad.py","'''","tool","wired","keep",3,187,"unproven","stamped"
 
-**Tally.** verdict: wired=37, tested=3
+**Tally.** verdict: wired=36, tested=4
 
 **Tally.** disposition: keep=40
 
