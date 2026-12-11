@@ -68,17 +68,14 @@ for (const [file, body] of [["agents/eindri-handoff.sh", ""], ["time/saga-sessio
   writeFileSync(join(root, "bin", file), `#!/usr/bin/env bash\n${body}\n`);
 }
 
-const lock = join(work, "brokk.lock");
-writeFileSync(join(state, ".lock-path"), `${lock}\n`);
 Object.assign(process.env, {
   YMIR_HOME: work, BROKK_HOME: root, BROKK_ROOT_OVERRIDE: root, BROKK_STATE_OVERRIDE: state,
   BROKK_PI_ARM_KEEP_MS: "200", BROKK_PI_ARM_KEEP_BACKOFF_MS: "200",
   HERDR_PANE_ID: "w9:p9",
 });
-// The lock this test reads must be the scratch one, whatever this machine's pointer rule derives.
-process.env.XDG_STATE_HOME = join(work, "xdg");
-const machineLock = join(work, "xdg", "ymir", "brokk.lock");
-mkdirSync(dirname(machineLock), { recursive: true });
+// A state override is a seat home, whose lock is `<state>/.lock` — the scratch one, wherever the temp
+// directory is.
+const machineLock = join(state, ".lock");
 writeFileSync(join(state, ".lock-path"), `${machineLock}\n`);
 
 let failed = 0;
