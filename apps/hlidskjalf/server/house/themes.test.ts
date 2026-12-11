@@ -36,7 +36,7 @@ describe('the pure parts', () => {
     expect(groundColour(readFileSync(join(REAL, 'midgard/design-system/tokens.css'), 'utf8'))).toMatch(/^#[0-9a-fA-F]{6}$/);
   });
   test('a theme survives a round trip; a broken file is none', () => {
-    const t = { accent: 'custom', custom: '#123456', density: 'compact' as const };
+    const t = { accent: 'custom', custom: '#654321', density: 'compact' as const };
     expect(parseTheme(renderTheme(t))).toEqual(t);
     expect(parseTheme('')).toBeNull();
     expect(parseTheme(': : :')).toBeNull();
@@ -54,8 +54,8 @@ describe('the room', () => {
   test('a preset and a custom colour are saved to the home; anything else is refused', async () => {
     expect((await (await post({ accent: 'violet', density: 'compact' }))!.json() as any).ok).toBe(true);
     expect((await view()).theme).toEqual({ accent: 'violet', custom: null, density: 'compact' });
-    expect((await post({ accent: 'custom', custom: '#a1b2c3', density: 'comfortable' }))!.status).toBe(200);
-    expect(readFileSync(join(ctx.home, 'hodd/identity/theme.yaml'), 'utf8')).toContain('custom: "#a1b2c3"');
+    expect((await post({ accent: 'custom', custom: '#a08060', density: 'comfortable' }))!.status).toBe(200);
+    expect(readFileSync(join(ctx.home, 'hodd/identity/theme.yaml'), 'utf8')).toContain('custom: "#a08060"');
     expect((await post({ accent: 'nope' }))!.status).toBe(400);
     expect((await post({ accent: 'custom', custom: 'red; }' }))!.status).toBe(400);
     expect(existsSync(join(ctx.home, 'hodd/identity/theme.yaml'))).toBe(true);
