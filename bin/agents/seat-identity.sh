@@ -200,8 +200,21 @@ The contract's paths are relative to the pinned runtime, \`$CORE_DIR\`: its topi
 render that loses the operator's name or the sentence that he is named in every answer to him.
 SEATHEAD
 )"
-      { printf '%s\n\n# The shared contract (the core)\n\n' "$HEADER"; cat "$PIN_CORE"; } > "$RENDER.tmp" && mv "$RENDER.tmp" "$RENDER"
-      { printf '%s\n\n# The shared contract (the core, imported from the pin)\n\n@%s\n' "$HEADER" "$PIN_CORE"; } > "$CLAUDE_RENDER.tmp" && mv "$CLAUDE_RENDER.tmp" "$CLAUDE_RENDER"
+      # THE OPERATOR'S OWN INSTRUCTIONS (plan 259 §15.9, track C item 2): one file for every seat and one for
+      # this seat, in the home, edited in Hlidskjalf's House gate (or by hand). They ride AFTER the core in
+      # both renders, so every harness loads them, and the core's laws above them still stand.
+      OWN=""
+      for _f in "$YMIR_HOME/hodd/identity/instructions.md" "$YMIR_HOME/hodd/identity/instructions.$HOST.md"; do
+        [ -s "$_f" ] || continue
+        case "$_f" in
+          */instructions.md) OWN="$OWN"$'\n\n## For every seat\n\n'"$(cat "$_f")" ;;
+          *) OWN="$OWN"$'\n\n## For this seat ('"$HOST"$')\n\n'"$(cat "$_f")" ;;
+        esac
+      done
+      unset _f
+      [ -n "$OWN" ] && OWN=$'\n\n# The operator\'s own instructions\n\nWritten by the operator in the home (`hodd/identity/instructions*.md`). They add to the contract\nabove; where they seem to differ, the contract\'s laws stand and the operator is asked.'"$OWN"
+      { printf '%s\n\n# The shared contract (the core)\n\n' "$HEADER"; cat "$PIN_CORE"; printf '%s\n' "$OWN"; } > "$RENDER.tmp" && mv "$RENDER.tmp" "$RENDER"
+      { printf '%s\n\n# The shared contract (the core, imported from the pin)\n\n@%s\n' "$HEADER" "$PIN_CORE"; printf '%s\n' "$OWN"; } > "$CLAUDE_RENDER.tmp" && mv "$CLAUDE_RENDER.tmp" "$CLAUDE_RENDER"
       printf 'rendered\t%s\n' "$RENDER"
       printf 'rendered\t%s\n' "$CLAUDE_RENDER" ;;
     check)

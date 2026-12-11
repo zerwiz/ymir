@@ -140,3 +140,70 @@
   flex-direction: column;
   gap: var(--ymir-space-2);
 }
+/* Instructions: state words drawn differently — live, other, missing, not set */
+.house-tag-unset {
+  border-style: dotted;
+  color: var(--ymir-text-2);
+}
+.house-pad {
+  padding: var(--ymir-space-3) var(--ymir-space-4);
+  margin: 0;
+}
+.house-render {
+  max-height: 420px;
+}
+.house-checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+}
+.house-checks .house-ok {
+  color: var(--ymir-text-1);
+}
+.house-checks .house-bad {
+  color: var(--ymir-text-0);
+  border-left: 3px solid var(--ymir-danger);
+  padding-left: var(--ymir-space-2);
+}
+.house-cols {
+  align-items: start;
+}
+.house-gate .data-table td.mono {
+  word-break: break-all;
+}
+/* On a phone a table row becomes a card: every cell on its own line, its column named before it. */
+@media (max-width: 780px) {
+  .house-gate .house-surfaces {
+    min-width: 0;
+    display: block;
+  }
+  .house-surfaces tbody {
+    display: block;
+  }
+  .house-surfaces thead {
+    display: none;
+  }
+  .house-surfaces tr {
+    display: block;
+    padding: var(--ymir-space-2) var(--ymir-space-3);
+    border-bottom: 1px solid var(--ymir-steel-1);
+  }
+  .house-surfaces td {
+    display: block;
+    border: 0;
+    padding: 2px 0;
+  }
+  .house-surfaces td::before {
+    content: attr(data-label);
+    display: block;
+    font-family: var(--ymir-font-mono);
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ymir-text-2);
+  }
+}

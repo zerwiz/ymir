@@ -3,6 +3,7 @@
 #
 #   bin/seat/seat-surface.sh            render the seat file and point every harness at it
 #   bin/seat/seat-surface.sh --check    exit 1 when a surface is not the seat's own
+#   bin/seat/seat-surface.sh --surfaces every harness file, what it resolves to, and its state (read-only)
 #
 # WHY (the Allfather, 2026-11-03): *"every machine and user needs to have their own
 # names for that agent … it comes a lot of conflicts when several of Brokk exists.
@@ -256,6 +257,22 @@ case "${1:-}" in
     [ -f "$ROOT/.hermes.md" ] && printf 'seat-surface: .hermes.md is written ✓\n' || { printf 'seat-surface: .hermes.md is missing (Hermes reads it first)\n'; bad=1; }
     [ "$bad" -eq 0 ] && printf 'seat-surface: every harness reads %s on %s\n' "$NAME" "$HOST"
     exit "$bad" ;;
+  --surfaces)
+    # WHAT EVERY HARNESS LOADS, one row each: "<harness file><TAB><what it resolves to><TAB><state>".
+    # state: seat (it reads this seat's render) · other (a link elsewhere, or a real file) · absent (the
+    # harness is on this machine, the file is not) · no-harness (the harness's folder is not here). Read-only.
+    while IFS= read -r f; do
+      if [ ! -e "$(dirname "$f")" ]; then printf '%s\t\tno-harness\n' "$f"; continue; fi
+      want="$(seat_for "$f")"
+      if [ -L "$f" ] && [ "$(readlink -f "$f")" = "$(readlink -f "$want")" ]; then
+        printf '%s\t%s\tseat\n' "$f" "$(readlink -f "$f")"
+      elif [ -e "$f" ]; then
+        printf '%s\t%s\tother\n' "$f" "$(readlink -f "$f")"
+      else
+        printf '%s\t%s\tabsent\n' "$f" "$want"
+      fi
+    done < <(surfaces)
+    exit 0 ;;
   ""|--apply|apply)
     render || exit 1
     OPERATOR="$(python3 -c "import yaml;d=yaml.safe_load(open('$YMIR_HOME/hodd/identity/operator.yaml'));print((d.get('allfather') or {}).get('display') or '')" 2>/dev/null || true)"
