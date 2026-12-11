@@ -85,7 +85,7 @@ a {
 }
 
 .dim {
-  color: var(--ymir-text-3);
+  color: var(--ymir-text-quiet); /* was --ymir-text-3: 2.99:1 on a card, under AA (2026-12-12) */
 }
 
 .eyebrow {

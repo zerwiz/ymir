@@ -191,6 +191,7 @@ The cloth (dark = the forge theme, canonical; values cut from the landing page's
 | `--ymir-warn` | `#c9973f` | DEGRADED (bronze — hot, heed it) |
 | `--ymir-danger` | `#c2584a` | DOWN / sealed (blood-lit) |
 | `--ymir-info` | `#9a8f75` | transit / neutral-inform (bone-dim) |
+| `--ymir-danger-text` | `#cf7d72` | words that say DOWN or failed (blood, lit): AA on every canvas and wash |
 | `--ymir-ok-dim` | `rgba(150,160,168,.15)` | background wash of the above, same pattern for warn/danger/info |
 
 **Text on stone**
@@ -200,15 +201,25 @@ The cloth (dark = the forge theme, canonical; values cut from the landing page's
 | `--ymir-text-0` | `#cfc3a9` | bone — primary text |
 | `--ymir-text-1` | `rgba(207,195,169,.82)` | bone, blunted — secondary text |
 | `--ymir-text-2` | `#9a8f75` | bone-dim — tertiary, disabled |
-| `--ymir-text-3` | `#6b6250` | bone-faint — placeholder |
+| `--ymir-text-3` | `#6b6250` | bone-faint — a mark only (rules, disabled glyphs); never words |
+| `--ymir-text-quiet` | `#9d927c` | the faintest bone that is still read — hints, meta, `.dim` |
 
 **Selection** (all surfaces): amber `#57411a` on pale bone `#f0e6cd` — the
 landing's own selection. In Sessrúmnir it is a theme token
 (`--color-selection-bg`/`-fg`), so a user theme derives its own tint from its
 accent; the cloth themes pin the landing's amber.
 
-Contrast: `--ymir-text-0` on `--ymir-bg-1` ≈ 10:1; body 15px meets WCAG AA
-everywhere; never put bronze text on bronze.
+Contrast (measured by `tests/test_cloth_contrast.py` on bg-0..bg-3, bg-sunk and the
+danger, warn and accent washes over bg-0..bg-2):
+
+- **Words anywhere:** `--ymir-text-0` (≥ 8.1:1), `--ymir-text-1` (≥ 6.0), `--ymir-text-quiet`
+  (≥ 4.6), `--ymir-danger-text` (≥ 4.6), and bronze, steel and warn (≥ 5.3).
+- **Words on the stone only:** `--ymir-text-2` / `--ymir-info` (`#9a8f75`): ≥ 4.8 on a canvas,
+  4.42:1 on a bronze wash over bg-2. On a wash use `--ymir-text-quiet`.
+- **Marks, never words:** `--ymir-text-3` (2.4–3.2:1) and `--ymir-danger` (3.2–4.45:1). They
+  stay for borders, glyphs, rules and disabled marks. An error *sentence* is `--ymir-text-0`
+  with a danger border and glyph, or `--ymir-danger-text`.
+- Never put bronze text on bronze.
 
 ### 4.3 Space & grid
 
@@ -353,3 +364,7 @@ All components read tokens from `tokens.css`; color-only states are forbidden
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-12** — the design steward (Eindri, heimdall), at the helm's word relaying two faults other workers found
+  (Hlidskjalf's `.dim` at 2.99:1, zerwiz/ymir#1054; `--ymir-danger` at 4.27:1 as small text, zerwiz/gimle track B).
+  §4.2 gains `--ymir-danger-text` and `--ymir-text-quiet`, `--ymir-text-3` is now a mark only (was "placeholder"),
+  and the contrast line ("body 15px meets WCAG AA everywhere") is replaced by measured rules. Source: plan 259 §15.15.
