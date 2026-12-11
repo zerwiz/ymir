@@ -26,7 +26,7 @@ seed_repo() {
   # `.pi` and `RULES` at the root are what the ward's _root() walks up to find; without
   # them it roots at $repo/bin and scans nothing — so a planted violation was never seen.
   mkdir -p "$repo/bin/gates/guards" "$repo/bin/vault" "$repo/.agents" "$repo/tools" "$repo/scripts" "$repo/src/ymir_runtime" "$repo/.pi" "$repo/RULES"
-  cp "$GUARD" "$repo/bin/gates/guards/defaults-guard.sh"
+  cp "$GUARD" "$repo/bin/gates/guards/defaults-guard.sh"; cp "$ROOT/bin/gates/guards/target.py" "$repo/bin/gates/guards/"
   printf '#!/usr/bin/env bash\nhoard_state_dir() { printf -v "$1" %%s "${YMIR_STATE_DIR:-/nonexistent}"; }\n' \
     >"$repo/bin/vault/hoard-lib.sh"
   chmod +x "$repo/bin/gates/guards/defaults-guard.sh"
