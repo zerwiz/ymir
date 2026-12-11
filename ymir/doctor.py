@@ -4,6 +4,7 @@
     units      every systemd user unit whose ExecStart names a file that is not there (STALE)
     doors      each record door answers an MCP initialize
     a2a        the a2a directory answers with its list
+               (both are asked with this seat's door token when they are the heart's)
     arm        a session holds the arm (asked of bin/voice/rodd-arm.sh)
     one-home   pi's extensions load from one home (asked of bin/seat/valknut-load.sh --check)
 
@@ -20,6 +21,7 @@ import re
 import shlex
 import shutil
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import NamedTuple
@@ -221,10 +223,39 @@ INITIALIZE = {
 }
 
 
-def _initialize(url: str, timeout: float) -> tuple[bool, bool, str]:
+def _door_token(r: Resolver, url: str) -> tuple[str, str]:
+    """(this seat's door token, why there is none) for a request to `url`.
+
+    The heart's tailnet doors ask every other seat for its token (plan 194). As in the gateway, it
+    is read from the vault by `door-token.sh emit` and sent to the heart's address and nowhere
+    else. The heart's own loopback doors ask for none."""
+    fleet = r.fleet()
+    heart = "" if fleet.is_heart or not fleet.heart else fleet.tailnet(fleet.heart)
+    heart = heart.split("://")[-1].split("/")[0].split(":")[0].lower()
+    if not heart or urllib.parse.urlsplit(url).hostname != heart:
+        return "", ""
+    done, script = _ask_door(r, "bin/ward/door-token.sh", "emit", _timeout(r))
+    if done is None:
+        return "", f"{script} is missing"
+    token = done.out.strip()
+    if done.code != 0 or not token:
+        return "", _last_line(done.err) or f"door-token.sh exited {done.code}"
+    return token, ""
+
+
+def _request(r: Resolver, url: str, **kwargs) -> tuple[urllib.request.Request, str]:
+    """(the request, a note for a refusal). An unredirected header never follows a redirect."""
+    request = urllib.request.Request(url, **kwargs)
+    token, missing = _door_token(r, url)
+    if token:
+        request.add_unredirected_header("Authorization", f"Bearer {token}")
+    return request, f" (sent without a door token: {missing})" if missing else ""
+
+
+def _initialize(r: Resolver, url: str, timeout: float) -> tuple[bool, bool, str]:
     """(reached, answered as MCP, detail)."""
-    request = urllib.request.Request(
-        url, data=json.dumps(INITIALIZE).encode(), method="POST",
+    request, note = _request(
+        r, url, data=json.dumps(INITIALIZE).encode(), method="POST",
         headers={"content-type": "application/json", "accept": "application/json, text/event-stream"},
     )
     try:
@@ -235,7 +266,7 @@ def _initialize(url: str, timeout: float) -> tuple[bool, bool, str]:
             else:
                 body = response.read(1 << 20)
     except urllib.error.HTTPError as error:
-        return True, False, f"HTTP {error.code}"
+        return True, False, f"HTTP {error.code}{note}"
     except (OSError, ValueError) as error:
         return False, False, str(getattr(error, "reason", error))
     try:
@@ -256,7 +287,7 @@ def _unreached(check: str, door: Address, why: str) -> Result:
 def check_record_doors(r: Resolver) -> list[Result]:
     results = []
     for door in r.record_doors():
-        reached, answered, detail = _initialize(door.url, _timeout(r))
+        reached, answered, detail = _initialize(r, door.url, _timeout(r))
         if answered:
             results.append(Result("mcp", door.name, "OK", f"{door.url} answered initialize ({detail})"))
         elif reached:
@@ -269,11 +300,12 @@ def check_record_doors(r: Resolver) -> list[Result]:
 def check_a2a(r: Resolver) -> list[Result]:
     door = r.a2a_directory()
     url = f"{door.url}/agents"
+    request, note = _request(r, url)
     try:
-        with _OPENER.open(url, timeout=_timeout(r)) as response:
+        with _OPENER.open(request, timeout=_timeout(r)) as response:
             listed = json.loads(response.read(1 << 22))
     except urllib.error.HTTPError as error:
-        return [Result("a2a", door.name, "FAIL", f"{url}: HTTP {error.code}")]
+        return [Result("a2a", door.name, "FAIL", f"{url}: HTTP {error.code}{note}")]
     except ValueError:
         return [Result("a2a", door.name, "FAIL", f"{url}: the answer is not a JSON agent list")]
     except OSError as error:

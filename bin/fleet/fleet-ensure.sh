@@ -881,6 +881,20 @@ raise_canary() {
     || say "fleet: canary — NOT ARMED: the unit did not start (systemctl --user status ymir-canary)"
 }
 
+# The seat lock stands on every seat that hosts a helm, written from the register (config/units.yaml).
+# A transient unit of the same name (systemd-run) shadows the written file, so it is stopped first.
+raise_seat_lock() {
+  case " $AUTOBOOT_HOST_ROLES " in *" heart "*|*" forge "*|*" dev "*) ;; *) return 0 ;; esac
+  if [ "$(systemctl --user show -p Transient --value ymir-seat-lock.service 2>/dev/null)" = yes ]; then
+    systemctl --user stop ymir-seat-lock.service \
+      && say "fleet: seat lock — the transient unit is stopped; the written one takes its place"
+  fi
+  { bash "$SCRIPT_DIR/../engine/units.sh" write ymir-seat-lock \
+      && systemctl --user daemon-reload \
+      && systemctl --user enable --now ymir-seat-lock.service; } \
+    || say "fleet: seat lock — NOT HELD: the unit did not start (systemctl --user status ymir-seat-lock)"
+}
+
 ensure() {
   local owed="" roles="" _p="" _keep=""
   EMBED_MISSING=0
@@ -917,6 +931,9 @@ ensure() {
   for _p in $owed; do
     [ -n "$(unit_missing_paths "$HOME/.config/systemd/user/$(autoboot_unit_of "$_p")" | head -1)" ] && _stale_before="$_stale_before $_p"
   done
+  # every seat that is raised can scan what it commits; said and not fatal, like the canary
+  python3 -I "$SCRIPT_DIR/../engine/gitleaks_ensure.py" ensure \
+    || say "fleet: secret scan — NOT ARMED: no gitleaks (bin/engine/prereq-ensure.sh gitleaks)"
   materialize_units "$owed"
   purge_stale_units "$owed"
   # Every raise re-measures this machine (the scheduler's 15-minute tick keeps it current): the fleet registry
@@ -933,6 +950,7 @@ ensure() {
   done
   unset _p _stale_before
   heart_doors --fix || true
+  raise_seat_lock
   raise_canary
   raise_verify "$owed"
 }

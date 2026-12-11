@@ -265,6 +265,7 @@ step_prereqs() {
     [ "$need_bun" = 1 ] && "$SCRIPT_DIR/prereq-ensure.sh" bun >/dev/null 2>&1 || true
     "$SCRIPT_DIR/prereq-ensure.sh" uv  >/dev/null 2>&1 || true
     "$SCRIPT_DIR/prereq-ensure.sh" mcp >/dev/null 2>&1 || true
+    "$SCRIPT_DIR/prereq-ensure.sh" gitleaks >/dev/null 2>&1 || true
     # bun installs to ~/.bun/bin. Adopt it for THIS run, then write it where the NEXT shell
     # reads it — a validator or a unit that cannot see bun reports it missing on a host that
     # has it (measured on a clean Windows/WSL2 seat, 2026-11-03; RULES/25 PROBE, NEVER ASSUME).
@@ -283,6 +284,8 @@ step_prereqs() {
     [ -n "$engine" ] && ready="$ready $engine"
   fi
   have gh || miss="$miss gh"
+  # every role: a seat without the scanner commits unscanned
+  python3 -I "$SCRIPT_DIR/gitleaks_ensure.py" status >/dev/null 2>&1 || miss="$miss gitleaks"
   # mcp<2 is needed by every role's harness doors; name it in the OK row too.
   [ -z "$miss" ] && ready="$ready gh mcp<2"
   if [ -n "$miss" ]; then add prereqs WARN "missing:$miss"; else add prereqs OK "$ready"; fi
