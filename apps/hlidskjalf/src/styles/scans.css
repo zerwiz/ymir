@@ -1,0 +1,216 @@
+/* ============================================================
+   HLIDSKJALF — the Scans gate (plan 259 §15.8)
+   Every colour is a token. Severity and source state carry a glyph AND a word;
+   colour marks the edge only, so the text keeps the bone-on-stone contrast.
+   Every control is at least 44 px tall (docs/design.md, plan 259 §15.15).
+   ============================================================ */
+
+.scan-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ymir-space-3);
+  margin-bottom: var(--ymir-space-4);
+}
+.scan-tabs,
+.scan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ymir-space-2);
+}
+.scan-tab,
+.scan-actions .btn,
+.scan-fleet,
+.scan-copy,
+.scan-seat .empty .btn {
+  min-height: 44px;
+}
+.scan-tab {
+  padding: 0 var(--ymir-space-4);
+  font-family: var(--ymir-font-mono);
+}
+.scan-tab.on {
+  color: var(--ymir-text-0);
+}
+.scan-fleet {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ymir-space-2);
+  color: var(--ymir-text-1);
+  font-size: 13px;
+  cursor: pointer;
+}
+.scan-fleet input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--ymir-chisel);
+}
+
+.scan-seat {
+  margin-bottom: var(--ymir-space-4);
+}
+.scan-seat .panel-head {
+  flex-wrap: wrap;
+}
+.scan-seat .panel-title {
+  margin: 0;
+  white-space: nowrap;
+}
+.scan-measured {
+  font-family: var(--ymir-font-mono);
+  font-size: 12px;
+  color: var(--ymir-text-1);
+}
+.scan-summary {
+  margin: var(--ymir-space-3) 0;
+  color: var(--ymir-text-0);
+}
+
+/* --- sources: one line each, its state in words ------------------------------ */
+.scan-sources {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--ymir-space-2);
+}
+.scan-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ymir-space-2);
+  padding: var(--ymir-space-2) var(--ymir-space-3);
+  background: var(--ymir-bg-1);
+  border: 1px solid var(--ymir-steel-1);
+  border-left: 3px solid var(--ymir-steel-2);
+  border-radius: var(--ymir-radius);
+  font-size: 13px;
+  min-width: 0;
+}
+.scan-source-id {
+  font-family: var(--ymir-font-mono);
+  color: var(--ymir-text-0);
+}
+.scan-source-state {
+  color: var(--ymir-text-0);
+  font-weight: 600;
+}
+.scan-source-why {
+  color: var(--ymir-text-1);
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* --- findings ---------------------------------------------------------------- */
+.scan-findings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--ymir-space-3);
+}
+.scan-finding {
+  padding: var(--ymir-space-3) var(--ymir-space-4);
+  background: var(--ymir-bg-1);
+  border: 1px solid var(--ymir-steel-1);
+  border-left: 3px solid var(--ymir-steel-2);
+  border-radius: var(--ymir-radius);
+  min-width: 0;
+}
+.scan-finding-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ymir-space-2) var(--ymir-space-3);
+}
+.scan-sev {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-family: var(--ymir-font-mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ymir-text-0);
+}
+.scan-what {
+  font-family: var(--ymir-font-body);
+  font-size: 15px;
+  color: var(--ymir-text-0);
+}
+.scan-where {
+  font-family: var(--ymir-font-mono);
+  font-size: 12px;
+  color: var(--ymir-text-1);
+  overflow-wrap: anywhere;
+}
+.scan-from {
+  margin-left: auto;
+  font-family: var(--ymir-font-mono);
+  font-size: 12px;
+  color: var(--ymir-text-1);
+}
+.scan-detail,
+.scan-remedy {
+  margin: var(--ymir-space-2) 0 0;
+  color: var(--ymir-text-1);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.scan-remedy {
+  color: var(--ymir-text-0);
+}
+.scan-cmd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ymir-space-2);
+  margin-top: var(--ymir-space-2);
+}
+.scan-cmd-label {
+  font-family: var(--ymir-font-mono);
+  font-size: 12px;
+  color: var(--ymir-text-1);
+  min-width: 3.5em;
+}
+.scan-cmd-text {
+  flex: 1 1 240px;
+  min-width: 0;
+  padding: var(--ymir-space-2) var(--ymir-space-3);
+  background: var(--ymir-bg-0);
+  border: 1px solid var(--ymir-steel-1);
+  border-radius: var(--ymir-radius);
+  font-family: var(--ymir-font-mono);
+  font-size: 12px;
+  color: var(--ymir-text-0);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.scan-copy {
+  font-family: var(--ymir-font-mono);
+}
+
+/* --- the edge says the tone; the glyph and the word say it again --------------- */
+.scan-glyph {
+  font-family: var(--ymir-font-head);
+}
+.tone-danger { border-left-color: var(--ymir-danger); }
+.tone-danger .scan-glyph { color: var(--ymir-danger); }
+.tone-warn { border-left-color: var(--ymir-warn); }
+.tone-warn .scan-glyph { color: var(--ymir-warn); }
+.tone-ok { border-left-color: var(--ymir-ok); }
+.tone-ok .scan-glyph { color: var(--ymir-ok); }
+.tone-quiet { border-left-color: var(--ymir-steel-2); }
+.tone-quiet .scan-glyph { color: var(--ymir-text-1); }
+
+@media (max-width: 640px) {
+  .scan-bar { align-items: stretch; }
+  .scan-actions { width: 100%; justify-content: space-between; }
+  .scan-from { margin-left: 0; flex-basis: 100%; }
+  .scan-sources { grid-template-columns: 1fr; }
+  .scan-finding { padding: var(--ymir-space-3); }
+  .scan-copy { width: 100%; justify-content: center; }
+}

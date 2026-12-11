@@ -76,7 +76,8 @@ export type GateId =
   | 'stats'
   | 'managandr'
   | 'snotra'
-  | 'mail';
+  | 'mail'
+  | 'scans';
 
 export interface SkillDef {
   id: string;
