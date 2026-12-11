@@ -204,6 +204,21 @@ units:
     exec: "/usr/bin/env bash bin/time/nornir-job-dispatch.sh"
     timer: { description: "dispatcher — every 10 minutes: read the queues, propose at most DISPATCH_MAX, record the run", boot: 6min, every: 10min, accuracy: 30s }
 
+  # the seat's stand-in primary (plan 206 §11.3; 2026-12-11): the process that holds the session lock
+  # while no session does, so the clock, the review loop and the arm's wakes never find the seat empty.
+  # It yields to a live session and takes over when that session ends. Every seat that hosts a helm owes
+  # it: on a dev seat the lock file vanished, Nornir retired and the canary's arm probe read session=none.
+  - name: ymir-seat-lock
+    mode: render
+    kind: service
+    roles: [heart, forge, dev]
+    description: "Ymir seat lock — holds the session lock while no session does"
+    workdir: "."
+    exec: "/usr/bin/env bash bin/seat/lock-hold.sh"
+    restart: always
+    extra: ["RestartSec=5"]
+    wanted_by: default.target
+
   # the arm comes back by itself after a boot (plan 392 step 1): seated in herdr with the session lock
   # and its channel, then supervised; a lost arm ends the unit non-zero and systemd seats it again
   - name: ymir-arm

@@ -2,6 +2,10 @@
 from __future__ import annotations
 
 import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import pytest
 
 from conftest import fleet, write
 from ymir import doctor
@@ -79,3 +83,74 @@ def test_a_declared_a2a_directory_that_is_down_is_a_fail(seat):
 def test_a_fleet_of_one_with_no_a2a_directory_is_a_skip(tmp_path, seat):
     [row] = doctor.check_a2a(seat(YMIR_A2A_DIRECTORY_PORT="1"))
     assert row.status == "SKIP"
+
+
+# ── the heart's doors ask a seat for its token (plan 194) ────────────────────
+TOKEN = "t" * 43
+
+
+def warded(body: bytes):
+    """A door that answers only a request that carries the seat's bearer token."""
+    class Handler(BaseHTTPRequestHandler):
+        def _serve(self):
+            self.rfile.read(int(self.headers.get("content-length") or 0))
+            ok = self.headers.get("authorization") == f"Bearer {TOKEN}"
+            self.send_response(200 if ok else 401)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(body) if ok else 0))
+            self.end_headers()
+            if ok:
+                self.wfile.write(body)
+
+        do_GET = do_POST = _serve
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+@pytest.fixture
+def heart_seat(tmp_path, seat):
+    """A seat whose heart is `localhost`, with a token door in its tree."""
+    servers = []
+
+    def build(body: bytes, *, token_script=f"echo {TOKEN}", heart_address="localhost"):
+        server = warded(body)
+        servers.append(server)
+        registry = fleet(tmp_path / "fleet.json", heart="beta",
+                         hosts={"beta": {"tailnet": heart_address}, "alpha": {}})
+        write(tmp_path / "tree" / "bin" / "ward" / "door-token.sh", f"#!/bin/sh\n{token_script}\n")
+        url = f"http://localhost:{server.server_address[1]}"
+        return seat(YMIR_FLEET_REGISTRY=str(registry), A2A_DIRECTORY=url,
+                    **{f"YMIR_RECORD_{n}_URL": url + "/mcp" for n in ("WELL", "BOLTHORN", "SKULD", "SNOTRA")})
+
+    yield build
+    for server in servers:
+        server.shutdown()
+        server.server_close()
+
+
+def test_the_hearts_record_doors_are_asked_with_the_seats_token(heart_seat):
+    results = doctor.check_record_doors(heart_seat(json.dumps(HELLO).encode()))
+    assert [r.status for r in results] == ["OK"] * 4, results
+
+
+def test_the_hearts_a2a_directory_is_asked_with_the_seats_token(heart_seat):
+    [row] = doctor.check_a2a(heart_seat(b"[]"))
+    assert row.status == "OK", row.detail
+
+
+def test_a_seat_with_no_token_fails_and_says_why(heart_seat):
+    r = heart_seat(b"[]", token_script="echo no token for this seat >&2; exit 1")
+    [row] = doctor.check_a2a(r)
+    assert row.status == "FAIL"
+    assert "HTTP 401" in row.detail and "no token for this seat" in row.detail
+
+
+def test_the_token_goes_to_the_heart_and_nowhere_else(heart_seat):
+    [row] = doctor.check_a2a(heart_seat(b"[]", heart_address="heart.invalid"))
+    assert row.status == "FAIL" and "HTTP 401" in row.detail
+    assert TOKEN not in row.detail

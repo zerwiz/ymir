@@ -468,7 +468,7 @@ and the fix, never a shrug.
 ```
 install[40]{step,what,self-heals}:
   "panes","the run shown in a herdr pane","bin/seat/herdr-run.sh sits a pane beside the caller when inside herdr; inline otherwise — a pane that cannot be raised never loses the work"
-  "prereqs","git python3 bun docker|podman gh · mcp<2","bin/engine/prereq-ensure.sh installs bun+uv+mcp in user space; engram is an honest optional SKIP"
+  "prereqs","git python3 bun docker|podman gh · mcp<2 · gitleaks","bin/engine/prereq-ensure.sh installs bun+uv+mcp and the pinned, checksum-verified gitleaks (every role) in user space; engram is an honest optional SKIP"
   "memory-well","the engram engine (Mimirsbrunn)","optional; reported with the exact next command, never a fake fix"
   "home","the home the operator CHOOSES, recorded under ~/.config/ymir/home","asks once, records the answer; --check never writes, --yes takes what is recorded, else the documented default"
   "runtime","the PINNED runtime — ~/ymir-runtime, a checkout that only ever stands on main (plan 269)","bin/engine/runtime-seat.sh: clones the pin from origin/main when absent, appends YMIR_RUNTIME_DIR/YMIR_RUNTIME_BRANCH to <home>/config/runtime.env (never rewrites an operator's line), installs its dependency closure (runtime-deploy.sh --no-restart), then bin/engine/units.sh write puts every unit and launcher on it. Idempotent; a non-git directory at the pin path is a FAIL naming it; --check changes nothing. Every service and app runs from this checkout from the first install — before this step a fresh machine ran them from its working tree"
@@ -1516,6 +1516,7 @@ Eir's `runtimepin` surface checks it; the fix note is `docs/fixes/engine/`.
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
 - **2026-12-10** — `step_smidja` states its uv dependency instead of assuming `step_prereqs` ran first: `ensure_uv_for_smidja` fetches uv through `bin/engine/prereq-ensure.sh` (and adopts `~/.local/bin`) before the apps install, and a WARN names the command when uv still cannot be had. Source: PR #1028 rework, the judge's item 2 (the smithy's `install.sh --check` refuses without uv, and every chain is a `uv run` script).
+- **2026-12-11** — an Eindri (errand council-fix-secrets-doors): the `prereqs` step installs gitleaks 8.30.1 on every role (`bin/engine/gitleaks_ensure.py`), and `fleet-ensure.sh ensure` does too. Why: the council found the secret scan scanned nothing on any seat. Source: the council's ruling of 2026-12-11, entry 01-012.
 ## 2026-11-11 — the roots load the runtime (plan 248 P2 + P3, migration 0022)
 
 `step_loaders` → `harness-extensions-install.sh` now also does two jobs:

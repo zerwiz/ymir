@@ -46,10 +46,14 @@ has "$SCOPE" 'ABSENT' "F1 the clean skip names the failsafe as absent"
 # A real process whose comm is `pi` (a copy of sleep under that name) stands in one worktree; a second
 # pane's agent has no process at all — the exact shape of the 07:21 death.
 mkdir -p "$T/live-cwd" "$T/dead-cwd"
-cp "$(command -v sleep)" "$T/pi" 2>/dev/null && chmod +x "$T/pi"
+# It is a copy of bash, not of sleep: where coreutils is one multicall binary, a copy named `pi` names
+# no applet and exits at once.
+cp "$(command -v bash)" "$T/pi" 2>/dev/null && chmod +x "$T/pi"
+mkfifo "$T/hold"
 # The pid is KEPT, not found later by name: a kill by pattern (`pkill`) is not portable, and the
-# platform gate refuses it. `exec` makes $! the binary itself, so the death below is exact.
-( cd "$T/live-cwd" && exec "$T/pi" 60 ) >/dev/null 2>&1 &
+# platform gate refuses it. `exec` makes $! the binary itself and `read` is a builtin, so the death
+# below is exact and leaves no child behind.
+( cd "$T/live-cwd" && exec "$T/pi" -c 'read -r -t 60 _ <>"$1"' _ "$T/hold" ) >/dev/null 2>&1 &
 PI_PID=$!
 sleep 1
 

@@ -499,6 +499,54 @@ class RunDaemonTest(ArmTestCase):
         self.assertEqual(code, 0)
         self.assertEqual(watch.read_lease(self.paths.lease)["pid"], "4000000")
 
+    def test_the_unit_takes_over_from_a_detached_arm_instead_of_exiting(self) -> None:
+        # The crash loop of 2026-12-11: a detached arm held the lease, so the unit exited 0 ten
+        # times and systemd gave it up. Under systemd the holder is asked to stop and the unit arms.
+        self.lease(pid="4000000", mode="daemon")
+        self.paths.wake_queue.write_text("wake\n", encoding="utf-8")
+        asked: list[int] = []
+
+        def kill(pid: int, number: int) -> None:
+            asked.append(pid)
+            self.paths.lease.unlink()
+
+        env = dict(self.env, SYN_WATCH_MODE="systemd")
+        code = watch.run_daemon(
+            self.paths,
+            env=env,
+            sleep=lambda seconds: None,
+            emit=True,
+            stat_reader=lambda pid: "",
+            signal_zero=lambda pid: None,
+            signal_installer=lambda release: None,
+            kill=kill,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(asked, [4000000])
+        self.assertEqual(self.paths.generation.read_text(encoding="utf-8").strip(), "1", "the unit seated its own arm")
+
+    def test_the_unit_stands_by_behind_a_holder_it_may_not_stop(self) -> None:
+        self.lease(pid="4000000", mode="systemd")
+        waits: list[float] = []
+
+        def sleep(seconds: float) -> None:
+            waits.append(seconds)
+            if len(waits) == 3:
+                self.paths.lease.unlink()
+
+        self.paths.wake_queue.write_text("wake\n", encoding="utf-8")
+        watch.run_daemon(
+            self.paths,
+            env=dict(self.env, SYN_WATCH_MODE="systemd"),
+            sleep=sleep,
+            emit=True,
+            stat_reader=lambda pid: "",
+            signal_zero=lambda pid: None,
+            signal_installer=lambda release: None,
+            kill=lambda pid, number: self.fail("a systemd holder is never signalled"),
+        )
+        self.assertEqual(len(waits), 3, "it waited while the other arm stood, and exited nothing")
+
     def test_the_emit_loop_prints_one_line_and_returns(self) -> None:
         self.paths.wake_queue.write_text("wake\n", encoding="utf-8")
         code = watch.run_daemon(
