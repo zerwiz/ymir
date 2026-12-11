@@ -312,6 +312,31 @@ case "$cmd" in
     ;;
 
   list)
+    # A FLEET LISTING IS CACHED FOR A MINUTE (measured 2026-12-09). The hall redraws its Work panel every minute and
+    # each redraw shells out here with --fleet, which pulls the home and prints every seat's claims: on a fleet with a
+    # dozen open pull requests that became 1536 processes in one sample and a 1674-forks-a-second storm on an 11 GB
+    # box. A listing sixty seconds old is a listing; a storm is not. Only the READ is cached — take, release and
+    # heartbeat never are — and YMIR_CLAIMS_CACHE_SECONDS=0 turns it off for a caller that must see the instant.
+    # The cache is keyed by the home it read (a test's fake home never meets the live fleet's listing), lives in the
+    # user's own runtime directory, and is skipped while CLAIM_NOW fakes the clock (its ages would be wrong).
+    if [ "$FLEET" = 1 ] && [ "$ALL" = 0 ] && [ -z "${_CLAIMS_CACHE_BYPASS:-}" ] && [ -z "${CLAIM_NOW:-}" ]; then
+      _ttl="${YMIR_CLAIMS_CACHE_SECONDS:-60}"
+      if [ "$_ttl" -gt 0 ] 2>/dev/null; then
+        _cdir="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}"
+        _cache="$_cdir/ymir-claims-fleet.$(id -u).$(printf '%s' "$HOME_DIR" | cksum | cut -d' ' -f1)"
+        if [ -f "$_cache" ] && [ ! -L "$_cache" ] && [ -O "$_cache" ]; then
+          _age=$(( $(date +%s) - $(stat -c %Y "$_cache" 2>/dev/null || stat -f %m "$_cache" 2>/dev/null || echo 0) ))
+          [ "$_age" -ge 0 ] && [ "$_age" -lt "$_ttl" ] && { cat "$_cache"; exit 0; }
+        fi
+        # "$@" is consumed by the argument loop, so the read is rebuilt rather than forwarded
+        if _CLAIMS_CACHE_BYPASS=1 bash "${BASH_SOURCE[0]}" list --fleet >"$_cache.tmp.$$" 2>/dev/null; then
+          mv -f "$_cache.tmp.$$" "$_cache"
+          cat "$_cache"
+          exit 0
+        fi
+        rm -f "$_cache.tmp.$$"
+      fi
+    fi
     [ "$FLEET" = 1 ] && { sync_in || echo "claim: the home could not be pulled — this is the LOCAL view" >&2; }
     printf 'claims[]{key,role,seat,errand,state,heartbeat_age}:\n'
     n=0

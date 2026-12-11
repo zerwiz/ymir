@@ -11,6 +11,7 @@
 #   · release lets go (file kept, state=released) and only the holder may release
 #   · two seats racing for one key: exactly one wins
 #   · the push ward (bin/gates/guards/claim-guard.sh) refuses a push to a branch another seat claims
+#   · `list --fleet` is cached for a minute per home; YMIR_CLAIMS_CACHE_SECONDS=0 and a faked clock read fresh
 #
 # Exit: 0 every case held · 1 a case failed.
 set -u
@@ -23,6 +24,8 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/ymir-claims.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.org GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.org
 export HOME_SYNC_TRIES=2
+# the fleet listing's cache lives here, never in the real runtime directory
+export XDG_RUNTIME_DIR="$TMP/run"; mkdir -p "$XDG_RUNTIME_DIR"
 
 git init -q --bare -b main "$TMP/origin.git"
 git init -q -b main "$TMP/seed"
@@ -127,6 +130,21 @@ out="$(guard b feature/unclaimed)"; [ "$?" = 0 ] && ok "an unclaimed branch pass
 out="$(guard b main)"; [ "$?" = 0 ] && ok "a protected branch is branch-guard's, not the claim ward's" || bad "main passes" "$out"
 out="$(cd "$TMP/repo" && printf 'refs/heads/feature/x deadbeef refs/heads/feature/x 0\n' | CLAIM_NO_SYNC=1 YMIR_HOME="$TMP/home-b" YMIR_SEAT=seat-b YMIR_SKIP_CLAIM_GUARD=1 "$GUARD" origin https://github.com/Example/Repo.git 2>&1)"
 [ "$?" = 0 ] && ok "YMIR_SKIP_CLAIM_GUARD=1 is the loud override" || bad "override" "$out"
+
+# 11. the fleet listing is cached for a minute, keyed by the home; the cache can be turned off
+rm -f "$XDG_RUNTIME_DIR"/ymir-claims-fleet.*
+as a list --fleet >/dev/null 2>&1
+ls "$XDG_RUNTIME_DIR"/ymir-claims-fleet.* >/dev/null 2>&1 && ok "a fleet listing writes its cache" || bad "no fleet cache written"
+as b take "plan:343.99" --errand cache-b >/dev/null 2>&1
+out="$(as a list --fleet 2>&1)"
+printf '%s' "$out" | grep -q 'plan:343.99' && bad "a listing inside the minute was not cached" "$out" || ok "a second listing inside the minute reads the cache"
+out="$(YMIR_CLAIMS_CACHE_SECONDS=0 as a list --fleet 2>&1)"
+printf '%s' "$out" | grep -q 'plan:343.99' && ok "YMIR_CLAIMS_CACHE_SECONDS=0 reads the instant" || bad "cache off still stale" "$out"
+out="$(at a "$(date +%s)" list --fleet 2>&1)"
+printf '%s' "$out" | grep -q 'plan:343.99' && ok "a faked clock (CLAIM_NOW) never reads the cache" || bad "CLAIM_NOW read the cache" "$out"
+n="$(ls "$XDG_RUNTIME_DIR"/ymir-claims-fleet.* 2>/dev/null | wc -l)"
+as b list --fleet >/dev/null 2>&1
+[ "$(ls "$XDG_RUNTIME_DIR"/ymir-claims-fleet.* 2>/dev/null | wc -l)" -gt "$n" ] && ok "each home keeps its own cache" || bad "one cache shared across homes"
 
 echo
 echo "claims ledger: $pass passed, $fail failed"
