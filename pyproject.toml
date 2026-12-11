@@ -27,5 +27,5 @@ dev = ["pytest>=8"]
 packages = ["ymir", "src/ymir_runtime"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests/core"]
+testpaths = ["tests/core", "tests/forge"]
 addopts = "-p no:cacheprovider"
