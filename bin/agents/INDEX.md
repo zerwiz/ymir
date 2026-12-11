@@ -78,7 +78,7 @@ bin[123]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "figures.sh","figures.sh — the roster of figures as one door a window can read (plan 352 step 1).","tool","wired","keep",1,110,"unproven","own"
   "gimle-tell.sh","gimle-tell.sh — hand one line to the Gimlé desk agent: the operator's pi in the drawer of his desk page.","tool","wired","keep",1,82,"unproven","own"
   "groa-agent.sh","groa-agent.sh — Gróa's body on a schedule: the updater, leashed, one per install.","tool","wired","keep",3,190,"unproven","stamped"
-  "groa-update.sh","groa-update.sh — Gróa, the völva who renews.","tool","wired","keep",20,607,"unproven","own"
+  "groa-update.sh","groa-update.sh — Gróa, the völva who renews.","tool","tested","keep",20,607,"tested","own"
   "groa-verdict-lib.sh","groa-verdict-lib.sh — how Gróa's update ends: whole, or owed, and never 'done' when it is not (plan 278).","lib","wired","keep",2,79,"unproven","-"
   "hall.sh","hall.sh — the whole house in ONE read: the seat, the doors, the queue, the last runes.","tool","wired","keep",3,18,"unproven","stamped"
   "hermes-tell.sh","hermes-tell.sh — hand one line to Hermes through its gateway's API, and print the answer.","tool","wired","keep",5,349,"unproven","own"
@@ -153,8 +153,8 @@ bin[123]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "workspace-provision.sh","workspace-provision.sh — carve one workspace for the operator.","tool","wired","keep",0,82,"unproven","own"
   "yt-transcript.sh","yt-transcript.sh — read a video: metadata, description, and transcript.","tool","wired","keep",0,85,"unproven","own"
 
-**Tally.** verdict: wired=101, tested=22
+**Tally.** verdict: wired=100, tested=23
 
 **Tally.** disposition: keep=120, migrate → src/ymir_runtime/send.py=1, migrate → src/ymir_runtime/hermes/seat.py=1, migrate → src/ymir_runtime/sessions/report.py=1
 
-**Tally.** state: unproven=100, tested=20, -=2, no-caller=1
+**Tally.** state: unproven=99, tested=21, -=2, no-caller=1
