@@ -305,11 +305,19 @@
 }
 /* Themes: an accent is a card with its colour, what it may carry, and its name */
 .house-swatch {
-  flex-direction: row;
+  /* colour · name · worn on one line, what it may carry on the next: a name is never squeezed letter by letter */
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
+  column-gap: var(--ymir-space-2);
+  row-gap: var(--ymir-space-1, 4px);
   text-align: left;
   cursor: pointer;
   min-height: 44px;
+}
+.house-swatch > .house-tag {
+  grid-column: 1 / -1;
+  justify-self: start;
 }
 .house-swatch[aria-pressed='true'] {
   /* the worn accent: a full border, a check and the word — never a one-sided stripe */
