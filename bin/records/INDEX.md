@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[87]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[89]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "agents-status.sh","agents-status.sh — which agents are running, where, on what work, and which are idle.","tool","wired","keep",1,50,"unproven","stamped"
   "audit-apply.sh","audit-apply.sh — turn an audit into work, in one door.","tool","wired","keep",0,98,"no-caller","stamped"
   "behind.sh","behind.sh — the arithmetic of being behind: opened/closed this week, net, stale-30d, unbuilt phases.","tool","wired","keep",0,48,"no-caller","stamped"
@@ -55,18 +55,18 @@ bin[87]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "meetings.sh","meetings.sh — one report over every meeting the house has, whatever recorded it.","tool","wired","keep",4,315,"unproven","stamped"
   "mimir-ingest.sh","mimir-ingest.sh — ingest the repo's data material into the well (Mimirsbrunn).","tool","wired","keep",1,135,"unproven","own"
   "mimir-log.py","'''mimir-log.py — move memory between the engram (the index) and the JSONL log","tool","wired","keep",1,294,"unproven","stamped"
-  "mimir-log.sh","mimir-log.sh — move memory between the engram and the append log (a thin door).","tool","wired","keep",4,19,"unproven","forwards"
-  "mimir-policy.py","'''mimir-policy.py — the law of the well: what may be written, what it is, and","tool","tested","keep",3,1301,"tested","own"
+  "mimir-log.sh","mimir-log.sh — move memory between the engram and the append log (a thin door).","tool","wired","keep",5,19,"unproven","forwards"
+  "mimir-policy.py","'''mimir-policy.py — the law of the well: what may be written, what it is, and","tool","tested","keep",4,1303,"tested","own"
   "mimir-recall-today.sh","mimir-recall-today.sh — drink before you act: the session's opening recall.","tool","wired","keep",2,113,"unproven","own"
   "mimir-reflect.sh","mimir-reflect — smelt the well's episodes into facts, through the LLAMA-ROUTER.","tool","wired","keep",0,37,"no-caller","stamped"
-  "mimir.sh","mimir.sh — the well (Mimirsbrunn).","tool","tested","keep",25,526,"tested","own"
+  "mimir.sh","mimir.sh — the well (Mimirsbrunn).","tool","tested","keep",25,527,"tested","own"
   "note.sh","note.sh — append a DATED section to an existing document in the home (append-only, Rule 06).","tool","wired","keep",6,18,"unproven","own"
   "open-work.sh","open-work.sh — the open work, rendered for a HUMAN, from the record the doors read.","tool","wired","keep",3,82,"unproven","stamped"
   "permissions.py","'''permissions.py — the one reader of <home>/config/permissions.yaml (plan 394).","tool","wired","keep",1,244,"unproven","own"
   "permissions.sh","permissions.sh — read the one permission-settings file (plan 394).","tool","wired","keep",4,10,"unproven","forwards"
   "plan-board.sh","plan-board.sh — how many plans are done and not done, what to work on next, and which old","tool","wired","keep",1,303,"unproven","own"
   "plan-state.sh","plan-state.sh — read and write the Status/Owner header of every plan in the ledger.","tool","wired","keep",4,92,"unproven","own"
-  "plan.sh","plan.sh — the plan ledger: create the NEXT numbered plan and its index row.","tool","tested","keep",11,367,"tested","own"
+  "plan.sh","plan.sh — the plan ledger: create the NEXT numbered plan and its index row.","tool","tested","keep",12,367,"tested","own"
   "plans-state.sh","plans-state.sh — the plans, as data: every shelf the registry names, read once (plan 298 §2.1).","tool","wired","keep",3,41,"unproven","forwards"
   "plans_state.py","'''plans_state.py — the plans, as data: every shelf the registry names, read once (plan 298 §2.1).","tool","wired","keep",2,848,"unproven","own"
   "project-brief.sh","project-brief.sh — 'this project', for any session in any harness (Claude Code, Pi, OpenCode, Hermes).","tool","wired","keep",1,21,"unproven","forwards"
@@ -76,21 +76,23 @@ bin[87]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "projects-status.sh","projects-status.sh — every project the user works on: worktrees, PRs, CI, kit (plan 367).","tool","wired","keep",2,6,"unproven","forwards"
   "projects.sh","projects.sh — `ymir projects`: see, add and tend every project you work on (plan 367).","tool","wired","keep",3,126,"unproven","own"
   "projects_status.py","'''projects_status.py — every project the user works on, with its worktrees, PRs, CI and kit (plan 367).","tool","wired","keep",3,447,"unproven","own"
-  "regenerate-on-merge.sh","regenerate-on-merge.sh — the merge driver for WOVEN documents (Þættir, plan 174).","tool","wired","keep",3,38,"unproven","stamped"
+  "regenerate-on-merge.sh","regenerate-on-merge.sh — the merge driver for WOVEN documents (Þættir, plan 174).","tool","wired","keep",5,46,"unproven","stamped"
   "registries-refresh.sh","registries-refresh.sh — write the four measured registries for this host into the home.","tool","wired","keep",0,35,"unproven","stamped"
   "registry-audit.sh","registry-audit.sh — does the registry answer for every service, and does every row tell the truth?","tool","wired","keep",1,400,"unproven","own"
-  "runes-append.sh","runes-append.sh — the append-only Runes ledger, a THIN SHIM.","tool","tested","keep",43,117,"tested","own"
+  "reweave-owed.sh","reweave-owed.sh — weave, ONCE and from the merged tree, the registers a merge left owed.","tool","wired","keep",3,53,"unproven","own"
+  "runes-append.sh","runes-append.sh — the append-only Runes ledger, a THIN SHIM.","tool","tested","keep",45,117,"tested","own"
   "runes-project.sh","runes-project.sh — the DAG projector, regenerates runes_audit.md from events.","tool","wired","keep",0,67,"unproven","stamped"
   "running-inventory.sh","running-inventory.sh — what is actually running on this machine, generated rather than remembered, with the restart count of every containe…","tool","wired","keep",1,161,"unproven","stamped"
   "sessions.sh","sessions.sh — `ymir sessions`: every agent session on this machine, from every tool (plan 368).","tool","wired","keep",2,6,"unproven","forwards"
   "sessions_index.py","'''sessions_index.py — every agent session on this machine, from every tool, read into one seat index (plan 368).","tool","wired","keep",2,727,"unproven","own"
   "snotra-ladder.sh","snotra-ladder.sh — the meeting ladder: transcript → minutes → promises → todos, and a stop that says so.","tool","wired","keep",0,618,"unproven","stamped"
   "snotra-what.sh","snotra-what.sh — Snotra's own voice: what the ear is doing, said in one sentence.","tool","wired","keep",1,640,"unproven","own"
-  "test_comms.py","'''The proofs plan 261 asks for: the record, the owed list, the to-do proposals, the brief,","tool","wired","keep",0,508,"unproven","-"
+  "test_comms.py","'''The proofs plan 261 asks for: the record, the owed list, the to-do proposals, the brief,","tool","wired","keep",0,513,"unproven","-"
   "test_events_seq.sh","test_events_seq.sh — the events store's session and seq (plan 395 item 14).","tool","wired","keep",0,47,"unproven","-"
   "test_living_well.sh","test_living_well.sh — plan 350 E: the well is read before work and written after it, by the road.","tool","wired","keep",1,73,"unproven","-"
   "test_lore_audit.sh","test_lore_audit.sh — plan 350 A: the lore audit's verdicts, and the weekly watch that names a claim turned false.","tool","wired","keep",1,34,"unproven","-"
   "test_mimir_bridge_health.py","'''test_mimir_bridge_health.py — the memory health follows the serving engine, and fails closed.'''","tool","wired","keep",0,31,"unproven","-"
+  "test_mimir_grade_documents.py","'''test_mimir_grade_documents.py — `grade --no-documents` moves and reports no document.","data","wired","keep",0,65,"unproven","-"
   "test_permissions.sh","test_permissions.sh — one permissions file, one reader, safe defaults, and the review spawn reads it (plan 394).","tool","wired","keep",0,82,"unproven","-"
   "test_project_registry.sh","test_project_registry.sh — the reader of how every project is handled (plan 345), proven on a fixture registry.","tool","wired","keep",0,84,"unproven","-"
   "test_todo_board.py","'''test_todo_board — the to-do board door, against a fake board (no network, a fenced home).","tool","wired","keep",0,208,"unproven","-"
@@ -103,7 +105,7 @@ bin[87]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "tunnels-registry.sh","tunnels-registry.sh — emit the registry's `tunnels:` block from the cloudflared configs that actually exist.","tool","wired","keep",0,72,"no-caller","stamped"
   "tunnels-status.sh","tunnels-status.sh — every public name this machine publishes, whether its tunnel is up, and whether its upstream answers.","tool","wired","keep",2,46,"unproven","stamped"
   "vor-crew-state.sh","vor-crew-state.sh - deterministic read of an Eindri worker's CURRENT state.","tool","wired","keep",2,127,"unproven","stamped"
-  "weave-features.sh","weave-features.sh — FEATURES.md is WOVEN from fragments, never hand-edited.","tool","wired","keep",7,71,"unproven","stamped"
+  "weave-features.sh","weave-features.sh — FEATURES.md is WOVEN from fragments, never hand-edited.","tool","wired","keep",7,75,"unproven","stamped"
   "weave-needed.sh","weave-needed.sh — does this commit touch anything the woven registers are built from?","tool","wired","keep",1,86,"unproven","own"
   "weave.sh","weave.sh — the dispatcher for every WOVEN document and every INDEX (Þættir, plan 174/175).","tool","wired","keep",7,92,"unproven","own"
   "well-brief.sh","well-brief.sh — the well is read before work, by the road (plan 350, part E).","tool","wired","keep",4,82,"unproven","own"
@@ -117,8 +119,8 @@ bin[87]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "wyrd-db.sh","wyrd-db.sh — the database layer (W0040).","tool","wired","keep",0,49,"unproven","own"
   "ymir-state.sh","ymir-state.sh — the DOOR to the engine's STATE module (`src/ymir_runtime/state/`).","tool","tested","keep",14,44,"tested","own"
 
-**Tally.** verdict: wired=75, tested=12
+**Tally.** verdict: wired=77, tested=12
 
-**Tally.** disposition: keep=86, migrate → src/ymir_runtime/library.py=1
+**Tally.** disposition: keep=88, migrate → src/ymir_runtime/library.py=1
 
-**Tally.** state: unproven=68, tested=12, no-caller=7
+**Tally.** state: unproven=70, tested=12, no-caller=7

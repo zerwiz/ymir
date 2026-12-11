@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[23]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[24]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "confidential.sh","confidential.sh — a session where vault work has no route off the vault (Rule 16).","tool","tested","keep",1,156,"tested","own"
   "converge-home-defaults.py","'''converge-home-defaults.py — converge every private home default on the one resolver.","tool","wired","keep",0,186,"unproven","stamped"
   "envfile.py","'''envfile.py — ONE parser for an env file, reading WHOLE ENTRIES.","tool","wired","keep",3,436,"unproven","own"
@@ -36,11 +36,11 @@ bin[23]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "grein-home.py","'''grein-home.py — lay out and check a Grein's own home (a domain, RULES/01).","tool","wired","keep",1,168,"unproven","own"
   "hnitbjorg-ensure.sh","hnitbjorg-ensure.sh — ensure the vault's tooling stands and its path is sound.","tool","wired","keep",2,111,"unproven","own"
   "hnitbjorg.sh","hnitbjorg.sh — Hnitbjörg: the encrypted document vault.","tool","wired","keep",3,250,"unproven","own"
-  "hoard-lib.sh","hoard-lib.sh — where the operator's HOME lives, and the two roots beneath it.","lib","tested","keep",401,251,"tested","-"
-  "hodd-set.sh","hodd-set.sh — set, replace or remove ONE key in an age-encrypted secret file.","tool","wired","keep",13,224,"unproven","own"
-  "hodd.sh","hodd.sh — the Allfather's private hoard: path, init, ls, load, emit, get, names, tenant.","tool","tested","keep",68,174,"tested","own"
+  "hoard-lib.sh","hoard-lib.sh — where the operator's HOME lives, and the two roots beneath it.","lib","tested","keep",405,251,"tested","-"
+  "hodd-set.sh","hodd-set.sh — set, replace or remove ONE key in an age-encrypted secret file.","tool","wired","keep",13,230,"unproven","own"
+  "hodd.sh","hodd.sh — the Allfather's private hoard: path, init, ls, load, emit, get, names, tenant.","tool","tested","keep",71,174,"tested","own"
   "home-sync-clock.sh","home-sync-clock.sh — the home pulls and pushes itself, hourly, without a hand.","tool","wired","keep",2,97,"unproven","own"
-  "home-sync.sh","home-sync.sh — the one door for editing the home: pull first, ship right after (RULES/50).","tool","wired","keep",15,266,"unproven","own"
+  "home-sync.sh","home-sync.sh — the one door for editing the home: pull first, ship right after (RULES/50).","tool","wired","keep",17,270,"unproven","own"
   "phone-lib.sh","phone-lib.sh — reach the operator's phone storage for the vault's phone key.","lib","wired","keep",1,69,"unproven","-"
   "push.sh","push.sh — commit and push NAMED paths in the home (never `git add -A`).","tool","tested","keep",7,19,"tested","forwards"
   "test_grein_home.py","'''A Grein home is laid out whole, keeps its private half in the user's home, and overwrites nothing.'''","tool","wired","keep",1,79,"unproven","-"
@@ -48,13 +48,14 @@ bin[23]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_home_redaction_filter.sh","test_home_redaction_filter.sh — the mail spine is redacted on commit, on EVERY seat.","tool","wired","keep",1,116,"unproven","-"
   "test_home_resolvers.sh","test_home_resolvers.sh — the two resolvers that keep the operator's own realm and heart","tool","wired","keep",0,105,"unproven","-"
   "test_home_sync_dirty_tree.sh","test_home_sync_dirty_tree.sh — another seat's dirty file never stops a seat editing the home, and is","tool","wired","keep",0,69,"unproven","-"
+  "test_home_sync_from_a_hook.sh","test_home_sync_from_a_hook.sh — home-sync.sh called from inside a worktree's git hook works on the home,","tool","wired","keep",0,72,"unproven","-"
   "test_home_sync_tracked_ignored.sh","test_home_sync_tracked_ignored.sh — `ship` carries a TRACKED file under an ignored folder (the vault), and still","tool","wired","keep",0,35,"unproven","-"
-  "test_vault_relock.sh","test_vault_relock.sh — the vault's lock, proven on a THROWAWAY home (plan 342 phase 1).","tool","wired","keep",0,268,"unproven","-"
+  "test_vault_relock.sh","test_vault_relock.sh — the vault's lock, proven on a THROWAWAY home (plan 342 phase 1).","tool","wired","keep",0,328,"unproven","-"
   "vault-identity-lib.sh","vault-identity-lib.sh — WHICH KEY OPENS THE VAULT, and WHICH KEYS MAY (plan 342 phase 1).","lib","wired","keep",3,224,"unproven","-"
-  "vault-relock.sh","vault-relock.sh — the door that locks the vault to the owner's GitHub SSH keys (plan 342).","tool","wired","keep",5,588,"unproven","own"
+  "vault-relock.sh","vault-relock.sh — the door that locks the vault to the owner's GitHub SSH keys (plan 342).","tool","wired","keep",5,621,"unproven","own"
 
-**Tally.** verdict: wired=18, tested=5
+**Tally.** verdict: wired=19, tested=5
 
-**Tally.** disposition: keep=23
+**Tally.** disposition: keep=24
 
-**Tally.** state: unproven=18, tested=5
+**Tally.** state: unproven=19, tested=5
