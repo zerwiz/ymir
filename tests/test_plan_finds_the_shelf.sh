@@ -84,4 +84,21 @@ gitq -C "$G/home" reset --hard HEAD~1
 out="$(YMIR_HOME="$G/home" YMIR_HOARD="$G/home/hodd" YMIR_ALLOW_STALE_LEDGER=1 YMIR_PLAN_BOARD_CHECK=0 bash "$P" new c --title "C" --project widget 2>&1)"
 [ -f "$L/006-c.md" ] && ok "a number origin already holds is never taken" || bad "stale override took a taken number: $out"
 
+# a number names one plan: asked for again it is refused, here and when only origin holds it
+run_g() { YMIR_HOME="$G/home" YMIR_HOARD="$G/home/hodd" YMIR_ALLOW_STALE_LEDGER=1 YMIR_PLAN_BOARD_CHECK=0 bash "$P" "$@" 2>&1; }
+out="$(run_g new d --title "D" --project widget --number 4)"; rc=$?
+{ [ "$rc" != 0 ] && [ ! -e "$L/004-d.md" ] && printf '%s' "$out" | grep -q '004-a.md'; } \
+  && ok "a reused number is refused and its holder named" || bad "reused number accepted: rc=$rc $out"
+rm -f "$L/006-c.md"
+out="$(run_g new e --title "E" --project widget --number 005)"; rc=$?
+{ [ "$rc" != 0 ] && [ ! -e "$L/005-e.md" ] && printf '%s' "$out" | grep -q '005-b.md'; } \
+  && ok "a number only origin holds is refused too" || bad "origin's number accepted: rc=$rc $out"
+out="$(run_g new f --title "F" --project widget --number 40)"; rc=$?
+{ [ "$rc" = 0 ] && [ -f "$L/040-f.md" ]; } && ok "a free number asked for by name is taken" || bad "free number refused: rc=$rc $out"
+
+# many callers at once: whatever each is told, no number ends up naming two files
+for i in 1 2 3 4 5 6; do run_g new "race$i" --title "R$i" --project widget >/dev/null & done; wait
+dups="$(ls "$L" | grep -oE '^[0-9]+' | sort | uniq -d)"
+[ -z "$dups" ] && ok "callers at once never share a number" || bad "shared numbers: $dups"
+
 exit "$fail"
