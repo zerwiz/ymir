@@ -22,6 +22,13 @@ interface ThemesView {
 
 type Answer = { ok?: boolean; error?: string; [k: string]: unknown };
 
+const HEX = /^#[0-9a-fA-F]{6}$/;
+/** The picker needs a value before anything is worn: the cloth's own bronze, read from its variable when it can be. */
+const HEX_FALLBACK = (() => {
+  const v = typeof document === 'undefined' ? '' : getComputedStyle(document.documentElement).getPropertyValue('--ymir-warn').trim();
+  return /^#[0-9a-f]{6}$/i.test(v) ? v : '';
+})();
+
 /** The accent this window wears now, read from the cloth's own variable (a colour picker needs #rrggbb). */
 function wornAccent(): string {
   const v = getComputedStyle(document.documentElement).getPropertyValue('--realm-tint').trim();
@@ -44,6 +51,7 @@ function ThemesRoom() {
   const [view, setView] = useState<ThemesView | null>(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState('');
   const [note, setNote] = useState('');
   const [custom, setCustom] = useState(customAccent ?? wornAccent());
 
@@ -74,7 +82,13 @@ function ThemesRoom() {
     setNote('');
     try {
       const a = await housePost<Answer>('/themes/save', { accent: accentId, custom: accentId === 'custom' ? customAccent : undefined, density });
-      setNote(a.ok === false ? `Not saved: ${a.error ?? ''}` : `This is now the house theme · ${shippedLine(a.shipped as never)}`);
+      if (a.ok === false) {
+        // the reason stays under the button, in the server's own sentence; this window keeps wearing its colour
+        setRefusal(a.error ?? 'The house theme was not saved.');
+      } else {
+        setRefusal('');
+        setNote(`This is now the house theme · ${shippedLine(a.shipped as never)}`);
+      }
       await load();
     } finally {
       setBusy(false);
@@ -106,11 +120,16 @@ function ThemesRoom() {
               {busy ? 'Saving…' : 'Make this window’s look the house theme'}
             </button>
             {house && !same ? (
-              <button className="btn" onClick={() => { wear(house); setNote('This window now wears the house theme.'); }}>
+              <button className="btn" onClick={() => { wear(house); setRefusal(''); setNote('This window now wears the house theme.'); }}>
                 Wear the house theme in this window
               </button>
             ) : null}
           </div>
+          {refusal ? <p className="house-refusal" role="status">Not made the house theme: {refusal}</p> : null}
+          <p className="house-hint">
+            A window may wear any colour. The house theme takes a preset, or a colour of your own that is not blue or
+            purple and reads at least 3:1 on the cloth.
+          </p>
         </div>
       </section>
 
@@ -131,6 +150,7 @@ function ThemesRoom() {
               >
                 <span className="house-swatch-chip" style={p.tint ? { background: p.tint } : undefined} aria-hidden="true" />
                 <span className="grow">Wear {p.name}</span>
+                {accentId === p.id ? <span className="house-worn">✓ worn</span> : null}
                 <span className={`house-tag house-tag-${u.tone}`}>{u.word}</span>
               </button>
             );
@@ -138,12 +158,26 @@ function ThemesRoom() {
         </div>
         <div className="panel-body row house-actions">
           <label className="field">
-            <span className="eyebrow">Or a colour of your own</span>
-            <input type="color" value={custom || wornAccent()} onChange={(e) => setCustom(e.target.value)} aria-label="Choose a custom accent colour" />
+            <span className="eyebrow">Or a colour of your own — pick it</span>
+            <input type="color" value={HEX.test(custom) ? custom : wornAccent() || HEX_FALLBACK} onChange={(e) => setCustom(e.target.value)} aria-label="Pick a custom accent colour" />
           </label>
-          <button className="btn" disabled={!custom} onClick={() => useYmir.getState().setCustomAccent(custom)}>
-            Wear {custom || 'that colour'} in this window
+          <label className="field">
+            <span className="eyebrow">or type it</span>
+            <input
+              className="house-hex"
+              value={custom}
+              placeholder="#rrggbb"
+              aria-describedby="house-hex-hint"
+              aria-invalid={custom !== '' && !HEX.test(custom)}
+              onChange={(e) => setCustom(e.target.value.trim())}
+            />
+          </label>
+          <button className="btn" disabled={!HEX.test(custom)} onClick={() => { useYmir.getState().setCustomAccent(custom); setRefusal(''); }}>
+            Wear {HEX.test(custom) ? custom : 'that colour'} in this window
           </button>
+          <p id="house-hex-hint" className="house-hint">
+            {custom !== '' && !HEX.test(custom) ? `“${custom}” is not a colour yet: write it as # and six letters or digits.` : 'Written as # and six letters or digits.'}
+          </p>
         </div>
       </section>
 

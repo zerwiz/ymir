@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { houseGet, housePost, shippedLine, type HouseTab } from './api';
+import { InlineConfirm } from './Confirm';
 
 interface Snippet {
   id: string;
@@ -95,12 +96,16 @@ function SnippetsRoom() {
             <div className="panel-title">{editing ? 'Edit the snippet' : 'Save a snippet'}</div>
           </div>
           <div className="panel-body col">
-            <label className="field">
-              <span className="eyebrow">Shared with</span>
-              <select value={draft.place} disabled={editing} onChange={(e) => setDraft({ ...draft, place: e.target.value })}>
-                {(view?.places ?? ['mine']).map((p) => <option key={p} value={p}>{placeWord(p)}</option>)}
-              </select>
-            </label>
+            <fieldset className="house-radios" disabled={editing}>
+              <legend className="eyebrow">Shared with{editing ? ' — an edit keeps its place' : ''}</legend>
+              {!view ? <p className="muted">Reading the places…</p> : null}
+              {(view?.places ?? []).map((p) => (
+                <label key={p} className="house-radio">
+                  <input type="radio" name="house-snippet-place" value={p} checked={draft.place === p} onChange={() => setDraft({ ...draft, place: p })} />
+                  <span>{placeWord(p)}</span>
+                </label>
+              ))}
+            </fieldset>
             <label className="field">
               <span className="eyebrow">Title</span>
               <input value={draft.title} placeholder="Review a pull request" onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
@@ -139,11 +144,15 @@ function SnippetsRoom() {
           <div className="panel-body col">
             <input className="house-search" value={q} placeholder="Find a snippet by word" aria-label="Find a snippet" onChange={(e) => setQ(e.target.value)} />
             <div className="chips" role="group" aria-label="Place">
-              {['all', ...(view?.places ?? [])].map((p) => (
-                <button key={p} className="chip" aria-pressed={place === p} onClick={() => setPlace(p)}>
-                  {p === 'all' ? 'all places' : placeWord(p)} {p === 'all' ? '' : counts[p] ?? 0}
-                </button>
-              ))}
+              {!view ? (
+                <span className="chip" aria-live="polite">all places · reading…</span>
+              ) : (
+                ['all', ...view.places].map((p) => (
+                  <button key={p} className="chip" aria-pressed={place === p} onClick={() => setPlace(p)}>
+                    {p === 'all' ? 'all places' : placeWord(p)} {p === 'all' ? '' : counts[p] ?? 0}
+                  </button>
+                ))
+              )}
             </div>
             <ul className="house-list-plain">
               {shown.map((s) => (
@@ -167,17 +176,15 @@ function SnippetsRoom() {
                         <button className="btn" onClick={() => setDraft({ id: s.id, place: s.place, title: s.title, tags: s.tags.join(', '), body: s.body })}>
                           Edit “{s.title}”
                         </button>
-                        <button
-                          className="btn house-danger"
+                        <InlineConfirm
+                          danger
                           disabled={!!busy}
-                          onClick={() => {
-                            if (window.confirm(`Retire “${s.title}”? It stays in the home and can be restored.`)) {
-                              void act('Retire the snippet', '/snippets/retire', { id: s.id }, () => `Retired “${s.title}”.`);
-                            }
-                          }}
-                        >
-                          Retire “{s.title}”
-                        </button>
+                          label={`Retire “${s.title}”`}
+                          question={`“${s.title}” leaves the list. It stays in the home, and Restore brings it back.`}
+                          confirm={`Retire “${s.title}”`}
+                          busyLabel="Retiring…"
+                          onConfirm={() => act('Retire the snippet', '/snippets/retire', { id: s.id }, () => `Retired “${s.title}”.`)}
+                        />
                       </>
                     )}
                   </div>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { houseGet, housePost, shippedLine, type HouseTab } from './api';
 
 interface FileView {
@@ -68,10 +68,21 @@ function InstructionsRoom() {
   const file = view ? view.files[scope] : null;
   const dirty = file ? draft !== file.body : false;
 
-  function choose(s: 'all' | 'seat') {
-    if (dirty && !window.confirm('Leave this file? Your edits are not saved.')) return;
+  // Leaving a file with unsaved edits asks inline (no modal): *Leave without saving* or *Keep editing*.
+  const [leaving, setLeaving] = useState<'all' | 'seat' | null>(null);
+  const leaveRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (leaving) leaveRef.current?.focus(); }, [leaving]);
+
+  function go(s: 'all' | 'seat') {
+    setLeaving(null);
     setScope(s);
     setDraft(view?.files[s].body ?? '');
+  }
+
+  function choose(s: 'all' | 'seat') {
+    if (s === scope) return;
+    if (dirty) setLeaving(s);
+    else go(s);
   }
 
   async function save() {
@@ -151,6 +162,17 @@ function InstructionsRoom() {
             </div>
           </div>
           <div className="panel-body col">
+            {leaving ? (
+              <div className="house-confirm" role="group" aria-label="Unsaved edits" onKeyDown={(e) => { if (e.key === 'Escape') setLeaving(null); }}>
+                <p className="house-confirm-question">
+                  Your edits to this file are not saved. Leave them and open the file {leaving === 'all' ? 'for every seat' : `for ${view?.seat.host ?? 'this seat'} only`}?
+                </p>
+                <div className="row house-actions">
+                  <button ref={leaveRef} className="btn house-danger" onClick={() => go(leaving)}>Leave without saving</button>
+                  <button className="btn" onClick={() => setLeaving(null)}>Keep editing</button>
+                </div>
+              </div>
+            ) : null}
             <p className="mono muted house-path">
               {file ? `${file.path}${file.exists ? '' : ' (not written yet)'}` : ''}
             </p>
@@ -160,10 +182,13 @@ function InstructionsRoom() {
                 className="prompt-editor house-editor"
                 value={draft}
                 spellCheck
-                placeholder="Plain sentences every agent should follow, for example: Answer in Swedish when I write in Swedish."
+                aria-describedby="house-instructions-hint"
                 onChange={(e) => setDraft(e.target.value)}
               />
             </label>
+            <p id="house-instructions-hint" className="house-hint">
+              Plain sentences every agent should follow — for example: Answer in Swedish when I write in Swedish.
+            </p>
             <div className="row house-actions">
               <button className="btn btn-primary" disabled={!dirty || !!busy} onClick={save}>
                 {busy === 'save' ? 'Rendering…' : 'Save and render into every harness'}
