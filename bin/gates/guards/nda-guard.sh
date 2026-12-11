@@ -14,16 +14,16 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 # reads an untracked file whole, because every line of it is new. Without a base — CI's --full, or a
 # person typing the ward by hand — every line of every file is judged, as before: that is the binding gate.
 if [ "${1-}" = check ] && [ "$#" -gt 1 ] && [ -n "${YMIR_GUARD_BASE:-}" ] \
-   && git -C "$ROOT" rev-parse -q --verify "${YMIR_GUARD_BASE}^{commit}" >/dev/null 2>&1; then
+   && git rev-parse -q --verify "${YMIR_GUARD_BASE}^{commit}" >/dev/null 2>&1; then
   shift
   untracked=()
   for f in "$@"; do
-    git -C "$ROOT" ls-files --error-unmatch -- "$f" >/dev/null 2>&1 || { [ -f "$ROOT/$f" ] && untracked+=("$f"); }
+    git ls-files --error-unmatch -- "$f" >/dev/null 2>&1 || { [ -f "$f" ] && untracked+=("$f"); }
   done
   rc=0
-  ( cd "$ROOT" && python3 bin/gates/guards/nda-guard.py range "$YMIR_GUARD_BASE" ) || rc=1
+  python3 "$ROOT/bin/gates/guards/nda-guard.py" range "$YMIR_GUARD_BASE" || rc=1
   if [ "${#untracked[@]}" -gt 0 ]; then
-    ( cd "$ROOT" && python3 bin/gates/guards/nda-guard.py tree "${untracked[@]}" ) || rc=1
+    python3 "$ROOT/bin/gates/guards/nda-guard.py" tree "${untracked[@]}" || rc=1
   fi
   exit "$rc"
 fi

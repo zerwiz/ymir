@@ -25,8 +25,31 @@ ROOT = ndalib.repo_root()
 ZERO = '0' * 40
 
 
+def git_root():
+    """The repository being JUDGED: the one the caller stands in, else the one this script lives in."""
+    r = subprocess.run(['git', 'rev-parse', '--show-toplevel'], capture_output=True)
+    top = r.stdout.decode('utf-8', 'replace').strip()
+    return top if r.returncode == 0 and top else ROOT
+
+
+class GitFailed(Exception):
+    pass
+
+
 def git(*a):
-    return subprocess.run(['git', '-C', ROOT, *a], capture_output=True).stdout.decode('utf-8', 'replace')
+    """Run git in the judged repository. A git that fails is a ward that judged nothing — never an empty, clean diff."""
+    r = subprocess.run(['git', '-C', git_root(), *a], capture_output=True)
+    if r.returncode != 0:
+        raise GitFailed(f'git {" ".join(a[:2])} failed: {r.stderr.decode("utf-8", "replace").strip()[:160]}')
+    return r.stdout.decode('utf-8', 'replace')
+
+
+def resolve_file(f):
+    """Where a named file is: as given, else under the caller's repo, else under this script's tree. None if nowhere."""
+    for cand in ([f] if os.path.isabs(f) else [os.path.join(os.getcwd(), f), os.path.join(git_root(), f), os.path.join(ROOT, f)]):
+        if os.path.isfile(cand):
+            return cand
+    return None
 
 
 def added_lines(diff):
@@ -69,12 +92,17 @@ def diff_hits(M, diff):
 def tree_hits(M, files):
     hits = []
     for f in files:
-        full = f if os.path.isabs(f) else os.path.join(ROOT, f)
         for _, name, kind in M.scan_path(f):
             hits.append((f, 0, name, kind))
+        full = resolve_file(f)
+        if full is None:
+            # a named file that cannot be found was NOT judged: that is a refusal, not a pass
+            hits.append((f, 0, 'file not found, so not judged', 'unreadable'))
+            continue
         try:
             raw = open(full, 'rb').read()
         except OSError:
+            hits.append((f, 0, 'file unreadable, so not judged', 'unreadable'))
             continue
         if ndalib.is_binary(raw):
             continue
@@ -126,6 +154,14 @@ def hook(M):
 
 
 def main(argv):
+    try:
+        return _main(argv)
+    except GitFailed as e:
+        print(f'nda-guard: could not read the repository, so NOTHING was judged — {e}. This is not a pass.', file=sys.stderr)
+        return 1
+
+
+def _main(argv):
     if len(argv) < 2:
         print(__doc__)
         return 2
@@ -162,6 +198,9 @@ def main(argv):
         return report(hits)
     if cmd in ('tree', 'check'):
         files = argv[2:] or git('ls-files').splitlines()
+        if not files:
+            print('nda-guard: the tree lists no files, so NOTHING was judged. This is not a pass.', file=sys.stderr)
+            return 1
         hits = tree_hits(M, files)
         # A person already named in an old public file is owed a scrub, but a whole-file read cannot tell
         # a line a push adds from one that was there before. People are therefore REFUSED on the lines a

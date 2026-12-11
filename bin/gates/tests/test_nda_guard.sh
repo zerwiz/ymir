@@ -124,5 +124,11 @@ python3 "$G" message "$T/msg.txt" 2>&1 | grep -q protected && bad "generic mailb
 printf 'old line about Fenwick Ostrander\n' >"$T/f.txt"
 python3 "$G" tree "$T/f.txt" >/dev/null 2>&1 && ok "a whole-file read counts an old person line as owed, does not refuse it" || bad "tree owed"
 
+# a ward run from ANOTHER checkout must judge the file it was handed; a file it cannot find is a refusal, never a pass
+mkdir -p "$T/other" && ( cd "$T/other" && git init -q . && printf 'we ship for Zorblax Holdings\n' >a.txt )
+( cd "$T/other" && python3 "$G" tree a.txt >/dev/null 2>&1 ) && bad "relative path judged against the wrong tree" || ok "a relative file is judged where the caller stands, not in the ward's own tree"
+( cd "$T/other" && python3 "$G" tree no-such-file.txt 2>&1 ) | grep -q 'not judged' && ok "a named file that cannot be found is refused, not skipped" || bad "missing file skipped"
+( cd "$T/home" && python3 "$G" range deadbeef 2>&1 ) | grep -q 'NOTHING was judged' && ok "a git failure says nothing was judged" || bad "git failure silent"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

@@ -11,6 +11,8 @@ refute(){ local n=$1; shift; if "$@" >/dev/null 2>&1; then bad "$n" "expected fa
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 export YMIR_HOME="$TMP/home"; mkdir -p "$YMIR_HOME/state/calendar"
 export AUTOJOIN_NOW="2026-10-20T09:00:00+03:00" AUTOJOIN_WINDOW_HOURS=24 AUTOJOIN_MAX_PER_RUN=3
+# his own meeting host lives in his home config (RULES/42); the test names an invented one
+export AUTOJOIN_PLATFORM_HOSTS="ping.example.org"
 cat > "$TMP/events.json" <<'JSON'
 {"events":[
  {"id":"m1","summary":"Example8 roadmap","start":"2026-10-20T10:00:00+03:00","end":"2026-10-20T11:00:00+03:00","status":"confirmed","busy":true,"conference_url":"https://meet.google.com/abc-defg-hij","workspace":"work","account":"work"},

@@ -69,6 +69,20 @@ def _run(argv: list[str], timeout: int = 120) -> str:
     except Exception as exc:  # never hang a harness
         return f"failed: {exc}"
 
+def _errand_close(id: str, terminal: str, note: str, evidence: str) -> str:
+    """Close an ERRAND by id: claim it (the durable record), then stop its seat. `seats.sh close` takes a
+    PANE id, so handing it an errand id could only ever answer "no such pane" — a close that never closed."""
+    if terminal not in ("done", "failed", "needs-decision"):
+        return "terminal must be done | failed | needs-decision"
+    claim = ["bash", str(ROOT / "bin" / "agents" / "eindri-acclaim.sh"), id, "--terminal", terminal]
+    if note:
+        claim += ["--line", note]
+    for cmd in [e.strip() for e in evidence.splitlines() if e.strip()]:
+        claim += ["--evidence", cmd]
+    c = _run(claim, 1000)
+    x = _run(["bash", str(ROOT / "bin" / "agents" / "eindri-control.sh"), "exit", id], 120)
+    return f"closed {id} as {terminal}\n  claim: {c}\n  seat: {x}"
+
 mcp = FastMCP("ymir")
 
 @mcp.tool()
@@ -266,10 +280,12 @@ def ymir_studio(action: str = "status") -> str:
 @mcp.tool()
 def ymir_errand(action: str, id: str, project: str = "", mode: str = "direct-PR",
                 harness: str = "pi", model: str = "", note: str = "", terminal: str = "done",
-                message: str = "") -> str:
+                message: str = "", evidence: str = "") -> str:
     """Eindri — An errand: start an Eindri worker (the one spawn path), read its seat, steer it, or close it.
     steer goes through the ONE road for talking to any agent: bin/fleet/fleet-tell.sh (`id` may be
-    `machine:errand`)."""
+    `machine:errand`). close claims the outcome through eindri-acclaim.sh (one durable report, the wake, the
+    ledger) and then stops the seat, as the pi and opencode doors do; `evidence` is one proving command per
+    line, and a `done` with none ends unproven (exit 5), never a silent done."""
     if action == "start":
         if not project:
             return "start needs project — the repo root the errand works in"
@@ -281,7 +297,7 @@ def ymir_errand(action: str, id: str, project: str = "", mode: str = "direct-PR"
     if action == "read":
         return _run(["bash", str(ROOT / "bin" / "seat" / "seats.sh"), "show", id], 120)
     if action == "close":
-        return _run(["bash", str(ROOT / "bin" / "seat" / "seats.sh"), "close", id, terminal, note], 120)
+        return _errand_close(id, terminal, note, evidence)
     if action == "steer":
         if not message:
             return "steer needs message — one line"

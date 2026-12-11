@@ -129,7 +129,10 @@ keep_list() {  # read $YMIR_HOME/config/reap-keep.txt: `<repo name|*> <branch|gl
 # ── the facts, read once ─────────────────────────────────────────────────────
 NOTES=()
 ORIGIN_OK=1
-g fetch --quiet origin >/dev/null 2>&1 || ORIGIN_OK=0
+# followRemoteHEAD=never: git 2.48+ re-creates a missing origin/HEAD on every fetch, which would turn "origin/HEAD
+# cannot be resolved, so refuse" into a silent pick of whatever the remote says today. The base is the one the
+# repository RECORDED (plan 403 §6.1); only `git remote set-head origin -a` may change it.
+g -c remote.origin.followRemoteHEAD=never fetch --quiet origin >/dev/null 2>&1 || ORIGIN_OK=0
 # What origin holds NOW. ls-remote, not the tracking refs: a fetch without --prune keeps ghosts, and a
 # ghost would call a local branch "a duplicate" of a copy that no longer exists.
 declare -A REMOTE=()
