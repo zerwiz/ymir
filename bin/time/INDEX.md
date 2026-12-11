@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[72]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[75]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "brokk-wake-grant.sh","--help is answered before anything runs (bin/gates/help-line.py)","tool","wired","keep",0,130,"unproven","stamped"
   "brokk-wake-lib.sh","Shared durable wake queue and portable lock helpers.","lib","tested","keep",4,1883,"tested","-"
   "calendar-ask.sh","bin/time/managandr/calendar-ask.sh -> systems/snotra/services/calendar/calendar-ask.sh — Mánagandr's read door (plan 374 A6).","tool","tested","keep",4,21,"tested","forwards"
@@ -81,9 +81,10 @@ bin[72]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "saga-head-core.md","FIXED CORE — every worker knows this (plan 275 §04:15/04:20/04:25).","data","wired","keep",4,19,"-","-"
   "saga-head-lib.sh","saga-head-lib.sh — what is NEWS in Sága's short head (plan 275, item 28 §3).","lib","wired","keep",3,159,"unproven","-"
   "saga-land-warnings.sh","saga-land-warnings.sh — Sága's eye on work that finished and never landed.","tool","wired","keep",2,311,"unproven","own"
-  "saga-session-start.sh","saga-session-start.sh — Sága: the SHORT HEAD at session start, everything else on demand.","tool","tested","keep",15,619,"tested","own"
+  "saga-session-start.sh","saga-session-start.sh — Sága: the SHORT HEAD at session start, everything else on demand.","tool","tested","keep",16,621,"tested","own"
   "saga-sessionstart-run.sh","saga-sessionstart-run.sh - session-open entry point for run-tier harnesses.","tool","wired","keep",2,119,"unproven","stamped"
   "saga-wake-drain.sh","saga-wake-drain.sh - present durable Brokk wakes, or acknowledge them.","tool","tested","keep",13,364,"tested","own"
+  "seat-currency.sh","seat-currency.sh — is this seat's Ymir checkout, and its home, behind origin?","tool","wired","keep",2,85,"unproven","own"
   "sol-lib.sh","sol-lib.sh — Sól's stamp for shell roads.","lib","wired","keep",12,44,"unproven","-"
   "sol.sh","sol.sh — Sól, the sun's wheel: THE clock and date door.","tool","tested","keep",7,248,"tested","own"
   "test_ack_holder.sh","test_ack_holder.sh — the arm's ack door answers its own holder and still refuses a stranger (plan 325 step 3).","tool","wired","keep",0,43,"unproven","-"
@@ -96,14 +97,16 @@ bin[72]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_private_scan_exit.sh","test_private_scan_exit.sh — a finding is work in the queue, not a broken job; a scan that cannot run still says so.","tool","wired","keep",1,167,"unproven","-"
   "test_saga_head.sh","test_saga_head.sh — Sága's head fits, means what it says, and forgets what is finished","tool","wired","keep",1,152,"unproven","-"
   "test_saga_land_warnings.sh","test_saga_land_warnings.sh — the digest SEES work that finished and never landed.","tool","wired","keep",1,201,"unproven","-"
+  "test_seat_currency.sh","The seat says loudly when its repo or its home is behind origin (plan 405, F11).","tool","wired","keep",0,57,"unproven","-"
   "test_wake_seq.sh","test_wake_seq.sh — a wake the helm was not shown is never acknowledged away (plan 369 item 16).","tool","wired","keep",1,61,"unproven","-"
   "test_week_passes.sh","test_week_passes.sh — the three weekly passes keep their four promises, on every path.","tool","wired","keep",0,238,"unproven","-"
+  "test_well_sync_dry_run.sh","well-vault-sync --dry-run writes NOTHING (plan 405, F6): no commit, no staged file, no change to the","tool","wired","keep",0,64,"unproven","-"
   "test_well_sync_own_path.sh","well-vault-sync commits only the well's log: files another job left staged — even ones the home's","tool","wired","keep",1,38,"unproven","-"
   "week-pass-lib.sh","week-pass-lib.sh — the one law the three weekly passes share.","lib","wired","keep",3,135,"unproven","-"
-  "well-vault-sync.sh","well-vault-sync.sh — Völundr's memory across the Allfather's machines.","tool","wired","keep",2,107,"unproven","own"
+  "well-vault-sync.sh","well-vault-sync.sh — Völundr's memory across the Allfather's machines.","tool","wired","keep",3,146,"unproven","own"
 
-**Tally.** verdict: wired=66, tested=6
+**Tally.** verdict: wired=69, tested=6
 
-**Tally.** disposition: keep=72
+**Tally.** disposition: keep=75
 
-**Tally.** state: unproven=59, tested=6, no-caller=5, -=1, forward=1
+**Tally.** state: unproven=62, tested=6, no-caller=5, -=1, forward=1

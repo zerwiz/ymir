@@ -1,0 +1,20 @@
+# config/vault-keys.yaml.example — TEMPLATE for the smithy's vault-key table.
+#
+# The live file is YOURS and private: $YMIR_HOME/config/vault-keys.yaml
+# (YMIR_HOME resolves through bin/vault/hoard-lib.sh). It is the ONLY source of the
+# table — the factory carries no provider of its own (RULES/07-A), so a provider this
+# file does not name gets no key handed to its lane.
+#
+# One line per provider: the provider id a model is asked for, then the variable the
+# harness reads its key from. The value is a VARIABLE NAME, never a key.
+#
+#   <provider>: <VARIABLE>
+#
+# The key itself is fetched at run time from the vault
+# (bin/vault/hodd.sh emit secrets/platform.env) and handed on in the environment.
+# Comments and blank lines are ignored.
+
+# Examples — replace with the providers YOUR machine serves:
+#
+#   a-hosted-provider: A_HOSTED_PROVIDER_API_KEY
+#   another-provider:  ANOTHER_PROVIDER_API_KEY

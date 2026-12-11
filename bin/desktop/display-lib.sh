@@ -385,6 +385,8 @@ print("hl.config(%s)" % out)
 display_notify() {  # <ms> <text>
   local ms="${1:-5000}" text="${2-}"
   if display_up && hypr notify -1 "$ms" 0 "$text" >/dev/null; then return 0; fi
-  command -v notify-send >/dev/null 2>&1 && notify-send -t "$ms" "Ymir" "$text" && return 0
+  # one door owns the toast (plan 230)
+  bash "$(dirname "${BASH_SOURCE[0]}")/../notify/open-target.sh" toast --title Ymir --body "$text" \
+    --expire "$ms" >/dev/null 2>&1 && return 0
   return 3
 }

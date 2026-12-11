@@ -1375,6 +1375,28 @@ timestamp, so the same request is one toast per window and always one room line.
 return as wakes are heard, never judged again. `bin/voice/voice-toolbox.py` serves any memory item that
 asks her to merge with `void` and the reason (Rule 08).
 
+## The record doors on every seat (plan 405, 2026-12-10)
+
+`bin/fleet/fleet-ensure.sh` keeps the heart's record doors (well, cards, skills, tickets, meetings) reachable and
+says when they are not. Three verbs, each also run by `ensure` and reported by `status`:
+
+| Verb | What it does |
+|---|---|
+| `doors [--fix]` | On a heart: publishes each door on the tailnet, `tailscale serve --bg --tcp <p> tcp://127.0.0.1:<p>`. Never funnel, never a wide bind. Ports from the gateway's knobs, or `YMIR_HEART_TAILNET_DOORS`. A clean skip with the remedy when tailscale is absent or lacks operator rights. `YMIR_HEART_TAILNET_SERVE=0` publishes nothing. |
+| `stale [--fix]` | Names an owned unit whose ExecStart path no longer exists (STALE). `--fix` re-renders it, resets the failure and restarts it. |
+| `wire [--check]` | Puts pi's record MCPs (`mcp-adapter.json` and `mcp.json`) on one road: `YMIR_RECORD_ROAD=heart` (the heart's tailnet doors, from the registry), `gateway` (this seat's `:8316`), or `auto` (heart whenever the registry names the heart's tailnet address, the heart included: one road for every seat). On the heart road a write fails while the heart is dark; the seat reads locally and writes nothing. The ssh forward (`bin/bridge/heart-doors.sh`) is raised only on the gateway road. |
+
+The published doors carry no credential; the tailnet's ACL is their wall, and the ward does not yet read
+`tailscale serve status`. That gap is open for the Allfather.
+
+**The seat's currency.** `bin/time/seat-currency.sh` compares the seat's main checkout and its home with their
+upstreams after one bounded fetch, and never pulls. The Sága head prints its `--head` lines under NEEDS THE ALLFATHER
+when a tree is behind or diverged, and is silent when both are current. `plan.sh new` already refuses on a home that
+is behind (Rule 45).
+
+**A worktree on any road.** `bin/seat/herdr-run.sh`'s re-attach road seals the worktree it makes with
+`bin/seat/valknut-load.sh --seal`, so it carries no second extension home.
+
 ## CHANGE LOG
 
 - **2026-11-08** — Appended with the capability: the canon, the estate door, the widening of `domain.sh`,
@@ -1402,6 +1424,10 @@ asks her to merge with `void` and the reason (Rule 08).
   host · machine · fleetrole · fleet · pin · pin_behind), the one-row reader, the holder gate (clause 4),
   Rödd on the pin with her unit template, the `armpin` surface, and the keyed refusal. Plans 254 and 257;
   fix note `docs/fixes/runtime/2026-11-11-the-helm-knows-itself.md`.
+- **2026-12-10** — an Eindri smith on plan 405, for the Allfather. New section *The record doors on every seat*:
+  `fleet-ensure.sh doors`, `stale` and `wire` (one record road, `YMIR_RECORD_ROAD`), `seat-currency.sh` in the Sága
+  head, herdr-run's re-attach road sealing its worktree. Fix notes under `docs/fixes/fleet/` and `docs/fixes/seat/`,
+  dated 2026-12-10.
 
 
 *Appended 2026-11-12 (plan 262):* main's one OpenCode door, `bin/seat/opencode-launcher.sh`, prints `env OPENCODE_CONFIG_CONTENT=… opencode run [--model M] --auto "<brief>"` (OpenCode v2's interactive screen refuses `--model`). The herdr road runs that line with `hdr pane run` and counts the seat only once `seat-prove.sh` finds the agent; an explicit `--kind` wins over `agents.yaml`; the tmux fallback runs the same line; an exact `provider/model` is verified with `opencode-launcher.sh has` (OpenCode's own list, because pi's catalog lacks the `opencode/` provider). Guards: `bin/gates/tests/test_opencode_launcher.sh` and Eir's `opencode` surface. Fix note `docs/fixes/agents/2026-11-12-an-opencode-worker-actually-starts.md`.
@@ -2195,3 +2221,18 @@ The Claude seat's permission profile is chosen by ROLE (RULES/08). `einherjar-sp
 ## 2026-11-24 — the spawner counts a herdr server only when herdr can be driven (plan 366)
 
 `bin/agents/einherjar-spawn.sh` finds herdr in `~/.local/bin` and `~/.cargo/bin` when a unit PATH lacks it, prefers tmux when a server runs but the binary is out of reach, and a dry run prints its plan with no backend. This ended the heart refusing to follow `main` (its proof of `opencode-launcher` failed on "herdr is not on PATH").
+
+## 2026-12-10 — the core: one Python machine, one resolver, `ymir doctor` (plan 318 step 1)
+
+The core is the `ymir` package at the root: `pyproject.toml` (hatchling; it also packages `src/ymir_runtime`),
+`.python-version`, `uv.lock`. `bin/ymir <verb>` is a one-line shim to it.
+
+| Module | Holds |
+|---|---|
+| `ymir/resolve.py` | the ONE resolver for core code: tree root, source clone, home and shelves, runtime pin, state, fleet registry, every port, record-door and a2a addresses. New core code asks it and never builds a path or names a port itself. |
+| `ymir/proc.py` | the one subprocess helper: always a timeout, stderr kept |
+| `ymir/doctor.py` | `ymir doctor`; a check is a function `Resolver -> [Result]` listed in `CHECKS` |
+| `ymir/cli.py` | the verbs |
+
+Tests are `tests/core/` (`uv run --frozen pytest`), gated by `bin/gates/checks.d/9270-pytest.sh`. A release build
+creates `.venv` with `uv sync --frozen --no-dev`. User page: `docs/features/ymir-doctor.md`.

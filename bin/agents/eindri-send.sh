@@ -18,6 +18,14 @@
 #   reads the box with bin/seat/herdr-editor.py and REFUSES when it holds text. It never
 #   clears it — the words in a box may be the Allfather's.
 #
+#   A FULL BOX IS NOT ALWAYS THE HOLDER'S (judge of PR #1038, 2026-12-11). The one exception to that
+#   refusal is the arm holder's own pane: its wake queue (bin/voice/rodd-arm.sh tell) is a second road,
+#   and the line still arrives although the box keeps its words. The queue is the ARM HOLDER's wire and
+#   nothing else's — a line queued for a worker lands in the holder's queue, which is how a question came
+#   to be marked answered that the worker never heard — so the queue is used ONLY when the target pane is
+#   the arm holder's (asked of bin/fleet/arm-holder-pane.sh) and never for a pane on another machine,
+#   whose queue belongs to that machine's arm. Any other full box stays a plain refusal (exit 3).
+#
 #   A SEND IS NOT A LANDING. A prompt that arrives before the agent is ready is lost silently,
 #   so the door waits (default 20s) and then asks THREE witnesses, in order: `herdr agent get`,
 #   the screen, and the box itself. 2026-11-14: three new workers read `idle` while their screens
@@ -45,14 +53,23 @@
 # A line an AGENT sends by hand is noted for the sending pane too (reply.sh --sent), so its turn-end hook does not
 # send the same target a second answer.
 #
-# Report (TOON, one row). `resent` is `no` (nothing was needed), `copy` (the line was lost and
+# Report (TOON, one row). `target` is what the caller named (a pane, an errand id, a machine:pane);
+# `pane` is where the words actually went. `road` is the verb the far side has (`prompt` or `send`), or
+# `wake-queue` when the box was full and the line went by the ARM HOLDER's queue instead. `sent` says
+# whether the words reached the target by that road (`yes`/`none`), and `state` is what the far side
+# reports afterwards — `working`, `queued` (the wake-queue road), or `unknown` when it cannot be read.
+# `resent` is `no` (nothing was needed), `copy` (the line was lost and
 # was sent once more), `enter` (the words stood in the box unsent, so Enter was pressed) or
 # `none` (the box could not be read, so nothing was done):
 #   eindri-send[1]{target,machine,pane,editor,road,sent,state,resent}:
 #     "<pane>","this machine","<pane>","empty","prompt","working","no"
+#   eindri-send[1]{target,machine,pane,editor,road,sent,state,resent}:
+#     "<holder-pane>","this machine","<holder-pane>","text","wake-queue","yes","queued","no"
 #
-# Exit: 0 delivered · 2 usage · 3 refused (the box holds text, or no agent stands there)
-#       4 the send itself failed · 5 sent, but the worker never showed it was working.
+# Exit: 0 delivered — typed into the pane, or (the arm holder's own pane only) handed to its wake queue
+#       2 usage · 3 refused — the box holds text and that pane is not the arm holder's (a worker's box, or
+#       any pane on another machine), or no agent stands there · 4 the send itself failed
+#       5 sent, but the worker never showed it was working.
 
 # card:
 #   id: pane-send
@@ -79,7 +96,7 @@ while [ $# -gt 0 ]; do
     --wait)    WAIT="${2-}"; shift 2 ;;
     --once)    RESEND=0; shift ;;
     --resolve) RESOLVE=1; shift ;;
-    -h|--help) sed -n '2,52p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+    -h|--help) sed -n '2,72p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
     --) shift; break ;;
     *) break ;;
   esac
@@ -245,14 +262,64 @@ box() {
 row_of_box() { sed -n '2p' | cut -d'"' -f4; }
 draft_of_box() { sed -n '2p' | cut -d'"' -f6; }
 
+# --- is this pane the arm holder's? -------------------------------------------------
+# THE QUEUE BELONGS TO THE HOLDER, SO IT IS ONLY THE HOLDER'S PANE THAT MAY USE IT (judge of PR #1038).
+# The answer is asked of the machine through bin/fleet/arm-holder-pane.sh — the one owner of it, the same
+# door bin/agents/reply.py asks — and it is asked ONLY when a box is full. `EINDRI_SEND_HOLDER` names another
+# door for a test (the answer is still the door's, never the door's caller's). A door that cannot answer
+# (no herdr, no provable pane) falls back to the arm's own note, $STATE/.arm.pane, and an empty answer means
+# "not the holder's pane" — never "yes".
+#
+# A `not-found` FROM THE DOOR IS AN ANSWER (judge of PR #1038, third round): the door ran, proved no agent pane
+# holds the arm, and the note may be stale, so the note is read only when the door is missing or said nothing.
+holder_pane() {
+  local door="${EINDRI_SEND_HOLDER:-$ROOT/bin/fleet/arm-holder-pane.sh}" out=""
+  if [ -x "$door" ]; then
+    out="$(timeout 80 bash "$door" 2>/dev/null)" || true
+  fi
+  out="$(printf '%s' "$out" | head -1 | tr -dc '[:alnum:]:._-')"
+  case "$out" in
+    not-found) return 0 ;;
+    '') out="$(_helm_pane)" ;;
+  esac
+  printf '%s' "$out"
+}
+
 EDITOR="$(box)"
 VERDICT="$(printf '%s' "$EDITOR" | row_of_box)"; VERDICT="${VERDICT:-unknown}"
 DRAFT="$(printf '%s' "$EDITOR" | draft_of_box)"
 if [ "$VERDICT" = text ]; then
-  printf '%s: REFUSED — the input box of %s already holds someone'"'"'s text.\n' "$SELF" "$PANE" >&2
+  # THE QUEUE REACHES THE HOLDER, NOT WHATEVER PANE WE WANTED (judge of PR #1038, 2026-12-11). A worker's, a
+  # stall's or an answer's line queued here landed in the HOLDER's queue while the caller read the door's 0 as
+  # "typed in that pane" — which is how bin/agents/eindri-answer.sh came to mark a question answered that the
+  # worker never heard. So the queue is taken ONLY when the full box is the arm holder's own, and never for a
+  # pane on another machine (that queue is that machine's arm, and this door speaks for this one).
+  printf '%s: REFUSED to touch the box — the input box of %s already holds someone'"'"'s text.\n' "$SELF" "$PANE" >&2
   printf '  it reads: "%s"\n' "$DRAFT" >&2
   printf '  nothing was sent and nothing was cleared: those words may be the Allfather'"'"'s.\n' >&2
-  printf '  clear or send it in the pane itself, then call again.\n' >&2
+  if [ "$REMOTE" = 1 ]; then
+    printf '  and %s stands on %s: the wake queue here is THIS machine'"'"'s arm, not that one'"'"'s — nothing was queued.\n' \
+      "$PANE" "$MACHINE" >&2
+    printf '  clear or send the box in that pane itself, then call again.\n' >&2
+    exit 3
+  fi
+  _holder="$(holder_pane)"
+  if [ -z "$_holder" ] || [ "$_holder" != "$PANE" ]; then
+    printf '  and %s is not the arm holder'"'"'s pane%s — the wake queue reaches only the holder, so nothing was queued.\n' \
+      "$PANE" "$([ -z "$_holder" ] && printf ' (it could not be resolved)')" >&2
+    printf '  clear or send the box in the pane itself, then call again.\n' >&2
+    exit 3
+  fi
+  _arm="${EINDRI_SEND_ARM:-$ROOT/bin/voice/rodd-arm.sh}"
+  if [ -x "$_arm" ] && _q="$(timeout 30 bash "$_arm" tell --from "$SELF" "[for $PANE — its input box was full, so this came by the wake queue] $TEXT" 2>&1)"; then
+    printf '%s: delivered by the arm holder'"'"'s wake queue instead (the box keeps its words).\n' "$SELF" >&2
+    printf '%s\n' "$_q" >&2
+    # target is what the CALLER named; `pane` is the holder's pane the line was meant for.
+    printf 'eindri-send[1]{target,machine,pane,editor,road,sent,state,resent}:\n'
+    printf '  "%s","%s","%s","text","wake-queue","yes","queued","no"\n' "$TARGET" "${MACHINE:-this machine}" "$PANE"
+    exit 0
+  fi
+  printf '  the wake queue did not take it either — clear or send the box in the pane itself, then call again.\n' >&2
   exit 3
 fi
 

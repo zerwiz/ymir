@@ -254,6 +254,7 @@ is never punted to a manual session start; only a real live contender is refused
 > helm without a reboot. One arm client, extended — never a second.
 
 - **Pi** owns continuity in `gna-pi-watch.ts` (Gná); the model gets a **tool** `gna_watch_arm` and a command `/gna-watch-arm` for the first cycle or a repair, never for ordinary re-arms. Gná's liveness is **zombie-aware**: `kill(pid, 0)` alone passes a zombie and a recycled pid, so the watcher reads `/proc/<pid>/stat` — the state character (Z/X = dead) and the starttime recorded at lock acquire (field 22; a mismatch means the kernel handed the pid to an unrelated process) — answers every ordinary wake: a **vacant** helm is taken (arm script via `gleipnir_lock_acquire`; Gná classifies an empty lock as `missing` so the reclaim takes it in place), while only a verifiably live other owner is refused as read-only. It drops its own lock on real process exit (`releaseLockIfOwned`). Gná's wake delivery is **echo-guarded**: an identical watcher message is sent at most once per drained state — when the durable queue is empty, a repeat is the same news the primary already drained and is not re-delivered, so a long stale window cannot flood the follow-up queue.
+- **The keeper** (2026-12-11). Gná checks every 5 seconds that a helm session has an arm child, and starts one when it has none — **only for the helm**: the session that holds the machine's own primary lock, one that armed before, or one that sits in the helm's herdr pane (`state/.pi-helm-pane`) once the lock is vacant or held by the `bin/seat/lock-hold.sh` stand-in. A seat home keeps a per-home lock of its own, and holding that is no claim to the helm: a worker session that owns its seat lock starts nothing. It never takes the lock from a live session. Without it a raised wake waited in `.arm.event` until somebody called `gna_watch_arm`.
 
 > **ONE QUEUE (2026-09-23).** The state dir is the **operator's home**, never the code tree: `$YMIR_STATE_OVERRIDE` → `$YMIR_HOME/state` → the recorded choice (`~/.config/ymir/home`) → `$HOME/Documents/ymirhome`. Every reader and writer must resolve it the SAME way — `bin/vault/hoard-lib.sh` for shell, and the same order of authority inside `gna-pi-watch.ts`. This was once two dirs: the watcher read `$BROKK_HOME/state` (the **tree**) while the Eindri handoff (`bin/agents/eindri-acclaim.sh`) wrote `$YMIR_STATE_DIR` (the **hoard**), so a report filled one `.wake-queue` and the watcher polled another — **the task wrote, the watcher watched, and no wake ever surfaced.** A report may be filed and still be invisible; the queue is only real when both ends agree on where it is.
 
@@ -679,7 +680,7 @@ echo '{"stop_hook_active":false}' | bin/gates/guards/syn-turnend-guard.sh; echo 
 ```bash
 bin/gates/checks/syn-arm-pretool-check.sh --command 'bin/pi/syn-watch-arm.sh --restart &'; echo "expected 2, got $?"
 bin/gates/checks/syn-arm-pretool-check.sh --command 'bin/pi/syn-watch-arm.sh --restart';  echo "expected 0, got $?"
-bin/gates/checks/syn-cd-pretool-check.sh  --command 'cd ../../etc';                    echo "expected 2, got $?"
+bin/gates/checks/syn-cd-pretool-check.sh  --command 'cd /usr/../etc';                    echo "expected 2, got $?"
 bin/gates/checks/syn-cd-pretool-check.sh  --command 'ls -la';                          echo "expected 0, got $?"
 ```
 
@@ -791,6 +792,10 @@ The rule for every harness: **a drop must not read as success.** A tool that pri
 does not, and the next session trusts it.
 Each call carries a 60s abort cap (`YMIR_WELL_TIMEOUT_MS` to tune) so a
 cold-start embedding-model fetch cannot strangle a recall on its first breath.
+`well_observe` counts the well's episodes before it writes; when the write is refused
+or times out it counts again, and a count that rose is reported **written** ("the well
+answered slowly … do not write it again"), never "NOT written". A well it cannot count
+makes the answer "fate UNKNOWN — recall before writing it again".
 
 **MCP server (stdio)** — `engram-mcp --db <store> --agent-id <harness>`, so any
 MCP-capable harness gets `remember`, `recall`, `why`, `forget`, `stats` with no
@@ -1759,3 +1764,29 @@ Each worker harness has one thin turn-end hook that hands the turn to `bin/agent
 ## 2026-11-27 — the OpenCode Snotra link follows the renamed card
 
 `.opencode/agents/snotra.md` pointed at `snotra-documenter.md`, which plan 374 renamed to `snotra-ear.md`; the link dangled and the `harnesses` gate went red on `main`. It now points at `../../.agents/agents/snotra-ear.md`. A card rename moves every harness link in the same change.
+
+## Every worktree road leaves one extension home (plan 405, 2026-12-10)
+
+`bin/seat/valknut-load.sh --seal` applies the sparse exclusion (`'/*' '!/.pi/extensions/'`) to a linked worktree
+that carries its own `.pi/extensions`, judged on the worktree itself, so a pinned runtime hides nothing. It is
+idempotent, does nothing in the seat tree, and refuses when the worktree's extensions carry local edits.
+`yggdrasil.sh create` already excludes the path; `bin/seat/herdr-run.sh`'s re-attach road (a plain `git worktree
+add` for an existing branch) now calls `--seal`. Any other road that makes a worktree of the seat calls it too.
+`--check` resolves the runtime root through `bin/seat/runtime-root.sh`; it used to die on
+`YMIR_RUNTIME_ROOT: unbound variable` before it could name a worktree's second home.
+
+**Skuld's `plans_list`** matches a namespace by its whole name, a leading path, or any whole segment, so `ymir` finds
+`<realm>/ymir` (`ledgerMatch` in `tools/tickets-mcp/ledger.mjs`).
+
+## CHANGE LOG
+
+- **2026-12-10** — this document gained a CHANGE LOG section (RULES/06). Its earlier history is its git log.
+- **2026-12-10** — an Eindri smith on plan 405, for the Allfather. §13: `well_observe` reports a slow write that
+  landed as written (was: "NOT written" on any timeout; F10). New section: `valknut-load.sh --seal`, herdr-run's
+  re-attach road seals, `--check` no longer dies unbound (F5); skuld's namespace match (F12). Fix notes under
+  `docs/fixes/extensions/`, `docs/fixes/seat/` and `docs/fixes/mcp/`, dated 2026-12-10.
+- **2026-12-11** — an Eindri worker (rework-1046-6ce8127), at the features council's ruling. *Part 2a*, the Pi keeper
+  bullet: added the CHANGE LOG entry its first writing left out (RULES/06), and corrected the sentence to say what the
+  code does — only the helm is armed. Was: "for the session that owns the lock". Why: a seat-home Eindri worker owns its
+  seat lock, so arming on "owned" alone gave every pi worker an arm client and a possible detached watch daemon. Source:
+  PR #1046, rework item 2.

@@ -415,6 +415,41 @@ WAKE_QUEUE="$SHARED_STATE/.wake-queue"
 TASK_BRIEF="$SHARED_DATA/$ID/brief.md"
 TASK_STATUS="$SHARED_STATE/$ID.status"
 
+# THE REQUEST IS FILED BEFORE THE JUDGE SITS (2026-12-10). "The request brief is missing" was the commonest rework
+# item of that day (#1021, #1023, #1032, #1033, #1035): each cost a round, and each time the heart then filed it by
+# hand from the PR body. When nothing was filed, the spine files the PR's own title and body as the request, says so
+# at the top, and ships it to the home, so the judge has the request as stated and can still name a gap in it.
+# YMIR_REVIEW_FILE_BRIEF=off keeps the old behaviour (the judge is told none exists).
+if [ ! -s "$TASK_BRIEF" ] && [ "${YMIR_REVIEW_FILE_BRIEF:-on}" != off ] && [ -n "$_slug" ] \
+   && [ "$PR_NUMBER" != "?" ] && command -v gh >/dev/null 2>&1; then
+  _pj="$(gh pr view "$PR_NUMBER" -R "$_slug" --json title,body,headRefName 2>/dev/null || true)"
+  if [ -n "$_pj" ] && mkdir -p "$(dirname "$TASK_BRIEF")" 2>/dev/null; then
+    printf '%s' "$_pj" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+slug, n, out = sys.argv[1], sys.argv[2], sys.argv[3]
+title = d.get("title") or ""
+branch = d.get("headRefName") or ""
+body = (d.get("body") or "").strip() or "(the pull request has no body)"
+text = ("# Request behind %s PR #%s (branch `%s`): %s\n\n" % (slug, n, branch, title)
+        + "No request brief was filed before review, so the review spine filed the pull request\u2019s own title and body "
+        + "as the request (eindri-review-spawn.sh, 2026-12-10). Judge the change against it and against any plan it "
+        + "names; a request that is too thin to judge against is itself an item.\n\n"
+        + "## The pull request, as its author stated it\n\n" + body + "\n\n"
+        + "## CHANGE LOG\n\n- filed by the review spine from the pull request body.\n")
+open(out, "w", encoding="utf-8").write(text)
+' "$_slug" "$PR_NUMBER" "$TASK_BRIEF" && {
+      _hd="$(bash "$ROOT/bin/vault/hodd.sh" path 2>/dev/null || true)"; _hd="${_hd%/*}"
+      _rel="$(python3 -c 'import os,sys;print(os.path.relpath(sys.argv[1],sys.argv[2]))' "$TASK_BRIEF" "${_hd:-/}" 2>/dev/null)"
+      case "$_rel" in ../*|"") ;; *) [ "$DRY" != 1 ] && [ -n "$_hd" ] && (cd "$_hd" && timeout 120 bash "$ROOT/bin/vault/home-sync.sh" ship \
+          "brief: the request behind $_slug#$PR_NUMBER, filed from its PR body by the review spine" "$_rel" >/dev/null 2>&1) || true ;;
+      esac
+      printf 'review-spawn: no request brief was filed for %s#%s — filed it from the PR body at %s\n' "$_slug" "$PR_NUMBER" "$TASK_BRIEF" >&2
+      unset _hd _rel; }
+  fi
+  unset _pj
+fi
+
 if [ ! -r "$TEMPLATE" ]; then
   release_claim
   printf 'error: review brief template not found at %s\nhelp: it lives in the tree at .agents/assets/templates/review-brief.template.md\n' "$TEMPLATE" >&2

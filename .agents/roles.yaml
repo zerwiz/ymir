@@ -48,11 +48,11 @@ roles:
     tools: [vector_db, hermes_runner, herder, yggdrasil, supabase, mimirsbrunn, huginn_research_worker]
 
   scout:
-    figure: kvasir
+    figure: huginn
     craft: "scout — recon a codebase before work"
     dispatch: true
     keywords: [scout, recon, survey, map, explore, inventory, reconnaissance, terrain, reconnoiter]
-    tools: [vector_db, hermes_runner, herder, yggdrasil]
+    tools: [vector_db, hermes_runner, herder, yggdrasil, supabase, mimirsbrunn, huginn_research_worker]
 
   designer:
     figure: hnoss
@@ -83,11 +83,11 @@ roles:
     tools: [vector_db, hermes_runner, herder, yggdrasil]
 
   builder:
-    figure: galdr
+    figure: sindri
     craft: "runtime — the Ymir distro itself"
     dispatch: true
     keywords: [galdr, runtime, distro, install, skill, toon, cli, agent-facing, extension]
-    tools: [yggdrasil, herder, vector_db, tasks_cli]
+    tools: [yggdrasil, herder, hermes_runner, vector_db, supabase, tasks_cli]
     skills: [galdr-ymirsystem]
 
   picture-judge:
@@ -120,12 +120,20 @@ roles:
     tools: [vector_db]
     skills: [frigg-consent]
 
+  mender:
+    figure: fleet-mender
+    craft: "mend a live seat — services, units, the pin, tunnels, doors, disks, dead panes"
+    dispatch: false
+    keywords: []
+    tools: [herder, vector_db, yggdrasil]
+    skills: [vor-diagnostics, syn-recovery, groa-update]
+
   updater:
-    figure: groa
+    figure: fleet-mender
     craft: "the renewer — fast-forwards Brokk and its homes"
     dispatch: false
     keywords: []
-    tools: [yggdrasil]
+    tools: [herder, vector_db, yggdrasil]
     skills: [groa-update]
 
   curator:
@@ -145,11 +153,11 @@ roles:
     skills: [saga-bearings]
 
   recoverer:
-    figure: syn
+    figure: fleet-mender
     craft: "the seeing — the stuck-worker playbook"
     dispatch: false
     keywords: []
-    tools: [herder, vector_db]
+    tools: [herder, vector_db, yggdrasil]
     skills: [syn-recovery]
 
   reconciler:
@@ -169,11 +177,11 @@ roles:
     skills: [smidja-factory]
 
   diagnoser:
-    figure: vor
+    figure: fleet-mender
     craft: "the aware — reads bootstrap and network diagnostics"
     dispatch: false
     keywords: []
-    tools: [vector_db]
+    tools: [herder, vector_db, yggdrasil]
     skills: [vor-diagnostics]
 
   registrar:
@@ -191,3 +199,25 @@ roles:
     keywords: []
     tools: [vector_db]
     skills: [tyr-check, rules-check-drift]
+
+  delivery:
+    figure: delivery-keeper
+    craft: "deliver — take a rejected, red or conflicted pull request to merged"
+    dispatch: false
+    keywords: []
+    tools: [yggdrasil, herder, vector_db]
+
+  release:
+    figure: release-keeper
+    craft: "release — server, deploy, backup, monitoring, the go-live operations rows"
+    dispatch: false
+    keywords: []
+    tools: [yggdrasil, herder, vector_db]
+
+# A retired figure's name still answers: it points at the figure that took its work over.
+aliases:
+  galdr: sindri
+  kvasir: huginn
+  vor: fleet-mender
+  syn: fleet-mender
+  groa: fleet-mender

@@ -223,7 +223,7 @@ export default function eindri(pi: any) {
           // and stop the seat, so a closed errand leaves nothing running
           const x = run("bash", [`${ROOT}/bin/agents/eindri-control.sh`, "exit", id]);
           return piOut(`closed ${id} as ${term}\n  claim rc=${c.rc} ${c.out.split("\n").slice(0, 2).join(" · ")}\n` +
-              `  seat  rc=${x.rc} ${x.out.split("\n").slice(0, 1).join("")}\n` +
+              `  seat  rc=${x.rc} ${x.out.split("\n").slice(0, 2).join(" ").trim()}\n` +
               `  a closed errand leaves no running seat and one durable record.`);
         }
 

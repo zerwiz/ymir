@@ -115,5 +115,21 @@ grep -q "no data shelf resolved" <<<"$err3" \
   && bad "case 3: a data folder appeared in a checkout" "$(ls -R "$TMP/data" "$NO_LIB_TREE/data" "$CHECKOUT/data" 2>&1 | head -20)" \
   || ok "case 3: no data folder inside any checkout"
 
+# ── case 4: no request brief was filed — the spine files the PR's own title and body (2026-12-10) ──
+mkdir -p "$TMP/fakebin"
+cat >"$TMP/fakebin/gh" <<'GH'
+#!/usr/bin/env bash
+case "$*" in *"--json title,body,headRefName"*) printf '{"title":"widget: mend the hinge","body":"Mend the hinge; prove it with the hinge test.","headRefName":"eindri/hinge"}\n' ;; *) exit 1 ;; esac
+GH
+chmod +x "$TMP/fakebin/gh"
+rm -rf "$HOME_ROOT/hodd/data/$ID"
+PATH="$TMP/fakebin:$PATH" bash "$TREE/bin/agents/eindri-review-spawn.sh" "$ID" --dry-run >/dev/null 2>"$TMP/c4.err"
+filed="$HOME_ROOT/hodd/data/$ID/brief.md"
+grep -q "Mend the hinge; prove it with the hinge test." "$filed" 2>/dev/null && grep -q "filed the pull request’s own title and body" "$filed" \
+  && ok "case 4: a missing request brief is filed from the PR body, and says so" || bad "case 4: no brief filed" "$(cat "$TMP/c4.err")"
+printf '# the real request\n' >"$filed"
+PATH="$TMP/fakebin:$PATH" bash "$TREE/bin/agents/eindri-review-spawn.sh" "$ID" --dry-run >/dev/null 2>&1
+[ "$(cat "$filed")" = "# the real request" ] && ok "case 4: a filed brief is never overwritten" || bad "case 4: the filed brief was overwritten" "$(head -3 "$filed")"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

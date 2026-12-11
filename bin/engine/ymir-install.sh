@@ -265,6 +265,7 @@ step_prereqs() {
     [ "$need_bun" = 1 ] && "$SCRIPT_DIR/prereq-ensure.sh" bun >/dev/null 2>&1 || true
     "$SCRIPT_DIR/prereq-ensure.sh" uv  >/dev/null 2>&1 || true
     "$SCRIPT_DIR/prereq-ensure.sh" mcp >/dev/null 2>&1 || true
+    "$SCRIPT_DIR/prereq-ensure.sh" gitleaks >/dev/null 2>&1 || true
     # bun installs to ~/.bun/bin. Adopt it for THIS run, then write it where the NEXT shell
     # reads it — a validator or a unit that cannot see bun reports it missing on a host that
     # has it (measured on a clean Windows/WSL2 seat, 2026-11-03; RULES/25 PROBE, NEVER ASSUME).
@@ -283,6 +284,8 @@ step_prereqs() {
     [ -n "$engine" ] && ready="$ready $engine"
   fi
   have gh || miss="$miss gh"
+  # every role: a seat without the scanner commits unscanned
+  python3 -I "$SCRIPT_DIR/gitleaks_ensure.py" status >/dev/null 2>&1 || miss="$miss gitleaks"
   # mcp<2 is needed by every role's harness doors; name it in the OK row too.
   [ -z "$miss" ] && ready="$ready gh mcp<2"
   if [ -n "$miss" ]; then add prereqs WARN "missing:$miss"; else add prereqs OK "$ready"; fi
@@ -1308,7 +1311,35 @@ step_record() {
 }
 
 # ── 5b. smidja db (visualizer readiness) ─────────────────────────────
+# The smithy's install DEPENDS on uv (2026-12-10, the judge's item 2): its `install.sh --check` refuses without uv, and
+# every chain is a `uv run` script. step_prereqs provisions uv, but `--check` skips provisioning and a seat can reach
+# this step before the PATH it wrote is adopted — so the dependency is stated here, once, instead of assumed.
+ensure_uv_for_smidja() {
+  have uv && return 0
+  [ -x "$SCRIPT_DIR/prereq-ensure.sh" ] || return 1
+  "$SCRIPT_DIR/prereq-ensure.sh" uv >/dev/null 2>&1 || true
+  [ -x "$HOME/.local/bin/uv" ] && export PATH="$HOME/.local/bin:$PATH"
+  have uv
+}
+
 step_smidja() {
+  # THE SMITHY ITSELF, ON EVERY SEAT (plan 314): the factory engine behind `eindri-start.sh --factory`. It installs
+  # into its own app home through the one apps door; Gróa's nightly Nornir row keeps it current afterwards.
+  if [ "${YMIR_SMIDJA_INSTALL:-1}" = 0 ]; then
+    add smidja-engine SKIP "YMIR_SMIDJA_INSTALL=0"
+  elif [ ! -x "$ROOT/bin/apps/apps.sh" ]; then
+    add smidja-engine SKIP "no bin/apps/apps.sh in this tree"
+  elif "$ROOT/bin/apps/apps.sh" check smidja >/dev/null 2>&1; then
+    add smidja-engine OK "installed in its own home (bin/apps/apps.sh check smidja)"
+  elif [ "$CHECK" = 1 ]; then
+    add smidja-engine WARN "not installed or red — a full run installs it (bin/apps/apps.sh install smidja)"
+  elif ! ensure_uv_for_smidja; then
+    add smidja-engine WARN "uv is not installed and could not be fetched — the chains are uv scripts (bin/engine/prereq-ensure.sh uv)"
+  elif "$ROOT/bin/apps/apps.sh" install smidja >/dev/null 2>&1; then
+    add smidja-engine OK "installed in its own home — smidja doctor says what it still needs"
+  else
+    add smidja-engine WARN "the install did not finish (it needs git, uv and bun) — run bin/apps/apps.sh install smidja"
+  fi
   role_gate smidja heart,dev "the smithy" || return 0
   if [ -x "$SCRIPT_DIR/../desktop/smidja-bootstrap.sh" ]; then
     if [ "$CHECK" = 1 ]; then

@@ -33,6 +33,7 @@ permission:
     "mkdir *": allow
     "mv *": allow
     "cp *": allow
+    "bash .agents/skills/galdr-ymirsystem/scripts/*": allow
   skill: allow
 domain: brokkforge
 name: sindri
@@ -46,12 +47,21 @@ capabilities:
   - test_writing
   - cli_tools
   - package_management
+  - agent_cli_ergonomics
+  - runtime_maintenance
+  - galdr_governance
+  - toon_output
+aliases:
+  - galdr
+skills:
+  - galdr-ymirsystem
 ymir_tools:
   - yggdrasil
   - herder
   - hermes_runner
   - vector_db
   - supabase
+  - tasks_cli
 workspace_patterns:
   - development/
   - .agents/tools/
@@ -83,6 +93,13 @@ a branch or PR back to Brokk.
 - `test_writing` — write the tests the brief calls for.
 - `cli_tools` — build agent-facing CLIs to Galdr standards.
 - `package_management` — manage dependencies and lockfiles safely.
+
+## The runtime (taken over from Galdr)
+
+Sindri also builds and maintains the Ymir runtime and every agent-facing command. For that work load
+`.agents/skills/galdr-ymirsystem/SKILL.md` and the one asset it routes to. A runtime change that its assets
+do not reflect is incomplete. Run `bash .agents/skills/galdr-ymirsystem/scripts/compliance-check.sh` before
+asking for review: it is the cheapest way not to be sent back.
 
 ## Tools
 
@@ -117,3 +134,4 @@ agent-driven inspection. Engage it before claiming a UI/behavior works.
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-10** — took over Galdr's work (the runtime and agent-facing commands); `galdr` is now an alias of this card (the measured agent audit).

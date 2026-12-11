@@ -288,7 +288,7 @@ echo '{"stop_hook_active":false}' | bin/gates/guards/syn-turnend-guard.sh; echo 
 ### Verify the seatbelts as `tool_call` would
 
 ```bash
-bin/gates/checks/syn-cd-pretool-check.sh  --command 'cd ../../etc';            echo "cd -> $? (expect 2)"
+bin/gates/checks/syn-cd-pretool-check.sh  --command 'cd /usr/../etc';            echo "cd -> $? (expect 2)"
 bin/gates/checks/syn-arm-pretool-check.sh --command 'bin/pi/syn-watch-arm.sh &';  echo "arm -> $? (expect 2)"
 ```
 

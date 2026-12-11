@@ -25,6 +25,14 @@ factory is cloned from `zerwiz/smidja` into `apps/smidja-factory` by the
 installer's `apps` step, and the engine is stamped into `apps/smidja` from that
 clone's `templates/smidja` — exactly as `install.py` does for a target repo.
 
+## Since 2026-12-10: the factory engine again
+
+The smithy lives in `zerwiz/smidja` and installs into its own app home (`bin/apps/apps.sh install smidja`; the
+installer does this on every seat). Ymir carries its own **stamp** at `smidja/`, and an errand can be seated as a run:
+`bin/agents/eindri-start.sh "<brief>" --id <id> --factory sdlc` (`src/ymir_runtime/factory.py`). How to use it:
+`docs/features/smidja-factory-errands.md`; how its trace is read: `docs/factory/README.md`. The `apps/smidja/` paths
+below describe the layout before the split.
+
 ## What it is
 
 *Agents plus code*: deterministic Python scripts own sequencing, retries, and

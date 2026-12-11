@@ -25,12 +25,20 @@ t="$(sed -n '/^# Task/,/^# \(Delivery contract\|Setup\|Rules\)/{ /^# /d; p; }' "
 [ "${#t}" -gt 1 ] || { echo "no # Task" >&2; exit 1; }
 printf '%s\n' "$*" >>"$SPAWN_LOG"
 SP
-chmod +x "$T/bin/gh" "$T/spawn"
+# a stand-in for bin/agents/eindri-dispatch.sh steer: the inbox file IS the steer, and no live lane is typed into
+cat >"$T/steer" <<'SD'
+#!/usr/bin/env bash
+id="$2"; mkdir -p "$BROKK_DATA_OVERRIDE/$id/inbox"
+n=1; while [ -e "$BROKK_DATA_OVERRIDE/$id/inbox/steer-$n.md" ]; do n=$((n+1)); done
+printf '# steer (stub → Eindri %s)\n%s\n' "$id" "$3" >"$BROKK_DATA_OVERRIDE/$id/inbox/steer-$n.md"
+printf '%s\n' "$*" >>"$STEER_LOG"
+SD
+chmod +x "$T/bin/gh" "$T/spawn" "$T/steer"
 verdict() { printf 'judged-head: %s\nverdict: NEEDS-REWORK\n## Findings\n1. fix the help line in gather.sh\n' "$1" \
   >"$T/state/eindri-reports/pr-o--r-7-review.md"; }
 run() { PATH="$T/bin:$PATH" GH_HEAD_FILE="$T/head" SPAWN_LOG="$T/log" BROKK_STATE_OVERRIDE="$T/state" \
   BROKK_DATA_OVERRIDE="$T/data" YMIR_REWORK_SPAWN="$T/spawn" YMIR_REWORK_PROJECT="${PROJ:-$T/proj}" \
-  YMIR_REWORK_REPLY_TO="${RTO:-}" \
+  YMIR_REWORK_REPLY_TO="${RTO:-}" YMIR_STEER_DOOR="${STEERDOOR:-$T/steer}" STEER_LOG="$T/steer.log" \
   bash "$ROOT/bin/forge/rework-spawn.sh" "$@" --repo o/r >"$T/out" 2>&1; }
 HOST="$(hostname -s 2>/dev/null || uname -n)"
 
@@ -117,6 +125,50 @@ ok "handed items: used verbatim" 'grep -qx "2. the second handed item" "$T/data/
 H="$(bash "$ROOT/bin/forge/rework-spawn.sh" --help)"
 ok "--help carries the exit line" 'printf "%s\n" "$H" | grep -q "^Exit: 0 seated"'
 ok "--help carries item 5" 'printf "%s\n" "$H" | grep -q "records the attempt"'
+
+# ONE WORKER PER PR, whoever seated it (2026-12-10): a live rework errand seated by another road holds the PR — and
+# the new head's items go INTO that errand's inbox, once per head, and the door answers `held` (exit 3). Answering 0
+# here let judge-merge settle a NEEDS-REWORK no worker ever received (judge of #1037, 2026-12-10).
+rm -rf "$T/state/.rework" "$T/data/rework-7"; : >"$T/log"; : >"$T/steer.log"
+printf '5555555%s' "${HEAD2:7}" >"$T/head"; verdict "$(cat "$T/head")"
+printf 'working: launched by hand\n' >"$T/state/rework-7.status"
+run 7; rc=$?
+ok "a live rework errand from another road: exit 3 (held, not success)" '[ $rc = 3 ]'
+ok "a live rework errand from another road: nothing seated" '[ ! -s "$T/log" ]'
+ok "the answer names the live errand" 'grep -q "rework-7 is still working on 7" "$T/out"'
+ok "the answer says held, not settled" 'grep -q "held, not settled" "$T/out"'
+ok "the steers go through the house steer door" '[ -s "$T/steer.log" ]'
+ok "the new head's items are in the live errand's inbox" 'grep -q "fix the help line in gather.sh" "$T/data/rework-7/inbox/"*.md'
+ok "the inbox hand names the head it is for" 'grep -q "5555555bbbbb" "$T/data/rework-7/inbox/"*.md'
+ok "the inbox hand says the pull request and why it came there" 'grep -q "PR #7" "$T/data/rework-7/inbox/"*.md && grep -q "instead of a second worker" "$T/data/rework-7/inbox/"*.md'
+before="$(ls "$T/data/rework-7/inbox" | wc -l)"
+run 7; rc=$?
+ok "a second pass over the same head is still held (3)" '[ $rc = 3 ]'
+ok "a second pass over the same head hands nothing twice" "[ \"\$(ls \"\$T/data/rework-7/inbox\" | wc -l)\" = \"$before\" ]"
+ok "the second pass says the items were already handed" 'grep -q "already handed" "$T/out"'
+# no steer door on this seat: the inbox file is written directly, in the door's own shape, and it is still a hold
+rm -rf "$T/state/.rework" "$T/data/rework-7"; : >"$T/log"
+STEERDOOR=/nonexistent/steer run 7; rc=$?
+ok "a seat with no steer door still hands the items (exit 3)" '[ $rc = 3 ] && [ ! -s "$T/log" ]'
+ok "a seat with no steer door writes the inbox file itself" 'grep -q "fix the help line in gather.sh" "$T/data/rework-7/inbox/steer-1.md"'
+# an inbox that takes nothing is a FAULT, not a hold: nothing was handed, so nothing is called held
+rm -rf "$T/state/.rework"; : >"$T/log"
+PATH="$T/bin:$PATH" GH_HEAD_FILE="$T/head" SPAWN_LOG="$T/log" BROKK_STATE_OVERRIDE="$T/state" \
+  BROKK_DATA_OVERRIDE=/proc/no-such-inbox YMIR_REWORK_SPAWN="$T/spawn" YMIR_REWORK_PROJECT="$T/proj" \
+  YMIR_STEER_DOOR=/nonexistent/steer \
+  bash "$ROOT/bin/forge/rework-spawn.sh" 7 --repo o/r >"$T/out" 2>&1; rc=$?
+ok "an inbox that takes nothing: exit 1, nothing seated" '[ $rc = 1 ] && [ ! -s "$T/log" ]'
+ok "an inbox that takes nothing says so" 'grep -q "its inbox" "$T/out" && grep -q "took nothing" "$T/out"'
+printf 'done: pushed\n' >>"$T/state/rework-7.status"
+run 7 >/dev/null 2>&1
+ok "a finished errand does not hold the PR" '[ "$(grep -c . "$T/log")" = 1 ]'
+printf 'working: still\n' >"$T/state/rework-7-old.status"; touch -d '3 hours ago' "$T/state/rework-7-old.status"
+rm -rf "$T/state/.rework"; : >"$T/log"; printf '6666666%s' "${HEAD2:7}" >"$T/head"; verdict "$(cat "$T/head")"
+run 7 >/dev/null 2>&1
+ok "a status older than two hours does not hold the PR" '[ "$(grep -c . "$T/log")" = 1 ]'
+ok "the brief tells the worker not to wait for CI" 'grep -q "Do not wait for CI" "$T/data/rework-7-6666666/brief.md"'
+ok "the brief asks the class fixed, not the line" 'grep -q "Fix the class, not the line" "$T/data/rework-7-6666666/brief.md"'
+ok "the brief names the wards to run, as a command" 'grep -q "bash bin/gates/guards.sh --base origin/main" "$T/data/rework-7-6666666/brief.md"'
 
 printf 'rework-spawn: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

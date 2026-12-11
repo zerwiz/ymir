@@ -138,6 +138,37 @@ weigh_evidence() {
       printf '\nPR checks: unread (no gh on this machine)\n' >>"$shelf"
     fi
   fi
+  # THE BODY IS JUDGED BEFORE THE WORKER LEAVES (2026-12-10). A PR body naming a maker, an address or a tool the
+  # identity ward refuses turned CI red AFTER the worker had gone (#1023, #1025, #1029), and a rework round fixed one
+  # word. The ward reads the body now; a refusal makes this act unproven, with the ward's own line, so the worker
+  # edits the body before it is done. VEIL_PR_IDENTITY=off skips it; VEIL_PR_IDENTITY_DOOR names a stand-in.
+  local idpr idn iddoor idrepo
+  idpr="$(printf '%s' "$LINE" | grep -oE 'https://github\.com/[^[:space:]]+/pull/[0-9]+' | head -1)"
+  iddoor="${VEIL_PR_IDENTITY_DOOR:-$repo/bin/gates/guards/pr-identity-guard.sh}"
+  if [ -n "$idpr" ] && [ "${VEIL_PR_IDENTITY:-on}" != off ] && [ -f "$iddoor" ]; then
+    idn="${idpr##*/}"
+    # THE REPOSITORY THE URL NAMES (2026-12-10, judge of #1039). The ward was called with the number
+    # alone, in the worker's own clone, so a number belonging to another repository was read THERE: the
+    # same-numbered pull request of this repository was judged instead, or an empty body for one that does
+    # not exist — and the shelf said "clean" about a body the ward never read. GH_REPO carries the
+    # owner/repo out of the URL, and an unread pull request is "not checked", never clean.
+    idrepo="$(printf '%s' "$idpr" | sed -n 's#https://github\.com/\([^/]*\)/\([^/]*\)/pull/[0-9].*#\1/\2#p' | head -1)"
+    if [ -n "$idrepo" ]; then
+      out="$(cd "$repo" && GH_REPO="$idrepo" timeout 60 bash "$iddoor" "$idn" 2>&1)"; rc=$?
+    else
+      out="$(cd "$repo" && timeout 60 bash "$iddoor" "$idn" 2>&1)"; rc=$?
+    fi
+    if [ "$rc" = 1 ]; then
+      printf '\nPR body at %s: REFUSED by the identity ward\n\n```\n%s\n```\n' "$idpr" "$(printf '%s\n' "$out" | grep -E '^refused' | head -5)" >>"$shelf"
+      UNPROVEN_WHY="${UNPROVEN_WHY:+$UNPROVEN_WHY; }the PR body is refused by the identity ward — edit the body (gh api -X PATCH repos/<owner>/<repo>/pulls/$idn -F body=@<file>) and prove it with $iddoor $idn"
+    elif [ "$rc" = 0 ]; then
+      printf '\nPR body at %s: clean (identity ward, %s)\n' "$idpr" "${idrepo:-this clone}" >>"$shelf"
+    elif [ "$rc" = 3 ]; then
+      printf '\nPR body at %s: not checked (the identity ward could not read it)\n\n```\n%s\n```\n' "$idpr" "$(printf '%s\n' "$out" | grep -E '^pr-identity-guard: ' | head -3)" >>"$shelf"
+    else
+      printf '\nPR body at %s: not checked (the identity ward answered exit %s)\n\n```\n%s\n```\n' "$idpr" "$rc" "$(printf '%s\n' "$out" | tail -3)" >>"$shelf"
+    fi
+  fi
   return 0
 }
 
@@ -459,7 +490,8 @@ else
   if [ "${YMIR_NO_INJECT:-0}" != 1 ] && [ -x "$SCRIPT_DIR/../../systems/snotra/services/tts-lease/ymir-say.sh" ]; then
     if [ "$kind" = "QUESTION" ]; then
       "$SCRIPT_DIR/../../systems/snotra/services/tts-lease/ymir-say.sh" alarm "Eindri $AGENT asks — answer it" >/dev/null 2>&1 || true
-    else
+    elif ! grep -qs '^road=factory$' "$STATE/$AGENT.meta"; then
+      # (a factory run tells the operator itself, in plain words, with its phase table to open)
       "$SCRIPT_DIR/../../systems/snotra/services/tts-lease/ymir-say.sh" note "Eindri $AGENT reported" >/dev/null 2>&1 || true
     fi
   fi

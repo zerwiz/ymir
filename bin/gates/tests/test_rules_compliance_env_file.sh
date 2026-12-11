@@ -14,7 +14,10 @@
 #   2. a new line naming a real mDNS host is still REFUSED (also assembled at run time: a
 #      test that asserts the ward catches an address must not carry one in the public tree);
 #   3. a new line naming a private LAN address is still REFUSED (the address is assembled
-#      at run time: this tree is public and carries no private address as a literal).
+#      at run time: this tree is public and carries no private address as a literal);
+#   4. a new line naming the XDG directory as a QUOTED path component is CLEAN, while an mDNS
+#      host inside quotes is still REFUSED (2026-12-10, PR #1035: `Path.home() / ".local" / "state"`
+#      ended the token with a quote, so the suffix rule read the XDG directory as a hostname).
 #
 # Usage: test_rules_compliance_env_file.sh
 # Exit: 0 all pass · 1 a failure.
@@ -48,6 +51,8 @@ probe() {  # <file> <line> — adds one document and returns the guard's exit co
   printf '%s\n' "$line" > "$T/repo/docs/fixes/probe/$f.md"
   git -C "$T/repo" add "docs/fixes/probe/$f.md" >/dev/null
   git -C "$T/repo" commit -qm "add $f" >/dev/null
+  # only THIS probe is in the judged range: a clean claim must not inherit an earlier refusal
+  git -C "$T/repo" update-ref refs/remotes/origin/main HEAD~1
   out="$(cd "$T/repo" && bash bin/gates/guards/rules-compliance-guard.sh check origin/main HEAD 2>&1)"; rc=$?
   printf '%s' "$out" > "$T/out"  # the finding, for the failure message
   echo "$rc"
@@ -63,6 +68,15 @@ rc="$(probe mdns "the door answers at $MDNS on this network")"
 LAN="192.168.$(printf '%s' '1').10"
 rc="$(probe lan "the service listens on $LAN for the room")"
 [ "$rc" = 1 ] && grep -q 'probe/lan.md' "$T/out" && ok "a private LAN address is still refused" || bad "a LAN address is refused" "$(cat "$T/out")"
+
+# the XDG directory as a quoted path component is a path, not a host (PR #1035)
+XDG='Path.home() / ".local" / "state"'
+rc="$(probe xdg "the seat's state lives under \`$XDG\` on a fresh machine")"
+[ "$rc" = 0 ] && ok "a quoted XDG path component is clean" || bad "a quoted XDG path component is clean" "$(cat "$T/out")"
+
+MDNS_QUOTED="\"printer.$MDNS\""
+rc="$(probe mdns_quoted "the door is registered as $MDNS_QUOTED in the mDNS registry")"
+[ "$rc" = 1 ] && grep -q 'probe/mdns_quoted.md' "$T/out" && ok "an mDNS host inside quotes is still refused" || bad "an mDNS host inside quotes is refused" "$(cat "$T/out")"
 
 printf 'rules-compliance env file: %s ok / %s fail\n' "$pass" "$fail"
 [ "$fail" = 0 ]

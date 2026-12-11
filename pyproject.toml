@@ -1,0 +1,31 @@
+# The Ymir core (plan 318). One package, one lock, one entry point: `ymir <verb>`.
+#
+# hatchling, not uv_build: this wheel carries TWO packages that live under two different roots —
+# `ymir/` at the repository root and the existing engine at `src/ymir_runtime/`. uv_build takes one
+# module root per project; hatchling maps each listed directory to its own top-level import.
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ymir-core"
+version = "0.1.0"
+description = "The Ymir core: one resolver and one verb door (ymir doctor first)"
+requires-python = ">=3.14"
+license = "Apache-2.0"
+# What the packaged code imports today: the engine's config layer (src/ymir_runtime). The core
+# itself is stdlib only. A further dependency joins when the code that needs it moves in.
+dependencies = ["jsonschema>=4.17", "PyYAML>=6.0"]
+
+[project.scripts]
+ymir = "ymir.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["ymir", "src/ymir_runtime"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/core"]
+addopts = "-p no:cacheprovider"

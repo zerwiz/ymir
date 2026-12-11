@@ -1,0 +1,12 @@
+# The long-lived branches bin/forge/reap.sh must never delete. Copy to $YMIR_HOME/config/reap-keep.txt.
+#
+# One line per branch or glob: `<repository name or *> <branch or glob>`. The repository name is the
+# folder name of its main checkout (`~/code/ymir` is `ymir`); `*` applies to every repository.
+#
+# `develop`, `staging`, `preview` and `release/*` are kept with no file at all. This file adds the ones
+# only your repositories carry. A long-lived branch usually sits AT the base's tip, so every merge test
+# calls it finished — the keep list is the one thing that says "merged, and still not mine to delete".
+#
+# ymir release/*
+# * hotfix-*
+# * feature/long-*

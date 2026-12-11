@@ -35,6 +35,29 @@ grep -q '12 passed, 0 failed' "$st/eindri-reports/t3.md" && grep -q '^## Evidenc
   && ok "the shelf files the command and its output" || bad "t3 shelf: $(cat "$st/eindri-reports/t3.md")"
 grep -q '^## Record' "$st/eindri-reports/t3.md" && ok "the record is still written" || bad "no record"
 
+# the PR body is judged by the identity ward before the worker leaves (2026-12-10)
+cp "$st/t1.meta" "$st/t6.meta"; cp "$st/t1.meta" "$st/t7.meta"
+printf '#!/usr/bin/env bash\necho "refused: maker: line 3: a maker named"\nexit 1\n' >"$T/idrefuse"
+printf '#!/usr/bin/env bash\necho "pr-identity-guard: clean"\nexit 0\n' >"$T/idclean"
+out="$(VEIL_PR_IDENTITY_DOOR="$T/idrefuse" "${A[@]}" t6 --terminal done --evidence true --line "opened https://github.com/acme/widget/pull/7" 2>&1)"; rc=$?
+[ "$rc" = 5 ] && tail -n1 "$st/t6.status" | grep -q 'refused by the identity ward' && ok "a PR body the identity ward refuses makes the act unproven" || bad "t6: rc=$rc $(tail -n1 "$st/t6.status")"
+grep -q 'a maker named' "$st/eindri-reports/t6.md" && ok "the shelf carries the ward's own refusal" || bad "t6 shelf"
+out="$(VEIL_PR_IDENTITY_DOOR="$T/idclean" "${A[@]}" t7 --terminal done --evidence true --line "opened https://github.com/acme/widget/pull/7" 2>&1)"; rc=$?
+[ "$rc" = 0 ] && grep -qE 'clean \(identity ward(, [^)]*)?\)' "$st/eindri-reports/t7.md" && ok "a clean PR body is done, and the shelf says so" || bad "t7: rc=$rc $out"
+
+# WHICH REPOSITORY, AND WHETHER IT WAS READ AT ALL (judge of #1039, 2026-12-10). The ward used to be called
+# with the number alone, in the worker's clone: it judged the same-numbered pull request of THIS repository, or
+# read nothing and said clean. GH_REPO now carries the owner/repo out of the URL, and an unread PR is not checked.
+cp "$st/t1.meta" "$st/t8.meta"; cp "$st/t1.meta" "$st/t10.meta"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "ghrepo=${GH_REPO:-unset} n=$1" >>%s\nexit 0\n' "$T/idrepo.log" >"$T/idrepo"
+printf '#!/usr/bin/env bash\necho "pr-identity-guard: not checked - gh could not read acme/widget#7"\nexit 3\n' >"$T/idunread"
+out="$(VEIL_PR_IDENTITY_DOOR="$T/idrepo" "${A[@]}" t8 --terminal done --evidence true --line "opened https://github.com/acme/widget/pull/7" 2>&1)"; rc=$?
+[ "$rc" = 0 ] && grep -q 'ghrepo=acme/widget n=7' "$T/idrepo.log" 2>/dev/null && ok "the ward is told GH_REPO from the PR URL, with the number" || bad "t8: rc=$rc $(cat "$T/idrepo.log" 2>/dev/null) $out"
+out="$(VEIL_PR_IDENTITY_DOOR="$T/idunread" "${A[@]}" t10 --terminal done --evidence true --line "opened https://github.com/acme/widget/pull/7" 2>&1)"; rc=$?
+grep -q 'not checked' "$st/eindri-reports/t10.md" && ! grep -qE 'clean \(identity ward' "$st/eindri-reports/t10.md" \
+  && ok "a PR body the ward could not read is 'not checked', never clean" || bad "t10 shelf: $(cat "$st/eindri-reports/t10.md" 2>/dev/null)"
+grep -q 'could not read acme/widget#7' "$st/eindri-reports/t10.md" && ok "the shelf carries the ward's own reason" || bad "t10 reason: $(cat "$st/eindri-reports/t10.md" 2>/dev/null)"
+
 # the unproven errand proves itself later: done replaces the unproven shelf and wakes again
 out="$("${A[@]}" t1 --terminal done --evidence "true" --line "fixed the door, proven" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && tail -n1 "$st/t1.status" | grep -q '^done: ' && ok "an unproven errand can prove itself afterwards" || bad "t1 again: rc=$rc"

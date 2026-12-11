@@ -15,6 +15,11 @@
 # rewrite. The lead machine publishes; every machine subscribes and stays whole.
 #
 #   well-vault-sync.sh [--mode push|pull|sync] [--dry-run] [--quiet]
+#
+# --dry-run writes NOTHING (plan 405, F6): no export, union or reseed through the log tool, no fetch
+# into the home's refs, nothing staged, no commit, no push. It compares the log on disk with the
+# origin ref the home already holds and names what a real run would take and publish. A flag this
+# door does not know is refused (exit 2), so a mistyped `--dry` never runs the real sync.
 # Env: YMIR_HOME (default ~/Documents/ymirhome)
 set -uo pipefail
 
@@ -25,8 +30,8 @@ while [ $# -gt 0 ]; do
     --mode) MODE="${2:-sync}"; shift 2 ;;
     --dry-run) DRY=1; shift ;;
     --quiet) QUIET=1; shift ;;
-    -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    *) shift ;;
+    -h|--help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) printf 'well-vault-sync: unknown flag %s\nhelp: well-vault-sync.sh [--mode push|pull|sync] [--dry-run] [--quiet]\n' "$1" >&2; exit 2 ;;
   esac
 done
 
@@ -97,6 +102,40 @@ do_pull() {
     say "well-vault-sync: the well absorbed origin and the index re-seeded"
   fi
 }
+
+# ── the dry run: read only ────────────────────────────────────────────────────
+# Lines are compared as whole records (the log tool dedups the same way, by content). The origin
+# side is the ref the home already holds — a dry run fetches nothing, so it says how old that is.
+dry_lines() {  # <mode>
+  local mode="$1" origin_ref="origin/$BRANCH" tmp counts take=0 give=0 fetched
+  say "well-vault-sync: dry-run — nothing is exported, unioned, reseeded, staged, committed, fetched or pushed"
+  tmp="$(mktemp)"
+  if git show "$origin_ref:$LOG_REL" >"$tmp" 2>/dev/null; then
+    counts="$(python3 -c '
+import sys
+def lines(p):
+    try: return [l for l in open(p, encoding="utf-8", errors="replace").read().splitlines() if l.strip()]
+    except OSError: return []
+mine, theirs = lines(sys.argv[1]), lines(sys.argv[2])
+m, t = set(mine), set(theirs)
+print(sum(1 for l in theirs if l not in m), sum(1 for l in mine if l not in t))
+' "$LOG" "$tmp" 2>/dev/null)"
+    take="${counts%% *}"; give="${counts##* }"
+    fetched="$(git log -1 --format=%cr "$origin_ref" 2>/dev/null)"
+    case "$mode" in pull|sync) say "well-vault-sync: dry-run — a pull would take ${take:-?} line(s) from $origin_ref (as last fetched${fetched:+, $fetched}) and reseed the index" ;; esac
+    case "$mode" in push|sync) say "well-vault-sync: dry-run — a push would publish ${give:-?} line(s) this seat holds and $origin_ref lacks (before this seat's own export)" ;; esac
+  else
+    say "well-vault-sync: dry-run — $origin_ref holds no $LOG_REL yet (never fetched, or never published)"
+  fi
+  rm -f "$tmp"
+}
+
+if [ "$DRY" = 1 ]; then
+  case "$MODE" in
+    push|pull|sync) dry_lines "$MODE"; exit 0 ;;
+    *) say "well-vault-sync: unknown mode $MODE (use push|pull|sync)"; exit 2 ;;
+  esac
+fi
 
 case "$MODE" in
   push) do_push ;;

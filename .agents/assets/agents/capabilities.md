@@ -19,7 +19,7 @@ surfaces[4]{surface,where}:
 `.agents/assets/agents/capabilities/`, generated in the same run, so a change in one folder
 rewrites one file instead of colliding with every other branch (plan 211).
 
-capability_folders[36]{folder,index}:
+capability_folders[37]{folder,index}:
   "agents",".agents/assets/agents/capabilities/agents.md"
   "apps",".agents/assets/agents/capabilities/apps.md"
   "assistant",".agents/assets/agents/capabilities/assistant.md"
@@ -27,6 +27,7 @@ capability_folders[36]{folder,index}:
   "boards",".agents/assets/agents/capabilities/boards.md"
   "bridge",".agents/assets/agents/capabilities/bridge.md"
   "business",".agents/assets/agents/capabilities/business.md"
+  "canary",".agents/assets/agents/capabilities/canary.md"
   "collab",".agents/assets/agents/capabilities/collab.md"
   "day",".agents/assets/agents/capabilities/day.md"
   "desk",".agents/assets/agents/capabilities/desk.md"
@@ -75,6 +76,7 @@ capability_folders[36]{folder,index}:
 | `table` | `dispatch/table.py` — the decision table, read as DATA. | yes | yes (bin/ imports the engine) |
 | `doors` | doors.py — a door register for ANY directory, rendered from the tree. | yes | yes (bin/ imports the engine) |
 | `errors` | The engine's own failures, so a caller can tell them apart. | yes | yes (bin/ imports the engine) |
+| `factory` | The factory road — an errand seated AS a Smiðja run, not as a free-for | yes | yes (bin/ imports the engine) |
 | `__main__` | `python3 -m ymir_runtime.fleet` — the door face of the living rail res | yes | yes (bin/ imports the engine) |
 | `rail` | fleet/rail.py — the LIVING rail resolver (plan 51, Parts 9a/9b/9c). | yes | yes (bin/ imports the engine) |
 | `grants` | The grants law — explicit, signed, cross-operator shares of a company  | yes | yes (bin/ imports the engine) |
@@ -93,8 +95,22 @@ capability_folders[36]{folder,index}:
 | `library` | library.py — the library of records: one corpus, one contract, one doo | yes | yes (bin/ imports the engine) |
 | `paths` | Where the engine's roots live — the ONE Python reader of the home law. | yes | yes (bin/ imports the engine) |
 | `proc` | One place that runs a process, so every module is testable without a s | yes | yes (bin/ imports the engine) |
+| `push_guard` | push_guard — judge a worker's push and merge by what the command DOES, | yes | yes (bin/ imports the engine) |
+| `reseat` | reseat — a seat that vanished is seated again, once, from its own bran | yes | yes (bin/ imports the engine) |
 | `seat` | seat(errand) -> seat_id — the one verb that puts an errand in the worl | yes | yes (bin/ imports the engine) |
 | `send` | send(seat_id, text) — the data plane, durable first. | yes | yes (bin/ imports the engine) |
+| `api` | `serve` — a read-only JSON API over the session record, on loopback on | yes | yes (bin/ imports the engine) |
+| `cli` | `ymir sessions <verb>` — the scanner's verbs (the older seat-index ver | yes | yes (bin/ imports the engine) |
+| `collect` | `collect` — read what is new on this machine and append it to one NDJS | yes | yes (bin/ imports the engine) |
+| `common` | What every scanner module asks the same way: roots, the seat's name, t | yes | yes (bin/ imports the engine) |
+| `digest` | `digest` — nightly: the worst cause classes become one skuld ticket ea | yes | yes (bin/ imports the engine) |
+| `mcp` | One MCP tool call over streamable HTTP, to the record doors (skuld, th | yes | yes (bin/ imports the engine) |
+| `reader` | The vendored `session-scan` reader: verify the pinned tarball, unpack  | yes | yes (bin/ imports the engine) |
+| `report` | `report` — failure rate by seat, project, tool, script, model and day, | yes | yes (bin/ imports the engine) |
+| `score` | `score` — julia, through the vendored jev client, gives every unscored | yes | yes (bin/ imports the engine) |
+| `shell` | Which scripts did a shell command RUN? A name mention (`cat x.sh`, `gr | yes | yes (bin/ imports the engine) |
+| `ship` | `ship` — send this seat's new NDJSON lines to the heart. | yes | yes (bin/ imports the engine) |
+| `store` | The heart's Postgres, through `psql`. The connection comes from `YMIR_ | yes | yes (bin/ imports the engine) |
 | `__main__` | `python3 -m ymir_runtime.state` — the door the shims call. | yes | yes (bin/ imports the engine) |
 | `envelope` | envelopes — the durable, typed wrappers state files travel in. | yes | yes (bin/ imports the engine) |
 | `lock` | locks (Gleipnir) — the session lock, in Python, as the ONE implementat | yes | yes (bin/ imports the engine) |
@@ -106,11 +122,13 @@ capability_folders[36]{folder,index}:
 | `support` | Test doubles and fixtures for the engine's unit suite. | yes | yes (bin/ imports the engine) |
 | `test_allow` | allow.py — the operator's model allow-list, its grants, and the use lo | yes | yes (bin/ imports the engine) |
 | `test_backend` | backend.py — herdr first, tmux the verified fallback, nothing assumed. | yes | yes (bin/ imports the engine) |
+| `test_cd_seatbelt` | The cd seatbelt judges where a `cd` lands, not the text of the command | yes | yes (bin/ imports the engine) |
 | `test_claude_seat` | claude_seat.py — a Claude worker starts with no human click (2026-11-2 | yes | yes (bin/ imports the engine) |
 | `test_cli` | __main__.py — the door face, its exit codes, and the compat line. | yes | yes (bin/ imports the engine) |
 | `test_config` | config/ — load-with-schema, a loud refusal naming the key and the file | yes | yes (bin/ imports the engine) |
 | `test_container` | container.py — the sandbox decision, and the refusals it must make. | yes | yes (bin/ imports the engine) |
 | `test_dispatch` | dispatch/ — the decision table as Python reading data (plan 58, Part 1 | yes | yes (bin/ imports the engine) |
+| `test_factory` | The factory road: which road a brief takes, and who says 'done'. | yes | yes (bin/ imports the engine) |
 | `test_grants` | grants/ — the realm law: a cross-operator share is signed by each Heim | yes | yes (bin/ imports the engine) |
 | `test_harness` | harness.py — the choice, the provenance, and the exact launch line. | yes | yes (bin/ imports the engine) |
 | `test_heartbeat` | heartbeat.py — the silence judgement, identical to the shell condition | yes | yes (bin/ imports the engine) |
@@ -121,8 +139,11 @@ capability_folders[36]{folder,index}:
 | `test_landed` | landed.py — the teardown gate, proven on real repositories. | yes | yes (bin/ imports the engine) |
 | `test_lifecycle` | status · send · stop — the other three verbs, read from the record. | yes | yes (bin/ imports the engine) |
 | `test_paths` | paths.py — the home law, read once. | yes | yes (bin/ imports the engine) |
+| `test_push_guard` | The refused pushes of the 2026-12-10 agent audits, replayed against th | yes | yes (bin/ imports the engine) |
 | `test_rail` | fleet/rail.py — the living rail resolver (plan 51, Parts 9a/9b/9c). | yes | yes (bin/ imports the engine) |
+| `test_reseat` | A vanished seat is noticed on one poll and re-seated once; the helm is | yes | yes (bin/ imports the engine) |
 | `test_seat` | seat.py — the whole errand, end to end, in a temp home and a real repo | yes | yes (bin/ imports the engine) |
+| `test_sessions_scan` | The fleet session scanner (plan 368) — synthetic logs only. | yes | yes (bin/ imports the engine) |
 | `test_state` | state/ — locks (Gleipnir) · runes · envelopes · queues, beside their m | yes | yes (bin/ imports the engine) |
 | `test_state_parity` | state/ PARITY — the shim against the shell it replaced, byte for byte. | yes | yes (bin/ imports the engine) |
 | `test_supervisor` | supervisor.py — Sýn's mind: measure → judge → act → prove → record. | yes | yes (bin/ imports the engine) |

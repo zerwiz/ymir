@@ -466,9 +466,9 @@ and the fix, never a shrug.
 ## The steps
 
 ```
-install[39]{step,what,self-heals}:
+install[40]{step,what,self-heals}:
   "panes","the run shown in a herdr pane","bin/seat/herdr-run.sh sits a pane beside the caller when inside herdr; inline otherwise — a pane that cannot be raised never loses the work"
-  "prereqs","git python3 bun docker|podman gh · mcp<2","bin/engine/prereq-ensure.sh installs bun+uv+mcp in user space; engram is an honest optional SKIP"
+  "prereqs","git python3 bun docker|podman gh · mcp<2 · gitleaks","bin/engine/prereq-ensure.sh installs bun+uv+mcp and the pinned, checksum-verified gitleaks (every role) in user space; engram is an honest optional SKIP"
   "memory-well","the engram engine (Mimirsbrunn)","optional; reported with the exact next command, never a fake fix"
   "home","the home the operator CHOOSES, recorded under ~/.config/ymir/home","asks once, records the answer; --check never writes, --yes takes what is recorded, else the documented default"
   "runtime","the PINNED runtime — ~/ymir-runtime, a checkout that only ever stands on main (plan 269)","bin/engine/runtime-seat.sh: clones the pin from origin/main when absent, appends YMIR_RUNTIME_DIR/YMIR_RUNTIME_BRANCH to <home>/config/runtime.env (never rewrites an operator's line), installs its dependency closure (runtime-deploy.sh --no-restart), then bin/engine/units.sh write puts every unit and launcher on it. Idempotent; a non-git directory at the pin path is a FAIL naming it; --check changes nothing. Every service and app runs from this checkout from the first install — before this step a fresh machine ran them from its working tree"
@@ -496,6 +496,7 @@ install[39]{step,what,self-heals}:
   "memory","engram store + harness MCP registrations","raises the bridge; reports MCP coverage — the store is ONE well in the hoard ($YMIR_HOME/hodd/memory/kaia.engram), resolved via hoard-lib or ENGRAM_DB"
   "record","the RECORD's offices — the engram store, the journal fold receiver, the record crons (heart only)","asserts the store is present and bin/records/journal-receive.sh is executable, and counts the @heart jobs in the cron config; a body SKIPs the whole step with the reason — the record lives on the heart, and a body that ran it would fork the chain (Law 7)"
   "vault","Hnitbjörg — the encrypted document vault: a LUKS2 container (bin/vault/hnitbjorg.sh), sealed by default, opened only with sudo and the operator's passphrase (or a phone key held on the phone over USB/MTP)","bin/vault/hnitbjorg-ensure.sh ensures cryptsetup + the vault dir and NEVER creates a vault — init asks for a passphrase only the operator may type; the home is resolved through bin/vault/hoard-lib.sh (never guessed); repairable via bin/agents/eir-doctor.sh vault"
+  "smidja-engine","the smithy itself, in its own app home, on every seat (every role)","step_smidja in bin/engine/ymir-install.sh runs bin/apps/apps.sh install smidja when apps.sh check smidja is not green (needs git, uv, bun). uv is a STATED dependency: ensure_uv_for_smidja fetches it through bin/engine/prereq-ensure.sh before the install and a WARN names the command when it still cannot; a WARN names the command too. --check only reports. YMIR_SMIDJA_INSTALL=0 skips it. Groa's nightly Nornir row keeps it current"
   "smidja","smidja/smidja_data/smidja.db","bin/desktop/smidja-bootstrap.sh creates it from the tracer schema + a bootstrap session"
   "visualizer","the Smíðja visualizer UI (Vue, served on :8437)","builds ./dist with bun when absent — the API serves the UI from dist, and without it the API answers but shows no interface"
   "loaders","agents/skills into the harnesses","runs bin/seat/valknut-load.sh, then bin/seat/valknut-load.sh --install to seat the post-merge rebind hook. The harnesses load their surfaces from their OWN homes — Pi reads ${HOME}/.pi/agent/extensions/ — so a merged extension fix is invisible until the bind re-runs. The same rebind rides the updater (bin/agents/groa-update.sh) after every pull, and the post-merge hook after every merge: no install and no update leaves the surfaces stale"
@@ -1514,6 +1515,8 @@ Eir's `runtimepin` surface checks it; the fix note is `docs/fixes/engine/`.
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-10** — `step_smidja` states its uv dependency instead of assuming `step_prereqs` ran first: `ensure_uv_for_smidja` fetches uv through `bin/engine/prereq-ensure.sh` (and adopts `~/.local/bin`) before the apps install, and a WARN names the command when uv still cannot be had. Source: PR #1028 rework, the judge's item 2 (the smithy's `install.sh --check` refuses without uv, and every chain is a `uv run` script).
+- **2026-12-11** — an Eindri (errand council-fix-secrets-doors): the `prereqs` step installs gitleaks 8.30.1 on every role (`bin/engine/gitleaks_ensure.py`), and `fleet-ensure.sh ensure` does too. Why: the council found the secret scan scanned nothing on any seat. Source: the council's ruling of 2026-12-11, entry 01-012.
 ## 2026-11-11 — the roots load the runtime (plan 248 P2 + P3, migration 0022)
 
 `step_loaders` → `harness-extensions-install.sh` now also does two jobs:
