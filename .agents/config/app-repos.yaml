@@ -120,3 +120,12 @@
   contract: 1
   moved: zerwiz/rodd@0d049293d58f   # the voice WINDOW left Ymir with its history, 2026-11-19; the arm, helm and voice stay
   install_default: dev   # the seats with a desk and a voice; a heart or a hand has no window to show
+
+- id: valaskjalf
+  name: Valaskjálf
+  repo: apps/valaskjalf
+  posture: direct-PR
+  git: { host: github.com, owner: zerwiz, repo: valaskjalf, remote: origin, default_branch: main, auth: gh }
+  home: valaskjalf
+  kind: service          # the fleet's command hall: one small server behind a sign-in gate; it never lived in Ymir's tree
+  contract: 1

@@ -1,0 +1,9 @@
+# The command hall is in the register
+
+**2026-12-11.** Valaskjálf has its own repository, so Ymir needs a row to install it:
+`bin/apps/apps.sh install valaskjalf`. It is `kind: service`, `contract: 1`, and has no `install_default`: a seat
+gets it only when its operator asks. The how-to is `docs/features/raise-your-own-valaskjalf.md`.
+
+Merge after the repository's first pull request: until then it has no `install.sh` and the installer refuses it.
+
+**Proof:** `bin/apps/apps.sh list` names `valaskjalf`.
