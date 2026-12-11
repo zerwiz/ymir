@@ -2,7 +2,8 @@
 """logretta_seat.py — one council seat: a read-only `pi` child, run where the operator can watch it.
 
     logretta_seat.py ask --seat S --model M --sitting DIR [--pane ID] [--persona FILE]
-                         [--timeout SECONDS] [--max-chars N] [--cwd DIR]      < prompt
+                         [--timeout SECONDS] [--max-chars N] [--allowance seats|chair|NAME]
+                         [--cwd DIR]                                          < prompt
     logretta_seat.py run JOBDIR                  (what `ask` types into the seat's pane)
 
 The seat may read the tree and nothing else (`--tools read,grep,find,ls`, the shape
@@ -11,7 +12,12 @@ With --pane the child runs in that herdr pane, printing what it reads and says; 
 here and prints the same to stderr. Stdout of `ask` is the answer alone.
 
 Two budgets, both the stack's: --timeout is wall clock per seat; --max-chars is the characters one
-SITTING may bring back, counted across its seats in DIR/spent.
+ALLOWANCE may bring back, counted in DIR/spent-<allowance>.
+
+The seats share one allowance; the CHAIR has its own (2026-12-11). A council whose chair is refused by what
+the seats spent has no division and no verdict — and a council with no verdict is no council. The extension's
+arbiter round spends the same way: it calls `runRound` afresh, so the arbiter's counter starts at zero rather
+than inheriting the seats' total (`.pi/extensions/logretta/index.ts`).
 
 Exit: 0 answered · 1 the seat failed or timed out · 2 usage · 6 the sitting's budget is spent.
 """
@@ -111,23 +117,32 @@ def run(job: Path, show=None) -> int:
     return 1 if error else 0
 
 
-def spend(sitting: Path, text: str, limit: int) -> str:
-    """Count the answer against the sitting's budget, cutting it at the line and saying so."""
-    with (sitting / "spent").open("a+", encoding="utf-8") as ledger:
+def ledger_for(sitting: Path, allowance: str) -> Path:
+    """The ledger one allowance draws on: `spent-seats` for every seat, `spent-<name>` for another.
+
+    Kept apart on purpose. The chair's division and verdict are the council's whole crossing; they must not
+    be refused because the seats spent the budget first.
+    """
+    return sitting / f"spent-{allowance}"
+
+
+def spend(sitting: Path, text: str, limit: int, allowance: str = "seats") -> str:
+    """Count the answer against the allowance's budget, cutting it at the line and saying so."""
+    with ledger_for(sitting, allowance).open("a+", encoding="utf-8") as ledger:
         fcntl.flock(ledger, fcntl.LOCK_EX)
         ledger.seek(0)
         spent = int(ledger.read() or 0)
         left = max(limit - spent, 0)
-        kept = text if len(text) <= left else text[:left] + f"\n(BUDGET: cut at max_total_chars={limit})"
+        kept = text if len(text) <= left else text[:left] + f"\n(BUDGET: cut at max_total_chars={limit} for the {allowance} allowance)"
         ledger.seek(0)
         ledger.truncate()
         ledger.write(str(spent + min(len(text), left)))
     return kept
 
 
-def spent_already(sitting: Path) -> int:
+def spent_already(sitting: Path, allowance: str = "seats") -> int:
     try:
-        return int((sitting / "spent").read_text() or 0)
+        return int(ledger_for(sitting, allowance).read_text() or 0)
     except (OSError, ValueError):
         return 0
 
@@ -135,8 +150,9 @@ def spent_already(sitting: Path) -> int:
 def ask(args: argparse.Namespace, prompt: str) -> int:
     sitting = Path(args.sitting).resolve()
     sitting.mkdir(parents=True, exist_ok=True)
-    if spent_already(sitting) >= args.max_chars:
-        print(f"seat {args.seat}: BUDGET — the sitting has spent max_total_chars={args.max_chars}", file=sys.stderr)
+    if spent_already(sitting, args.allowance) >= args.max_chars:
+        print(f"seat {args.seat}: BUDGET — the {args.allowance} allowance has spent "
+              f"max_total_chars={args.max_chars}", file=sys.stderr)
         return 6
     job = Path(tempfile.mkdtemp(prefix=f"{args.seat}-", dir=sitting))
     (job / "prompt.md").write_text(prompt, encoding="utf-8")
@@ -168,7 +184,7 @@ def ask(args: argparse.Namespace, prompt: str) -> int:
     if not result["ok"]:
         print(f"seat {args.seat}: {result['error']}", file=sys.stderr)
         return 1
-    print(spend(sitting, result["text"], args.max_chars))
+    print(spend(sitting, result["text"], args.max_chars, args.allowance))
     return 0
 
 
@@ -183,6 +199,8 @@ def main(argv: list[str] | None = None) -> int:
     one.add_argument("--persona", default="")
     one.add_argument("--timeout", type=int, default=180)
     one.add_argument("--max-chars", type=int, default=60000)
+    one.add_argument("--allowance", default="seats",
+                     help="whose budget this call draws on: the seats share 'seats'; the chair has its own")
     one.add_argument("--cwd", default=os.getcwd())
     verbs.add_parser("run").add_argument("job")
     args = top.parse_args(argv)

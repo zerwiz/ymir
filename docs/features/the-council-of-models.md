@@ -61,6 +61,10 @@ says. A seat can read and search the tree, and nothing else. The stack sets how 
 (`timeout_seconds`) and how much one sitting may bring back (`max_total_chars`). `COUNCIL_PANES=off` runs the seats in
 your own shell. `bin/pi/logretta-panes.sh down` closes the panes.
 
+The chair draws on a budget of its own, of the same size, so a verdict is never refused because the seats spent the
+sitting's allowance first. If the chair returns nothing at all, the run is refused rather than reported as done: a line
+goes into the room saying the council has not ruled, nothing is written to the well, and the command exits 5.
+
 ## The lenses
 
 A seat is a **remit**, not just a model. Six ship today, and a custom name gets its own brief:
@@ -107,4 +111,4 @@ visible instead of hidden in prose.
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
-- **2026-12-11** — an Eindri (errand council-fix-shim-pi-council), after the council's audit: added *The council you can watch* (seats read, run in panes, obey the stack's limits).
+- **2026-12-11** — an Eindri (errand council-fix-shim-pi-council), after the council's audit: added *The council you can watch* (seats read, run in panes, obey the stack's limits), and said there what a chair with its own allowance and a chair that says nothing each mean.

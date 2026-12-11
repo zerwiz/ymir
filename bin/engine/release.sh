@@ -324,6 +324,18 @@ restart_services() {  # <release-dir> [--only-stale] [--dry-run]
     bash "$d/bin/engine/release-services.sh" restart "$@"
 }
 
+repoint_roots() {  # <release-dir> — the root configs follow the pin, so a seat started in it loads ONE home
+  # A flip is not finished when the link moves (2026-12-11): every root agent's config names the RELEASE, not
+  # the pin, because pi de-duplicates on `path.resolve` (follows no symlink) while its cwd is physical — a
+  # config naming the pin is a second home beside the same tree, and the seat refuses every extension it would
+  # load. So the release that lands re-points them, and a held path is printed, never guessed at.
+  local d="$1"
+  [ -x "$d/bin/seat/runtime-root.sh" ] || { say "roots\tskipped\tno bin/seat/runtime-root.sh in $d"; return 0; }
+  say "roots[]: "
+  YMIR_RUNTIME_DIR="$PIN" bash "$d/bin/seat/runtime-root.sh" repoint \
+    || say "roots\tFAILED\tbin/seat/runtime-root.sh repoint exited $? — the root configs still name the old release"
+}
+
 flip() {
   local no_restart=0 a; local args=()
   for a in "$@"; do case "$a" in
@@ -336,6 +348,7 @@ flip() {
   readlink -f "$CUR" 2>/dev/null > "$BASE/previous" || true
   ln -sfn "$d" "$CUR.tmp-$$" && mv_t "$CUR.tmp-$$" "$CUR" || fail "the flip did not land"
   say "current	$d"
+  repoint_roots "$d" || true
   if [ "$no_restart" = 1 ]; then
     say "restart	skipped	--no-restart — the services still run the release they started in"
   else

@@ -2,9 +2,10 @@
 """runtime-roots.py — the ward over every harness ROOT config Ymir writes (plan 248 P2, RULES/51).
 
 A root agent loads the pinned runtime, never a working tree. This reads each root config a harness keeps in
-the user's home and finds every path that lands inside a Ymir checkout which is NOT the runtime — the main
-working tree, a Yggdrasil worktree, a second clone. `scan` names them; `repoint` moves each one onto the
-runtime's twin of the same file (one backup per file kept) and HOLDS any path whose twin does not exist.
+the user's home and finds every path that is NOT the runtime's own spelling of itself — one that lands inside
+a different Ymir checkout (the main working tree, a Yggdrasil worktree, a second clone), or one that reaches
+the runtime through a link (the pin). `scan` names them; `repoint` moves each one onto the runtime's twin of
+the same file (one backup per file kept) and HOLDS any path whose twin does not exist.
 
 Called by bin/seat/runtime-root.sh (which resolves the runtime); not meant to be run by hand.
 
@@ -18,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import glob
 import json
 import os
 import re
@@ -84,10 +86,24 @@ class Finding:
         self.harness, self.file, self.value, self.root, self.twin = harness, file, value, root, twin
 
 
+def spelling(p: str) -> str:
+    """How pi's `path.resolve` spells a path: `~` expanded, absolute, normalised — NO symlink followed.
+
+    This is the whole of pi's de-duplication rule (dist/core/extensions/loader.js:698-703), and its cwd is
+    physical (`process.cwd()`). So the pin's spelling and the release's spelling of one directory are TWO
+    homes to pi: both trees load, every tool registers twice and pi refuses every extension (RULES/13).
+    """
+    return os.path.normpath(os.path.abspath(os.path.expanduser(p)))
+
+
 def judge(value: str, runtime: str) -> tuple[str, str] | None:
-    """(checkout, twin) when value names a path in a Ymir checkout that is not the runtime."""
+    """(checkout, twin) when value is not spelled as the runtime's twin of itself.
+
+    A path inside the runtime is still judged when it SPELLS it another way — through the pin link, say:
+    that is the second home pi makes, and it is why the pin's own path is never written into a root config.
+    """
     root = checkout_of(value)
-    if not root or root == runtime:
+    if not root:
         return None
     rp = real(value)
     rel = os.path.relpath(rp, root)
@@ -155,12 +171,10 @@ def main() -> int:
     ap.add_argument("action", choices=["scan", "repoint"])
     ap.add_argument("--runtime", required=True)
     ap.add_argument("--source", choices=["pinned", "checkout"], required=True)
-    ap.add_argument("--pin", help="the path to WRITE (the pin's link), so a flip carries the config with it")
     ap.add_argument("--only")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
     runtime = real(a.runtime)
-    written = a.pin if a.pin and real(a.pin) == runtime else runtime
 
     rows: list[tuple[str, str, str, str]] = []
     bad = 0
@@ -194,21 +208,27 @@ def main() -> int:
         found: dict[str, tuple[str, str]] = {}
         for v in values:
             j = judge(v, runtime)
-            if j:
+            if j and spelling(v) != j[1]:
                 found[v] = j
         if not found:
-            rows.append((harness, short, "current", f"names no working tree (loads {runtime})"))
+            rows.append((harness, short, "current", f"names the runtime's twin of itself (loads {runtime})"))
             continue
 
         if a.action == "scan":
             for v, (root, twin) in found.items():
-                rows.append((harness, short, "working-tree", f"{v} is in {root}, not the runtime {runtime}"))
+                if root != runtime:
+                    rows.append((harness, short, "working-tree",
+                                 f"{v} is in {root}, not the runtime {runtime}"))
+                else:
+                    rows.append((harness, short, "working-tree",
+                                 f"{v} spells the runtime through another path — pi resolves it as a second "
+                                 f"home; write {twin}"))
                 bad += 1
             continue
 
         # repoint: swap each value for its twin when the twin exists; otherwise hold it.
         held = [v for v, (_r, t) in found.items() if not os.path.exists(t)]
-        swaps = {v: written + t[len(runtime):] for v, (_r, t) in found.items() if os.path.exists(t)}
+        swaps = {v: t for v, (_r, t) in found.items() if os.path.exists(t)}
 
         def swap_str(s: str) -> str:
             if s in swaps:
@@ -228,7 +248,7 @@ def main() -> int:
                 new_text = json.dumps(new_doc, indent=2, ensure_ascii=False) + "\n"
             elif kind == "lines":
                 seen, out = set(), []
-                lines = [written] if a.source == "pinned" else []
+                lines = [runtime] if a.source == "pinned" else []
                 for ln in lines + [swap_str(x) for x in values]:
                     if ln in seen:
                         continue
@@ -238,6 +258,12 @@ def main() -> int:
             else:
                 new_text = swap_str(text)
             try:
+                # ONE backup per file: this now runs on every flip, and a kept backup per flip is litter.
+                for old in glob.glob(glob.escape(path) + ".bak-runtime-*"):
+                    try:
+                        os.remove(old)
+                    except OSError:
+                        pass
                 shutil.copy2(path, f"{path}.bak-runtime-{stamp()}")
                 tmp = path + ".tmp-runtime"
                 with open(tmp, "w", encoding="utf-8") as fh:

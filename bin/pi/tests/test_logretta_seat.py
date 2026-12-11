@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """A council seat can read, obeys the stack's timeout and budget, and runs in the pane it is given."""
 from __future__ import annotations
 
@@ -65,6 +66,27 @@ def test_the_sitting_budget_cuts_loudly_then_refuses(seat):
     assert first.returncode == 0 and "BUDGET" in first.stdout and "y" * 11 not in first.stdout
     second = seat("--max-chars", "10")
     assert second.returncode == 6 and "BUDGET" in second.stderr
+
+
+def test_the_chair_has_its_own_allowance(seat):
+    """The fault judged on PR #1044: the chair's ask exited 6 after the seats spent 4000 of 4000."""
+    # the seats spend the sitting's whole allowance ...
+    spent = seat("--max-chars", "10", STUB_SAY="y" * 50)
+    assert spent.returncode == 0 and "BUDGET" in spent.stdout
+    refused = seat("--max-chars", "10")
+    assert refused.returncode == 6
+    assert "seats allowance" in refused.stderr
+
+    # ... and the chair is NOT refused by what the seats spent
+    division = seat("--max-chars", "10", "--allowance", "chair", STUB_SAY="y" * 50)
+    assert division.returncode == 0, division.stderr
+    assert division.stdout.startswith("y")
+    assert "for the chair allowance" in division.stdout
+
+    # its own allowance is spent in its turn, and its refusal names whose budget ran out
+    verdict = seat("--max-chars", "10", "--allowance", "chair")
+    assert verdict.returncode == 6
+    assert "chair allowance" in verdict.stderr
 
 
 def test_with_a_pane_the_run_is_typed_into_that_pane(seat, tmp_path):
