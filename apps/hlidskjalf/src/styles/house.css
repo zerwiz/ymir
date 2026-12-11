@@ -293,8 +293,7 @@
 }
 /* Connections */
 .house-small {
-  font-size: 12px;
-  line-height: 1.4;
+  font: var(--ymir-s-caption) var(--ymir-font-body);
 }
 .house-gap {
   margin-left: var(--ymir-space-2);
