@@ -23,6 +23,7 @@ import argparse
 import base64
 import json
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -181,6 +182,14 @@ def cmd_check(me: client.Seat, args) -> int:
     return 0
 
 
+def on_the_heart(resolver: Resolver, *args: str) -> int:
+    """The heart's tree IS the record: its own files are committed in place, never sent to itself
+    (a log sent to the file that already holds it would be written twice)."""
+    env = {**os.environ, "YMIR_HOME": str(resolver.home()), "YMIR_HOME_DOOR": "0"}
+    door = resolver.root() / "bin" / "vault" / "home-sync.sh"
+    return subprocess.run(["bash", str(door), *args], env=env).returncode
+
+
 def cmd_plan(me: client.Seat, args) -> int:
     seed = Path(args.seed_file).read_text() if args.seed_file else ""
     try:
@@ -196,7 +205,8 @@ def cmd_plan(me: client.Seat, args) -> int:
 
 
 def cmd_migrate(me: client.Seat, args) -> int:
-    report = me.migrate(args.apply)
+    heart = mode(Resolver()) == "heart"
+    report = me.migrate(args.apply and not heart)
     print(f"migrate[{len(report['send'])}]{{send}}:")
     for rel in report["send"]:
         print(f"  {rel}")
@@ -206,6 +216,10 @@ def cmd_migrate(me: client.Seat, args) -> int:
     if not args.apply:
         print("dry run — nothing sent. Send them: home_door.py migrate --apply")
         return 0
+    if heart:
+        if not report["send"]:
+            return 0
+        return on_the_heart(Resolver(), "ship", "home: the heart commits its own files", *report["send"])
     flush = report.get("flush", {"refused": [], "down": "", "sent": []})
     say_refused(flush)
     if flush["down"]:
@@ -252,6 +266,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.verb == "check" and mode(resolver) == "off":
             print("the home door is not switched on for this fleet")
             return 0
+        if mode(resolver) == "heart" and args.verb in ("begin", "sync", "status", "ship"):
+            if args.verb == "ship":
+                return on_the_heart(resolver, "ship", args.message, *args.paths)
+            return on_the_heart(resolver, "status" if args.verb == "status" else "begin")
         me = seat(resolver)
         if args.verb == "append":
             report = me.append(args.path, args.line.encode())

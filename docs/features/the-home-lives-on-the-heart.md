@@ -15,38 +15,43 @@ keeps a copy for the day the heart is down. Two machines can no longer drift apa
 
 Do these in order.
 
-1. On the heart, update Ymir, then raise its services:
+1. On the heart, update Ymir, then raise its services and publish the new door:
 
    ```bash
    bin/fleet/fleet-ensure.sh ensure
+   systemctl --user restart door-ward
+   bin/fleet/fleet-ensure.sh doors --fix
    ```
 
-   You see `home-door` in the list of owed services.
+   You see `home-door` among the owed services, and port 8324 as `served`.
 
-2. On each seat, update Ymir. Then see what would move, without sending anything:
+2. On the heart, commit its own uncommitted files. Run it once without `--apply` first to read the list:
 
    ```bash
    YMIR_HOME_DOOR=1 bin/vault/home-door.sh migrate
+   YMIR_HOME_DOOR=1 bin/vault/home-door.sh migrate --apply
    ```
 
-   You see two lists: the files to send, and the files held with the reason.
-
-3. Add `"home_door": true` to `hodd/data/fleet.json`, ship it, and let each seat pull it:
+3. On the heart, add `"home_door": true` to `hodd/data/fleet.json` and ship it:
 
    ```bash
    bin/vault/home-sync.sh ship "fleet: the home door is on" hodd/data/fleet.json
    ```
 
-4. On each seat, send its files once, then start the 5 minute backup timer:
+4. On each seat, update Ymir, then send its files once. The same run brings the switch over:
 
    ```bash
-   bin/vault/home-door.sh migrate --apply
-   bin/vault/home-sync-clock.sh --install-timer
+   YMIR_HOME_DOOR=1 bin/vault/home-door.sh migrate
+   YMIR_HOME_DOOR=1 bin/vault/home-door.sh migrate --apply
+   bin/vault/home-door.sh mode
    ```
 
-5. Prove it from each seat:
+   You see two lists (to send, and held with the reason), then `seat`.
+
+5. On each seat, start the 5 minute backup timer and prove the road:
 
    ```bash
+   bin/vault/home-sync-clock.sh --install-timer
    bin/vault/home-door.sh check
    ```
 

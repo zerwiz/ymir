@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import socket
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -264,6 +266,24 @@ def test_the_door_refuses_what_must_not_enter(fleet):
     with pytest.raises(Exception, match="not an append-only log"):
         call("/v1/append", {"id": "a:2:abcdefghij", "seat": "a", "path": DOC, "content": content})
     assert git(fleet.heart, "status", "--porcelain") == ""
+
+
+def test_the_heart_commits_its_own_files_once(fleet, tmp_path):
+    (fleet.heart / "hodd/data").mkdir(parents=True)
+    registry = fleet.heart / "hodd/data/fleet.json"
+    registry.write_text(json.dumps({"heart": "heartbox", "home_door": True,
+                                    "hosts": {"heartbox": {"roles": ["heart"]}}}))
+    with open(fleet.heart / LOG, "a") as handle:
+        handle.write('{"n":1}\n')
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("YMIR_", "BROKK_"))}
+    env.update(HOME=str(tmp_path), YMIR_HOME=str(fleet.heart), YMIR_HOST="heartbox",
+               YMIR_HOME_DOOR_URL=f"http://127.0.0.1:{fleet.port}", YMIR_OFFLINE="1")
+    script = Path(__file__).resolve().parents[2] / "bin/vault/home_door.py"
+
+    subprocess.run([sys.executable, str(script), "migrate", "--apply"], env=env, capture_output=True, text=True)
+
+    assert (fleet.heart / LOG).read_text() == '{"n":0}\n{"n":1}\n'
+    assert fleet.says(LOG) == '{"n":0}\n{"n":1}\n'
 
 
 @pytest.mark.parametrize("path,data,why", [
