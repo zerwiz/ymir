@@ -18,7 +18,9 @@ It does four things before it calls the send a success:
 
 1. **reads the input box** of the target pane;
 2. **refuses** when the box holds text — it never clears it, because those words may be the
-   Allfather's;
+   Allfather's. The one exception is the arm holder's own pane: there the line goes by the holder's
+   wake queue, so it still arrives and the box keeps its words (that queue belongs to the arm
+   holder, so a worker's pane, and any pane on another machine, stays a refusal);
 3. **sends** with the right verb for that machine's herdr;
 4. **waits, then asks**, and resends once only if nothing landed.
 
@@ -52,7 +54,9 @@ eindri-send[1]{target,machine,pane,editor,road,sent,state,resent}:
 ```
 
 `editor` is what the box held (`empty`, `text`, `unknown`), `road` is the verb the far herdr offered
-(`prompt` on 0.9.x, `send` on 0.7.x), and `state` is what `herdr agent get` said afterwards.
+(`prompt` on 0.9.x, `send` on 0.7.x) or `wake-queue` when the box was full and the line went by the
+arm holder's queue, and `state` is what `herdr agent get` said afterwards (`queued` on the wake-queue
+road). `target` is what you named and `pane` is where the words went.
 
 `resent` says what the second look decided:
 
@@ -66,7 +70,9 @@ eindri-send[1]{target,machine,pane,editor,road,sent,state,resent}:
 ## Limits
 
 - **It never clears a box.** A refused send is the door's whole point: clear or send those words in
-  the pane itself, then call again.
+  the pane itself, then call again. Only the arm holder's own pane is delivered anyway, by its wake
+  queue: the queue is the holder's wire, and a line sent for a worker would wait in the holder's queue
+  instead of reaching the worker.
 - `unknown` in the `editor` column means the box could not be read (a harness drew it in a shape the
   reader does not know). The send proceeds and the door says so — read the pane afterwards.
 - A retry happens only when the status is **not** `working` **and** the screen shows no activity. A
@@ -79,14 +85,18 @@ eindri-send[1]{target,machine,pane,editor,road,sent,state,resent}:
 | What you see | What it means |
 |---|---|
 | `REFUSED — the input box of <pane> already holds someone's text` | exactly that; nothing was sent and nothing was cleared |
+| `and <pane> is not the arm holder's pane` | a worker's box (or one on another machine) with unsent words in it — clear or send it there; the wake queue reaches only the arm holder |
 | `no agent stands in <pane>` | the pane is a bare terminal, not a worker |
 | `no road to '<machine>'` | the fleet registry does not carry that machine; nothing was dialled |
 | `cannot find a way to speak to a pane there` | the far herdr has neither `agent prompt` nor `agent send`; check what that machine runs |
 | exit 5 | sent, but the worker never showed it was working — read the pane before sending again |
 
-Fix notes: `docs/fixes/agents/2026-11-14-the-brief-looks-before-it-types.md`.
+Fix notes: `docs/fixes/agents/2026-11-14-the-brief-looks-before-it-types.md`,
+`docs/fixes/agents/2026-12-10-a-full-box-queues-the-line.md`,
+`docs/fixes/agents/2026-12-11-the-queue-is-the-holders-only.md`.
 
 ## CHANGE LOG
 
 - 2026-11-14 — written with the change it describes (plan 293 part 5).
 - 2026-11-20 — an errand id is a target: the door reads the seat from `state/<id>.meta` (`seat_pane=`, else `window=`) instead of asking herdr for a name it cannot know, and `--resolve` answers the question without a send. The fault and its proof: `docs/fixes/agents/2026-11-20-the-errand-doors-find-the-seat.md`.
+- 2026-12-11 — a full box on the arm holder's own pane is delivered by its wake queue, and only there: a worker's pane or another machine's stays a refusal, the row names the `wake-queue` road and `queued` state, and the arm is stubbable in the test. Source: the judge's verdict on PR 1038, head `e95d98622b27`, items 1–4.
