@@ -228,6 +228,34 @@ else
   bad "skill-find did not find a word that lives only in a box skill's body"
 fi
 
+# ── 3c. --shelves names every shelf root and the index, from the same resolver ──
+shelves="$(bash "$IDX" --shelves 2>/dev/null)"
+if printf '%s\n' "$shelves" | grep -qx "home	$YMIR_HOME/.agents/skills" \
+   && printf '%s\n' "$shelves" | grep -qx "index	$INDEX_FILE" \
+   && [ "$(printf '%s\n' "$shelves" | cut -f1 | tr '\n' ' ')" = "ships local home box pi index " ]; then
+  ok "--shelves names the five shelves in precedence order and the index path"
+else
+  bad "--shelves answered: $shelves"
+fi
+
+# ── 3d. a retired skill leaves the index and the finder, and comes back when its line is taken out ──
+mkdir -p "$YMIR_HOME/.agents/skills/old-craft"
+printf -- '---\nname: old-craft\ndescription: A skill the operator retires.\n---\n' > "$YMIR_HOME/.agents/skills/old-craft/SKILL.md"
+bash "$IDX" >/dev/null 2>&1
+grep -q 'name: "old-craft"' "$INDEX_FILE" && ok "a new home skill is indexed" || bad "old-craft was not indexed"
+sleep 1; printf '# retired from the House gate\nold-craft\n' > "$YMIR_HOME/.agents/skills/.retired"
+if bash "$IDX" --check >/dev/null 2>&1; then bad "--check did not see a retire list newer than the index"; else ok "--check calls the index stale after a retirement"; fi
+bash "$IDX" >/dev/null 2>&1
+if ! grep -q 'name: "old-craft"' "$INDEX_FILE" && [ -f "$YMIR_HOME/.agents/skills/old-craft/SKILL.md" ]; then
+  ok "a retired skill leaves the index and stays on disk"
+else
+  bad "the retire list was not honoured"
+fi
+bash "$IDX" --check >/dev/null 2>&1 && ok "--check is green with a retired skill on disk" || bad "--check called a retired skill missing"
+printf '' > "$YMIR_HOME/.agents/skills/.retired"; bash "$IDX" >/dev/null 2>&1
+grep -q 'name: "old-craft"' "$INDEX_FILE" && ok "taking the line out restores the skill" || bad "the skill did not come back"
+rm -rf "$YMIR_HOME/.agents/skills/old-craft" "$YMIR_HOME/.agents/skills/.retired"; bash "$IDX" >/dev/null 2>&1
+
 mkdir -p "$YMIR_HOME/.agents/skills/nodesc"; printf '# no front matter\n' > "$YMIR_HOME/.agents/skills/nodesc/SKILL.md"
 if bash "$RFIND" --check 2>&1 >/dev/null | grep -q 'nodesc/SKILL.md'; then
   ok "skill-find --check names an unfindable skill"

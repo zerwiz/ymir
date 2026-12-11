@@ -39,6 +39,7 @@ const Stats = lazyGate(() => import('../gates/Stats'), 'Stats');
 const Managandr = lazyGate(() => import('../gates/Managandr'), 'Managandr');
 const Snotra = lazyGate(() => import('../gates/Snotra'), 'Snotra');
 const Mail = lazyGate(() => import('../gates/Mail'), 'Mail');
+const House = lazyGate(() => import('../gates/House'), 'House');
 
 function Stage() {
   const gate = useYmir((s) => s.gate);
@@ -85,6 +86,8 @@ function Stage() {
       return <Snotra />;
     case 'mail':
       return <Mail />;
+    case 'house':
+      return <House />;
     default:
       return <Fleet />;
   }

@@ -75,6 +75,20 @@ empty. `/api/plans` discovers the ledger (`YMIR_PLANS_DIR`, else
 `$YMIR_HOME/svartalfaheim/<realm>/{projects,workspace}/ymir/plans`), reads numbered files,
 and skips the retired `old-plans/` shelf whose numbers repeat the living ones.
 
+## The House gate — a room is a file (2026-12-11, plan 259 §15.9)
+
+`#/house` extends the house: skills, instructions, plugins, MCP connections, harness CLIs, snippets, themes.
+Each room is a VIEW and ACTIONS over a road that exists; it never keeps a second copy.
+
+- Server: `server/house/index.ts` reads `server/house/rooms/*.ts` (each exports `room`); `GET /api/house`
+  lists rooms and routes (the contract Bilskirnir and Landviði read). Helpers: `server/house/lib.ts`
+  (`run` bounded like `seatDoor`, `ownWindowOnly`, `homeShip` through `bin/vault/home-sync.sh`).
+- Page: `src/gates/House.tsx` reads `src/gates/house/*.tsx` with `import.meta.glob` (each exports `tab`).
+- Never add a room to a list; add the two files. `tests/house-cloth.test.ts` judges every House file for
+  colours, fonts and emoji; `tests/house-a11y-pass.js` is the in-page pass (names, 44 px, AA contrast).
+- A home skill is RETIRED (`.retired` on the shelf), never moved: the home door ships writes only (Rule 11).
+  Guide: `docs/features/the-house-gate.md`.
+
 ## Where the registries live (2026-09-30, plan 62)
 
 The example registries moved with the rename: **`workspace/` → `registry/`**.

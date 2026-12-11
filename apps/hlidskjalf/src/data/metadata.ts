@@ -128,6 +128,11 @@ export const GATE_META: Record<GateId, PageMeta> = {
     description:
       'The one mail desk: what needs you, what is unsure, what waits on an answer, and what was recorded. Read-only — Gná drafts, the Allfather sends.',
   },
+  house: {
+    title: 'House',
+    description:
+      'Extend the house: the skills on every shelf, the instructions every agent loads, plugins, MCP connections, the harness CLIs, shared snippets and themes — each through the road that already exists.',
+  },
 };
 
 function setMeta(attr: 'name' | 'property', key: string, content: string): void {

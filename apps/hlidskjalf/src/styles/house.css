@@ -1,0 +1,142 @@
+/* ============================================================
+   HLIDSKJALF — the House gate (plan 259 §15.9, track C)
+   Tokens only; the list, the fields and the editor are the Forge's.
+   ============================================================ */
+
+.house-gate .stage-head {
+  flex-wrap: wrap;
+  gap: var(--ymir-space-3);
+}
+.house-room {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ymir-space-3);
+}
+.house-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ymir-space-2);
+}
+.house-bar .grow {
+  flex: 1;
+}
+.house-error {
+  /* AA: the danger hue marks the edge; the words are bone */
+  color: var(--ymir-text-0);
+  margin: 0;
+  padding: var(--ymir-space-2) var(--ymir-space-3);
+  border-left: 3px solid var(--ymir-danger);
+  background: var(--ymir-danger-dim);
+}
+.house-note {
+  color: var(--ymir-text-1);
+  margin: 0;
+  padding: var(--ymir-space-2) var(--ymir-space-3);
+  border-left: 3px solid var(--realm-tint);
+  background: var(--ymir-bg-2);
+  white-space: pre-wrap;
+  font-family: var(--ymir-font-mono);
+  font-size: 12px;
+}
+.house-search {
+  background: var(--ymir-bg-0);
+  border: 1px solid var(--ymir-steel-1);
+  border-radius: var(--ymir-radius);
+  padding: 8px 10px;
+  color: var(--ymir-text-0);
+  font-family: var(--ymir-font-body);
+}
+.house-list {
+  max-height: 560px;
+}
+.house-tag {
+  font-family: var(--ymir-font-mono);
+  font-size: 10px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--ymir-steel-1);
+  color: var(--ymir-text-2);
+  white-space: nowrap;
+}
+.house-tag-home {
+  border-color: var(--realm-tint);
+  color: var(--realm-tint);
+}
+.house-tag-ships {
+  color: var(--ymir-text-1);
+}
+.house-tag-readonly {
+  border-style: dashed;
+}
+.house-tag-ok {
+  border-color: var(--ymir-ok);
+  color: var(--ymir-ok);
+}
+.house-tag-warn {
+  border-color: var(--ymir-warn);
+  color: var(--ymir-warn);
+}
+.house-tag-bad {
+  border-color: var(--ymir-danger);
+  color: var(--ymir-danger);
+}
+.house-path {
+  margin: 0;
+  word-break: break-all;
+}
+.house-editor {
+  min-height: 360px;
+}
+.house-pre {
+  margin: 0;
+  max-height: 220px;
+  overflow: auto;
+  font-family: var(--ymir-font-mono);
+  font-size: 11.5px;
+  color: var(--ymir-text-1);
+  background: var(--ymir-bg-0);
+  border: 1px solid var(--ymir-steel-1);
+  border-radius: var(--ymir-radius);
+  padding: var(--ymir-space-2) var(--ymir-space-3);
+  white-space: pre-wrap;
+}
+.house-actions {
+  gap: var(--ymir-space-2);
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+.house-danger {
+  border-color: color-mix(in srgb, var(--ymir-danger) 55%, transparent);
+  color: var(--ymir-danger);
+}
+.house-install .form-grid {
+  align-items: end;
+}
+.house-editor,
+.field textarea.house-editor {
+  font-family: var(--ymir-font-mono);
+  font-size: 12.5px;
+}
+/* Every control in the House is a 44 px target (the house cloth, docs/design.md). */
+.house-gate .btn,
+.house-gate .chip,
+.house-gate .stream-tab,
+.house-gate .house-search,
+.house-gate .field input,
+.house-gate summary {
+  min-height: 44px;
+}
+.house-gate summary {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.house-retired ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ymir-space-2);
+}
