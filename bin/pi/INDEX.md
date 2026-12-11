@@ -28,17 +28,18 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[23]{file,does,kind,verdict,disposition,callers,lines,state,help}:
-  "arm-pin-lib.sh","arm-pin-lib.sh — where the ARM's code lives: the pinned runtime, never a working tree.","lib","wired","keep",10,113,"unproven","-"
+bin[26]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+  "arm-pin-lib.sh","arm-pin-lib.sh — where the ARM's code lives: the pinned runtime, never a working tree.","lib","wired","keep",11,113,"unproven","-"
   "arm-pin.sh","arm-pin.sh — the pin's age and reach, as one fact on the board (plan 257 H8).","tool","wired","keep",2,130,"unproven","own"
   "arm.sh","arm.sh — the Gná arm, honestly: what the watch is, and whether THIS harness can arm it.","tool","tested","keep",86,227,"tested","own"
   "hnoss-ensure.sh","hnoss-ensure.sh — seat and check the Hnoss (OpenDesign) MCP bridge on a machine.","tool","tested","keep",3,201,"tested","own"
   "hnoss-mcp-launch.sh","hnoss-mcp-launch.sh — the door that seats the Hnoss (OpenDesign) MCP bridge on the","tool","tested","keep",1,234,"tested","forwards"
-  "logretta-council.sh","logretta-council.sh — the council's MODES: who divides the work, who is sent out, who rules.","tool","wired","keep",0,309,"unproven","own"
+  "logretta-council.sh","logretta-council.sh — the council's MODES: who divides the work, who is sent out, who rules.","tool","wired","keep",1,355,"unproven","own"
   "logretta-debate.sh","logretta-debate.sh — the council's second round: seats answering SEATS, not the Allfather.","tool","wired","keep",1,118,"unproven","own"
   "logretta-ensure.sh","logretta-ensure.sh — seat the council's roster on this machine.","tool","tested","keep",6,117,"tested","own"
-  "logretta-panes.sh","logretta-panes.sh — the council, in herdr: one pane per seat, so it can be watched.","tool","wired","keep",0,118,"unproven","own"
+  "logretta-panes.sh","logretta-panes.sh — the council, in herdr: one pane per seat, so it can be watched.","tool","wired","keep",1,157,"unproven","own"
   "logretta-report.sh","logretta-report.sh — the council's chain: every seat reports to the CHAIR, the chair rules.","tool","wired","keep",1,216,"unproven","own"
+  "logretta_seat.py","'''logretta_seat.py — one council seat: a read-only `pi` child, run where the operator can watch it.","tool","wired","keep",3,214,"unproven","own"
   "open-design.sh","open-design.sh — the Allfather's door to OpenDesign (Hnoss) on this seat.","tool","wired","keep",1,95,"unproven","stamped"
   "opendesign.sh","opendesign.sh — start / stop / status for OpenDesign (the design forge, Hnoss).","tool","wired","keep",1,90,"unproven","stamped"
   "pi-agent.sh","pi-agent.sh — run a Ymir agent on a LOCAL model with ITS OWN persona/mission","tool","wired","keep",0,83,"unproven","own"
@@ -51,10 +52,12 @@ bin[23]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "syn-watch-arm.sh","syn-watch-arm.sh — the ARM as a SERVICE, and this is its thin client.","tool","tested","keep",20,356,"tested","own"
   "syn-watch.sh","syn-watch.sh — Sýn as a SERVICE: one supervision watcher per home, seated","tool","tested","keep",10,54,"tested","own"
   "test_lease_fields.sh","test_lease_fields.sh — the arm lease carries many key=value fields after state= (seat= charter= host=","tool","wired","keep",0,31,"unproven","-"
+  "test_logretta_council.sh","The ward for the council's TWO ALLOWANCES, and for what a council does when its chair says nothing.","tool","wired","keep",0,114,"unproven","-"
+  "test_logretta_seat.py","'''A council seat can read, obeys the stack's timeout and budget, and runs in the pane it is given.'''","tool","wired","keep",0,102,"unproven","-"
   "tui-frame-check.sh","tui-frame-check.sh — prove that what the TUI writes to the terminal fits the terminal.","tool","wired","keep",0,162,"unproven","own"
 
-**Tally.** verdict: wired=17, tested=6
+**Tally.** verdict: wired=20, tested=6
 
-**Tally.** disposition: keep=23
+**Tally.** disposition: keep=26
 
-**Tally.** state: unproven=16, tested=6, no-caller=1
+**Tally.** state: unproven=19, tested=6, no-caller=1

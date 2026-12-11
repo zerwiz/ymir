@@ -29,7 +29,7 @@ The tree replaced a single register on 2026-11-06 (plan 211) so that a change in
 folder rewrites one file instead of colliding on every branch.
 
 bin[46]{file,does,kind,verdict,disposition,callers,lines,state,help}:
-  "autoboot-lib.sh","autoboot-lib.sh — the boot policy: fleet roles → the Ymir programs they owe.","lib","wired","keep",4,287,"unproven","-"
+  "autoboot-lib.sh","autoboot-lib.sh — the boot policy: fleet roles → the Ymir programs they owe.","lib","wired","keep",4,288,"unproven","-"
   "elixir_ensure.py","card:","tool","wired","keep",3,121,"unproven","own"
   "gitleaks_ensure.py","card:","tool","wired","keep",5,113,"unproven","own"
   "hermes-ensure.sh","hermes-ensure.sh — ensure the Hermes agent runtime is present.","tool","wired","keep",4,89,"unproven","own"
@@ -44,7 +44,7 @@ bin[46]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "release-health.sh","release-health.sh — can THIS directory serve the apps?","tool","wired","keep",4,330,"unproven","own"
   "release-lib.sh","release-lib.sh — the ONE place that knows where a release lives and how a flip happens.","lib","wired","keep",5,290,"unproven","-"
   "release-services.sh","release-services.sh — which long-running services run from a RELEASE, and whether that release is the pin.","tool","wired","keep",1,169,"unproven","own"
-  "release.sh","release.sh — Ymir runs from a RELEASE: a complete, built, proved copy behind one link (plan 275 S9; plans 80 and 226).","tool","wired","keep",10,407,"unproven","stamped"
+  "release.sh","release.sh — Ymir runs from a RELEASE: a complete, built, proved copy behind one link (plan 275 S9; plans 80 and 226).","tool","wired","keep",12,421,"unproven","stamped"
   "runtime-deploy.sh","runtime-deploy.sh — move the PINNED runtime checkout to the merged tree, and prove what is running.","tool","wired","keep",12,188,"unproven","own"
   "runtime-seat.sh","runtime-seat.sh — SEAT the pinned runtime: the checkout every Ymir service and app runs from (plan 269).","tool","wired","keep",8,88,"unproven","own"
   "test_arm_where_helm.py","'''test_arm_where_helm.py — every seat that hosts a helm owes the arm unit, whatever its role.","tool","wired","keep",0,64,"unproven","-"

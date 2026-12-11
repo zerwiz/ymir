@@ -35,7 +35,7 @@ bin[43]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "dispatch-profile.sh","dispatch-profile.sh — decide which Eindri dispatch profile is ACTIVE, and","tool","tested","keep",2,277,"tested","own"
   "fleet-apply.sh","fleet-apply.sh — apply fleet-wide preferences to every registered Eindri-home.","tool","wired","keep",1,83,"unproven","own"
   "fleet-deploy.sh","fleet-deploy.sh — refresh the machine's fleet services from THIS package.","tool","wired","keep",0,116,"unproven","own"
-  "fleet-ensure.sh","fleet-ensure.sh — the role-gated RAISE (plan 42's fleet services, plan 51's","tool","tested","keep",12,994,"tested","own"
+  "fleet-ensure.sh","fleet-ensure.sh — the role-gated RAISE (plan 42's fleet services, plan 51's","tool","tested","keep",12,1002,"tested","own"
   "fleet-status.sh","fleet-status.sh — the fleet, in one answer: every machine, the road that reached it, and its state (plan 232 R6,","tool","wired","keep",6,83,"unproven","own"
   "fleet-tell.sh","fleet-tell.sh — ONE road for talking to, and steering, any agent on any machine of the fleet.","tool","wired","keep",14,251,"unproven","own"
   "fleet-version.sh","fleet-version.sh — is the fleet on ONE version?","tool","tested","keep",1,99,"tested","own"
@@ -69,7 +69,7 @@ bin[43]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_seat_lock_unit.py","'''Every seat that hosts a helm owns the seat-lock unit, written from the register.","tool","wired","keep",0,92,"unproven","-"
   "topology.sh","topology.sh — what IS this machine in the fleet, and is it talking to the heart?","tool","tested","keep",8,139,"tested","own"
   "work.py","'''work.py — `ymir work`: the one door to the work road (plan 365).","tool","wired","keep",8,381,"unproven","own"
-  "work.sh","work.sh — `ymir work`: the one door to the work road (plan 365).","tool","tested","keep",18,13,"tested","forwards"
+  "work.sh","work.sh — `ymir work`: the one door to the work road (plan 365).","tool","tested","keep",19,13,"tested","forwards"
   "ymir-fleet.sh","ymir-fleet.sh — FLEET MODE, one command for npm users.","tool","wired","keep",0,19,"no-caller","own"
   "ymir-platform.sh","ymir-platform.sh — the portability layer.","tool","tested","keep",50,370,"tested","exempt"
 

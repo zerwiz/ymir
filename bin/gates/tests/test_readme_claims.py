@@ -91,6 +91,14 @@ class Claims(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout)
         self.assertNotIn("since-moved", done.stdout)
 
+    def test_a_fence_inside_the_change_log_does_not_close_it(self):
+        done = self.run_doc(
+            "## The door\n\n## CHANGE LOG\n\n```bash\n# comment\n```\n\n"
+            "- **2026-11-14** — written with `bin/since-moved.sh`.\n"
+        )
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertNotIn("since-moved", done.stdout)
+
     def test_a_nested_change_log_ends_with_its_parent_section(self):
         done = self.run_doc(
             "## The door\n\n### CHANGE LOG\n\n- **2026-11-14** — written with `bin/since-moved.sh`.\n\n"

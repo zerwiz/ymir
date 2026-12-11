@@ -159,7 +159,7 @@ bin[133]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "tutorial.md","Title","data","wired","keep",1,92,"-","-"
   "who.py","'''who.py — the roll: who was invited into the house's collaboration surfaces, and are they using them?","tool","wired","keep",4,390,"unproven","own"
   "work.py","'''work — start, stop and sweep: the three moments a task begins, ends, and is cleaned up after.","tool","wired","keep",9,278,"unproven","-"
-  "work.sh","work.sh — start, stop and sweep a task, so nothing it used is left behind (docs/how-we-work.md).","tool","tested","keep",18,10,"tested","-"
+  "work.sh","work.sh — start, stop and sweep a task, so nothing it used is left behind (docs/how-we-work.md).","tool","tested","keep",19,10,"tested","-"
   "worktree.sh","worktree.sh — one task, one worktree, and nothing left behind when it is finished (RULES/17, RULES/24).","tool","wired","migrate → src/ymir_runtime/worktree.py",7,13,"unproven","-"
   "worktrees.py","'''worktrees — one task, one worktree, and a lifecycle the kit enforces from creation to removal.","tool","wired","keep",2,415,"unproven","-"
 
