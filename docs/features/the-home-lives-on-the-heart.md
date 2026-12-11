@@ -1,0 +1,91 @@
+# The home lives on the heart
+
+## What it is
+
+Your private home has one writer: the heart, your always-on machine. Every other machine sends its changes there and
+keeps a copy for the day the heart is down. Two machines can no longer drift apart or take the same plan number.
+
+## What you need
+
+- A fleet with a heart named in `hodd/data/fleet.json`, reachable on your tailnet.
+- A door token for each seat: `bin/ward/door-token.sh issue <seat>` (once).
+- `git` and `python3` on every machine.
+
+## Turn it on
+
+Do these in order.
+
+1. On the heart, update Ymir, then raise its services:
+
+   ```bash
+   bin/fleet/fleet-ensure.sh ensure
+   ```
+
+   You see `home-door` in the list of owed services.
+
+2. On each seat, update Ymir. Then see what would move, without sending anything:
+
+   ```bash
+   YMIR_HOME_DOOR=1 bin/vault/home-door.sh migrate
+   ```
+
+   You see two lists: the files to send, and the files held with the reason.
+
+3. Add `"home_door": true` to `hodd/data/fleet.json`, ship it, and let each seat pull it:
+
+   ```bash
+   bin/vault/home-sync.sh ship "fleet: the home door is on" hodd/data/fleet.json
+   ```
+
+4. On each seat, send its files once, then start the 5 minute backup timer:
+
+   ```bash
+   bin/vault/home-door.sh migrate --apply
+   bin/vault/home-sync-clock.sh --install-timer
+   ```
+
+5. Prove it from each seat:
+
+   ```bash
+   bin/vault/home-door.sh check
+   ```
+
+   You see `a write lands on the heart and the backup is fresh`.
+
+## Use it
+
+Nothing new to learn. Edit as before:
+
+```bash
+bin/vault/home-sync.sh begin
+bin/vault/home-sync.sh ship "what I changed" path/to/file.md
+```
+
+See what is waiting:
+
+```bash
+bin/vault/home-sync.sh status
+```
+
+## Notes and limits
+
+- **Logs never conflict.** The runes, the message logs, the well log and the daily log are only ever added to. They
+  travel by themselves every 5 minutes.
+- **Heart down:** you read your backup. Your writes wait in a journal and are sent in order later. You cannot take a
+  new plan number until the heart answers.
+- **A file you have changed and not shipped is never overwritten** by the backup refresh.
+- One write is limited to about 12 MB.
+- The canary shows a "Needs you" row when writes are waiting, when one was refused, or when the backup is stale.
+
+## If it does not work
+
+| You see | Do this |
+|---|---|
+| `REFUSED — stale base` | Someone changed the file first. Run `bin/vault/home-door.sh take <file>`. Your version is set aside, the heart's takes its place. Make your change again and ship. |
+| `QUEUED — the heart does not answer` | Nothing is lost. Check the heart is on. The writes go when it answers. |
+| `the bearer token is not one this door knows` | Issue this seat a token: `bin/ward/door-token.sh issue <seat>`. |
+| You want the old behaviour back | Set `"home_door": false` in `hodd/data/fleet.json` on each machine. |
+
+## CHANGE LOG
+
+- **2026-12-11** — an Eindri (errand heart-home-door): written with the feature (plan 126).

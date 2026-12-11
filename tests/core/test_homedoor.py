@@ -1,0 +1,304 @@
+"""The home door, against real git repositories and a real listener on loopback.
+
+The four proofs of the errand come first: a stale write is refused, an append never conflicts, the
+journal flushes in order after an outage, and a plan number is unique under two seats at once.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import socket
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+from ymir.homedoor import client, server
+from ymir.homedoor.common import hold_reason
+
+LOG = "hodd/memory/comms/telegram.jsonl"
+DOC = "hodd/notes.md"
+LEDGER = "svartalfaheim/r/projects/p/plans"
+
+
+def git(path: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(path), *args], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def identify(path: Path) -> None:
+    for key, value in (("user.name", "tester"), ("user.email", "tester@example.org"), ("commit.gpgsign", "false")):
+        git(path, "config", key, value)
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+class Fleet:
+    def __init__(self, tmp: Path):
+        self.tmp, self.port, self.server = tmp, free_port(), None
+        self.heart = tmp / "heart"
+        subprocess.run(["git", "init", "-q", "-b", "main", str(self.heart)], check=True)
+        identify(self.heart)
+        for rel, text in ((DOC, "one\n"), (LOG, '{"n":0}\n'), (f"{LEDGER}/README.md", "# Plans\n\n"),
+                          (f"{LEDGER}/007-old.md", "# Plan 7\n"), (".gitignore", "hodd/secrets/\n")):
+            (self.heart / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.heart / rel).write_text(text)
+        git(self.heart, "add", ".")
+        git(self.heart, "commit", "-qm", "base")
+        self.store = server.Store(self.heart)
+
+    def up(self) -> None:
+        self.server = server.make_server(self.store, self.port)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def down(self) -> None:
+        if self.server:
+            self.server.shutdown()
+            self.server.server_close()
+            self.server = None
+
+    def seat(self, name: str) -> client.Seat:
+        home = self.tmp / name
+        subprocess.run(["git", "clone", "-q", str(self.heart), str(home)], check=True)
+        identify(home)
+        return client.Seat(home, self.tmp / f"{name}-state", client.Heart(f"http://127.0.0.1:{self.port}", timeout=20), name)
+
+    def says(self, rel: str) -> str:
+        return git(self.heart, "show", f"HEAD:{rel}") + "\n"
+
+
+@pytest.fixture
+def fleet(tmp_path):
+    world = Fleet(tmp_path)
+    world.up()
+    yield world
+    world.down()
+
+
+def write(seat: client.Seat, rel: str, text: str) -> None:
+    (seat.home / rel).parent.mkdir(parents=True, exist_ok=True)
+    (seat.home / rel).write_text(text)
+
+
+def add_line(seat: client.Seat, rel: str, line: str) -> None:
+    with open(seat.home / rel, "a") as handle:
+        handle.write(line + "\n")
+
+
+# ── the four proofs ─────────────────────────────────────────────────────────
+def test_a_stale_write_is_refused_and_nothing_is_lost(fleet):
+    a, b = fleet.seat("a"), fleet.seat("b")
+    write(a, DOC, "from a\n")
+    write(b, DOC, "from b\n")
+    assert a.ship("a edits", [DOC])["refused"] == []
+
+    report = b.ship("b edits", [DOC])
+
+    assert len(report["refused"]) == 1 and "stale base" in report["refused"][0]
+    assert fleet.says(DOC) == "from a\n"
+    assert (b.home / DOC).read_text() == "from b\n", "the loser's own file is left as it wrote it"
+    assert len(b.refused()) == 1 and b.pending() == []
+    # a second try without reading the new copy is still stale, even after the backup moved on
+    b.refresh()
+    assert b.ship("b again", [DOC])["refused"]
+    assert fleet.says(DOC) == "from a\n"
+
+
+def test_a_refused_seat_takes_the_hearts_copy_and_ships_again(fleet):
+    a, b = fleet.seat("a"), fleet.seat("b")
+    write(a, DOC, "from a\n")
+    a.ship("a", [DOC])
+    write(b, DOC, "from b\n")
+    assert b.ship("b", [DOC])["refused"]
+
+    aside = b.take(DOC)
+
+    assert aside.read_text() == "from b\n" and (b.home / DOC).read_text() == "from a\n"
+    write(b, DOC, "from a\nand b\n")
+    assert b.ship("b again", [DOC])["refused"] == []
+    assert fleet.says(DOC) == "from a\nand b\n"
+
+
+def test_appends_from_two_seats_at_once_never_conflict(fleet):
+    seats = [fleet.seat("a"), fleet.seat("b")]
+    for round_ in range(3):
+        for seat in seats:
+            add_line(seat, LOG, f'{{"seat":"{seat.name}","n":{round_}}}')
+        results = []
+        threads = [threading.Thread(target=lambda s=s: results.append(s.ship("log", [LOG]))) for s in seats]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        assert [r["refused"] for r in results] == [[], []]
+
+    lines = fleet.says(LOG).splitlines()
+    assert len(lines) == 7 and len(set(lines)) == 7, lines
+    for seat in seats:
+        seat.sync()
+        assert (seat.home / LOG).read_text() == fleet.says(LOG)
+        assert git(seat.home, "status", "--porcelain") == ""
+
+
+def test_the_journal_flushes_in_order_after_an_outage(fleet):
+    seat = fleet.seat("a")
+    fleet.down()
+    for step in ("two", "three", "four"):
+        write(seat, DOC, f"{step}\n")
+        report = seat.ship(f"step {step}", [DOC])
+        assert report["down"] and not report["refused"]
+        add_line(seat, LOG, f'{{"step":"{step}"}}')
+        seat.ship(f"log {step}", [LOG])
+    assert len(seat.pending()) == 6
+    assert fleet.says(DOC) == "one\n"
+
+    fleet.up()
+    report = seat.sync()
+
+    assert report["refused"] == [] and report["depth"] == 0
+    subjects = git(fleet.heart, "log", "--reverse", "--format=%s").splitlines()[1:]
+    assert subjects == ["step two", "log two", "step three", "log three", "step four", "log four"]
+    assert fleet.says(DOC) == "four\n"
+    assert [json.loads(x).get("step") for x in fleet.says(LOG).splitlines()[1:]] == ["two", "three", "four"]
+    assert git(seat.home, "status", "--porcelain") == ""
+
+
+def test_a_plan_number_is_unique_under_two_seats_at_once(fleet):
+    seats = [fleet.seat("a"), fleet.seat("b")]
+    got, errors = [], []
+
+    def claim(seat, i):
+        try:
+            got.append(seat.claim_plan(LEDGER, f"__PAD__-{seat.name}{i}.md", "# Plan __N__\n",
+                                       "| __N__ | [x](__FILE__) | open |", "", 0))
+        except Exception as error:  # pragma: no cover - shown by the assert
+            errors.append(error)
+
+    threads = [threading.Thread(target=claim, args=(s, i)) for i in range(5) for s in seats]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert errors == []
+    assert sorted(a["number"] for a in got) == list(range(8, 18))
+    index = fleet.says(f"{LEDGER}/README.md")
+    assert all(f"| {n} |" in index for n in range(8, 18))
+    for answer in got:
+        assert fleet.says(answer["path"]) == f"# Plan {answer['number']}\n"
+
+
+# ── the rest of the contract ────────────────────────────────────────────────
+def test_the_heart_pushes_off_site_and_stages_nothing_of_its_own(fleet, tmp_path):
+    origin = tmp_path / "origin.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+    git(fleet.heart, "remote", "add", "origin", str(origin))
+    git(fleet.heart, "push", "-q", "origin", "main")
+    fleet.store.pusher = server.Pusher(fleet.heart, Path(__file__).resolve().parents[2])
+    seat = fleet.seat("a")
+    (fleet.heart / DOC).write_text("a process on the heart is half way\n")
+
+    add_line(seat, LOG, '{"n":1}')
+    assert seat.ship("log", [LOG])["refused"] == []
+
+    head = git(fleet.heart, "rev-parse", "HEAD")
+    for _ in range(200):
+        if git(origin, "rev-parse", "main") == head:
+            break
+        time.sleep(0.1)
+    assert git(origin, "rev-parse", "main") == head
+    assert git(fleet.heart, "status", "--porcelain") == f"M {DOC}"
+
+
+def test_a_replayed_append_lands_once(fleet):
+    request = {"id": "a:1:0123456789", "seat": "a", "path": LOG, "content": base64.b64encode(b'{"n":1}\n').decode()}
+    fleet.store.append(request)
+    for record in fleet.store.applied.glob("*.json"):
+        record.unlink()           # the record was lost: the commit's own id still stops a second line
+    assert fleet.store.append(request)["repeated"]
+    assert fleet.says(LOG).count('{"n":1}') == 1
+
+
+def test_several_edits_of_one_file_chain_before_the_backup_moves(fleet):
+    seat = fleet.seat("a")
+    for text in ("two\n", "three\n"):
+        write(seat, DOC, text)
+        assert seat.ship("edit", [DOC])["refused"] == []
+    assert fleet.says(DOC) == "three\n"
+
+
+def test_the_backup_follows_the_heart_and_keeps_what_was_not_shipped(fleet):
+    a, b = fleet.seat("a"), fleet.seat("b")
+    write(b, DOC, "b is still writing\n")
+    add_line(b, LOG, '{"unsent":true}')
+    write(a, DOC, "from a\n")
+    write(a, "hodd/new.md", "new\n")
+    add_line(a, LOG, '{"from":"a"}')
+    a.ship("a", [DOC, "hodd/new.md", LOG])
+
+    refreshed = b.refresh()
+
+    assert refreshed["held"] == [DOC]
+    assert (b.home / DOC).read_text() == "b is still writing\n"
+    assert (b.home / "hodd/new.md").read_text() == "new\n"
+    assert (b.home / LOG).read_text() == '{"n":0}\n{"from":"a"}\n{"unsent":true}\n'
+    assert git(b.home, "rev-parse", "HEAD") == git(fleet.heart, "rev-parse", "HEAD")
+    b.sync()
+    assert fleet.says(LOG) == '{"n":0}\n{"from":"a"}\n{"unsent":true}\n'
+
+
+def test_the_door_refuses_what_must_not_enter(fleet):
+    seat = fleet.seat("a")
+    call = seat.heart.call
+    content = base64.b64encode(b"x").decode()
+    for path in ("../outside", "/etc/passwd", ".git/config", "hodd/secrets/platform.env"):
+        with pytest.raises(Exception) as refused:
+            call("/v1/write", {"id": "a:1:abcdefghij", "seat": "a",
+                               "files": [{"path": path, "base": "absent", "content": content}]})
+        assert "Down" not in type(refused.value).__name__, path
+    with pytest.raises(Exception, match="not an append-only log"):
+        call("/v1/append", {"id": "a:2:abcdefghij", "seat": "a", "path": DOC, "content": content})
+    assert git(fleet.heart, "status", "--porcelain") == ""
+
+
+@pytest.mark.parametrize("path,data,why", [
+    ("config/cron.yaml.pre-role-gate.bak", b"", "backup"),
+    ("hodd/x.md.bak", b"", "backup"),
+    ("config/agents.yaml", b"", "per-seat"),
+    ("hodd/state/approvals/a.json", b"", "retired"),  # retired-path-ok: the hold under test
+    ("hodd/notes.md", b"token = 'abcdefghijklmnopqrstuvwxyz012345'", "secret-like"),
+    ("hodd/notes.md", b"-----BEGIN OPENSSH " + b"PRIVATE KEY-----", "secret-like"),
+    ("hodd/notes.md", b"a plain note about a token", ""),
+])
+def test_the_migration_holds(path, data, why):
+    assert (why in hold_reason(path, data)) if why else hold_reason(path, data) == ""
+
+
+def test_migration_sends_by_name_once_and_never_overwrites_the_heart(fleet):
+    seat, other = fleet.seat("a"), fleet.seat("b")
+    write(seat, "hodd/mine.md", "uncommitted\n")
+    write(seat, "config/cron.yaml.bak", "old\n")
+    write(seat, "hodd/leak.md", "api_key=abcdefghijklmnopqrstuvwxyz0123\n")
+    write(seat, DOC, "a's stale edit\n")
+    git(seat.home, "commit", "-qm", "never pushed", "--", DOC)
+    write(other, DOC, "the newer truth\n")
+    other.ship("b", [DOC])
+
+    dry = seat.migrate(apply=False)
+    assert dry["send"] == ["hodd/mine.md", DOC] or dry["send"] == [DOC, "hodd/mine.md"]
+    assert {p for p, _ in dry["held"]} == {"config/cron.yaml.bak", "hodd/leak.md"}
+    assert not (fleet.heart / "hodd/mine.md").exists()
+
+    done = seat.migrate(apply=True)
+
+    assert fleet.says("hodd/mine.md") == "uncommitted\n"
+    assert fleet.says(DOC) == "the newer truth\n"
+    assert len(done["flush"]["refused"]) == 1
+    assert (seat.home / DOC).read_text() == "a's stale edit\n"
+    assert git(seat.home, "for-each-ref", "refs/ymir/before-door"), "the unpushed commit keeps a ref"
+    assert not (fleet.heart / "hodd/leak.md").exists()

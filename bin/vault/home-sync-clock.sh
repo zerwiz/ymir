@@ -10,10 +10,13 @@
 # ahead. It NEVER commits: a scratch file written seconds earlier must not travel (the staging discipline),
 # and a dirty tree is REPORTED, not swept.
 #
+# THE HOME DOOR (plan 126): on a seat that writes through the heart, one pass is `home_door.py sync`
+# (send the logs and the journal, refresh the backup) and the timer is every 5 minutes.
+#
 # Usage: home-sync-clock.sh [--dry-run] [--install-timer]
 # Exit: 0 ok · 1 a fault (named) · 3 refused (dirty tree or a real conflict).
 case "${1-}" in
-  -h|--help) sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
 esac
 set -uo pipefail
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -23,15 +26,18 @@ H=""; declare -f ymir_home_root >/dev/null 2>&1 && ymir_home_root H 2>/dev/null
 # The one resolver says where the home is (defaults-guard); a home it cannot name is a fault, never a guess.
 [ -n "$H" ] || { printf 'home-sync-clock: the resolver (bin/vault/hoard-lib.sh) named no home\n' >&2; exit 1; }
 HOME_DIR="$H"
+DOOR_MODE="$(YMIR_HOME="$HOME_DIR" python3 "$SELF_DIR/home_door.py" mode 2>/dev/null || echo off)"
+EVERY=60min; [ "$DOOR_MODE" = seat ] && EVERY=5min
 DRY=0
 for a in "$@"; do case "$a" in --install-timer) TIMER=1;; --dry-run) DRY=1;; esac; done
 if [ "${TIMER:-0}" = 1 ]; then
   U="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"; mkdir -p "$U"
   printf '[Unit]\nDescription=home-sync-clock — pull, then push if clean and ahead\n\n[Service]\nType=oneshot\nWorkingDirectory=%s\nExecStart=/usr/bin/env bash %s/bin/vault/home-sync-clock.sh\n' "$ROOT" "$ROOT" >"$U/home-sync-clock.service"
-  printf '[Unit]\nDescription=home-sync-clock — hourly\n\n[Timer]\nOnBootSec=10min\nOnUnitActiveSec=60min\nAccuracySec=2min\nUnit=home-sync-clock.service\n\n[Install]\nWantedBy=timers.target\n' >"$U/home-sync-clock.timer"
+  printf '[Unit]\nDescription=home-sync-clock — every %s\n\n[Timer]\nOnBootSec=2min\nOnUnitActiveSec=%s\nAccuracySec=30s\nUnit=home-sync-clock.service\n\n[Install]\nWantedBy=timers.target\n' "$EVERY" "$EVERY" >"$U/home-sync-clock.timer"
   systemctl --user daemon-reload 2>/dev/null || true
-  systemctl --user enable --now home-sync-clock.timer >/dev/null 2>&1 || true
-  printf 'installed,home-sync-clock.timer,%s,60min\n' "$(systemctl --user is-active home-sync-clock.timer 2>/dev/null)"
+  systemctl --user enable home-sync-clock.timer >/dev/null 2>&1 || true
+  systemctl --user restart home-sync-clock.timer >/dev/null 2>&1 || true
+  printf 'installed,home-sync-clock.timer,%s,%s\n' "$(systemctl --user is-active home-sync-clock.timer 2>/dev/null)" "$EVERY"
   exit 0
 fi
 [ -d "$HOME_DIR/.git" ] || { printf 'home-sync-clock: no home repo at %s\n' "$HOME_DIR" >&2; exit 1; }
@@ -43,7 +49,15 @@ fi
 # one machine, so a fresh clone had the `.gitattributes` and no filter — and would have committed
 # raw mail. This call is the mend; `home-sync.sh ship` then REFUSES a filtered path it cannot redact.
 [ -f "$ROOT/bin/vault/home-sync.sh" ] && bash "$ROOT/bin/vault/home-sync.sh" setup >/dev/null 2>&1 || true
+if [ "$DOOR_MODE" = seat ]; then
+  [ "$DRY" = 1 ] && { printf 'would-sync,home-door\n'; exit 0; }
+  YMIR_HOME="$HOME_DIR" exec python3 "$SELF_DIR/home_door.py" sync
+fi
 cd "$HOME_DIR" || exit 1
+# on the heart the clock and the door take turns
+if [ "$DOOR_MODE" = heart ] && command -v flock >/dev/null 2>&1; then
+  exec 8>>"$(git rev-parse --absolute-git-dir)/ymir-home-door.lock"; flock -w 120 8 || exit 1
+fi
 # THE RECORDS THE HOUSE WRITES ITSELF are committed by the clock; anything else holds it. The runes and the
 # room files are append-only unions written by the arm on every cycle — they are not scratch, and leaving them
 # uncommitted is what blocked every reconciliation for days.

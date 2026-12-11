@@ -24,7 +24,7 @@ No value is ever printed by issue, rotate or revoke, logged, or written to a con
 Every issue, rotation, revocation and refusal is one Rune.
 
 Env: YMIR_HOST - YMIR_FLEET_REGISTRY - YMIR_MCP_WELL_PORT - YMIR_CARDS_PORT - YMIR_MCP_SKILLS_PORT
-     YMIR_MCP_TICKETS_PORT - YMIR_MCP_SNOTRA_PORT - YMIR_A2A_DIRECTORY_PORT
+     YMIR_MCP_TICKETS_PORT - YMIR_MCP_SNOTRA_PORT - YMIR_HOME_DOOR_PORT - YMIR_A2A_DIRECTORY_PORT
      YMIR_DOOR_WARD_OFFSET (20000) - YMIR_DOOR_FORWARD_PORT (17777)
 """
 from __future__ import annotations
@@ -64,7 +64,8 @@ def door_ports() -> list[int]:
     """The record doors and the a2a directory, from the same knobs the gateway reads (RULES/07)."""
     return [env_port("YMIR_MCP_WELL_PORT", 8317), env_port("YMIR_CARDS_PORT", 8318),
             env_port("YMIR_MCP_SKILLS_PORT", 8319), env_port("YMIR_MCP_TICKETS_PORT", 8320),
-            env_port("YMIR_MCP_SNOTRA_PORT", 8321), directory_port()]
+            env_port("YMIR_MCP_SNOTRA_PORT", 8321), env_port("YMIR_HOME_DOOR_PORT", 8324),  # allow-port: ymir/resolve.py's home_door
+            directory_port()]
 
 
 def directory_port() -> int:

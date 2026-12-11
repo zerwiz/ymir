@@ -1,0 +1,437 @@
+"""A seat's side: every write is journaled first, then sent to the heart in order.
+
+The heart being down is not a different code path: the journal simply does not drain. The seat's
+clone is a backup, moved forward from the heart's commits; a file the seat has changed and not yet
+shipped is never overwritten, and keeps the base it was edited from.
+
+Local state (this seat's own, never in the home): journal/ · refused/ · taken/ · state.json
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import os
+import subprocess
+import tempfile
+import time
+import uuid
+from collections import Counter
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode, urlsplit
+from urllib.request import ProxyHandler, Request, build_opener
+
+from ymir.homedoor.common import (ABSENT, DoorError, Repo, hold_reason, is_append_only, is_log, locked,
+                                  safe_path, write_atomic)
+
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
+CHUNK = 4 * 1024 * 1024
+
+
+class Down(Exception):
+    """The heart did not answer, or could not apply the request now. The write stays queued."""
+
+
+class Heart:
+    def __init__(self, url: str, token=lambda: "", timeout: float = 90):
+        self.url, self.token, self.timeout = url.rstrip("/"), token, timeout
+        # never through a proxy: the token goes to the heart and nowhere else
+        self.opener = build_opener(ProxyHandler({}))
+
+    def call(self, path: str, body: dict | None = None, raw: bool = False, timeout: float | None = None):
+        request = Request(self.url + path, data=None if body is None else json.dumps(body).encode(),
+                          headers={"Content-Type": "application/json"})
+        if urlsplit(self.url).hostname not in LOOPBACK_HOSTS:
+            token = self.token()
+            if token:
+                request.add_header("Authorization", token)
+        try:
+            with self.opener.open(request, timeout=timeout or self.timeout) as answer:
+                data = answer.read()
+        except HTTPError as error:
+            try:
+                said = json.loads(error.read())
+            except (ValueError, OSError):
+                said = {}
+            message = said.pop("error", f"the heart answered HTTP {error.code}")
+            # 401: the token is not accepted yet; 5xx: the heart cannot do it now. Both are retried.
+            if error.code == 401 or error.code >= 500:
+                raise Down(message) from error
+            raise DoorError(message, error.code, **said) from error
+        except (URLError, OSError, TimeoutError) as error:
+            raise Down(f"the heart does not answer ({getattr(error, 'reason', error)})") from error
+        return data if raw else json.loads(data)
+
+
+class Seat:
+    def __init__(self, home: Path, state: Path, heart: Heart, name: str):
+        self.home, self.state, self.heart, self.name = Path(home), Path(state), heart, name
+        self.repo = Repo(self.home)
+        for sub in ("journal", "refused", "taken"):
+            (self.state / sub).mkdir(parents=True, exist_ok=True)
+
+    # ── the seat's notes ─────────────────────────────────────────────────────
+    def notes(self) -> dict:
+        try:
+            notes = json.loads((self.state / "state.json").read_text())
+        except (OSError, ValueError):
+            notes = {}
+        for key, empty in (("held", {}), ("known", {}), ("refreshed_at", 0), ("seq", 0)):
+            notes.setdefault(key, empty)
+        return notes
+
+    def save(self, notes: dict) -> None:
+        write_atomic(self.state / "state.json", json.dumps(notes, indent=1).encode())
+
+    def lock(self):
+        return locked(self.state / "lock")
+
+    # ── the journal ──────────────────────────────────────────────────────────
+    def pending(self) -> list[tuple[Path, dict]]:
+        return [(f, json.loads(f.read_text())) for f in sorted((self.state / "journal").glob("*.json"))]
+
+    def refused(self) -> list[Path]:
+        return sorted((self.state / "refused").glob("*.json"))
+
+    def _queue(self, notes: dict, kind: str, body: dict) -> str:
+        notes["seq"] += 1
+        key = f"{self.name}:{notes['seq']}:{uuid.uuid4().hex}"
+        entry = {"kind": kind, "ts": int(time.time()), "body": {**body, "id": key, "seat": self.name}}
+        # the sequence is saved before the entry: a number is never used twice
+        self.save(notes)
+        write_atomic(self.state / "journal" / f"{notes['seq']:012d}.json", json.dumps(entry).encode())
+        return key
+
+    def flush(self) -> dict:
+        """Send the journal, oldest first. Stops at the first sign the heart is away; a write the
+        heart refuses is moved to refused/ with its reason and never dropped."""
+        report = {"sent": [], "refused": [], "down": ""}
+        notes = self.notes()
+        for file, entry in self.pending():
+            try:
+                answer = self.heart.call(f"/v1/{entry['kind']}", entry["body"])
+            except Down as why:
+                report["down"] = str(why)
+                break
+            except DoorError as why:
+                entry["why"] = str(why)
+                write_atomic(self.state / "refused" / file.name, json.dumps(entry).encode())
+                file.unlink()
+                report["refused"].append(str(why))
+                continue
+            for rel, blob in answer.get("hashes", {}).items():
+                notes["known"][rel] = {"hash": blob, "commit": answer["commit"]}
+                notes["held"].pop(rel, None)
+            report["sent"].append(entry["body"]["id"])
+            self.save(notes)
+            file.unlink()
+        return report
+
+    # ── what a seat sends ────────────────────────────────────────────────────
+    def base_of(self, rel: str, notes: dict) -> str:
+        """The hash the seat's edit was made from."""
+        base = ""
+        for _, entry in self.pending():
+            for row in entry["body"].get("files", []):
+                if row["path"] == rel:
+                    base = self.repo.hash_bytes(rel, base64.b64decode(row["content"]))
+        if base:
+            return base
+        known = notes["known"].get(rel)
+        if known and not self.repo.is_ancestor(known["commit"], "HEAD"):
+            return known["hash"]
+        return notes["held"].get(rel) or self.repo.blob("HEAD", rel)
+
+    def _taken_file(self, rel: str) -> Path:
+        return self.state / "taken" / hashlib.sha256(rel.encode()).hexdigest()
+
+    def new_lines(self, rel: str, local: bytes, notes: dict) -> tuple[bytes, bytes] | None:
+        """(lines not yet queued, the log as queued after this), or None when the file was
+        edited rather than appended to."""
+        taken = self._taken_file(rel)
+        before = taken.read_bytes() if taken.is_file() else self.repo.content(self.base_of(rel, notes))
+        if local.startswith(before):
+            tail = local[len(before):]
+            tail = tail[:tail.rfind(b"\n") + 1]        # a half-written line waits for the next pass
+            return tail, before + tail
+        if not is_log(rel):
+            return None
+        have = Counter(before.splitlines(keepends=True))
+        added = []
+        for line in local.splitlines(keepends=True):
+            if have[line]:
+                have[line] -= 1
+            elif line.endswith(b"\n"):
+                added.append(line)
+        return b"".join(added), local
+
+    def _queue_append(self, notes: dict, rel: str, tail: bytes, after: bytes, message: str) -> int:
+        count, start = 0, 0
+        while start < len(tail):
+            end = len(tail) if len(tail) - start <= CHUNK else tail.rfind(b"\n", start, start + CHUNK) + 1
+            end = end if end > start else len(tail)
+            self._queue(notes, "append", {"path": rel, "message": message,
+                                          "content": base64.b64encode(tail[start:end]).decode()})
+            count, start = count + 1, end
+        write_atomic(self._taken_file(rel), after)
+        return count
+
+    def changed_files(self, named: str) -> list[str]:
+        rel = safe_path(self.home, named.rstrip("/"))
+        target = self.home / rel
+        if target.is_dir():
+            listed = self.repo.run("ls-files", "-z", "-m", "-o", "--exclude-standard", "--", rel).stdout
+            return sorted({p for p in listed.decode().split("\0") if p and (self.home / p).is_file()})
+        if not target.is_file():
+            if self.repo.tracked(rel):
+                raise DoorError(f"refusing to delete tracked {rel} (Rule 11 — retire by moving)")
+            raise DoorError(f"no such file in the home: {rel}")
+        if self.repo.ignored(rel):
+            raise DoorError(f"{rel} is ignored by the home — nothing new there enters by this door")
+        return [rel]
+
+    def queue_paths(self, message: str, paths: list[str]) -> int:
+        """Journal the named paths: logs as appends, everything else as one base-checked write."""
+        queued = 0
+        with self.lock():
+            notes = self.notes()
+            writes = []
+            for rel in [r for named in paths for r in self.changed_files(named)]:
+                local = self.repo.cleaned(rel)
+                if is_append_only(self.repo, rel):
+                    found = self.new_lines(rel, local, notes)
+                    if found is not None:
+                        if found[0]:
+                            queued += self._queue_append(notes, rel, found[0], found[1], message)
+                        continue
+                base = self.base_of(rel, notes)
+                if self.repo.hash_bytes(rel, local) != base:
+                    writes.append({"path": rel, "base": base, "content": base64.b64encode(local).decode()})
+            if writes:
+                self._queue(notes, "write", {"message": message, "files": writes})
+                queued += 1
+        return queued
+
+    def collect_logs(self) -> int:
+        """The logs the house writes by itself (runes, messages, the daily) travel without a ship."""
+        listed = self.repo.run("ls-files", "-z", "-m", "-o", "--exclude-standard").stdout.decode()
+        logs = [p for p in sorted(set(listed.split("\0")))
+                if p and (self.home / p).is_file() and is_append_only(self.repo, p) and is_log_or_daily(p)
+                and not self.repo.unfiltered(p)]
+        return self.queue_paths("records: the seat's logs", logs) if logs else 0
+
+    def append(self, rel: str, text: bytes) -> dict:
+        """One line straight to a log on the heart (journaled like every write)."""
+        rel = safe_path(self.home, rel)
+        with self.lock():
+            self._queue(self.notes(), "append", {"path": rel, "content": base64.b64encode(text).decode()})
+            return self.flush()
+
+    def ship(self, message: str, paths: list[str]) -> dict:
+        queued = self.queue_paths(message, paths)
+        with self.lock():
+            report = self.flush()
+        report["queued"] = queued
+        if not report["down"]:
+            self.try_refresh()
+        report["depth"] = len(self.pending())
+        return report
+
+    # ── the backup ───────────────────────────────────────────────────────────
+    def fetch_head(self) -> str:
+        head = self.heart.call("/health")["head"]
+        if not self.repo.has_commit(head):
+            haves = [self.repo.out("rev-parse", r) for r in ("HEAD", "refs/remotes/heart/main", "refs/remotes/origin/main")
+                     if self.repo.ok("rev-parse", "-q", "--verify", r)]
+            bundle = self.heart.call("/v1/bundle?" + urlencode([("have", h) for h in haves]), raw=True, timeout=600)
+            if bundle:
+                with tempfile.NamedTemporaryFile(suffix=".bundle") as file:
+                    file.write(bundle)
+                    file.flush()
+                    self.repo.run("fetch", "-q", file.name, "HEAD")
+            if not self.repo.has_commit(head):
+                raise Down("the heart's newest commit did not arrive")
+        self.repo.run("update-ref", "refs/remotes/heart/main", head)
+        return head
+
+    def refresh(self) -> dict:
+        """Move the backup to the heart's head. A file changed here and not on the heart yet stays."""
+        with self.lock():
+            new = self.fetch_head()
+            notes = self.notes()
+            old = self.repo.head()
+            if self.repo.ok("rev-parse", "-q", "--verify", "MERGE_HEAD"):
+                raise DoorError("a merge is open in this seat's home — finish it first", 3)
+            if self.repo.ok("merge-base", old, new):
+                fork = self.repo.out("merge-base", old, new)
+            else:
+                raise DoorError("this home shares no history with the heart's", 3)
+            local_commits = self._diff(fork, old)
+            waiting = {row["path"] for _, e in self.pending() for row in e["body"].get("files", [])}
+            waiting |= {e["body"]["path"] for _, e in self.pending() if e["kind"] == "append"}
+            update, remove, held, tails = [], [], dict(notes["held"]), {}
+            for rel in sorted(self._diff(fork, new) | local_commits | set(held)):
+                theirs, mine = self.repo.blob(new, rel), self.repo.file_hash(rel)
+                was = held.pop(rel, None) or self.repo.blob(fork, rel)
+                known = notes["known"].get(rel, {}).get("hash")
+                if mine == theirs:
+                    continue
+                clean = mine == was or mine == known or (rel not in local_commits and mine == self.repo.blob(old, rel))
+                if not clean and (self.home / rel).is_file() and is_append_only(self.repo, rel) and rel not in waiting:
+                    local = self.repo.cleaned(rel)
+                    found = self.new_lines(rel, local, notes)
+                    if found is not None:
+                        taken = self._taken_file(rel)
+                        # lines never queued are carried over onto the heart's copy
+                        tails[rel] = found[0] if taken.is_file() or rel not in local_commits else b""
+                        clean = rel not in local_commits or taken.is_file()
+                if clean:
+                    (update if theirs != ABSENT else remove).append(rel)
+                else:
+                    held[rel] = was
+            if old != new:
+                if not self.repo.is_ancestor(old, new):
+                    self.repo.run("update-ref", f"refs/ymir/before-door/{int(time.time())}", old)
+                self.repo.run("reset", "-q", new)      # HEAD and index only; no file is touched
+            for rel in update:
+                self.repo.run("checkout", "-q", new, "--", rel)
+            for rel in remove:
+                (self.home / rel).unlink(missing_ok=True)
+            for rel in set(update) | set(remove):
+                self._taken_file(rel).unlink(missing_ok=True)
+                if tails.get(rel):
+                    with open(self.home / rel, "ab") as handle:
+                        handle.write(tails[rel])
+            notes["held"] = held
+            notes["known"] = {r: k for r, k in notes["known"].items() if not self.repo.is_ancestor(k["commit"], new)}
+            notes["refreshed_at"], notes["head"] = int(time.time()), new
+            self.save(notes)
+            return {"head": new, "updated": len(update) + len(remove), "held": sorted(held)}
+
+    def _diff(self, a: str, b: str) -> set[str]:
+        listed = self.repo.run("diff", "--name-only", "--no-renames", "-z", a, b).stdout.decode()
+        return {p for p in listed.split("\0") if p}
+
+    def try_refresh(self) -> tuple[dict | None, str]:
+        try:
+            return self.refresh(), ""
+        except (Down, DoorError) as why:
+            return None, str(why)
+
+    def sync(self) -> dict:
+        """One cycle: queue the logs, flush, refresh the backup. The timer and session start run it."""
+        self.collect_logs()
+        with self.lock():
+            report = self.flush()
+        refreshed, why = (None, report["down"]) if report["down"] else self.try_refresh()
+        report.update(refreshed=refreshed, why=why, depth=len(self.pending()), refused_total=len(self.refused()))
+        return report
+
+    def take(self, rel: str) -> Path | None:
+        """After a refused write: set this seat's version aside and put the heart's copy in its
+        place, so the change can be made again on top of it. Returns where the old version went."""
+        rel = safe_path(self.home, rel)
+        answer = self.heart.call("/v1/read?" + urlencode({"path": rel}))
+        if answer["hash"] == ABSENT:
+            raise DoorError(f"the heart has no {rel}")
+        with self.lock():
+            file, aside = self.home / rel, None
+            if file.is_file():
+                aside = self.state / "aside" / f"{int(time.time())}-{rel.replace('/', '__')}"
+                write_atomic(aside, file.read_bytes())
+            write_atomic(file, base64.b64decode(answer["content"]))
+            notes = self.notes()
+            notes["held"].pop(rel, None)
+            notes["known"][rel] = {"hash": answer["hash"], "commit": answer["head"]}
+            self._taken_file(rel).unlink(missing_ok=True)
+            self.save(notes)
+        return aside
+
+    def settle_refused(self, since: set[Path]) -> None:
+        """A caller that handles its own refusal (a lost claim) leaves nothing waiting for a hand."""
+        for file in set(self.refused()) - since:
+            handled = self.state / "refused" / "handled" / file.name
+            handled.parent.mkdir(exist_ok=True)
+            file.replace(handled)
+
+    # ── the plan number ──────────────────────────────────────────────────────
+    def claim_plan(self, ledger: str, name: str, body: str, row: str, seed: str, floor: int) -> dict:
+        """Not journaled: a number cannot be promised while the one writer is away."""
+        answer = self.heart.call("/v1/plan", {
+            "id": f"{self.name}:plan:{uuid.uuid4().hex}", "seat": self.name, "ledger": ledger,
+            "name": name, "body": body, "row": row, "seed": seed, "floor": floor})
+        readme = self.home / ledger / "README.md"
+        if readme.is_file() and not self.repo.tracked(f"{ledger}/README.md") and readme.read_text() == seed:
+            readme.unlink()      # the shelf's first index now lives on the heart
+        _, why = self.try_refresh()
+        answer["backup"] = why
+        return answer
+
+    # ── the one-time migration ───────────────────────────────────────────────
+    def uncommitted(self) -> list[str]:
+        """Every file this seat holds that its last shared commit does not."""
+        try:
+            self.fetch_head()
+            fork = self.repo.out("merge-base", "HEAD", "refs/remotes/heart/main")
+        except (Down, DoorError):
+            fork = "HEAD"
+        modified = self.repo.run("diff", "--name-only", "--no-renames", "-z", fork).stdout.decode()
+        untracked = self.repo.run("ls-files", "-z", "-o", "--exclude-standard").stdout.decode()
+        return sorted({p for p in (modified + untracked).split("\0") if p})
+
+    def migrate(self, apply: bool) -> dict:
+        """Send this seat's unshared files through the door once, by name, with the holds."""
+        send, held = [], []
+        for rel in self.uncommitted():
+            file = self.home / rel
+            if not file.is_file():
+                held.append((rel, "deleted here — a file is retired by moving it (Rule 11)"))
+                continue
+            if self.repo.unfiltered(rel):
+                held.append((rel, "this seat cannot redact it"))
+                continue
+            reason = hold_reason(rel, file.read_bytes())
+            if not reason and file.stat().st_size > 8 * 1024 * 1024:
+                reason = "larger than 8 MiB"
+            if reason:
+                held.append((rel, reason))
+            else:
+                send.append(rel)
+        report = {"send": send, "held": held, "applied": False}
+        if apply and send:
+            try:
+                head = self.fetch_head()
+                fork = self.repo.out("merge-base", "HEAD", head)
+            except Down:
+                fork = self.repo.head()
+            with self.lock():
+                notes = self.notes()
+                # a file this seat committed and never pushed was edited from the shared commit
+                for rel in send:
+                    if self.repo.blob("HEAD", rel) != self.repo.blob(fork, rel):
+                        notes["held"][rel] = self.repo.blob(fork, rel)
+                self.save(notes)
+            # one write per file: a stale one is refused alone and does not hold the rest back
+            for rel in send:
+                self.queue_paths(f"home: {self.name} moves {rel} to the heart", [rel])
+            with self.lock():
+                report["flush"] = self.flush()
+            if not report["flush"]["down"]:
+                self.try_refresh()
+            report["applied"] = True
+        return report
+
+
+def is_log_or_daily(rel: str) -> bool:
+    return is_log(rel) or rel.startswith("hodd/memory/daily/")
+
+
+def ward_header(root: Path):
+    """This seat's bearer header, from the ward's own reader. Never printed, never stored."""
+    def get() -> str:
+        done = subprocess.run(["python3", str(root / "bin" / "ward" / "door_ward.py"), "header"],
+                              capture_output=True, text=True, timeout=60)
+        return done.stdout.strip() if done.returncode == 0 else ""
+
+    return get

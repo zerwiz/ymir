@@ -5,7 +5,13 @@ defmodule YmirCanary.Cycle do
   """
   alias YmirCanary.{Probes, Record, Road}
 
-  @services [arm: "the arm", bridge: "the well bridge", doors: "the record doors", honcho: "honcho"]
+  @services [
+    arm: "the arm",
+    bridge: "the well bridge",
+    doors: "the record doors",
+    honcho: "honcho",
+    home: "the home door"
+  ]
 
   @road [
     dispatch: "dispatch (eindri-start)",
