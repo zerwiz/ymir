@@ -26,6 +26,22 @@ const RULES: [string, RegExp][] = [
   ['a role the keyboard cannot drive (listbox/option without arrow keys)', /role="(listbox|option)"/],
 ];
 
+describe('the House stylesheet parses', () => {
+  // A merge once dropped a closing brace: every rule after it was swallowed into a phone-only @media block, so the
+  // window looked fine on a phone and lost its styles on a desk. Count the braces outside comments and strings.
+  test('every { has its }', () => {
+    const css = readFileSync(join(APP, 'src/styles/house.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/'[^'\n]*'|"[^"\n]*"/g, '');
+    let depth = 0;
+    let lowest = 0;
+    for (const ch of css) {
+      if (ch === '{') depth++;
+      if (ch === '}') depth--;
+      lowest = Math.min(lowest, depth);
+    }
+    expect({ depth, lowest }).toEqual({ depth: 0, lowest: 0 });
+  });
+});
+
 describe('the House gate wears the house cloth', () => {
   for (const f of FILES) {
     test(f, () => {

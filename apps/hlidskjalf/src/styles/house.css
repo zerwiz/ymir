@@ -211,6 +211,7 @@
     text-transform: uppercase;
     color: var(--ymir-text-2);
   }
+}
 /* The skill list: plain buttons, one tab stop each; the chosen one is marked by a full border, never a stripe */
 .house-skill-list {
   list-style: none;
