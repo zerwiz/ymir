@@ -157,6 +157,12 @@ const armReadyTimeoutMs = positiveInteger(
   process.platform === "win32" ? 35000 : 12000,
 );
 const armRetireTimeoutMs = positiveInteger("BROKK_WATCH_ARM_RETIRE_TIMEOUT_MS", 1000);
+// The keeper: how often a helm session that has no arm child gets one back, and how long it waits
+// after the retries were spent before it tries again.
+const armKeepMs = positiveInteger("BROKK_PI_ARM_KEEP_MS", 5000);
+const armKeepBackoffMs = positiveInteger("BROKK_PI_ARM_KEEP_BACKOFF_MS", 60000);
+// The pane that armed last is the helm's. A restarted pi in that pane is the helm again.
+const helmPaneFile = `${state}/.pi-helm-pane`;
 const repairOnlyHint = "call gna_watch_arm again only after a later notification says the cycle is missing, failed, or unhealthy";
 const shuttingDownMessage = "watcher: not armed - Pi session is shutting down";
 
@@ -468,9 +474,71 @@ const out = (text: unknown): { content: { type: "text"; text: string }[]; detail
   details: undefined,
 });
 
+function isRememberedHelmPane(): boolean {
+  const pane = process.env.HERDR_PANE_ID?.trim();
+  if (!pane) return false;
+  try {
+    return readFileSync(helmPaneFile, "utf8").trim() === pane;
+  } catch {
+    return false;
+  }
+}
+
+// May the helm take the lock without being asked? Only from nobody: no lock, a dead holder, or the
+// stand-in that holds it while no session does (bin/seat/lock-hold.sh, which then yields). A live
+// session without an arm child is still somebody; taking from it stays a deliberate gna_watch_arm.
+function lockIsFree(): boolean {
+  let pid = "";
+  try {
+    pid = readFileSync(resolvedLockPath(), "utf8").trim();
+  } catch {
+    return true;
+  }
+  if (!pid || !pidAlive(pid)) return true;
+  const holder = spawnSync("ps", ["-o", "args=", "-p", pid], { encoding: "utf8" });
+  return /\bseat\/lock-hold\.sh\b/.test(holder.stdout || "");
+}
+
+function rememberHelmPane(): void {
+  const pane = process.env.HERDR_PANE_ID?.trim();
+  if (!pane) return;
+  try {
+    writeFileSync(helmPaneFile, `${pane}\n`);
+  } catch {
+    // best-effort: without it a restarted helm arms once by hand, as before
+  }
+}
+
 export default function (pi: ExtensionAPI) {
   let generation = createGeneration();
   activateGeneration(generation);
+  // True once this process has supervised: it keeps the duty until it quits.
+  let helm = false;
+  let gaveUpAt = 0;
+  let keeper: ReturnType<typeof setInterval> | null = null;
+
+  // A HELM WITH NO ARM CHILD HEARS NOTHING (2026-12-11). The arm raises a wake into one delivery
+  // slot and only a waiting client carries it into the session. The client was started by a tool
+  // call and dropped for good once five retries were spent, so a wake sat in the slot for a day.
+  // Every cycle, a helm session without a child gets one back: the one that owns the lock, or the one
+  // that armed before (or sits in the helm's pane) once the lock is nobody's. A lock held by another
+  // live session is never taken.
+  function keepArmed(): void {
+    const owner = generation;
+    if (!generationIsLive(owner) || owner.child || owner.retryTimer || owner.restoring) return;
+    if (Date.now() - gaveUpAt < armKeepBackoffMs) return;
+    const ownership = lockOwnership();
+    if (ownership === "other") return;
+    if (ownership !== "owned" && !((helm || isRememberedHelmPane()) && lockIsFree())) return;
+    owner.retryFailures = 0;
+    startArm(owner);
+  }
+
+  function startKeeper(): void {
+    if (keeper) return;
+    keeper = setInterval(keepArmed, armKeepMs);
+    keeper.unref?.();
+  }
 
   let calmPresentation: RoPresentationState = {
     active: false,
@@ -758,11 +826,13 @@ export default function (pi: ExtensionAPI) {
     if (!generationIsLive(owner) || owner.child || owner.retryTimer) return;
     const ownership = lockOwnership();
     if (ownership !== "owned") {
+      gaveUpAt = Date.now();
       surfaceFailure(owner, `watcher: FAILED - Pi extension cannot restore continuity because this session no longer owns the lock\n${message}`);
       return;
     }
     owner.retryFailures += 1;
     if (owner.retryFailures > retryLimit) {
+      gaveUpAt = Date.now();
       surfaceFailure(owner, `watcher: FAILED - Pi extension could not restore watcher continuity after ${retryLimit} retries\n${message}`);
       return;
     }
@@ -790,6 +860,8 @@ export default function (pi: ExtensionAPI) {
       return startArm(owner, predecessorArmPid);
     }
     markLoaded();
+    helm = true;
+    rememberHelmPane();
     if (owner.child) {
       return {
         ok: true,
@@ -925,6 +997,7 @@ export default function (pi: ExtensionAPI) {
     activateGeneration(generation);
     markLoaded();
     seatTheSession();
+    startKeeper();
   });
 
   // A NEW WINDOW MUST SEE WHAT WAITED FOR IT.
@@ -973,6 +1046,8 @@ export default function (pi: ExtensionAPI) {
     }
   }
   pi.on?.("session_shutdown", () => {
+    if (keeper) clearInterval(keeper);
+    keeper = null;
     stopGeneration(generation);
   });
 
