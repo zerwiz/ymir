@@ -27,7 +27,7 @@
 #   embed     the embedding stone (:8500)                 heart,forge
 #   hlidskjalf-spa  the high seat's SPA (:3888)            dev
 #   hlidskjalf-gate the gate API (:3889)                  dev
-#   mimir     the well bridge (:4602)                     dev
+#   mimir     the well bridge (:4602)                     heart,forge,dev
 #   bifrost   the model bridge (:4603)                    dev
 #   smidja    the smithy's eye (:8437)                    dev
 #   nornir    the seat's scheduled jobs (config/cron.yaml) heart,forge,dev
@@ -70,8 +70,8 @@ AUTOBOOT_PROGRAMS="a2abridge-directory door-ward well-mcp mcp-gateway ratatoskr 
 
 autoboot_role_programs() {  # <role> → prints the program ids the role owes
   case "${1-}" in
-    heart) printf '%s\n' "a2abridge-directory door-ward well-mcp mcp-gateway ratatoskr mill-worker cards skills-mcp skuld snotra gna-desk embed nornir syn-watch" ;;
-    forge) printf '%s\n' "embed mcp-gateway gna-desk nornir door-ward" ;;
+    heart) printf '%s\n' "a2abridge-directory door-ward well-mcp mcp-gateway ratatoskr mill-worker cards skills-mcp skuld snotra gna-desk embed mimir nornir syn-watch" ;;
+    forge) printf '%s\n' "embed mcp-gateway gna-desk mimir nornir door-ward" ;;
     dev)   printf '%s\n' "a2abridge-directory door-ward well-mcp mcp-gateway hlidskjalf-spa hlidskjalf-gate mimir bifrost smidja nornir gna-desk syn-watch" ;;
     hand|*) printf '%s\n' "" ;;
   esac

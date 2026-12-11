@@ -44,7 +44,7 @@ work when the bridge is down and the engine is unimportable.
 
 Doors:
   mimir-policy.py gate --content "<text>" [--task "<words>"] [--shape decision]
-  mimir-policy.py grade [--apply] [--json]
+  mimir-policy.py grade [--apply] [--no-documents] [--json]
   mimir-policy.py memory [--json]        # the one health row (what Eir reports)
   mimir-policy.py --self-test
 
@@ -776,7 +776,8 @@ def _grade_episode(ts: datetime, accessed: datetime | None, tags: list, importan
     return "forn", f"{written}d old, last read {age}d ago"
 
 
-def grade(store: Path | None = None, apply: bool = False, now: datetime | None = None) -> dict:
+def grade(store: Path | None = None, apply: bool = False, now: datetime | None = None,
+          documents: bool = True) -> dict:
     """The continuous pass. Report by default; `apply` annotates and moves.
 
     In order: decay (recency × access frequency, through the engine), grade every
@@ -918,7 +919,8 @@ def grade(store: Path | None = None, apply: bool = False, now: datetime | None =
         report["ok"] = False
         report["notes"].append(f"annotation failed: {type(exc).__name__}: {exc}")
 
-    moved, kept = _grade_documents(store, now=now)
+    # The engram is this seat's own; the documents are shared by the whole fleet, so only one seat moves them.
+    moved, kept = _grade_documents(store, now=now) if documents else ([], [])
     report["documents_moved"], report["documents_kept"] = moved, kept
 
     after = _connect(store)
@@ -1259,7 +1261,7 @@ def main(argv: list[str]) -> int:
 
     if verb == "grade":
         store = Path(opts["store"]).expanduser() if opts.get("store") else default_store()
-        r = grade(store, apply="apply" in flags)
+        r = grade(store, apply="apply" in flags, documents="no-documents" not in flags)
         print(json.dumps(r, ensure_ascii=False, indent=1) if "json" in flags else _toon_grades(r))
         return 0 if r["ok"] else 1
 

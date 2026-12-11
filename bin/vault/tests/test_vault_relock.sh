@@ -230,6 +230,24 @@ out="$(YMIR_HOME="$LEG" HOME="$LEG/seat" bash "$HODD" emit secrets/platform.env 
   && ok "an SSH key that is NOT a recipient does not stop the legacy fallback" \
   || bad "the fallback stopped at an unrelated SSH key: $out"
 
+# ── 8c. the first switch: sealed to age.key, re-locked to SSH keys, nobody loses access ──
+SW="$T/switch"; mkdir -p "$SW/config" "$SW/hodd/secrets" "$SW/state"
+age-keygen -o "$SW/hodd/secrets/age.key" 2>/dev/null || bad "age-keygen failed"
+cp "$HOME_DIR/config/vault-recipients.yaml" "$SW/config/"
+SWV="$SW/hodd/secrets/platform.env.age"
+age -e -r "$(age-keygen -y "$SW/hodd/secrets/age.key")" -o "$SWV" "$T/plain" || bad "could not seal the switch fixture"
+out="$(YMIR_HOME="$SW" HOME="$SEAT_A" PATH="$T/bin:$PATH" bash "$RELOCK" --relock 2>&1)"
+[ $? = 0 ] && ok "the first re-lock works from a seat whose SSH key is not a recipient yet" || bad "the first re-lock failed: $out"
+age -d -i "$T/keys/B" "$SWV" 2>/dev/null | cmp -s - "$T/plain" \
+  && ok "a declared SSH key opens the switched vault" || bad "a declared key cannot open the switched vault"
+age -d -i "$SW/hodd/secrets/age.key" "$SWV" 2>/dev/null | cmp -s - "$T/plain" \
+  && ok "age.key still opens it — an undeclared seat keeps its access" || bad "the re-lock cut off age.key"
+YMIR_HOME="$SW" HOME="$SEAT_A" PATH="$T/bin:$PATH" bash "$RELOCK" --relock --drop-legacy >/dev/null 2>&1 \
+  || bad "--drop-legacy failed"
+if age -d -i "$SW/hodd/secrets/age.key" "$SWV" >/dev/null 2>&1; then bad "age.key still opens it after --drop-legacy"; else ok "--drop-legacy takes age.key's access away"; fi
+YMIR_HOME="$SW" HOME="$SEAT_A" PATH="$T/bin:$PATH" bash "$RELOCK" --relock >/dev/null 2>&1
+if age -d -i "$SW/hodd/secrets/age.key" "$SWV" >/dev/null 2>&1; then bad "a later re-lock let age.key back in"; else ok "a later re-lock never lets age.key back in"; fi
+
 # ── 9. the guard ─────────────────────────────────────────────────────────────
 G="$T/guardhome"; mkdir -p "$G/hodd/secrets"
 git -C "$G" init -q . 2>/dev/null

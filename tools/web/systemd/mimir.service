@@ -1,11 +1,11 @@
 [Unit]
-Description=Mimir — the well bridge, the engram HTTP face (:4602, dev seats)
+Description=Mimir — the well bridge, the engram HTTP face (:4602)
 StartLimitIntervalSec=120
 StartLimitBurst=10
 
 [Service]
 Type=simple
-Environment=PATH=%h/.bun/bin:/usr/bin:/bin:%h/.local/share/mise/shims:%h/.mise/shims
+Environment=PATH=%h/.local/bin:%h/.bun/bin:/usr/bin:/bin:%h/.local/share/mise/shims:%h/.mise/shims
 # --foreground keeps the bridge under systemd's supervision: no self-daemon,
 # no pid file — the unit IS the process the way the law wants it.
 ExecStart=/bin/bash __YMIR_BIN_DIR__/bridge/mimir-bridge.sh --foreground

@@ -21,7 +21,7 @@
 #   mimir.sh correct <episode-id> <text> [--source S] [--tags a,b]
 #   mimir.sh retract <episode-id> [--why "one line"] [--source S]
 #   mimir.sh why <episode-id>                  # the correction chain, both ways
-#   mimir.sh grade [--apply]                   # continuous forgetting: report, or annotate
+#   mimir.sh grade [--apply] [--no-documents]  # continuous forgetting: report, or annotate
 #   mimir.sh timeline [--entity X]
 #   mimir.sh policy [--self-test]              # prove the gate, types, chain and grading
 #   mimir.sh --version
@@ -487,12 +487,13 @@ print((e.get("content") or "")[:1200])'
 
   grade)
     # Continuous forgetting. Report by default; `--apply` decays, annotates, moves.
-    APPLY=""; for a in "$@"; do case "$a" in --apply) APPLY=1 ;; esac; done
+    APPLY=""; NODOCS=""
+    for a in "$@"; do case "$a" in --apply) APPLY=1 ;; --no-documents) NODOCS=1 ;; esac; done
     # Decay lives in the engine, so grade under the bridge's own interpreter when
     # it is there — never a second guess about which python owns the store.
     BPY="$("$SCRIPT_DIR/../bridge/mimir-bridge.sh" --python 2>/dev/null || true)"
     [ -n "$BPY" ] && command -v "$BPY" >/dev/null 2>&1 && PY="$BPY"
-    ENGRAM_DB="$STORE" "$PY" "$POLICY" grade ${APPLY:+--apply}
+    ENGRAM_DB="$STORE" "$PY" "$POLICY" grade ${APPLY:+--apply} ${NODOCS:+--no-documents}
     ;;
 
   policy)

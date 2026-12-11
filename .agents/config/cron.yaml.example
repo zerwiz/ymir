@@ -71,6 +71,9 @@
 @heart 02:30 bin/time/nornir-job-nsr-compliance.sh
 @forge 00:30 bin/time/nornir-job-skillopt-sleep.sh
 @heart 00:15 bin/time/nornir-job-memory-housekeeping.sh
+# EVERY SEAT GRADES ITS OWN WELL (2026-12-11): the engram is per machine, and the row above grades only the
+# heart's, so other seats read `healthy false · grading has never run`. The heart moves the shared documents.
+@forge,dev 00:20 bin/records/mimir.sh grade --apply --no-documents
 # The worktrees' daily reckoning: how many stand, how much is provably reclaimable, and how
 # much work exists ONLY on this machine. REPORT ONLY — removing a worktree is a human's
 # `bin/forge/housekeeping.sh clean --yes`, never a cron row's decision.
