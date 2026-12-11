@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """box_ledger.py — the memory ledger and its four signals, read by box-watch (plan 409 §4.1–4.2, 2026-12-11).
 
 Not a daemon and not a door: `bin/ward/box-watch.py` calls `tick()` on every run, and the ledger samples only when
@@ -474,3 +475,14 @@ def report(home: str, name: str = "") -> str:
     for r in state.get("off", []):
         out.append(f"off   {r['line']}")
     return "\n".join(out)
+
+
+if __name__ == "__main__":  # the ledger's own view; box-watch.py ledger [<name>] is the same answer
+    import sys
+    sys.path.insert(0, os.path.join(HERE, "garmr"))
+    try:
+        import common
+        _home = common.ymir_home()
+    except Exception:  # noqa: BLE001
+        _home = os.path.expanduser(os.environ.get("YMIR_HOME", ""))
+    print(report(_home, sys.argv[1] if len(sys.argv) > 1 else ""))
