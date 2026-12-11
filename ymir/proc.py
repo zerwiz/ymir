@@ -16,16 +16,18 @@ class Done:
     err: str
 
 
-def run(argv: Sequence[str], *, env: Mapping[str, str], timeout: float, cwd: Path | None = None) -> Done:
+def run(argv: Sequence[str], *, env: Mapping[str, str], timeout: float, cwd: Path | None = None,
+        input: str | None = None) -> Done:
     try:
         child = subprocess.Popen(
-            list(argv), env=dict(env), cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            list(argv), env=dict(env), cwd=cwd, stdin=subprocess.DEVNULL if input is None else subprocess.PIPE,
+            stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, text=True, errors="replace", start_new_session=True,
         )
     except OSError as error:
         return Done(None, "", f"{argv[0]} could not start: {error}")
     try:
-        out, err = child.communicate(timeout=timeout)
+        out, err = child.communicate(input, timeout=timeout)
     except subprocess.TimeoutExpired:
         # the whole group: a door that forked would otherwise hold the pipes open
         try:
