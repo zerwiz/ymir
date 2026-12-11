@@ -26,6 +26,12 @@ machine.
 
 The template is `config/box-watch.env.example`. The defaults are counsel until you set your own.
 
+## The memory ledger (plan 409)
+
+Every five minutes the watch also writes down who holds the memory: every house program (found by its command line,
+so it is counted whatever cgroup started it), every unit and every container. It judges four more signals from that
+history. The whole of it is in [the lean house](the-lean-house.md).
+
 ## How you see it
 
 A signal that turns red goes once through the hotline, `bin/notify/send.sh --source ward --severity HIGH`:
@@ -45,6 +51,7 @@ unit only when the culprit is nearly all that unit holds. Otherwise it names `ki
 ```
 python3 bin/ward/box-watch.py read            # the reading now, nothing kept or sent
 python3 bin/ward/box-watch.py check --dry-run # what it would send
+python3 bin/ward/box-watch.py ledger          # the memory ledger: who holds what, the trend, what is red or off
 bin/engine/units.sh write box-watch           # install the every-minute timer from the pin
 ```
 
@@ -56,3 +63,4 @@ stop line, the desktop-unit rule, once-only notices, and that nothing in the wat
 ## CHANGE LOG
 
 - 2026-12-03 — the box watch is born (errand from the slow-box night).
+- 2026-12-11 — the memory ledger and its four signals join the watch (plan 409 §4.1–4.2).

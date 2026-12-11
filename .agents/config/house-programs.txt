@@ -1,0 +1,17 @@
+# house-programs.txt — the house's own programs, matched by COMMAND LINE (bin/ward/box_ledger.py, plan 409 §4.1).
+#
+# The memory ledger finds a program by what it runs, not by the cgroup it sits in: a house process started from a
+# herdr pane or another tool's session lands in that tool's cgroup, and no unit owns it. A seat adds its own lines in
+# <home>/config/house-programs.txt; those are read first. The first line that matches a process names it.
+#
+# <name>        <kind>   <regex, searched in the command line>
+# A name of @1 takes the regex's first group (a script's path under the runtime, an app's name).
+# kind: program (every signal) · agent (an agent session: in the ledger, judged only for swap-held)
+@1              program  /(?:ymir-runtime|ymir|releases/[0-9a-f]{7,40})/((?:bin|systems|tools|scripts)/[\w./-]+\.(?:py|sh|mjs|js|ts))(?:\s|$)
+@1              program  /(?:ymir-runtime|ymir|releases/[0-9a-f]{7,40})/(apps/[\w-]+)/
+@1              program  /ymir-apps/([\w-]+)/
+@1              program  /\.local/share/([\w-]+)/releases/[0-9a-f]{7,40}/
+herdr           program  (?:^|/)herdr(?:\s|$)
+llama-server    program  (?:^|/)llama-server\s
+claude-code     agent    (?:^|/)claude(?:\s|$)
+pi              agent    (?:^|/)pi/pi(?:\s|$)
