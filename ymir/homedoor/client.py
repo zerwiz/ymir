@@ -267,7 +267,7 @@ class Seat:
         with self.lock():
             notes = self.notes()
             if notes.get("refreshing"):          # a refresh was cut short: finish it before planning
-                self._apply(notes, notes["refreshing"])
+                self._apply(notes, notes["refreshing"], resume=True)
             new = self.fetch_head()
             notes = self.notes()
             plan = self._plan(notes, new)
@@ -287,6 +287,7 @@ class Seat:
         waiting = {row["path"] for _, e in self.pending() for row in e["body"].get("files", [])}
         waiting |= {e["body"]["path"] for _, e in self.pending() if e["kind"] == "append"}
         update, remove, held, tails = [], [], dict(notes["held"]), {}
+        seen, bases = {}, {}
         for rel in sorted(self._diff(fork, new) | local_commits | set(held)):
             theirs, mine = self.repo.blob(new, rel), self.repo.file_hash(rel)
             was = held.pop(rel, None) or self.repo.blob(fork, rel)
@@ -304,13 +305,45 @@ class Seat:
                     clean = rel not in local_commits or taken.is_file()
             if clean:
                 (update if theirs != ABSENT else remove).append(rel)
+                seen[rel], bases[rel] = mine, was
             else:
                 held[rel] = was
+        for rel in tails:
+            seen.setdefault(rel, self.repo.file_hash(rel))
+            bases.setdefault(rel, held.get(rel) or self.repo.blob(fork, rel))
         return {"old": old, "new": new, "update": update, "remove": remove, "held": held,
-                "tails": {r: base64.b64encode(t).decode() for r, t in tails.items()}}
+                "tails": {r: base64.b64encode(t).decode() for r, t in tails.items()},
+                "seen": seen, "bases": bases}
 
-    def _apply(self, notes: dict, plan: dict) -> dict:
+    def _still_planned(self, plan: dict) -> dict:
+        """A resumed plan touches a file only while it is as planned or already done.
+
+        Between a cut refresh and the next pass the seat may edit a planned file; writing the
+        heart's copy over it would lose that edit without a word. Such a file is held with its
+        base instead, as the normal plan holds any file changed here and not on the heart."""
+        new, seen, bases = plan["new"], plan.get("seen", {}), plan.get("bases", {})
+        update, remove, tails, held = [], [], dict(plan["tails"]), dict(plan["held"])
+        for rel in plan["update"] + plan["remove"] + sorted(set(tails) - set(plan["update"] + plan["remove"])):
+            theirs = self.repo.blob(new, rel)
+            done = {theirs}
+            if rel in tails:
+                body = b"" if rel in plan["remove"] else self.repo.content(theirs)
+                done = {self.repo.hash_bytes(rel, body + base64.b64decode(tails[rel]))}
+            now = self.repo.file_hash(rel)
+            if rel not in seen or now == seen[rel] or now in done:
+                if rel in plan["update"]:
+                    update.append(rel)
+                elif rel in plan["remove"]:
+                    remove.append(rel)
+                continue
+            tails.pop(rel, None)
+            held[rel] = bases.get(rel) or self.repo.blob(plan["old"], rel)
+        return {**plan, "update": update, "remove": remove, "tails": tails, "held": held}
+
+    def _apply(self, notes: dict, plan: dict, resume: bool = False) -> dict:
         """Do a planned refresh, twice if need be: every step writes the same bytes again."""
+        if resume:
+            plan = self._still_planned(plan)
         old, new, update, remove, tails = (plan["old"], plan["new"], plan["update"], plan["remove"],
                                            plan["tails"])
         for rel in update:

@@ -308,6 +308,25 @@ def test_a_refresh_cut_short_never_sends_the_hearts_own_text_back(fleet, how):
     assert git(b.home, "status", "--porcelain") == ""
 
 
+@pytest.mark.parametrize("how", list(CUTS))
+def test_an_edit_made_after_a_cut_refresh_is_never_overwritten(fleet, how):
+    """The seat edits a planned file between a cut refresh and the next pass (the judge's item on
+    head bae315858): the resumed plan must not write the heart's copy over it. It is held instead."""
+    a, b = fleet.seat("a"), fleet.seat("b")
+    write(a, DOC, "two\n")
+    assert a.ship("a", [DOC])["refused"] == []
+
+    CUTS[how](b)
+    with pytest.raises(client.Down):
+        b.refresh()
+    write(b, DOC, "mine, unshipped\n")
+
+    b.sync()
+    assert (b.home / DOC).read_text() == "mine, unshipped\n", "the resumed refresh overwrote the seat's edit"
+    assert DOC in b.notes()["held"], "the edit is not held, so the next ship has no base to be judged by"
+    assert fleet.says(DOC) == "two\n", "the heart's newer text was reverted"
+
+
 def test_a_cut_refresh_finishes_without_doubling_the_seats_own_lines(fleet):
     a, b = fleet.seat("a"), fleet.seat("b")
     add_line(a, LOG, '{"from":"a"}')
