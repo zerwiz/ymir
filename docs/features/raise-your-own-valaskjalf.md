@@ -34,3 +34,7 @@ shows is live, old, unreachable or not set up yet.
 ## Later
 
 `bin/apps/apps.sh update valaskjalf` takes the newest version; `bin/apps/apps.sh rollback valaskjalf` goes back.
+
+## CHANGE LOG
+
+- **2026-12-11** — written by errand `valaskjalf-408` (pull request 1048); this CHANGE LOG added by forseti (the heart's PR loop) for RULES/06. Source: the PR body and plan 408.
