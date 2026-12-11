@@ -17,7 +17,14 @@
 #   bin/agents/eindri-acclaim.sh <agent> --terminal done --line "<one-line report>"
 #
 # Usage: bin/agents/eindri-acclaim.sh <agent> [<worktree-root>] [--terminal done|failed|needs-decision] [--line "<text>"]
-#          [--evidence "<command>"]...
+#          [--evidence "<command>"]... [--pr <url>|auto]
+#
+# THE PR IS THE EVIDENCE OF A CLOSE (2026-12-11). The arm's close (ymir_errand close) had a note and
+# nothing else, so a done close ended rc 3 (the line named no pull request) or rc 5 (no evidence), every
+# time. `--pr <url>` names the pull request: it goes into the line (the review spine reads it there) and,
+# when no --evidence was given, it IS the evidence — `gh pr view` must find it OPEN or MERGED (a closed,
+# unmerged PR proves nothing). `--pr auto` looks for the PR of the errand's branch first. A close
+# with no PR found still refuses (rc 3), as before. Given --evidence as well, both are weighed.
 #
 # THE VEIL (plan 350 B1): evidence or no "done". A done act carries one --evidence per claim: the
 # command that proves it. The act RUNS each one in the errand's repo and files the command, its exit
@@ -61,20 +68,23 @@ AGENT=""
 WORKTREE=""
 TERMINAL=""
 LINE=""
+PR=""
 EVIDENCE=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --evidence) [ -n "${2-}" ] || { printf 'error: --evidence needs a command\n' >&2; exit 2; }; EVIDENCE+=("$2"); shift 2 ;;
     --evidence=*) EVIDENCE+=("${1#--evidence=}"); shift ;;
+    --pr) PR="${2-}"; [ -n "$PR" ] || { printf 'error: --pr needs a pull request url or auto\n' >&2; exit 2; }; shift 2 ;;
+    --pr=*) PR=${1#--pr=}; shift ;;
     --terminal) TERMINAL="${2-}"; shift 2 ;;
     --terminal=*) TERMINAL=${1#--terminal=}; shift ;;
     --line) LINE="${2-}"; shift 2 ;;
     --line=*) LINE=${1#--line=}; shift ;;
     -h|--help)
-      printf 'usage: bin/agents/eindri-acclaim.sh <agent> [<worktree-root>] [--terminal done|failed|needs-decision] [--line "<text>"]\n'
+      printf 'usage: bin/agents/eindri-acclaim.sh <agent> [<worktree-root>] [--terminal done|failed|needs-decision] [--line "<text>"] [--evidence "<command>"] [--pr <url>|auto]\n'
       exit 0 ;;
     -v|-V|--version) printf '1.0.0\n'; exit 0 ;;
-    -*) printf 'error: unknown flag %s\nhelp: bin/agents/eindri-acclaim.sh <agent> [<worktree-root>] [--terminal done|failed|needs-decision] [--line "<text>"]\n' "$1" >&2; exit 2 ;;
+    -*) printf 'error: unknown flag %s\nhelp: bin/agents/eindri-acclaim.sh <agent> [<worktree-root>] [--terminal done|failed|needs-decision] [--line "<text>"] [--evidence "<command>"] [--pr <url>|auto]\n' "$1" >&2; exit 2 ;;
     *)
       if [ -z "$AGENT" ]; then AGENT=$1
       elif [ -z "$WORKTREE" ]; then WORKTREE=$1
@@ -215,7 +225,28 @@ write_record() {
 # 1. The worker's own terminal act, when it passes its line: append the status
 #    line and file the shelf as ONE act, so neither half is ever deferred. Done
 #    before delivery so the same shelf the failsafe sweeps is what gets queued.
+# a close that names its PR but no words still files a record: the PR is what it has to say
+[ -n "$TERMINAL" ] && [ -z "$LINE" ] && [ -n "$PR" ] && LINE="closed $AGENT as $TERMINAL"
 if [ -n "$TERMINAL" ] && [ -n "$LINE" ]; then
+  if [ -n "$PR" ] && [ "$TERMINAL" = done ]; then
+    if [ "$PR" = auto ]; then
+      PR=""
+      if ! printf '%s' "$LINE" | grep -qE 'https://github\.com/[^[:space:]]+/pull/[0-9]+' && command -v gh >/dev/null 2>&1; then
+        _pr_repo="$(find_repo)"; _pr_branch="$(git -C "${_pr_repo:-.}" branch --show-current 2>/dev/null)"
+        [ -n "$_pr_branch" ] && PR="$(cd "${_pr_repo:-.}" && timeout 30 gh pr list --head "$_pr_branch" --state all --json url -q '.[0].url' 2>/dev/null | head -1)"
+        unset _pr_repo _pr_branch
+      fi
+    fi
+    case "$PR" in
+      '') ;;
+      https://github.com/*/pull/[0-9]*) ;;
+      *) printf 'error: --pr wants https://github.com/<owner>/<repo>/pull/<n> or auto (got %s)\n' "$PR" >&2; exit 2 ;;
+    esac
+    if [ -n "$PR" ]; then
+      printf '%s' "$LINE" | grep -qF "$PR" || LINE="$LINE — $PR"
+      [ "${#EVIDENCE[@]}" -gt 0 ] || EVIDENCE+=("gh pr view \"$PR\" --json state,url -q '.state + \" \" + .url' | grep -E '^(OPEN|MERGED) '")
+    fi
+  fi
   # A DONE LINE MUST CARRY THE PR (measured 2026-11-09). The review spine reads the
   # PR url out of this very line; a done line without one seats no judge, and the
   # fault is invisible — the errand simply never reviews. So a shipping errand whose

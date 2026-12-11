@@ -38,6 +38,8 @@ _root() {
   printf '%s' "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 }
 ROOT="$(_root)"
+CODE="$ROOT"   # the ward's own tree: its libraries; ROOT becomes the repository judged
+_t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
 
 # Source roots, and the allowlist. One home each.
 SRC_ROOTS=(apps packages tools src)

@@ -21,7 +21,7 @@ trap 'rm -rf "$TMP"' EXIT
 REPO="$TMP/repo"
 mkdir -p "$REPO/bin/gates/guards" "$REPO/.pi" "$REPO/RULES" "$REPO/docs/guides" \
          "$REPO/docs/fixes/gates" "$REPO/docs/features/_catalogue" "$REPO/apps/x"
-cp "$ROOT/bin/gates/guards/branch-guard.sh" "$ROOT/bin/gates/guards/fixes-guard.sh" "$REPO/bin/gates/guards/"
+cp "$ROOT/bin/gates/guards/branch-guard.sh" "$ROOT/bin/gates/guards/fixes-guard.sh" "$ROOT/bin/gates/guards/target.py" "$REPO/bin/gates/guards/"
 chmod +x "$REPO"/bin/gates/guards/*.sh
 G="$REPO/bin/gates/guards/branch-guard.sh"
 F="$REPO/bin/gates/guards/fixes-guard.sh"
@@ -49,10 +49,10 @@ commit_on_base() {
   git -C "$REPO" rev-parse HEAD
 }
 push_main() {  # <sha> [remote-sha] -> branch-guard exit code
-  printf 'refs/heads/main %s refs/heads/main %s\n' "$1" "${2:-$BASE}" | bash "$G" >/dev/null 2>&1
+  printf 'refs/heads/main %s refs/heads/main %s\n' "$1" "${2:-$BASE}" | (cd "$REPO" && bash "$G") >/dev/null 2>&1
 }
 fixes() {  # <sha> -> fixes-guard exit code, judged against BASE
-  printf 'refs/heads/main %s refs/heads/main %s\n' "$1" "$BASE" | bash "$F" >/dev/null 2>&1
+  printf 'refs/heads/main %s refs/heads/main %s\n' "$1" "$BASE" | (cd "$REPO" && bash "$F") >/dev/null 2>&1
 }
 
 # ── allowed on main ─────────────────────────────────────────────────────────
@@ -109,7 +109,7 @@ push_main "$T" "$S" && bad "a non-fast-forward rewrite of main was let through" 
 Z=0000000000000000000000000000000000000000
 S="$(commit_on_base "doc" "printf 'z\n' >> docs/guides/a.md")"
 push_main "$S" "$Z" && bad "creating main by push was allowed" || ok "creating main is refused"
-printf '(delete) %s refs/heads/main %s\n' "$Z" "$BASE" | bash "$G" >/dev/null 2>&1 \
+printf '(delete) %s refs/heads/main %s\n' "$Z" "$BASE" | (cd "$REPO" && bash "$G") >/dev/null 2>&1 \
   && bad "deleting main was allowed" || ok "deleting main is refused"
 
 # the --documents door answers the same question by hand.

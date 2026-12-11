@@ -22,7 +22,7 @@ git -C "$T/fork" add . && git -C "$T/fork" commit -qm forkbase; git -C "$T/fork"
 git -C "$T/fork" update-ref refs/remotes/origin/main HEAD
 git -C "$T/fork" checkout -q -b sync && git -C "$T/fork" checkout -q upstream/main -- docs
 git -C "$T/fork" add . && git -C "$T/fork" commit -qm sync
-mkdir -p "$T/fork/bin/gates/guards"; cp "$ROOT/bin/gates/guards/rules-compliance-guard.sh" "$G"
+mkdir -p "$T/fork/bin/gates/guards"; cp "$ROOT/bin/gates/guards/rules-compliance-guard.sh" "$G"; cp "$ROOT/bin/gates/guards/target.py" "$T/fork/bin/gates/guards/"
 # the guard locates its repo from its own path, so seat it as the fork's own file but keep it out of the range
 out="$(cd "$T/fork" && bash "$G" check origin/main HEAD 2>&1)"; rc=$?
 [ "$rc" = 0 ] && ok "a sync of upstream's files is not charged to the pusher" || bad "sync judged as the pusher's: $out"

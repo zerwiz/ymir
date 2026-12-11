@@ -16,6 +16,8 @@ HERE="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 MATCH="$HERE/../../forge/maker-names.py"; [ -r "$MATCH" ] || MATCH="$HERE/maker-names.py"
 [ -r "$MATCH" ] || { echo "maker-guard: no matcher; skipping" >&2; exit 0; }
 Z=0000000000000000000000000000000000000000
+# --repo DIR judges that repository's commits; without it, the one this is run in.
+[ "${1-}" = --repo ] && { cd "${2:?--repo needs a directory}" || exit 2; shift 2; }
 
 refuse() { # <label> <hits>
   printf 'refused: %s names a model, a maker or an agent harness (RULES/53):\n' "$1" >&2

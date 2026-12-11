@@ -32,7 +32,7 @@ R="$T/repo"
 mkdir -p "$R/.pi" "$R/RULES" "$R/.githooks" "$R/bin/gates/guards"
 cp "$ROOT/.githooks/pre-push" "$ROOT/.githooks/pre-commit" "$ROOT/.githooks/commit-msg" "$R/.githooks/"
 cp "$FIXES" "$R/bin/gates/guards/fixes-guard.sh"
-cp "$ROOT/bin/gates/guards/secret-guard.sh" "$R/bin/gates/guards/secret-guard.sh"
+cp "$ROOT/bin/gates/guards/secret-guard.sh" "$R/bin/gates/guards/secret-guard.sh"; cp "$ROOT/bin/gates/guards/target.py" "$R/bin/gates/guards/"
 # a stubbed chain: the hook's own words are what prove it RAN
 printf '#!/usr/bin/env bash\necho "WARD-RAN: the tree wards were called"\nexit 0\n' >"$R/bin/gates/guards.sh"; chmod +x "$R/bin/gates/guards.sh"
 printf '#!/usr/bin/env python3\nimport sys\nsys.exit(0)\n' >"$R/bin/gates/guards/nda-guard.py"; chmod +x "$R/bin/gates/guards/nda-guard.py"

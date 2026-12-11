@@ -17,7 +17,7 @@ class FixesGuardRefsTest(unittest.TestCase):
             root=Path(temporary)
             for folder in ('.pi','RULES','bin/gates/guards','docs/fixes/agents'):
                 (root/folder).mkdir(parents=True,exist_ok=True)
-            shutil.copyfile(ROOT/'bin/gates/guards/fixes-guard.sh',root/'bin/gates/guards/fixes-guard.sh')
+            shutil.copyfile(ROOT/'bin/gates/guards/fixes-guard.sh',root/'bin/gates/guards/fixes-guard.sh'); shutil.copyfile(ROOT/'bin/gates/guards/target.py',root/'bin/gates/guards/target.py')
             env={k:v for k,v in os.environ.items() if k!='YMIR_SKIP_FIXES_GUARD'}
             env.update(GIT_AUTHOR_NAME='Fixture',GIT_AUTHOR_EMAIL='fixture@example.invalid',GIT_COMMITTER_NAME='Fixture',GIT_COMMITTER_EMAIL='fixture@example.invalid')
             def git(*args):

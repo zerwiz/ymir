@@ -16,6 +16,7 @@ class CheckoutPath(unittest.TestCase):
                      ".agents/skills/example"):
             (root / name).mkdir(parents=True, exist_ok=True)
         shutil.copyfile(GUARD, root / "bin/gates/guards/dead-code-guard.sh")
+        shutil.copyfile(GUARD.parent / "target.py", root / "bin/gates/guards/target.py")
         (root / "bin/example.sh").write_text(
             "dead_function() { :; }\n"
             "called_function() { :; }\n"
@@ -37,7 +38,7 @@ class CheckoutPath(unittest.TestCase):
                 self.fixture(checkout)
                 result = subprocess.run(
                     ["bash", str(checkout / "bin/gates/guards/dead-code-guard.sh"), "check"],
-                    text=True, capture_output=True, check=False,
+                    text=True, capture_output=True, check=False, cwd=checkout,
                 )
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 findings = sorted(line for line in result.stdout.splitlines()
@@ -64,7 +65,7 @@ class CheckoutPath(unittest.TestCase):
             broken_find.chmod(0o755)
             result = subprocess.run(
                 ["bash", str(checkout / "bin/gates/guards/dead-code-guard.sh"), "check"],
-                text=True, capture_output=True, check=False,
+                text=True, capture_output=True, check=False, cwd=checkout,
                 env={**os.environ, "PATH": str(broken_bin) + os.pathsep + os.environ["PATH"]},
             )
             self.assertNotEqual(result.returncode, 0, result.stdout)

@@ -5,6 +5,7 @@ bin/gates/guards/secret-guard.sh
 bin/gates/guards/secrets-plaintext-guard.sh
 bin/gates/guards/public-guard.sh
 bin/gates/guards/public-guard.py
+bin/gates/guards/target.py
 bin/gates/guards/public-data-guard.sh
 bin/gates/guards/private-guard.sh
 bin/gates/guards/private-guard.py

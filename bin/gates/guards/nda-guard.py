@@ -18,9 +18,9 @@ if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]
     raise SystemExit(0)
 import json, os, re, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import ndalib
+import ndalib, target
 
-ROOT = ndalib.repo_root()
+ROOT = ndalib.repo_root()          # replaced in main() by the repository judged (target.py)
 # The home is never resolved here: ndalib.ymir_home() asks the one resolver (ymir_home_root, bin/vault/hoard-lib.sh).
 ZERO = '0' * 40
 
@@ -126,6 +126,13 @@ def hook(M):
 
 
 def main(argv):
+    global ROOT
+    try:
+        ROOT, rest, _ = target.resolve(ndalib.repo_root(), argv[1:])
+    except ValueError as e:
+        print(f'error: {e}', file=sys.stderr)
+        return 2
+    argv = argv[:1] + rest
     if len(argv) < 2:
         print(__doc__)
         return 2

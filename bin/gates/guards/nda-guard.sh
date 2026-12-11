@@ -4,7 +4,10 @@
 #   nda-guard.sh staged | message FILE | push | range A..B | hook
 # It reads $YMIR_HOME, so it is never cached.
 set -u
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$HERE/../../.." && pwd)"
+_t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
+export YMIR_GUARD_ROOT="$ROOT"
 
 # THE LINES A CHANGE ADDS, NOT THE FILE IT TOUCHED (plan 339.1, 2026-11-20). guards.sh hands this ward
 # the changed FILES and, in YMIR_GUARD_BASE, the fork point of the push. A whole-file read refused any
@@ -21,9 +24,9 @@ if [ "${1-}" = check ] && [ "$#" -gt 1 ] && [ -n "${YMIR_GUARD_BASE:-}" ] \
     git -C "$ROOT" ls-files --error-unmatch -- "$f" >/dev/null 2>&1 || { [ -f "$ROOT/$f" ] && untracked+=("$f"); }
   done
   rc=0
-  ( cd "$ROOT" && python3 bin/gates/guards/nda-guard.py range "$YMIR_GUARD_BASE" ) || rc=1
+  ( cd "$ROOT" && python3 "$HERE/nda-guard.py" range "$YMIR_GUARD_BASE" ) || rc=1
   if [ "${#untracked[@]}" -gt 0 ]; then
-    ( cd "$ROOT" && python3 bin/gates/guards/nda-guard.py tree "${untracked[@]}" ) || rc=1
+    ( cd "$ROOT" && python3 "$HERE/nda-guard.py" tree "${untracked[@]}" ) || rc=1
   fi
   exit "$rc"
 fi
@@ -33,4 +36,4 @@ case "${1-}" in
   check) shift; set -- tree "$@" ;;
   *) set -- tree "$@" ;;
 esac
-exec python3 "$ROOT/bin/gates/guards/nda-guard.py" "$@"
+exec python3 "$HERE/nda-guard.py" "$@"

@@ -36,6 +36,8 @@ _root() {
   printf '%s' "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 }
 ROOT="$(_root)"
+CODE="$ROOT"   # the ward's own tree: its libraries; ROOT becomes the repository judged
+_t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
 cd "$ROOT" 2>/dev/null || { printf 'unavailable: no tree at %s\n' "$ROOT" >&2; exit 3; }
 command -v git >/dev/null 2>&1 || { printf 'unavailable: git is absent\n' >&2; exit 3; }
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { printf 'unavailable: %s is not a git checkout\n' "$ROOT" >&2; exit 3; }

@@ -14,7 +14,7 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n'
 set -uo pipefail
 HERE="${BASH_SOURCE[0]%/*}"
 ROOT="$(readlink -f "$HERE/../../..")"
-[ "${1:-}" = "--repo" ] && ROOT="$2"
+_t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
 exec python3 - "$ROOT" <<'PY'
 import ast, re, sys
 from pathlib import Path

@@ -38,6 +38,8 @@ _root() {
   printf '%s' "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 }
 ROOT="${YMIR_GUARD_ROOT:-$(_root)}"
+CODE="$ROOT"   # the ward's own tree: its libraries; ROOT becomes the repository judged
+_t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
 cd "$ROOT" 2>/dev/null || { printf 'packaging-guard: cannot enter %s\n' "$ROOT" >&2; exit 2; }
 
 case "${1:-check}" in

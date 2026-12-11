@@ -27,6 +27,8 @@ set -u
 VERSION="1.0.0"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+CODE="$ROOT"   # the ward's own tree: its libraries; ROOT becomes the repository judged
+_t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
 CMD="${1:-check}"; shift || true
 case "$CMD" in
   check|--scan) ;;
@@ -36,7 +38,7 @@ case "$CMD" in
 esac
 
 # shellcheck disable=SC1091
-. "$ROOT/bin/vault/hoard-lib.sh" 2>/dev/null || true
+. "$CODE/bin/vault/hoard-lib.sh" 2>/dev/null || true
 ymir_home_root HOME_R 2>/dev/null || true
 [ -n "${HOME_R:-}" ] || { printf 'people-guard[1]{state}: "the hoard is unresolved — nothing to compare against"\n'; exit 0; }
 
@@ -45,7 +47,7 @@ CONF="$HOME_R/hodd/identity/confidential.yaml"
 [ -r "$REG" ] || [ -r "$CONF" ] || [ -d "$HOME_R/hodd/data/telegram-rosters" ] || { printf 'people-guard[1]{state}: "no registries yet"\n'; exit 0; }
 
 # The list is built from the registries, one token per line: a full name, and every address.
-TOKENS="$(REG_Q="$REG" CONF_Q="$CONF" ROOT_Q="$ROOT" HOME_Q="$HOME_R" python3 - <<'PY'
+TOKENS="$(REG_Q="$REG" CONF_Q="$CONF" ROOT_Q="$CODE" HOME_Q="$HOME_R" python3 - <<'PY'
 import os, re, sys
 tokens = set()
 for path in (os.environ["REG_Q"], os.environ["CONF_Q"]):

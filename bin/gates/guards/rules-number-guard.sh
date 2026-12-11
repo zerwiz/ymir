@@ -41,12 +41,17 @@ CHECK="check"; ROOTARG=""
 case "${1:-check}" in
   --version) printf 'rules-number-guard %s\n' "$VERSION"; exit 0 ;;
   --list)    CHECK="list" ;;
-  check)     ;;
+  check|--repo|--repo=*) ;;
   *)         ROOTARG="${1:-}"; ;;
 esac
-[ "${2:-}" = "" ] || ROOTARG="$2"
+case "${1-}" in --repo|--repo=*) ;; *) [ "${2:-}" = "" ] || ROOTARG="$2" ;; esac
+case " $* " in *" --repo"[\ =]*) ROOTARG="" ;; esac
 
-ROOT="${YMIR_GUARD_ROOT:-$(_root "$ROOTARG")}"
+if [ -n "$ROOTARG" ] && [ "$ROOTARG" != --repo ]; then
+  ROOT="${YMIR_GUARD_ROOT:-$(_root "$ROOTARG")}"
+else
+  ROOT="$(_root)"; _t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
+fi
 RULES="$ROOT/RULES"
 [ -d "$RULES" ] || { printf 'rules-number-guard[1]{finding,detail}:\n  "no RULES directory","%s"\n' "$RULES" >&2; exit 2; }
 

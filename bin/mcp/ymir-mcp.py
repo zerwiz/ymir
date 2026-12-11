@@ -266,10 +266,11 @@ def ymir_studio(action: str = "status") -> str:
 @mcp.tool()
 def ymir_errand(action: str, id: str, project: str = "", mode: str = "direct-PR",
                 harness: str = "pi", model: str = "", note: str = "", terminal: str = "done",
-                message: str = "") -> str:
+                message: str = "", pr: str = "") -> str:
     """Eindri — An errand: start an Eindri worker (the one spawn path), read its seat, steer it, or close it.
     steer goes through the ONE road for talking to any agent: bin/fleet/fleet-tell.sh (`id` may be
-    `machine:errand`)."""
+    `machine:errand`). close files the outcome through bin/agents/eindri-acclaim.sh and stops the seat;
+    `pr` (a pull request url, default: the one of the errand's branch) is what a done close proves itself by."""
     if action == "start":
         if not project:
             return "start needs project — the repo root the errand works in"
@@ -281,7 +282,14 @@ def ymir_errand(action: str, id: str, project: str = "", mode: str = "direct-PR"
     if action == "read":
         return _run(["bash", str(ROOT / "bin" / "seat" / "seats.sh"), "show", id], 120)
     if action == "close":
-        return _run(["bash", str(ROOT / "bin" / "seat" / "seats.sh"), "close", id, terminal, note], 120)
+        claim = ["bash", str(ROOT / "bin" / "agents" / "eindri-acclaim.sh"), id, "--terminal", terminal or "done"]
+        if note:
+            claim += ["--line", note]
+        if (terminal or "done") == "done":
+            claim += ["--pr", pr or "auto"]
+        said = _run(claim, 900)
+        stop = _run(["bash", str(ROOT / "bin" / "agents" / "eindri-control.sh"), "exit", id], 120)
+        return f"closed {id} as {terminal or 'done'}\n  claim: {said}\n  seat: {stop}"
     if action == "steer":
         if not message:
             return "steer needs message — one line"

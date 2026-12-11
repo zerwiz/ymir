@@ -27,6 +27,7 @@ trap 'rm -rf "$TMP"' EXIT
 REPO="$TMP/repo"
 mkdir -p "$REPO/bin/gates/guards" "$REPO/.pi" "$REPO/RULES"
 cp "$GUARD" "$REPO/bin/gates/guards/branch-guard.sh"
+cp "$ROOT/bin/gates/guards/target.py" "$REPO/bin/gates/guards/"   # the ward names its repository through target.py
 chmod +x "$REPO/bin/gates/guards/branch-guard.sh"
 git -C "$REPO" init -q -b main
 git -C "$REPO" config user.email t@t
@@ -69,19 +70,19 @@ fi
 
 # ── 5. run by hand, no refs on stdin: judge the current branch ───────────────
 # HEAD is main in this scratch repo, so the manual path must still block.
-if bash "$REPO/bin/gates/guards/branch-guard.sh" </dev/null >/dev/null 2>&1; then
+if (cd "$REPO" && bash bin/gates/guards/branch-guard.sh) </dev/null >/dev/null 2>&1; then
   bad "a manual run from main was allowed"
 else
   ok "a manual run with no refs judges the current branch (main is blocked)"
 fi
 
 # ── 6. --branch refuses a protected name and accepts a feature name ──────────
-if bash "$REPO/bin/gates/guards/branch-guard.sh" --branch main >/dev/null 2>&1; then
+if (cd "$REPO" && bash bin/gates/guards/branch-guard.sh --branch main) >/dev/null 2>&1; then
   bad "--branch main was allowed"
 else
   ok "--branch main is blocked"
 fi
-if bash "$REPO/bin/gates/guards/branch-guard.sh" --branch my-feature >/dev/null 2>&1; then
+if (cd "$REPO" && bash bin/gates/guards/branch-guard.sh --branch my-feature) >/dev/null 2>&1; then
   ok "--branch my-feature is allowed"
 else
   bad "--branch my-feature was refused"
