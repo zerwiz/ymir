@@ -29,3 +29,8 @@ bash deny ffprobe *-o *  bash deny *>*
 
 - **2026-12-11** — forseti (the heart's PR loop), for pull request 1047. Source: the judge's verdict on `9eb55e417`;
   the rework errand `rework-1047-9eb55e4` died with the pane server (systemd-oomd, 20:36) before it changed anything.
+- **2026-12-11** — forseti (the heart's PR loop), for pull request 1047: the rule listing in *Proof* is the state at
+  `9eb55e417` and gains seven more denies after it (`ffmpeg *-progress*` and the other writers that open a named file
+  whatever `-n` says). The listing here is left as measured then, per RULES/06; the current block, with its probe, is
+  `2026-12-11-the-picture-judges-ffmpeg-cannot-overwrite-the-file-it-names.md`. Source: the judge's item on head
+  `1aad367d5`.

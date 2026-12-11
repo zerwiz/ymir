@@ -46,3 +46,8 @@ seat the gate is the instruction, not a permission.
 - **2026-12-11** — forseti (the heart's PR loop), for pull request 1047. Why: the judge's items — the claim outran its
   proof, the block named a key OpenCode does not read, and the Claude seat never reads the card at all. Source: the
   judge's rework comments on heads `1d9346df1` and `69dff2cb`.
+- **2026-12-11** — forseti (the heart's PR loop), for pull request 1047: the note above is superseded in one part. Its
+  "(never overwrite)" is wrong: `-n` guards output files, not ffmpeg's auxiliary writers, and seven of them are now
+  denied. The correction, with the ffmpeg 9.0.2 measurement, is
+  `2026-12-11-the-picture-judges-ffmpeg-cannot-overwrite-the-file-it-names.md`. This body is left as written, per
+  RULES/06. Source: the judge's item on head `1aad367d5`.

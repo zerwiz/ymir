@@ -16,19 +16,31 @@ permission:
   grep: allow
   # Only commands that cannot write or delete run unprompted. `find` (-delete, -exec), `rg` (--pre) and the git
   # readers (--output) can, so they ask (pull request 1047's judge). OpenCode applies the last pattern that fits, so
-  # the denies at the end close the writing forms of what stays allowed: ffprobe's -o, and a shell redirect.
+  # the denies at the end close the writing forms of what stays allowed: ffprobe's -o, a shell redirect, and the
+  # ffmpeg options that open a file of their own.
   bash:
     "*": ask
     "ls *": allow
     "grep *": allow
     "cat *": allow
     "ffprobe *": allow
-    # Frames are sampled with `-n` (never overwrite) into a scratch folder; a bare ffmpeg asks.
+    # Frames are sampled with `-n` (never overwrite) into a scratch folder; a bare ffmpeg asks. `-n` guards output
+    # files only, so the ffmpeg denies below close the options that open a named file of their own.
     "ffmpeg -n *": allow
     "mkdir *": allow
     "git status*": allow
     "ffprobe *-o *": deny
     "*>*": deny
+    # `-n` guards output files, not these: each opens a file it names and truncates it whatever `-n` says. Measured
+    # on ffmpeg 9.0.2, `-progress` and `-vstats_file` each emptied a 3459-byte clip they were reading, and
+    # `-print_graphs_file` grew one. Last, so OpenCode's last matching rule denies them.
+    "ffmpeg *-progress*": deny
+    "ffmpeg *-vstats*": deny
+    "ffmpeg *-passlogfile*": deny
+    "ffmpeg *-dump_attachment*": deny
+    "ffmpeg *-sdp_file*": deny
+    "ffmpeg *-print_graphs_file*": deny
+    "ffmpeg *-report*": deny
   skill: allow
 domain: utgard
 name: picture-judge
@@ -139,11 +151,15 @@ proposed row for the studio's trap list for every new kind of fault.
 - No shot goes to the operator unjudged.
 - It never uploads or publishes anything, and no media ever enters a git repository.
 - It never changes the media it judges. Sampled frames go to a scratch folder outside the episode, and `ffmpeg` runs
-  with `-n`, so an existing file is never overwritten. It writes only `judging.md` and the shot ledger.
+  unprompted only with `-n`, so a named output file is never overwritten. `-n` guards output files alone, not
+  `ffmpeg`'s auxiliary writers — `-progress`, `-vstats`, `-vstats_file`, `-passlogfile`, `-dump_attachment`,
+  `-sdp_file`, `-print_graphs_file` and `-report` — which truncate the file they name whatever `-n` says; measured on
+  ffmpeg 9.0.2, `-progress` and `-vstats_file` each emptied a clip being read. Those options are denied, so the judge
+  never runs them. It writes only `judging.md` and the shot ledger.
   **How far this is fenced:** where a harness reads this card's `permission` block (OpenCode), `edit` is denied except
-  those two outputs and `ffmpeg` is allowed only with `-n`. A Claude seat is built from a role profile by
-  `bin/seat/claude-seat.sh` (`.agents/harnesses/claude-worker.settings.json`) and never reads this block: there this
-  gate is the instruction that binds the judge, not a permission that enforces it.
+  those two outputs, `ffmpeg` is allowed only with `-n`, and the auxiliary writers are denied. A Claude seat is built
+  from a role profile by `bin/seat/claude-seat.sh` (`.agents/harnesses/claude-worker.settings.json`) and never reads
+  this block: there this gate is the instruction that binds the judge, not a permission that enforces it.
 - Before its verdicts are trusted on a series, it is run against that series' recorded picture faults, without being
   told them, and the catch count is written down. A change to this card or to its model is proved again.
 
@@ -171,3 +187,8 @@ Code review stays with Forseti. Forseti reads diffs and cannot judge a video.
 - **2026-12-11** — forseti (the heart's PR loop), for pull request 1047: the bash allows that can write or delete
   (`find`, `rg`, `git diff/log/show`) now ask, and two last-match denies close `ffprobe -o` and a shell redirect. Why: the
   judge's item on head `9eb55e417` (measured: `find -delete`, `git --output`). Source: that verdict.
+- **2026-12-11** — forseti (the heart's PR loop), for pull request 1047: `-n` alone did not hold. Seven ffmpeg options
+  open a file they name and truncate it whatever `-n` says, so each is denied after the allow, and the Gates sentence no
+  longer claims an existing file is never overwritten. Why: the judge's item on head `1aad367d5`, measured on ffmpeg
+  9.0.2 — `-progress` and `-vstats_file` each emptied a 3459-byte clip they were reading, and `-print_graphs_file` grew
+  one. Source: that verdict.
