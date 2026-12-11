@@ -49,6 +49,18 @@ console.log((await tools.get("logretta_sit").execute("1",{topic:"your question"}
 '
 ```
 
+## The council you can watch
+
+```sh
+bin/pi/logretta-council.sh divide --room the-elders --task "your task"   # the chair gives each seat a slice
+bin/pi/logretta-council.sh sortie --room the-elders --task "your task"   # every seat on the same quest at once
+```
+
+Each seat gets its own pane in the herdr workspace `council-sitting`, where you see each file it opens and each word it
+says. A seat can read and search the tree, and nothing else. The stack sets how long a seat may work
+(`timeout_seconds`) and how much one sitting may bring back (`max_total_chars`). `COUNCIL_PANES=off` runs the seats in
+your own shell. `bin/pi/logretta-panes.sh down` closes the panes.
+
 ## The lenses
 
 A seat is a **remit**, not just a model. Six ship today, and a custom name gets its own brief:
@@ -95,3 +107,4 @@ visible instead of hidden in prose.
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-11** — an Eindri (errand council-fix-shim-pi-council), after the council's audit: added *The council you can watch* (seats read, run in panes, obey the stack's limits).

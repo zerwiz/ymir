@@ -155,10 +155,12 @@ def main() -> int:
     ap.add_argument("action", choices=["scan", "repoint"])
     ap.add_argument("--runtime", required=True)
     ap.add_argument("--source", choices=["pinned", "checkout"], required=True)
+    ap.add_argument("--pin", help="the path to WRITE (the pin's link), so a flip carries the config with it")
     ap.add_argument("--only")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
     runtime = real(a.runtime)
+    written = a.pin if a.pin and real(a.pin) == runtime else runtime
 
     rows: list[tuple[str, str, str, str]] = []
     bad = 0
@@ -206,7 +208,7 @@ def main() -> int:
 
         # repoint: swap each value for its twin when the twin exists; otherwise hold it.
         held = [v for v, (_r, t) in found.items() if not os.path.exists(t)]
-        swaps = {v: t for v, (_r, t) in found.items() if os.path.exists(t)}
+        swaps = {v: written + t[len(runtime):] for v, (_r, t) in found.items() if os.path.exists(t)}
 
         def swap_str(s: str) -> str:
             if s in swaps:
@@ -226,7 +228,7 @@ def main() -> int:
                 new_text = json.dumps(new_doc, indent=2, ensure_ascii=False) + "\n"
             elif kind == "lines":
                 seen, out = set(), []
-                lines = [runtime] if a.source == "pinned" else []
+                lines = [written] if a.source == "pinned" else []
                 for ln in lines + [swap_str(x) for x in values]:
                     if ln in seen:
                         continue

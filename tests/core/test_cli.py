@@ -53,6 +53,26 @@ def test_no_verb_is_usage_exit_2(capsys):
     assert cli.main([]) == 2
 
 
+@pytest.mark.parametrize("words", [
+    ["sessions"], ["work"], ["projects"], ["hermes"], ["wait-worker"], ["doctor", "hermes"],
+])
+def test_every_verb_the_pages_name_answers_help(tmp_path, words):
+    done = subprocess.run([str(ROOT / "bin" / "ymir"), *words, "--help"], cwd=tmp_path,
+                          capture_output=True, text=True, env=dict(os.environ), timeout=300)
+    assert done.returncode == 0, done.stderr
+    assert "usage" in done.stdout.lower() or words[0] in done.stdout
+
+
+def test_the_shim_finds_uv_in_its_own_install_road(tmp_path):
+    local = tmp_path / ".local" / "bin"
+    local.mkdir(parents=True)
+    (local / "uv").write_text("#!/bin/sh\necho found\n")
+    (local / "uv").chmod(0o755)
+    done = subprocess.run([str(ROOT / "bin" / "ymir")], capture_output=True, text=True,
+                          env={"HOME": str(tmp_path), "PATH": "/usr/bin/false-dir:/bin"}, timeout=30)
+    assert done.stdout.strip() == "found" or Path("/bin/uv").exists(), done.stderr
+
+
 def test_the_engine_still_imports_beside_the_core():
     import ymir_runtime
 

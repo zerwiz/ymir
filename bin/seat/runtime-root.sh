@@ -44,10 +44,17 @@ ymir_runtime_resolve() {  # [<checkout>] — the tree to fall back to (default: 
     pin="$( unset YMIR_RUNTIME_DIR; . "$conf" >/dev/null 2>&1; printf '%s' "${YMIR_RUNTIME_DIR:-}" )"
   fi
   [ -n "$pin" ] || pin="${YMIR_RUNTIME_DIR:-}"
+  # No recorded choice: the one documented default (plan 269), as arm-pin-lib.sh already reads it. Without it a
+  # run whose home names no pin recorded the working tree in pi's root while ~/ymir-runtime stood seated.
+  [ -n "$pin" ] || { [ -d "$HOME/ymir-runtime/.git" ] && pin="$HOME/ymir-runtime"; }
+  # YMIR_RUNTIME_PIN is what gets WRITTEN into a root config: the pin's own path, which a flip moves.
+  # YMIR_RUNTIME_ROOT is the release it resolves to today, which is only what paths are compared against.
+  YMIR_RUNTIME_PIN=""
   if [ -n "$pin" ]; then
     case "$pin" in "~"/*) pin="$HOME/${pin#\~/}" ;; esac
     if [ -d "$pin/bin/seat" ] && [ -d "$pin/RULES" ]; then
       YMIR_RUNTIME_ROOT="$(cd "$pin" && pwd -P)"
+      YMIR_RUNTIME_PIN="${pin%/}"
       YMIR_RUNTIME_SOURCE="pinned"
       YMIR_RUNTIME_REASON="pinned by ${conf:-YMIR_RUNTIME_DIR}"
       return 0
@@ -91,6 +98,7 @@ case "$action" in
   scan|repoint)
     command -v python3 >/dev/null 2>&1 || { printf 'error: python3 is required to read the root configs\n' >&2; exit 1; }
     args=("$action" --runtime "$YMIR_RUNTIME_ROOT" --source "$YMIR_RUNTIME_SOURCE")
+    [ -n "${YMIR_RUNTIME_PIN:-}" ] && args+=(--pin "$YMIR_RUNTIME_PIN")
     [ -n "$only" ] && args+=(--only "$only")
     [ "$dry" = 1 ] && args+=(--dry-run)
     exec python3 "$_rr_dir/runtime-roots.py" "${args[@]}"

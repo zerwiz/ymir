@@ -301,6 +301,7 @@ build() {
 # because a venv holds absolute paths. A machine without uv says so; `ymir` there is not available yet.
 core_venv() {  # <release-dir> <log>
   [ -f "$1/uv.lock" ] || return 0
+  local PATH="$PATH:$HOME/.local/bin"   # uv's own install road; a non-login ssh shell does not carry it
   command -v uv >/dev/null 2>&1 || { say "venv	SKIP	no uv on this machine — bin/ymir will not run from this release"; return 0; }
   uv sync --frozen --no-dev --project "$1" >>"$2" 2>&1
 }

@@ -706,7 +706,7 @@ ymir_root_record() {
   # the runtime, so its bin/ is the runtime's too. The checkout this ran from is recorded only when nothing
   # is pinned.
   if [ "$YMIR_RUNTIME_SOURCE" = "pinned" ] && [ -x "$YMIR_RUNTIME_ROOT/bin/pi/syn-watch-arm.sh" ]; then
-    printf '%s\n' "$YMIR_RUNTIME_ROOT" >"$tmp"
+    printf '%s\n' "${YMIR_RUNTIME_PIN:-$YMIR_RUNTIME_ROOT}" >"$tmp"
   else
     printf '%s\n' "$ROOT" >"$tmp"
   fi

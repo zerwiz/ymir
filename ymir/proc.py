@@ -35,3 +35,12 @@ def run(argv: Sequence[str], *, env: Mapping[str, str], timeout: float, cwd: Pat
         child.communicate()
         return Done(None, "", f"did not answer in {timeout:g}s")
     return Done(child.returncode, out, err)
+
+
+def passthrough(argv: Sequence[str], env: Mapping[str, str]) -> int:
+    """Become the door: its output, its exit code, its signals. No timeout — `sessions serve` runs for days."""
+    try:
+        os.execvpe(argv[0], list(argv), dict(env))
+    except OSError as error:
+        print(f"ymir: {argv[0]} could not start: {error}")
+    return 1
