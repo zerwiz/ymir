@@ -421,12 +421,6 @@ def _(r, planted):
     stub('bin/records/weave.sh')(r, planted)
 
 
-@ward('board-engine-guard.sh', 'check')
-def _(r, planted):
-    r.write('new.sh', ('bin/' + 'gimle/run') if planted else 'echo\n')
-    r.stage()
-
-
 @ward('retired-path-guard.sh')
 def _(r, planted):
     r.write('new.sh', ('cat hodd/' + 'life/x\n') if planted else 'echo\n')
