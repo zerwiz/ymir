@@ -54,10 +54,19 @@ if [ "$DOOR_MODE" = seat ]; then
   YMIR_HOME="$HOME_DIR" exec python3 "$SELF_DIR/home_door.py" sync
 fi
 cd "$HOME_DIR" || exit 1
-# on the heart the clock and the door take turns
-if [ "$DOOR_MODE" = heart ] && command -v flock >/dev/null 2>&1; then
-  exec 8>>"$(git rev-parse --absolute-git-dir)/ymir-home-door.lock"; flock -w 120 8 || exit 1
-fi
+# THE HOME'S WRITER LOCK IS TAKEN FOR LOCAL WORK ONLY (plan 126, the judge's item on pull request 1042). The clock
+# and the door take turns on the TREE — the records commit and the merge — and never on the network: an origin
+# that hangs must not hold a seat's write behind it. So the lock is dropped for the fetch and the push.
+lock_clock() {
+  [ "$DOOR_MODE" = heart ] || return 0
+  command -v flock >/dev/null 2>&1 || return 0
+  exec 8>>"$(git rev-parse --absolute-git-dir)/ymir-home-door.lock"
+  flock -w 120 8 || exit 1
+}
+unlock_clock() {
+  [ "$DOOR_MODE" = heart ] || return 0
+  flock -u 8 2>/dev/null || true
+}
 # THE RECORDS THE HOUSE WRITES ITSELF are committed by the clock; anything else holds it. The runes and the
 # room files are append-only unions written by the arm on every cycle — they are not scratch, and leaving them
 # uncommitted is what blocked every reconciliation for days.
@@ -68,9 +77,12 @@ RECORDS='^(hodd/memory/runes_audit\.md|hodd/rooms/.*\.jsonl|hodd/memory/daily/.*
 rec=$(git status --porcelain | grep -v '^??' | awk '{print $2}' | grep -E "$RECORDS")
 other=$(git status --porcelain | grep -v '^??' | awk '{print $2}' | grep -vE "$RECORDS")
 if [ -n "$rec" ] && [ -z "$other" ] && [ "$DRY" = 0 ]; then
+  lock_clock
   printf '%s\n' "$rec" | xargs -r git add -- 2>/dev/null
   git -c user.name="home-sync-clock" -c user.email="home-sync-clock@ymir" commit -q -m "records: the runes, the room files and the comms logs, by the clock" 2>/dev/null || true
+  unlock_clock
 fi
+# NETWORK, IN THE OPEN: no lock is held across the fetch or the push below.
 git fetch -q origin 2>/dev/null || { printf 'home-sync-clock: fetch failed\n' >&2; exit 1; }
 behind=$(git rev-list --count HEAD..origin/main 2>/dev/null)
 if [ "${behind:-0}" -gt 0 ]; then
@@ -80,6 +92,7 @@ if [ "${behind:-0}" -gt 0 ]; then
   # committed that same path, and every merge refused. The clock now moves the stray aside and retries —
   # Rule 11 kept to the letter: moved to state/untracked-premerge-<date>/, never deleted.
   tries=0
+  lock_clock
   while :; do
     out="$(git merge --no-ff origin/main -m "merge: the heart's commits into the home (home-sync-clock)" 2>&1)" && break
     tries=$((tries+1))
@@ -96,6 +109,7 @@ if [ "${behind:-0}" -gt 0 ]; then
     git merge --abort >/dev/null 2>&1
     printf 'refused,a real conflict — reconcile by hand\n' >&2; exit 3
   done
+  unlock_clock
 fi
 dirty=$(git status --porcelain | grep -vc '^??')
 ahead=$(git rev-list --count origin/main..HEAD 2>/dev/null)

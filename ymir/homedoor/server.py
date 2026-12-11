@@ -18,6 +18,7 @@ import hashlib
 import json
 import os
 import re
+import signal
 import subprocess
 import tempfile
 import threading
@@ -219,31 +220,67 @@ def decode(value) -> bytes:
 class Pusher:
     """GitHub is the off-site copy. The push runs behind the answer, through home-sync's own road
     (merge, retry, never force), so a slow or absent GitHub never holds a seat's write. It pushes
-    commits and stages nothing: a file a process on the heart is still writing stays its own."""
+    commits and stages nothing: a file a process on the heart is still writing stays its own.
+
+    The push itself never holds the home's writer lock (home-sync.sh takes it for local work only),
+    so a GitHub that hangs costs nothing but this thread's time."""
 
     def __init__(self, home: Path, root: Path):
         self.home, self.door = Path(home), root / "bin" / "vault" / "home-sync.sh"
         self.owed, self.event = False, threading.Event()
-        threading.Thread(target=self._run, daemon=True).start()
+        self.stopped, self.process = False, None
+        self.guard = threading.Lock()
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
 
     def wake(self) -> None:
         self.owed = True
         self.event.set()
 
+    def stop(self) -> None:
+        """Let the door close: no further push starts, and the one in flight ends with its children."""
+        self.stopped = True
+        self.event.set()
+        with self.guard:
+            process = self.process
+        if not process or process.poll() is not None:
+            return
+        if os.name == "posix":
+            try:
+                os.killpg(process.pid, signal.SIGTERM)     # the push is its own session: git dies with it
+            except OSError:
+                process.terminate()
+        else:
+            process.terminate()
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+
     def _run(self) -> None:
-        while True:
+        while not self.stopped:
             self.event.wait(timeout=300)      # a push that failed is tried again
             self.event.clear()
-            if not self.owed:
+            if self.stopped or not self.owed:
                 continue
             self.owed = False
             env = {**os.environ, "YMIR_HOME": str(self.home), "YMIR_HOME_DOOR": "0"}
             try:
-                done = subprocess.run(["bash", str(self.door), "push"], env=env, capture_output=True,
-                                      text=True, timeout=600)
-                failed = done.stderr.strip()[-400:] if done.returncode else ""
+                with self.guard:
+                    if self.stopped:
+                        return
+                    self.process = subprocess.Popen(
+                        ["bash", str(self.door), "push"], env=env, stdout=subprocess.DEVNULL,
+                        stderr=subprocess.PIPE, text=True, **({"start_new_session": True} if os.name == "posix" else {}))
+                _, said = self.process.communicate(timeout=600)
+                failed = (said or "").strip()[-400:] if self.process.returncode else ""
             except (OSError, subprocess.SubprocessError) as error:
                 failed = str(error)
+            finally:
+                with self.guard:
+                    self.process = None
+            if self.stopped:
+                return
             if failed:
                 self.owed = True
                 print(f"home-door: push failed: {failed}", flush=True)
@@ -258,12 +295,17 @@ def handler(store: Store):
 
         def _send(self, status: int, payload, kind="application/json"):
             body = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
-            self.send_response(status)
-            self.send_header("Content-Type", kind)
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Connection", "close")
-            self.end_headers()
-            self.wfile.write(body)
+            try:
+                self.send_response(status)
+                self.send_header("Content-Type", kind)
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                # the seat stopped waiting (its canary gave up, its command timed out). The write is applied
+                # or it is not; either way its journal sends it again, so a hung-up caller is not a fault.
+                self.close_connection = True
 
         def _answer(self, act):
             try:
@@ -324,10 +366,13 @@ def serve(home: Path, root: Path, port: int) -> int:
     subprocess.run(["bash", str(root / "bin" / "vault" / "home-sync.sh"), "setup"],
                    env={**os.environ, "YMIR_HOME": str(home), "YMIR_HOME_DOOR": "0"},
                    capture_output=True, timeout=60)
-    server = make_server(Store(home, Pusher(home, root)), port)
+    store = Store(home, Pusher(home, root))
+    server = make_server(store, port)
     print(f"home-door: 127.0.0.1:{port} serves the home", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        store.pusher.stop()      # a push in flight ends with the door, never behind it
     return 0

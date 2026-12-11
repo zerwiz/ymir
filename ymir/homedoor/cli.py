@@ -91,7 +91,8 @@ def say_refused(report: dict) -> None:
         print(f"home-door: REFUSED — {why}", file=sys.stderr)
     if report["refused"]:
         print("help: your file is untouched here. Run: bin/vault/home-door.sh take <path> — your version is set "
-              "aside, the heart's copy takes its place; make your change in it and ship again.", file=sys.stderr)
+              "aside, the heart's copy takes its place; make your change in it and ship again. The refusal clears "
+              "when that path ships, and the canary stops asking for a hand.", file=sys.stderr)
 
 
 def cmd_ship(me: client.Seat, args) -> int:

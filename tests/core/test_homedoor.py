@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from ymir.homedoor import client, server
+from ymir.homedoor import cli, client, server
 from ymir.homedoor.common import hold_reason
 
 LOG = "hodd/memory/comms/telegram.jsonl"
@@ -157,6 +157,30 @@ def test_a_refused_seat_takes_the_hearts_copy_and_ships_again(fleet):
     assert fleet.says(DOC) == "from a\nand b\n"
 
 
+def test_the_mended_refusal_clears_and_the_canary_goes_green(fleet, monkeypatch):
+    """The judge's item on pull request 1042: the documented mend left the entry in refused/ for ever,
+    so `check` said 'wait for a hand' over a write that had already been made again."""
+    a, b = fleet.seat("a"), fleet.seat("b")
+    write(a, DOC, "from a\n")
+    a.ship("a", [DOC])
+    write(b, DOC, "from b\n")
+    assert b.ship("b", [DOC])["refused"]
+    for key, value in (("YMIR_HOME", str(b.home)), ("YMIR_HOME_DOOR_STATE", str(b.state)),
+                       ("YMIR_HOME_DOOR_URL", f"http://127.0.0.1:{fleet.port}"), ("YMIR_HOME_DOOR", "1"),
+                       ("YMIR_HOST", "the-heart"), ("YMIR_HEART", "the-heart"),
+                       ("YMIR_ROOT", str(Path(__file__).resolve().parents[2]))):
+        monkeypatch.setenv(key, value)
+    assert cli.main(["check"]) == 1
+
+    b.take(DOC)                                    # the mend the feature page states
+    write(b, DOC, "from a\nand b\n")
+    assert b.ship("b again", [DOC])["refused"] == []
+
+    assert b.refused() == [], "a taken and shipped path waits for no hand"
+    assert list((b.state / "refused" / "handled").glob("*.json")), "the refusal is kept, by being moved aside"
+    assert cli.main(["check"]) == 0
+
+
 def test_appends_from_two_seats_at_once_never_conflict(fleet):
     seats = [fleet.seat("a"), fleet.seat("b")]
     for round_ in range(3):
@@ -246,6 +270,44 @@ def test_the_heart_pushes_off_site_and_stages_nothing_of_its_own(fleet, tmp_path
         time.sleep(0.1)
     assert git(origin, "rev-parse", "main") == head
     assert git(fleet.heart, "status", "--porcelain") == f"M {DOC}"
+
+
+def test_a_write_answers_promptly_while_the_off_site_push_hangs(fleet):
+    """The judge's item on pull request 1042: an unreachable GitHub held the home's writer lock across
+    fetch and push (measured 20.2 s), so a seat's write — the canary's — timed out and was queued.
+    The lock is for local work only: a push that hangs must cost a write nothing."""
+    hang = socket.socket()
+    hang.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    hang.bind(("127.0.0.1", 0))
+    hang.listen(8)                                  # accepts the connection and never answers
+    git(fleet.heart, "remote", "add", "origin", f"http://127.0.0.1:{hang.getsockname()[1]}/home.git")
+    pusher = server.Pusher(fleet.heart, Path(__file__).resolve().parents[2])
+    fleet.store.pusher = pusher
+    try:
+        seat = fleet.seat("a")
+        add_line(seat, LOG, '{"n":1}')
+        assert seat.ship("log", [LOG])["refused"] == []
+        hang.settimeout(60)
+        connection, _ = hang.accept()               # the push is in the network now, and stays there
+
+        answer, started = {}, time.monotonic()
+
+        def write_now():
+            answer["report"] = fleet.store.append(
+                {"id": "b:1:whilethepushhangs", "seat": "b", "path": LOG,
+                 "content": base64.b64encode(b'{"n":2}\n').decode()})
+            answer["took"] = time.monotonic() - started
+
+        thread = threading.Thread(target=write_now)
+        thread.start()
+        thread.join(timeout=15)
+        assert not thread.is_alive(), "the door's write waited for the hanging push"
+        assert answer["took"] < 5, f"the write took {answer['took']:.1f} s behind a hanging push"
+        assert answer["report"]["commit"]
+    finally:
+        pusher.stop()
+        fleet.store.pusher = None
+        hang.close()
 
 
 def test_a_replayed_append_lands_once(fleet):

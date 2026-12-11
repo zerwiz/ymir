@@ -94,6 +94,33 @@ class Seat:
     def refused(self) -> list[Path]:
         return sorted((self.state / "refused").glob("*.json"))
 
+    def refused_paths(self, entry: dict) -> set[str]:
+        """The files a refused entry was about."""
+        body = entry.get("body") or {}
+        if body.get("path"):
+            return {str(body["path"])}
+        return {str(row.get("path")) for row in body.get("files") or [] if isinstance(row, dict) and row.get("path")}
+
+    def clear_refused(self, rels: set[str]) -> int:
+        """A path that has been mended (`take`, then shipped) or has landed again waits for no hand.
+
+        Its entry is not deleted — it is moved to refused/handled/ with the rest of the settled ones (Rule 11),
+        so the record of the refusal stays and the canary stops asking for a hand it already has.
+        """
+        cleared = 0
+        for file in self.refused():
+            try:
+                entry = json.loads(file.read_text())
+            except (OSError, ValueError):
+                continue
+            if not self.refused_paths(entry) & rels:
+                continue
+            handled = self.state / "refused" / "handled" / file.name
+            handled.parent.mkdir(parents=True, exist_ok=True)
+            file.replace(handled)
+            cleared += 1
+        return cleared
+
     def _queue(self, notes: dict, kind: str, body: dict) -> str:
         notes["seq"] += 1
         key = f"{self.name}:{notes['seq']}:{uuid.uuid4().hex}"
@@ -126,6 +153,7 @@ class Seat:
             report["sent"].append(entry["body"]["id"])
             self.save(notes)
             file.unlink()
+            self.clear_refused(self.refused_paths(entry))   # it landed: nothing about it waits for a hand
         return report
 
     # ── what a seat sends ────────────────────────────────────────────────────
@@ -408,6 +436,7 @@ class Seat:
             # the notes that hold the base are durable before the marker they replace is dropped
             self.save(notes)
             self._taken_file(rel).unlink(missing_ok=True)
+            self.clear_refused({rel})       # taken and about to be edited: the refusal is answered
         return aside
 
     def settle_refused(self, since: set[Path]) -> None:

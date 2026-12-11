@@ -76,6 +76,8 @@ bin/vault/home-sync.sh status
 
 - **Logs never conflict.** The runes, the message logs, the well log and the daily log are only ever added to. They
   travel by themselves every 5 minutes.
+- **The off-site push never holds the door.** The home's writer lock is taken for local work only — a merge, a
+  commit — and dropped before any fetch or push, so a GitHub that is slow or absent costs a seat's write nothing.
 - **Heart down:** you read your backup. Your writes wait in a journal and are sent in order later. You cannot take a
   new plan number until the heart answers.
 - **A file you have changed and not shipped is never overwritten** by the backup refresh.
@@ -89,7 +91,7 @@ bin/vault/home-sync.sh status
 
 | You see | Do this |
 |---|---|
-| `REFUSED — stale base` | Someone changed the file first. Run `bin/vault/home-door.sh take <file>`. Your version is set aside, the heart's takes its place. Make your change again and ship. |
+| `REFUSED — stale base` | Someone changed the file first. Run `bin/vault/home-door.sh take <file>`. Your version is set aside, the heart's takes its place. Make your change again and ship. The refusal clears when that file ships again, so the canary's "Needs you" row goes on its own. |
 | `QUEUED — the heart does not answer` | Nothing is lost. Check the heart is on. The writes go when it answers. |
 | `the bearer token is not one this door knows` | Issue this seat a token: `bin/ward/door-token.sh issue <seat>`. |
 | You want the old behaviour back | Set `"home_door": false` in `hodd/data/fleet.json` on each machine. |
@@ -97,6 +99,9 @@ bin/vault/home-sync.sh status
 ## CHANGE LOG
 
 - **2026-12-11** — an Eindri (errand heart-home-door): written with the feature (plan 126).
+- **2026-12-11** — an Eindri (errand rework-1042-f1cba4d): the stale-base row now says the refusal clears when the
+  file ships again, and *Notes and limits* says the off-site push never holds the door's writer lock. Why: the judge's
+  two items on pull request #1042 (both faults found in use, not in reading).
 - **2026-12-11** — an Eindri (errand rework-1042-ba71226): *Notes and limits* now says a refresh that is cut short
   finishes itself. Why: the judge on pull request #1042 found the refresh could leave the heart's newer files behind
   as stale copies, which the next ship sent back over the heart's own text (source: the judge's item on PR #1042).

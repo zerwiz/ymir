@@ -36,6 +36,11 @@ the door changes who does the git. `begin` refreshes the seat's backup from the 
 there. A write carries the hash it was read from, and a stale one is refused. A log is appended to and never merged.
 With the heart down, writes wait in the seat's journal and are sent in order. A seat never commits or pushes its clone.
 
+**The lock is for local work, never for the network.** The heart's tree has one writer lock, shared by the door and by
+`home-sync.sh`. It is taken for a merge, a staging and a commit, and dropped before any fetch, push or retry sleep —
+from `home-sync.sh` and from the hourly `home-sync-clock.sh` alike. A GitHub that hangs must cost a seat's write
+nothing: held across the network, the lock stopped the door for 20.2 s and the canary's write timed out (2026-12-11).
+
 ## Numbers
 
 A number (a plan, a rule, a ticket) is an allocation. Allocate it **after** `begin`, through its own door
@@ -56,3 +61,4 @@ With the home door on, `bin/records/plan.sh new` asks the heart, which takes the
 - **2026-11-20** — correction to the row "GENERATED FILES ARE REGENERATED, NOT RESOLVED": its last clause, "the next run re-stamps it", is superseded. Since PR #831 `learn-home.sh` no longer re-stamps a fact whose text is unchanged, so an unchanged night writes nothing; the fact keeps the stamp it was last written with. A conflict on that shelf is still resolved by `merge=ours`, and the next run rewrites only a fact whose text moved, then ships it itself through `home-sync.sh ship`.
 - 2026-11-10 — review-mend: added missing heading for #636
 - **2026-12-11** — an Eindri (errand heart-home-door): added *When the home door is on*, and the heart's role under *Numbers*, at the Allfather's word that the heart is the main data store (plan 126).
+- **2026-12-11** — an Eindri (errand rework-1042-f1cba4d): *When the home door is on* now states the lock law — held for local work only, never across a fetch or a push. Why: on the heart the off-site push held it for 20.2 s and a seat's write could not be applied (the judge's item on pull request #1042).
