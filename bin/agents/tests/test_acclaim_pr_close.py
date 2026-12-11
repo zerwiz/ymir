@@ -102,6 +102,17 @@ exit 0
     check('eindri with-pr ' in wake and 'UNPROVEN' not in wake.split('eindri with-pr ', 1)[-1].split('\n')[0],
           'the wake says reported, not UNPROVEN', wake[-300:])
 
+    # plan 410 A2: a refused push the branch never recovered from opens the report's first line
+    (state / 'landing' / 'refused').mkdir(parents=True, exist_ok=True)
+    (state / 'landing' / 'refused' / 'refused-one.json').write_text(
+        '{"errand": "refused-one", "branch": "eindri/has-pr", "repo": "%s", "why": "pre-push: branch-guard refused", "ts": 1}\n' % repo)
+    p, last, shelf = close('refused-one', '--line', 'fixed the door', '--pr', OPEN_PR)
+    first = shelf.split('\n', 1)[0]
+    check('PUSH REFUSED: eindri/has-pr' in first and 'fixed the door' in first,
+          'a refused push opens the report\'s first line, with the branch', f'first={first!r} {p.stderr[-200:]}')
+    p, last, shelf = close('not-refused', '--line', 'fixed the door', '--pr', OPEN_PR)
+    check('PUSH REFUSED' not in shelf, 'an errand with no refusal is not marked', shelf[:200])
+
     p, last, shelf = close('auto', '--line', 'fixed the door', '--pr', 'auto')
     check(p.returncode == 0 and last.startswith('done: ') and OPEN_PR in last, '--pr auto finds the PR of the errand\'s branch',
           f'rc={p.returncode} last={last!r} {p.stderr[-200:]}')

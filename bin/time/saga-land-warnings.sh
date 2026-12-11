@@ -19,12 +19,24 @@
 #   unpushed   does any local branch (main included) hold commits on no remote? They are counted
 #              and the branches are named, so a hand can push them before they are lost.
 #
+#   owed       FIRST, before the branches: a worker report the helm receipted whose work no pull request
+#              carries yet (plan 410 A1 — a RECEIVED is not landed). Read from the Veil's ledger
+#              (bin/agents/veil.sh owed), never asked of GitHub here; a branch the one PR answer below shows
+#              OPEN or MERGED is said to be landed, with the command that closes the item.
+#
+# THE DAILY LANDING CLOCK (plan 410 A3) is this same check with --clock: a finished errand with no pull
+# request after 24 hours raises ONE wake naming it and the command that lands it, and each errand is named
+# once (plan 404). It is the only mode that writes (the wake, and its once-only mark); the cron row is
+# `09:25 bin/time/saga-land-warnings.sh --clock` (.agents/config/cron.yaml.example).
+#
 # READ-ONLY AND CHEAP. Nothing is fetched, pushed or written; the remote-tracking refs are read as
 # they stand, and each measurement is time-bounded. Offline is a clean sentence, never a hang and
 # never a false green: `gh` is asked ONCE, with a deadline, for every branch's PR state.
 #
 # Usage: bin/time/saga-land-warnings.sh            # the digest's rows (a section body)
 #        bin/time/saga-land-warnings.sh --check    # the same rows; always exit 0 (a warning is not a fault)
+#        bin/time/saga-land-warnings.sh --clock [--dry-run] [--hours N]
+#                                                  # the daily landing clock (bin/forge/landing_owed.py clock)
 #
 # Env (all optional):
 #   SAGA_LAND_REPO            the checkout to measure (default: this tree's MAIN checkout)
@@ -35,6 +47,7 @@
 #   SAGA_LAND_GH              the gh door (default gh); point it at a missing name to prove the offline path
 #   SAGA_LAND_BOUND           seconds any one measurement may take (default 12)
 #   SAGA_LAND_ROWS            rows per finding before it says how many it folded (default 6)
+#   SAGA_LAND_VEIL            the Veil door for the owed rows (default: this tree's bin/agents/veil.sh)
 set -u
 
 VERSION="1.0.0"
@@ -42,8 +55,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HERE="$(CDPATH='' cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do [ "$PWD" = / ] && break; cd ..; done; pwd)"
 
 case "${1-}" in
-  -h|--help) sed -n '2,44p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,59p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
+  --clock) shift; exec python3 "$HERE/bin/forge/landing_owed.py" clock "$@" ;;
 esac
 
 REMOTE="${SAGA_LAND_REMOTE:-origin}"
@@ -192,6 +206,39 @@ EOF
   return 0
 }
 
+# ── (0) receipted reports whose work is owed (plan 410 A1) ───────────────────
+# The Veil's ledger, read without asking GitHub; the ONE PR answer above says when a branch has landed since.
+VEIL_DOOR="${SAGA_LAND_VEIL:-$HERE/bin/agents/veil.sh}"
+owed_rows=""
+o_n=0
+if [ -x "$VEIL_DOOR" ]; then
+  owed_rows="$(bounded "$BOUND" bash "$VEIL_DOOR" owed --json 2>/dev/null | python3 -c '
+import json, sys
+try:
+    d = json.load(sys.stdin)
+except ValueError:
+    sys.exit(0)
+for it in d.get("items", []):
+    print("\t".join(str(it.get(k, "")).replace("\t", " ") for k in ("id", "errand", "branch", "age_s", "why", "action")))
+' 2>/dev/null)"
+fi
+owed_list=""
+while IFS='	' read -r oid oerr obr oage owhy oact; do
+  [ -n "$oid" ] || continue
+  case "$oage" in ''|*[!0-9]*) oage=0 ;; esac
+  oh=$((oage / 3600)); if [ "$oh" -ge 48 ]; then oa="$((oh / 24))d"; else oa="${oh}h"; fi
+  st=""; [ -n "$obr" ] && st="$(pr_field "$obr" state)"
+  case "$st" in
+    OPEN|MERGED) owed_list="${owed_list}${oerr:-?} (${obr}) — ${oa}: receipted, and PR #$(pr_field "$obr" number) is $st now	close it: bin/agents/veil.sh owed --check
+" ;;
+    *) owed_list="${owed_list}${oerr:-?} (${obr:-no branch named}) — ${oa}: receipted, not landed: ${owhy}	land it: ${oact:-bin/forge/gather.sh $oerr} (veil $oid)
+" ;;
+  esac
+  o_n=$((o_n + 1))
+done <<EOF
+$owed_rows
+EOF
+
 waiting=""
 w_n=0
 c_n=0
@@ -284,6 +331,16 @@ EOF
     "SAGA_LAND_ROWS=$((total + 1)) bin/time/saga-land-warnings.sh names them all"
 }
 
+# owed pushes FIRST (plan 410 A1): a receipt the helm gave for work that is still on one disk
+oi=0
+while IFS='	' read -r det act; do
+  [ -n "$det" ] || continue
+  oi=$((oi + 1))
+  [ "$oi" -le "$ROWS_MAX" ] && add owed "$det" "$act"
+done <<EOF
+$owed_list
+EOF
+[ "$o_n" -le "$ROWS_MAX" ] || add owed "$((o_n - ROWS_MAX)) more receipted report(s) owe a push" "bin/agents/veil.sh owed names them all"
 emit_kind no-pr "$w_n" "more pushed branch(es) are waiting with no PR"
 emit_kind in-pr "$c_n" "more branch(es) ride inside an open pull request"
 if [ "$w_n" -gt 0 ] || [ "$c_n" -gt 0 ]; then

@@ -271,6 +271,16 @@ if [ -n "$TERMINAL" ] && [ -n "$LINE" ]; then
     bash "$ROOT/bin/gates/guards/maker-guard.sh" text "the $TERMINAL line" "$_lf" || { rm -f "$_lf"; exit 3; }
     rm -f "$_lf"
   fi
+  # A REFUSED PUSH SAYS SO IN THE FIRST LINE (plan 410 A2): when the pre-push hook refused this errand's branch and
+  # the branch has not reached the remote since, the line — and so the report's first line, the wake and the Veil
+  # item — opens with PUSH REFUSED and the branch, never in the body where a receipt walks past it.
+  if [ "$TERMINAL" != needs-decision ] && [ -r "$ROOT/bin/forge/landing_owed.py" ]; then
+    case "$LINE" in "PUSH REFUSED"*) ;; *)
+      _pr_first="$(timeout 20 python3 "$ROOT/bin/forge/landing_owed.py" first-line "$AGENT" 2>/dev/null)" \
+        && [ -n "$_pr_first" ] && LINE="$_pr_first · $LINE"
+      unset _pr_first ;;
+    esac
+  fi
   # THE VEIL (plan 350 B1): weigh the evidence before a word of `done` is written anywhere.
   _evf=""
   if [ "$TERMINAL" = "done" ]; then

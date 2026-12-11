@@ -75,7 +75,28 @@ report() {  # the timing table, slowest first, and the budget verdict
     printf 'pre-push: OVER the %s s push budget — the slowest stage was %s ms; name it in plan 339 and move it to CI or scope it\n' "$PUSH_BUDGET" "$slow" >&2
   fi
 }
-refuse() { report; printf '%s\n' "$@" >&2; exit 1; }
+# A REFUSED PUSH SAYS SO IN ITS FIRST LINE (plan 410 A2). A worker whose push was refused used to bury it in a report
+# body, the helm receipted the report, and the work stayed on one disk for days. So the refusal's first line names the
+# branch, and a worker branch's refusal is recorded and wakes the arm ONCE per branch and tip
+# (bin/forge/landing_owed.py refused). The record never changes the verdict: the push is refused either way.
+# YMIR_PUSH_REFUSED_WAKE=off records nothing (a test's fixture).
+refuse() {
+  local _l _s rref _r br first="${1-}"
+  while read -r _l _s rref _r; do
+    case "$rref" in refs/parked/*) continue ;; esac   # parking is survival, not delivery (plan 339.1)
+    br="${_l#refs/heads/}"; [ "$br" != "$_l" ] || continue
+    case "$br" in eindri/*|agent/*|claude/*) ;; *) printf 'PUSH REFUSED: %s — %s\n' "$br" "$first" >&2; continue ;; esac
+    if [ "${YMIR_PUSH_REFUSED_WAKE:-on}" != off ] && [ -r "$root/bin/forge/landing_owed.py" ]; then
+      timeout 20 python3 "$root/bin/forge/landing_owed.py" refused --branch "$br" --repo "$root" --why "$first" >&2 2>/dev/null \
+        || printf 'PUSH REFUSED: %s — %s (the arm was NOT woken: bin/forge/landing_owed.py refused did not answer)\n' "$br" "$first" >&2
+    else
+      printf 'PUSH REFUSED: %s — %s\n' "$br" "$first" >&2
+    fi
+  done <"$refs"
+  report
+  printf '%s\n' "$@" >&2
+  exit 1
+}
 
 ZERO=0000000000000000000000000000000000000000
 fork_of() {  # <local sha> <remote sha> → the revision the push starts from
