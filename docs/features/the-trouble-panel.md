@@ -16,7 +16,7 @@ reason, never a guess and never a red.
 
 | Signal | Red when | The line, and the variable that moves it |
 |---|---|---|
-| `disk` | a watched path is too full, or fills too fast. Garmr's own disk probe (`bin/ward/garmr/house.py`), where it is installed, also counts | 85 % used (`TROUBLE_DISK_PCT`) · 20 GiB a day (`TROUBLE_DISK_GROWTH_GIB`) · paths `TROUBLE_DISK_PATHS` (default `/`) |
+| `disk` | a watched path is too full, or fills too fast. Garmr's own disk probe (`house.py`), where it is installed, also counts | 85 % used (`TROUBLE_DISK_PCT`) · 20 GiB a day (`TROUBLE_DISK_GROWTH_GIB`) · paths `TROUBLE_DISK_PATHS` (default `/`) |
 | `guardian` | `housewatch.service` failed, its timer is not active, or it is not installed; or the hound's heartbeat is old | 600 s (`TROUBLE_HOUND_MAX_S`) |
 | `pin` | the pinned runtime is too far behind `main`, for too long | 10 commits (`TROUBLE_PIN_BEHIND`) for 2 h (`TROUBLE_PIN_HOURS`) |
 | `unpushed` | an `eindri/*` branch holds commits that are on **no remote**, and the oldest is old | 3600 s (`TROUBLE_UNPUSHED_S`) |
@@ -93,3 +93,4 @@ signal first went bad). The home's `state/` is not committed.
 
 - 2026-11-25 — the `clock` row, restarted once by `check` before it is red (plan 369 item 17).
 - 2026-11-20 — first page: nine signals, the notice on the turn to red, the fleet row (plan 339.5, 339.6, 341.4).
+- **2026-12-11** — council fix-first 10: paths corrected to where the files are now.

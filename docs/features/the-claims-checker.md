@@ -2,8 +2,14 @@
 
 **What it is.** `bin/gates/checks/readme-claims.sh` reads a user-facing document and checks its
 factual claims against the tree: every repo path in backticks must exist, and `@zerwiz/*` packages
-can be checked against the registry. It is run by the `docs-claims-guard`, so a stale instruction
-cannot be pushed.
+can be checked against the registry. It is run by the `docs-claims-guard`, and CI runs it over the
+whole feature catalogue as a gate of its own (`bin/gates/checks.d/0580-readme-claims.sh`), so a
+catalogue entry that names a missing path cannot merge.
+
+**On the feature shelf it reads more closely.** In `docs/features/` it also checks a path followed by
+arguments, a brace list (`dir/tool.{sh,py}`), a link target, and paths under `systems/`, `tests/`
+and `ymir/`. A `config/` file resolves when the tree ships its `.example`. A file that lives in
+another repository is written `owner/repo:path`.
 
 **What you need.** Nothing: it reads files.
 
@@ -13,7 +19,8 @@ cannot be pushed.
 bin/gates/checks/readme-claims.sh                 # README.md
 bin/gates/checks/readme-claims.sh --npm           # …and verify @zerwiz/* against the registry
 bin/gates/checks/readme-claims.sh --ports         # …and report what actually listens on a named port
-bin/gates/checks/readme-claims.sh docs/lore.md FEATURES.md docs/features/*.md
+bin/gates/checks/readme-claims.sh --catalogue     # every catalogue entry and feature page
+bin/gates/checks/readme-claims.sh docs/lore.md FEATURES.md
 bin/gates/guards/docs-claims-guard.sh check       # the ward, as guards.sh runs it
 ```
 
@@ -38,3 +45,4 @@ with the reason.
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-11** — council fix-first 10: the catalogue is checked in CI, and the feature shelf is read strictly.

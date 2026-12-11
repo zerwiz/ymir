@@ -47,7 +47,7 @@ its model's window is `context-pressed`: the banner, the session status and
 `just phases` all say so, and the run exits non-zero. It is never counted as a
 plain success.
 
-The deep reference is the skill: `.agents/skills/smidja-factory/SKILL.md` — rosters,
+The deep reference is the skill: `~/.local/share/ymir-apps/smidja/current/SKILL.md` — rosters,
 phases, envelopes, the trace store, the visualizer.
 
 ## Notes and limits
@@ -134,10 +134,11 @@ catalogue.
 ## CHANGE LOG
 
 - **2026-11-14** — added: how to name the chat's model (the home's `config/smidja.env`).
+- **2026-12-11** — council fix-first 10: paths corrected to where the files are now.
 
 ## 2026-11-19 — where the smithy lives now
 
 The smithy has its own repo, `zerwiz/smidja`, and installs into its own home with `bin/apps/apps.sh install smidja`
-(Gróa's update installs it on a seat that lacks it). Paths above that start `apps/smidja` or
-`.agents/skills/smidja-factory` now live inside that home (`~/.local/share/ymir-apps/smidja/current/`). Its one command
+(Gróa's update installs it on a seat that lacks it). Paths above that start `apps/smidja` or <!-- stale-ok: the old folder, named to say where it went -->
+`.agents/skills/smidja-factory` now live inside that home (`~/.local/share/ymir-apps/smidja/current/`). Its one command <!-- stale-ok: the old folder, named to say where it went -->
 is `smidja` ([the command and the MCP](smidja-the-command-and-mcp.md)).

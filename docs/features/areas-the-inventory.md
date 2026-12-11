@@ -63,8 +63,8 @@ A card is an invitation to ask, never a grant.
 
 ## If it does not work
 
-`bash scripts/areas.sh check` names every fault with the command that fixes it. If the door itself fails,
-run it directly — `python3 scripts/areas.py check` — it needs nothing but python3. If the gate refuses a
+`bash scripts/areas.sh check` names every fault with the command that fixes it. If the door itself fails, <!-- stale-ok: a path in a repository the kit seated -->
+run it directly — `python3 scripts/areas.py check` — it needs nothing but python3. If the gate refuses a <!-- stale-ok: a path in a repository the kit seated -->
 push that has nothing to do with the named area, the `may_write` prefix is too wide: narrow it in that
 area's file, in the same pull request. The loud override is `YMIR_SKIP_AREAS_GUARD=1 git push …`, and it
 should come with a reason in the commit message.
@@ -78,3 +78,4 @@ is `.agents/areas.yaml`; the copy that travels is `bin/collab/kit/areas/canon.ya
   (`bin/agents/areas.sh`), the travelling kit shelf and its gate, the card generated from the shelf, and
   the first two estates measured (Ymir: 6 held · 12 unheld; a client's Example3: 4 held · 14 unheld,
   with the tenancy folder scoped and refused). Plan 219.
+- **2026-12-11** — council fix-first 10: paths corrected to where the files are now.

@@ -73,7 +73,7 @@ If nothing is found, `setup.sh` says so in one line and the hall still opens. Ch
 | `BILSKIRNIR_MODEL` | the environment, read by `setup.sh` | unset: the order above |
 | `BILSKIRNIR_BASE_URL` | the environment, read by `setup.sh` | the endpoint of the provider that lists the model |
 | `BILSKIRNIR_LOCAL_PORTS` | the environment | `ollama:11434,lmstudio:1234,llamacpp:8080,vllm:8000` |
-| `BILSKIRNIR_MODELS_DIR` | the environment | `apps/bilskirnir/data/models` |
+| `BILSKIRNIR_MODELS_DIR` | the environment | `~/.local/share/ymir-apps/bilskirnir/current/data/models` |
 
 ## Limits
 
@@ -91,16 +91,17 @@ If nothing is found, `setup.sh` says so in one line and the hall still opens. Ch
 - **Every model is greyed.** Your fleet's allow-list does not name them. Edit `models-allowed.yaml` in your home, or ask
   whoever keeps it for a dated grant.
 - **The model changed but the agent still answers the old way.** Its gateway did not reload. Run
-  `apps/bilskirnir/start.sh --check` and read `data/run/gateway.log`.
+  `~/.local/share/ymir-apps/bilskirnir/current/start.sh --check` and read `data/run/gateway.log`.
 
 ## CHANGE LOG
 
 - **2026-11-12** — first written: the detector, the Models page, the allow-list filter and the `setup.sh` order
   (Eindri `model-door`, at the Allfather's word via Hœnir).
+- **2026-12-11** — council fix-first 10: paths corrected to where the files are now.
 
 ## 2026-11-19 — where the hall lives now
 
 Bilskirnir has its own repo, `zerwiz/bilskirnir`, and installs into its own home with `bin/apps/apps.sh install bilskirnir`
-(Gróa's update installs it on every heart and dev seat that lacks it). Commands above that start `apps/bilskirnir/` now
+(Gróa's update installs it on every heart and dev seat that lacks it). Commands above that start `apps/bilskirnir/` now <!-- stale-ok: the old folder, named to say where it went -->
 run from that home (`~/.local/share/ymir-apps/bilskirnir/current/`); the launcher and `ymir-app bilskirnir` find it there.
 Its data home did not move.

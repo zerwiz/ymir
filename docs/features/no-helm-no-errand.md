@@ -23,7 +23,7 @@ The second half: the arm and Rödd run the **pinned runtime**, the checkout name
 | `bin/pi/arm-pin.sh check` | Fetches, then names every finding: behind, dirty, off its branch, or a surface running outside the pin |
 | `bin/agents/eir-doctor.sh check` | The `armpin` row reads the same door |
 | `bin/agents/groa-update.sh` | Fast-forwards the pin with the homes and re-proves its units |
-| `apps/rodd/start.sh --install-unit` | Renders `ymir-rodd.service`, whose ExecStart names the pin |
+| `~/.local/share/ymir-apps/rodd/current/start.sh --install-unit` | Renders `ymir-rodd.service`, whose ExecStart names the pin |
 
 ## How a refusal reads
 
@@ -56,8 +56,9 @@ another house, and an arm shelf that cannot be written.
 ## CHANGE LOG
 
 - **2026-11-12** — Written, and carried into main by the gathered batch; from here appended, never rewritten.
+- **2026-12-11** — council fix-first 10: paths corrected to where the files are now.
 
 ## 2026-11-19 — the window moved; the arm did not
 
-Rödd's window left for its own repo (`zerwiz/rodd`); a path above naming `apps/rodd/` now lives in its own home. The arm,
+Rödd's window left for its own repo (`zerwiz/rodd`); a path above naming `apps/rodd/` now lives in its own home. The arm, <!-- stale-ok: the old folder, named to say where it went -->
 the helm and the `tell` road this page describes are the house's and did not move.

@@ -119,7 +119,7 @@ round trip on its own ephemeral loopback port, using explicit private
 `SKIRNIR_TEST_HOME`, `SKIRNIR_TEST_AUDIO_SV` and `SKIRNIR_TEST_REPORT` settings.
 It does not restart the preview or capture a microphone.
 
-`tests/swedish-selection.e2e.mjs` separately verifies the current rendered
+`apps/hlidskjalf/tests/swedish-selection.e2e.mjs` separately verifies the current rendered
 Swedish selection and a real prerecorded Swedish answer/audio round trip.
 It has no media permission and blocks getUserMedia, so its evidence includes
 the actual enabled option, Bengt identity, browser WAV decoding and zero
@@ -128,3 +128,4 @@ physical capture attempts.
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-11** — council fix-first 10: paths corrected to where the files are now.
