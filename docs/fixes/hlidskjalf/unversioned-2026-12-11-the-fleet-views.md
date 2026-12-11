@@ -24,8 +24,15 @@ memory?
 - **Hlidskjalf**: `/api/views/workers`, `/api/views/loops`, `/api/views/fleet` (`?probe=1`), each a bounded, cached
   carrier (`viewDoor`). Three panels in `src/components/FleetViews.tsx`: Workers and Fleet registry on the Fleet page,
   the Review queue on the Cron page.
-- **Tests**: `bin/agents/tests/test_workers_board.sh` (13), `tests/test_nornir_queue.py`,
+- **Tests**: `bin/agents/tests/test_workers_board.sh` (14), `tests/test_nornir_queue.py`,
   `bin/fleet/tests/test_fleet_registry.sh` (15). `tests/test_nornir_status.py` still passes.
+- **The cloth** (the Allfather, 2026-12-11: right stack, good UI): tokens only, no colour or font at a call site;
+  a tone sits on the mark (✓ ✕), and the word stays in bone so every text meets AA (the house `.dim`,
+  `--ymir-text-3`, measures 2.99:1 on a panel and is not used here); every button is a 44 px target named verb +
+  object; each panel says *live*, *cached* or *down* with the age of its read. `apps/hlidskjalf/tests/
+  fleet-views-cloth.test.ts` greps for hard-coded colours and fonts, emoji, small or unnamed buttons, and a 0 drawn
+  for an unread value. Measured in Chromium at 1440 and 390 px: 0 text below 4.5:1 (lowest 5.63:1), 19 of 19
+  targets at least 44 px, the bronze focus ring on the log button, no page error from these panels.
 - **Docs**: `docs/features/the-fleet-views.md` writes the three JSON shapes for Landviði's apps, and the catalogue
   entry `06-110-the-fleet-views.md`.
 
@@ -40,6 +47,9 @@ memory?
 
 ### Not done
 
+- The house `.dim` class (`--ymir-text-3`) is below AA wherever else it is used. That is the cloth's own, for the
+  design steward; this change only avoids it.
+- `/api/stream` (SSE) logs a 500 through the Vite dev proxy when the stream hangs up. It is older than this change.
 - The workers board answers for its own machine. Landviði merges seats by running the same reader over each road.
 - Memory and swap read *unmeasured* on a seat with no watchtower. On the day this was written, only the heart runs
   one.
