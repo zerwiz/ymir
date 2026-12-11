@@ -6,6 +6,8 @@ yt-transcript.sh read the captions and nothing else, so a 429 from YouTube produ
 ### Files
 - `bin/agents/yt-transcript.sh`
 - `bin/agents/tests/test_yt_transcript.sh`
-- `bin/gates/ci-verify.sh`
+- `bin/gates/checks.d/9320-yt-transcript.sh` (the gate; `ci-verify.sh` runs one file per gate now)
 - `.agents/skills/bragi-marketing/SKILL.md`
 - `docs/features/read-a-video.md`
+## CHANGE LOG
+- **2026-12-12** — landed by errand land-or-retire (plan 410 Part B): cherry-picked onto main; the gate moved from a line in `ci-verify.sh` to its own file `bin/gates/checks.d/9320-yt-transcript.sh`, as `main` now keeps them. 47 tests pass.
