@@ -917,6 +917,9 @@ ensure() {
   for _p in $owed; do
     [ -n "$(unit_missing_paths "$HOME/.config/systemd/user/$(autoboot_unit_of "$_p")" | head -1)" ] && _stale_before="$_stale_before $_p"
   done
+  # every seat that is raised can scan what it commits; said and not fatal, like the canary
+  python3 -I "$SCRIPT_DIR/../engine/gitleaks_ensure.py" ensure \
+    || say "fleet: secret scan — NOT ARMED: no gitleaks (bin/engine/prereq-ensure.sh gitleaks)"
   materialize_units "$owed"
   purge_stale_units "$owed"
   # Every raise re-measures this machine (the scheduler's 15-minute tick keeps it current): the fleet registry
