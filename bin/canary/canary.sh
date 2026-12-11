@@ -6,6 +6,6 @@
 #   when: is the fleet working end to end; check the arm, bridge and honcho; run the canary
 #   run: bin/canary/canary.sh once --no-deliver --quiet-alert
 #   effect: write, network
-#   test: systems/canary/test/cycle_test.exs
+#   test: .agents/tests/canary.test.sh
 # end card
 exec python3 -I "$(dirname "${BASH_SOURCE[0]}")/canary.py" "$@"

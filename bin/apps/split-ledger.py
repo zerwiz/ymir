@@ -38,12 +38,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# The folder each app has in Ymir's tree, where it is not the app's own name.
-DIRS = {"smidja": ["smidja-factory", "smidja"]}
+# The folder each app has in Ymir's tree, where it is not the app's own name. A name with a slash is a path from
+# Ymir's root (an app that lived outside apps/, such as the canary in systems/); a bare name is under apps/.
+DIRS = {"smidja": ["smidja-factory", "smidja"], "canary": ["systems/canary"]}
 # Where each of those folders sits INSIDE the app's own repo, when not at its root.
-REPO_PREFIX = {("smidja", "smidja"): "engine/"}
+REPO_PREFIX = {("smidja", "smidja"): "engine/", ("canary", "systems/canary"): "apps/canary/"}
 # The files whose job is to name every app: they keep `apps/<dir>` on purpose (decision: kept).
 RESOLVER_FILES = {"bin/apps/app-path.sh", "bin/apps/apps.py", "bin/apps/split-ledger.py",
+                  "bin/apps/tests/test_split_ledger_paths.py",
                   "bin/desktop/app-lib.sh", "config/app-repos.yaml", ".agents/config/app-repos.yaml"}
 CODE_EXT = {".sh", ".py", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".json", ".yaml", ".yml", ".toml",
             ".service", ".desktop", ".ini", ".conf", ""}
@@ -55,6 +57,11 @@ def git(*args: str, repo: Path = ROOT, binary: bool = False):
         raise SystemExit(f"error: git {' '.join(args[:3])} failed in {repo}: "
                          f"{(out.stderr if not binary else out.stderr.decode(errors='replace')).strip()[-300:]}")
     return out.stdout
+
+
+def base_of(d: str) -> str:
+    """The folder's path from Ymir's root: `apps/<d>`, or `d` itself when it already names a path."""
+    return d if "/" in d else f"apps/{d}"
 
 
 def dirs_of(app: str) -> list[str]:
@@ -125,10 +132,10 @@ def inventory(app: str, ref: str, out: Path) -> dict:
     sha = git("rev-parse", "--short=12", ref).strip()
     manifest, hist = [], []
     for d in dirs_of(app):
-        rows = tree_rows(ref, f"apps/{d}")
+        rows = tree_rows(ref, base_of(d))
         shas = sha256_of_blobs([b for _, _, b in rows])
-        manifest += [(f"apps/{d}/{p}", n, b, shas.get(b, "")) for p, n, b in rows]
-        hist += [(d, *h) for h in history(ref, f"apps/{d}")]
+        manifest += [(f"{base_of(d)}/{p}", n, b, shas.get(b, "")) for p, n, b in rows]
+        hist += [(d, *h) for h in history(ref, base_of(d))]
     write_tsv(out / f"{app}.manifest.tsv", ["path", "bytes", "blob", "sha256"], manifest)
     write_tsv(out / f"{app}.history.tsv", ["dir", "author", "date", "subject"], hist)
     files = ymir_files(ref)
@@ -153,7 +160,7 @@ def inventory(app: str, ref: str, out: Path) -> dict:
 
 def code_ties(app: str, ref: str | None) -> list[tuple[str, int, str]]:
     """Code lines outside the app that name its folder: each must be cut, resolved or kept."""
-    pats = [re.compile(re.escape(f"apps/{d}") + r"(?![\w-])") for d in dirs_of(app)]
+    pats = [re.compile(re.escape(base_of(d)) + r"(?![\w-])") for d in dirs_of(app)]
     rows = []
     if ref:
         files = ymir_files(ref)
@@ -194,7 +201,7 @@ def verify(app: str, repo: Path, app_ref: str, ref: str, moved: Path | None, aft
     expected = []
     for d in dirs_of(app):
         pre = REPO_PREFIX.get((app, d), "")
-        expected += [(pre + p, b) for p, _, b in tree_rows(ref, f"apps/{d}")]
+        expected += [(pre + p, b) for p, _, b in tree_rows(ref, base_of(d))]
     have = {p: b for p, _, b in tree_rows(app_ref, "", repo=repo)}
     changed = {}
     if moved and moved.is_file():
@@ -202,8 +209,8 @@ def verify(app: str, repo: Path, app_ref: str, ref: str, moved: Path | None, aft
         for r in read_tsv(moved):
             path = r["path"]
             for d in dirs_of(app):
-                if path.startswith(f"apps/{d}/"):
-                    path = REPO_PREFIX.get((app, d), "") + path[len(f"apps/{d}/"):]
+                if path.startswith(f"{base_of(d)}/"):
+                    path = REPO_PREFIX.get((app, d), "") + path[len(f"{base_of(d)}/"):]
             changed[path] = r
     missing = [p for p, b in expected if p not in have and p not in changed]
     differ = [p for p, b in expected if p in have and have[p] != b and p not in changed]
@@ -214,7 +221,7 @@ def verify(app: str, repo: Path, app_ref: str, ref: str, moved: Path | None, aft
     # 2 · history
     want = set()
     for d in dirs_of(app):
-        want |= set(history(ref, f"apps/{d}"))
+        want |= set(history(ref, base_of(d)))
     got = set(history(app_ref, ".", repo=repo))
     lost = sorted(want - got)
     add("history", not lost, f"{len(want)} commits touched the app in Ymir; {len(lost)} not in the app repo"
@@ -240,10 +247,10 @@ def verify(app: str, repo: Path, app_ref: str, ref: str, moved: Path | None, aft
     kept = {r["path"] for r in read_tsv(kept_file)} if kept_file.is_file() else set()
     owed = [t for t in ties if t[2] == "owed" and t[0] not in kept]
     if after_removal:
-        add("ties", not owed, f"{len(owed)} code lines still name apps/{dirs_of(app)[0]}"
+        add("ties", not owed, f"{len(owed)} code lines still name {base_of(dirs_of(app)[0])}"
             + (f" e.g. {owed[0][0]}:{owed[0][1]}" if owed else ""))
     else:
-        add("ties", None, f"{len(owed)} code lines name apps/{dirs_of(app)[0]} — each goes through the resolver before removal")
+        add("ties", None, f"{len(owed)} code lines name {base_of(dirs_of(app)[0])} — each goes through the resolver before removal")
     return ok, verdict
 
 
