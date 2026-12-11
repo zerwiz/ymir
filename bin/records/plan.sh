@@ -8,7 +8,8 @@
 #   effect: write
 # end card
 #
-#   plan.sh new <slug> --title "<title>" [--realm R] [--project P] [--from-meeting <id>]
+#   plan.sh new <slug> --title "<title>" [--realm R] [--project P] [--from-meeting <id>] [--number N]
+#       a number another plan holds (here or on origin) is refused, whatever the slug
 #   plan.sh list                      # the ledger's rows (number · title · status)
 #   plan.sh next                      # the number the next plan would take (read-only)
 #   plan.sh from-meeting <id>         # the plans a meeting produced (reads the headers)
@@ -223,6 +224,24 @@ origin_highest() {
   br="$(git -C "$repo" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null)"; br="${br:-origin/main}"
   git -C "$repo" ls-tree --name-only "$br" "$rel" 2>/dev/null | sed 's#.*/##' | grep -oE '^[0-9]+' | sort -n | tail -1
 }
+# A NUMBER NAMES ONE PLAN (plan-ledger hygiene, 2026-12-11: 29 numbers each named two files). The holders of
+# a number are every plan file that carries it, here or in origin's copy of the shelf, whatever its slug.
+number_holders() {   # <n> — one file name per line, empty when the number is free
+  local repo rel br
+  {
+    ls "$LEDGER" 2>/dev/null
+    if repo="$(git -C "$LEDGER" rev-parse --show-toplevel 2>/dev/null)"; then
+      rel="$(git -C "$LEDGER" rev-parse --show-prefix 2>/dev/null)"
+      br="$(git -C "$repo" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null)"; br="${br:-origin/main}"
+      git -C "$repo" ls-tree --name-only "$br" "$rel" 2>/dev/null | sed 's#.*/##'
+    fi
+  } | grep -E "^0*$1-.*\.md$" | sort -u
+}
+refuse_reused_number() {   # <n> <holders>
+  printf 'plan: REFUSED — number %s is already taken by:\n' "$1" >&2
+  printf '%s\n' "$2" | sed 's/^/  /' >&2
+  printf 'plan: a number is never reused; run  plan.sh new  again without --number to take the next free one\n' >&2
+}
 next_number() {
   local a c
   a="$(ls "$LEDGER" 2>/dev/null | grep -oE '^[0-9]+' | sort -n | tail -1)"; a="${a:-0}"
@@ -233,7 +252,7 @@ next_number() {
 }
 
 case "${1:-}" in
-  -h|--help|"") sed -n '2,27p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'; exit 0 ;;
+  -h|--help|"") sed -n '2,28p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'; exit 0 ;;
   next)
     # next [--scope S] [--owner O] [--all]
     shift; while [ $# -gt 0 ]; do case "$1" in
@@ -282,10 +301,11 @@ case "${1:-}" in
     grep -hE '^- \*\*[0-9]+\*\*' "$LEDGER/README.md" 2>/dev/null | sed -E 's/^- \*\*([0-9]+)\*\* [—-] \[(.*)\]\(.*/  #\1 \2/' | tail -20 ;;
   new)
     slug="${2:-}"; shift 2 2>/dev/null || true
-    title=""; from_meeting=""; priority="none"
+    title=""; from_meeting=""; priority="none"; want=""
     while [ $# -gt 0 ]; do
       case "$1" in
         --title) title="${2-}"; shift 2 ;;
+        --number) want="${2-}"; [ -n "$want" ] || want=missing; shift; [ $# -gt 0 ] && shift ;;
         --realm) REALM="${2-}"; REALM_GIVEN=1; shift 2 ;;
         --project) PROJECT="${2-}"; shift 2 ;;
         --new-shelf) NEW_SHELF=1; shift ;;
@@ -297,6 +317,7 @@ case "${1:-}" in
       esac
     done
     [ -n "$slug" ] && [ -n "$title" ] || { printf 'plan: new needs <slug> and --title\n' >&2; exit 2; }
+    case "$want" in *[!0-9]*) printf 'plan: --number takes digits\n' >&2; exit 2 ;; esac
     case "$priority" in urgent|high|medium|low|none) ;; *) printf 'plan: --priority is urgent|high|medium|low|none\n' >&2; exit 2 ;; esac
     [ "$SCOPE" = project ] && OWNER="${OWNER:-$PROJECT}"
     set_ledger_for_scope "$SCOPE" "${OWNER:-}" || exit 2
@@ -320,7 +341,10 @@ case "${1:-}" in
       exit 0
     fi
     refuse_stale_ledger || exit 1
-    n="$(next_number)"; n="${n:-1}"; pad="$(printf '%03d' "$n")"; f="$LEDGER/${pad}-${slug}.md"
+    if [ -n "$want" ]; then n="$((10#$want))"; else n="$(next_number)"; n="${n:-1}"; fi
+    holders="$(number_holders "$n")"
+    [ -z "$holders" ] || { refuse_reused_number "$n" "$holders"; exit 1; }
+    pad="$(printf '%03d' "$n")"; f="$LEDGER/${pad}-${slug}.md"
     [ -e "$f" ] && { printf 'plan: %s exists\n' "$f" >&2; exit 1; }
     # noclobber: two callers on one machine can never write the same file (the second one fails here)
     if ! ( set -C
@@ -335,6 +359,12 @@ case "${1:-}" in
       printf '\n**Opened %s.**\n' "$(bash "$ROOT/bin/time/sol.sh" iso --plain 2>/dev/null | cut -c1-10)"
     } > "$f" ); then
       printf 'plan: FAILED — could not write %s; no plan was created\n' "$f" >&2; exit 1
+    fi
+    # two callers at once can pick one number under different slugs: whoever now sees a second holder backs out
+    others="$(number_holders "$n" | grep -vxF -- "$(basename "$f")")"
+    if [ -n "$others" ]; then
+      rm -f -- "$f"   # clobber-ok: the file this call created a moment ago
+      refuse_reused_number "$n" "$others"; exit 1
     fi
     # "created" is said only after the file and its index row are read back (plan 389)
     grep -qF -- "# Plan $n - $title" "$f" 2>/dev/null \
@@ -380,5 +410,5 @@ case "${1:-}" in
       printf 'plan: no plan header names meeting %s (from_meeting: %s)\n' "$want" "$want" >&2
       exit 1
     fi ;;
-  *) printf 'error: unknown action %s\nhelp: plan.sh [new <slug> --title <t> [--realm R] [--project P] [--new-shelf] [--from-meeting <id>] | list | next | shelves | from-meeting <id>]\n' "$1" >&2; exit 2 ;;
+  *) printf 'error: unknown action %s\nhelp: plan.sh [new <slug> --title <t> [--realm R] [--project P] [--new-shelf] [--from-meeting <id>] [--number N] | list | next | shelves | from-meeting <id>]\n' "$1" >&2; exit 2 ;;
 esac
