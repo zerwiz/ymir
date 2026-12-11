@@ -447,6 +447,31 @@ class Letters(Base):
         self.assertIn("P.S. more", SENT[-1][1]["text"][0])
         self.assertTrue(letters.decide(self.cfg, letters.records(self.cfg)[0]["ref"], True).startswith("Sent"))
 
+    def test_a_handed_draft_is_shown_like_a_desk_draft_and_nothing_leaves(self):
+        (TMP / "place/outbox/one.md").unlink()
+        got = letters.hand(self.cfg, "To: b@example.com\nSubject: The seats\n\nHello,\nthree seats.\n", "bilskirnir")
+        self.assertEqual((got["mode"], got["shown"]), ("ask", 1))
+        written = (TMP / "place/outbox" / f"{got['name']}.md").read_text()
+        self.assertTrue(written.startswith("DRAFT — not sent\nTo: b@example.com\nSubject: The seats\n"))
+        self.assertIn("Handed-By: bilskirnir", written)
+        self.assertIn("three seats.", SENT[-1][1]["text"][0])
+        self.assertEqual(self.sent(), [])
+        ref = letters.records(self.cfg)[0]["ref"]
+        self.assertTrue(letters.decide(self.cfg, ref, True).startswith("Sent"))
+
+    def test_a_handed_draft_with_no_address_subject_or_words_is_refused(self):
+        for text in ("Subject: x\n\nwords\n", "To: not-an-address\nSubject: x\n\nwords\n",
+                     "To: a@example.com, c@example.com\nSubject: x\n\nwords\n",
+                     "To: a@example.com\n\nwords\n", "To: a@example.com\nSubject: x\n\n   \n"):
+            with self.assertRaises(desk.Refused):
+                letters.hand(self.cfg, text)
+        self.assertEqual(sorted(p.name for p in (TMP / "place/outbox").glob("*.md")), ["one.md"])
+
+    def test_handing_while_off_writes_nothing_to_gmail(self):
+        got = letters.hand(configure(), "To: b@example.com\nSubject: Off\n\nwords\n")
+        self.assertEqual((got["mode"], got["shown"]), ("off", 0))
+        self.assertFalse((MAILBOX / "calls").exists())
+
     def test_only_mail_the_desk_was_handed_can_be_answered(self):
         self.assertEqual(letters.answered_id(self.cfg, "../../etc"), "")
         self.assertEqual(letters.answered_id(self.cfg, "unknown"), "")

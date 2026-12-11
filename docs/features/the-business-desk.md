@@ -95,6 +95,15 @@ Each new draft is then put in your Gmail drafts and shown to you whole, with two
 bytes and sends that one letter. A letter changed after you saw it does not leave: it is shown again. A no keeps it in
 Gmail drafts. The same letters wait on the web page `/letters`.
 
+A draft written somewhere else, such as a draft block you edited in Bilskirnir, is handed to the same gate:
+
+```bash
+bin/business/desk.sh letter hand draft.md bilskirnir   # or "-" to read the draft from stdin
+```
+
+The draft needs one address on its `To:` line, a `Subject:` line, and words. Handing puts it on the desk's outbox and
+shows it to you like any desk draft. It never sends: only your yes does.
+
 ## Calendar and other business notices
 
 ```yaml
@@ -156,3 +165,4 @@ Remove `mail.route` to give business mail back to the arm.
 
 - 2026-11-28 — first written.
 - 2026-11-28 — letters after a yes, the web face behind the suite sign-in, business notices.
+- 2026-12-12 — errand bilskirnir-hands (plan 259 track D): `letter hand`, a draft from elsewhere into the letters gate.
