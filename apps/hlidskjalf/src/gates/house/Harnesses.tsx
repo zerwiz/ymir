@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { houseGet, housePost, type HouseTab } from './api';
+import { InlineConfirm } from './Confirm';
 
 interface Row {
   name: string;
@@ -72,14 +73,14 @@ function HarnessesRoom() {
   }, [load]);
 
   async function update(seat: string, r: Row) {
-    const how = r.update || ROAD_WORDS[r.road];
-    if (!window.confirm(`Update ${r.label} on ${seat}? It runs: ${how}`)) return;
     const key = `${seat}/${r.name}`;
     setBusy(key);
     setNote('');
     try {
       const a = await housePost<Answer>('/harnesses/update', { harness: r.name, seat });
-      setNote(a.ok === false ? `The update of ${r.label} on ${seat} failed: ${a.error ?? ''}` : `${r.label} on ${seat}: ${(a.said ?? []).slice(-1)[0] ?? 'updated'}`);
+      setNote(a.ok === false
+        ? `The update of ${r.label} on ${seat} failed: ${a.error ?? 'no reason given'}. The version it had is still there.`
+        : `Updated ${r.label} on ${seat}: ${(a.said ?? []).slice(-1)[0] ?? 'done'}.`);
       await load();
     } finally {
       setBusy('');
@@ -149,9 +150,15 @@ function HarnessesRoom() {
                         </td>
                         <td data-label="Action">
                           {r.road !== 'absent' && r.update ? (
-                            <button className="btn" disabled={!!busy} onClick={() => update(s.seat, r)} title={r.update}>
-                              {busy === key ? 'Updating…' : `Update ${r.label} on ${s.seat}`}
-                            </button>
+                            <InlineConfirm
+                              disabled={!!busy && busy !== key}
+                              label={`Update ${r.label} on ${s.seat}`}
+                              question={<>On {s.seat} this runs <code className="mono">{r.update}</code> ({ROAD_WORDS[r.road]}). The new version is read back when it is done.</>}
+                              confirm={`Update ${r.label} on ${s.seat}`}
+                              keep="Keep the current version"
+                              busyLabel={`Updating ${r.label} on ${s.seat}…`}
+                              onConfirm={() => update(s.seat, r)}
+                            />
                           ) : (
                             <span className="muted">—</span>
                           )}
