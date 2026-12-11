@@ -80,12 +80,15 @@ python3 "$root/bin/gates/guards/nda-guard.py" staged || { echo "pre-commit: the 
 # that half is the whole-tree audit's work, and a commit that merely touches a file carrying older
 # history should not be refused for it. A machine without the gitleaks binary skips aloud, and CI
 # still judges the pull request, so a fresh clone never loses the ability to commit.
-if [ -x "$root/bin/gates/secret-scan.sh" ] && command -v "${YMIR_GITLEAKS:-gitleaks}" >/dev/null 2>&1; then
-  YMIR_SECRET_SCAN_CONFIG="$root/.gitleaks.toml" "$root/bin/gates/secret-scan.sh" staged || {
-    echo "pre-commit: the secret scan refused this commit — a credential is staged (see above)." >&2
-    echo "help: if it is a fixture, allowlist the exact LINE in .gitleaks.toml with its reason." >&2
-    exit 1
-  }
+if [ -x "$root/bin/gates/secret-scan.sh" ]; then
+  YMIR_SECRET_SCAN_CONFIG="$root/.gitleaks.toml" "$root/bin/gates/secret-scan.sh" staged
+  case $? in
+    0) ;;
+    3) echo "pre-commit: the secret scan was SKIPPED — no gitleaks here (python3 bin/engine/gitleaks_ensure.py ensure)." >&2 ;;
+    *) echo "pre-commit: the secret scan refused this commit — a credential is staged (see above)." >&2
+       echo "help: if it is a fixture, allowlist the exact LINE in .gitleaks.toml with its reason." >&2
+       exit 1 ;;
+  esac
 fi
 
 # ── 5. the retired-path gate (plan 331.9) ────────────────────────────────────────────────────

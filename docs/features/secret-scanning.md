@@ -19,9 +19,10 @@ home, scans the shared half, and proves that no credential shape ships.
 
 ## What you need
 
-- The `gitleaks` binary — one file, from
-  [github.com/gitleaks/gitleaks/releases](https://github.com/gitleaks/gitleaks/releases).
-  Put it on your `PATH`, or name it with `YMIR_GITLEAKS=/path/to/gitleaks`.
+- The `gitleaks` binary. The installer and `bin/fleet/fleet-ensure.sh ensure` put the pinned,
+  checksum-verified release in `~/.local/bin`; by hand it is
+  `python3 bin/engine/gitleaks_ensure.py ensure` (Linux, WSL2 and macOS). To use another one, name it
+  with `YMIR_GITLEAKS=/path/to/gitleaks`.
 - The deny list, if you keep one: `$YMIR_HOME/hodd/identity/public-deny.txt`.
   A template ships as `hodd/identity/public-deny.txt.example` and the install
   copies it into your home; it starts with invented entries only.
@@ -53,7 +54,7 @@ bin/gates/secret-scan.sh dir --config .gitleaks.toml
 
 ```text
 secret_scan[7]{fact,value}:
-  "gitleaks","8.30.1"
+  "gitleaks","8.30.1 at /path/to/home-of-user/.local/bin/gitleaks"
   "shared rules","/path/to/ymir/.gitleaks.toml"
   "deny list","/path/to/home/hodd/identity/public-deny.txt"
   "deny sources","2"
@@ -154,8 +155,8 @@ goes in the home's list once, and both read it.
 
 ## If it does not work
 
-- `gitleaks is not on PATH — nothing was scanned` — install the binary or set
-  `YMIR_GITLEAKS`. The door exits 3 and does not pretend to have passed.
+- `gitleaks is not on PATH — nothing was scanned` — run
+  `python3 bin/engine/gitleaks_ensure.py ensure`, or set `YMIR_GITLEAKS`. The door exits 3 and does not pretend to have passed.
 - `no deny list on this machine — nothing to generate` — there is no
   `public-deny.txt` in the home. Copy the template into the home, or run with the
   shared rules alone; both are clean outcomes and the door says which it used.

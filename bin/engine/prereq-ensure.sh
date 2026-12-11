@@ -12,6 +12,7 @@
 #   mcp<2     — pip-installed into the user site
 #   pythonX.Y — fetched by uv in user space when a package needs another Python
 #   elixir    — checksum-verified Erlang/OTP + Elixir for the plane (bin/engine/elixir_ensure.py)
+#   gitleaks  — the pinned, checksum-verified secret scanner (bin/engine/gitleaks_ensure.py)
 #
 # Usage:
 #   bin/engine/prereq-ensure.sh bun | uv | mcp | python <X.Y> | all
@@ -322,6 +323,7 @@ case "$1" in
   engram) ensure_engram ;;
   pyyaml) ensure_pyyaml ;;
   elixir) exec python3 -I "$SCRIPT_DIR/elixir_ensure.py" ensure ;;
+  gitleaks) exec python3 -I "$SCRIPT_DIR/gitleaks_ensure.py" ensure ;;
   python) ensure_python "${2:?usage: prereq-ensure.sh python <X.Y>}" ;;
   resolve)
     # Ask the MACHINE where a tool is, before any caller decides it is missing
@@ -350,6 +352,7 @@ case "$1" in
     ensure_bun || rc=1
     ensure_uv  || rc=1
     ensure_mcp || rc=1
+    python3 -I "$SCRIPT_DIR/gitleaks_ensure.py" ensure || rc=1
     exit $rc ;;
-  *) printf 'error: unknown target %s\nhelp: bin/engine/prereq-ensure.sh [bun|uv|mcp|engram|elixir|python X.Y|status|all]\n' "$1" >&2; exit 2 ;;
+  *) printf 'error: unknown target %s\nhelp: bin/engine/prereq-ensure.sh [bun|uv|mcp|engram|elixir|gitleaks|python X.Y|status|all]\n' "$1" >&2; exit 2 ;;
 esac

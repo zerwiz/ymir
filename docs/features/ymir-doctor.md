@@ -16,6 +16,10 @@ only; it changes nothing.
 | `arm` | no session holds the arm |
 | `one-home` | `bin/seat/valknut-load.sh --check` is red |
 
+The heart's record doors and a2a directory ask every other machine for its door token. `doctor` reads
+this seat's token with `bin/ward/door-token.sh emit`, sends it to the heart's address only, and never
+prints it. A seat with no token gets `HTTP 401` with the reason beside it.
+
 ## What you need
 
 `git` and [uv](https://docs.astral.sh/uv/). uv reads `pyproject.toml`, `uv.lock` and `.python-version`,
