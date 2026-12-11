@@ -30,3 +30,5 @@ python3 bin/records/test_mimir_grade_documents.py     # OK; fails when the flag 
 
 - **2026-12-11** — forseti (the heart's PR loop), for pull request 1043: written with the fix. Source: the judge's
   rework comment on head `476b7037a`; the vault test was carried from the stalled rework errand `rework-1043-476b703`.
+- **2026-12-11** — forseti: the grading test runs in a gate of its own
+  (`bin/gates/checks.d/0557-well-grades-documents-once.sh`), so CI proves it and not only this note.
