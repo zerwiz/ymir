@@ -25,7 +25,10 @@ def main(argv: list[str]) -> int:
     tools = Path(os.environ.get("YMIR_TOOLCHAIN_DIR") or Path.home() / ".local/share/ymir/toolchain")
     env = dict(os.environ)
     local = [str(tools / d) for d in ("elixir/bin", "otp/bin") if (tools / d).is_dir()]
-    env["PATH"] = os.pathsep.join(local + [env.get("PATH", "")])
+    # a systemd user unit's PATH is bare: herdr and the harnesses live in the user's own bins, and without
+    # them every dispatch the canary drives fails on a seat whose arm is perfectly well
+    user = [str(Path.home() / d) for d in (".local/bin", ".bun/bin", ".npm-global/bin", ".pi/agent/bin")]
+    env["PATH"] = os.pathsep.join(local + [env.get("PATH", "")] + [d for d in user if os.path.isdir(d)])
     mix = shutil.which("mix", path=env["PATH"])
     if not mix:
         print("canary: no Elixir on this seat — run: python3 bin/engine/elixir_ensure.py ensure", file=sys.stderr)

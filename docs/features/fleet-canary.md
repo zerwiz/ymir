@@ -46,6 +46,9 @@ One line per link, then the verdict:
 GREEN: no link is broken
 ```
 
+Each row of the record carries `entry`, the ID of the feature it proves in `docs/features/_catalogue/entries/`;
+`probes` prints it as the last column.
+
 The same result is in `<state>/canary/latest.json`, and in `canary-<machine>.json` where Gimlé reads.
 Its `needs_you` list is empty when all is well.
 
@@ -70,6 +73,8 @@ it every hour, `6` every sixth hour.
 | `YMIR_CANARY_BRIDGE_URL`, `_DOORS_URL`, `_HONCHO_URL` | loopback; honcho on the heart |
 
 ## CHANGE LOG
+
+- **2026-12-11** — the council-fix errand: every row names its catalogue entry (the ruling's item 5).
 
 - **2026-12-10** — opened with the canary (plan 392). Same day, the heart's PR loop (forseti): the pull request half
   is off by default (`YMIR_CANARY_DELIVER_EVERY=0`) until a live cycle proves it, on the judge's item 2 for PR #1033.
