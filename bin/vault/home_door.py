@@ -16,4 +16,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from ymir.homedoor.cli import main  # noqa: E402
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    args = sys.argv[1:]
+    # `help` is the same as the flag; argparse prints the verbs and exits before anything runs
+    sys.exit(main(["--help"] if args[:1] == ["help"] else args))
