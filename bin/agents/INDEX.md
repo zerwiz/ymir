@@ -99,7 +99,7 @@ bin[123]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "report_struct.py","'''report_struct.py — a worker's final report as fields, not as a first line to guess at (plan 395 item 11).","tool","wired","keep",3,149,"unproven","stamped"
   "research-round.sh","research-round.sh — one reusable research errand: seat a skald or a sage, give","tool","wired","keep",0,145,"unproven","own"
   "rodd-operational-input.sh","rodd-operational-input.sh - canonical Rödd operational-input protocol.","tool","wired","keep",2,251,"unproven","own"
-  "seat-identity.sh","seat-identity.sh — print a seat's primary agent and its role file.","tool","tested","keep",6,242,"tested","own"
+  "seat-identity.sh","seat-identity.sh — print a seat's primary agent and its role file.","tool","tested","keep",6,255,"tested","own"
   "seat-stop.sh","seat-stop.sh — stop a seat WHOLE: every process working in its worktree, not just the pane.","tool","wired","keep",1,78,"unproven","own"
   "seat.sh","seat.sh — seat Gróa on THIS machine, once.","tool","tested","migrate → src/ymir_runtime/hermes/seat.py",44,179,"tested","stamped"
   "sender.sh","sender.sh — who sent a worker out, kept with the errand, and what the worker is told about answering them.","tool","wired","keep",9,122,"unproven","stamped"

@@ -87,7 +87,7 @@ bin[98]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "seat-find.sh","seat-find.sh — find the agent by its WORK, not by its tab title.","tool","wired","keep",1,130,"unproven","own"
   "seat-prove.sh","seat-prove.sh — a spawn is not a seat until the agent list shows it.","tool","tested","keep",5,110,"tested","own"
   "seat-reap.sh","seat-reap.sh — the hand that closes a finished seat.","tool","wired","keep",20,1169,"unproven","own"
-  "seat-surface.sh","seat-surface.sh — render THIS seat's own name into the AGENTS.md every harness reads.","tool","tested","keep",8,269,"tested","own"
+  "seat-surface.sh","seat-surface.sh — render THIS seat's own name into the AGENTS.md every harness reads.","tool","tested","keep",8,286,"tested","own"
   "seat-wake.sh","seat-wake.sh — the seat's word to the ARM, not to a desktop.","tool","wired","keep",3,85,"unproven","stamped"
   "seat-wire.sh","seat-wire.sh — one seat speaks into another seat's live pane, and says who it is.","tool","wired","keep",2,395,"unproven","own"
   "seats.sh","seats.sh — where the work actually is: panes in either backend, and the dead shells named.","tool","wired","keep",6,78,"unproven","own"
