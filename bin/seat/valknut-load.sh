@@ -704,7 +704,8 @@ ymir_root_record() {
   tmp="$(mktemp 2>/dev/null)" || return 0
   # The PINNED runtime is the root the deployed extensions resolve first (plan 248 P2): a root agent loads
   # the runtime, so its bin/ is the runtime's too. The checkout this ran from is recorded only when nothing
-  # is pinned.
+  # is pinned. The RELEASE is recorded, never the pin's own path: a flip re-points this record, and nothing a
+  # harness reads carries a symlinked route to the same tree (see bin/seat/runtime-roots.py).
   if [ "$YMIR_RUNTIME_SOURCE" = "pinned" ] && [ -x "$YMIR_RUNTIME_ROOT/bin/pi/syn-watch-arm.sh" ]; then
     printf '%s\n' "$YMIR_RUNTIME_ROOT" >"$tmp"
   else

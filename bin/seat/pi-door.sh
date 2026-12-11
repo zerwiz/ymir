@@ -9,6 +9,11 @@
 # the same repository are two homes, every tool registers twice, and pi refuses every
 # extension it would otherwise load. RULES/13: two load paths seats nobody.
 #
+# THE SAME TREE UNDER TWO SPELLINGS IS ALSO TWO HOMES (2026-12-11): `path.resolve` follows
+# no symlink, while pi's cwd comes from `process.cwd()`, which is physical — so `~/ymir-runtime`
+# named in the settings and the release it points at are two homes to pi, and a pi started in
+# the pin loaded both trees and refused both.
+#
 # A DISPATCHED worker never hit this: bin/agents/einherjar-spawn.sh hands every pane
 # the shape from bin/seat/pi-launcher.sh (`-ne` plus one `-e` per pin, from the
 # worktree). The seat the Allfather starts himself had no such door. This is it.
@@ -21,10 +26,11 @@
 #       both trees loaded, every tool collided and the seat never started. `-e` adds an
 #       extension; only `-ne` says "the caller owns the set".
 #   <cwd>/.pi/extensions is absent                      -> through, untouched
-#   the settings name that same directory               -> through, untouched (pi de-duplicates)
-#   the settings name ANOTHER checkout's tree           -> discovery off (-ne), the cwd's
-#                                                          own tree named once, the seat's
-#                                                          npm packages carried explicitly
+#   the settings name that same directory, spelled as pi spells it  -> through, untouched (pi de-duplicates)
+#   the settings name ANOTHER checkout's tree, or the same tree by
+#   another route (the pin link beside the release)                  -> discovery off (-ne), the cwd's
+#                                                                       own tree named once, the seat's
+#                                                                       npm packages carried explicitly
 #
 # It is installed as `~/.pi/agent/bin/pi` (first on PATH) by
 # bin/seat/harness-extensions-install.sh, which copies this file and reports the copy
@@ -50,7 +56,10 @@ cwd_tree() {  # <cwd>
   physical "$1/.pi/extensions"
 }
 
-# Every existing `*.pi/extensions` directory the seat's settings name, one per line.
+# Every `*.pi/extensions` directory the seat's settings name, one per line, spelled as pi spells it
+# (`path.resolve`: `~` expanded, absolute, normalised, NO symlink followed). The spelling matters: pi
+# de-duplicates on that string alone, so a settings entry that reaches the same tree by another route —
+# the pin link beside the release, say — is a SECOND home to pi even though it is one directory.
 settings_trees() {
   [ -f "$SETTINGS" ] || return 0
   command -v python3 >/dev/null 2>&1 || return 0
@@ -66,7 +75,7 @@ for e in (d.get("extensions") or []):
         continue
     p=os.path.expanduser(e)
     if os.path.isdir(p):
-        print(p)' 2>/dev/null
+        print(os.path.normpath(os.path.abspath(p)))' 2>/dev/null
 }
 
 # The pins a tree yields, in pi's own layout (RULES/13): a directory extension is its
@@ -140,7 +149,10 @@ decide() {  # prints: "pass<TAB>-<TAB>reason" | "onehome<TAB>tree<TAB>reason"
   other=""
   while IFS= read -r t; do
     [ -n "$t" ] || continue
-    [ "$(physical "$t")" = "$tree" ] && continue
+    # COMPARE AS PI COMPARES (2026-12-11): the settings entry as `path.resolve` spells it against the cwd's
+    # tree as `process.cwd()` spells it (physical). Two spellings of one directory are two homes to pi, so a
+    # pin link named in the settings is a duplicate this door must drop, not one it may hand through.
+    [ "$t" = "$tree" ] && continue
     other="$t"; break
   done < <(settings_trees)
   [ -n "$other" ] || { printf 'pass\t-\t%s' 'the settings name no other extensions tree'; return 0; }

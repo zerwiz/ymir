@@ -1683,7 +1683,7 @@ still the list itself and never a copy of it. The how-to for a hand adding a gat
 `docs/features/adding-a-gate.md`.
 
 Measured while making this change, and owed by someone: `.agents/tests/rules-door.test.sh` names its
-extension source as `.pi/shared/extensions/rules.ts`, which does not exist — the door lives at
+extension source as `rules.ts` in the retired shared tree, which does not exist — the door lives at
 `.pi/extensions/rules.ts`, so the whole test exits 1 at its first line and its "7 passed" line above
 is stale. Nothing calls that test today; `ext-api` and `ext-smoke` judge the extension surface.
 ## Appended 2026-11-11 — one Ymir skill in every root, one unscanned store behind it (plan 248 P3b, RULES/51)
@@ -1790,3 +1790,4 @@ add` for an existing branch) now calls `--seal`. Any other road that makes a wor
   code does — only the helm is armed. Was: "for the session that owns the lock". Why: a seat-home Eindri worker owns its
   seat lock, so arming on "owned" alone gave every pi worker an arm client and a possible detached watch daemon. Source:
   PR #1046, rework item 2.
+- **2026-12-11** — an Eindri (errand council-fix-shim-pi-council): the note on `rules-door.test.sh` no longer spells the retired shared path, which `pi-extensions.test.sh` refuses.
