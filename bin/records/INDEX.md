@@ -92,7 +92,7 @@ bin[89]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_living_well.sh","test_living_well.sh — plan 350 E: the well is read before work and written after it, by the road.","tool","wired","keep",1,73,"unproven","-"
   "test_lore_audit.sh","test_lore_audit.sh — plan 350 A: the lore audit's verdicts, and the weekly watch that names a claim turned false.","tool","wired","keep",1,34,"unproven","-"
   "test_mimir_bridge_health.py","'''test_mimir_bridge_health.py — the memory health follows the serving engine, and fails closed.'''","tool","wired","keep",0,31,"unproven","-"
-  "test_mimir_grade_documents.py","'''test_mimir_grade_documents.py — `grade --no-documents` moves and reports no document.","data","wired","keep",0,65,"unproven","-"
+  "test_mimir_grade_documents.py","'''test_mimir_grade_documents.py — `grade --no-documents` moves and reports no document.","tool","wired","keep",1,65,"unproven","-"
   "test_permissions.sh","test_permissions.sh — one permissions file, one reader, safe defaults, and the review spawn reads it (plan 394).","tool","wired","keep",0,82,"unproven","-"
   "test_project_registry.sh","test_project_registry.sh — the reader of how every project is handled (plan 345), proven on a fixture registry.","tool","wired","keep",0,84,"unproven","-"
   "test_todo_board.py","'''test_todo_board — the to-do board door, against a fake board (no network, a fenced home).","tool","wired","keep",0,208,"unproven","-"

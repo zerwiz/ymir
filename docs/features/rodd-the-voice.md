@@ -224,7 +224,7 @@ head key is read by NAME from the vault (or from the seat's own pi auth for its 
 - **2026-11-08 (same night)** — **the camera follows the head**: one snapshot on a text-only head ended the
   whole session (`500 image input is not supported`, the image stays in the history), so the window now
   opens with `?camera=1|0` for the head it raised, the switch is absent when the head cannot see, and
-  `~/.local/share/ymir-apps/rodd/current/start.sh --vision` is the one command that gives you pictures. `~/.local/share/ymir-apps/rodd/current/setup.sh --check` plus
+  `apps/rodd/start.sh --vision` is the one command that gives you pictures. `apps/rodd/setup.sh --check` plus
   `bin/voice/voice-ensure.sh` mean an install, an update or `eir fix` builds the face without anyone having
   to remember. Proved: `gemma-4-12b-vision` answered "Red" for a real PNG in 1.2 s on this box, and
   `smoke.sh 45` passed every stage with `assistant audio arrived PASS 374784 bytes`.

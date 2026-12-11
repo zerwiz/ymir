@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The claims checker fails on a planted missing path, in each way a page can name one."""
+"""The claims checker fails on a planted missing path, in each way a page can name one —
+and does not fail on a CHANGE LOG entry, which records a path that has since moved."""
 import os
 import subprocess
 import tempfile
@@ -23,10 +24,13 @@ class Claims(unittest.TestCase):
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(text)
 
-    def run_over(self, row):
-        self.write("docs/features/_catalogue/entries/00-001-x.md", f"---\nsection: x\n---\n| X | {row} |\n")
+    def run_doc(self, body):
+        self.write("docs/features/_catalogue/entries/00-001-x.md", f"---\nsection: x\n---\n{body}")
         env = {**os.environ, "YMIR_CLAIMS_ROOT": str(self.root)}
         return subprocess.run(["bash", str(DOOR), "--catalogue"], capture_output=True, text=True, env=env)
+
+    def run_over(self, row):
+        return self.run_doc(f"| X | {row} |\n")
 
     def test_true_claims_pass(self):
         done = self.run_over("`bin/real.sh status` · `config/mine.yaml` · `systems/a/one.{sh}` · `bin/<name>.sh`")
@@ -49,6 +53,35 @@ class Claims(unittest.TestCase):
 
     def test_a_written_waiver_passes(self):
         self.assertEqual(self.run_over("`bin/planted.sh` <!-- stale-ok: quoted -->").returncode, 0)
+
+    def test_a_change_log_entry_may_name_a_path_that_has_since_moved(self):
+        done = self.run_doc(
+            "| X | `bin/real.sh` |\n\n## CHANGE LOG\n\n"
+            "- **2026-11-14** — its history is the git log of `bin/since-moved.sh`; entries are never rewritten (RULES/06).\n"
+        )
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertNotIn("since-moved", done.stdout)
+
+    def test_the_body_above_the_change_log_is_still_a_claim(self):
+        done = self.run_doc("| X | `bin/planted.sh` |\n\n## CHANGE LOG\n\n- **2026-11-14** — written.\n")
+        self.assertEqual(done.returncode, 1, done.stdout)
+        self.assertIn('"MISSING PATH","bin/planted.sh"', done.stdout)
+
+    def test_a_section_after_the_change_log_is_read_again(self):
+        done = self.run_doc(
+            "## CHANGE LOG\n\n- **2026-11-14** — written with `bin/since-moved.sh`.\n\n"
+            "## If it does not work\n\n| `bin/planted.sh` | run it |\n"
+        )
+        self.assertEqual(done.returncode, 1, done.stdout)
+        self.assertIn('"MISSING PATH","bin/planted.sh"', done.stdout)
+
+    def test_a_nested_change_log_ends_with_its_parent_section(self):
+        done = self.run_doc(
+            "## The door\n\n### CHANGE LOG\n\n- **2026-11-14** — written with `bin/since-moved.sh`.\n\n"
+            "## Limits\n\n`bin/planted.sh`\n"
+        )
+        self.assertEqual(done.returncode, 1, done.stdout)
+        self.assertIn('"MISSING PATH","bin/planted.sh"', done.stdout)
 
     def test_no_catalogue_is_not_a_pass(self):
         env = {**os.environ, "YMIR_CLAIMS_ROOT": str(self.root)}

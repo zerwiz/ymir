@@ -11,6 +11,12 @@ arguments, a brace list (`dir/tool.{sh,py}`), a link target, and paths under `sy
 and `ymir/`. A `config/` file resolves when the tree ships its `.example`. A file that lives in
 another repository is written `owner/repo:path`.
 
+**A CHANGE LOG entry is a record, not a claim.** An entry says what was true the day it was written — a
+path before the file moved, a command before the door was renamed — and RULES/06 forbids rewriting it.
+So the checker reads no path or package inside a `## CHANGE LOG` section (any heading level,
+case-insensitive), and reads again from the next heading of the same or a higher level. The body above
+the log is a claim and is held to the tree as it is now.
+
 **What you need.** Nothing: it reads files.
 
 **The commands**
@@ -46,3 +52,4 @@ with the reason.
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
 - **2026-12-11** — council fix-first 10: the catalogue is checked in CI, and the feature shelf is read strictly.
+- **2026-12-11** — the judge's item on pull request 1049: a CHANGE LOG entry is no longer read as a claim, so a document may keep the path a file had when the entry was written (RULES/06 forbids rewriting it). Two entries a fix-first had rewritten — the Health view's 2026-11-14 and Rödd's voice page 2026-11-08 — are restored verbatim; the checker stays green by the new rule rather than by a waiver. Proved by `python3 bin/gates/tests/test_readme_claims.py` (four rows: an entry is skipped, the body still fails, a section after the log is read again, a nested log ends with its parent).

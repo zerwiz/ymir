@@ -97,5 +97,5 @@ The page reads them through the gate's `/api/soak` route, which is memoised for 
 
 ## CHANGE LOG
 
-- **2026-11-14** — this document was written with the Health view (plan 286 P6). Its history is the git log of `apps/hlidskjalf/server/health.ts` and `apps/hlidskjalf/src/components/SoakHealth.tsx`; entries are appended below, never rewritten (RULES/06).
+- **2026-11-14** — this document was written with the Health view (plan 286 P6). Its history is the git log of `apps/hlidskjalf/server/health.ts` and `src/components/SoakHealth.tsx`; entries are appended below, never rewritten (RULES/06).
 - **2026-12-11** — council fix-first 10: paths corrected to where the files are now.

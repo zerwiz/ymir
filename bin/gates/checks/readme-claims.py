@@ -13,6 +13,11 @@ of a shipped template). A deliberate absence is waived in writing: `<!-- stale-o
 on the line, or the path listed in docs/README-claims.waived. `--catalogue` adds every catalogue
 entry and feature page to the files checked.
 
+A CHANGE LOG section is a record, not a claim: an entry says what was true the day it was written
+(a path before a file moved, a command before a door was renamed), and RULES/06 forbids rewriting
+it. So no line inside a `## CHANGE LOG` section — any heading level, case-insensitive — is read
+as a current claim. The body above it still is.
+
   bin/gates/checks/readme-claims.sh [--catalogue] [--npm] [--ports] [FILE...]
 
 Exit: 0 every claim resolves · 1 a claim does not · 2 usage.
@@ -25,7 +30,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 ROOT = Path(os.environ.get("YMIR_CLAIMS_ROOT") or Path(__file__).resolve().parents[3])
 
 PREFIXES = (
@@ -35,6 +40,8 @@ PREFIXES = (
 SHELF_PREFIXES = PREFIXES + ("systems/", "tests/", "ymir/")
 SPAN = re.compile(r"`([^`]+)`")
 LINK = re.compile(r"\]\(([^)\s]+)\)")
+HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
+CHANGE_LOG = re.compile(r"^\s*(?:the\s+)?change\s*log\b", re.IGNORECASE)
 PATH = re.compile(r"[A-Za-z0-9_.@/{},-]+")
 BRACE = re.compile(r"\{([^{}]*,[^{}]*)\}")
 PACKAGE = re.compile(r"@zerwiz/[a-z0-9._-]+")
@@ -148,7 +155,20 @@ def main(argv: list[str]) -> int:
             missing += 1
             continue
         strict = file.resolve().is_relative_to((ROOT / "docs/features").resolve())
+        # >0 while the reader is inside a CHANGE LOG section: its level, so the next heading of the
+        # same or a higher level closes it. An entry records what was true then (RULES/06), so it is
+        # never held to the tree as it is now.
+        log_level = 0
         for number, line in enumerate(text.splitlines(), 1):
+            heading = HEADING.match(line)
+            if heading:
+                level = len(heading.group(1))
+                if CHANGE_LOG.match(heading.group(2)):
+                    log_level = level
+                elif log_level and level <= log_level:
+                    log_level = 0
+            elif log_level:
+                continue
             if "stale-ok:" in line:
                 continue
             for path in claims(line, strict):

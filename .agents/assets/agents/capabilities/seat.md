@@ -39,7 +39,7 @@
 | hermes-session-hook.sh | hermes-session-hook.sh — a one-line launcher: Hermes' session side (th | tested+named | keep (a human or a cron row must run it) |
 | hermes-telegram.sh | hermes-telegram.sh — seat THIS machine's Telegram bot into the Hermes  | tested+named | keep (a human or a cron row must run it) |
 | lock-ask.sh | lock-ask.sh — a read-only agent asks the LOCK OWNER for work, and the  | tested+named | keep (a human or a cron row must run it) |
-| lock-hold.sh | lock-hold.sh — a PRIMARY THAT DOES NOT EXIT: hold this machine's sessi | tested | keep (a human or a cron row must run it) |
+| lock-hold.sh | lock-hold.sh — a PRIMARY THAT DOES NOT EXIT: hold this machine's sessi | tested+named | keep (a human or a cron row must run it) |
 | opencode-launcher.sh | opencode-launcher.sh — the ONE launch door for an OpenCode seat, as pi | tested+named | keep (a human or a cron row must run it) |
 | pending.sh | pending.sh — everything that is waiting on the operator, in ONE list. | tested+named | keep (a human or a cron row must run it) |
 | pi-door.sh | pi-door.sh — the door a SEAT THE OPERATOR STARTS BY HAND passes throug | tested+named | keep (a human or a cron row must run it) |
