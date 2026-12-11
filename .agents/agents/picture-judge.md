@@ -14,21 +14,21 @@ permission:
     "**/shot-ledger*": allow
   glob: allow
   grep: allow
+  # Only commands that cannot write or delete run unprompted. `find` (-delete, -exec), `rg` (--pre) and the git
+  # readers (--output) can, so they ask (pull request 1047's judge). OpenCode applies the last pattern that fits, so
+  # the denies at the end close the writing forms of what stays allowed: ffprobe's -o, and a shell redirect.
   bash:
     "*": ask
     "ls *": allow
-    "rg *": allow
     "grep *": allow
     "cat *": allow
-    "find *": allow
     "ffprobe *": allow
     # Frames are sampled with `-n` (never overwrite) into a scratch folder; a bare ffmpeg asks.
     "ffmpeg -n *": allow
     "mkdir *": allow
     "git status*": allow
-    "git diff*": allow
-    "git log*": allow
-    "git show*": allow
+    "ffprobe *-o *": deny
+    "*>*": deny
   skill: allow
 domain: utgard
 name: picture-judge
@@ -168,3 +168,6 @@ Code review stays with Forseti. Forseti reads diffs and cannot judge a video.
   judges (`write: allow`, `ffmpeg -y`) and the first wording overclaimed, because `edit: deny` refused its own verdict
   file and the Claude seat never reads the card. Source: the judge's rework comments on heads `1d9346df1` and
   `69dff2cb`.
+- **2026-12-11** — forseti (the heart's PR loop), for pull request 1047: the bash allows that can write or delete
+  (`find`, `rg`, `git diff/log/show`) now ask, and two last-match denies close `ffprobe -o` and a shell redirect. Why: the
+  judge's item on head `9eb55e417` (measured: `find -delete`, `git --output`). Source: that verdict.
