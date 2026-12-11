@@ -95,3 +95,13 @@ describe('the loops door', () => {
     expect((await post(dup.handle, { id: 'loop-a' }))!.status).toBe(409);
   });
 });
+
+describe('the malware door', () => {
+  test('reads the malware check, read-only and GET only', async () => {
+    const r = rig([{ code: 1, out: JSON.stringify({ scan: 'malware', seat: 's', measured_at: 'x', sources: [], findings: [] }) }]);
+    const res = await r.handle(new Request('http://127.0.0.1/api/scans/malware'));
+    expect(res?.status).toBe(200);
+    expect(r.calls[0]).toEqual(['python3', '/r/bin/ward/malware-check.py', 'read', '--json']);
+    expect((await r.handle(new Request('http://127.0.0.1/api/scans/malware', { method: 'POST' })))?.status).toBe(405);
+  });
+});

@@ -15,7 +15,18 @@ import { gateApi, type LoopProposal, type ScanDoc, type ScanFinding, type ScanNa
 const TABS: Array<{ id: ScanName; label: string; deck: string }> = [
   { id: 'security', label: 'Security', deck: 'What the ward measures on each seat: the open doors, the stale watchers, the pressure, and the mend for each.' },
   { id: 'loops', label: 'Repeated work', deck: 'Work done by hand again and again in past sessions and errands, each proposed as a room with its schedule and evidence.' },
+  { id: 'malware', label: 'Malware', deck: 'Miners, stealers and hijackers, looked for where they live: processes, autostarts, cron, units, shell files and browser extensions. Nothing is removed.' },
 ];
+
+function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/** The zone the schedule is written in: named, the default said as the default, or said to be missing. */
+function zoneWords(s: LoopProposal['schedule']): string {
+  if (s.timezone_default) return 'UTC (the default)';
+  return s.timezone ? `${s.timezone} time` : 'time zone not given';
+}
 
 const EVIDENCE_KIND: Record<LoopProposal['evidence']['kind'], string> = {
   script: 'a house door run by hand',
@@ -52,12 +63,12 @@ function ProposalCard({ p, here }: { p: LoopProposal; here: boolean }) {
       </div>
       <dl className="scan-facts">
         <dt>Schedule</dt>
-        <dd>{p.schedule.words}, {p.schedule.timezone || 'UTC'} time · cron <code className="scan-inline">{p.schedule.cron}</code></dd>
+        <dd>{p.schedule.words}, {zoneWords(p.schedule)} · cron <code className="scan-inline">{p.schedule.cron}</code></dd>
         <dt>Seat</dt>
         <dd>{p.seat.machine}</dd>
         <dt>Evidence</dt>
         <dd>
-          {EVIDENCE_KIND[ev.kind] ?? ev.kind}: {ev.count} time{ev.count === 1 ? '' : 's'} in {ev.sessions} session{ev.sessions === 1 ? '' : 's'} or errands, on {ev.days} days, from {day(ev.first)} to {day(ev.last)}
+          {EVIDENCE_KIND[ev.kind] ?? ev.kind}: {plural(ev.count, 'time')}{ev.kind === 'errand' ? ` (${plural(ev.sessions, 'errand')})` : ` in ${plural(ev.sessions, 'session')}`}, on {plural(ev.days, 'day')}, from {day(ev.first)} to {day(ev.last)}
         </dd>
       </dl>
       {p.command ? <CopyCommand label="Runs" command={p.command} /> : null}
@@ -307,7 +318,7 @@ export function Scans() {
         ) : !doc ? (
           <div className="panel"><div className="empty" role="status">
             <span className="glyph" aria-hidden="true">ᛃ</span>
-            <p>{tab === 'loops' ? 'Reading past sessions and errands' : 'Reading the ward'} on this seat{fleet ? ' and asking every other seat' : ''}. This takes up to fifteen seconds.</p>
+            <p>{tab === 'loops' ? 'Reading past sessions and errands' : tab === 'malware' ? 'Looking where miners and hijackers live' : 'Reading the ward'} on this seat{fleet ? ' and asking every other seat' : ''}. This takes up to fifteen seconds.</p>
           </div></div>
         ) : doc.state === 'down' ? (
           <div className="panel"><div className="empty" role="alert">
