@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { houseGet, housePost, shippedLine, type HouseTab } from './api';
+import { InlineConfirm } from './Confirm';
 
 interface Skill {
   name: string;
@@ -182,37 +183,46 @@ function SkillsRoom() {
           <div className="panel-body col">
             <input className="house-search" value={q} placeholder="Find a skill by word" onChange={(e) => setQ(e.target.value)} aria-label="Find a skill" />
             <div className="chips" role="group" aria-label="Shelf">
-              {[{ id: 'all', count: view?.skills.length ?? 0, present: Boolean(view) }, ...(view?.shelves ?? [])].map((s) => (
-                <button
-                  key={s.id}
-                  className="chip"
-                  aria-pressed={shelf === s.id}
-                  title={s.present ? undefined : 'this shelf does not exist on this machine'}
-                  onClick={() => setShelf(s.id)}
-                >
-                  {s.id} {s.present ? s.count : 'not set'}
-                </button>
-              ))}
+              {!view ? (
+                <span className="chip" aria-live="polite">all · reading…</span>
+              ) : (
+                [{ id: 'all', count: view.skills.length, present: true }, ...view.shelves].map((s) => (
+                  <button
+                    key={s.id}
+                    className="chip"
+                    aria-pressed={shelf === s.id}
+                    title={s.present ? undefined : 'this shelf does not exist on this machine'}
+                    onClick={() => setShelf(s.id)}
+                  >
+                    {s.id} {s.present ? s.count : 'not set'}
+                  </button>
+                ))
+              )}
             </div>
           </div>
-          <div className="forge-list house-list" role="listbox" aria-label="Skills">
-            {shown.map((s) => (
-              <button
-                key={`${s.shelf}:${s.path}`}
-                role="option"
-                className="forge-item forge-item-skill"
-                aria-selected={sel?.shelf === s.shelf && sel?.path === s.path}
-                onClick={() => setSel({ shelf: s.shelf, path: s.path })}
-              >
-                <span className="forge-item-head">
-                  <span className="mono grow truncate">{s.name}</span>
-                  <span className={`house-tag house-tag-${s.owner}`}>{s.shelf}</span>
-                </span>
-                <span className="forge-item-desc truncate">{s.description}</span>
-              </button>
-            ))}
-            {view && shown.length === 0 ? <div className="empty">No skill matches.</div> : null}
-          </div>
+          {/* A plain list of buttons, the chosen one marked aria-current: each is one tab stop, Enter opens it. */}
+          <ul className="forge-list house-list house-skill-list" aria-label="Skills">
+            {shown.map((s) => {
+              const chosen = sel?.shelf === s.shelf && sel?.path === s.path;
+              return (
+                <li key={`${s.shelf}:${s.path}`}>
+                  <button
+                    className="forge-item forge-item-skill"
+                    aria-current={chosen ? 'true' : undefined}
+                    onClick={() => setSel({ shelf: s.shelf, path: s.path })}
+                  >
+                    <span className="forge-item-head">
+                      <span className="mono grow truncate">{s.name}</span>
+                      <span className={`house-tag house-tag-${s.owner}`}>{s.shelf}</span>
+                    </span>
+                    <span className="forge-item-desc truncate">{s.description}</span>
+                  </button>
+                </li>
+              );
+            })}
+            {!view ? <li className="empty">Reading the index…</li> : null}
+            {view && shown.length === 0 ? <li className="empty">No skill matches.</li> : null}
+          </ul>
           {view?.retired?.length ? (
             <details className="panel-body house-retired">
               <summary>{view.retired.length} retired from the home shelf</summary>
@@ -279,25 +289,22 @@ function SkillsRoom() {
                     <button className="btn" disabled={!dirty} onClick={() => setDraft(one.body)}>Undo my edits</button>
                   ) : null}
                   {one.editable ? (
-                    <button
-                      className="btn house-danger"
+                    <InlineConfirm
+                      danger
                       disabled={!!busy}
-                      onClick={() => {
-                        const home = one.shelf === 'home';
-                        const ask = home
-                          ? `Retire ${one.path}? It leaves the index and every search; the files stay in your home and Restore brings it back.`
-                          : `Move ${one.path} off the ${one.shelf} shelf? It is moved aside on this machine and kept, not deleted.`;
-                        if (!window.confirm(ask)) return;
-                        void act('Remove the skill', '/skills/remove', { shelf: one.shelf, path: one.path }, (a) => {
-                          setNote(a.retired
-                            ? `Retired ${String(a.retired)} · the files stay · ${shippedLine(a.shipped as never)}`
-                            : `Moved aside · kept at ${String(a.kept)} · ${shippedLine(a.shipped as never)}`);
-                          setSel(null);
-                        });
-                      }}
-                    >
-                      {busy === 'Remove the skill' ? 'Removing…' : one.shelf === 'home' ? 'Retire this skill' : 'Move off this shelf'}
-                    </button>
+                      label={one.shelf === 'home' ? 'Retire this skill' : 'Move off this shelf'}
+                      question={one.shelf === 'home'
+                        ? `${one.path} leaves the index and every search. Its files stay in your home, and Restore brings it back.`
+                        : `${one.path} is moved aside on this machine and kept, not deleted.`}
+                      confirm={one.shelf === 'home' ? `Retire ${one.path.replace(/\/SKILL\.md$/, '')}` : `Move ${one.path.replace(/\/SKILL\.md$/, '')} aside`}
+                      busyLabel={one.shelf === 'home' ? 'Retiring…' : 'Moving…'}
+                      onConfirm={() => act('Remove the skill', '/skills/remove', { shelf: one.shelf, path: one.path }, (a) => {
+                        setNote(a.retired
+                          ? `Retired ${String(a.retired)} · the files stay · ${shippedLine(a.shipped as never)}`
+                          : `Moved aside · kept at ${String(a.kept)} · ${shippedLine(a.shipped as never)}`);
+                        setSel(null);
+                      })}
+                    />
                   ) : null}
                 </div>
                 <details>

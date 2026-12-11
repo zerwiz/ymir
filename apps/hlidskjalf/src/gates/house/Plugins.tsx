@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { houseGet, housePost, shippedLine, type HouseTab } from './api';
+import { InlineConfirm } from './Confirm';
 
 interface PiPkg {
   source: string;
@@ -76,10 +77,8 @@ function PluginsRoom() {
         ? `Installed the pack ${String(a.name)} · ${String(a.skills)} skills · ${shippedLine(a.shipped as never)}`
         : `Installed ${src} through pi · the one-home check ${(a.check as { ok?: boolean })?.ok ? 'passed' : 'found faults — see below'}`);
 
-  const remove = (src: string, label: string) => {
-    if (!window.confirm(`Remove ${src} from pi? pi stops loading it in new sessions.`)) return;
-    void act(label, '/plugins/remove', { kind: 'pi-package', source: src }, () => `Removed ${src} from pi.`);
-  };
+  const remove = (src: string, label: string) =>
+    act(label, '/plugins/remove', { kind: 'pi-package', source: src }, () => `Removed ${src} from pi. New sessions no longer load it.`);
 
   const failed = rows?.filter((r) => !r.ok) ?? [];
 
@@ -139,9 +138,15 @@ function PluginsRoom() {
                   {p.required ? (
                     <span className="house-tag house-tag-home">required by Ymir</span>
                   ) : (
-                    <button className="btn house-danger" disabled={!!busy} onClick={() => remove(p.source, `Remove ${p.name}`)}>
-                      {busy === `Remove ${p.name}` ? 'Removing…' : `Remove ${p.name}`}
-                    </button>
+                    <InlineConfirm
+                      danger
+                      disabled={!!busy}
+                      label={`Remove ${p.name}`}
+                      question={`pi stops loading ${p.name} in new sessions. Sessions open now keep it until they end.`}
+                      confirm={`Remove ${p.name} from pi`}
+                      busyLabel="Removing…"
+                      onConfirm={() => remove(p.source, `Remove ${p.name}`)}
+                    />
                   )}
                 </li>
               ))}
@@ -149,8 +154,11 @@ function PluginsRoom() {
             </ul>
             <label className="field">
               <span className="eyebrow">Install any pi package — npm:&lt;name&gt;, git:&lt;repo&gt; or a GitHub URL</span>
-              <input value={source} placeholder="npm:some-pi-package" onChange={(e) => setSource(e.target.value)} />
+              <input value={source} placeholder="npm:some-pi-package" aria-describedby="house-plugin-source-hint" onChange={(e) => setSource(e.target.value)} />
             </label>
+            <p id="house-plugin-source-hint" className="house-hint">
+              The forms pi takes: npm:&lt;name&gt;, npm:&lt;name&gt;@&lt;version&gt;, git:&lt;repo&gt; or https://github.com/&lt;owner&gt;/&lt;repo&gt;.
+            </p>
             <div className="row house-actions">
               <button
                 className="btn btn-primary"
