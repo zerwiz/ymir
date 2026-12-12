@@ -104,7 +104,11 @@ check_runtime() {  # <surface>
     vfail "$s" "no executable Electron runtime — the resolver found nothing under $app (run npm install at the workspace root, or bin/engine/ymir-install.sh)"
     return 1
   fi
-  if ! "$bin" --version >/dev/null 2>&1; then
+  # A PROBE IS NOT A BROWSER (2026-12-12; release.sh learned it 2026-11-20). `electron --version` aborts where the
+  # packaged chrome-sandbox is not root-owned 4755, which is every per-user install, so a good release was refused and
+  # the heart's update loop never flipped. Ask the version file the package ships, then the binary with the sandbox off.
+  if [ ! -r "$(dirname "$bin")/version" ] && [ ! -r "$(dirname "$bin")/dist/version" ] &&
+     ! ELECTRON_DISABLE_SANDBOX=1 "$bin" --version --no-sandbox >/dev/null 2>&1; then
     vfail "$s" "resolved $bin but it does not answer --version"
     return 1
   fi
