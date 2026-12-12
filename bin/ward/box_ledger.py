@@ -236,45 +236,96 @@ def unit_rows() -> list[dict]:
 
 
 # ── budgets (plan 409 §4.3) ─────────────────────────────────────────────────────────────────────
-def declared_budgets() -> dict[str, dict]:
-    """{name: {memory_mb, idle_cpu_pct}} from config/units.yaml (`<name>.service`) and every app's app.yaml (each unit
-    the app owns, and the app's own name). A unit or app with no `budget:` line is simply absent."""
-    out: dict[str, dict] = {}
-    try:
-        import yaml
-        loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
-    except ImportError:
-        return out
+# One line where the unit or the app is declared: `budget: { memory_mb: 150, idle_cpu_pct: 2 }`. A unit or app with no
+# line is reported as "no budget", never guessed; a line that is not two positive numbers is "invalid" and not applied.
+def check_budget(budget) -> str:
+    """'' when the line is good, else what is wrong with it."""
+    if not isinstance(budget, dict) or not budget:
+        return "a budget is a mapping: { memory_mb: <MB>, idle_cpu_pct: <percent of a core> }"
+    for k, v in budget.items():
+        if k not in ("memory_mb", "idle_cpu_pct"):
+            return f"unknown key {k} (memory_mb, idle_cpu_pct)"
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0:
+            return f"{k} must be a positive number, not {v!r}"
+        if k == "idle_cpu_pct" and v > 100 * (os.cpu_count() or 1):
+            return f"idle_cpu_pct {v} is more than every core of this machine"
+    return ""
 
-    def take(names, budget):
-        if isinstance(budget, dict):
-            clean = {k: float(v) for k, v in budget.items() if k in ("memory_mb", "idle_cpu_pct")
-                     and isinstance(v, (int, float))}
-            if clean:
-                for n in names:
-                    out[n] = clean
+
+def _yaml():
+    import yaml
+    return yaml, getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
+def budget_rows() -> list[dict]:
+    """Every unit in config/units.yaml and every app (installed, or in this tree), with its budget or none.
+
+    {who, kind: unit|app, source, units: [unit names it covers], budget: dict|None, fault: str}"""
+    rows: list[dict] = []
+    try:
+        yaml, loader = _yaml()
+    except ImportError:
+        return rows
+
+    def load(path):
+        try:
+            return yaml.load(read(path), Loader=loader) or {}  # noqa: S506 — a safe loader
+        except yaml.YAMLError as exc:
+            return {"__fault__": f"{path} is not YAML ({exc.__class__.__name__})"}
 
     units = os.environ.get("BOX_UNITS_YAML") or os.path.join(ROOT, "config", "units.yaml")
-    try:
-        doc = yaml.load(read(units), Loader=loader) or {}  # noqa: S506 — a safe loader
-    except yaml.YAMLError:
-        doc = {}
+    doc = load(units)
     for entry in doc.get("units") or []:
-        if isinstance(entry, dict) and entry.get("name"):
-            take([f"{entry['name']}.service"], entry.get("budget"))
+        if not isinstance(entry, dict) or not entry.get("name"):
+            continue
+        b = entry.get("budget")
+        rows.append({"who": entry["name"], "kind": "unit", "source": "config/units.yaml",
+                     "units": [f"{entry['name']}.service"], "budget": b if b is not None else None,
+                     "fault": check_budget(b) if b is not None else ""})
     apps_home = os.environ.get("YMIR_APPS_HOME") or os.path.join(
         os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "ymir-apps")
+    seen = set()
     for path in sorted(glob.glob(os.path.join(apps_home, "*", "current", "app.yaml"))
                        + glob.glob(os.path.join(ROOT, "apps", "*", "app.yaml"))):
-        try:
-            app = yaml.load(read(path), Loader=loader) or {}  # noqa: S506
-        except yaml.YAMLError:
+        app = load(path)
+        if not isinstance(app, dict):
             continue
-        if isinstance(app, dict):
-            names = [str(u) if str(u).endswith(".service") else f"{u}.service" for u in app.get("units") or []]
-            take(names + [str(app.get("name") or "")], app.get("budget"))
-    out.pop("", None)
+        name = str(app.get("name") or os.path.basename(os.path.dirname(os.path.dirname(path))))
+        if name in seen:
+            continue
+        seen.add(name)
+        b = app.get("budget")
+        rows.append({"who": name, "kind": "app", "source": path.replace(os.path.expanduser("~"), "~"),
+                     "units": [str(u) if str(u).endswith(".service") else f"{u}.service" for u in app.get("units") or []],
+                     "budget": b, "fault": app.get("__fault__") or (check_budget(b) if b is not None else "")})
+    return rows
+
+
+def declared_budgets() -> dict[str, dict]:
+    """{name: {memory_mb, idle_cpu_pct}}: every good budget line, keyed by each unit it covers (and an app's own name).
+    An invalid line is not applied."""
+    out: dict[str, dict] = {}
+    for row in budget_rows():
+        if row["budget"] is None or row["fault"]:
+            continue
+        clean = {k: float(v) for k, v in row["budget"].items()}
+        for n in row["units"] + ([row["who"]] if row["kind"] == "app" else []):
+            out[n] = clean
     return out
+
+
+def budget_report() -> str:
+    rows = budget_rows()
+    out = [f"budgets[{len(rows)}]{{who,kind,memory_mb,idle_cpu_pct,state,source}}:"]
+    for r in rows:
+        b = r["budget"] or {}
+        state = f"invalid: {r['fault']}" if r["fault"] else ("budget" if r["budget"] is not None else "no budget")
+        out.append(f'  "{r["who"]}","{r["kind"]}","{b.get("memory_mb", "-")}","{b.get("idle_cpu_pct", "-")}",'
+                   f'"{state}","{r["source"]}"')
+    have = sum(1 for r in rows if r["budget"] is not None and not r["fault"])
+    out.append(f"{have} of {len(rows)} declare a budget; the rest are reported as no budget, never guessed "
+               "(plan 409 §4.3: the round in §5 sets them at the measured idle value plus headroom)")
+    return "\n".join(out)
 
 
 # ── the operator's switch (plan 404) ────────────────────────────────────────────────────────────

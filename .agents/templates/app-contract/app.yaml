@@ -6,6 +6,8 @@ kind: electron                  # electron | service — the Allfather: "only el
 window_class: ymir-<app>        # --check fails when the running window says otherwise (fault 5's guard)
 ports: []                       # loopback only (plan 275 item 30); the tunnel wards read this list
 units: []                       # user units this app owns, rendered by install.sh from its own templates
+# budget: { memory_mb: 150, idle_cpu_pct: 2 }   # what the app may hold and burn at rest (Ymir plan 409 §4.3);
+                                # set it at the measured idle value plus headroom. No line = "no budget", never guessed
 launchers: []                   # .desktop entries install.sh seats
 icons: []                       # every icon a launcher names; --check resolves each (fault 3's guard)
 state_dir: ${XDG_STATE_HOME:-~/.local/state}/<app>     # never inside a release

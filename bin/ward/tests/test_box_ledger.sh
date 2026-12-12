@@ -13,6 +13,8 @@
 #   · what the operator switched off is `off`, never rung; switched off yet running is said once
 #   · a new ISO week compresses the last week's ledger beside it
 #   · the ledger samples every BOX_LEDGER_MINUTES, not every minute
+#   · budget lines: read from units.yaml and app.yaml, "no budget" when absent, "invalid" (and never applied) when
+#     malformed; an app's budget covers its units; `units.sh ceilings` is a dry run at 2x and 3x that writes nothing
 set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/box-ledger.XXXXXX")"; trap 'rm -rf "$TMP"' EXIT
@@ -234,6 +236,40 @@ if gz:
 # ── 9 · the ledger's own view ─────────────────────────────────────────────────────────────────────────────────────
 out = run(T0 + 7 * 86400, "ledger bin/bridge/bridge.py")
 ok('"program:bin/bridge/bridge.py","300"' in out, "box-watch.py ledger <name> shows the program's line", out)
+
+# ── 10 · budget lines (plan 409 §4.3) and the ceilings, as a dry run only (§4.4) ──────────────────────────────────
+apps = os.path.join(tmp, "apps")
+write(os.path.join(apps, "widget", "current", "app.yaml"),
+      "name: widget\nunits: [widget-hall.service]\nbudget: { memory_mb: 120 }\n")
+write(os.path.join(apps, "gadget", "current", "app.yaml"), "name: gadget\nunits: [gadget.service]\n")
+write(os.path.join(tmp, "units-bad.yaml"),
+      "units:\n  - name: svc\n    budget: { memory_mb: 100, idle_cpu_pct: 50 }\n  - name: idle\n"
+      "  - name: loud\n    budget: { memory_mb: lots }\n")
+benv = {"YMIR_APPS_HOME": apps, "BOX_UNITS_YAML": os.path.join(tmp, "units-bad.yaml")}
+out = run(T0, "budgets", **benv)
+ok('"svc","unit","100","50","budget"' in out, "a unit's budget line is read from units.yaml", out)
+ok('"idle","unit","-","-","no budget"' in out and '"gadget","app","-","-","no budget"' in out,
+   "a unit or app with no line is reported as no budget, never guessed", out)
+ok('"loud","unit"' in out and "invalid: memory_mb must be a positive number" in out,
+   "a malformed budget line is named invalid", out)
+ok('"widget","app","120","-","budget"' in out and "2 of 5 declare a budget" in out, "an app's app.yaml budget is read", out)
+reset()
+for i in range(5):
+    unit(f"{U}/app.slice/widget-hall.service", 150, 0, 0)
+    unit(f"{U}/app.slice/loud.service", 900, 0, 0)
+    run(T0 + 300 * i, **benv)
+ok("budget: widget-hall.service (unit) holds 150 MB against its budget of 120 MB" in sent(),
+   "an app's budget covers the units it owns", sent())
+ok("loud.service" not in sent(), "an invalid budget is never applied")
+udir = os.path.join(tmp, "unit-dir")
+os.makedirs(udir, exist_ok=True)
+r = subprocess.run(["bash", os.path.join(root, "bin", "engine", "units.sh"), "ceilings"], capture_output=True, text=True,
+                   env={**ENV, **benv, "YMIR_UNIT_DIR": udir, "YMIR_UNITS_NO_SYSTEMCTL": "1"}, timeout=60)
+c = r.stdout + r.stderr
+ok('"svc.service","unit","MemoryHigh=200M","MemoryMax=300M"' in c and '"widget-hall.service","app","MemoryHigh=240M","MemoryMax=360M"' in c,
+   "units.sh ceilings shows MemoryHigh at 2x and MemoryMax at 3x the budget", c)
+ok('"idle.service","unit","-","-","no budget, so no ceiling"' in c, "no budget, no ceiling")
+ok("dry run: nothing is written" in c and not os.listdir(udir), "the ceilings are a dry run: no unit file is written", c)
 
 print(f"box-ledger: {'FAILED' if fails else 'all passed'}")
 sys.exit(1 if fails else 0)

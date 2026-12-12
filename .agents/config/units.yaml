@@ -23,6 +23,12 @@
 #
 # roles: the fleet roles the unit belongs on (heart forge dev hand), or `all`. A seat whose role
 # is not resolved owes everything (a clean install owes before it knows).
+#
+# budget: { memory_mb: <MB>, idle_cpu_pct: <% of one core> } — what the unit may hold and burn at rest
+# (plan 409 §4.3). The box watch's memory ledger rings `budget` when the unit holds more for 15 minutes,
+# and `idle-burn` past its idle_cpu_pct. A unit with no line is reported as "no budget", never guessed
+# (`bin/ward/box-watch.py budgets`). `units.sh ceilings` shows, as a dry run, the MemoryHigh (2x) and
+# MemoryMax (3x) a budget would set; nothing writes them until the Allfather answers plan 409 question 2.
 version: 1
 
 launchers:

@@ -45,12 +45,29 @@ Each signal rings **once**, through the same road as the rest of the box watch (
 again only after it clears and turns red again. Every notice names the program, the numbers, the trend and the next
 command to run.
 
+## Budgets
+
+A unit in `config/units.yaml`, or an app in its `app.yaml`, may declare what it may hold and burn at rest:
+
+```yaml
+budget: { memory_mb: 150, idle_cpu_pct: 2 }
+```
+
+An app's budget covers every unit it lists. A unit or app with no line is reported as **no budget**, never guessed. A
+malformed line is reported as **invalid** and never applied. `box-watch.py budgets` lists them all.
+
+`units.sh ceilings` shows, as a **dry run**, the `MemoryHigh` (twice the budget, where the kernel starts reclaiming)
+and `MemoryMax` (three times, the hard stop) each unit would carry. Nothing writes them until you answer plan 409
+question 2: may systemd stop a house service at three times its budget?
+
 ## Use it
 
 ```
 python3 bin/ward/box-watch.py ledger                          # who holds what, the trend, and what is red or off
 python3 bin/ward/box-watch.py ledger bin/bridge/mimir-bridge.py   # one program
 python3 bin/ward/box-watch.py read                            # every signal now, the ledger's included
+python3 bin/ward/box-watch.py budgets                         # every unit and app: its budget, or "no budget"
+bin/engine/units.sh ceilings                                  # the ceilings a budget would set (dry run)
 ```
 
 The signals read a short history kept in `<home>/state/ward/mem-ledger-state.json`. They never re-read the ledger, so
@@ -77,3 +94,4 @@ rotation; and the `ledger` view. Gate `box-ledger`.
 - 2026-12-11 — the memory ledger and its four signals (plan 409 §4.1–4.2, step 1).
 - 2026-12-11 — rework of pull request 1058: the leak's history restarts when a program's instance count changes too, and
   agent sessions are named as a kind, not by a harness (RULES/53).
+- 2026-12-11 — budgets: the `budget:` line, the `budgets` view and the dry-run ceilings (plan 409 §4.3–4.4).
