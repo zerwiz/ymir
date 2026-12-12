@@ -712,8 +712,14 @@ def main(argv: list[str]) -> int:
                     say(r["status"], f"{r['name']} {r.get('ref', '')}")
             elif what in ("yes", "no") and len(args.rest) == 2:
                 print(letters.decide(cfg, args.rest[1], what == "yes"))
+            elif what == "hand" and len(args.rest) in (2, 3):
+                src = args.rest[1]
+                text = sys.stdin.read() if src == "-" else Path(src).read_text(encoding="utf-8")
+                got = letters.hand(cfg, text, args.rest[2] if len(args.rest) == 3 else "")
+                say("letters", f"handed {got['name']} — shown to the operator for a yes or no" if got["mode"] == "ask" else
+                    f"handed {got['name']} — letters.mode is off, so nothing is written to Gmail until it is ask")
             else:
-                ap.error("letter offer | list | yes <ref> | no <ref>")
+                ap.error("letter offer | list | yes <ref> | no <ref> | hand <file|-> [source]")
         elif args.verb == "mail-test":
             say("mail route", "the desk" if route_is_desk(cfg) else "the arm")
             print(mail_prompt(["example"]))

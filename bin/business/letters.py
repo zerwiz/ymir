@@ -18,6 +18,7 @@ import json
 import os
 import re
 import subprocess
+import time
 from pathlib import Path
 
 import desk
@@ -167,6 +168,40 @@ def offer(cfg: dict) -> int:
                 show(cfg, record)
                 shown += 1
     return shown
+
+
+ADDRESS = re.compile(r"[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+")
+
+
+def hand(cfg: dict, text: str, source: str = "") -> dict:
+    """A draft written elsewhere (Bilskirnir's draft block, plan 259 track D) is put on the desk's outbox, where the
+    letters gate takes it like any desk draft: into Gmail drafts, shown to the operator with two buttons, sent only on
+    his yes. Handing never sends. Returns {"name", "mode", "shown"}; refuses a draft without one To address, a
+    Subject and words."""
+    fields, body = parse_draft(text.replace("\r\n", "\n"))
+    to, subject = fields.get("To", "").strip(), fields.get("Subject", "").strip()
+    if not ADDRESS.fullmatch(to):
+        raise desk.Refused("a letter needs one address on its To line (To: name@example.com)")
+    if not subject or "\n" in subject:
+        raise desk.Refused("a letter needs a Subject line")
+    if not body.strip():
+        raise desk.Refused("a letter needs words after its header")
+    head = [f"To: {to}", f"Subject: {subject}"]
+    if fields.get("Reply-To-Id"):
+        head.append(f"Reply-To-Id: {desk.safe_id(fields['Reply-To-Id'])}")
+    if source:
+        head.append(f"Handed-By: {desk.safe_id(source)}")
+    slug = re.sub(r"[^a-z0-9]+", "-", subject.lower()).strip("-")[:40] or "letter"
+    with lock(cfg):
+        outbox = desk.place(cfg) / "outbox"
+        base = name = f"{time.strftime('%Y%m%d-%H%M%S')}-{slug}"
+        n = 1
+        while (outbox / f"{name}.md").exists():
+            n += 1
+            name = f"{base}-{n}"
+        desk.write_private(outbox / f"{name}.md", "DRAFT — not sent\n" + "\n".join(head) + "\n\n" + body.strip("\n") + "\n")
+    shown = offer(cfg) if mode(cfg) == "ask" else 0
+    return {"name": name, "mode": mode(cfg), "shown": shown}
 
 
 def decide(cfg: dict, ref: str, yes: bool) -> str:
