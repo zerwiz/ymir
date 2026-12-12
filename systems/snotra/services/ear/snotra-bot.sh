@@ -223,10 +223,12 @@ cmd_status(){
   # precisely the false green of plan 147.
   out="$(api GET "${VEXA_STATUS_PATH:-/bots/status}?platform=$plat")" || die "status request failed"
   code="${out##*$'\n'}"; [ "$code" = 200 ] || die "status failed (HTTP $code): ${out%$'\n'*}"
-  python3 - "${out%$'\n'*}" "$plat" "$mid" <<'PY'
+  # `|| exit`: "not running" (4) is an answer, not a stop — the ERR trap must not ring it.
+  python3 - "${out%$'\n'*}" "$plat" "$mid" <<'PY' || exit $?
 import json,sys
 raw,plat,mid=sys.argv[1:]
-d=json.loads(raw)
+try: d=json.loads(raw) if raw.strip() else {}
+except ValueError: sys.exit("error: status answer is not JSON: %s" % raw[:200])
 bots=d.get("running") or d.get("running_bots") or []
 hit=[b for b in bots if str(b.get("native_meeting_id") or "")==mid
      or str(b.get("meeting_url") or "").rstrip("/").endswith(mid)]
