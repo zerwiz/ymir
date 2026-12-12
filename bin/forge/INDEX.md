@@ -28,8 +28,8 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[88]{file,does,kind,verdict,disposition,callers,lines,state,help}:
-  "check-rollup.py","'''check-rollup.py — one row per check name: the newest, which is the row GitHub shows.","tool","wired","keep",2,95,"unproven","own"
+bin[89]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+  "check-rollup.py","'''check-rollup.py — one row per check name: the newest, which is the row GitHub shows.","tool","wired","keep",2,121,"unproven","own"
   "conflict-errand.md","conflict-errand.md — the brief a SMITH is handed when a PR cannot merge (plan 203 + 206 §12).","data","wired","keep",1,56,"-","-"
   "delivery-queue.py","card:","tool","wired","keep",1,216,"unproven","own"
   "delivery-queue.sh","delivery-queue.sh — every open PR in the fleet, and every stranded branch with a recommendation (plan 391).","tool","wired","keep",2,14,"unproven","forwards"
@@ -39,7 +39,7 @@ bin[88]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "finding-tally.sh","--help is answered before anything runs (bin/gates/help-line.py)","tool","wired","keep",1,145,"unproven","stamped"
   "gather-notice.sh","gather-notice.sh — when the LAST errand of a batch finishes, the helm is told to gather it.","tool","wired","keep",3,186,"unproven","own"
   "gather.sh","gather.sh — gather a batch of errand branches into ONE push and ONE PR.","tool","tested","keep",20,394,"tested","own"
-  "gh","smith-gh — the `gh` a SMITH sees: everything reads, and nothing ships.","tool","tested","keep",810,183,"tested","forwards"
+  "gh","smith-gh — the `gh` a SMITH sees: everything reads, and nothing ships.","tool","tested","keep",812,183,"tested","forwards"
   "github-deploy.sh","github-deploy.sh — zero-trust deploys (W0035).","tool","wired","keep",0,96,"unproven","own"
   "gjallarhorn-expose.sh","gjallarhorn-expose.sh — put EVERY app on its own public hostname (Gjallarhorn).","tool","wired","keep",0,152,"unproven","own"
   "gjallarhorn-notify.sh","gjallarhorn-notify.sh — the horn (W0036).","tool","wired","keep",1,73,"unproven","own"
@@ -80,7 +80,7 @@ bin[88]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "review-rules.sh","review-rules.sh — the rules floor: load what a reviewer MUST know, or refuse to review.","tool","wired","keep",4,141,"unproven","stamped"
   "review-seat.sh","review-seat.sh — the reviewer's SEAT: pi in a herdr pane, on the heart, on a loop.","tool","wired","keep",4,490,"unproven","own"
   "review-shelf.sh","review-shelf.sh — where a packet LANDS, and the waiting rule that keeps it honest.","tool","wired","keep",1,159,"unproven","own"
-  "review-verdict.sh","review-verdict.sh — the judge's ONE act of writing: its verdict, and nothing else.","tool","wired","keep",2,182,"unproven","own"
+  "review-verdict.sh","review-verdict.sh — the judge's ONE act of writing: its verdict, and nothing else.","tool","wired","keep",3,216,"unproven","own"
   "review-watch.sh","review-watch.sh — the missing trigger: a PR that arrives is a question the owner is asked.","tool","wired","keep",4,561,"unproven","own"
   "rework-spawn.sh","rework-spawn.sh — the FIX step: a judge's NEEDS-REWORK is answered by a worker, not by a person waiting.","tool","wired","keep",2,278,"unproven","own"
   "ship-watch.sh","ship-watch.sh — the delivery loop: settle branches, then ship proved PRs.","tool","wired","keep",2,146,"unproven","own"
@@ -89,7 +89,7 @@ bin[88]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "smith-gh","smith-gh — the `gh` a SMITH sees: everything reads, and nothing ships.","tool","wired","keep",4,116,"unproven","forwards"
   "smith-seat.sh","smith-seat.sh — seat ANY figure in its own herdr workspace, the same way every time.","tool","wired","keep",3,179,"unproven","own"
   "stranded.py","'''stranded.py — the delivery keeper's eye and hand on work that never reached a remote.","tool","wired","keep",2,299,"unproven","own"
-  "test_check_rollup.sh","test_check_rollup.sh — the newest check row per name is the one judged (2026-12-12).","tool","wired","keep",1,51,"unproven","-"
+  "test_check_rollup.sh","test_check_rollup.sh — the newest check row per (workflow, name) is the one judged (2026-12-12).","tool","wired","keep",1,74,"unproven","-"
   "test_delivery_queue.sh","test_delivery_queue.sh — the delivery keeper's read-only views (plan 391, phases 1 and 4).","tool","wired","keep",2,73,"unproven","-"
   "test_gather_notice.sh","test_gather_notice.sh — the LAST errand of a batch calls the gather.","tool","wired","keep",1,136,"unproven","-"
   "test_gjallarhorn_no_hall.sh","test_gjallarhorn_no_hall.sh — a tunnel never publishes a hall.","tool","wired","keep",1,80,"unproven","-"
@@ -100,6 +100,7 @@ bin[88]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_pr_read_back.sh","test_pr_read_back.sh — a PR body is read back after it is written (plan 387, phase 4).","tool","wired","keep",2,55,"unproven","-"
   "test_review_projects.sh","test_review_projects.sh — plan 401, proven: Glitnir's review board reads its repositories from the","tool","wired","keep",1,70,"unproven","-"
   "test_review_seat_keeper.sh","test_review_seat_keeper.sh — the keeper: the reviewer's seat says WHY it refuses, and a dead seat","tool","wired","keep",1,221,"unproven","-"
+  "test_review_verdict_names.sh","test_review_verdict_names.sh — review-verdict.sh reads both names its writers use (2026-12-12):","tool","wired","keep",0,39,"unproven","-"
   "test_rework_spawn.sh","test_rework_spawn.sh — the fix step seats a worker the spawn road accepts, bounded per pull request.","tool","wired","keep",1,175,"unproven","-"
   "test_ship_watch_lean.sh","ship-watch asks only the repositories that hold an open pull request (plan 409 §5, 2026-12-12).","tool","wired","keep",1,63,"unproven","-"
   "test_smith_gh.sh","test_smith_gh.sh — the smith's gh refuses every road to a merge, and lets every read through.","tool","wired","keep",0,83,"unproven","-"
@@ -118,8 +119,8 @@ bin[88]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "worktree-reap.py","'''worktree-reap.py — the road that made a worktree is the road that reaps it (plan 339.4).","tool","wired","keep",7,621,"unproven","own"
   "yggdrasil.sh","yggdrasil.sh — the worktree manager (Yggdrasil, the world-tree).","tool","tested","keep",12,233,"tested","own"
 
-**Tally.** verdict: wired=80, tested=8
+**Tally.** verdict: wired=81, tested=8
 
-**Tally.** disposition: keep=86, migrate → src/ymir_runtime/landed.py=1, migrate → src/ymir_runtime/sessions/ship.py=1
+**Tally.** disposition: keep=87, migrate → src/ymir_runtime/landed.py=1, migrate → src/ymir_runtime/sessions/ship.py=1
 
-**Tally.** state: unproven=78, tested=8, -=2
+**Tally.** state: unproven=79, tested=8, -=2

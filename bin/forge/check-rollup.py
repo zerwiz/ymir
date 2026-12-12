@@ -10,11 +10,18 @@ refuses a head that is in fact green, and no body mend can ever remove the row.
 Measured that day on #1101 and #1098: `whole-tree` was `completed/success` at one suite id and
 `completed/failure` at an older one, for the same sha. The seal road refused both as red.
 
-GitHub's own pull-request page shows the newest row per name. This is that rule, in one place, so
+GitHub's own pull-request page shows the newest row per check. This is that rule, in one place, so
 `pr-seal.sh watch` and its judge's road cannot disagree about which row is real.
 
+TWO THINGS A ROW IS NOT. It is not "newest" by `completedAt`: a row that is still running carries
+`completedAt: 0001-01-01T00:00:00Z`, so that key hides a pending check under an older green one and
+the door would merge past a run it has not seen finish. `startedAt` is when the suite began, and the
+later it began the newer it is, whatever it has finished to. And a row is not identified by its
+`name` alone: two workflows may carry a same-named job, so the identity is (workflowName, name), or
+the `context` of a StatusContext. A row's `id` is not in gh's rollup and is never used as a key.
+
   check-rollup.py latest [<file>]   # stdin or the file: a statusCheckRollup array; prints the newest per name
-  check-rollup.py --selftest        # the rule, proved on four planted rows
+  check-rollup.py --selftest        # the rule, proved on six planted rows
   check-rollup.py --help
 """
 import json
@@ -23,33 +30,44 @@ import sys
 HELP = __doc__
 
 
+def _key(c):
+    """What a row IS: its workflow and name (a StatusContext has a context and no workflow)."""
+    return (c.get("workflowName") or "", c.get("name") or c.get("context") or "?")
+
+
 def _when(c):
-    """How late this row is. An empty stamp sorts first, so a StatusContext stays put."""
-    return (c.get("completedAt") or "", c.get("startedAt") or "", c.get("id") or 0)
+    """How late this row is: when it STARTED.
+
+    Never `completedAt`: a running row's stamp is `0001-01-01`, which would let an older finished
+    green hide a newer run that has not answered yet. An empty `startedAt` (a StatusContext) sorts
+    first, which keeps every such context where it stands.
+    """
+    return (c.get("startedAt") or "", c.get("completedAt") or "")
 
 
 def latest(roll):
-    """The newest check row per name, in the order the names first appeared."""
+    """The newest check row per (workflow, name), in the order those first appeared."""
     best = {}
     order = []
     for c in roll or []:
-        name = c.get("name") or c.get("context") or "?"
-        if name not in best:
-            order.append(name)
-            best[name] = c
-        elif _when(c) > _when(best[name]):
-            best[name] = c
-    return [best[n] for n in order]
+        k = _key(c)
+        if k not in best:
+            order.append(k)
+            best[k] = c
+        elif _when(c) > _when(best[k]):
+            best[k] = c
+    return [best[k] for k in order]
 
 
 def _selftest():
-    def run(name):
-        return {"__typename": "CheckRun", "name": name}
+    def row(**kw):
+        base = {"__typename": "CheckRun", "workflowName": "The gate", "name": "whole-tree",
+                "status": "COMPLETED", "conclusion": "SUCCESS"}
+        base.update(kw)
+        return base
 
-    old = dict(run("whole-tree"), status="COMPLETED", conclusion="FAILURE",
-               startedAt="2026-12-12T09:40:05Z", completedAt="2026-12-12T10:00:12Z", id=1)
-    new = dict(run("whole-tree"), status="COMPLETED", conclusion="SUCCESS",
-               startedAt="2026-12-12T10:20:18Z", completedAt="2026-12-12T10:35:00Z", id=2)
+    old = row(conclusion="FAILURE", startedAt="2026-12-12T09:40:05Z", completedAt="2026-12-12T10:00:12Z")
+    new = row(startedAt="2026-12-12T10:20:18Z", completedAt="2026-12-12T10:35:00Z")
     ctx = {"__typename": "StatusContext", "context": "gitleaks", "state": "SUCCESS"}
 
     got = latest([old, new, ctx])
@@ -57,18 +75,26 @@ def _selftest():
     assert got[0]["conclusion"] == "SUCCESS", "the newest row must win"
 
     # a NEWER red is never hidden by an older green: the newest row is the verdict, whatever it says
-    regress = dict(old, startedAt="2026-12-12T11:00:00Z", completedAt="2026-12-12T11:10:00Z", id=9)
+    regress = row(conclusion="FAILURE", startedAt="2026-12-12T11:00:00Z",
+                  completedAt="2026-12-12T11:10:00Z")
     assert latest([new, regress])[0]["conclusion"] == "FAILURE", "a newer red must not be hidden"
 
-    # two different names both survive, and an empty rollup is an empty list, never an error
-    assert len(latest([new, ctx])) == 2
-    assert latest([]) == [] and latest(None) == []
+    # a RUNNING row is newer than a finished one it started after, even though gh stamps its
+    # completedAt 0001-01-01 — the exact stamp that once hid a pending run under an older green
+    running = row(status="IN_PROGRESS", conclusion="", startedAt="2026-12-12T11:30:00Z",
+                  completedAt="0001-01-01T00:00:00Z")
+    assert latest([new, running])[0]["status"] == "IN_PROGRESS", "a newer run must not hide under an older green"
 
-    # a tie on stamps is broken by the row id, which GitHub issues in order: deterministic, so
-    # two passes over the same rollup always judge the same row
-    twin = dict(new, id=3)
-    assert latest([new, twin])[0]["id"] == 3 and latest([twin, new])[0]["id"] == 3
-    print("check-rollup --selftest: 5 ok")
+    # two workflows may carry the same job name: the identity is the pair, so neither hides the other
+    other = row(workflowName="Ymir secret scan", name="whole-tree", conclusion="FAILURE",
+                startedAt="2026-12-12T10:20:20Z")
+    assert len(latest([new, other])) == 2, "a same-named job in another workflow is another check"
+    assert sorted(_key(c) for c in latest([new, other])) == [("The gate", "whole-tree"),
+                                                             ("Ymir secret scan", "whole-tree")]
+
+    # an empty rollup is an empty list, never an error
+    assert latest([]) == [] and latest(None) == []
+    print("check-rollup --selftest: 6 ok")
     return 0
 
 

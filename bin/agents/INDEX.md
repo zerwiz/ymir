@@ -58,9 +58,9 @@ bin[127]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "eindri-dispatch.sh","eindri-dispatch.sh — the errand loop: ONE command per errand (plan 42","tool","wired","keep",6,530,"unproven","own"
   "eindri-handoff.sh","eindri-handoff.sh — the handoff failsafe.","tool","tested","keep",8,284,"tested","own"
   "eindri-heartbeat.sh","eindri-heartbeat.sh — condition half of the Eindri silence bridge.","tool","wired","keep",3,106,"unproven","own"
-  "eindri-liveness.sh","eindri-liveness.sh — the sweep's second question: is the pane still a worker?","tool","tested","keep",11,399,"tested","own"
+  "eindri-liveness.sh","eindri-liveness.sh — the sweep's second question: is the pane still a worker?","tool","wired","keep",11,395,"unproven","own"
   "eindri-notify.sh","eindri-notify.sh — the ARM-HOLDER'S INBOX: inject one line into the session that holds the lock.","tool","tested","keep",18,158,"tested","stamped"
-  "eindri-review-spawn.sh","eindri-review-spawn.sh — the review spine.","tool","tested","keep",10,637,"tested","own"
+  "eindri-review-spawn.sh","eindri-review-spawn.sh — the review spine.","tool","tested","keep",11,637,"tested","own"
   "eindri-revive.sh","eindri-revive.sh — a worker's Claude session that came back WITHOUT the permissions it was seated with.","tool","wired","keep",3,151,"unproven","own"
   "eindri-role.sh","eindri-role.sh — the right smith for the right metal.","tool","wired","keep",2,119,"unproven","own"
   "eindri-route.sh","eindri-route.sh — which machine should host an errand, by its nature?","tool","tested","keep",0,108,"tested","own"
@@ -86,7 +86,7 @@ bin[127]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "msg-log.sh","msg-log.sh — the record of every word sent between agents (2026-11-14, plan 275 item 8).","tool","wired","keep",2,126,"unproven","own"
   "msg-origin.sh","msg-origin.sh — the stamp that says where a message to an agent came from (2026-11-14).","tool","wired","keep",18,184,"unproven","own"
   "name-registry.sh","name-registry.sh — the collision system for Ymir's names.","tool","wired","keep",4,183,"unproven","own"
-  "pr-seal.sh","pr-seal.sh — the seat's own PR is sealed by the seat, and the word arrives through Gná.","tool","wired","keep",14,618,"unproven","own"
+  "pr-seal.sh","pr-seal.sh — the seat's own PR is sealed by the seat, and the word arrives through Gná.","tool","wired","keep",12,606,"unproven","own"
   "profile.sh","profile.sh — what THIS user's machine actually is, probed not assumed.","tool","tested","keep",4,97,"tested","own"
   "project-git.sh","project-git.sh — resolve a project's GitHub block from the master registry","tool","tested","keep",8,317,"tested","own"
   "project-target.sh","project-target.sh — WHERE an errand's project IS on this machine, what its records are, and the","tool","wired","keep",3,296,"unproven","own"
@@ -157,8 +157,8 @@ bin[127]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "workspace-provision.sh","workspace-provision.sh — carve one workspace for the operator.","tool","wired","keep",0,82,"unproven","own"
   "yt-transcript.sh","yt-transcript.sh — read a video: metadata, description, and transcript.","tool","wired","keep",1,605,"unproven","own"
 
-**Tally.** verdict: wired=102, tested=25
+**Tally.** verdict: wired=103, tested=24
 
 **Tally.** disposition: keep=124, migrate → src/ymir_runtime/send.py=1, migrate → src/ymir_runtime/hermes/seat.py=1, migrate → src/ymir_runtime/sessions/report.py=1
 
-**Tally.** state: unproven=101, tested=23, -=2, no-caller=1
+**Tally.** state: unproven=102, tested=22, -=2, no-caller=1
