@@ -32,7 +32,10 @@ while IFS= read -r page; do files+=("$page"); done < <(ls "$ROOT"/docs/*.md 2>/d
 while IFS= read -r page; do files+=("$page"); done < <(ls "$ROOT"/RULES/*.md 2>/dev/null)
 while IFS= read -r page; do files+=("$page"); done < <(ls "$ROOT"/.agents/agents/*.md 2>/dev/null)
 
-if out="$(bash "$ROOT/bin/gates/checks/readme-claims.sh" --catalogue "${files[@]}" 2>&1)"; then
+# the catalogue belongs to the repository being judged; one without a catalogue is judged on its pages
+whole=()
+[ -d "$ROOT/docs/features/_catalogue/entries" ] && whole=(--catalogue)
+if out="$(bash "$CODE/bin/gates/checks/readme-claims.sh" --root "$ROOT" "${whole[@]+"${whole[@]}"}" "${files[@]}" 2>&1)"; then
   printf 'docs-claims-guard[1]{ward,result}:\n  "documentation","every claim resolves across the catalogue and %s other page(s)"\n' "${#files[@]}"
   exit 0
 fi

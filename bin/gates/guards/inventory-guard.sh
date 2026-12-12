@@ -28,7 +28,7 @@ _root() {
 ROOT="$(_root)"
 CODE="$ROOT"   # the ward's own tree: its libraries; ROOT becomes the repository judged
 _t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
-INV="$ROOT/bin/gates/inventory.sh"
+INV="$CODE/bin/gates/inventory.sh"
 
 case "${1-}" in
   -v|--version) printf '%s\n' "$VERSION"; exit 0 ;;
@@ -43,7 +43,7 @@ if [ ! -r "$INV" ]; then
 fi
 
 # The generator's own word, carried up rather than swallowed: its message names the remedy.
-if out="$(bash "$INV" --check 2>&1)"; then
+if out="$(bash "$INV" --check --root "$ROOT" 2>&1)"; then
   printf 'inventory-guard[1]{finding,detail}:\n  "none","every register is current — %s"\n' \
     "$(printf '%s' "$out" | grep -c . ) row(s) of verdict"
   exit 0

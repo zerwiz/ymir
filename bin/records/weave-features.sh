@@ -20,6 +20,17 @@
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'weave-features.sh — FEATURES.md is WOVEN from fragments, never hand-edited.'; exit 0 ;; esac; fi
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# --root DIR judges another checkout with THIS door's rules: the ward passes the repository it
+# is judging, while the code and libraries stay in the door's own tree.
+_args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --root) ROOT="${2-}"; shift 2 ;;
+    --root=*) ROOT="${1#--root=}"; shift ;;
+    *) _args+=("$1"); shift ;;
+  esac
+done
+set -- "${_args[@]+"${_args[@]}"}"
 CAT="$ROOT/docs/features/_catalogue"
 OUT="${YMIR_WEAVE_OUT:-$ROOT/FEATURES.md}"   # plan 243 A: FEATURES.md is built, not versioned
 [ -f "$CAT/_header.md" ] || { echo "weave-features: no header fragment" >&2; exit 2; }

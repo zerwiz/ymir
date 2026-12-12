@@ -26,7 +26,18 @@
 # Write, stage, generate, commit, push.
 set -u
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-ROOT=$(cd -- "$HERE/../.." && pwd)
+CODE=$(cd -- "$HERE/../.." && pwd)   # the generators are THIS door's, never the judged repository's
+ROOT="$CODE"                       # the repository whose registers are judged: --root
+# --root DIR: judge another checkout's registers, running THIS tree's generators against it.
+_args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --root) ROOT="${2-}"; shift 2 ;;
+    --root=*) ROOT="${1#--root=}"; shift ;;
+    *) _args+=("$1"); shift ;;
+  esac
+done
+set -- "${_args[@]+"${_args[@]}"}"
 VERSION="1.0.0"
 
 # ONE list: every generator that writes a register from the tree.
@@ -37,16 +48,16 @@ GENERATORS=(
 
 check_one() { # <generator> — 0 current, 1 stale
   case "$1" in
-    *inventory.sh) bash "$ROOT/bin/gates/inventory.sh" --check >/dev/null 2>&1 ;;
-    *capabilities.sh) bash "$ROOT/bin/gates/capabilities.sh" --check >/dev/null 2>&1 ;;
+    *inventory.sh) bash "$CODE/bin/gates/inventory.sh" --check --root "$ROOT" >/dev/null 2>&1 ;;
+    *capabilities.sh) bash "$CODE/bin/gates/capabilities.sh" --check --root "$ROOT" >/dev/null 2>&1 ;;
     *) return 1 ;;
   esac
 }
 
 generate_one() { # <generator>
   case "$1" in
-    *inventory.sh) bash "$ROOT/bin/gates/inventory.sh" >/dev/null 2>&1 ;;
-    *capabilities.sh) bash "$ROOT/bin/gates/capabilities.sh" >/dev/null 2>&1 ;;
+    *inventory.sh) bash "$CODE/bin/gates/inventory.sh" --root "$ROOT" >/dev/null 2>&1 ;;
+    *capabilities.sh) bash "$CODE/bin/gates/capabilities.sh" --root "$ROOT" >/dev/null 2>&1 ;;
     *) return 1 ;;
   esac
 }

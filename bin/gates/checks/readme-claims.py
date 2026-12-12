@@ -18,7 +18,7 @@ A CHANGE LOG section is a record, not a claim: an entry says what was true the d
 it. So no line inside a `## CHANGE LOG` section — any heading level, case-insensitive — is read
 as a current claim. The body above it still is.
 
-  bin/gates/checks/readme-claims.sh [--catalogue] [--npm] [--ports] [FILE...]
+  bin/gates/checks/readme-claims.sh [--root DIR] [--catalogue] [--npm] [--ports] [FILE...]
 
 Exit: 0 every claim resolves · 1 a claim does not · 2 usage.
 """
@@ -116,10 +116,19 @@ def listener(port: str) -> str:
 
 
 def main(argv: list[str]) -> int:
+    global ROOT
     npm = ports = whole = False
     files: list[Path] = []
-    for arg in argv:
-        if arg == "--npm":
+    args = iter(argv)
+    for arg in args:
+        # --root DIR judges another checkout with this door's rules (the ward's own tree keeps the code)
+        if arg == "--root" or arg.startswith("--root="):
+            value = arg.partition("=")[2] or next(args, "")
+            if not value:
+                print("error: --root needs a folder", file=sys.stderr)
+                return 2
+            ROOT = Path(value).resolve()
+        elif arg == "--npm":
             npm = True
         elif arg == "--ports":
             ports = True

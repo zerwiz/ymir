@@ -61,7 +61,7 @@ done
 
 stale=0
 _wt="$(mktemp -d)"
-if ! YMIR_WEAVE_OUT="$_wt/FEATURES.md" bash "$ROOT/bin/records/weave-features.sh" >/dev/null 2>&1; then
+if ! YMIR_WEAVE_OUT="$_wt/FEATURES.md" bash "$CODE/bin/records/weave-features.sh" --root "$ROOT" >/dev/null 2>&1; then
   printf '  "the catalogue does not weave","docs/features/_catalogue/","bin/records/weave-features.sh failed on the fragments"\n'
   stale=$((stale + 1))
 fi

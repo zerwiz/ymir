@@ -117,6 +117,13 @@ exit 0
     check(p.returncode == 0 and last.startswith('done: ') and OPEN_PR in last, '--pr auto finds the PR of the errand\'s branch',
           f'rc={p.returncode} last={last!r} {p.stderr[-200:]}')
 
+    # The line already names the pull request: --pr auto must take that url as the PR, not clear it.
+    # Cleared, the act had no evidence and ended unproven (rc 5) though a real PR sat in the line.
+    p, last, shelf = close('auto-inline', '--line', f'fixed the door — {OPEN_PR}', '--pr', 'auto')
+    check(p.returncode == 0 and last.startswith('done: ') and OPEN_PR in last, '--pr auto keeps a PR url already in the line',
+          f'rc={p.returncode} last={last!r} {p.stderr[-200:]}')
+    check(f'OPEN {OPEN_PR}' in shelf, 'the inline PR is weighed as the evidence', shelf[:400])
+
     p, last, shelf = close('no-words', '--pr', OPEN_PR)
     check(p.returncode == 0 and last.startswith('done: closed no-words') and (state / 'eindri-reports' / 'no-words.md').exists(),
           'a close with a PR and no words still files a durable record', f'rc={p.returncode} last={last!r}')
