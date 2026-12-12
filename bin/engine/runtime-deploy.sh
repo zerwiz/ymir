@@ -137,17 +137,60 @@ systemctl --user daemon-reload
 # a register name carries its suffix (.timer for a clock); an override name is a bare service
 unit_name() { case "$1" in *.service|*.timer) printf '%s' "$1" ;; *) printf '%s.service' "$1" ;; esac; }
 unit_present() { [ -n "$(systemctl --user list-unit-files "$(unit_name "$1")" --no-legend 2>/dev/null)" ]; }
-for u in $UNITS; do
-  unit_present "$u" || continue
-  systemctl --user restart "$(unit_name "$u")" >/dev/null 2>&1
+# ARM FIRST (2026-12-12). The arm units seat the primary agent and need longer than a few seconds; units that
+# need a held arm (ymir-canary, ratatoskr-relay --require-arm) started in the same pass found none, and the move was
+# rolled back. So the arm units restart first, the arm is waited on (when this seat seats one), then the rest.
+ARM_UNITS="${YMIR_RUNTIME_ARM_UNITS:-ymir-arm ymir-syn-watch}"
+ARM_WAIT="${YMIR_RUNTIME_ARM_WAIT:-90}"           # seconds to wait for a held arm
+SETTLE_MIN="${YMIR_RUNTIME_SETTLE_MIN:-6}"        # the old fixed wait, kept as the floor: a fast crash is still seen
+SETTLE_MAX="${YMIR_RUNTIME_SETTLE_SECONDS:-60}"   # a unit still settling is polled until this deadline
+POLL="${YMIR_RUNTIME_POLL_SECONDS:-2}"
+is_arm_unit() { local a; for a in $ARM_UNITS; do [ "${1%.service}" = "${a%.service}" ] && return 0; done; return 1; }
+restart_units() {  # the arm units in $UNITS first, wait for the arm, then the rest
+  local u seated=0 door="$RUN_DIR/bin/voice/rodd-arm.sh" t0
+  for u in $UNITS; do
+    is_arm_unit "$u" && unit_present "$u" && systemctl --user restart "$(unit_name "$u")" >/dev/null 2>&1
+  done
+  # a seat seats an arm when one of the arm units is installed on it; a hand or a dev seat has none and skips the
+  # wait. The pin's own door answers (never the working tree's): exit 0 is a lease with a live holder.
+  for u in $ARM_UNITS; do unit_present "$u" && seated=1; done
+  if [ "$seated" = 1 ] && [ -f "$door" ]; then
+    t0=$SECONDS
+    until bash "$door" who >/dev/null 2>&1; do
+      if [ $((SECONDS - t0)) -ge "$ARM_WAIT" ]; then
+        printf 'WARN\tno arm was held after %ss\tthe other units start anyway and are judged on their own\n' "$ARM_WAIT"; break
+      fi
+      sleep "$POLL"
+    done
+  fi
+  for u in $UNITS; do
+    is_arm_unit "$u" && continue
+    unit_present "$u" && systemctl --user restart "$(unit_name "$u")" >/dev/null 2>&1
+  done
+}
+unit_state() { systemctl --user show -p ActiveState -p SubState --value "$1" 2>/dev/null | paste -sd/ -; }
+settling() {  # a unit on its way somewhere is not judged yet
+  case "$1" in activating/*|deactivating/*|reloading/*|*/auto-restart) return 0 ;; esac; return 1; }
+
+restart_units
+sleep "$SETTLE_MIN"
+# poll until no unit is still settling, or the deadline passes; only then judge
+deadline=$((SECONDS + SETTLE_MAX - SETTLE_MIN))
+while :; do
+  busy=0
+  for u in $UNITS; do
+    unit_present "$u" || continue
+    settling "$(unit_state "$(unit_name "$u")")" && { busy=1; break; }
+  done
+  [ "$busy" = 0 ] || [ "$SECONDS" -ge "$deadline" ] && break
+  sleep "$POLL"
 done
-sleep 6
 
 fail=0
 for u in $UNITS; do
   unit_present "$u" || continue
   full="$(unit_name "$u")"
-  state=$(systemctl --user show -p ActiveState -p SubState --value "$full" 2>/dev/null | paste -sd/ -)
+  state=$(unit_state "$full")
   type=$(systemctl --user show -p Type --value "$full" 2>/dev/null)
   case "$full" in *.timer) type=timer ;; esac
   result=$(systemctl --user show -p Result --value "$full" 2>/dev/null)
@@ -176,7 +219,7 @@ if [ "$fail" -ne 0 ]; then
   { if [ "${RELEASED:-0}" = 1 ]; then bash "$RELEASE_DOOR" rollback >/dev/null; else git -C "$RUN_DIR" reset -q --hard "$previous"; fi; } && {
     [ -x "$UNITS_DOOR" ] && YMIR_RUNTIME_DIR="$RUN_DIR" bash "$UNITS_DOOR" write --no-restart >/dev/null 2>&1
     systemctl --user daemon-reload
-    for u in $UNITS; do unit_present "$u" && systemctl --user restart "$(unit_name "$u")" >/dev/null 2>&1; done; }
+    restart_units; }
   fault rolled-back "The update was rolled back" "Commit $now did not settle (see the unit table above in the update's output); the pin was moved back to ${previous:0:8}, the last good commit, and the units restarted on it." "Fix the cause in the code; the next update tries again."
   printf 'ROLLED-BACK\t%s\t%s\tthe new commit did not settle; the pin stands on the last good commit\n' "${previous:0:8}" "$RUN_DIR"
   exit 4
