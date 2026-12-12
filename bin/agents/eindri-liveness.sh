@@ -217,6 +217,13 @@ judge() {  # <id> -> "verdict\tevidence"
   if terminal_claim "$claim"; then
     printf 'SKIP\tstatus is already terminal: %.60s\n' "$claim"; return 0
   fi
+  # THE NAMED-ID ROAD ASKS THE SAME QUESTION (2026-12-13). seats() passes named ids through
+  # unfiltered, so a caller that names one by hand (check <id>) skipped has_claim() and judged a
+  # report table as a seat — the queue-warden was still corrected once per cycle this way after the
+  # table rule landed.
+  if ! claim_line "$claim"; then
+    printf 'SKIP\tnot a claim: %.60s\n' "$claim"; return 0
+  fi
   backend="$(meta_field "$STATE/$id.meta" backend)"
   pane="$(meta_field "$STATE/$id.meta" window)"
   wt="$(meta_field "$STATE/$id.meta" worktree)"
