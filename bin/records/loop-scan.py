@@ -64,7 +64,7 @@ DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Satur
 
 
 def zone() -> tuple[str, object]:
-    """(IANA name, tzinfo) of this seat: the schedule is written in the seat's own time."""
+    """(IANA name, tzinfo) of this seat: the schedule is written in the seat's own time. "" when it is not known."""
     name = os.environ.get("LOOP_SCAN_TZ") or os.environ.get("TZ") or ""
     if not name:
         try:
@@ -74,9 +74,9 @@ def zone() -> tuple[str, object]:
     try:
         from zoneinfo import ZoneInfo
 
-        return (name, ZoneInfo(name)) if name else ("UTC", timezone.utc)
-    except Exception:  # noqa: BLE001 — an unknown zone is UTC, and the proposal says so
-        return "UTC", timezone.utc
+        return (name, ZoneInfo(name)) if name else ("", timezone.utc)
+    except Exception:  # noqa: BLE001 — an unknown zone is UTC, and the proposal says so (timezone_default)
+        return "", timezone.utc
 
 
 def slug(text: str, n: int = 5) -> str:
@@ -126,7 +126,7 @@ def schedule(stamps: list[float]) -> dict:
         cron, words = f"0 {hour} * * 1-5", f"weekdays at {hour:02d}:00"
     else:
         cron, words = f"0 {hour} * * *", f"every day at {hour:02d}:00"
-    return {"cron": cron, "timezone": name, "words": words}
+    return {"cron": cron, "timezone": name or "UTC", "timezone_default": not name, "words": words}
 
 
 def evidence(kind: str, stamps: list[float], examples: list[str], sessions: int) -> dict:
@@ -309,7 +309,8 @@ def write_proposal(home: Path, p: dict) -> list[Path]:
         f"# A proposed room (plan 259 §4.1), filed by bin/records/loop-scan.py on {S.iso(S.now())}.",
         "# It is not a room yet: name its writer and its record, then move it to bilskirnir/rooms/ (or file it in the plane).",
         f"id: {p['id']}", f"title: {yaml_scalar(p['title'])}", f"kind: {p['kind']}",
-        f"schedule: {{ cron: {yaml_scalar(s['cron'])}, timezone: {yaml_scalar(s['timezone'])} }}   # {s['words']}",
+        f"schedule: {{ cron: {yaml_scalar(s['cron'])}, timezone: {yaml_scalar(s['timezone'])} }}   # {s['words']}"
+        + ("; UTC is the default: this seat's time zone was not found" if s.get("timezone_default") else ""),
         "prompt: prompt.md", *( [f"command: {yaml_scalar(p['command'])}"] if p.get("command") else [] ),
         f"writer: {yaml_scalar(p['writer'])}", "seat:", f"  machine: {yaml_scalar(seat['machine'])}",
         "  lanes: []                 # chosen by the lane law (plan 259 §6.2) when the room is sealed",

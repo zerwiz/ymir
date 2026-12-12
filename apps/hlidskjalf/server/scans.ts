@@ -6,6 +6,7 @@
 //
 //   GET /api/scans/security[?fleet=1][&fresh=1]   bin/ward/security-view.py read --json [--fleet]
 //   GET /api/scans/loops[?fleet=1][&fresh=1]      bin/records/loop-scan.py read --json [--fleet]
+//   GET /api/scans/malware[?fleet=1][&fresh=1]    bin/ward/malware-check.py read --json [--fleet]
 //   POST /api/scans/loops/accept {id}             bin/records/loop-scan.py accept <id> --json — files one proposal
 //                                                 (the plane's door when it has one; until then the home, through
 //                                                 home-sync). Only this machine's own window may ask (`guard`).
@@ -21,6 +22,7 @@ export type ScanRunner = (cmd: string[], killAfterS: number) => Promise<{ code: 
 export const SCANS: Record<string, { script: string; args: string[]; killAfterS: number }> = {
   security: { script: 'bin/ward/security-view.py', args: ['read', '--json'], killAfterS: 150 },
   loops: { script: 'bin/records/loop-scan.py', args: ['read', '--json'], killAfterS: 120 },
+  malware: { script: 'bin/ward/malware-check.py', args: ['read', '--json'], killAfterS: 120 },
 };
 
 const PROPOSAL_ID = /^[a-z0-9][a-z0-9-]{0,80}$/;

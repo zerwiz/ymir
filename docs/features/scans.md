@@ -11,6 +11,7 @@ the command and run it yourself.
 |---|---|---|
 | **Security** | the ward: the audit, Vörðr's report, the host watch, the box watch, the watchtower | `bin/ward/security-view.py read` |
 | **Repeated work** | past sessions (the session scanner and the session index) and the errand reports | `bin/records/loop-scan.py read` |
+| **Malware** | the places miners, stealers and hijackers live and start from | `bin/ward/malware-check.py read` |
 
 ## What you need
 
@@ -97,12 +98,44 @@ bin/records/loop-scan.py accept <id>          # file one, through home-sync
 
 ![Proposed rooms at 390 px](img/scans-loops-390.png)
 
+## The malware check
+
+It looks for miners, stealers and hijackers where they live and start from, and nowhere else. It never deletes,
+stops or changes anything, and never runs what it finds. Each finding carries the command to look closer; removing
+something is your decision, made after looking.
+
+| Source | What it looks for |
+|---|---|
+| `processes` | a miner's name or pool address (CRITICAL); a program run from `/tmp`, `/var/tmp` or `/dev/shm`, or from a deleted file (HIGH); a remote-access tool (MEDIUM). An AppImage on its own mount under `/tmp` is one note. |
+| `autostart` | `~/.config/autostart`, `/etc/xdg/autostart` |
+| `cron` | `crontab -l`, `/etc/crontab`, `/etc/cron.d` |
+| `systemd` | the `Exec…` lines of `~/.config/systemd/user` and `/etc/systemd/system` units |
+| `shell-rc` | `~/.bashrc`, `~/.profile`, `~/.zshrc`, fish, `/etc/profile.d` |
+| `preload` | `/etc/ld.so.preload` holding a library (HIGH) |
+| `browser` | an extension forced by policy (HIGH); a Chromium-family extension from outside the store that reads every site with debugger, proxy, native-messaging, cookie or request-blocking rights (MEDIUM); an unsigned Firefox extension (MEDIUM) |
+
+In the files it reads, a line is a finding when it downloads and runs a script, runs encoded text, opens a reverse
+shell, names a miner or a pool, forces a library with `LD_PRELOAD`, replaces `sudo`, `su`, `ssh` or `passwd` with
+an alias, or runs a program from a temp directory. Commented lines are skipped, and long tokens in a shown line are
+masked.
+
+```bash
+bin/ward/malware-check.py read            # this seat
+bin/ward/malware-check.py read --fleet    # and every other seat
+```
+
+![The malware check at 1440 px, from planted fixture data](img/scans-malware-1440.png)
+
+![Findings with their look commands at 390 px](img/scans-malware-390.png)
+
 ## Limits
 
 - Mends are shown, never run. Closing a door is your decision. `bin/ward/harden.sh plan` lists the house's mends.
 - The audit takes about ten seconds. *Ask every seat* waits for each seat, up to 90 seconds each.
 - A seat on an older runtime has no `security-view.py` or `loop-scan.py`. Its row says so.
 - The session scanner records which script ran, not its arguments. A command room's proposal asks you to name them.
+- The malware check reads Linux places. On another system the places it cannot find say *not set*, never "clean".
+  It reads only what this user may read; a root-owned crontab it cannot open is not judged.
 
 ## If it does not work
 
@@ -119,3 +152,4 @@ bin/records/loop-scan.py accept <id>          # file one, through home-sync
 
 - **2026-12-12** — written with the security scan (plan 259 §15.8, track D, errand `bilskirnir-scans`).
 - **2026-12-12** — the repeated-work scan added: its sources, what it leaves out, filing a proposal.
+- **2026-12-12** — the malware check added: its sources, what a suspect line is, what it never does.

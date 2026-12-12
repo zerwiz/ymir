@@ -15,7 +15,7 @@ import type {
 } from '../types';
 
 /** The Scans gate (plan 259 §15.8): one document per seat, from bin/ward/scanlib.py. */
-export type ScanName = 'security' | 'loops';
+export type ScanName = 'security' | 'loops' | 'malware';
 export type ScanSeverity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'INFO';
 export interface ScanSource { id: string; state: 'live' | 'cached' | 'down' | 'not-set'; age_s: number | null; why: string; road: string }
 export interface ScanFinding {
@@ -28,7 +28,7 @@ export interface ScanSeatDoc {
 /** A proposed room (plan 259 §4.1) with the evidence of the repeated work it would take over. */
 export interface LoopProposal {
   id: string; title: string; kind: 'command' | 'agent'; prompt: string; command: string; writer: string;
-  schedule: { cron: string; timezone: string; words: string }; seat: { machine: string; lanes: string[] };
+  schedule: { cron: string; timezone: string; timezone_default?: boolean; words: string }; seat: { machine: string; lanes: string[] };
   evidence: { kind: 'script' | 'ask' | 'errand'; count: number; sessions: number; days: number; first: string; last: string; examples: string[] };
 }
 export interface ScanDoc extends ScanSeatDoc { scan: string; state?: 'down'; why?: string; kept_s?: number; fleet?: ScanSeatDoc[] }
