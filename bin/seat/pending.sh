@@ -24,8 +24,10 @@ root, home, state, as_json = sys.argv[1:5]
 as_json = as_json == "1"
 items = []
 
-def add(kind, what, where, age=""):
-    items.append({"kind": kind, "what": what, "where": where, "since": age})
+def add(kind, what, where, age="", **detail):
+    # `detail` carries the fields a surface needs to ANSWER the item (a decision's id and recommendation, a wake's
+    # line), so a window never parses them back out of `what` (plan 406 §3.8, Landviði's Decisions app).
+    items.append({"kind": kind, "what": what, "where": where, "since": age, **detail})
 
 # 1 · open pull requests — a merge is the operator's seal, so an open PR is waiting on him
 try:
@@ -44,7 +46,8 @@ try:
                          capture_output=True, text=True, timeout=25).stdout
     for d in json.loads(out or "[]"):
         add("decision", f'{d["id"]} {d["question"][:90]} → recommended: {d["recommend"][:60]}', "decision.sh show",
-            d.get("at", "")[:10])
+            d.get("at", "")[:10], id=d["id"], question=d["question"], recommend=d.get("recommend", ""),
+            why=d.get("why", ""), decision_kind=d.get("kind", ""))
 except Exception:
     pass
 
@@ -76,10 +79,10 @@ def age_of(line):
 
 q = os.path.join(state, ".wake-queue")
 if os.path.exists(q):
-    for line in open(q, errors="ignore"):
+    for n, line in enumerate(open(q, errors="ignore"), 1):
         s = line.strip()
         if s:
-            add("wake", s[:160], ".wake-queue", age_of(s))
+            add("wake", s[:160], ".wake-queue", age_of(s), line=n, text=s[:2000])
 
 # 3 · mail drafts — a drafted letter waits for a word before it leaves
 try:
