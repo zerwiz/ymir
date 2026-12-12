@@ -6,6 +6,7 @@ import type { AgentCard as AgentCardType, AgentStatus, A2AMessage } from '../typ
 import { MetricTile } from '../components/MetricTile';
 import { AgentCard } from '../components/AgentCard';
 import { StatusChip } from '../components/Status';
+import { SeatsPanel, WorkersPanel } from '../components/FleetViews';
 
 /* ---- the fleet graph's geometry, in PIXELS -------------------------------- *
  * Until 2026-11-14 this layout placed nodes by PERCENTAGE inside a fixed 340px
@@ -409,6 +410,11 @@ export function Fleet() {
             )}
           </div>
         </section>
+      </div>
+
+      <div style={{ marginTop: 'var(--ymir-space-4)', display: 'grid', gap: 'var(--ymir-space-4)' }}>
+        <WorkersPanel />
+        <SeatsPanel />
       </div>
 
       <div className="gate-grid cols-3" style={{ marginTop: 'var(--ymir-space-4)' }}>

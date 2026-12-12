@@ -12,7 +12,12 @@ happened (read over the ssh ring, cached 60 s, 4 s timeout), and the verdict is 
   IDLE      ran, nothing to do / not configured         UNREAD     the owning seat's runtime is too old to report (not counted)
 
 The headline counts LATE + FAILED + DOWN + DARK. Every non-green row ends with its next step.
-  nornir-status.py [--json] [--no-ssh] [--config F] [--registry F] [--state D]
+  nornir-status.py [--json] [--no-ssh] [--config F] [--registry F] [--state D] [--tail N]
+
+Every JSON row also carries the review queue's facts (plan 395 item 18): last_run, last_fail, exit_code (of the
+last finished run; "unmeasured" when the owning seat's log or runtime does not say), note, next_run (UTC), and with
+--tail N the last N lines of the job's last run, read from this seat's own log (another seat's log stays there:
+log_tail is null and log_where names it). A MOVED row also names ran_on, the seat whose run the facts describe.
 """
 import argparse
 import datetime as dt
@@ -103,7 +108,7 @@ def fetch_seat(name, spec, me, root, state, ssh):
             out = None
         if out:
             open(cf, "w").write(out)
-    seat = {"reachable": bool(out), "old": bool(out) and "#state" not in out, "running": False, "jobs": {}, "now": 0, "tz": 0, "log": ""}
+    seat = {"reachable": bool(out), "old": bool(out) and "#state" not in out, "running": False, "jobs": {}, "done_rc": {}, "now": 0, "tz": 0, "log": ""}
     for ln in (out or "").splitlines():
         f = ln.split("\t")
         if f[0] == "#state":
@@ -116,6 +121,7 @@ def fetch_seat(name, spec, me, root, state, ssh):
             seat["log"] = f[1]
         elif len(f) >= 5 and not f[0].startswith("#"):
             seat["jobs"][f[0]] = (f[1], f[2], f[3], f[4])
+            seat["done_rc"][f[0]] = f[5] if len(f) >= 6 else None  # None: the seat's runtime does not report it
     return seat
 
 
@@ -172,6 +178,83 @@ def judge(job, seat, name, hosts):
     return "RAN", f"ran {hhmm(run_ts, tz)} on {name}", ""
 
 
+def next_run(job, seat):
+    """The next firing in UTC, from the job's own schedule and its seat's clock; None when the seat is not read."""
+    if not seat["reachable"] or not seat["now"]:
+        return None
+    now, tz, at = seat["now"], seat["tz"], job["at"]
+    run = epoch(seat["jobs"].get(job["cmd"], ("",))[0])
+    m = re.match(r"^(\d{1,2}):(\d{2})$", at)
+    if m:
+        local = dt.datetime.fromtimestamp(now + tz, dt.timezone.utc)
+        days = [DOW.index(d) for d in job["dow"].split(",")] if job["dow"] else list(range(7))
+        for ahead in range(8):
+            day = local + dt.timedelta(days=ahead)
+            t = int(dt.datetime(day.year, day.month, day.day, int(m[1]), int(m[2]), tzinfo=dt.timezone.utc).timestamp()) - tz
+            if day.weekday() in days and t > now:
+                return iso(t)
+        return None
+    if at.startswith("@hourly"):
+        minute = int(at.split(":")[1]) if ":" in at else 0
+        base = now - now % 3600 + minute * 60
+        return iso(base if base > now else base + 3600)
+    per = 1440 if at == "@daily" else int(at.split(":")[1]) if at.startswith("@every:") else 0
+    if not per:
+        return None
+    return iso(max(run + per * 60, now) if run else now)
+
+
+def iso(ts):
+    return dt.datetime.fromtimestamp(ts, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def log_tails(path, cmds, n):
+    """The last finished run of each command in this seat's own log. The runner appends a row's own output in one
+    block just before its `cron done rc=N …: <cmd>` line, so the tail is that block and the done line (and the
+    FAIL line after it, when there is one); a run still in flight has no block yet."""
+    out, block, last = {}, [], None
+    try:
+        lines = open(path, errors="replace").read().splitlines()[-60000:]
+    except OSError:
+        return out
+    for ln in lines:
+        m = re.match(r"^\S+ cron done rc=\d+ [^:]*: (.+)$", ln)
+        if m:
+            last = m.group(1) if m.group(1) in cmds else None
+            if last:
+                out[last] = block[-n:] + [ln]
+            block = []
+            continue
+        if re.match(r"^\d{4}-\d\d-\d\dT[\d:]+Z cron ", ln):
+            if last and " cron FAIL " in ln and ln.split(" :: ")[0].endswith(last):
+                out[last].append(ln)
+            block, last = [], None
+            continue
+        block.append(ln)
+    return out
+
+
+def queue_facts(row, seat, me, tail_n, tails):
+    run, fail, rc, note = seat["jobs"].get(row["cmd"], ("", "", "", "")) if seat else ("", "", "", "")
+    run_ts, fail_ts = epoch(run), epoch(fail)
+    if not seat or not seat["reachable"]:
+        exit_code = "unmeasured"
+    elif fail_ts and fail_ts >= run_ts:
+        exit_code = int(rc) if str(rc).isdigit() else "unmeasured"
+    elif not run_ts:
+        exit_code = None
+    else:
+        done = seat["done_rc"].get(row["cmd"])
+        exit_code = int(done) if done and done.isdigit() else "unmeasured"
+    row.update(last_run=run or None, last_fail=fail or None, exit_code=exit_code, note=(note or "").strip() or None,
+               next_run=next_run(row, seat) if seat else None)
+    if tail_n:
+        where = row.get("ran_on") or row.get("owner")
+        here = where == me
+        row["log_tail"] = tails.get(row["cmd"]) if here else None
+        row["log_where"] = (seat or {}).get("log") or None if here else "%s's own log" % where
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--json", action="store_true")
@@ -179,6 +262,7 @@ def main():
     ap.add_argument("--config")
     ap.add_argument("--registry")
     ap.add_argument("--state")
+    ap.add_argument("--tail", type=int, default=0)
     a = ap.parse_args()
     root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
     state = a.state or os.environ.get("BROKK_STATE_OVERRIDE") or os.path.join(
@@ -223,6 +307,7 @@ def main():
             hs, hd, hn = judge(job, seat_for(heart), heart, hosts)
             if hs in ("RAN", "IDLE"):
                 st, detail, nxt = "MOVED", f"{owner} dark → ran on {heart} {hd.split(' ')[1]} ✓", ""
+                row["ran_on"] = heart
             else:
                 detail = f"{detail}; fallback on {heart}: {hd}"
                 nxt = nxt if hs == "DUE" else hn
@@ -230,6 +315,11 @@ def main():
             st, detail = "ELSEWHERE", f"runs on {job['gate']} ({owner}) · {detail.split(' on ')[0]} ✓"
         row.update(status=st, detail=detail, next=nxt)
         rows.append(row)
+    mine = seat_for(me)
+    tails = log_tails(mine["log"], {r["cmd"] for r in rows}, a.tail) if a.tail and mine["log"] else {}
+    for r in rows:
+        # a MOVED row ran on its fallback seat: its facts are that seat's
+        queue_facts(r, seats.get(r.get("ran_on") or r.get("owner")) or None, me, a.tail, tails)
     counts = {}
     for r in rows:
         counts[r["status"]] = counts.get(r["status"], 0) + 1

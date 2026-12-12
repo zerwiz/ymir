@@ -1725,6 +1725,20 @@ async function cronSeats() {
   return rows;
 }
 
+/** One Landviði view (plan 395 items 17-19): run its reader, bounded, and cache the answer. A reader that does
+ *  not answer is said as an error object, so a panel paints "did not answer", never an empty board. */
+async function viewDoor(key: string, argv: string[], ttlMs: number, killAfterS: number): Promise<Record<string, unknown>> {
+  return memoAsync('view:' + key, ttlMs, async () => {
+    const raw = await runAsync(argv, 0, killAfterS);
+    try {
+      const d = JSON.parse(raw) as Record<string, unknown>;
+      return key === 'loops' ? { view: 'loops', version: 1, ...d } : d;
+    } catch {
+      return { view: key.split(':')[0], version: 1, error: `${argv[1]} gave no answer` };
+    }
+  });
+}
+
 /** Forget every cached answer for one command. An ACTION must never be answered
  *  by a status read taken before it ran (the status call is memoised for 3 s). */
 function forgetMemo(fragment: string): void {
@@ -3105,6 +3119,22 @@ const server = Bun.serve({
       if (p === '/api/cron/stop' && req.method === 'POST') return json(await cronAct('stop'));
       if (p === '/api/cron/seats') return json(await cronSeats());
       if (p === '/api/cron/status') return json(await cronStatus());
+      // plan 395 items 17-19 (plan 406 §10.4): the three views Landviði's apps read. Each is a carrier over
+      // one reader script, read-only, so the hall and Landviði always show the same truth.
+      if (p === '/api/views/workers') {
+        const hours = Number(url.searchParams.get('since_hours') ?? 48);
+        const h = String(Number.isFinite(hours) && hours >= 0 && hours <= 720 ? hours : 48);
+        return json(await viewDoor('workers:' + h, ['python3', 'bin/agents/workers-board.py', '--json', '--since-hours', h], 5_000, 20));
+      }
+      if (p === '/api/views/loops') {
+        srv.timeout(req, 60); // the owning seats are asked over the ssh ring (4 s each, cached 60 s inside)
+        return json(await viewDoor('loops', ['python3', 'bin/time/nornir-status.py', '--json', '--tail', '12'], 30_000, 45));
+      }
+      if (p === '/api/views/fleet') {
+        const probe = url.searchParams.get('probe') === '1';
+        if (probe) srv.timeout(req, 60);
+        return json(await viewDoor(probe ? 'fleet:probe' : 'fleet', ['bash', 'bin/fleet/fleet-registry.sh', ...(probe ? ['--probe'] : [])], probe ? 60_000 : 10_000, 40));
+      }
       if (p === '/api/loaders') return json(await loaders());
       if (p === '/api/checks') return json(await checks());
       if (p === '/api/smidja/health') return json(smidjaHealth());
