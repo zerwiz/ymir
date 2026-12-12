@@ -6,3 +6,11 @@ bin/agents/eindri-liveness.sh closes a record it should not judge by closed_clai
 ### Files
 - `bin/agents/eindri-liveness.sh`
 - `bin/agents/tests/test_liveness_sweep_closed.sh`
+
+### Rework 1 (2026-12-12) — the two items a judge raised
+
+The set this note added was still written four times, and only two copies carried `false-done`, so `check <id>` went on
+judging a record the arm had closed; and naively teaching the archive the same word would have moved a record the helm
+still owes a rework. Both are answered in `unversioned-2026-12-12-the-terminal-word-set-is-written-once.md`, which owns
+that record: the list is now declared once and read by `closed_claim()`, `judge()`, `correct()` and the archive, and
+`false-done` is kept out of the archive on purpose.

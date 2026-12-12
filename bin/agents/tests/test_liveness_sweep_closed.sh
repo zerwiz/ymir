@@ -5,12 +5,14 @@
 # 4,000 forks a pass, which the process-storm ward read as 2,000 new processes a second. Fenced: a temp state
 # dir and a fake herdr; nothing real is read or written.
 #
-#   · a closed record (done, failed, paused, needs-decision) is not judged and is counted as left alone
+#   · a closed record (done, failed, paused, needs-decision, false-done) is not judged and is counted as left alone
 #   · an `unproven` record is still judged, as on main (an act that ended without its proof is watched)
 #   · a record with no status line is not judged either
 #   · a live (working) record still is, and a dead one is still found
+#   · the same holds when the record is named by hand: `check falsedone1` prints SKIP and exits 0
 #   · a pass over 300 closed records forks under a small budget
 #   · archive moves old closed records out and --restore brings one back; a live record never moves
+#   · archive leaves an old false-done record: it is waiting on the helm's rework, not finished
 #   · `archive --days` or `--restore` with no value exits 2 at once instead of looping forever
 set -u
 HERE="${BASH_SOURCE[0]%/*}"
@@ -44,12 +46,18 @@ printf '%s\n' "$out" | grep -q '"unproven1","DEAD"' && ok "an unproven seat with
 printf '%s\n' "$out" | grep -q '"livedead","DEAD"' && ok "the live seat with no agent is still found DEAD" || bad "livedead not found DEAD"
 printf '%s\n' "$out" | grep -q '"falsedone1"' && bad "a seat the arm closed as false-done was judged again" || ok "a false-done record is the arm's verdict and is left alone"
 printf '%s\n' "$out" | grep -q '303 record(s) left alone' && ok "the header counts the 303 records it left alone" || bad "left-alone count missing"
+# Naming the record by hand is the road the arm takes (`check <id>`), and it must agree with the
+# pass above: one terminal-word set, four places, so a false-done prints SKIP here too and the
+# command exits 0 instead of 3 with a DEAD row under a record the arm already corrected.
+out1="$(run check falsedone1)"; rc1=$?
+printf '%s\n' "$out1" | grep -q '"falsedone1","SKIP"' && ok "a false-done named by hand prints SKIP" || bad "check falsedone1 did not SKIP: $out1"
+[ "$rc1" = 0 ] && ok "check falsedone1 exits 0" || bad "check falsedone1 exited $rc1 (a false DEAD row)"
 if [ -r /proc/stat ]; then
   [ $((b - a)) -lt 600 ] && ok "a pass forked about $((b - a)) (budget 600; the old pass ~4 per closed record)" || bad "a pass forked $((b - a))"
 fi
 
 # archive
-touch -d '40 days ago' "$TMP/state/d1.status" "$TMP/state/livedead.status"
+touch -d '40 days ago' "$TMP/state/d1.status" "$TMP/state/livedead.status" "$TMP/state/falsedone1.status"
 mk waiting "needs-decision: which door"
 touch -d '40 days ago' "$TMP/state/waiting.status"
 run archive --days 14 >/dev/null
@@ -57,6 +65,7 @@ run archive --days 14 >/dev/null
 [ -e "$TMP/state/d2.meta" ] && ok "a fresh closed record stayed" || bad "d2 moved"
 [ -e "$TMP/state/livedead.meta" ] && ok "an old LIVE record never moves" || bad "a live record moved"
 [ -e "$TMP/state/waiting.meta" ] && ok "an old record waiting on an answer stays" || bad "a waiting record moved"
+[ -e "$TMP/state/falsedone1.meta" ] && [ -e "$TMP/state/falsedone1.status" ] && ok "an old false-done record stays — it waits on the helm's rework" || bad "an old false-done record was archived"
 run archive --restore d1 >/dev/null
 for flag in --days --restore; do
   timeout 5 bash -c 'env PATH="$1/fake:$PATH" YMIR_HOME="$1/home" YMIR_STATE_DIR="$1/state" BROKK_STATE_OVERRIDE="$1/state" bash "$2/bin/agents/eindri-liveness.sh" archive "$3"' _ "$TMP" "$ROOT" "$flag" >/dev/null 2>&1

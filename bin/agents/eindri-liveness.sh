@@ -35,7 +35,7 @@
 # Exit: 0 every judged seat is alive · 3 a DEAD seat was found · 1 error · 2 usage.
 #
 # What it will NOT do:
-#   · judge a seat whose status is already terminal (done/failed/needs-decision)
+#   · judge a seat whose status is already terminal (done/failed/needs-decision/paused/false-done)
 #     — a closed claim is not a claim of life;
 #   · call a seat DEAD on a machine where the pane cannot be read at all
 #     (no herdr, no tmux): that is UNKNOWN, printed with its reason, never a
@@ -107,25 +107,52 @@ verdict_dead() {  # <id> <evidence>
   printf 'DEAD\t%s\n' "$ev"
 }
 
-# A CLOSED record is not a claim of life (2026-12-05). The sweep walked every record the
-# arm ever wrote, ~410 here, and judged the 409 closed ones one by one: ~10 forks each, 4,000
-# a pass, which the process-storm ward read as 2,000 new processes a second. A record is closed
-# when its last status line names one of the words judge() already skips (done, failed,
-# needs-decision, paused, false-done) — the same set, so no record judge() would have judged is
-# newly left out. `false-done` belongs to the ARM: it corrected the claim itself, so the sweep
-# has nothing to add and appending `failed:` would overwrite the arm's precise verdict with a
-# vaguer one (measured 2026-12-12: 13 finished reviews ended as `failed: [liveness]`).
-# `unproven` stays judged: an act that ended without its proof is still watched.
-# The test below forks nothing: it reads the status file with bash itself.
+# THE TERMINAL WORDS, written ONCE (2026-12-12).
+#
+# Four places ask "is this record closed?": closed_claim() (may it be judged at all?), judge()
+# (print SKIP or judge it), correct() (may its claim be overwritten?) and the archive loop (may
+# it move?). Each carried its own copy of the list, and the copies drifted: `false-done` reached
+# two of the four, so the sweep went on judging the arm's own corrected verdict (measured
+# 2026-12-12: 13 finished review errands ended as `failed: [liveness]` instead of the arm's
+# `false-done:`). One list, and all four read it.
+#
+# A CLOSED record is not a claim of life (2026-12-05). The sweep walked every record the arm
+# ever wrote, ~410 here, and judged the 409 closed ones one by one: ~10 forks each, 4,000 a
+# pass, which the process-storm ward read as 2,000 new processes a second.
+#
+# `false-done` belongs to the ARM: it checked the claim itself, so the sweep has nothing to add
+# and appending `failed:` would overwrite its precise verdict with a vaguer one.
+# `unproven` is NOT here: an act that ended without its proof is still watched.
+# The predicates fork nothing: they read the string with bash itself.
+TERMINAL_WORDS="done failed needs-decision paused false-done"
+# Of those, the words that are closed but NOT finished — a record with an open hand on it, still
+# waiting on the helm's word. The archive leaves these where the arm looks; see its loop below.
+WAITING_WORDS="needs-decision paused false-done"
+
+word_in() {  # <word> <list> — exit 0 when the word is in the space-separated list
+  local w
+  for w in $2; do [ "$w" = "$1" ] && return 0; done
+  return 1
+}
+# No command substitution on the hot path: `$(...)` forks, and this predicate runs once per
+# record in a pass of ~410 (see the fork budget in the test). The word is taken by parameter
+# expansion and compared by a builtin.
+is_terminal_claim() { word_in "${1%%:*}" "$TERMINAL_WORDS"; }  # <status line>
+is_waiting_claim() { word_in "${1%%:*}" "$WAITING_WORDS"; }    # <status line>
+
+# The waiting words are a SUBSET of the terminal ones by construction. Say it once, loudly, so a
+# word added to only one of the two lists fails here on the next run instead of drifting unseen.
+for _w in $WAITING_WORDS; do
+  is_terminal_claim "$_w" || { printf 'eindri-liveness: WAITING_WORDS names %s, which TERMINAL_WORDS does not\n' "$_w" >&2; exit 1; }
+done
+unset _w
+
 closed_claim() {  # <id> — exit 0 when the seat's last status line is terminal (no fork)
   local f="$STATE/$1.status" last="" line
   [ -f "$f" ] || return 1
   while IFS= read -r line || [ -n "$line" ]; do [ -n "$line" ] && last=$line; done <"$f"
   [ -n "$last" ] || return 1
-  case "${last%%:*}" in
-    done|failed|needs-decision|paused|false-done) return 0 ;;
-  esac
-  return 1
+  is_terminal_claim "$last"
 }
 
 seats() {  # every LIVE id with a meta record, or the ones the caller named
@@ -183,11 +210,12 @@ tmux_window() {  # <window-id> -> the pane foreground commands in that window
 judge() {  # <id> -> "verdict\tevidence"
   local id=$1 claim backend pane wt hit state cmd
   claim="$(last_status "$id")"
-  case "$claim" in
-    '') printf 'SKIP\tno status line — nothing claims life\n'; return 0 ;;
-    done:*|failed:*|needs-decision:*|paused:*)
-        printf 'SKIP\tstatus is already terminal: %.60s\n' "$claim"; return 0 ;;
-  esac
+  if [ -z "$claim" ]; then printf 'SKIP\tno status line — nothing claims life\n'; return 0; fi
+  # The one terminal-word set (see TERMINAL_WORDS above); a record whose word is in it is the
+  # arm's verdict or the worker's own, and the sweep never overwrites either.
+  if is_terminal_claim "$claim"; then
+    printf 'SKIP\tstatus is already terminal: %.60s\n' "$claim"; return 0
+  fi
   backend="$(meta_field "$STATE/$id.meta" backend)"
   pane="$(meta_field "$STATE/$id.meta" window)"
   wt="$(meta_field "$STATE/$id.meta" worktree)"
@@ -273,9 +301,7 @@ correct() {  # <id> <evidence> — write the truth, then hand it to Gná, ONCE
   claim="$(last_status "$id")"
   # A worker's own word is never overwritten by an inference: if the seat finished
   # between the verdict and this write, the finish stands and nothing is appended.
-  case "$claim" in
-    done:*|needs-decision:*|paused:*|false-done:*) return 0 ;;
-  esac
+  is_terminal_claim "$claim" && return 0
   ts="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   # A seat that FINISHED is not a seat that failed. Measured 2026-11-05: an errand
   # committed its work and stopped without the terminal `eindri-acclaim`; the sweep
@@ -374,8 +400,11 @@ if [ "$ACTION" = archive ]; then
     [ -f "$f" ] || continue
     id=${f##*/}; id=${id%.meta}
     closed_claim "$id" || continue
-    # a record still waiting on an answer is not finished: the sweep skips it, the archive leaves it
-    case "$(last_status "$id")" in needs-decision*|paused*) continue ;; esac
+    # A record still waiting on the helm's word is closed but not finished: the sweep skips it and
+    # the archive leaves it where the arm looks. `false-done` is one of those (2026-12-12): the arm
+    # wrote it so the helm would rework or re-dispatch the claim, so it carries an open hand, and
+    # archiving it would hide that hand. Kept on purpose — see the fix note and the test.
+    is_waiting_claim "$(last_status "$id")" && continue
     # age by the last write to the status file: an errand closed 2 days ago is not old
     if [ -z "$(find "$STATE/$id.status" -maxdepth 0 -mtime "-$days" 2>/dev/null)" ]; then
       if [ "$dry" = 1 ]; then printf 'would archive %s\n' "$id"; else
