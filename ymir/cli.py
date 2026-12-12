@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from typing import Sequence
 
-from ymir import __version__, doctor, proc, registry, registry_api, toon
+from ymir import __version__, doctor, fleet, proc, registry, registry_api, toon
 from ymir.errors import YmirError
 from ymir.resolve import Resolver
 
@@ -80,6 +80,13 @@ def _registry(args: argparse.Namespace) -> int:
     return 0 if rows else 1
 
 
+def _fleet(args: argparse.Namespace) -> int:
+    rows = fleet.collect(Resolver())
+    print(toon.table("seats", ("seat", "record"), rows))
+    # a seat that said nothing is not a fault of this run; one that answered and could not be read is
+    return 1 if any(v.startswith("unread") and not v.startswith("unread — no answer") for _, v in rows) else 0
+
+
 def parser() -> argparse.ArgumentParser:
     top = argparse.ArgumentParser(prog="ymir", description="The Ymir core.")
     top.add_argument("--version", action="version", version=f"ymir {__version__}")
@@ -100,6 +107,13 @@ def parser() -> argparse.ArgumentParser:
     verb.add_argument("words", nargs="*", help="a kind, words to find, or: write · serve")
     verb.add_argument("--json", action="store_true", help="the answer as JSON")
     verb.set_defaults(run=_registry)
+    verb = verbs.add_parser(
+        "fleet", help="collect a capability record from every seat that answers",
+        description=fleet.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="exit 0: every seat that answered was read · exit 1: a seat refused the key or could not measure · exit 2: wrong usage",
+    )
+    verb.add_argument("action", choices=("collect",))
+    verb.set_defaults(run=_fleet)
     return top
 
 
