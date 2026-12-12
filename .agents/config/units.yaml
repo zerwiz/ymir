@@ -330,6 +330,7 @@ units:
   - { name: garmr-brain,       mode: adopt, kind: service, roles: all }
   - { name: housewatch,        mode: adopt, kind: service, roles: all }
   - { name: mcp-gateway,       mode: adopt, kind: service, roles: all }
+  - { name: well-mcp,          mode: adopt, kind: service, roles: all, budget: { memory_mb: 320, idle_cpu_pct: 1 } }
   - { name: mimir,             mode: adopt, kind: service, roles: all, budget: { memory_mb: 320, idle_cpu_pct: 1 } }
   - { name: nornir,            mode: adopt, kind: service, roles: all }
   - { name: skirnir-telegram,  mode: adopt, kind: service, roles: all }
