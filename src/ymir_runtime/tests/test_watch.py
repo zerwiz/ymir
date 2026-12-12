@@ -767,6 +767,14 @@ class ErrandWakeTest(ArmTestCase):
         self.errand("probe", "working: thinking", age=45 * 60, window="wX:p1")
         self.assertEqual(watch.raise_line(self.paths, runner=self.herdr({"wX:p1": "working"})), "")
 
+    def test_a_report_table_is_not_a_claim_of_life(self) -> None:
+        # The queue-warden rewrites its status as a report table every ten minutes. A table row
+        # (no `<word>:`) is not a state line, so the record is not a seat to be judged - reading it
+        # as a claim woke the helm on every cycle (2026-12-13).
+        (self.paths.state / ".arm.errand-epoch").write_text("1\n", encoding="utf-8")
+        self.errand("warden", "merges\t0", window="wV:p1")
+        self.assertEqual(watch.raise_line(self.paths, runner=self.herdr({})), "")
+
     def test_a_done_over_an_empty_branch_is_a_check(self) -> None:
         (self.paths.state / ".arm.errand-epoch").write_text("1\n", encoding="utf-8")
         work = self.repo(commits=0, push=False)
