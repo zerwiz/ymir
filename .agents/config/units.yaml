@@ -94,6 +94,7 @@ units:
     description: "issue-watch — read the issues"
     workdir: "."
     exec: "/usr/bin/env bash bin/forge/issue-watch.sh"
+    extra: ["SuccessExitStatus=78"]   # 78 = the door is not seated on this machine (warden-lib): a clean answer, not a crash
     timer: { description: "issue-watch — every 5 minutes", boot: 4min, every: 5min, accuracy: 30s }
 
   # plan 001 §4 (the dead desk, 2026-11-17): one tick that SNAPSHOTS who stands, NAMES the panes a
@@ -159,6 +160,7 @@ units:
     description: "review-watch — the judge for every unjudged PR head on the heart (the keeper), an ask elsewhere (plan 206; RULES/08 2026-11-21)"
     workdir: "."
     exec: "/usr/bin/env bash bin/forge/review-watch.sh"
+    extra: ["SuccessExitStatus=78"]   # 78 = the door is not seated on this machine (warden-lib): a clean answer, not a crash
     vars: { REVIEW_INTERVAL: "3min" }
     # from: end — the next pass starts REVIEW_INTERVAL after the last one ENDED (plan 409, 2026-12-11)
     timer: { description: "review-watch — the review loop's clock (${REVIEW_INTERVAL} after each pass)", boot: 3min, every: "${REVIEW_INTERVAL}", from: end, accuracy: 30s }
@@ -170,6 +172,7 @@ units:
     description: "ship-watch — settle and ship proved PRs"
     workdir: "."
     exec: "/usr/bin/env bash bin/forge/ship-watch.sh"
+    extra: ["SuccessExitStatus=78"]   # 78 = the door is not seated on this machine (warden-lib): a clean answer, not a crash
     timer: { description: "ship-watch — every 5 minutes", boot: 3min, every: 5min, accuracy: 30s }
 
   - name: pr-watch
@@ -179,6 +182,7 @@ units:
     description: "pr-watch — tell the operator a PR arrived"
     workdir: "."
     exec: "/usr/bin/env bash bin/forge/pr-watch.sh"
+    extra: ["SuccessExitStatus=78"]   # 78 = the door is not seated on this machine (warden-lib): a clean answer, not a crash
     timer: { description: "pr-watch — every 5 minutes", boot: 2min, every: 5min, accuracy: 30s }
 
   # plan 339.5/339.6 (2026-11-20): the house says it is in trouble before it is asked. One reading of the
@@ -213,6 +217,7 @@ units:
     description: "review-seat keeper — ensure the reviewer's herdr seat exists (idempotent)"
     workdir: "${CLONE}"
     exec: "/usr/bin/env bash bin/forge/review-seat.sh ensure --clone ${CLONE}${PRIMARY}"
+    extra: ["SuccessExitStatus=78"]   # 78 = the door is not seated on this machine (warden-lib): a clean answer, not a crash
     # plan 275 (2026-11-12): the judge's OWN clone, never the pin — with @ROOT@ every 5-minute run hid the pin's
     # .pi/extensions (tracked files), so the pin read dirty and the next update would have refused it
     vars: { CLONE: "@HOME@/review/ymir", PRIMARY: "" }
