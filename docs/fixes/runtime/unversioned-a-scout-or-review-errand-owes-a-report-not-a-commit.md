@@ -35,3 +35,17 @@ repo is unreadable, exactly as the docstring already promised for a machine that
 `test_a_repo_the_arm_cannot_read_is_not_a_lie` builds a directory that is not a repository: the claim
 stands and no wake is raised; on the code before this change the same case raised
 `false-done … does not hold`. The suite is 130 tests, OK.
+
+### Third pass (the judge's item on PR #1122)
+
+The first draft of that guard returned "cannot judge" for any unreadable path, which let a report turn
+the honesty check off by naming a directory that is not a repository in its own `repo:` line — the
+judge proved it with a probe: caught on main, silent on that head. So `verify_record()` now walks the
+candidates in order — the record's `repo:`, then the errand's worktree, then its project — and judges
+the first one git can read. Only when none reads is the verdict "cannot judge". For a record that
+names another machine the machine is the judge: a path it cannot open is a fault to name (exit 255,
+no answer, is still `None`).
+
+`test_a_plain_dir_in_the_record_does_not_switch_off_the_check` is that probe: a plain directory in
+`repo:`, a readable worktree without the sha, and the claim is still corrected, naming the worktree
+that was read. It fails on the head the judge refused and passes now; the suite is 131 tests, OK.

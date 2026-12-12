@@ -1016,6 +1016,20 @@ class HonestReportTest(ArmTestCase):
         self.assertEqual(watch.raise_line(self.paths, runner=self.herdr({})), "")
         self.assertTrue(self.status_tail("probe").startswith("done:"), "the claim stands: it was never judged")
 
+    def test_a_plain_dir_in_the_record_does_not_switch_off_the_check(self) -> None:
+        # The judge on #1122 caught the first draft: an unreadable path NAMED BY THE RECORD must not
+        # decide "cannot judge". The worktree is readable and does not hold the sha, so the claim is
+        # still false-done, and the message names the repo that was actually read.
+        work = self.repo(commits=1, push=False, branch="eindri/probe")
+        plain = self.tmp / "plain-dir"
+        plain.mkdir()
+        self.errand("probe", "done: committed", worktree=str(work), mode="batch")
+        self.report("probe", f"## Record\ncommit: deadbeef1 invented\nrepo: {plain}\nwhere: local only\n")
+        self.assertEqual(
+            watch.raise_line(self.paths, runner=self.herdr({})),
+            f"check: errand probe false-done — reported done with commit deadbeef1, which {work} does not hold",
+        )
+
     def test_the_base_commit_pasted_as_the_record_is_nothing_committed(self) -> None:
         work = self.repo(commits=0, push=False, branch="eindri/probe")
         self.errand("probe", "done: committed", worktree=str(work), mode="batch")
