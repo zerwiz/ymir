@@ -209,15 +209,30 @@ take_lock() {
 release_lock() { [ -n "$LOCKDIR" ] && [ "$(cat "$LOCKDIR/pid" 2>/dev/null)" = "$$" ] && rm -rf "$LOCKDIR"; LOCKDIR=""; }
 # A signal is a decision to stop, and a stopped pass that kept running would drop its lock and let a second
 # pass start beside it. bash fires a trap only between foreground commands, so the work runs as a CHILD that is
-# waited for (as bin/heavy-slot.sh does): the signal kills the work, the lock goes back, and this pass leaves.
+# waited for (as bin/heavy-slot.sh does): the signal kills the work, all of it (kill_tree), the lock goes back,
+# and this pass leaves.
 on_signal() {  # <signal> <exit code>
   local sig="$1" code="$2"
   trap - INT TERM HUP
-  [ "$CHILD" = 0 ] || kill -TERM "$CHILD" 2>/dev/null
+  [ "$CHILD" = 0 ] || kill_tree "$CHILD"
   CHILD=0
   release_lock
   warn "local-ci: $sig — the lock is given back and the pass leaves"
   exit "$code"
+}
+# The work is a chain (heavy-slot → _job → a subshell → timeout → the command), and TERM to the direct child
+# alone lets the rest live on under init: the next pass would then stand beside a command still running.
+# timeout(1) moves itself into its own process group, so a group kill misses it too. So the whole tree is
+# read FIRST, then every process in it is sent TERM, parents before children, so no parent outlives the read
+# and starts another step.
+tree_pids() {  # <pid> → the pid and every descendant, parents first
+  local k
+  printf '%s\n' "$1"
+  for k in $(pgrep -P "$1" 2>/dev/null); do tree_pids "$k"; done
+}
+kill_tree() {  # <pid> — TERM the process and everything under it
+  local p
+  for p in $(tree_pids "$1"); do kill -TERM "$p" 2>/dev/null; done
 }
 run_waited() {  # <command…> — run as a child and waited for, so a signal reaches this pass at once
   local rc

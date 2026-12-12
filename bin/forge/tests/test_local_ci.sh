@@ -9,7 +9,7 @@
 #   a pending a dead pass left behind → taken over without posting pending twice
 #   a head gh calls isCrossRepository (a fork) → never run: not this repository's own code
 #   a repo that is not PRIVATE, or whose visibility cannot be read → refused, no head judged
-#   a pass sent TERM          → the lock goes back and it leaves (143); passes cannot overlap
+#   a pass sent TERM          → the lock goes back, the running command dies, it leaves (143); no overlap
 #   no config in the home → a quiet pass that touches nothing
 #   the heavy lane        → the run takes it (a held lane makes the head wait, still pending)
 #
@@ -220,9 +220,10 @@ version: 1
 repos:
   - repo: acme/widget
     commands:
-      - run: "sleep 60"
+      - run: "echo \$\$ >'$T/cmd.pid'; exec sleep 60"
         timeout: 120
 YAML
+rm -f "$T/cmd.pid"
 lock="$T/home/state/local-ci/pass.lock"
 rm -rf "$lock"
 bash "$CI" run --once >"$T/sig.out" 2>&1 & passpid=$!
@@ -235,6 +236,11 @@ wait "$passpid" 2>/dev/null; rcsig=$?
 kill "$guard" 2>/dev/null; wait "$guard" 2>/dev/null
 [ "$rcsig" = 143 ] && ok "a TERM ends the pass with its signal's exit code (143)" || bad "exit $rcsig after TERM" "$(cat "$T/sig.out" 2>/dev/null)"
 [ ! -e "$lock" ] && ok "a TERM gives the lock back" || bad "the lock was left behind by a stopped pass"
+cmdpid="$(cat "$T/cmd.pid" 2>/dev/null)"
+for _ in $(seq 1 30); do [ -n "$cmdpid" ] && kill -0 "$cmdpid" 2>/dev/null || break; sleep 0.1; done
+if [ -z "$cmdpid" ]; then bad "the configured command never started, so the TERM test proved nothing" "$(cat "$T/sig.out" 2>/dev/null)"
+elif kill -0 "$cmdpid" 2>/dev/null; then bad "a TERM left the configured command running (pid $cmdpid) beside the next pass"; kill -9 "$cmdpid" 2>/dev/null
+else ok "a TERM takes the running command down too, through heavy-slot, _job, the subshell and timeout"; fi
 cp "$T/cfg-keep.yaml" "$T/home/config/local-ci.yaml"
 out="$(bash "$CI" run --once 2>&1)"
 printf '%s' "$out" | grep -q "another pass holds" && bad "a stopped pass left the lock: the next pass stood down" "$out" \

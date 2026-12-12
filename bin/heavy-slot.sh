@@ -431,10 +431,18 @@ done
 export YMIR_HEAVY_SLOT_HELD=1 YMIR_HEAVY_SLOT_PID="$$" YMIR_HEAVY_SLOT_NAME="$NAME"
 CHILD=0
 on_exit()  { local rc=$?; slot_release; exit $rc; }
+# A kill reaches the whole job, not only its first process: a job is often a chain (a shell, a subshell,
+# timeout(1), the command), and TERM to the direct child alone leaves the rest running under init with the
+# lane already given back. The tree is read first, then every process gets TERM, parents before children.
+tree_pids() {  # <pid> → the pid and every descendant, parents first
+  local k
+  printf '%s\n' "$1"
+  for k in $(pgrep -P "$1" 2>/dev/null); do tree_pids "$k"; done
+}
 on_signal() {  # <signal> <exit code>
-  local sig="$1" code="$2"
+  local sig="$1" code="$2" p
   trap - INT TERM HUP QUIT
-  if [ "$CHILD" != 0 ]; then kill -TERM "$CHILD" 2>/dev/null; fi
+  if [ "$CHILD" != 0 ]; then for p in $(tree_pids "$CHILD"); do kill -TERM "$p" 2>/dev/null; done; fi
   slot_release
   say "SLOT,released,signal $sig — lane ${SLOT_TAKEN_LANE} is free again"
   exit "$code"
