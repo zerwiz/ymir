@@ -68,15 +68,27 @@ lock_owner() {  # the pid of the live session-lock owner, or nothing
     awk -F'"' '/^ *"/ && $6=="yes" {print $4}'
 }
 
-arm_pane() {  # the first pane of the arm's workspace, or nothing
-  local ws
-  ws="$(herdr workspace list 2>/dev/null | LABEL="$LABEL" python3 -c 'import json,os,sys
+arm_ws() {  # the arm's workspace id, or nothing
+  herdr workspace list 2>/dev/null | LABEL="$LABEL" python3 -c 'import json,os,sys
 for w in json.load(sys.stdin)["result"]["workspaces"]:
-    if w["label"]==os.environ["LABEL"]: print(w["workspace_id"]); break' 2>/dev/null)"
+    if w["label"]==os.environ["LABEL"]: print(w["workspace_id"]); break' 2>/dev/null
+}
+
+# THE ARM'S PANE IS ONE THAT LIVES, AND HOLDS PI (2026-12-12). This read the FIRST pane herdr listed
+# in the workspace. After a herdr restart the server restores panes from its snapshot with no terminal
+# behind them: on the heart `w3T:p1` was listed (an old pi session) and every verb on it answered
+# `pane_not_found`, so the unit tried to seat pi in a ghost four times and gave up. A pane counts only
+# when `process-info` answers for it and pi stands in its foreground; a ghost or a stranger's shell is
+# never chosen, and `ensure` opens a fresh tab instead.
+arm_pane() {  # the first LIVE pane of the arm's workspace with pi in its foreground, or nothing
+  local ws id
+  ws="$(arm_ws)"
   [ -n "$ws" ] || return 0
-  herdr pane list --workspace "$ws" 2>/dev/null | python3 -c 'import json,sys
-p=json.load(sys.stdin)["result"]["panes"]
-print(p[0]["pane_id"] if p else "")' 2>/dev/null
+  for id in $(herdr pane list --workspace "$ws" 2>/dev/null | python3 -c 'import json,sys
+for p in json.load(sys.stdin)["result"]["panes"]: print(p["pane_id"])' 2>/dev/null); do
+    [ -n "$(pane_pi "$id")" ] && { printf '%s\n' "$id"; return 0; }
+  done
+  return 0
 }
 
 pane_pi() {  # <pane> — the pid of pi in that pane's foreground, or nothing
@@ -124,11 +136,19 @@ ensure() {
   fi
 
   if [ -z "$pid" ]; then
-    if [ -z "$pane" ]; then
-      pane="$(herdr workspace create --cwd "$HOUSE" --label "$LABEL" --no-focus |
-        python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["root_pane"]["pane_id"])')"
+    # No live pane holds pi: open a FRESH one — a new tab in the arm's workspace, or the workspace
+    # itself — and never type into a ghost or into a shell someone else stands in.
+    local ws made=""
+    ws="$(arm_ws)"
+    if [ -n "$ws" ]; then
+      pane="$(herdr tab create --workspace "$ws" --cwd "$HOUSE" 2>/dev/null |
+        python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["root_pane"]["pane_id"])' 2>/dev/null)"
+    else
+      pane="$(herdr workspace create --cwd "$HOUSE" --label "$LABEL" --no-focus 2>/dev/null |
+        python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["root_pane"]["pane_id"])' 2>/dev/null)"
     fi
-    [ -n "$pane" ] || { say "no pane to seat pi in"; return 1; }
+    made="$pane"
+    [ -n "$pane" ] || { say "no pane to seat pi in (herdr would not open a tab in ${ws:-a new arm workspace})"; return 1; }
     # the lock is taken once, at session start: it must be free before pi starts
     park_lock_unit
     owner="$(lock_owner)"
@@ -142,7 +162,12 @@ ensure() {
     herdr pane run "$pane" "bash $(printf '%q' "$LAUNCH")" >/dev/null
     for _ in $(seq 60); do pid="$(pane_pi "$pane")"; [ -n "$pid" ] && break; nap 2; done
   fi
-  [ -n "$pid" ] || { say "pi did not start in ${pane:-no pane}"; restore_lock_unit; return 1; }
+  if [ -z "$pid" ]; then
+    say "pi did not start in ${pane:-no pane}"
+    # a tab this pass opened and could not seat is closed, so a failing restart never piles up tabs
+    [ -n "${made:-}" ] && herdr pane close "$made" >/dev/null 2>&1
+    restore_lock_unit; return 1
+  fi
   say "pi is up (pid $pid, pane $pane); waiting for its start-up to finish"
   for _ in $(seq 36); do [ "$(lock_owner)" = "$pid" ] && break; nap 5; done
   if [ "$(lock_owner)" = "$pid" ]; then say "the arm holds the lock"

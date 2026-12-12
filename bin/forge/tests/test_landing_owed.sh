@@ -132,5 +132,61 @@ report sigma pushed; touch -d '30 hours ago' "$S/eindri-reports/sigma.md"
 GH_DOWN=1 python3 "$LAND" clock 2>/dev/null | grep -q sigma && bad "an unread PR state is never named" || ok "an unread PR state is asked again, never named"
 bash "$ROOT/bin/time/saga-land-warnings.sh" --clock --dry-run | grep -q '^landing-clock\[' && ok "the clock runs from the landing check (--clock)" || bad "--clock door"
 
-printf '%s tests, %s\n' "$n" "$([ "$fail" = 0 ] && echo 'all passed' || echo 'FAILURES above')"
+# ── 6. a 25 h branch with no Record block (queue row 1.12): the worker never ran the terminal act ──────────────
+: >"$S/.wake-queue"; rm -rf "$S/landing/clock" "$S/eindri-reports"/*.md "$S"/*.status; mkdir -p "$S/eindri-reports"
+N="$WORK/norec"; git init -q -b main "$N"; g() { git -C "$N" -c user.email=t@t -c user.name=t "$@"; }
+g commit -q --allow-empty -m base; g remote add origin https://github.com/owner/repo.git
+g update-ref refs/remotes/origin/main HEAD
+work_on() { g switch -q -c "eindri/$1" main; echo "$1" >"$N/$1"; g add "$1"; g commit -q -m "$1"; g switch -q main; }
+errand() {  # <errand> <status-line> <report: yes|no> [kind]
+  printf 'project=%s\nworktree=%s/.yggdrasil/%s\nkind=%s\n' "$N" "$N" "$1" "${4:-ship}" >"$S/$1.meta"
+  printf '%s\n' "$2" >"$S/$1.status"; touch -d '25 hours ago' "$S/$1.status"
+  [ "$3" = no ] || { printf '# %s\n\n- commits ahead of origin/main: 1\n' "$1" >"$S/eindri-reports/$1.md"
+                     touch -d '25 hours ago' "$S/eindri-reports/$1.md"; }
+}
+work_on epsilon; errand epsilon "done: finished with 1 commit(s) and no terminal word" yes
+python3 "$LAND" clock >/dev/null 2>&1; python3 "$LAND" clock >/dev/null 2>&1
+[ "$(grep -c 'LANDING: ' "$S/.wake-queue")" = 1 ] && grep -q 'epsilon (eindri/epsilon, unpushed' "$S/.wake-queue" \
+  && ok "a 25 h branch with no PR raises exactly one wake" || bad "25 h branch wake: $(cat "$S/.wake-queue")"
+work_on zeta; errand zeta "failed: [liveness] the pane held no agent" yes
+work_on eta; errand eta "done: stopped (engine stop)" no
+errand theta "done: nothing to commit" yes                         # no branch of its own
+work_on iota; errand iota "done: judged" yes scout
+work_on kappa; errand kappa "done: built" yes
+# a judge's Record names the head it judged (#1084), and a hand-written record quotes its branch
+printf '\n## Record\n\ncommit: abc123def judged\nbranch: detached\nrepo: %s\nwhere: local only\n' "$N" >>"$S/eindri-reports/iota.md"
+work_on lambda; errand lambda "done: built" yes
+printf '\n## Record\n\n- commit: `abc123def built`\n- branch: `eindri/lambda` (worktree gone)\n- where: **local only**\n' >>"$S/eindri-reports/lambda.md"
+touch -d '25 hours ago' "$S/eindri-reports/iota.md" "$S/eindri-reports/lambda.md"
+out="$(GH_PRS="eindri/kappa MERGED https://github.com/owner/repo/pull/11" python3 "$LAND" clock --dry-run 2>/dev/null)"
+printf '%s' "$out" | grep -q '"zeta"' && ok "a failed errand's commits are still stranded work" || bad "failed: $out"
+printf '%s' "$out" | grep -q '"eta"' && ok "an errand with no report at all is still named" || bad "no report: $out"
+printf '%s' "$out" | grep -Eq '"(theta|iota|kappa)"' && bad "no commits, a scout or a merged PR is not owed: $out" \
+  || ok "no commits, a scout and a merged PR are not owed"
+
+printf '%s' "$out" | grep -q '"lambda","eindri/lambda"' && ok "a quoted branch is named plainly" || bad "quoted branch: $out"
+
+GH_DOWN=1 python3 "$LAND" clock --dry-run 2>/dev/null | grep -q '"eta"' && bad "a git-read branch rings on a PR question nobody answered" \
+  || ok "a git-read branch is not named while GitHub is silent"
+
+# landed errands must not eat the GitHub budget and starve a newer stranded one
+rm -rf "$S/landing/clock" "$S/eindri-reports"/*.md "$S"/*.status; : >"$S/.wake-queue"
+errand kappa "done: built" yes; touch -d '40 hours ago' "$S/eindri-reports/kappa.md"
+errand epsilon "done: built" yes
+export GH_PRS="eindri/kappa MERGED https://github.com/owner/repo/pull/11"
+python3 "$LAND" clock --max 1 >/dev/null 2>&1; python3 "$LAND" clock --max 1 >/dev/null 2>&1
+unset GH_PRS
+grep -q 'epsilon (eindri/epsilon' "$S/.wake-queue" && ok "a landed errand is asked once, so the budget reaches the next" \
+  || bad "starved: $(cat "$S/.wake-queue")"
+
+# a record naming a removed worktree, or no repo at all: GitHub is asked through the errand's project
+errand mu "done: built" yes; errand nu "done: built" yes
+printf '\n## Record\n\ncommit: abc123def built\nbranch: eindri/mu\nrepo: %s/gone\nwhere: local only\n' "$WORK" >>"$S/eindri-reports/mu.md"
+printf '\n## Record\n\ncommit: abc123def built\nbranch: eindri/nu\nwhere: **local only**\n' >>"$S/eindri-reports/nu.md"
+touch -d '25 hours ago' "$S/eindri-reports/mu.md" "$S/eindri-reports/nu.md"
+out="$(GH_PRS="eindri/mu MERGED https://github.com/owner/repo/pull/12" python3 "$LAND" clock --dry-run 2>/dev/null)"
+printf '%s' "$out" | grep -q '"mu"' && bad "a merged PR behind a removed worktree rings: $out" || ok "a removed worktree does not hide the merged PR"
+printf '%s' "$out" | grep -q '"nu","eindri/nu"' && ok "a record with no repo line is still named" || bad "no repo line: $out"
+
+printf '%s tests, %s\n' "$n""$([ "$fail" = 0 ] && echo 'all passed' || echo 'FAILURES above')"
 exit "$fail"

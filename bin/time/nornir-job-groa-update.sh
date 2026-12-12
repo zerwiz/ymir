@@ -234,7 +234,10 @@ if [ -z "$agent_line" ]; then
   after="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
   moved="no"; [ "$before" != "$after" ] && moved="yes"
   agent_line="groa: $([ "$moved" = yes ] && echo moved || echo current) · $before → $after · $road, Gróa run directly"
-  [ "$grc" -ne 0 ] && agent_line="groa: check-only · $before → $after · $road and Gróa exited $grc (nothing forced)"
+  why="$(printf '%s\n' "$out" | sed -n 's/^groa-update: exit [0-9]* — //p' | tail -1 | tr -d '"')"
+  held="$(printf '%s\n' "$out" | sed -n 's/^groa-update: held — //p' | tail -1 | tr -d '"')"
+  [ -z "$held" ] || agent_line="groa: check-only · $before → $after · $road, $held"
+  [ "$grc" -ne 0 ] && agent_line="groa: check-only · $before → $after · $road and Gróa exited $grc: ${why:-$([ "$grc" = 124 ] && echo 'stopped at the 900s limit' || echo 'it gave no reason')} (nothing forced)"
 fi
 
 printf '%s\n' "$agent_line"
