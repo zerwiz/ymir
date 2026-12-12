@@ -18,8 +18,10 @@ The well bridge (`bin/bridge/mimir-bridge.py`) was the biggest single Ymir proce
 
 ## The fix
 
-- Every scope shares the first instance's embedder. The engine's embedder embeds under its own lock, so one serves all
-  scopes safely. A second, third or fifth scope now costs nothing.
+- A new module, `bin/bridge/well_model.py`, replaces the engine's `Embedder` (before the engine is imported) with a
+  factory that hands every `Engram` in the process one shared embedder per model. The engine's embedder embeds under
+  its own lock, so one serves all scopes safely. A second, third or fifth scope now costs nothing. The well's MCP door
+  (`well-mcp`) can use the same module.
 - The model's ONNX threads are capped at 4 (`MIMIR_EMBED_THREADS`, 0 keeps the engine's default); OpenBLAS at 1 and
   rayon at 2, each only where the seat has not set its own.
 - A keeper thread lets the model go after `MIMIR_EMBED_IDLE_S` seconds unused (default 600), under the embedder's

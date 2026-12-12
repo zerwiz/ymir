@@ -15,37 +15,43 @@ set -u
 root="$(cd "$(dirname "$0")/../../.." && pwd)"
 t="$(mktemp -d)"; trap 'rm -rf "$t"' EXIT
 mkdir -p "$t/stub/engram" "$t/live" "$t/home/hodd/memory/well"
-cat > "$t/stub/engram/__init__.py" <<'PY'
+cat > "$t/stub/engram/core.py" <<'PY'
 import threading
 LOADS = []
+DEFAULT_MODEL = "m"
 class Embedder:
-    def __init__(self, model_name="m", cache_size=8, threads=None):
+    def __init__(self, model_name=DEFAULT_MODEL, cache_size=8, threads=None):
         self._model = None; self._threads = threads; self._lock = threading.Lock()
     def embed(self, text):
         with self._lock:
             if self._model is None:
                 LOADS.append(self._threads); self._model = object()
             return [0.0]
+    def embed_batch(self, texts):
+        return [self.embed(t) for t in texts]
 class Engram:
-    def __init__(self, path=":memory:", agent_id=None, **kw):
-        self._embedder = Embedder(); self.agent_id = agent_id
+    def __init__(self, path=":memory:", embedder_model=DEFAULT_MODEL, agent_id=None, **kw):
+        self._embedder = Embedder(embedder_model); self.agent_id = agent_id
 PY
+printf 'from .core import Engram\n' > "$t/stub/engram/__init__.py"
 cat > "$t/run.py" <<'PY'
 import importlib.util, json, os, sys
 root = sys.argv[1]
 spec = importlib.util.spec_from_file_location("bridge", f"{root}/bin/bridge/mimir-bridge.py")
 b = importlib.util.module_from_spec(spec); spec.loader.exec_module(b)
-import engram
+import engram.core as engram
+wm = b.well_model
 out = {}
 scopes = [b.engine(a) for a in (None, "kaia", "forseti", "huginn")]
 for e in scopes: e._embedder.embed("x")
 out["one_embedder"] = len({id(e._embedder) for e in scopes}) == 1
 out["loads"] = len(engram.LOADS)
 out["threads"] = engram.LOADS[0]
-b._shared["used"] -= 30
-out["kept_while_fresh"] = not b.unload_if_idle()
-b._shared["used"] -= 10_000
-out["let_go_when_idle"] = b.unload_if_idle() and scopes[0]._embedder._model is None
+emb = scopes[0]._embedder
+emb.used -= 30
+out["kept_while_fresh"] = not wm.unload_if_idle()
+emb.used -= 10_000
+out["let_go_when_idle"] = wm.unload_if_idle() == 1 and emb._model is None
 scopes[2]._embedder.embed("y")
 out["reloads"] = len(engram.LOADS) == 2
 # the log: an outside writer appends, the bridge sees it, and reads only the tail
@@ -103,7 +109,8 @@ for scope in (None, "kaia", "forseti", "huginn", "sindri"):
     b.engine(scope)._embedder.embed(f"what does {scope} remember about the budgets")
 in_use = rss(); time.sleep(2)   # the ONNX pool spins for a moment after the last embed
 c0, w0 = cpu(), time.monotonic(); time.sleep(5); idle_cpu = 100 * (cpu() - c0) / (time.monotonic() - w0)
-b._shared["used"] -= 10_000; b.unload_if_idle(); rested = rss()
+for emb in b.well_model.models(): emb.used -= 10_000
+b.well_model.unload_if_idle(); rested = rss()
 print(json.dumps({"in_use": in_use, "rested": rested, "idle_cpu": round(idle_cpu, 2)}))
 PY
   live="$(cd "$t/live" && YMIR_HOME="$t/home" ENGRAM_DB="$t/home/hodd/memory/live.engram" ENGRAM_LOG="$t/live.jsonl" \
