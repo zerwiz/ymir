@@ -23,8 +23,8 @@ rule this change had just written.
 - `bin/forge/tests/test_check_rollup.sh`: two planted cases added — a running row with the
   `0001-01-01` stamp GitHub really writes, and one job name in two workflows — beside the existing
   red/CLI/both-roads checks. Six checks, all passing.
-- Both indexes re-derived from the tree with #1112 merged in; `bin/agents/INDEX.md` is `origin/main`'s
-  own content, because this branch changes nothing in `bin/agents`.
+- `bin/forge/INDEX.md` re-derived from the tree with #1112 merged in. `bin/agents/INDEX.md` carries no
+  hunk: `pr-seal.sh` is an existing door the index already lists, and this branch adds nothing there.
 
 ### Test
 
@@ -35,5 +35,4 @@ rule this change had just written.
 - `bin/forge/check-rollup.py`
 - `bin/forge/tests/test_check_rollup.sh`
 - `bin/forge/INDEX.md`
-- `bin/agents/INDEX.md`
 - `docs/fixes/agents/unversioned-2026-12-12-the-seal-judges-the-newest-check-row.md`

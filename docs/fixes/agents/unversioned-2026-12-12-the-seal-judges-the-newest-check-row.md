@@ -21,21 +21,28 @@ requests could not be sealed at any head: the failure outlived its cause.
   - "newest" is the latest **`startedAt`**, never `completedAt`: a row that is still running carries
     `completedAt: 0001-01-01T00:00:00Z`, so that key would hide a pending run under an older green
     and the door would merge past a run it has not seen finish;
+  - an **unfinished** row (a running or queued one, whose `startedAt` may be `0001-01-01` too) always
+    outranks a finished one, so the door waits rather than merging past a check that has not answered;
   - a newer **red** is never hidden by an older green: the newest row is the verdict, whatever it says;
   - a row's `id` is not in gh's rollup and is not used as a key.
 - `bin/agents/pr-seal.sh` reads the rollup through it on **both** roads — the watch judgement and the
   judge's `seal <n> --repo --head`. The door's comment already promised the two roads could not
   disagree; until now each carried its own copy of the reader.
-- `bin/gates/checks.d/9220-check-rollup.sh` keeps it so. No other reader is touched: `ship.sh` and
-  `ship-watch.sh` report a rollup, they do not seal one.
+- `bin/gates/checks.d/9220-check-rollup.sh` keeps it so. Nothing else reads the rollup through this
+  file: the seal's two roads are the only callers.
 
 ### Test
 
-`bash bin/forge/tests/test_check_rollup.sh` — six checks: the selftest's six planted rows, the CLI
-keeping the newest row per check while other checks survive, a newer red refusing to be hidden, a
-newer **running** row refusing to hide under an older green (the `0001-01-01` stamp, planted as
-GitHub writes it), the same job name in two workflows kept as two rows, and `pr-seal.sh` carrying the
-rule on both of its roads.
+`bash bin/forge/tests/test_check_rollup.sh` — seven checks, all passing:
+
+1. the module's own `--selftest` (`check-rollup --selftest: 8 ok`), whose planted rows cover the newest-wins,
+   newer-red-stays-red, newer-running-wins, queued-wins and two-workflows cases;
+2. the CLI keeps the newest row per check while a StatusContext beside it survives untouched;
+3. a newer red is not hidden by an older green;
+4. a newer **running** row is not hidden by an older green (the `0001-01-01` stamp GitHub really writes);
+5. a **queued** row is not hidden by an older green (both its stamps are `0001-01-01`);
+6. the same job name in two workflows is kept as two rows;
+7. `pr-seal.sh` reads the rollup through this file on both of its roads.
 
 The rule was also replayed against the real record of #1101 (a 10:20Z success over a 09:40Z failure,
 same sha): the patched reader prints `green:whole-tree, gitleaks, secret-guard`, where the door
@@ -49,9 +56,9 @@ before this change printed `red:whole-tree=failure`.
    dead because gh's rollup carries no `id` — mended: identity is (workflowName, name) or `context`,
    the `id` key and every claim about it are gone from this note, the docstring, the selftest and the
    tests.
-3. `bin/forge/INDEX.md` and `bin/agents/INDEX.md` were regenerated before #1112 landed, so they would
-   have dropped its rows — mended: both were re-derived from the tree after merging #1112, and
-   `bin/agents/INDEX.md` is `origin/main`'s own, this branch changes nothing in `bin/agents`.
+3. `bin/forge/INDEX.md` had been regenerated before #1112 landed, so it would have dropped its rows —
+   mended: re-derived from the tree with #1112 merged in. `bin/agents/INDEX.md` carries no hunk, because
+   `pr-seal.sh` is an existing door that index already lists.
 
 ### Limits
 
@@ -65,5 +72,5 @@ before this change printed `red:whole-tree=failure`.
 - `bin/forge/check-rollup.py`
 - `bin/forge/tests/test_check_rollup.sh`
 - `bin/gates/checks.d/9220-check-rollup.sh`
-- `bin/agents/pr-seal.sh`
+- `bin/agents/pr-seal.sh` (an existing door, so `bin/agents/INDEX.md` needs no hunk)
 - `bin/forge/INDEX.md`

@@ -5,9 +5,10 @@
 # "is this head green?" was one success and one failure under the same job. GitHub shows the newest;
 # the seal road must judge the same row, or a mend that worked is refused for ever.
 #
-# Measured again by the judge on #1113, and wrong twice: `completedAt` is `0001-01-01` on a running
-# row (so the sort hid a pending run under an older green), and a job name alone is not a check
-# (two workflows may carry the same one). Both are pinned below.
+# Measured again by the judge on #1113, and wrong three times: `completedAt` is `0001-01-01` on a
+# running row, and `startedAt` is `0001-01-01` on a QUEUED one (so either key hid a check that had
+# not answered under an older green), and a job name alone is not a check (two workflows may carry
+# the same one). All three are pinned below.
 set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
@@ -52,7 +53,18 @@ else
   no "a newer running row was hidden by an older green"
 fi
 
-# 5 · the same job name in another workflow is another check, never a hidden one
+# 5 · a QUEUED row (both stamps 0001-01-01) is never hidden by an older green: the door waits
+cat >"$T/queued.json" <<'JSON'
+[{"workflowName":"The gate","name":"whole-tree","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-12T10:20:18Z","completedAt":"2026-12-12T10:35:00Z"},
+ {"workflowName":"The gate","name":"whole-tree","status":"QUEUED","conclusion":"","startedAt":"0001-01-01T00:00:00Z","completedAt":"0001-01-01T00:00:00Z"}]
+JSON
+if python3 "$ROOT/bin/forge/check-rollup.py" latest "$T/queued.json" | grep -q '"status": "QUEUED"'; then
+  ok "an unrun (queued) check wins over an older green"
+else
+  no "an unrun (queued) check was hidden by an older green"
+fi
+
+# 6 · the same job name in another workflow is another check, never a hidden one
 cat >"$T/two.json" <<'JSON'
 [{"workflowName":"The gate","name":"whole-tree","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-12T10:20:18Z","completedAt":"2026-12-12T10:35:00Z"},
  {"workflowName":"Ymir secret scan","name":"whole-tree","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-12-12T10:20:20Z","completedAt":"2026-12-12T10:20:50Z"}]
@@ -60,7 +72,7 @@ JSON
 n="$(python3 "$ROOT/bin/forge/check-rollup.py" latest "$T/two.json" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')"
 [ "$n" = 2 ] && ok "two workflows, one job name: two rows kept" || no "a same-named job in another workflow was folded away ($n row(s))"
 
-# 6 · the seal door reads the rollup through this file, on both of its roads
+# 7 · the seal door reads the rollup through this file, on both of its roads
 if grep -q 'check-rollup.py' "$ROOT/bin/agents/pr-seal.sh"; then
   m="$(grep -c 'check-rollup.py' "$ROOT/bin/agents/pr-seal.sh")"
   [ "$m" -ge 2 ] && ok "pr-seal reads the newest row on both roads ($m callers)" \

@@ -16,12 +16,14 @@ GitHub's own pull-request page shows the newest row per check. This is that rule
 TWO THINGS A ROW IS NOT. It is not "newest" by `completedAt`: a row that is still running carries
 `completedAt: 0001-01-01T00:00:00Z`, so that key hides a pending check under an older green one and
 the door would merge past a run it has not seen finish. `startedAt` is when the suite began, and the
-later it began the newer it is, whatever it has finished to. And a row is not identified by its
-`name` alone: two workflows may carry a same-named job, so the identity is (workflowName, name), or
-the `context` of a StatusContext. A row's `id` is not in gh's rollup and is never used as a key.
+later it began the newer it is, whatever it has finished to — but a QUEUED row has not begun either
+(`startedAt: 0001-01-01`), so an unfinished row always outranks a finished one: the door waits for an
+answer rather than merging past a check that has not run. And a row is not identified by its `name`
+alone: two workflows may carry a same-named job, so the identity is (workflowName, name), or the
+`context` of a StatusContext. A row's `id` is not in gh's rollup and is never used as a key.
 
   check-rollup.py latest [<file>]   # stdin or the file: a statusCheckRollup array; prints the newest per name
-  check-rollup.py --selftest        # the rule, proved on six planted rows
+  check-rollup.py --selftest        # the rule, proved on the planted rows it names
   check-rollup.py --help
 """
 import json
@@ -35,14 +37,22 @@ def _key(c):
     return (c.get("workflowName") or "", c.get("name") or c.get("context") or "?")
 
 
+def _unfinished(c):
+    """Is this row still owed an answer? A CheckRun has a status; a StatusContext has a state."""
+    if c.get("__typename") == "StatusContext" or ("state" in c and "status" not in c):
+        return (c.get("state") or "").upper() in ("", "PENDING", "EXPECTED", "QUEUED")
+    return (c.get("status") or "").upper() != "COMPLETED"
+
+
 def _when(c):
-    """How late this row is: when it STARTED.
+    """How late this row is: unfinished rows first, then when it STARTED.
 
     Never `completedAt`: a running row's stamp is `0001-01-01`, which would let an older finished
-    green hide a newer run that has not answered yet. An empty `startedAt` (a StatusContext) sorts
-    first, which keeps every such context where it stands.
+    green hide a newer run that has not answered yet. And a QUEUED row has no `startedAt` either, so
+    an unfinished row outranks every finished one — the door waits for an answer rather than merging
+    past a check that has not run. An empty stamp (a StatusContext) sorts first among its kind.
     """
-    return (c.get("startedAt") or "", c.get("completedAt") or "")
+    return (1 if _unfinished(c) else 0, c.get("startedAt") or "", c.get("completedAt") or "")
 
 
 def latest(roll):
@@ -85,6 +95,13 @@ def _selftest():
                   completedAt="0001-01-01T00:00:00Z")
     assert latest([new, running])[0]["status"] == "IN_PROGRESS", "a newer run must not hide under an older green"
 
+    # a QUEUED row has not started either: both stamps are 0001-01-01, so a stamp-order key would
+    # hide it under an older green and the door would merge past a check that never ran
+    queued = row(status="QUEUED", conclusion="", startedAt="0001-01-01T00:00:00Z",
+                 completedAt="0001-01-01T00:00:00Z")
+    assert latest([new, queued])[0]["status"] == "QUEUED", "an unrun check must not hide under an older green"
+    assert latest([queued, new])[0]["status"] == "QUEUED", "order must not matter"
+
     # two workflows may carry the same job name: the identity is the pair, so neither hides the other
     other = row(workflowName="Ymir secret scan", name="whole-tree", conclusion="FAILURE",
                 startedAt="2026-12-12T10:20:20Z")
@@ -94,7 +111,7 @@ def _selftest():
 
     # an empty rollup is an empty list, never an error
     assert latest([]) == [] and latest(None) == []
-    print("check-rollup --selftest: 6 ok")
+    print("check-rollup --selftest: 8 ok")
     return 0
 
 
