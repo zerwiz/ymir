@@ -200,6 +200,7 @@ YOLO=off
 HARNESS_ARG=
 MODEL=
 MODEL_SET=0
+MODEL_RECORDED=0
 EFFORT=
 EFFORT_SET=0
 BACKEND=
@@ -452,6 +453,20 @@ if [ "$RELAUNCH" -eq 1 ]; then
     else
       HARNESS=$RECORDED_HARNESS
       HARNESS_PROV="recorded in the task record (relaunch)"
+    fi
+  fi
+  # A relaunch keeps the errand's model and effort, not only its harness. Unread, the record lost to
+  # the weight default: an opus errand came back on sonnet, or was refused by an allow-list that
+  # never held sonnet. A flag still wins, and another harness takes neither.
+  if [ -z "$RAW_LAUNCH" ] && { [ -z "$HARNESS_ARG" ] || [ "$HARNESS_ARG" = "$(meta_value "$META" harness)" ]; }; then
+    if [ "$EFFORT_SET" -eq 0 ]; then
+      case "$(meta_value "$META" effort)" in low|medium|high|xhigh|max) EFFORT=$(meta_value "$META" effort) ;; esac
+    fi
+    if [ "$MODEL_SET" -eq 0 ]; then
+      case "$(meta_value "$META" model)" in
+        ''|default) ;;
+        *) MODEL=$(meta_value "$META" model); MODEL_SET=1; MODEL_RECORDED=1 ;;
+      esac
     fi
   fi
   # ── ONE AGENT PER ID (audit 2026-11-09: seven agents happened) ────────────────
@@ -800,6 +815,7 @@ if [ -n "$RAW_LAUNCH" ]; then
   echo "warning: launching a raw command as harness '$HARNESS' (not on the verified adapter set)" >&2
 else
   resolve_harness_model
+  [ "$MODEL_RECORDED" -eq 0 ] || MODEL_PROV="recorded in the task record (relaunch)"
   verified=0
   for v in $VERIFIED_HARNESSES; do
     if [ "$HARNESS" = "$v" ]; then verified=1; break; fi

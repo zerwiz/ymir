@@ -37,7 +37,10 @@ ok()  { pass=$((pass+1)); printf 'ok    %s\n' "$1"; }
 bad() { fail=$((fail+1)); printf 'FAIL  %s\n      %s\n' "$1" "$(printf '%s' "$2" | head -3 | tr '\n' ' ')"; }
 count() { grep -c "\"$1\"" "$ENGRAM_LOG" 2>/dev/null || echo 0; }
 
-out="$("$ACCLAIM" forgot --terminal done --line "opened PR one" 2>&1)"
+# ea42f1d66 (the Veil, plan 350 B) added "evidence or no done": a done act with no --evidence ends
+# `unproven`. This test is about the well, so its done acts carry a green evidence command; the
+# unproven road is held by bin/agents/tests/test_acclaim_evidence.sh.
+out="$("$ACCLAIM" forgot --terminal done --line "opened PR one" --evidence true 2>&1)"
 printf '%s' "$out" | grep -q 'WARNING: the errand forgot finished (done) and left NO episode' \
   && ok "a forgotten episode is warned loudly" || bad "a forgotten episode is warned loudly" "$out"
 grep -q 'eindri forgot done: opened PR one' "$ENGRAM_LOG" 2>/dev/null && grep -q 'unremembered' "$ENGRAM_LOG" \
@@ -46,7 +49,7 @@ grep -q 'eindri forgot done: opened PR one' "$ENGRAM_LOG" 2>/dev/null && grep -q
 "$MIMIR" observe "remembered built the door; lesson: read the guard before trusting it" \
   --source eindri --task remembered --tags eindri,done --shape behaviour >/dev/null 2>&1
 before="$(wc -l <"$ENGRAM_LOG")"
-out="$("$ACCLAIM" remembered --terminal done --line "opened PR two" 2>&1)"
+out="$("$ACCLAIM" remembered --terminal done --line "opened PR two" --evidence true 2>&1)"
 after="$(wc -l <"$ENGRAM_LOG")"
 [ "$before" = "$after" ] && printf '%s' "$out" | grep -q 'left its own episode' \
   && ok "the worker's own episode is honoured, nothing doubled" || bad "the worker's own episode is honoured, nothing doubled" "$out"

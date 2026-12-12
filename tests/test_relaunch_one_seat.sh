@@ -68,6 +68,8 @@ out="$(FAKE_PANES="$(pane claude idle)" run)"; rc=$?
 
 out="$(FORCE_RELAUNCH=1 FAKE_PANES="$(pane claude idle)" run)"; rc=$?
 [ "$rc" = 0 ] && ok "FORCE_RELAUNCH replaces an idle seat" || bad "FORCE_RELAUNCH replaces an idle seat" "$out"
+printf '%s' "$out" | grep -q 'claude-opus-5-5' && printf '%s' "$out" | grep -q 'recorded in the task record' \
+  && ok "a relaunch keeps the recorded model" || bad "a relaunch keeps the recorded model" "$out"
 
 out="$(FAKE_PANES="$(pane - unknown)" run)"; rc=$?
 [ "$rc" = 0 ] && printf '%s' "$out" | grep -q 'seat: reuses w9:p1' && ok "a bare shell seat is reused, no second pane" || bad "a bare shell seat is reused, no second pane" "$out"
