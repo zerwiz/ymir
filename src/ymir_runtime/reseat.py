@@ -133,10 +133,11 @@ def agent_stands(
     return bool(worktree) and process_in(worktree)
 
 
-def tell_helm(state: str | Path, line: str, *, runner: proc.Runner = proc.run) -> None:
-    """One line into the helm's wake queue, through the one writer (bin/agents/eindri-wake-lib.sh)."""
+def tell_helm(state: str | Path, line: str, *, runner: proc.Runner = proc.run) -> bool:
+    """One line into the helm's wake queue, through the one writer (bin/agents/eindri-wake-lib.sh).
+    False when the line was not written."""
     lib = CODE_ROOT / "bin" / "agents" / "eindri-wake-lib.sh"
-    runner(["bash", "-c", '. "$1"; EINDRI_STATE="$2" eindri_queue_wake "$3"', "_", str(lib), str(state), line])
+    return proc.ok(runner(["bash", "-c", '. "$1"; EINDRI_STATE="$2" eindri_queue_wake "$3"', "_", str(lib), str(state), line]))
 
 
 def _branch_facts(worktree: str, base: str, runner: proc.Runner) -> str:

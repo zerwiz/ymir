@@ -148,6 +148,7 @@
 | test_hermes_seat.sh | test_hermes_seat.sh — the acceptance test for plan 177 H1/H2/H3: Herme | tested+named | keep (a human or a cron row must run it) |
 | test_home_sync_clock.sh | test_home_sync_clock.sh — the clock commits the records the house writ | tested | keep (a human or a cron row must run it) |
 | test_hypr_door_guard.sh | test_hypr_door_guard.sh — the ward that keeps every Hyprland act in di | tested | keep (a human or a cron row must run it) |
+| test_inventory_lean.sh | The inventory reads each text once and answers "who names this door" exa | uncalled | **decide** — unnamed and untested: move it to src/ or hodd/reference/ (Rule 11), never delete |
 | test_lessons_guard.sh | test_lessons_guard.sh — the judge's recurring items are caught before  | tested | keep (a human or a cron row must run it) |
 | test_main_red.sh | test_main_red.sh — the alarm BITES, and it stays quiet where it must. | tested | keep (a human or a cron row must run it) |
 | test_maker_names.sh | test_maker_names.sh — RULES/53: the maker ward refuses a model, a make | tested | keep (a human or a cron row must run it) |

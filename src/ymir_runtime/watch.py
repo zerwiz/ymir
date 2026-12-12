@@ -1186,25 +1186,36 @@ def errand_wake(
     return ""
 
 
-def wake_dead_panes(paths: ArmPaths, *, runner: proc.Runner = proc.run, now: float | None = None) -> list[str]:
-    """Put each newly dead worker on the durable wake queue, once, and return the lines.
+def wake_dead_panes(paths: ArmPaths, *, runner: proc.Runner = proc.run, now: float | None = None) -> bool:
+    """Put each newly dead worker on the durable wake queue, once. False when the queue refused a line.
 
     The queue, never the arm's one delivery slot: a line nobody carried out of that slot held every
-    errand judgement back. Marking the shared delivery ledger keeps `eindri-liveness.sh`, which
-    corrects the record afterwards, from waking a second time for the same death.
+    errand judgement back. The `dead-woke` mark tells `eindri-liveness.sh`, which corrects the record
+    and tells the well afterwards, not to wake a second time for the same death. A refused write takes
+    the errand's key back, so the next cycle says it again.
     """
-    lines: list[str] = []
     while line := errand_wake(paths, runner=runner, now=now, dead_only=True):
-        reseat_mod.tell_helm(paths.state, line, runner=runner)
         seat_id = line.removeprefix("stale: errand ").split(" ", 1)[0]
+        if not reseat_mod.tell_helm(paths.state, line, runner=runner):
+            _forget_errand_key(paths, f"{seat_id}|dead")
+            say_err(f"the wake queue refused the dead pane of {seat_id}; trying again next cycle")
+            return False
         try:
             ledger = paths.state / "eindri-delivered"
             ledger.mkdir(exist_ok=True)
-            (ledger / f"{seat_id}.dead").write_text(f"{heartbeat.iso()} {seat_id} delivered dead\n", encoding="utf-8")
+            (ledger / f"{seat_id}.dead-woke").write_text(f"{heartbeat.iso()} {seat_id} delivered dead-woke\n", encoding="utf-8")
         except OSError:
             say_err(f"could not mark {seat_id} as woken; the liveness sweep may wake for it again")
-        lines.append(line)
-    return lines
+    return True
+
+
+def _forget_errand_key(paths: ArmPaths, key: str) -> None:
+    try:
+        woke = json.loads(paths.errand_woke.read_text(encoding="utf-8"))
+        if woke.pop(key, None) is not None:
+            paths.errand_woke.write_text(json.dumps(woke, sort_keys=True), encoding="utf-8")
+    except (OSError, ValueError, AttributeError):
+        say_err(f"could not take back {key} from the errand ledger")
 
 
 # ── the fourth eye: the unanswered question ─────────────────────────────────
@@ -1494,8 +1505,9 @@ def cycle(
     # A vanished seat is re-seated BEFORE the handoff sweep, which would record it dead.
     reseat_mod.sweep(paths.state, env=env, runner=runner, probe=probe)
     # Also before it: the handoff sweep records a dead seat, and an ended record is judged by nobody.
-    wake_dead_panes(paths, runner=runner, now=now)
-    sweep_handoff(paths, env=env, runner=runner)
+    # A refused wake holds that sweep for this cycle, or the record would close over a death nobody heard.
+    if wake_dead_panes(paths, runner=runner, now=now):
+        sweep_handoff(paths, env=env, runner=runner)
     follow_telegram(paths, session, env=env, runner=runner, now=now)
     if not emit and paths.event.exists() and paths.event.stat().st_size > 0:
         # The slot still holds an undelivered line. Raising now would consume a

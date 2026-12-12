@@ -324,7 +324,11 @@ import json,sys
 try: d=json.load(sys.stdin)
 except Exception: raise SystemExit(0)
 print(f"last checkpoint: {d.get(chr(34)+chr(115)+chr(116)+chr(101)+chr(112)+chr(34),"?")} (next: {d.get(chr(34)+chr(110)+chr(101)+chr(120)+chr(116)+chr(34),"?")})")' 2>/dev/null)"
-  if [ "$kind" = reported ]; then
+  # `dead-woke`: the arm already woke the helm for this death (ymir_runtime.watch). The record and the
+  # well's episode above are still written here; only the second wake is left out.
+  if eindri_kind_delivered "$id" dead-woke; then
+    :
+  elif [ "$kind" = reported ]; then
     eindri_queue_wake "seat $id FINISHED: its report is filed, no terminal word — read $STATE/eindri-reports/$id.md and close it"
   elif [ "$kind" = finished ]; then
     eindri_queue_wake "seat $id FINISHED: $commits commit(s) in its worktree, pane done, no terminal word — review and close it"
