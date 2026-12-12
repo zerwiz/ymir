@@ -227,6 +227,17 @@ def a2a_on_session_wrapper(spec):
         return spec
     cmd = str(spec.get("command") or "")
     args = [str(a) for a in (spec.get("args") or [])]
+    # THE WRAPPER ITSELF FOLLOWS THE PIN (2026-12-12). An entry already on the wrapper was left as written, and
+    # it was written through a RELEASE path (``…/releases/d0d5e2cca05c/bin/bridge/a2a-bridge-session.sh``). When
+    # that release was reaped, every harness on two seats failed to start the bridge (ENOENT). An entry on the
+    # wrapper anywhere but the stable root is re-pointed there; its args and env are kept.
+    if os.path.basename(cmd) == "a2a-bridge-session.sh":
+        want = os.path.join(stable_root(), "bin", "bridge", "a2a-bridge-session.sh")
+        if cmd == want:
+            return spec
+        out = dict(spec)
+        out["command"] = want
+        return out
     if os.path.basename(cmd) != "a2abridge" or not args or args[0] != "bridge":
         return spec
     out = {k: v for k, v in spec.items() if k not in ("command", "args")}
