@@ -68,7 +68,7 @@ reached the home.
   files and edits no list, so two branches never collide (the same shape as `bin/gates/checks.d/`).
 - A room exports `room` (`id`, `label`, `deck`, `routes`, `handle`); a tab exports `tab` (`id`, `label`,
   `glyph`, `order`, `Component`). Shared helpers are in `server/house/lib.ts` (a bounded door runner, the
-  own-window ward, `homeShip`) and `src/gates/house/api.ts`.
+  own-window ward, `homeShip`) and `apps/hlidskjalf/src/gates/house/api.ts`.
 - The tab wears the house cloth: tokens only, 44 px targets, AA contrast. `apps/hlidskjalf/tests/house-cloth.test.ts`
   refuses a hard-coded colour, a font that is not a token, or an emoji in any House file, and
   `apps/hlidskjalf/tests/house-a11y-pass.js` is the browser pass (names, target sizes, contrast) run over DevTools.
