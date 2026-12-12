@@ -26,7 +26,7 @@ export const MINE = 'mine';
 /** Letters that do not decompose into a base letter: the house's names are full of them. */
 function ascii(text: string): string {
   return text
-    .replace(/[ðÐ]/g, 'd').replace(/[þÞ]/g, 'th').replace(/[æÆ]/g, 'ae').replace(/[\u00f8\u00d8]/g, 'o').replace(/ß/g, 'ss')
+    .replace(/[ðÐ]/g, 'd').replace(/[þÞ]/g, 'th').replace(/[æÆ]/g, 'ae').replace(/[\u00f8\u00d8]/g, 'o').replace(/\u00df/g, 'ss')
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '');
 }
