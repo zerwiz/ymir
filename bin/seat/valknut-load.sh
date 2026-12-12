@@ -132,6 +132,11 @@ pi_ext_resolve() {
   if [ -e "$PI_EXT_SRC" ] || [ -L "$PI_EXT_SRC" ]; then PI_EXT_STATE=own; else PI_EXT_STATE=absent; fi
   [ -n "$PI_EXT_SEAT" ] || return 0
   [ "$PI_EXT_SEAT" = "$ROOT" ] && return 0
+  # THE SAME TREE, SPELLED TWO WAYS, IS ONE TREE (2026-12-12). The seat root is recorded as the release's real
+  # path, and the check is run from `~/ymir-runtime`, the symlink to it. On heimdall the two strings differed, the
+  # release carries its own `.git`, so both resolved to one repository, and the pin was judged a worktree of itself
+  # that "carries its OWN .pi/extensions" — two FAILs on a whole seat.
+  [ "$(cd "$PI_EXT_SEAT" 2>/dev/null && pwd -P)" = "$(cd "$ROOT" 2>/dev/null && pwd -P)" ] && return 0
   local here seat
   here="$(git_common_dir "$ROOT")"; seat="$(git_common_dir "$PI_EXT_SEAT")"
   [ -n "$here" ] && [ "$here" = "$seat" ] || return 0   # a different repository: not shared

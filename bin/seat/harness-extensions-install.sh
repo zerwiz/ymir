@@ -129,7 +129,14 @@ pi_door_block() {
 pi_door_files() {  # the profile and rc files this operator's shell reads
   case "${SHELL##*/}" in
     zsh) printf '%s\n' "$HOME/.zprofile" "$HOME/.zshrc" ;;
-    *)   printf '%s\n' "$HOME/.profile" "$HOME/.bashrc" ;;
+    # bash -l reads the FIRST of ~/.bash_profile, ~/.bash_login, ~/.profile and never the rest (2026-12-12).
+    # On heimdall ~/.bash_profile exists and sources only ~/.bashrc, which returns at once when not
+    # interactive, so the block in ~/.profile was never read by a login shell that is not a prompt (a unit,
+    # cron, an ssh command): the mise shim won, and `valknut-load --check` failed "pi first on PATH".
+    *)   if [ -f "$HOME/.bash_profile" ]; then printf '%s\n' "$HOME/.bash_profile"
+         elif [ -f "$HOME/.bash_login" ]; then printf '%s\n' "$HOME/.bash_login"
+         else printf '%s\n' "$HOME/.profile"; fi
+         printf '%s\n' "$HOME/.bashrc" ;;
   esac
 }
 pi_door_path_state() {  # written | stale (an older block) | absent
