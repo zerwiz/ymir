@@ -56,7 +56,7 @@ bin[100]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "fleet-plans.sh","fleet-plans.sh — read every LIVE host's claims over the tailnet; merge; report collisions + dark hosts.","tool","wired","keep",0,94,"unproven","stamped"
   "harness-cli.sh","card:","tool","tested","keep",1,227,"tested","own"
   "harness-contract-install.sh","harness-contract-install.sh — every harness reads ONE contract, and an update keeps it true.","tool","wired","keep",1,81,"unproven","own"
-  "harness-extensions-install.sh","harness-extensions-install.sh — every harness gets the house's extensions and packages, on install AND on update.","tool","wired","keep",15,617,"unproven","own"
+  "harness-extensions-install.sh","harness-extensions-install.sh — every harness gets the house's extensions and packages, on install AND on update.","tool","wired","keep",15,622,"unproven","own"
   "harness-kind.sh","harness-kind.sh — which adapter seats a worker kind, when the kind's name is the operator's own.","tool","wired","keep",6,95,"unproven","own"
   "helm-identity.sh","helm-identity.sh — WHO holds this helm, WHAT it is for, WHICH machine and fleet it","tool","wired","keep",6,145,"unproven","own"
   "herdr-agents.py","'''herdr-agents.py — list the agents standing in this herdr session, as TOON.","tool","wired","keep",20,263,"unproven","stamped"

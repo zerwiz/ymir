@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[126]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[127]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "README.md","Gróa — the updater, one per install","data","tested","keep",73,-,"-","-"
   "agent-census.sh","agent-census.sh — how many agents are running on THIS machine, and which of them are stale.","tool","wired","keep",2,168,"unproven","own"
   "agent-run.sh","agent-run.sh — run one agent's errand through the harness the Allfather chose.","tool","wired","keep",2,78,"unproven","own"
@@ -103,10 +103,11 @@ bin[126]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "seat-stop.sh","seat-stop.sh — stop a seat WHOLE: every process working in its worktree, not just the pane.","tool","wired","keep",1,78,"unproven","own"
   "seat.sh","seat.sh — seat Gróa on THIS machine, once.","tool","tested","migrate → src/ymir_runtime/hermes/seat.py",44,179,"tested","stamped"
   "sender.sh","sender.sh — who sent a worker out, kept with the errand, and what the worker is told about answering them.","tool","wired","keep",9,122,"unproven","stamped"
-  "skill-find.sh","skill-find.sh — find the skill you need, without loading any of them.","tool","tested","keep",7,252,"tested","stamped"
-  "skill-index.sh","skill-index.sh — Sága's sight over the crafts: one index of EVERY skill we","tool","tested","keep",5,504,"tested","stamped"
+  "skill-find.sh","skill-find.sh — find the skill you need, without loading any of them.","tool","tested","keep",8,229,"tested","stamped"
+  "skill-index.sh","skill-index.sh — Sága's sight over the crafts: one index of EVERY skill we","tool","tested","keep",5,554,"tested","stamped"
   "skill-smoke.sh","skill-smoke.sh — a skill whose commands no longer exist is a hallucination waiting for its reader (plan 350 D).","tool","wired","keep",1,94,"unproven","own"
   "skill-vendor-sync.sh","skill-vendor-sync.sh — keep imported third-party skill packs current.","tool","tested","keep",0,115,"tested","stamped"
+  "skill_rank.py","card:","tool","tested","keep",1,159,"tested","none"
   "spam-guard.sh","spam-guard.sh — a model that loops is a fault, and the agent holding the Gná arm hears of it.","tool","wired","keep",0,182,"no-caller","own"
   "surfaces.py","'''surfaces.py — read config/surfaces.yaml, the ONE register of Eir's surfaces (plan 278).","tool","wired","keep",5,55,"unproven","stamped"
   "syn-judge.sh","syn-judge.sh — the supervisor's JUDGEMENT: one model turn, through doors the house already carries.","tool","wired","keep",1,87,"unproven","own"
@@ -156,8 +157,8 @@ bin[126]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "workspace-provision.sh","workspace-provision.sh — carve one workspace for the operator.","tool","wired","keep",0,82,"unproven","own"
   "yt-transcript.sh","yt-transcript.sh — read a video: metadata, description, and transcript.","tool","wired","keep",1,605,"unproven","own"
 
-**Tally.** verdict: wired=103, tested=23
+**Tally.** verdict: wired=103, tested=24
 
-**Tally.** disposition: keep=123, migrate → src/ymir_runtime/send.py=1, migrate → src/ymir_runtime/hermes/seat.py=1, migrate → src/ymir_runtime/sessions/report.py=1
+**Tally.** disposition: keep=124, migrate → src/ymir_runtime/send.py=1, migrate → src/ymir_runtime/hermes/seat.py=1, migrate → src/ymir_runtime/sessions/report.py=1
 
-**Tally.** state: unproven=102, tested=21, -=2, no-caller=1
+**Tally.** state: unproven=102, tested=22, -=2, no-caller=1

@@ -42,7 +42,7 @@ bin[229]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "branch-current.sh","branch-current.sh — a branch is based on CURRENT main before it is offered.","tool","tested","keep",2,100,"tested","own"
   "branch-guard.sh","branch-guard.sh — Rule 08: no push may land on a protected branch.","tool","tested","keep",5,151,"tested","own"
   "broken-known.tsv","Scripts known not to parse, so the inventory gate passes while their mend is on its way.","data","wired","keep",1,4,"-","-"
-  "capabilities.sh","A GENERATED FILE MUST BE A FUNCTION OF CONTENT ALONE (0.1.94/0.1.95/0.1.97 — three","tool","wired","keep",18,363,"unproven","stamped"
+  "capabilities.sh","A GENERATED FILE MUST BE A FUNCTION OF CONTENT ALONE (0.1.94/0.1.95/0.1.97 — three","tool","wired","keep",19,363,"unproven","stamped"
   "capability_cards.py","'''capability_cards.py — the capability cards, read from the scripts themselves (the engine of `capabilities.sh`).","tool","wired","keep",2,368,"unproven","own"
   "card-guard.sh","cache: tree","tool","wired","keep",2,51,"unproven","own"
   "cdp.mjs","// cdp.mjs — the DevTools driver behind bin/gates/soak.sh (plan 286 P1, P2, P5).","data","wired","keep",2,942,"-","stamped"
