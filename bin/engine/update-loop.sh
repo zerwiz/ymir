@@ -29,6 +29,51 @@ say()  { printf '%s\n' "$*"; }
 warn() { printf '%s\n' "$*" >&2; }
 die()  { warn "error: $*"; exit 1; }
 
+# THE ROAD: WHICH DOOR MOVES WHAT THIS SEAT RUNS (2026-12-12). Two release roads exist. The old one
+# (`release-build.sh` → `~/ymir-releases/<sha>`, `release-flip.sh` → `~/ymir-current`) and the pin's
+# (`release.sh build/flip/rollback` → `~/.local/share/ymir/releases/<sha>`, `current`, and the pin
+# `~/ymir-runtime` linked to it). Every unit runs from the pin. On the heart the loop drove the old road:
+# it proved and flipped main `534588e7`, the flip moved a link nothing reads, and the pin was moved by
+# hand. So the road is chosen by what the seat HAS, never by its name: a pin that is a link into
+# `release.sh`'s releases is the pin road; anything else keeps the old road unchanged.
+PIN_LINK="${YMIR_RUNTIME_DIR:-$HOME/ymir-runtime}"
+PIN_BASE="${YMIR_RELEASES:-${XDG_DATA_HOME:-$HOME/.local/share}/ymir}"
+RELEASE_SH="$SELF_DIR/release.sh"
+update_road() {  # → pin · current
+  local real rels
+  if [ -L "$PIN_LINK" ] && [ -d "$PIN_BASE/releases" ]; then
+    real="$(release_real "$PIN_LINK")"; rels="$(release_real "$PIN_BASE/releases")"
+    if [ "$real" != "$rels" ] && release_under "$real" "$rels" && [ -d "$real" ]; then printf 'pin'; return 0; fi
+  fi
+  printf 'current'
+}
+ROAD="$(update_road)"
+running_sha() {  # the release this seat runs, read from the link its road moves
+  if [ "$ROAD" = pin ]; then
+    local p; p="$(release_real "$PIN_LINK")"
+    [ -n "$p" ] && [ -d "$p" ] && printf '%s' "${p##*/}"
+    return 0
+  fi
+  release_current
+}
+running_link() { if [ "$ROAD" = pin ]; then printf '%s' "$PIN_LINK"; else printf '%s' "$YMIR_CURRENT_LINK"; fi; }
+# The desk (plan 271): while the operator is in a call no service is restarted. `release.sh flip`
+# restarts the release's services and does not ask the desk, so the loop asks before it calls it.
+desk_holder() {
+  [ -r "$ROOT/bin/desk/in-call.sh" ] || return 0
+  bash "$ROOT/bin/desk/in-call.sh" holder 2>/dev/null | head -1
+}
+pin_rollback() {  # [<sha>] — back through release.sh; the pin moves, but nothing restarts while the desk is held
+  local hold restart="${YMIR_RELEASE_RESTART:-on}"
+  hold="$(desk_holder)"
+  if [ -n "$hold" ]; then
+    restart=off
+    say "DESK,held,$hold — the pin moves back, and no service restarts while the desk is held"
+  fi
+  if [ -n "${1-}" ]; then YMIR_RELEASE_RESTART="$restart" bash "$RELEASE_SH" flip "$1"
+  else YMIR_RELEASE_RESTART="$restart" bash "$RELEASE_SH" rollback; fi
+}
+
 HOLD="$ROOT/state/.update-hold"
 STATUS="$ROOT/state/update-loop.status"
 PROVE_LOG="${TMPDIR:-/tmp}/ul-prove.log"
@@ -181,12 +226,12 @@ cmd_decide() {  # [<sha|ref>]
   full="$(git -C "$ROOT" rev-parse --verify --quiet "${ref}^{commit}" 2>/dev/null)" \
     || die "$ref names no commit in $ROOT"
   id="${full:0:12}"
-  running="$(release_current 2>/dev/null || true)"
+  running="$(running_sha 2>/dev/null || true)"
   state="$(proof_state "$id" "$running")"
   say "decide[1]{candidate,running,verdict,why}:"
   say "  \"$id\",\"${running:-unset}\",\"$state\",\"$(proof_why "$id")\""
   case "$state" in
-    up-to-date)            say "detail,nothing to do,$id is what $YMIR_CURRENT_LINK already names" ; exit 0 ;;
+    up-to-date)            say "detail,nothing to do,$id is what $(running_link) already names" ; exit 0 ;;
     already-proven)        say "detail,flip,$id is proven — the loop flips the release and does not prove it again" ; exit 0 ;;
     already-proven-fail)   say "detail,hold,$id is proven RED; it is not proven again for this sha — re-prove on purpose with: bin/engine/update-loop.sh prove $id --force" ; exit 4 ;;
     *)                     say "detail,prove once,$id has no proof; the first pass proves it once and records it, and no later pass repeats that" ; exit 0 ;;
@@ -242,7 +287,7 @@ case "$VERB" in
   check)
     cd "$ROOT"
     git fetch origin main >/dev/null 2>&1 || true
-    run_sha="$(release_current 2>/dev/null || true)"
+    run_sha="$(running_sha 2>/dev/null || true)"
     [ -n "$run_sha" ] || run_sha="unset"
     main_sha="$(git rev-parse --short=12 origin/main 2>/dev/null || git rev-parse --short=12 main 2>/dev/null || echo unknown)"
     printf 'running,"%s",main,"%s"\n' "$run_sha" "$main_sha"
@@ -253,12 +298,12 @@ case "$VERB" in
   proof-record) cmd_proof_record "${POS:-}" ;;
   prove)    cmd_prove "${POS:-origin/main}" ;;
   status)
-    cur="$(release_current 2>/dev/null || true)"
+    cur="$(running_sha 2>/dev/null || true)"
     [ -n "$cur" ] || cur="unset"
     if [ "$JSON" = 1 ]; then
-      printf '{"running":"%s"}\n' "$cur"
+      printf '{"running":"%s","road":"%s"}\n' "$cur" "$ROAD"
     else
-      printf 'running,"%s"\n' "$cur"
+      printf 'running,"%s",road,"%s"\n' "$cur" "$ROAD"
     fi
     exit 0
     ;;
@@ -306,6 +351,11 @@ UNIT
     exit 0
     ;;
   rollback)
+    if [ "$ROAD" = pin ]; then
+      pin_rollback "$TO"; rc=$?
+      if [ $rc -eq 0 ]; then say "rolled back to $(running_sha) through release.sh"; else say "rollback FAIL,release.sh exited $rc"; fi
+      exit $rc
+    fi
     if [ -n "$TO" ]; then
       "$SELF_DIR/release-flip.sh" "$TO" --no-window >/dev/null 2>&1 || true
       say "rolled back to $TO"
@@ -332,7 +382,8 @@ cd "$ROOT"
 git fetch origin main >/dev/null 2>&1 || true
 
 # stage 1 LOOK
-run_sha="$(release_current 2>/dev/null || true)"
+say "ROAD,$ROAD,$(running_link)"
+run_sha="$(running_sha 2>/dev/null || true)"
 [ -n "$run_sha" ] || run_sha="unset"
 main_full="$(git rev-parse origin/main 2>/dev/null || git rev-parse HEAD)"
 main_id="${main_full:0:12}"
@@ -368,7 +419,11 @@ if [ "$state" = "already-proven-fail" ]; then
 fi
 
 # STAGE
-"$SELF_DIR/release-build.sh" "$main_full" >/tmp/ul-build.log 2>&1
+if [ "$ROAD" = pin ]; then
+  bash "$RELEASE_SH" build --ref "$main_full" >"${TMPDIR:-/tmp}"/ul-build.log 2>&1
+else
+  "$SELF_DIR/release-build.sh" "$main_full" >"${TMPDIR:-/tmp}"/ul-build.log 2>&1
+fi
 rc=$?
 if [ $rc -ne 0 ]; then
   say "STAGE,FAIL,build exited $rc"
@@ -403,29 +458,66 @@ esac
 
 # FLIP
 prev="$run_sha"
-"$SELF_DIR/release-flip.sh" "$main_id" ${WINDOW:+--window "$WINDOW"} >/tmp/ul-flip.log 2>&1
-rc=$?
-if [ $rc -ne 0 ]; then
-  say "FLIP,FAIL,$rc"
-  exit 1
+if [ "$ROAD" = pin ]; then
+  hold="$(desk_holder)"
+  if [ -n "$hold" ]; then
+    say "HOLD,desk in a call,$main_id is built and proven, but $hold holds the desk — no flip and no restart now; the next pass flips it"
+    exit 4
+  fi
+  bash "$RELEASE_SH" flip "$main_id" >"${TMPDIR:-/tmp}"/ul-flip.log 2>&1
+  rc=$?
+  if [ $rc -ne 0 ]; then
+    if [ "$(running_sha 2>/dev/null || true)" != "$prev" ]; then
+      pin_rollback >"${TMPDIR:-/tmp}"/ul-rollback.log 2>&1 || true
+      say "FLIP,FAIL,$rc — the pin had moved; rolled back to $prev through release.sh"
+    else
+      say "FLIP,FAIL,$rc"
+    fi
+    exit 1
+  fi
+else
+  "$SELF_DIR/release-flip.sh" "$main_id" ${WINDOW:+--window "$WINDOW"} >"${TMPDIR:-/tmp}"/ul-flip.log 2>&1
+  rc=$?
+  if [ $rc -ne 0 ]; then
+    say "FLIP,FAIL,$rc"
+    exit 1
+  fi
 fi
 say "FLIP,ok,$prev -> $main_id"
 
 # MEND
-"$ROOT/bin/agents/groa-update.sh" >/tmp/ul-groa.log 2>&1 || true
-"$ROOT/bin/agents/eir-doctor.sh" check >/tmp/ul-eir.log 2>&1 || true
+"$ROOT/bin/agents/groa-update.sh" >"${TMPDIR:-/tmp}"/ul-groa.log 2>&1 || true
+"$ROOT/bin/agents/eir-doctor.sh" check >"${TMPDIR:-/tmp}"/ul-eir.log 2>&1 || true
 say "MEND,ok,groa+eir"
 
 # WITNESS
-"$SELF_DIR/release-health.sh" "$YMIR_CURRENT_LINK" >/tmp/ul-health.log 2>&1
-rc=$?
-if [ $rc -ne 0 ]; then
-  # rollback
-  "$SELF_DIR/release-flip.sh" "$prev" --no-window >/dev/null 2>&1 || true
-  say "WITNESS,FAIL,rolled back to $prev"
-  exit 1
+# On the pin road `release.sh build` already proved every app in the release, and `release-health.sh`
+# judges only the old road's shelf (it refuses a dir outside ~/ymir-releases). So the witness there is
+# what the flip itself reports: the pin names the candidate, and no service refused its restart.
+if [ "$ROAD" = pin ]; then
+  why=""
+  now_sha="$(running_sha 2>/dev/null || true)"
+  [ "$now_sha" = "$main_id" ] || why="the pin names ${now_sha:-nothing}, not $main_id"
+  if [ -z "$why" ] && grep -qF ',"FAIL",' "${TMPDIR:-/tmp}"/ul-flip.log 2>/dev/null; then
+    why="a service refused its restart: $(grep -F ',"FAIL",' "${TMPDIR:-/tmp}"/ul-flip.log | head -3 | cut -d, -f1 | tr -d ' "' | tr '\n' ' ')"
+  fi
+  if [ -n "$why" ]; then
+    pin_rollback >"${TMPDIR:-/tmp}"/ul-rollback.log 2>&1 || true
+    say "WITNESS,FAIL,${why% } — rolled back to $prev through release.sh"
+    exit 1
+  fi
+  say "WITNESS,ok,the pin names $main_id and every service restart was accepted"
+else
+  "$SELF_DIR/release-health.sh" "$YMIR_CURRENT_LINK" >"${TMPDIR:-/tmp}"/ul-health.log 2>&1
+  rc=$?
+  if [ $rc -ne 0 ]; then
+    # rollback
+    "$SELF_DIR/release-flip.sh" "$prev" --no-window >/dev/null 2>&1 || true
+    say "WITNESS,FAIL,rolled back to $prev"
+    exit 1
+  fi
+  say "WITNESS,ok,all doors"
 fi
-say "WITNESS,ok,all doors"
 
 # mend/fleet/home rows (best effort)
 say "MEND-GREEN,ok,no mechanical mends declared"

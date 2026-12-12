@@ -31,6 +31,8 @@ mkdir -p "$T/tmp"; export TMPDIR="$T/tmp"
 export YMIR_HOME="$T/ymirhome" YMIR_RELEASES_DIR="$T/releases" YMIR_CURRENT_LINK="$T/current" \
        YMIR_SHARED_DIR="$T/shared" YMIR_PROOFS_DIR="$T/proofs" XDG_STATE_HOME="$T/state" \
        YMIR_HEAVY_SLOT="$T/state/heavy-slot.lock" YMIR_HEAVY_SLOT_HELD=0
+# this fixture is an OLD-road seat: no pin here, so the seat's own ~/ymir-runtime never chooses the road
+export YMIR_RUNTIME_DIR="$T/no-pin" YMIR_RELEASES="$T/no-pin-releases"
 mkdir -p "$YMIR_HOME/config" "$T/repo/bin/engine" "$T/repo/bin/gates"
 
 # ── the fixture: a git checkout whose origin/main is HEAD ────────────────────
