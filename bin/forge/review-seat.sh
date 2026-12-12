@@ -364,7 +364,7 @@ cmd_ensure() {
         --append-system-prompt "$ROLE_FILE" --append-system-prompt "$charter" 2>&1 >/dev/null)" || {
       die "herdr agent start failed for pane $pane_out (model $model, shape $start_shape) — $(first_error_line "$start_err")"; }
   else
-    start_err="$(herdr agent start reviewer --cwd "$clone" --no-focus -- --model "$model" \
+    start_err="$(herdr agent start reviewer --cwd "$clone" --no-focus -- pi --model "$model" \
         --append-system-prompt "$ROLE_FILE" --append-system-prompt "$charter" 2>&1 >/dev/null)" || {
       die "herdr agent start failed in $clone (model $model, shape $start_shape) — $(first_error_line "$start_err")"; }
     # 0.7.x makes its own pane; adopt it so every later check reads the seat that really exists.

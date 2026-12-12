@@ -80,7 +80,7 @@ unlock_clock() {
 # the briefs the review seat and the dispatch write for each errand (hodd/data/<errand>/brief|prompt|context.md).
 # They were committed by hand ("sync the uncommitted record by name") whenever someone noticed. They are records,
 # never scratch, so the clock commits them BY NAME, as it commits the runes.
-RECORDS='^(hodd/memory/runes_audit\.md|hodd/rooms/.*\.jsonl|hodd/memory/daily/.*\.md|hodd/memory/comms/.*\.jsonl|hodd/memory/mail/[^/]+\.jsonl|hodd/machines/[^/]+/[^/]+\.(yaml|md)|hodd/identity/(names|services)\.yaml|hodd/data/[^/]+/(brief|prompt|context)\.md)$'
+RECORDS='^(hodd/memory/runes_audit\.md|hodd/rooms/.*\.jsonl|hodd/memory/daily/.*\.md|hodd/memory/comms/.*\.jsonl|hodd/memory/mail/[^/]+\.jsonl|hodd/memory/well/.*\.jsonl|hodd/machines/[^/]+/[^/]+\.(yaml|md)|hodd/identity/(names|services)\.yaml|hodd/data/[^/]+/(brief|prompt|context)\.md)$'
 # a tracked record that changed, or a NEW record of the same kinds (a new errand's brief)
 rec=$( { git status --porcelain | grep -v '^??' | awk '{print $2}'; git status --porcelain --untracked-files=all | sed -n 's/^?? //p'; } | grep -E "$RECORDS")
 # The mail logs travel only through the redaction filter. If it is not seated (setup above failed), they are left
