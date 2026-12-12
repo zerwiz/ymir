@@ -29,8 +29,8 @@ machine the house already has.
    it out into a scratch worktree.
 6. It runs the commands in order, each with its own timeout. A timeout is a failure.
 7. It posts `success`, or `failure` with a description naming the first command that failed, for
-   example `failed (exit 1): bash ymir/tools/style-guard.test.sh` or
-   `timed out after 900s: bash bin/gates/run-gates.sh tree`.
+   example `failed (exit 1): bash <the repo's style test>` or
+   `timed out after 900s: bash <the repo's tree gate>`.
 
 A pass that dies leaves its `pending` behind. The next pass takes that head over and finishes it
 without posting `pending` again. A pass that cannot fetch a head posts no verdict and tries again
