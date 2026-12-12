@@ -75,21 +75,15 @@ chk "todos.sh reopen" "pending" "$(python3 -c "import json,sys;print(json.load(o
 # The LIVE face is bin/mcp/ymir-mcp.py (every installed config names it); the decoy bin/seat copy is gone.
 chk "the live MCP face keeps no store of its own" "0" "$(grep -c '_todo_save\|_todo_path' "$repo/bin/mcp/ymir-mcp.py")"
 chk "the seat copy is only a pointer to the live face" "0" "$(grep -c "_todo\|FastMCP" "$repo/bin/seat/ymir-mcp.py")"
-# clear: remove from the tail, tell the truth (three tasks -> none remain, and the answer says 3).
+# The face's own `todo` door (list · add · update · remove · clear) left with plan 348 (#923): the harness's own todo
+# is the road now, and this test called the gone door wherever the mcp SDK was installed (the heart, every seat) —
+# red there and a SKIP on CI, which has no SDK. What still stands is that the face carries no such door, so a second
+# writer cannot return under the old name; and clearing through the ONE writer, from the tail, leaves nothing.
+chk "the live MCP face carries no todo door of its own (plan 348)" "0" "$(grep -c '^def todo(' "$repo/bin/mcp/ymir-mcp.py")"
 for t in a b c; do YMIR_HOME="$th" bash "$repo/bin/records/todos.sh" add "$t" >/dev/null 2>&1; done
-if python3 -c "import mcp" 2>/dev/null; then
-  out="$(YMIR_HOME="$th" python3 - "$repo" <<'PY' 2>&1
-import importlib.util, sys
-spec = importlib.util.spec_from_file_location("face", sys.argv[1] + "/bin/mcp/ymir-mcp.py"); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-print(m.todo(action="clear"))
-PY
-)"
-  # a, b, c plus the earlier "a task" = 4 rows
-  chk "clear reports the true count" "cleared 4 task(s)" "$out"
-  chk "and nothing remains" "0" "$(python3 -c "import json,sys;print(len(json.load(open(sys.argv[1]))))" "$th/state/todos.json")"
-else
-  echo "skip clear (the mcp SDK is not installed here)"
-fi
+# a, b, c plus the earlier "a task" = 4 rows; removed from the highest index down so no removal shifts a row still owed
+for i in 3 2 1 0; do YMIR_HOME="$th" bash "$repo/bin/records/todos.sh" remove "$i" >/dev/null 2>&1; done
+chk "clearing through the one writer, from the tail, leaves nothing" "0" "$(python3 -c "import json,sys;print(len(json.load(open(sys.argv[1]))))" "$th/state/todos.json")"
 
 # 7. Gróa records what it found (daily log + Runes + well when the tree moved) and is silent when nothing moved.
 #
