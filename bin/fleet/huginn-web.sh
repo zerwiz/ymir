@@ -26,11 +26,13 @@
 # Exit: 0 ready · 1 a tool is down or a step failed · 2 usage.
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# the home, from the one resolver (defaults-guard): env, then the recorded choice, then the one default
+_HOME_DIR=""; . "$HERE/../vault/hoard-lib.sh" 2>/dev/null && ymir_home_root _HOME_DIR
 
 cfg() {  # cfg KEY default — env first, then the home's huginn.env, then the default
   local k="$1" d="$2" v="${!1:-}" f line
   if [ -z "$v" ]; then
-    f="${YMIR_HOME:-$HOME/Documents/ymirhome}/config/huginn.env"
+    f="${_HOME_DIR:-/nonexistent}/config/huginn.env"
     [ -r "$f" ] && line="$(grep -E "^[[:space:]]*$k=" "$f" | tail -1)" && v="$(printf '%s' "${line#*=}" | sed -E "s/^[\"']//; s/[\"']\$//")"
   fi
   printf '%s' "${v:-$d}"
