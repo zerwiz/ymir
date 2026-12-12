@@ -18,6 +18,8 @@ says whether the work is OWED: commits on no remote, or a branch no pull request
   landing_owed.py clock [--state DIR] [--hours 24] [--days 14] [--max 40] [--dry-run]
         the daily landing clock: every errand that finished more than --hours ago with no pull request is named in
         ONE wake, and each errand is named once (plan 404: a standing fault rings once). Exit 3 when it woke.
+        A report with no `## Record` block, or no report at all, is read from git: the errand's own branch.
+        The same verb behind the front door: `ymir landing clock`.
 
 Owed means one of:  unpushed (commits on no remote) · push refused · parked, no PR · pushed, no PR · PR state unread.
 A report whose line or status names an OPEN or MERGED pull request is landed; a closed, unmerged PR lands nothing.
@@ -121,6 +123,8 @@ def record(text: str) -> dict:
         if where.startswith(w):
             out["where"] = w
             break
+    if out.get("branch"):  # a hand-written record quotes it and adds the worktree after
+        out["branch"] = out["branch"].split()[0].strip("`*,")
     if out.get("branch") in ("detached", "HEAD", ""):
         out.pop("branch", None)
     out["has_commit"] = bool(out.get("commit")) and not out.get("commit", "").startswith("none")
@@ -170,6 +174,42 @@ def refused_record(state: Path, errand: str) -> dict:
         return {}
 
 
+def meta_of(state: Path, errand: str) -> dict:
+    try:
+        text = (state / f"{errand}.meta").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return {}
+    return dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
+
+
+def git_work(meta: dict, errand: str) -> dict:
+    """The errand's branch as git holds it: what a report with no Record block cannot say. {} when there is no
+    branch of its own or nothing on it that the base lacks. A scout (a judge) has no branch to land."""
+    repo = meta.get("project", "")
+    if meta.get("kind") == "scout" or not repo or not Path(repo).is_dir():
+        return {}
+
+    def git(*args: str, at: str = repo) -> tuple[int, str]:
+        return run(["git", "-C", at, *args], timeout=10)
+
+    branch = f"eindri/{errand}"
+    if git("rev-parse", "-q", "--verify", f"refs/heads/{branch}")[0] != 0:
+        tree = meta.get("worktree", "")
+        branch = git("branch", "--show-current", at=tree)[1] if Path(tree).is_dir() else ""
+        if branch in ("", "main", "master"):
+            return {}
+    for base in ("refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master", "main"):
+        rc, out = git("cherry", base, f"refs/heads/{branch}")
+        if rc == 0:
+            break
+    else:
+        return {}
+    if not any(line.startswith("+") for line in out.splitlines()):
+        return {}
+    rc, local = git("rev-list", "--count", f"refs/heads/{branch}", "--not", "--remotes")
+    return {"branch": branch, "repo": repo, "where": "local only" if rc != 0 or local != "0" else "pushed"}
+
+
 def owed_for(state: Path, errand: str, check: bool = True, hint: str = "") -> dict | None:
     """The errand's owed row, or None when its work is landed or there is nothing to land."""
     shelf = state / "eindri-reports" / f"{errand}.md"
@@ -182,6 +222,9 @@ def owed_for(state: Path, errand: str, check: bool = True, hint: str = "") -> di
     except OSError:
         status = ""
     rec = record(text)
+    meta = meta_of(state, errand)
+    if meta.get("kind") == "scout":  # a judge's record names the head it judged, not work to land (#1084)
+        rec = {}
     refused = refused_record(state, errand)
     said_refused = bool(REFUSED.search(hint) or REFUSED.search(text.split("\n", 1)[0]))
     branch = rec.get("branch") or refused.get("branch", "")
@@ -189,6 +232,10 @@ def owed_for(state: Path, errand: str, check: bool = True, hint: str = "") -> di
         m = BRANCH_IN_TEXT.search(hint) or BRANCH_IN_TEXT.search(text)
         branch = m.group(1).rstrip(".,;") if m else ""
     repo = rec.get("repo") or refused.get("repo", "")
+    work = git_work(meta, errand) if not (rec.get("has_commit") and branch and repo) else {}
+    branch, repo = branch or work.get("branch", ""), repo or work.get("repo", "")
+    if not Path(repo or "/nonexistent").is_dir():  # a removed worktree: its project still knows the remote
+        repo = meta.get("project", "") or repo
     # a pull request named in the line, the shelf or the status (the gather writes `done: shipped in PR <url>`)
     urls = PR_URL.findall(hint) + PR_URL.findall(status) + PR_URL.findall(text)
     if urls:
@@ -197,7 +244,7 @@ def owed_for(state: Path, errand: str, check: bool = True, hint: str = "") -> di
         for url in dict.fromkeys(urls):
             if pr_state(url) in ("OPEN", "MERGED"):
                 return None
-    if not rec.get("has_commit") and not refused and not said_refused:
+    if not rec.get("has_commit") and not work and not refused and not said_refused:
         return None                                    # nothing was committed: a report, not work to land
     if check and branch and repo:
         found = pr_for(repo, branch)
@@ -205,9 +252,11 @@ def owed_for(state: Path, errand: str, check: bool = True, hint: str = "") -> di
             return None
     else:
         found = None
-    where = rec.get("where", "")
+    where = rec.get("where", "") or work.get("where", "")
     if refused or said_refused:
         why = "push refused" + (f": {refused['why']}" if refused.get("why") else "")
+    elif work and check and found is None and slug_of(repo):
+        why = "PR state unread"    # a merged branch is often deleted on the remote: git alone cannot say
     elif where == "local only":
         why = "unpushed: its commits are on no remote"
     elif where == "parked":
@@ -326,7 +375,7 @@ def finished(state: Path, errand: str) -> bool:
         lines = [l for l in (state / f"{errand}.status").read_text(encoding="utf-8", errors="replace").splitlines() if l.strip()]
     except OSError:
         return False
-    return bool(lines) and lines[-1].split(":", 1)[0].strip() in ("done", "unproven")
+    return bool(lines) and lines[-1].split(":", 1)[0].strip() in ("done", "unproven", "failed")
 
 
 def cmd_clock(args: list[str]) -> int:
@@ -356,13 +405,20 @@ def cmd_clock(args: list[str]) -> int:
     now = time.time()
     me = socket.gethostname().split(".")[0]
     seen_dir = st / "landing" / "clock"
+    # an errand finished when its report was written; one that filed none, when its status last changed
+    ends = {p.stem: p.stat().st_mtime for p in st.glob("*.status")}
+    ends.update({p.stem: p.stat().st_mtime for p in shelves.glob("*.md")} if shelves.is_dir() else {})
     candidates = []
-    for p in sorted(shelves.glob("*.md"), key=lambda p: p.stat().st_mtime) if shelves.is_dir() else []:
-        age = now - p.stat().st_mtime
+    for errand, end in sorted(ends.items(), key=lambda kv: kv[1]):
+        age = now - end
         if age < hours * 3600 or age > days * 86400:
             continue
-        errand = p.stem
-        if (seen_dir / errand).exists() or not finished(st, errand):
+        try:
+            mark = (seen_dir / errand).read_text(encoding="utf-8").split()
+        except OSError:
+            mark = []
+        # a named errand rings once; a landed one is asked again only when it has finished anew
+        if (mark and (mark[0] != "landed" or mark[1:2] == [str(int(end))])) or not finished(st, errand):
             continue
         candidates.append((errand, age))
     named, unread, asked = [], 0, 0
@@ -372,10 +428,13 @@ def cmd_clock(args: list[str]) -> int:
         asked += 1
         row = owed_for(st, errand, check=True)
         if not row:
+            if not dry:  # asked once: a landed errand must not eat the GitHub budget and starve the next
+                seen_dir.mkdir(parents=True, exist_ok=True)
+                (seen_dir / errand).write_text(f"landed {int(ends[errand])}\n", encoding="utf-8")
             continue
         if row["machine"] and row["machine"] != me and not Path(row["repo"] or "/nonexistent").is_dir():
             continue                                   # another seat's errand: that seat's clock names it
-        if row["why"] == "pushed, PR state unread":
+        if row["why"].endswith("PR state unread"):
             unread += 1                                # never named on a question nobody answered; next run asks again
             continue
         named.append((row, age))

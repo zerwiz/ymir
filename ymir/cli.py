@@ -30,6 +30,7 @@ DOORS: dict[str, tuple[tuple[str, ...], str]] = {
     "sessions": (("bin/records/sessions.sh",), "every agent session, from every tool; the fleet scanner"),
     "work": (("bin/fleet/work.sh",), "the work road: mode, models per role, send an ask, intake"),
     "projects": (("bin/records/projects.sh",), "every project: worktrees, PRs, kit"),
+    "landing": (("bin/forge/landing_owed.py",), "finished work with no PR: owed · clock · refused"),
     "hermes": ((), "Ymir in Hermes: seat · doctor · wait-worker"),
     "wait-worker": (("wait-worker",), "a finished herdr worker wakes the Hermes session that asked"),
 }
@@ -49,6 +50,8 @@ def _door(argv: Sequence[str]) -> int | None:
     if verb in ("hermes", "wait-worker"):
         env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(Path(root) / "src"), env.get("PYTHONPATH")]))
         command = [sys.executable, "-m", "ymir_runtime.hermes", *target, *words]
+    elif target[0].endswith(".py"):
+        command = [sys.executable, str(Path(root) / target[0]), *words]
     else:
         command = ["bash", str(Path(root) / target[0]), *words]
     return proc.passthrough(command, env)
