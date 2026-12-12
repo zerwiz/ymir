@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# defaults-guard: prose-only — $YMIR_HOME appears here only in help, messages or fixtures; nothing here resolves the home
 """night_report.py — what the fleet did overnight, written for the operator to read in the morning.
 
 The door is `bin/day/night-report.sh`; this file is its logic (stdlib only, PyYAML when present).

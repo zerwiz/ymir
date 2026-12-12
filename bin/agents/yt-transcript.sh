@@ -83,8 +83,8 @@ if [ -r "$ROOT/bin/vault/hoard-lib.sh" ]; then
   hoard_root HOARD
   hoard_state_dir STATE_ROOT
 fi
-: "${HOARD:=${YMIR_HOARD:-${YMIR_HOME:-$HOME/Documents/ymirhome}/hodd}}"
-: "${STATE_ROOT:=${YMIR_STATE_DIR:-${YMIR_HOME:-$HOME/Documents/ymirhome}/state}}"
+# the home is the resolver's answer, never a guess here (defaults-guard)
+[ -n "${HOARD:-}" ] && [ -n "${STATE_ROOT:-}" ] || { printf 'yt-transcript: the home did not resolve (bin/vault/hoard-lib.sh; set YMIR_HOME)\n' >&2; exit 1; }
 
 [ -n "$OUT" ] || OUT="$HOARD/docs/research/transcripts"
 KEEP_DIR="${KEEP_DIR:-$OUT}"

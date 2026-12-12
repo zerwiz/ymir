@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# defaults-guard: prose-only — $YMIR_HOME appears here only in help, messages or fixtures; nothing here resolves the home
 #
 # cache: tree — this ward's verdict is a pure function of the tracked tree (no $YMIR_HOME read,
 # no service, no clock, no network), so bin/gates/guards.sh may cache its PASS against the

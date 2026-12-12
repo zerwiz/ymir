@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# defaults-guard: prose-only — $YMIR_HOME appears here only in help, messages or fixtures; nothing here resolves the home
 """runtime-roots.py — the ward over every harness ROOT config Ymir writes (plan 248 P2, RULES/51).
 
 A root agent loads the pinned runtime, never a working tree. This reads each root config a harness keeps in

@@ -14,7 +14,8 @@ STATE="${BROKK_STATE_OVERRIDE:-${XDG_STATE_HOME:-$HOME/.local/state}/ymir}"; HOU
 while [ $# -gt 0 ]; do
   case "$1" in --state) STATE=$2; shift ;; --hours) HOURS=$2; shift ;; esac; shift
 done
-REG="${YMIR_FLEET_REGISTRY:-${YMIR_HOME:-$HOME/Documents/ymirhome}/hodd/data/fleet.json}"
+_fd_home=""; . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../vault/hoard-lib.sh" 2>/dev/null && ymir_home_root _fd_home
+REG="${YMIR_FLEET_REGISTRY:-${_fd_home:-/nonexistent}/hodd/data/fleet.json}"
 mkdir -p "$STATE/.forge-seen" 2>/dev/null
 CACHE="$STATE/.forge-dark.cache"
 now=$(date +%s)

@@ -305,7 +305,9 @@ def heart_kept(question: str, ask=None):
     spec = hosts[seat]
     dest = f"{spec['user']}@{spec.get('tailnet') or spec.get('lan') or seat}" if spec.get("user") else (spec.get("tailnet") or seat)
     code = ("import sys,json,re,os,pathlib;q=re.sub(r'[^a-z0-9]+',' ',sys.argv[1].lower()).strip();"
-            "h=os.environ.get('YMIR_HOME') or os.path.expanduser('~/Documents/ymirhome');"
+            "c=pathlib.Path(os.environ.get('XDG_CONFIG_HOME') or pathlib.Path.home()/'.config','ymir','home');"
+            "h=os.environ.get('YMIR_HOME') or (c.read_text().split() or [''])[0] if c.is_file() else os.environ.get('YMIR_HOME');"
+            "h=h or str(pathlib.Path.home()/'Documents'/'ymirhome');"
             "[print(json.dumps(m)) for f in pathlib.Path(h,'hodd/library/research').rglob('*.md') "
             "for m in [dict(l.split(':',1) for l in f.read_text(errors='replace').split('---')[1].splitlines() if ':' in l)] "
             "if re.sub(r'[^a-z0-9]+',' ',m.get('question','').strip().strip('\"').lower()).strip()==q]")
