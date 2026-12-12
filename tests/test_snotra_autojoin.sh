@@ -11,6 +11,9 @@ refute(){ local n=$1; shift; if "$@" >/dev/null 2>&1; then bad "$n" "expected fa
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 export YMIR_HOME="$TMP/home"; mkdir -p "$YMIR_HOME/state/calendar"
 export AUTOJOIN_NOW="2026-10-20T09:00:00+03:00" AUTOJOIN_WINDOW_HOURS=24 AUTOJOIN_MAX_PER_RUN=3
+# 362acc47d (the generic system stays, the operator's values go home) took the ping host out of the
+# code: a ping room is known only by the hosts in AUTOJOIN_PLATFORM_HOSTS. The test was not told.
+export AUTOJOIN_PLATFORM_HOSTS=ping.example.org
 cat > "$TMP/events.json" <<'JSON'
 {"events":[
  {"id":"m1","summary":"Example8 roadmap","start":"2026-10-20T10:00:00+03:00","end":"2026-10-20T11:00:00+03:00","status":"confirmed","busy":true,"conference_url":"https://meet.google.com/abc-defg-hij","workspace":"work","account":"work"},
