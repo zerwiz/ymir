@@ -288,6 +288,10 @@ cmd_ensure() {
         printf 'review-seat: the dead pane %s could not be closed — raising a fresh agent beside it\n' "$dead" >&2
       fi
     done <<< "$(seat_panes "$clone" dead)"
+    # THE ROOM MAY HAVE GONE WITH ITS LAST PANE (measured on the heart, 2026-12-12): herdr removes a workspace when
+    # its last pane closes, so a reap that emptied the room left `ws` naming a workspace that no longer exists, and
+    # every pass died on "the room wC0 gave no pane for the judge". Ask again; an empty answer makes a fresh room.
+    ws="$(seat_room)"
   fi
   # The model is resolved for THIS seat, and named only if the catalogue lists it.
   # A SEAT CARRIES NO SECOND TOOLKIT: the clone ships its own `.pi/extensions` and settings.json

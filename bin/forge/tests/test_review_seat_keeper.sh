@@ -54,14 +54,20 @@ case "$a $b" in
       printf '{"error":{"code":"agent_not_found","message":"agent target %s not found"},"id":"cli:agent:get"}\n' "$pane" >&2
       exit 1 ;;
   "pane list") cat "$S/panes.json" 2>/dev/null || printf '{"result":{"panes":[]}}\n' ;;
-  "pane close") printf '%s\n' "${1:-}" >>"$S/closed" ;;
+  "pane close") printf '%s\n' "${1:-}" >>"$S/closed"
+      # herdr drops a workspace when its last pane closes; the fixture does so when asked to
+      [ -f "$S/close-empties-room" ] && printf '{"result":{"workspaces":[]}}\n' >"$S/workspaces.json" ;;
   "pane read") cat "$S/pane-${1:-}.txt" 2>/dev/null || true ;;
   "workspace list") cat "$S/workspaces.json" 2>/dev/null || printf '{"result":{"workspaces":[]}}\n' ;;
   "workspace create")
       printf '%s\n' "$*" >"$S/ws-create"
+      printf '{"result":{"workspaces":[{"workspace_id":"wRev","label":"review"}]}}\n' >"$S/workspaces.json"
       printf '{"result":{"workspace":{"workspace_id":"wRev"}}}\n' ;;
   "tab create")
       printf '%s\n' "$*" >"$S/tab-create"
+      if [ -f "$S/close-empties-room" ] && ! grep -q '"wRev"' "$S/workspaces.json"; then
+        printf '{"error":{"code":"workspace_not_found","message":"workspace wRev not found"}}\n'; exit 0
+      fi
       printf '{"result":{"root_pane":{"pane_id":"wRev:pNEW"}}}\n' ;;
   "agent start")
       printf '%s\n' "$*" >"$S/agent-start"
@@ -215,6 +221,17 @@ case "$out" in *'"wRev:pLIVE"'*'"idle"'*) ok "the live seat's own pane and state
   *) bad "the live seat's own pane and state are reported" "$out" ;; esac
 [ -s "$FIX/closed" ] && bad "a live seat was closed" "$(cat "$FIX/closed")" || ok "a live seat was never closed"
 [ -f "$FIX/tab-create" ] && bad "a second agent was raised beside a live seat" || ok "no second agent was raised beside a live seat"
+
+# ── 9 · a reap that empties the room: the room is made again, not named after it is gone ─────────
+reset
+shell_pane
+: >"$FIX/close-empties-room"
+out="$(seat ensure --clone "$clone")"; rc=$?
+[ "$rc" = 0 ] && ok "a reap that closes the room's last pane still raises the seat (exit 0)" \
+              || bad "a reap that closes the room's last pane still raises the seat" "rc=$rc — $out"
+case "$out" in *"gave no pane"*) bad "the keeper no longer asks a vanished room for a pane" "$out" ;;
+  *) ok "the keeper no longer asks a vanished room for a pane" ;; esac
+[ -f "$FIX/ws-create" ] && ok "the vanished review room is made again" || bad "the vanished review room is made again"
 
 printf '\nreview-seat keeper: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
