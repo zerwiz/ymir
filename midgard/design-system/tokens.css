@@ -79,6 +79,12 @@
   --ymir-space-6: 32px;
   --ymir-space-7: 48px;
 
+  /* Targets: a control is at least --ymir-target tall. A fine pointer (a mouse) gets the compact 32 px; a coarse one
+     (a finger) gets 44 px, by the media query below. WCAG 2.5.8 asks 24 px; 2.5.5 (AAA) asks 44 px for touch. */
+  --ymir-tap: 44px;        /* a finger */
+  --ymir-tap-fine: 32px;   /* a mouse or a pen */
+  --ymir-target: var(--ymir-tap-fine);
+
   --ymir-radius: 8px;
   --ymir-radius-panel: 12px;
   --ymir-border: 1px solid var(--ymir-steel-1);
@@ -129,6 +135,11 @@
 .status-warn  { color: var(--ymir-warn);  background: var(--ymir-warn-dim); }
 .status-danger{ color: var(--ymir-danger-text); background: var(--ymir-danger-dim); } /* was --ymir-danger: 3.69:1 on its wash */
 .status-info  { color: var(--ymir-info);  background: var(--ymir-info-dim); }
+
+/* A finger needs the full target; a mouse keeps the compact one. */
+@media (pointer: coarse) {
+  :root { --ymir-target: var(--ymir-tap); }
+}
 
 @media (prefers-reduced-motion: reduce) {
   * { transition-duration: 120ms !important; animation-duration: 120ms !important; }

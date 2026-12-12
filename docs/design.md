@@ -346,8 +346,10 @@ All components read tokens from `tokens.css`; color-only states are forbidden
 
 ## 7. Accessibility & implementation notes
 
-- AA contrast enforced (tokens guarantee it), focus = bronze chisel ring, target
-  size ≥44px, keyboard-first with all views reachable.
+- AA contrast enforced (tokens guarantee it), focus = bronze chisel ring, keyboard-first with all views reachable.
+- **Targets:** a control is at least `var(--ymir-target)` tall: 44 px (`--ymir-tap`) under a coarse pointer (a finger),
+  32 px (`--ymir-tap-fine`) under a fine one (a mouse). A desktop page is not drawn at phone size, and a phone never
+  gets a target under 44 px. Never write either number at a call site.
 - React and Vue consume the **same cloth** — no per-framework color drift.
   `tokens.css` is the single source for both; component styling via CSS vars,
   not hardcoded hex. Sessrúmnir's equivalent is its `@theme` block plus
@@ -381,3 +383,6 @@ All components read tokens from `tokens.css`; color-only states are forbidden
 - **2026-12-12** — the design steward (Eindri, heimdall), at the operator's word (*"Build all"*), relayed by the helm:
   §4.1 gains `s-title` (22 / 28) between `s-mono-l` (18) and `s-display` (28–44), so view and card titles keep their
   size when they move off pixel values; `s-mono-l` is named for section heads too. Source: plan 259 §15.15.
+- **2026-12-12** — the design steward (Eindri, heimdall), at the operator's word (*"Why are the buttons so huge in the
+  new ui pages at top?"*), relayed by the helm: §7's target rule (*target size ≥44px* for every pointer) becomes
+  `--ymir-target` — 44 px for a finger, 32 px for a mouse — with `--ymir-tap` and `--ymir-tap-fine` in `tokens.css`.

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The cloth's type steps climb without a gap or a tie: every step is a size and a line-height the size fits in, and
-the title step sits between the 18 px heading and display.
+the title step sits between the 18 px heading and display; and the targets are 44 px for a finger and a compact
+size for a mouse.
 
 Reads midgard/design-system/tokens.css itself. Run: python3 tests/test_cloth_type.py
 """
@@ -43,6 +44,27 @@ class ClothType(unittest.TestCase):
         display_min = float(re.match(r"clamp\(\s*([\d.]+)px", s["--ymir-s-display"]).group(1))
         self.assertLess(heading, title)
         self.assertLess(title, display_min)
+
+
+class ClothTargets(unittest.TestCase):
+    def test_targets_are_a_finger_and_a_mouse(self):
+        css = TOKENS.read_text(encoding="utf-8")
+        s = steps_all(css)
+        self.assertEqual(s.get("--ymir-tap"), "44px", "a finger needs 44 px (WCAG 2.5.5)")
+        fine = float(re.match(r"([\d.]+)px", s.get("--ymir-tap-fine", "0px")).group(1))
+        self.assertGreaterEqual(fine, 24, "a mouse target under 24 px fails WCAG 2.5.8")
+        self.assertLess(fine, 44)
+        self.assertEqual(s.get("--ymir-target"), "var(--ymir-tap-fine)")
+        self.assertRegex(re.sub(r"/\*.*?\*/", "", css, flags=re.S),
+                         r"@media\s*\(pointer:\s*coarse\)\s*\{\s*:root\s*\{\s*--ymir-target:\s*var\(--ymir-tap\);")
+
+
+def steps_all(css: str) -> dict:
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    out = {}
+    for k, v in re.findall(r"(--ymir-[\w-]+)\s*:\s*([^;]+);", css):
+        out.setdefault(k, v.strip())       # the first declaration is the default; the media query overrides it
+    return out
 
 
 if __name__ == "__main__":
