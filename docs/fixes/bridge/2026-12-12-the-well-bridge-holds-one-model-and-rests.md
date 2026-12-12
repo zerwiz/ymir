@@ -50,3 +50,5 @@ real bridge is held to its budget line (memory in use, memory at rest, idle CPU)
 
 The heart and every seat run the bridge from the pin under `mimir.service`, so it takes effect when the pin moves and
 the helm restarts `mimir.service` (`systemctl --user restart mimir.service`). This errand restarted nothing.
+
+The numbers: `docs/performance/mimir-bridge.md`.
