@@ -62,7 +62,7 @@ bin[55]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "rules.py","'''rules.py — the judgement, deterministic and first (plan 98 §4.2).","tool","wired","keep",0,114,"unproven","-"
   "scanlib.py","'''scanlib.py — what the three scans share (plan 259 §15.8): the home, the seat, one finding's shape, the fleet road.","tool","wired","keep",0,153,"unproven","-"
   "security-audit.sh","security-audit.sh — Vörðr's eyes: WHAT IS THIS MACHINE ACTUALLY EXPOSING?","tool","tested","keep",7,463,"tested","own"
-  "security-view.py","'''security-view.py — the security scan: what the ward already measures, on one page per seat (plan 259 §15.8).","tool","tested","keep",1,301,"tested","own"
+  "security-view.py","defaults-guard: prose-only — $YMIR_HOME appears here only in help, messages or fixtures; nothing here resolves the home","tool","tested","keep",1,302,"tested","own"
   "services-register.sh","services-register.sh — is the register of doors READ, or is it prose?","tool","wired","keep",2,173,"unproven","own"
   "soak-sampler.sh","soak-sampler.sh — the leak ledger: one row per house service and per Electron app, every five","tool","wired","keep",3,645,"unproven","own"
   "test_box_ledger.sh","test_box_ledger.sh — the memory ledger and its four signals (plan 409 §4.1–4.2, 2026-12-11).","tool","wired","keep",2,277,"unproven","-"

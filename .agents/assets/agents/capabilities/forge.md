@@ -24,6 +24,7 @@
 | issue-watch.sh | issue-watch.sh — READ THE ISSUES, and close the ones that are already  | tested | keep (a human or a cron row must run it) |
 | judge-merge.sh | judge-merge.sh — the judge's verdict is the seal: APPROVE merges at on | tested+named | keep (a human or a cron row must run it) |
 | landed-lib.sh | landed-lib.sh — ONE answer to "is this branch already in the base?", s | tested | keep (a human or a cron row must run it) |
+| local-ci.sh | card: | tested | keep (a human or a cron row must run it) |
 | merge-method.sh | merge-method.sh — which `gh pr merge` flag a pull request takes (RULES | tested+named | keep (a human or a cron row must run it) |
 | merge-verdict.sh | merge-verdict.sh — may this PR be merged right now? One question, one  | tested+named | keep (a human or a cron row must run it) |
 | mjollnir-webhook.sh | mjollnir-webhook.sh — HMAC-verified GitHub webhook → Mjollnir (W0018 | tested+named | keep (a human or a cron row must run it) |
@@ -54,17 +55,21 @@
 | ship.sh | ship.sh — the reviewer's merge: the one door that puts a judged PR on  | tested | keep (a human or a cron row must run it) |
 | skillopt-setup.sh | skillopt-setup.sh — one-time SkillOpt installation for Ymir. | tested | keep (a human or a cron row must run it) |
 | smith-seat.sh | smith-seat.sh — seat ANY figure in its own herdr workspace, the same w | tested | keep (a human or a cron row must run it) |
+| test_check_rollup.sh | test_check_rollup.sh — the newest check row per (workflow, name) is th | tested | keep (a human or a cron row must run it) |
 | test_delivery_queue.sh | test_delivery_queue.sh — the delivery keeper's read-only views (plan 3 | tested | keep (a human or a cron row must run it) |
 | test_gather_notice.sh | test_gather_notice.sh — the LAST errand of a batch calls the gather. | tested+named | keep (a human or a cron row must run it) |
 | test_gjallarhorn_no_hall.sh | test_gjallarhorn_no_hall.sh — a tunnel never publishes a hall. | tested | keep (a human or a cron row must run it) |
 | test_gjallarhorn_publish.sh | test_gjallarhorn_publish.sh — an app is published only behind the hall | tested | keep (a human or a cron row must run it) |
 | test_judge_merge.sh | test_judge_merge.sh — the judge's verdict is the seal (RULES/08, its s | tested+named | keep (a human or a cron row must run it) |
 | test_landing_owed.sh | test_landing_owed.sh — plan 410 Part A: a receipt is not landed, a ref | tested | keep (a human or a cron row must run it) |
+| test_local_ci.sh | test_local_ci.sh — bin/forge/local-ci.sh judges each open PR head once | tested | keep (a human or a cron row must run it) |
 | test_pr_body.sh | test_pr_body.sh — a PR body is written and read by the REST API, never | tested | keep (a human or a cron row must run it) |
 | test_pr_read_back.sh | test_pr_read_back.sh — a PR body is read back after it is written (pla | tested | keep (a human or a cron row must run it) |
 | test_review_projects.sh | test_review_projects.sh — plan 401, proven: Glitnir's review board rea | tested | keep (a human or a cron row must run it) |
 | test_review_seat_keeper.sh | test_review_seat_keeper.sh — the keeper: the reviewer's seat says WHY  | tested | keep (a human or a cron row must run it) |
+| test_review_verdict_names.sh | test_review_verdict_names.sh — review-verdict.sh reads both names its  | tested | keep (a human or a cron row must run it) |
 | test_rework_spawn.sh | test_rework_spawn.sh — the fix step seats a worker the spawn road acce | tested | keep (a human or a cron row must run it) |
+| test_ship_watch_lean.sh | ship-watch asks only the repositories that hold an open pull request (pl | tested | keep (a human or a cron row must run it) |
 | test_smith_gh.sh | test_smith_gh.sh — the smith's gh refuses every road to a merge, and l | tested | keep (a human or a cron row must run it) |
 | test_smith_gh_recursion.sh | test_smith_gh_recursion.sh — the smith gh shim never calls itself. | tested | keep (a human or a cron row must run it) |
 | test_stranded.sh | test_stranded.sh — the delivery keeper finds work that never reached a | tested | keep (a human or a cron row must run it) |

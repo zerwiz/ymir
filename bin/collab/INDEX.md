@@ -41,13 +41,13 @@ bin[125]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "LICENSE","MIT No Attribution License","data","wired","keep",3,8,"-","-"
   "LICENSE.MIT","MIT License","data","wired","keep",1,22,"-","-"
   "LICENSE.txt","The arc42 template and documentation is licensed under the Creative Commons Attribution-ShareAlike 4.0 International License.","data","wired","keep",1,19,"-","-"
-  "README.md","collab — Vingólf, the assembly hall","data","tested","keep",74,-,"-","-"
-  "README.md","The collaboration kit — the same discipline in every repository, and nothing left behind","data","tested","keep",74,-,"-","-"
-  "README.md","areas/ — what this repository answers for","data","tested","keep",74,-,"-","-"
-  "README.md","plans/tickets/ — the units of work under a validated plan","data","tested","keep",74,-,"-","-"
+  "README.md","collab — Vingólf, the assembly hall","data","tested","keep",75,-,"-","-"
+  "README.md","The collaboration kit — the same discipline in every repository, and nothing left behind","data","tested","keep",75,-,"-","-"
+  "README.md","areas/ — what this repository answers for","data","tested","keep",75,-,"-","-"
+  "README.md","plans/tickets/ — the units of work under a validated plan","data","tested","keep",75,-,"-","-"
   "TEMPLATE.md","---","data","wired","keep",5,48,"-","-"
   "TEMPLATE.yaml","areas/TEMPLATE.yaml — what one area's declaration looks like.","data","wired","keep",2,44,"-","-"
-  "__init__.py","'''kitlib — the collaboration kit's modules, imported by scripts/kit.py.'''","tool","tested","migrate → src/ymir_runtime/tests/__init__.py",7,3,"tested","-"
+  "__init__.py","'''kitlib — the collaboration kit's modules, imported by scripts/kit.py.'''","tool","tested","migrate → src/ymir_runtime/dispatch/__init__.py",7,3,"tested","-"
   "a-company-suite.md","---","data","wired","keep",2,123,"-","-"
   "a2a-guard.sh","a2a-guard — a card in the constellation must stay true, and a changed one must still be valid.","tool","wired","keep",4,38,"unproven","-"
   "a2a.md","---","data","wired","keep",4,80,"-","-"
@@ -77,7 +77,7 @@ bin[125]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "decision-minimal.md","{short title, representative of solved problem and found solution}","data","wired","keep",1,30,"-","-"
   "decision.md","---","data","wired","keep",1,80,"-","-"
   "deploy.py","'''deploy — the door for a project that ships images: one builder, labelled, shipped, verified, two tags kept.","tool","wired","keep",1,182,"unproven","-"
-  "deploy.sh","deploy.sh — build, label, ship and verify a release; keep the current and the previous tag (RULES/23).","tool","wired","keep",19,9,"unproven","-"
+  "deploy.sh","deploy.sh — build, label, ship and verify a release; keep the current and the previous tag (RULES/23).","tool","wired","keep",20,9,"unproven","-"
   "elixir-umbrella.yaml","project.yaml — the one file every collaboration-kit tool reads (kit {{kit}}).","data","wired","keep",0,63,"-","-"
   "elixir.yaml","project.yaml — the one file every collaboration-kit tool reads (kit {{kit}}).","data","wired","keep",0,55,"-","-"
   "fixes-components.sh","The components of this product — one directory of notes each, and no invented names.","tool","wired","keep",2,4,"unproven","-"
@@ -157,6 +157,6 @@ bin[125]{file,does,kind,verdict,disposition,callers,lines,state,help}:
 
 **Tally.** verdict: wired=111, tested=14
 
-**Tally.** disposition: keep=121, migrate → src/ymir_runtime/tests/__init__.py=1, migrate → src/ymir_runtime/status.py=1, migrate → src/ymir_runtime/worktree.py=1, migrate → src/ymir_runtime/sessions/ship.py=1
+**Tally.** disposition: keep=121, migrate → src/ymir_runtime/dispatch/__init__.py=1, migrate → src/ymir_runtime/status.py=1, migrate → src/ymir_runtime/worktree.py=1, migrate → src/ymir_runtime/sessions/ship.py=1
 
 **Tally.** state: -=65, unproven=50, tested=6, copy=2, no-caller=2

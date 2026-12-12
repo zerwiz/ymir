@@ -41,6 +41,20 @@
 # is taken over by the next pass (passes never overlap: one lock per machine) without posting it twice.
 # A run that cannot fetch the head posts nothing final; the next pass tries again.
 #
+# WHOSE CODE THIS RUNS (RULES/08.3). The head is fetched and its commands run on THIS HOST, under the
+# operator's own gh credential. So only the repository's own code is ever run, and only where that is a
+# private risk the operator accepted:
+#   · a repository whose visibility is not PRIVATE is refused: its head is anybody's code, and running it
+#     here would put a stranger's command on this host. A visibility that cannot be read is refused too
+#     (unproven is not private). `check` refuses it as well, `--force` included.
+#   · a head is skipped when `gh` says `isCrossRepository` — a pull request from a fork. That head belongs to
+#     another repository and its code is not the repository's own. The same check stands in `_job`, the verb
+#     that actually fetches and runs, so a head is never run because one caller forgot to ask.
+# Said in one line each, so a skipped repository and a skipped fork are told apart from a pass that worked.
+#
+# A pass that is stopped (INT/TERM/HUP) gives its lock back and leaves with 130/143/129 — never keeps running
+# without the lock, which would let a second pass start beside it.
+#
 # Environment (one documented default each, Rule 07):
 #   LOCAL_CI_CONFIG     the config file (default <home>/config/local-ci.yaml)
 #   LOCAL_CI_TIMEOUT    seconds per command when the config names none (default 900)
@@ -132,13 +146,26 @@ PY
 repos() { config_rows | cut -f1 | awk '!seen[$0]++'; }
 
 # ── GitHub: the open heads, the status already posted, the post ───────────────────────────────────
-open_heads() {  # <repo> → "number<TAB>sha" per open PR
+open_heads() {  # <repo> → "number<TAB>sha<TAB>fork(1|0)" per open PR
   local out
-  out="$("$GH" pr list -R "$1" --state open --limit 100 --json number,headRefOid 2>/dev/null)" || return 1
+  out="$("$GH" pr list -R "$1" --state open --limit 100 --json number,headRefOid,isCrossRepository 2>/dev/null)" || return 1
   printf '%s' "$out" | python3 -c '
 import json, sys
 for p in json.load(sys.stdin) or []:
-    print("%s\t%s" % (p.get("number"), p.get("headRefOid")))'
+    print("%s\t%s\t%s" % (p.get("number"), p.get("headRefOid"), 1 if p.get("isCrossRepository") else 0))'
+}
+
+repo_visibility() {  # <repo> → PRIVATE | INTERNAL | PUBLIC; empty when it cannot be read
+  "$GH" repo view "$1" --json visibility -q .visibility 2>/dev/null | tr -d '[:space:]'
+}
+
+head_is_fork() {  # <repo> <pr> → 1 a fork's head, 0 the repository's own, empty when it cannot be read
+  local out
+  out="$("$GH" pr view "$2" -R "$1" --json isCrossRepository -q .isCrossRepository 2>/dev/null)" || return 0
+  case "$(printf '%s' "$out" | tr -d '[:space:]')" in
+    true)  printf '1' ;;
+    false) printf '0' ;;
+  esac
 }
 
 posted_state() {  # <repo> <sha> → the newest state of our context on that sha, or empty
@@ -159,7 +186,7 @@ post() {  # <repo> <sha> <state> <description>
 done_marker() { printf '%s/done/%s/%s' "$STATE" "$(slug "$1")" "$2"; }
 
 # ── the pass lock: passes never overlap on one machine, so a pending we find is a dead pass's ──────
-LOCKDIR=""
+LOCKDIR=""; CHILD=0
 take_lock() {
   mkdir -p "$STATE"
   LOCKDIR="$STATE/pass.lock"
@@ -174,9 +201,32 @@ take_lock() {
     sleep 1
   done
   printf '%s\n' "$$" >"$LOCKDIR/pid"
-  trap 'release_lock' EXIT INT TERM HUP
+  trap 'release_lock' EXIT
+  trap 'on_signal INT 130' INT
+  trap 'on_signal TERM 143' TERM
+  trap 'on_signal HUP 129' HUP
 }
 release_lock() { [ -n "$LOCKDIR" ] && [ "$(cat "$LOCKDIR/pid" 2>/dev/null)" = "$$" ] && rm -rf "$LOCKDIR"; LOCKDIR=""; }
+# A signal is a decision to stop, and a stopped pass that kept running would drop its lock and let a second
+# pass start beside it. bash fires a trap only between foreground commands, so the work runs as a CHILD that is
+# waited for (as bin/heavy-slot.sh does): the signal kills the work, the lock goes back, and this pass leaves.
+on_signal() {  # <signal> <exit code>
+  local sig="$1" code="$2"
+  trap - INT TERM HUP
+  [ "$CHILD" = 0 ] || kill -TERM "$CHILD" 2>/dev/null
+  CHILD=0
+  release_lock
+  warn "local-ci: $sig — the lock is given back and the pass leaves"
+  exit "$code"
+}
+run_waited() {  # <command…> — run as a child and waited for, so a signal reaches this pass at once
+  local rc
+  "$@" </dev/null &
+  CHILD=$!
+  wait "$CHILD"; rc=$?
+  CHILD=0
+  return "$rc"
+}
 
 # ── one head ──────────────────────────────────────────────────────────────────────────────────────
 judge() {  # <repo> <pr> <sha> <force:0|1>
@@ -199,11 +249,11 @@ judge() {  # <repo> <pr> <sha> <force:0|1>
   fi
   say "  $repo#$n ${sha:0:12}: running"
   if [ "${YMIR_HEAVY_SLOT_HELD:-0}" != 1 ] && [ -x "$ROOT/bin/heavy-slot.sh" ]; then
-    bash "$ROOT/bin/heavy-slot.sh" run --name "local-ci $repo#$n" --wait-max "$SLOT_WAIT" -- \
+    run_waited bash "$ROOT/bin/heavy-slot.sh" run --name "local-ci $repo#$n" --wait-max "$SLOT_WAIT" -- \
       bash "$SELF" _job "$repo" "$n" "$sha"
     rc=$?
   else
-    bash "$SELF" _job "$repo" "$n" "$sha"; rc=$?
+    run_waited bash "$SELF" _job "$repo" "$n" "$sha"; rc=$?
   fi
   case "$rc" in
     0) return 0 ;;
@@ -232,6 +282,16 @@ run_timeout() {  # <seconds> <command> — in the cwd, stdin closed
 job() {  # <repo> <pr> <sha> — under the heavy lane: fetch, check out, run, post
   local repo="$1" n="$2" sha="$3" bare wt log got gitc=() start rc row idx t cmd verdict desc ran=0 first=""
   case "$GIT_BASE" in https://github.com*) gitc=(-c "credential.https://github.com.helper=" -c "credential.https://github.com.helper=!$GH auth git-credential") ;; esac
+  # The head is fetched and its commands run HERE, so a fork's head is refused at the door that runs code —
+  # not only where the heads are listed. Unreadable is refused too: a head this door cannot prove is the
+  # repository's own is a head it does not run.
+  case "$(head_is_fork "$repo" "$n")" in
+    0) ;;
+    1) ledger "$repo" "$n" "$sha" error "a fork's head is never run here"
+       say "  $repo#$n: a fork's head — not run (another repository's code)"; return 0 ;;
+    *) ledger "$repo" "$n" "$sha" error "the pull request could not be read"
+       warn "  $repo#$n: the pull request cannot be read — no code is run on an unproven head"; return 1 ;;
+  esac
   start=$(date +%s)
   mkdir -p "$STATE/logs/$(slug "$repo")"
   log="$STATE/logs/$(slug "$repo")/$sha.log"; : >"$log"
@@ -293,11 +353,21 @@ pass() {  # [repo] [pr] [force]
     [ -z "$only_repo" ] || [ "$repo" = "$only_repo" ] || continue
     found=1
     say "local-ci: $repo"
-    local heads
+    local heads vis
+    vis="$(repo_visibility "$repo")"
+    case "$vis" in
+      PRIVATE) ;;
+      '') warn "  $repo: its visibility cannot be read — nothing is run on a repository this door cannot prove private"; bad=1; continue ;;
+      *)  warn "  $repo: $vis — not PRIVATE; its heads would run unwatched code on this host, so none is judged"; continue ;;
+    esac
     heads="$(open_heads "$repo")" || { warn "  $repo: the open PRs cannot be read"; bad=1; continue; }
-    while IFS=$'\t' read -r n sha; do
+    while IFS=$'\t' read -r n sha fork; do
       [ -n "$n" ] || continue
       [ -z "$only_pr" ] || [ "$n" = "$only_pr" ] || continue
+      if [ "$fork" = 1 ]; then
+        say "  $repo#$n: a fork's head — not run here (another repository's code, not this one's)"
+        continue
+      fi
       judge "$repo" "$n" "$sha" "$force" || bad=1
     done <<<"$heads"
   done
@@ -332,7 +402,7 @@ case "$verb" in
     once=0
     for a in "$@"; do case "$a" in --once) once=1 ;; *) usage >&2; exit 2 ;; esac; done
     if [ "$once" = 1 ]; then pass; exit $?; fi
-    while :; do pass || true; sleep "$INTERVAL"; done ;;
+    while :; do pass || true; run_waited sleep "$INTERVAL" || true; done ;;
   check)
     [ $# -ge 2 ] || { usage >&2; exit 2; }
     repo="$1" pr="$2" force=0; shift 2

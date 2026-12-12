@@ -20,8 +20,10 @@ machine the house already has.
 
 ## What it does, per pull request head
 
-1. It reads the open pull requests of each configured repository with `gh`.
-2. It skips a head that already carries a `local-ci` verdict. Each head is judged once.
+1. It reads the open pull requests of each configured repository with `gh`, and skips a repository
+   that is not private (see below).
+2. It skips a head that already carries a `local-ci` verdict, and a head that comes from a fork. Each
+   head is judged once.
 3. It posts `pending`.
 4. It takes a heavy lane (`bin/heavy-slot.sh`), so a run never stands beside a build on a small
    machine. If every lane stays held for an hour, the head stays `pending` and the next pass takes it.
@@ -48,8 +50,8 @@ timeout: 900                  # seconds per command (default)
 repos:
   - repo: owner/name
     commands:
-      - bash bin/gates/vendor-sync.sh --check
-      - run: bash bin/gates/run-gates.sh tree
+      - bash bin/gates/guards.sh --base origin/main
+      - run: bash bin/gates/ci-verify.sh
         timeout: 2400         # one command may carry its own
 ```
 
@@ -93,10 +95,19 @@ the newest timestamp is the verdict, and the runner's own earlier `pending` neve
 
 ## What to know before you switch it on
 
-- It runs the pull request's own code on the heart, as your user, outside a sandbox. That is right
-  for your own private repositories. Do not list a repository that takes pull requests from strangers.
+- It runs the pull request's own code on the heart, as your user, outside a sandbox. So it only runs
+  code the repository's own owner wrote:
+  - a repository whose visibility is not **private** is refused, and so is one whose visibility cannot
+    be read. `check` refuses it too, `--force` included;
+  - a head that `gh` marks `isCrossRepository` — a pull request from a fork — is skipped, because that
+    code belongs to another repository. The same question is asked again by the step that fetches and
+    runs a head, so no caller can reach the runner around it.
+  Each skip is said in one line, so a refused repository and a skipped fork read differently from a
+  pass that ran and judged.
 - It uses the `gh` login on the heart, both to read and to fetch. That login needs write access to
   commit statuses on each listed repository.
+- A pass that is stopped with `INT`, `TERM` or `HUP` gives its lock back and leaves (exit 130, 143 or
+  129). It never keeps running without the lock, so two passes cannot overlap.
 
 Test: `bin/forge/tests/test_local_ci.sh` and `bin/agents/tests/test_pr_seal_local_ci.sh` (gate `local-ci`).
 
@@ -104,3 +115,7 @@ Test: `bin/forge/tests/test_local_ci.sh` and `bin/agents/tests/test_pr_seal_loca
 
 - **2026-12-12** — an Eindri, for the operator: page written with the tool. Why: hosted CI was turned off
   on the private repositories and the seal refused their pull requests. Source: the counsellor's errand.
+- **2026-12-12** — an Eindri, on a judge's rework of pull request 1127: the page now says that a
+  non-private repository is refused and a fork head skipped (the head's code runs on this host), that a
+  stopped pass gives its lock back and leaves, and its command examples name gates that exist
+  (`guards.sh --base origin/main`, `ci-verify.sh`) instead of names from another repository.
