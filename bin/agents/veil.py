@@ -27,6 +27,13 @@ PANE = os.environ.get("VEIL_PANE_DOOR", "")
 REPLY = os.environ.get("VEIL_REPLY_DOOR", "")
 HERMES = os.environ.get("VEIL_HERMES_CLI", "hermes")
 ANSWERS = {"received": "RECEIVED", "accepted": "ACCEPTED", "rework": "REWORK"}
+# the errand reports live beside the ledger's own dir (<state>/veil → <state>/eindri-reports)
+REPORT_STATE = Path(os.environ.get("VEIL_REPORT_STATE", "") or STATE.parent)
+try:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "forge"))
+    import landing_owed as LANDING  # noqa: E402  (plan 410 A1: the receipt's landing duty)
+except Exception:  # a tree without the door still receipts; the duty is named missing by owed
+    LANDING = None
 
 
 def die(msg: str, code: int = 2) -> None:
@@ -73,6 +80,12 @@ def items() -> dict[str, dict]:
             it[kind] = ev.get("ts", 0)
             it[kind + "_by"] = ev.get("by", "")
             it[kind + "_note"] = ev.get("note", "")
+        elif kind == "owed":
+            it["owed"] = ev.get("ts", 0)
+            it.update({"owed_" + k: ev.get(k, "") for k in ("errand", "branch", "repo", "why", "action")})
+        elif kind == "landed":
+            it["landed"] = ev.get("ts", 0)
+            it["landed_pr"] = ev.get("pr", "")
         elif kind in ("delivered", "resent", "alarmed", "undelivered"):
             it[kind] = ev.get("ts", 0)
             if kind == "undelivered" and ev.get("road") == "pane":
@@ -82,6 +95,9 @@ def items() -> dict[str, dict]:
 
 
 def stage(it: dict) -> str:
+    # A RECEIPT IS NOT LANDED (plan 410 A1): a receipted report whose work is on one disk stays open until a PR exists
+    if it.get("owed") and not it.get("landed"):
+        return "OWED: PUSH"
     for k in ("accepted", "rework", "received"):
         if it.get(k):
             return ANSWERS[k]
@@ -209,6 +225,74 @@ def cmd_answer(event: str, args: list[str]) -> int:
         append({"id": iid, "event": "answered-sender", "road": it["reply_to"], "ok": sent_ok, "why": road})
     print("veil-answer[1]{id,answer,by,sender}:")
     print(f"  {q(iid)},{q(ANSWERS[event])},{q(flat(by))},{q(back)}")
+    if event in ("received", "accepted") and not it.get("owed"):
+        row = owed_row(it)
+        if row:
+            append({"id": iid, "event": "owed", **{k: row.get(k, "") for k in ("errand", "branch", "repo", "why", "action")}})
+            print(f"veil: OWED: PUSH — {row['errand']} ({row.get('branch') or 'no branch named'}): {row['why']}. "
+                  f"The receipt does not close it: it stays open until a pull request exists. Land it: {row['action']}")
+    return 0
+
+
+def owed_row(it: dict, check: bool = True) -> dict | None:
+    """The landing duty of a receipt (plan 410 A1): the report of `agent <errand>` names work no PR carries yet."""
+    frm = it.get("from", "")
+    if not frm.startswith("agent "):
+        return None
+    errand = frm.split(" ", 1)[1].strip()
+    if not errand or not LANDING:
+        return None
+    try:
+        return LANDING.owed_for(REPORT_STATE, errand, check=check, hint=it.get("text", ""))
+    except Exception as exc:  # the duty is a record, never a reason the receipt fails
+        print(f"veil: the landing duty of {it['id']} was not read: {exc}", file=sys.stderr)
+        return None
+
+
+def owed_items() -> list[dict]:
+    return sorted((it for it in items().values() if it.get("owed") and not it.get("landed")), key=lambda it: it["owed"])
+
+
+def cmd_owed(args: list[str]) -> int:
+    """Every receipted report whose work is not landed, oldest first. --check asks GitHub again and closes each one a
+    pull request now carries (a `landed` event); --read-only asks but writes nothing (the digest's road)."""
+    check = "--check" in args or "--read-only" in args
+    write = "--check" in args
+    now = int(time.time())
+    rows = []
+    for it in owed_items():
+        if check:
+            again = owed_row(it, check=True)
+            if again is None:
+                if write:
+                    append({"id": it["id"], "event": "landed", "pr": "found by owed --check"})
+                continue
+        rows.append(it)
+    if "--json" in args:
+        print(json.dumps({"now": now, "items": [{"id": it["id"], "errand": it.get("owed_errand", ""),
+                                                  "branch": it.get("owed_branch", ""), "why": it.get("owed_why", ""),
+                                                  "action": it.get("owed_action", ""), "age_s": now - int(it["owed"])}
+                                                 for it in rows]}))
+        return 0
+    print(f"veil-owed[{len(rows)}]{{id,errand,branch,age_s,why,action}}:")
+    for it in rows:
+        print(f"  {q(it['id'])},{q(it.get('owed_errand', ''))},{q(it.get('owed_branch', '') or '-')},"
+              f"{now - int(it['owed'])},{q(it.get('owed_why', ''))},{q(it.get('owed_action', ''))}")
+    return 3 if rows else 0
+
+
+def cmd_landed(args: list[str]) -> int:
+    """Close an owed item by hand, naming the pull request that carries it. GitHub must say OPEN or MERGED."""
+    if len(args) < 2 or not args[1].startswith("https://github.com/"):
+        die("landed needs an id and the pull request: veil.sh landed <id> https://github.com/<owner>/<repo>/pull/<n>")
+    it = items().get(args[0])
+    if not it or not it.get("owed"):
+        die(f"{args[0]} is not owed", 3)
+    st = LANDING.pr_state(args[1]) if LANDING else None
+    if st not in ("OPEN", "MERGED"):
+        die(f"{args[1]} is {st or 'unread'} — only an OPEN or MERGED pull request lands work", 1)
+    append({"id": args[0], "event": "landed", "pr": args[1]})
+    print(f"veil: {args[0]} landed in {args[1]} ({st})")
     return 0
 
 
@@ -321,13 +405,13 @@ def cmd_sweep(args: list[str]) -> int:
 
 def main(argv: list[str]) -> int:
     if not argv:
-        die("a verb is owed: send · steer · received · accepted · rework · status · wait · pending · sweep")
+        die("a verb is owed: send · steer · received · accepted · rework · status · wait · pending · sweep · owed · landed")
     verb, rest = argv[0], argv[1:]
     if verb == "send":
         return cmd_send(rest)
     if verb in ANSWERS:
         return cmd_answer(verb, rest)
-    table = {"steer": cmd_steer, "status": cmd_status, "wait": cmd_wait, "pending": cmd_pending, "sweep": cmd_sweep}
+    table = {"owed": cmd_owed, "landed": cmd_landed, "steer": cmd_steer, "status": cmd_status, "wait": cmd_wait, "pending": cmd_pending, "sweep": cmd_sweep}
     if verb in table:
         return table[verb](rest)
     die(f"unknown verb {verb}")

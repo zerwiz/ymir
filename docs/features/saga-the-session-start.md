@@ -77,6 +77,21 @@ The head carries:
 Two questions the digest could not answer before, answered at every session start. Both are measured
 against `origin`, read-only, and both are time-bounded.
 
+**A receipt that is not landed comes first.** When the helm answers a worker's report with
+`bin/agents/veil.sh received`, and that report's record shows commits on no remote, a refused push or a
+branch with no pull request, the report stays open as *owed: push* until a PR exists. The head names
+these first (`OWED PUSHES n — …`), and the landing section prints them as `owed` rows above every branch
+row, each with the command that lands it. `bin/agents/veil.sh owed --check` closes the ones a PR now
+carries.
+
+**A refused push wakes the arm.** When the pre-push hook refuses a worker branch, the refusal's first line
+is `PUSH REFUSED: <branch> — <why>`, and the arm gets one wake naming the branch. The worker's report then
+opens with the same words.
+
+**The daily landing clock.** `bin/time/saga-land-warnings.sh --clock`, run once a day by cron, names every
+errand that finished more than 24 hours ago with no pull request. All of them go into one wake, and each errand is
+named only once.
+
 **A worker branch pushed with no pull request.** A branch named `eindri/<id>` (or `agent/*`,
 `claude/*`) that is on `origin`, older than four hours, and carries no PR — or a PR that was closed
 without a merge — is named with its age, and the row says the exact command that would gather it.
@@ -115,3 +130,4 @@ The rows are printed by `bin/time/saga-land-warnings.sh`, which you can run by h
   (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
 - **2026-11-14** — a LANDING section was added: the digest names worker branches pushed with no PR and commits that exist on no remote (plan 293 part 3).
 - **2026-11-25** — Hermes is named among the harnesses that speak the head (its session hook, `bin/seat/hermes-session-hook.sh`, plan 372).
+- **2026-12-11** — errand work-lands (plan 410 Part A): owed pushes first in the head and the landing section; a refused push wakes the arm with its branch; the daily landing clock (`--clock`).

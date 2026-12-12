@@ -492,6 +492,22 @@ head_needs() {  # what needs the Allfather: counts first, then the newsiest line
     # the head keeps the short form of that first line, never a bare zero (2026-11-16).
     todos_line="$(timeout 5 bash "$SCRIPT_DIR/../voice/todos.sh" --digest 2>/dev/null | head -1 | sed 's/ · voice ledger.*//')"
   fi
+  # plan 410 A1: OWED PUSHES FIRST. A report the helm receipted whose work no pull request carries is not landed;
+  # it is named before anything else, from the Veil's ledger alone (no network in the head).
+  local owed_line=""
+  [ -x "$SCRIPT_DIR/../agents/veil.sh" ] && owed_line="$(VEIL_STATE="$STATE/veil" timeout 4 bash "$SCRIPT_DIR/../agents/veil.sh" owed --json 2>/dev/null \
+    | python3 -c '
+import json, sys
+try:
+    items = json.load(sys.stdin).get("items", [])
+except ValueError:
+    sys.exit(0)
+if items:
+    names = ", ".join("%s (%s)" % (i.get("errand") or "?", i.get("branch") or "no branch") for i in items[:3])
+    more = " and %d more" % (len(items) - 3) if len(items) > 3 else ""
+    print("OWED PUSHES %d — receipted, not landed: %s%s · land them: bin/agents/veil.sh owed" % (len(items), names, more))
+' 2>/dev/null)"
+  [ -n "$owed_line" ] && printf '%s\n' "$owed_line"
   printf 'wakes %s · decisions %s · questions %s · %s\n' \
     "${wakes:-0}" "${decisions:-0}" "${questions:-0}" "$(printf '%s' "${todos_line:-todos: unreadable}" | sed 's/^open: /todos: /')"
   # plan 375 B5: one line on the mail, read from the last measurement (--cached never asks Google, so the
