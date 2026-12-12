@@ -47,7 +47,7 @@ From Ymir's root, `scripts/smidja` is the same command.
 
 The server is `smidja-mcp`, with 18 tools: `smidja_run`, `smidja_record`, `smidja_events`, `smidja_control`, `smidja_judge` and the rest. Every tool takes `on` to name another machine.
 
-Install and every update seat it. To seat it by hand, run `apps/smidja-factory/scripts/install-doors.py`. That links `smidja` and `smidja-mcp` into `~/.local/bin` and adds `smidja` to pi's MCP set. The house's seating door (`bin/bridge/mcp-config.sh seat` and `bin/seat/hermes-seat.sh`) then carries the set into Claude Code, Codex, OpenCode, Cursor and Hermes. `--check` reports what would change and changes nothing.
+Install and every update seat it. To seat it by hand, run `~/.local/share/ymir-apps/smidja/current/scripts/install-doors.py`. That links `smidja` and `smidja-mcp` into `~/.local/bin` and adds `smidja` to pi's MCP set. The house's seating door (`bin/bridge/mcp-config.sh seat` and `bin/seat/hermes-seat.sh`) then carries the set into Claude Code, Codex, OpenCode, Cursor and Hermes. `--check` reports what would change and changes nothing.
 
 ## Limits
 
@@ -66,3 +66,4 @@ Install and every update seat it. To seat it by hand, run `apps/smidja-factory/s
 ## CHANGE LOG
 
 - **2026-11-19** — written: the command, the MCP, `--on`, and the doors installer.
+- **2026-12-11** — council fix-first 10: paths corrected to where the files are now.

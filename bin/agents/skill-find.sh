@@ -33,8 +33,8 @@
 
 # card:
 #   id: skill-find
-#   does: find the skill for a task without loading every skill
-#   when: find a skill; which skill fits; how do we do this craft
+#   does: find the skill or door for a task without loading every skill
+#   when: find a skill; find a door; which skill fits; how do we do this craft
 #   run: bin/agents/skill-find.sh "<words>"
 #   effect: read
 #   test: .agents/tests/skill-index.test.sh
@@ -131,7 +131,7 @@ index_tsv() {
 # A live, recursive walk — the fallback when the index cannot be built.
 # Same generic rule as the generator, so the two never disagree in shape.
 live_tsv() {
-  local shelf id label f pack name desc fl
+  local shelf id label f pack name desc fl retired _hit _r
   for shelf in "$SHIPS" "$LOCALS" "$HOMESKILLS" "$BOXSKILLS" "$PISKILLS"; do
     [ -d "$shelf" ] || continue
     case "$shelf" in
@@ -141,8 +141,14 @@ live_tsv() {
       "$BOXSKILLS")  id=box;  label="this box" ;;
       *)          id=pi;    label="yours" ;;
     esac
+    retired="$( [ -f "$shelf/.retired" ] && sed -e 's/#.*$//' -e 's/[[:space:]]*$//' -e 's:/*$::' -e '/^$/d' "$shelf/.retired" 2>/dev/null)"
     while IFS= read -r f; do
       [ -f "$f" ] || continue
+      # the shelf's retire list (bin/agents/skill-index.sh): a retired skill is never offered
+      if [ -n "$retired" ]; then
+        _hit=0; while IFS= read -r _r; do case "${f#"$shelf"/}" in "$_r"/*) _hit=1; break ;; esac; done <<<"$retired"
+        [ "$_hit" = 1 ] && continue
+      fi
       name="$(awk 'BEGIN{i=0} /^---$/{i=!i;next} i&&/^name:/{sub(/^name:[[:space:]]*/,"");print;exit}' "$f" 2>/dev/null)"
       [ -z "$name" ] && name="$(basename "$(dirname "$f")")"
       desc="$(awk 'BEGIN{i=0} /^---$/{i=!i;next} i&&/^description:/{sub(/^description:[[:space:]]*/,"");print;exit}' "$f" 2>/dev/null \
@@ -213,33 +219,10 @@ if [ "${1:-}" = "--list" ]; then
   exit 0
 fi
 
-# the default: search the descriptions
+# the default: search skills and doors (bin/agents/skill_rank.py)
 QUERY="${*:-}"
 [ -z "$QUERY" ] && { printf 'usage: bin/agents/skill-find.sh <words> | --list | --where <name> | --check\n' >&2; exit 2; }
 
-HITS=0
-while IFS=$'\t' read -r id label pack name path desc; do
-  [ -n "$id" ] || continue
-  hay="$name $pack $desc"
-  if printf '%s' "$hay" | grep -qi -- "$QUERY"; then
-    HITS=$((HITS+1))
-    printf '%s[%s · %s]%s %s\n' "$BOLD" "$label" "$name" "$OFF" "$path"
-    printf '        %s%s%s\n' "$DIM" "$desc" "$OFF"
-  fi
-done < <(rows)
-
-# Nothing in a name or a description? Search the FULL BODIES (plan 248: the finder
-# keeps reading bodies, so a word that lives only inside a skill still finds it).
-if [ "$HITS" = 0 ]; then
-  while IFS=$'\t' read -r id label pack name path desc; do
-    [ -f "$path" ] || continue
-    if grep -qi -- "$QUERY" "$path" 2>/dev/null; then
-      HITS=$((HITS+1))
-      printf '%s[%s · %s]%s %s %s(in the body)%s\n' "$BOLD" "$label" "$name" "$OFF" "$path" "$DIM" "$OFF"
-      printf '        %s%s%s\n' "$DIM" "$desc" "$OFF"
-    fi
-  done < <(rows)
-fi
-
-[ "$HITS" = 0 ] && printf '%sno skill mentions "%s" — report the gap, do not improvise%s\n' "$YEL" "$QUERY" "$OFF"
-printf '\n%s%d match(es). Read the one you need; do not read them all.%s\n' "$DIM" "$HITS" "$OFF"
+# Every word, any order, skills AND the doors of bin/** (their capability cards), ranked.
+RANK="$(dirname "${BASH_SOURCE[0]}")/skill_rank.py"
+rows | awk -F'\t' '{ print $2 "\t" $4 "\t" $5 "\t" $6 }' | python3 "$RANK" "$ROOT" "$QUERY"

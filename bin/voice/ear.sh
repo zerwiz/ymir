@@ -10,7 +10,11 @@
 #   2 · faster-whisper in python — installed with `python3 -m pip install --user faster-whisper` and pinned
 #       with `av==13.1.0` (pyav 19 dropped `metadata_errors`, which faster-whisper still passes).
 #
-# Usage: ear.sh <audio-file> [--model base|small|medium] [--json]
+# Usage: ear.sh <audio-file> [--model base|small|small.en|medium|<path to a ggml .bin>] [--language xx] [--cpu] [--json]
+#   --json      one JSON object on stdout on either road: {"engine","model","language","text"}; a caller (Bilskirnir's
+#               composer dictation, plan 259 §15.9 track D) reads the words without parsing a table.
+#   --language  a two-letter hint; an English-only (.en) model ignores it, as it can hear only English.
+#   --cpu       keep whisper-cli off the GPU (-ng), for a seat whose card is lent to the rail.
 # Exit: 0 words printed · 1 no engine (named) · 2 usage · 3 the file has NO AUDIO (measured, not guessed).
 # --help is answered before anything runs (bin/gates/help-line.py)
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'ear.sh — turn a recording into words, with whichever engine this machine has.'; exit 0 ;; esac; fi
@@ -18,23 +22,49 @@ set -uo pipefail
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(CDPATH='' cd "$SELF_DIR/../.." && pwd)"
 FILE="${1-}"; shift || true
-MODEL="base"; JSON=0
-while [ $# -gt 0 ]; do case "$1" in --model) MODEL="${2:-base}"; shift 2;; --json) JSON=1; shift;; *) shift;; esac; done
-[ -n "$FILE" ] && [ -r "$FILE" ] || { printf 'usage: ear.sh <audio-file> [--model base|small|medium] [--json]\n' >&2; exit 2; }
+MODEL="base"; JSON=0; LANG_HINT=""; CPU=0
+while [ $# -gt 0 ]; do case "$1" in
+  --model) MODEL="${2:-base}"; shift 2;;
+  --language|--lang) LANG_HINT="${2-}"; shift 2;;
+  --cpu) CPU=1; shift;;
+  --json) JSON=1; shift;;
+  *) shift;;
+esac; done
+[ -n "$FILE" ] && [ -r "$FILE" ] || { printf 'usage: ear.sh <audio-file> [--model base|small|medium|<ggml .bin>] [--language xx] [--cpu] [--json]\n' >&2; exit 2; }
+# a hint is two lowercase letters or nothing: it reaches a command line
+case "$LANG_HINT" in [a-z][a-z]) ;; *) LANG_HINT="" ;; esac
+# --model is a name (ggml-<name>.bin in the models folder) or a path to the .bin itself
+case "$MODEL" in
+  */*) MODEL_PATH="$MODEL"; MODEL="$(basename "$MODEL" .bin)"; MODEL="${MODEL#ggml-}" ;;
+  *) MODEL_PATH="${HOME}/whisper.cpp/models/ggml-${MODEL}.bin" ;;
+esac
+case "$MODEL" in *.en) LANG_HINT="" ;; esac  # an English-only model hears only English
+
+# say the words: a table, or one JSON object with --json (python's json escapes what a table cannot)
+speak() {  # engine model language text
+  if [ "$JSON" = 1 ]; then
+    python3 -c 'import json,sys; print(json.dumps({"engine":sys.argv[1],"model":sys.argv[2],"language":sys.argv[3],"text":sys.argv[4]}))' "$@"
+  else
+    printf 'ear[3]{engine,model,text}:\n  "%s","%s","%s"\n' "$1" "$2" "$4"
+  fi
+}
 
 # road 1 · the binary
 BIN="${SNOTRA_WHISPER_BIN:-$(command -v whisper-cli 2>/dev/null || true)}"
-MODEL_FILE="${SNOTRA_WHISPER_MODEL:-${HOME}/whisper.cpp/models/ggml-${MODEL}.bin}"
+MODEL_FILE="${SNOTRA_WHISPER_MODEL:-$MODEL_PATH}"
 if [ -n "$BIN" ] && [ -x "$BIN" ] && [ -f "$MODEL_FILE" ]; then
-  out="$("$BIN" -m "$MODEL_FILE" -f "$FILE" -nt 2>/dev/null | sed '/^\[/d' | tr '\n' ' ' | sed 's/  */ /g')"
-  [ -n "${out// /}" ] && { printf 'ear[3]{engine,model,text}:\n  "whisper-cli","%s","%s"\n' "$MODEL" "$out"; exit 0; }
+  args=(-m "$MODEL_FILE" -f "$FILE" -nt -np)
+  [ -n "$LANG_HINT" ] && args+=(-l "$LANG_HINT")
+  [ "$CPU" = 1 ] && args+=(-ng)
+  out="$("$BIN" "${args[@]}" 2>/dev/null | sed '/^\[/d' | tr '\n' ' ' | sed 's/  */ /g; s/^ //; s/ $//')"
+  [ -n "${out// /}" ] && { speak "whisper-cli" "$MODEL" "${LANG_HINT:-auto}" "$out"; exit 0; }
 fi
 
 # road 2 · python
 if python3 -c "import faster_whisper" 2>/dev/null; then
-  python3 - "$FILE" "$MODEL" "$JSON" <<'PY'
+  python3 - "$FILE" "$MODEL" "$JSON" "$LANG_HINT" <<'PY'
 import sys
-path, model, as_json = sys.argv[1], sys.argv[2], sys.argv[3] == '1'
+path, model, as_json, hint = sys.argv[1], sys.argv[2], sys.argv[3] == '1', sys.argv[4] or None
 import numpy as np
 from faster_whisper import WhisperModel
 from faster_whisper.audio import decode_audio
@@ -44,7 +74,7 @@ if rms == 0.0:
     print("ear[1]{engine,verdict}:\n  \"faster-whisper\",\"NO AUDIO — the file decodes to silence (rms 0), so there is nothing to hear\"")
     raise SystemExit(3)
 m = WhisperModel(model, device="cpu", compute_type="int8")
-segs, info = m.transcribe(a, vad_filter=True, beam_size=5)
+segs, info = m.transcribe(a, vad_filter=True, beam_size=5, language=hint)
 text = " ".join(s.text.strip() for s in segs).strip()
 if as_json:
     import json; print(json.dumps({"engine":"faster-whisper","model":model,"language":info.language,"duration":info.duration,"text":text}))

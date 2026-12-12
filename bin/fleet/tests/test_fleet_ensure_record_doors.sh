@@ -84,7 +84,9 @@ out="$(fe doors)"; rc=$?
 printf '%s' "$out" | grep -q '"8317","absent"' && ok "doors: status names each door's serve" || bad "doors status: $out"
 out="$(fe doors --fix)"; rc=$?
 [ "$rc" = 0 ] && ok "doors --fix: every door is published" || bad "doors --fix rc $rc: $out"
-for p in 8317 8318 8319 8320 8321 8324 7777; do
+# 8324 is the heart's home door; 11752 is the registry (ymir/resolve.py), whose ward at +20000 stays under the
+# ephemeral range. 8323 is the calendar mesh door's default (tools/calendar/reader.mjs), never the registry's.
+for p in 8317 8318 8319 8320 8321 8324 7777 11752; do  # allow-port: the registry, ymir/resolve.py
   grep -qx "serve --bg --tcp $p tcp://127.0.0.1:$((p + 20000))" "$t/tailscale.calls" && ok "doors --fix: :$p served to its ward" || bad "no serve for $p: $(cat "$t/tailscale.calls")"
   grep -qx "serve --bg --tcp $p tcp://127.0.0.1:$p" "$t/tailscale.calls" && bad "the bare door :$p was published" || ok "doors --fix: the bare door :$p is never published"
 done

@@ -37,6 +37,7 @@
 | pr-pretest.sh | pr-pretest.sh — the PR-time gate: a REAL npm installation, locally, be | tested+named | keep (a human or a cron row must run it) |
 | release-npm.sh | release-npm.sh — `ymir release npm <version>`: the npm runbook as one  | tested | keep (a human or a cron row must run it) |
 | park.sh | park.sh — the SURVIVAL push: an errand's commits leave this disk witho | tested | keep (a human or a cron row must run it) |
+| pr-body.sh | pr-body.sh — read and write a pull request's body through the REST API | tested | keep (a human or a cron row must run it) |
 | pr-open.sh | --help is answered before anything runs (bin/gates/help-line.py) | tested | keep (a human or a cron row must run it) |
 | pr-patterns.sh | pr-patterns.sh — the ONE place the forbidden-pattern list lives. | tested | keep (a human or a cron row must run it) |
 | pr-watch.sh | pr-watch.sh — TELL HIM a PR arrived. A watcher that only queues a wake | tested | keep (a human or a cron row must run it) |
@@ -58,6 +59,8 @@
 | test_gjallarhorn_no_hall.sh | test_gjallarhorn_no_hall.sh — a tunnel never publishes a hall. | tested | keep (a human or a cron row must run it) |
 | test_gjallarhorn_publish.sh | test_gjallarhorn_publish.sh — an app is published only behind the hall | tested | keep (a human or a cron row must run it) |
 | test_judge_merge.sh | test_judge_merge.sh — the judge's verdict is the seal (RULES/08, its s | tested+named | keep (a human or a cron row must run it) |
+| test_landing_owed.sh | test_landing_owed.sh — plan 410 Part A: a receipt is not landed, a ref | tested | keep (a human or a cron row must run it) |
+| test_pr_body.sh | test_pr_body.sh — a PR body is written and read by the REST API, never | tested | keep (a human or a cron row must run it) |
 | test_pr_read_back.sh | test_pr_read_back.sh — a PR body is read back after it is written (pla | tested | keep (a human or a cron row must run it) |
 | test_review_projects.sh | test_review_projects.sh — plan 401, proven: Glitnir's review board rea | tested | keep (a human or a cron row must run it) |
 | test_review_seat_keeper.sh | test_review_seat_keeper.sh — the keeper: the reviewer's seat says WHY  | tested | keep (a human or a cron row must run it) |

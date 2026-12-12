@@ -94,7 +94,7 @@ JSON
 out="$(python3 "$_d/who.py" --register "$tmp/collab-board.yaml" --from "$tmp/measured-board.json" 2>&1)"
 printf '%s' "$out" | grep -q 'D Person","L1","—","2026-11-19"' && ok "who reads the board column from the board roll" || no "who reads the board column from the board roll"
 grep -qE "plane-selfhost|psql -U plane" "$_d/who.py" && no "who.py still reads an engine's database" || ok "who.py carries no board engine's query"
-grep -qE "/api/v1/workspaces|PLANE_API" "$_d/publish.py" && no "publish.py still calls an engine's API" || ok "publish.py speaks only the board contract"
+[ ! -e "$_d/publish.py" ] && ok "publish is retired with the board (plan 359)" || no "publish.py is still in bin/collab"
 
 # ---- 6 · the letter renders and never sends ------------------------------------------------------
 if bash "$_d/letter.sh" --to a@example.com --person "A Person" --dry-run >/dev/null 2>&1; then

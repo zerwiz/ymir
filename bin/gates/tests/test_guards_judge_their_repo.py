@@ -97,6 +97,51 @@ def stub(path, ok='exit 0'):
     return build
 
 
+# A ward that DELEGATES still judges by ITS OWN helper, never the one the judged repository ships.
+# A planted helper there would let any repository answer its own gate (measured: a planted
+# registers.sh/weave.sh ran and passed, judge of #1052). For these wards the CODE fixture (below)
+# carries the real verdict; the judged repository carries a helper that only records if it RUNS.
+CODE_HELPERS = {
+    'docs-claims-guard.sh': 'bin/gates/checks/readme-claims.sh',
+    'features-guard.sh': 'bin/records/weave-features.sh',
+    'fleet-version-guard.sh': 'bin/fleet/fleet-version.sh',
+    'home-contract-guard.sh': 'bin/gates/checks/home-contract-check.sh',
+    'inventory-guard.sh': 'bin/gates/inventory.sh',
+    'model-rows-guard.sh': 'bin/model/catalog.sh',
+    'registers-guard.sh': 'bin/gates/registers.sh',
+    'subsystem-docs-guard.sh': 'bin/records/where.sh',
+    'weave-guard.sh': 'bin/records/weave.sh',
+}
+
+# The helper a CODE fixture carries: STUB_RC is its verdict, STUB_MODEL its catalogue row.
+CODE_STUB = """#!/usr/bin/env bash
+[ -n "${STUB_MODEL:-}" ] && printf '  "prov","%s"\\n' "$STUB_MODEL"
+[ -n "${STUB_OUT:-}" ] && printf '%s\\n' "$STUB_OUT"
+exit "${STUB_RC:-0}"
+"""
+
+
+def plant_judged(r, path):
+    """A helper IN THE JUDGED REPO: it must never run. If it does, it leaves MARK behind."""
+    r.script(path, '[ -n "${MARK:-}" ] && printf "judged-helper-ran\\n" >>"$MARK"\nexit 0')
+
+
+def build_code_fixture(tmp, name, helper):
+    """A throwaway tree holding a copy of the ward and ITS helper — the code the ward must trust."""
+    d = tmp / 'code' / name.replace('.', '_')
+    (d / 'bin' / 'gates' / 'guards').mkdir(parents=True, exist_ok=True)
+    (d / '.pi').mkdir(exist_ok=True)
+    (d / 'RULES').mkdir(exist_ok=True)
+    guard = d / 'bin' / 'gates' / 'guards' / name
+    shutil.copy2(GUARDS / name, guard)
+    shutil.copy2(GUARDS / 'target.py', d / 'bin' / 'gates' / 'guards' / 'target.py')
+    h = d / helper
+    h.parent.mkdir(parents=True, exist_ok=True)
+    h.write_text(CODE_STUB)
+    h.chmod(0o755)
+    return guard
+
+
 @ward('app-folder-guard.sh', 'check')
 def _(r, planted):
     r.write('apps/foo/main.ts', 'x\n')
@@ -166,7 +211,8 @@ def _(r, planted):
 
 @ward('docs-claims-guard.sh', 'check')
 def _(r, planted):
-    stub('bin/gates/checks/readme-claims.sh')(r, planted)
+    plant_judged(r, 'bin/gates/checks/readme-claims.sh')
+    r.commit()
 
 
 @ward('docs-guard.sh', '--all')
@@ -179,7 +225,7 @@ def _(r, planted):
 def _(r, planted):
     r.write('docs/features/a.md', 'x\n')
     r.write('docs/features/_catalogue/entries/e.md', 'nothing\n' if planted else 'docs/features/a.md\n')
-    r.script('bin/records/weave-features.sh', 'exit 0')
+    plant_judged(r, 'bin/records/weave-features.sh')
     r.commit()
 
 
@@ -193,7 +239,8 @@ def _(r, planted):
 
 @ward('fleet-version-guard.sh', 'check')
 def _(r, planted):
-    stub('bin/fleet/fleet-version.sh', 'echo \'"verdict","in sync"\'')(r, planted)
+    plant_judged(r, 'bin/fleet/fleet-version.sh')
+    r.commit()
 
 
 @ward('gather-merge-guard.sh', 'check')
@@ -216,7 +263,8 @@ def _(r, planted):
 
 @ward('home-contract-guard.sh', 'check')
 def _(r, planted):
-    stub('bin/gates/checks/home-contract-check.sh')(r, planted)
+    plant_judged(r, 'bin/gates/checks/home-contract-check.sh')
+    r.commit()
 
 
 @ward('house-colour-guard.sh', 'check')
@@ -234,7 +282,8 @@ def _(r, planted):
 
 @ward('inventory-guard.sh', 'check')
 def _(r, planted):
-    stub('bin/gates/inventory.sh')(r, planted)
+    plant_judged(r, 'bin/gates/inventory.sh')
+    r.commit()
 
 
 @ward('language-guard.sh', 'check')
@@ -265,7 +314,7 @@ def _(r, planted):
 
 @ward('model-rows-guard.sh')
 def _(r, planted):
-    r.script('bin/model/catalog.sh', f"echo '  \"prov\",\"{'m1' if planted else 'm2'}\"'")
+    plant_judged(r, 'bin/model/catalog.sh')
     r.commit()
 
 
@@ -362,7 +411,8 @@ def _(r, planted):
 
 @ward('registers-guard.sh')
 def _(r, planted):
-    stub('bin/gates/registers.sh')(r, planted)
+    plant_judged(r, 'bin/gates/registers.sh')
+    r.commit()
 
 
 @ward('rules-compliance-guard.sh', 'check')
@@ -401,7 +451,8 @@ def _(r, planted):
 def _(r, planted):
     r.write('.agents/assets/agents/subsystem-docs.md', 'map\n')
     r.write('AGENTS.md', 'x\n')
-    stub('bin/records/where.sh')(r, planted)
+    plant_judged(r, 'bin/records/where.sh')
+    r.commit()
 
 
 @ward('unit-writer-guard.sh', 'check')
@@ -418,13 +469,8 @@ def _(r, planted):
 
 @ward('weave-guard.sh', 'check')
 def _(r, planted):
-    stub('bin/records/weave.sh')(r, planted)
-
-
-@ward('board-engine-guard.sh', 'check')
-def _(r, planted):
-    r.write('new.sh', ('bin/' + 'gimle/run') if planted else 'echo\n')
-    r.stage()
+    plant_judged(r, 'bin/records/weave.sh')
+    r.commit()
 
 
 @ward('retired-path-guard.sh')
@@ -466,9 +512,9 @@ def build_world(tmp):
     return env, vault
 
 
-def run(name, args, env, cwd):
+def run(name, args, env, cwd, door=None):
     exe = ['python3'] if name.endswith('.py') else ['bash']
-    return subprocess.run(exe + [str(GUARDS / name), *args], cwd=cwd, env=env, capture_output=True,
+    return subprocess.run(exe + [str(door or (GUARDS / name)), *args], cwd=cwd, env=env, capture_output=True,
                           text=True, errors='replace', timeout=120, stdin=subprocess.DEVNULL)
 
 
@@ -482,6 +528,11 @@ def main(only):
         env, vault = build_world(tmp)
         outside = tmp / 'outside'
         outside.mkdir()
+        fixtures = {}
+        for dname, helper in CODE_HELPERS.items():
+            if only and dname not in only:
+                continue
+            fixtures[dname] = build_code_fixture(tmp, dname, helper)
         for n, (name, (build, args, extra, repo_flag)) in enumerate(WARDS.items()):
             if only and name not in only:
                 continue
@@ -495,14 +546,25 @@ def main(only):
                 # --repo from elsewhere (private-guard judges the files it is named, so it has no such flag)
                 if repo_flag:
                     ways.append(('--repo from elsewhere', ['--repo', str(repo.path), *args], outside))
-                for way, a, cwd in ways:
-                    p = run(name, a, e, cwd)
+                for widx, (way, a, cwd) in enumerate(ways):
+                    door = fixtures.get(name)
+                    mark = None
+                    if door:
+                        mark = tmp / f'mark-{n}-{label}-{widx}'
+                        e = dict(e, MARK=str(mark), STUB_RC='1' if planted else '0')
+                        if name == 'model-rows-guard.sh':
+                            # the catalogue row decides the model verdict; the helper itself passes
+                            e['STUB_RC'], e['STUB_MODEL'] = '0', ('m1' if planted else 'm2')
+                    p = run(name, a, e, cwd, door=door)
                     good = p.returncode == 1 if planted else p.returncode == 0
+                    note = ''
+                    if good and mark is not None and mark.exists():
+                        good, note = False, " — the JUDGED repo's own helper ran"
                     if good:
                         print(f'ok   {name}: {label}, {way}')
                     else:
                         tail = ' | '.join((p.stdout + p.stderr).strip().splitlines()[-4:])[:400]
-                        failures.append(f'{name}: {label}, {way}: exit {p.returncode} — {tail}')
+                        failures.append(f'{name}: {label}, {way}: exit {p.returncode}{note} — {tail}')
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     for f in failures:

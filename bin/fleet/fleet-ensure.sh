@@ -883,9 +883,22 @@ raise_canary() {
   case " $AUTOBOOT_HOST_ROLES " in *" heart "*|*" forge "*|*" dev "*) ;; *) return 0 ;; esac
   python3 -I "$SCRIPT_DIR/../engine/elixir_ensure.py" ensure \
     || { say "fleet: canary — NOT ARMED: no Elixir (bin/engine/prereq-ensure.sh elixir)"; return 0; }
+  # the canary lives in the plane now (zerwiz/ymir-plane apps/canary); a seat without the plane installs it first
+  python3 -I "$SCRIPT_DIR/../canary/canary.py" where >/dev/null 2>&1 \
+    || bash "$SCRIPT_DIR/../apps/apps.sh" install ymir-plane >/dev/null 2>&1 \
+    || { say "fleet: canary — NOT ARMED: the plane is not installed (bin/apps/apps.sh install ymir-plane)"; return 0; }
   { bash "$SCRIPT_DIR/../engine/units.sh" write ymir-canary \
       && systemctl --user enable --now ymir-canary.service; } \
     || say "fleet: canary — NOT ARMED: the unit did not start (systemctl --user status ymir-canary)"
+}
+
+# The registry (plan 312) stands on the heart: the timer writes the index, the service answers from it.
+raise_registry() {
+  case " $AUTOBOOT_HOST_ROLES " in *" heart "*) ;; *) return 0 ;; esac
+  { bash "$SCRIPT_DIR/../engine/units.sh" write registry-write \
+      && bash "$SCRIPT_DIR/../engine/units.sh" write ymir-registry \
+      && systemctl --user enable --now registry-write.timer ymir-registry.service; } \
+    || say "fleet: registry — NOT ARMED: a unit did not start (systemctl --user status ymir-registry registry-write.timer)"
 }
 
 # The seat lock stands on every seat that hosts a helm, written from the register (config/units.yaml).
@@ -960,6 +973,7 @@ ensure() {
   raise_home_backup
   raise_seat_lock
   raise_canary
+  raise_registry
   raise_verify "$owed"
 }
 

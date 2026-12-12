@@ -51,15 +51,27 @@ _root() {
   done
   printf '%s' "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 }
-ROOT="$(_root)"
+CODE="$(_root)"   # this door's own tree: its help-line reader never comes from the judged repo
+ROOT="$CODE"
+# --root DIR judges another checkout with THIS door's rules: the ward passes the repository it
+# is judging, while the code and libraries stay in the door's own tree.
+_args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --root) ROOT="${2-}"; shift 2 ;;
+    --root=*) ROOT="${1#--root=}"; shift ;;
+    *) _args+=("$1"); shift ;;
+  esac
+done
+set -- "${_args[@]+"${_args[@]}"}"
 MODE="${1:-write}"
 
-python3 - "$ROOT" "$MODE" <<'PY'
+python3 - "$ROOT" "$MODE" "$CODE" <<'PY'
 import importlib.util, os, re, subprocess, sys, json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-ROOT, MODE = Path(sys.argv[1]), sys.argv[2]
+ROOT, MODE, CODE = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
 BIN = ROOT / "bin"
 BACKEND = ROOT / ".agents" / "backend"
 SRC = ROOT / "src" / "ymir_runtime"
@@ -217,9 +229,9 @@ for paths in FIRST_COPY.values():
     original = next((p for p in paths if "/collab/kit/" not in p), paths[0])
     COPY_OF.update({p: original for p in paths if p != original})
 
-_spec = importlib.util.spec_from_file_location("help_line", ROOT / "bin/gates/help-line.py")
+_spec = importlib.util.spec_from_file_location("help_line", CODE / "bin/gates/help-line.py")
 help_line = None
-if _spec and (ROOT / "bin/gates/help-line.py").is_file():
+if _spec and (CODE / "bin/gates/help-line.py").is_file():
     sys.dont_write_bytecode = True
     help_line = importlib.util.module_from_spec(_spec)
     _spec.loader.exec_module(help_line)

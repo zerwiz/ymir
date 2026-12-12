@@ -105,6 +105,8 @@ check "a repo whose default is not main is swept against its own origin/HEAD" te
 check "…its merged branch is named for deletion" grep -q 'landed-preview.*delete' <<<"$out"
 check "…and the unlanded one is kept" grep -q 'owed-preview.*record+delete' <<<"$out"
 check "…never against main" test -z "$(git -C "$R2" rev-parse -q --verify origin/main)"
+# git 2.48+ recreates origin/HEAD on fetch, which the door does; hold it off so it stays unset
+git -C "$R2" config remote.origin.followRemoteHEAD never
 git -C "$R2" symbolic-ref --delete refs/remotes/origin/HEAD
 refuse "with no origin/HEAD and no --base, the door refuses instead of guessing main" "$REAP" "$R2"
 msg="$("$REAP" "$R2" 2>&1)"

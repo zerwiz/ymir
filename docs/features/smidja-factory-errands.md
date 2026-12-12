@@ -89,7 +89,7 @@ Test command: `python3 -m unittest tests.test_status`
 | You see | Do |
 |---|---|
 | `no model for the smithy on this machine` | pass `--model`, with one `bin/model/catalog.sh` lists |
-| `has no stamped smithy` | run the smithy's `scripts/install.py` from the project root |
+| `has no stamped smithy` | run `~/.local/share/ymir-apps/smidja/current/scripts/install.py` from the project root |
 | `did not earn success: …` | read the named phase: `smidja gates <smidja_id>`; continue with `smidja resume <smidja_id>` |
 | `no helm, no errand` | seat an arm first; every errand needs someone to report to |
 
@@ -102,3 +102,4 @@ Test command: `python3 -m unittest tests.test_status`
 - **2026-12-10** — second rework: the vault-key table has no default provider in code any more (`VAULT_KEYS_DEFAULT`
   is gone); `vault_keys(env)` reads the operator's file, or returns an empty table. Source: the judge's items at
   head `713fedfb`:
+- **2026-12-11** — council fix-first 10: paths corrected to where the files are now.

@@ -8,8 +8,7 @@
 #   collab.sh standardise <repo> [--check|--apply]    the baton PLUS the gates, hooks, fix notes and review shelf
 #   collab.sh letter --to <addr> --person "<name>"    render the collaboration letter as a DRAFT (never sent)
 #   collab.sh ship --repo P --branch B --message M --path X ...   branch, commit named paths, merge, push
-#   collab.sh publish <repo> [--project NAME] [--yes]             the baton's next and blocked bullets as
-#                                                                 Board cards, idempotent by title
+#   (`publish`, the baton's bullets as Board cards, left with the board on 2026-12-11 — Gimlé plan 359)
 #
 # The declared truth is `$YMIR_HOME/hodd/data/collaboration.yaml`: no name is hardcoded here. A surface that
 # cannot be read is reported as `unread`, never as zero.
@@ -58,7 +57,7 @@ case "$cmd" in
   standardise) exec bash "$_d/standardise.sh" "$@" ;;
   letter) exec bash "$_d/letter.sh" "$@" ;;
   ship)   exec bash "$_d/ship.sh" "$@" ;;
-  publish) exec python3 "$_d/publish.py" "$@" ;;
+  publish) printf 'collab: publish is retired — the board left on 2026-12-11 (Gimlé plan 359); the baton stays in handoff/CURRENT.md\n' >&2; exit 2 ;;
   -h|--help|"") usage ;;
   *) printf 'collab: unknown command %s\n\n' "$cmd" >&2; usage >&2; exit 2 ;;
 esac

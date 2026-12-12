@@ -137,6 +137,38 @@ bad_stack "rail must be" 'slots:
     model: x/z
     lens: skeptic
     rail: local'
+bad_stack "harness must be" 'slots:
+  - name: a
+    model: x/y
+    lens: architect
+    rail: local
+    harness: codex
+  - name: b
+    model: x/z
+    lens: skeptic
+    rail: local'
+bad_stack "Anthropic model" 'slots:
+  - name: a
+    model: x/y
+    lens: architect
+    rail: hosted
+    harness: claude
+  - name: b
+    model: x/z
+    lens: skeptic
+    rail: local'
+printf '%s\n' 'slots:
+  - name: a
+    model: opus
+    lens: architect
+    rail: hosted
+    harness: claude
+  - name: b
+    model: x/z
+    lens: skeptic
+    rail: local' >"$TMP/claude.yaml"
+out="$(LOGRETTA_STACK="$TMP/claude.yaml" node "$TMP/drive.mjs" "$EXT/index.ts" logretta_stack '{}' 2>&1)"
+if grep -q '"isError":false' <<<"$out"; then ok "a claude row with an alias is accepted"; else bad "claude row refused: $out"; fi
 bad_stack "needs 2" 'slots:
   - name: a
     model: x/y

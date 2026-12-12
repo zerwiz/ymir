@@ -19,7 +19,8 @@ carries only the counts and the three things that need you first.
   (`hodd/identity/projects.yaml`, each row's `git:` block).
 - Optional: an ssh road to each other seat, from `hodd/data/fleet.json`. A seat that does not answer
   is named in the report, and its errands are left out rather than guessed.
-- Optional: a board with `decision` cards (plan 335), reached through the registry's `board:` block.
+- (Until 2026-12-11: a board with `decision` cards, reached through the registry's `board:` block. That half left
+  with the board, Gimlé plan 359; `--no-board` is accepted and ignored.)
 
 ## The commands
 
@@ -44,7 +45,7 @@ before.
 | PRs merged | GitHub | merged inside the window |
 | PRs open, and why | GitHub | open now: red gate, gate running, conflict, rework asked, draft, on hold, no gate ran, or green |
 | Alarms and mends | the Runes ledger | a `notify` row at HIGH or CRITICAL, and every `mend` row |
-| Waiting on you | the cards labelled `his` on your to-do board, the decision boards and the voice ledger | open, and not in *Someday* |
+| Waiting on you | the cards labelled `his` on your to-do board and the voice ledger | open, and not in *Someday* |
 
 Every line names its source, so you can open the record behind it.
 
@@ -98,3 +99,5 @@ The logic is `bin/day/night_report.py` and `bin/day/night_seat.py`. The tests ar
 ## CHANGE LOG
 
 - **2026-11-21** — written with the change it describes.
+- 2026-12-11 — the project boards' `decision` cards left the report with the board (Gimlé plan 359). Was: "the
+  cards labelled `his` on your to-do board, the decision boards and the voice ledger".

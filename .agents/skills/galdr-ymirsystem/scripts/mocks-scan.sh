@@ -57,9 +57,6 @@
 #     `todo.sh list --json`, `todo.sh move <card> Done`). The night report (`bin/day/night_report.py`) and
 #     its gate row read and close cards ONLY through that door, so they must name it. A FILENAME, the same
 #     class as `todo-board.yaml`: matched on `todo.sh` only, so a lone `todo` or a stub elsewhere is caught.
-#   · `bin/boards/cardlib.py` and `bin/boards/board_adapters.py` lines that quote `"todo"` — a board's own
-#     LANE NAME in the lane synonym table (Plane and Trello both ship a list called "Todo"). Data, matched on
-#     the quoted word only.
 #   · `bin/business/desk.py` lines that quote `"todo"` — the name of an agent engine's own TOOLSET in the
 #     desk's per-surface toolset table. Data, matched on the quoted word only, so a stub elsewhere is caught.
 #   · `bin/gates/inventory.sh` lines that name the register's STATE words (`forwarding stub`, `a stub to the
@@ -94,7 +91,6 @@ hits="$(grep -rnE '\b(mock|stub|placeholder|todo)\b' "$ROOT/bin" 2>/dev/null \
   | grep -vE '^[^:]*bin/records/todo_board\.py:[0-9]+:' \
   | grep -vE 'todo-board\.yaml' \
   | grep -vE '\btodo\.sh\b|todo_board\.py' \
-  | grep -vE '^[^:]*bin/boards/(cardlib|board_adapters)\.py:[0-9]+:.*"todo"' \
   | grep -vE '^[^:]*bin/business/desk\.py:[0-9]+:.*"todo"' \
   | grep -vE '^[^:]*bin/gates/inventory\.sh:[0-9]+:.*(forwarding stub|a stub to the new home)' \
   | grep -vE '^[^:]*bin/README\.md:[0-9]+:.*a stub to the new home' || true)"

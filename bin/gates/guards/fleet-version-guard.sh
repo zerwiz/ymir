@@ -29,7 +29,7 @@ _root() {
 ROOT="$(_root)"
 CODE="$ROOT"   # the ward's own tree: its libraries; ROOT becomes the repository judged
 _t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
-FV="$ROOT/bin/fleet/fleet-version.sh"
+FV="$CODE/bin/fleet/fleet-version.sh"
 
 case "${1-}" in
   -v|--version) printf '%s\n' "$VERSION"; exit 0 ;;
@@ -43,7 +43,7 @@ if [ ! -r "$FV" ]; then
   exit 1
 fi
 
-if out="$(bash "$FV" check 2>&1)"; then
+if out="$(bash "$FV" check --root "$ROOT" 2>&1)"; then
   case "$(printf '%s' "$out" | sed -n 's/.*"verdict","\([^"]*\)".*/\1/p' | head -1)" in
     "in sync")
       printf 'fleet-version-guard[1]{finding,detail}:\n  "none","tree, install and publish agree — labels AND content"\n' ;;

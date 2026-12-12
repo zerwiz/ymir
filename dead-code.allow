@@ -24,3 +24,11 @@ apps/rodd/ui/worklets/audio-playback.js # consumer: the browser AudioWorklet —
 apps/rodd/ui/vendor/openai-realtime-agents.umd.js  # consumer: ui/index.html loads it by <script src> (the SDK bundle the page needs at runtime)
 bin/forge/review-shelf.sh    # ticket:plan-205 — not this branch's file; `packet_field` is consumed by the review loop that plan 205 is still building
 tools/jev/score-failures.ts   # consumer: src/ymir_runtime/sessions/score.py (SCRIPT) runs it as a subprocess for ymir sessions score/nightly
+apps/hlidskjalf/src/gates/house/Connections.tsx  # consumer: apps/hlidskjalf/src/gates/House.tsx loads every tab by import.meta.glob('./house/*.tsx')
+apps/hlidskjalf/src/gates/house/Harnesses.tsx  # consumer: apps/hlidskjalf/src/gates/House.tsx loads every tab by import.meta.glob('./house/*.tsx')
+apps/hlidskjalf/src/gates/house/Instructions.tsx  # consumer: apps/hlidskjalf/src/gates/House.tsx loads every tab by import.meta.glob('./house/*.tsx')
+apps/hlidskjalf/src/gates/house/Plugins.tsx  # consumer: apps/hlidskjalf/src/gates/House.tsx loads every tab by import.meta.glob('./house/*.tsx')
+apps/hlidskjalf/src/gates/house/Skills.tsx  # consumer: apps/hlidskjalf/src/gates/House.tsx loads every tab by import.meta.glob('./house/*.tsx')
+apps/hlidskjalf/src/gates/house/Snippets.tsx  # consumer: apps/hlidskjalf/src/gates/House.tsx loads every tab by import.meta.glob('./house/*.tsx')
+apps/hlidskjalf/src/gates/house/Themes.tsx  # consumer: apps/hlidskjalf/src/gates/House.tsx loads every tab by import.meta.glob('./house/*.tsx')
+apps/hlidskjalf/tests/house-a11y-pass.js  # consumer: a person or a worker pastes it into the DevTools console of the real window (the House rooms' accessibility pass)

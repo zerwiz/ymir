@@ -35,6 +35,17 @@ _root() {
   printf '%s' "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 }
 ROOT="$(_root)"
+# --root DIR judges another checkout with THIS door's rules: the ward passes the repository it
+# is judging, while the code and libraries stay in the door's own tree.
+_args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --root) ROOT="${2-}"; shift 2 ;;
+    --root=*) ROOT="${1#--root=}"; shift ;;
+    *) _args+=("$1"); shift ;;
+  esac
+done
+set -- "${_args[@]+"${_args[@]}"}"
 MAP="$ROOT/.agents/assets/agents/subsystem-docs.md"
 
 case "${1-}" in

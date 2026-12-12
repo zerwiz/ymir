@@ -23,6 +23,12 @@
 #
 # roles: the fleet roles the unit belongs on (heart forge dev hand), or `all`. A seat whose role
 # is not resolved owes everything (a clean install owes before it knows).
+#
+# budget: { memory_mb: <MB>, idle_cpu_pct: <% of one core> } — what the unit may hold and burn at rest
+# (plan 409 §4.3). The box watch's memory ledger rings `budget` when the unit holds more for 15 minutes,
+# and `idle-burn` past its idle_cpu_pct. A unit with no line is reported as "no budget", never guessed
+# (`bin/ward/box-watch.py budgets`). `units.sh ceilings` shows, as a dry run, the MemoryHigh (2x) and
+# MemoryMax (3x) a budget would set; nothing writes them until the Allfather answers plan 409 question 2.
 version: 1
 
 launchers:
@@ -122,6 +128,30 @@ units:
     unit_extra: ["After=network-online.target"]
     wanted_by: default.target
 
+  # plan 312: the registry answers in one read. The heart asks every seat every five minutes and writes
+  # one index; the second unit serves it read-only on loopback, behind the token ward.
+  - name: registry-write
+    mode: render
+    kind: timer
+    roles: [heart]
+    description: "registry-write — ask every seat and write the fleet's index (plan 312)"
+    workdir: "."
+    exec: "/usr/bin/env python3 -m ymir registry write"
+    timer: { description: "registry-write — every 5 minutes", boot: 2min, every: 5min, accuracy: 30s }
+
+  - name: ymir-registry
+    mode: render
+    kind: service
+    roles: [heart]
+    description: "ymir-registry — the fleet's index, read-only on loopback (plan 312)"
+    workdir: "."
+    exec: "/usr/bin/env python3 -m ymir registry serve"
+    env: { PYTHONUNBUFFERED: "1" }
+    restart: always
+    extra: ["RestartSec=30", "NoNewPrivileges=true"]
+    unit_extra: ["After=network-online.target"]
+    wanted_by: default.target
+
   - name: review-watch
     mode: render
     kind: timer
@@ -130,7 +160,8 @@ units:
     workdir: "."
     exec: "/usr/bin/env bash bin/forge/review-watch.sh"
     vars: { REVIEW_INTERVAL: "3min" }
-    timer: { description: "review-watch — the review loop's clock (every ${REVIEW_INTERVAL})", boot: 3min, every: "${REVIEW_INTERVAL}", accuracy: 30s }
+    # from: end — the next pass starts REVIEW_INTERVAL after the last one ENDED (plan 409, 2026-12-11)
+    timer: { description: "review-watch — the review loop's clock (${REVIEW_INTERVAL} after each pass)", boot: 3min, every: "${REVIEW_INTERVAL}", from: end, accuracy: 30s }
 
   - name: ship-watch
     mode: render

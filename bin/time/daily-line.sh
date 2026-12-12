@@ -9,9 +9,9 @@
 #
 # WHAT IT READS — and nothing else:
 #   * the handoffs written today (state/eindri-reports/*.md, by their own date sections)
-#   * the cards, when this seat has a board configured (PLANE_API_BASE + PLANE_API_TOKEN): closed today,
-#     blocked, and in progress
-# A seat with no board writes the handoff half and says so — a clean skip is a pass (RULES/25).
+#   * what moved today, from the record (below)
+# The cards half (Plane's blocked cards, read with PLANE_API_BASE + PLANE_API_TOKEN) left with the board on
+# 2026-12-11 (Gimlé plan 359).
 #
 # Usage:
 #   daily-line.sh                 # append today's line to the vault's daily log
@@ -59,53 +59,7 @@ for r in reports:
 PY
 )"
 
-# 2) the cards, when this seat has a board
-CARDS=""
-if [ -n "${PLANE_API_BASE:-}" ] && [ -x "$ROOT/bin/vault/hodd.sh" ]; then
-  TOK="$(bash "$ROOT/bin/vault/hodd.sh" emit secrets/platform.env 2>/dev/null | sed -n 's/^export PLANE_API_TOKEN=//p' | tr -d "\"'")"
-  # WHICH workspaces to read is the operator's fact, so it is read from his config, never a list in
-  # this repository (RULES/04): $GIMLE_PLANE_WORKSPACES, else his config/gimle/plane-workspaces.txt.
-  if [ -z "${GIMLE_PLANE_WORKSPACES:-}" ]; then
-    _home="$(bash "$ROOT/bin/vault/hodd.sh" path 2>/dev/null || true)"
-    if [ -n "$_home" ] && [ -r "$_home/config/gimle/plane-workspaces.txt" ]; then
-      GIMLE_PLANE_WORKSPACES="$(sed -e 's/#.*//' "$_home/config/gimle/plane-workspaces.txt" | tr -d '[:blank:]' | grep -v '^$' | paste -sd, -)"
-      export GIMLE_PLANE_WORKSPACES
-    fi
-  fi
-  if [ -n "$TOK" ]; then
-    CARDS="$(PLANE_TOKEN="$TOK" PLANE_API_BASE="$PLANE_API_BASE" DAY="$DAY" GIMLE_PLANE_WORKSPACES="${GIMLE_PLANE_WORKSPACES:-}" python3 - <<'PY'
-import json, os, urllib.request, urllib.error
-tok, base, day = os.environ["PLANE_TOKEN"], os.environ["PLANE_API_BASE"].rstrip("/"), os.environ["DAY"]
-# the workspaces are the operator's (RULES/04): GIMLE_PLANE_WORKSPACES, never a list in this repo
-workspaces = [w.strip() for w in os.environ.get("GIMLE_PLANE_WORKSPACES", "").split(",") if w.strip()]
-def get(p):
-    r = urllib.request.Request(base + p, headers={"X-API-Key": tok})
-    try: return json.load(urllib.request.urlopen(r, timeout=12))
-    except Exception: return {}
-lines, blocked, done, doing = [], 0, 0, 0
-for ws in workspaces:
-    d = get(f"/api/v1/workspaces/{ws}/projects/?per_page=100")
-    for p in (d.get("results") or []):
-        try:
-            i = get(f"/api/v1/workspaces/{ws}/projects/{p['id']}/issues/?per_page=100")
-        except Exception:
-            continue
-        for card in (i.get("results") or []):
-            names = [l.get("name", "") for l in (card.get("labels") or [])]
-            st = (card.get("state") or "")
-            if any(n.startswith("blocked:") for n in names):
-                blocked += 1
-                who = next(n.split(":", 1)[1] for n in names if n.startswith("blocked:"))
-                lines.append(f"  · blocked on {who}: {p['identifier']}-{card.get('sequence_id')} {card['name'][:60]}")
-print(f"cards: {len(lines)} blocked")
-print("\n".join(lines[:8]))
-PY
-)"
-  fi
-else
-  CARDS="cards: 0 — no board on this seat (PLANE_API_BASE unset)"
-fi
-if [ -z "${CARDS// }" ]; then CARDS="cards: 0 — no board on this seat"; fi
+CARDS=""   # the cards half left with the board (Gimlé plan 359)
 
 # 3) what moved today, from the record (plan 252): commits in the home and in every project checked out here, mail
 #    sent, meetings recorded. It returns only what earlier runs today did not log, so this can run several times a day.
@@ -121,7 +75,7 @@ if [ -n "$HOME_DIR" ] && [ -d "$HOME_DIR" ]; then
 fi
 
 # Nothing new since the last run: write nothing (a log of empty lines is noise, not a record).
-if [ -z "${MOVED// }" ] && printf '%s' "$BODY" | grep -q '^handoffs today: 0' && printf '%s' "$CARDS" | grep -q '^cards: 0'; then
+if [ -z "${MOVED// }" ] && printf '%s' "$BODY" | grep -q '^handoffs today: 0'; then
   printf 'daily-line[1]{day,appended}:\n  "%s",false\n' "$DAY"; exit 0
 fi
 

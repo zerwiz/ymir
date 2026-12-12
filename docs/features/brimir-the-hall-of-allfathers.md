@@ -33,9 +33,9 @@ homeserver, and rooms simply span them.
 ## Do it
 
 ```bash
-bin/constellation.sh list                 # who is out there (the directory of installs)
-bin/constellation.sh grant <peer> <skill> # what this peer may ask of us
-bin/room/brimir.sh send "…"               # speak in the shared room
+bin/bridge/constellation.sh list                 # who is out there (the directory of installs)
+bin/bridge/constellation.sh grant <peer> <skill> # what this peer may ask of us
+# speaking in the shared room has no command yet: it is not built
 ```
 
 ## Notes and limits
@@ -57,3 +57,4 @@ constellation) · plan 75 (the build).
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-11** — council fix-first 10: the commands name the paths the tree holds.

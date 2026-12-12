@@ -47,7 +47,6 @@
 | app-functional-guard.sh | app-functional-guard.sh — AN UPDATE THAT LEAVES AN APP UNRUNNABLE IS N | tested | keep (a human or a cron row must run it) |
 | areas-guard.sh | areas-guard (tree ward) — the canon and the copy that travels must not | tested+named | keep (a human or a cron row must run it) |
 | blocking-door-guard.sh | (no header line) | tested | keep (a human or a cron row must run it) |
-| board-engine-guard.sh | board-engine-guard.sh — a NEW file in Ymir may not carry one board eng | tested | keep (a human or a cron row must run it) |
 | branch-guard.sh | branch-guard.sh — Rule 08: no push may land on a protected branch. | tested+named | keep (a human or a cron row must run it) |
 | card-guard.sh | cache: tree | tested | keep (a human or a cron row must run it) |
 | claim-guard.sh | claim-guard.sh — the push ward that reads the claims ledger (plan 343. | tested | keep (a human or a cron row must run it) |
@@ -128,10 +127,8 @@
 | test_arm_client_helm.sh | test_arm_client_helm.sh — the arm client's two measured faults (2026-1 | tested+named | keep (a human or a cron row must run it) |
 | test_arm_talk.sh | bogus host refused with road named | tested | keep (a human or a cron row must run it) |
 | test_bin_help_and_state.sh | test_bin_help_and_state.sh — the --help gate can fail, its stamp stops | tested | keep (a human or a cron row must run it) |
-| test_board_engine_guard.sh | board-engine-guard refuses a NEW file naming Plane's API, the old bin/gi | tested | keep (a human or a cron row must run it) |
 | test_broken.sh | add appends | tested | keep (a human or a cron row must run it) |
 | test_capability_cards.sh | test_capability_cards.sh — one card registry, read by every door (plan | tested | keep (a human or a cron row must run it) |
-| test_card_door.sh | test_card_door.sh — the card contract, the door, the three adapters, t | tested | keep (a human or a cron row must run it) |
 | test_ci_parity.sh | test_ci_parity.sh — a push run and a pull_request run on one sha print | tested | keep (a human or a cron row must run it) |
 | test_container_hides_the_hoard.sh | test_container_hides_the_hoard.sh — a container Ymir ships never holds | tested | keep (a human or a cron row must run it) |
 | test_desktop_main_guard.sh | desktop-main-guard names a launcher that points into a worktree AND name | tested | keep (a human or a cron row must run it) |
@@ -155,6 +152,7 @@
 | test_main_red.sh | test_main_red.sh — the alarm BITES, and it stays quiet where it must. | tested | keep (a human or a cron row must run it) |
 | test_maker_names.sh | test_maker_names.sh — RULES/53: the maker ward refuses a model, a make | tested | keep (a human or a cron row must run it) |
 | test_mcp_parity_guard.sh | test_mcp_parity_guard.sh — a door in the register with no MCP tool fai | tested | keep (a human or a cron row must run it) |
+| test_mcp_seat_quiet_ui.sh | test_mcp_seat_quiet_ui.sh — a fresh seat opens no UI window per MCP ca | tested | keep (a human or a cron row must run it) |
 | test_merge_method.sh | test_merge_method.sh — the merge flag follows the PR's kind (RULES/08, | tested | keep (a human or a cron row must run it) |
 | test_mjollnir_clone.sh | test_mjollnir_clone.sh — the door that turns a FAR repo into a workabl | tested | keep (a human or a cron row must run it) |
 | test_mjollnir_intake.sh | test_mjollnir_intake.sh — the forge's senses (plan 210 P0/P1), proved  | tested | keep (a human or a cron row must run it) |

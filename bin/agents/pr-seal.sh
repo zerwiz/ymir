@@ -23,7 +23,8 @@
 #                                state/.wake-queue naming the PR, its head, its
 #                                checks and the exact merge command
 #   pr-seal.sh seal <n>          re-check all six IMMEDIATELY, then
-#                                gh pr merge <n> --squash --delete-branch,
+#                                gh pr merge <n> --squash --delete-branch (a PR stacked on its
+#                                branch is retargeted to its base first — plan 410),
 #                                carve one Runes entry, print the merge commit
 #   pr-seal.sh seal <n> --repo <owner/repo> --head <sha> [--review <id>]
 #                                THE JUDGE'S ROAD (RULES/08, 2026-11-21): any PR in the
@@ -339,7 +340,7 @@ seal() {
   esac
 
   printf 'sealing[1]{pr,head,sha,checks}:\n  "#%s","%s","%s","%s"\n' "$n" "$head" "$sha" "${ci_v#green:}"
-  if ! (cd "$ROOT" && . "$ROOT/bin/forge/merge-method.sh"; _f="$(merge_flag_for_pr "$n")"; refuse_squash_of_gather "$n" "$_f" && gh pr merge "$n" "$_f" --delete-branch >/dev/null 2>&1); then
+  if ! (cd "$ROOT" && . "$ROOT/bin/forge/merge-method.sh"; _f="$(merge_flag_for_pr "$n")"; refuse_squash_of_gather "$n" "$_f" && _d="$(delete_branch_flag "$n")" && gh pr merge "$n" "$_f" ${_d:+"$_d"} >/dev/null 2>&1); then
     printf 'seal-failed[1]{pr,detail}:\n  "#%s","gh pr merge did not succeed — nothing was claimed; read the PR and retry by hand"\n' "$n" >&2
     return 1
   fi
@@ -510,8 +511,8 @@ PY
   # 5 · the method, and a written body: never GitHub's default squash text, whose trailers
   #     publish every co-author's mailbox
   local flag subject body
-  flag="$(. "$ROOT/bin/forge/merge-method.sh"; merge_flag_for_pr "$n" "$repo")"
-  if ! (. "$ROOT/bin/forge/merge-method.sh"; refuse_squash_of_gather "$n" "$flag" "$repo"); then
+  flag="$(. "$ROOT/bin/forge/merge-method.sh"; MERGE_GH="$GH" merge_flag_for_pr "$n" "$repo")"
+  if ! (. "$ROOT/bin/forge/merge-method.sh"; MERGE_GH="$GH" refuse_squash_of_gather "$n" "$flag" "$repo"); then
     judged_refuse "$n" "method" "a gathered batch would be squashed" 1; return
   fi
   if [ "$flag" = --merge ]; then subject="Merge pull request #$n from $branch"; else subject="$title (#$n)"; fi
@@ -526,8 +527,12 @@ PY
       "$title" "$sha" "${review:+ (review $review)}")"
   fi
   printf 'sealing[1]{pr,repo,head,method,checks}:\n  "#%s","%s","%s","%s","%s"\n' "$n" "$repo" "${sha:0:12}" "${flag#--}" "$ci_detail"
+  # A PR STACKED ON THIS BRANCH IS MOVED FIRST (plan 410): GitHub closes every open PR whose base is deleted, so
+  # each is retargeted to this PR's base before the merge deletes the branch; one that cannot be keeps the branch.
+  local del
+  del="$(. "$ROOT/bin/forge/merge-method.sh"; MERGE_GH="$GH" delete_branch_flag "$n" "$repo")"
   if ! "$GH" pr merge "$n" -R "$repo" "$flag" --subject "$subject" --body "$body" \
-        --match-head-commit "$sha" --delete-branch >/dev/null 2>&1; then
+        --match-head-commit "$sha" ${del:+"$del"} >/dev/null 2>&1; then
     judged_refuse "$n" "merge failed" "gh pr merge did not succeed — nothing is claimed; the next pass re-checks" 4; return
   fi
   local merge_commit

@@ -284,8 +284,6 @@ push_loop() {
     fi
     if [ "$pushed" = 1 ]; then
       printf 'home-sync: shipped %s path(s) to %s/%s (try %s)\n' "$#" "$REMOTE" "$BRANCH" "$i"
-      # a shipped plan's card follows it onto the board (plan 335); paths that are not plans are ignored there
-      [ $# -eq 0 ] || ( cd "$HOME_DIR" && YMIR_HOME="$HOME_DIR" bash "$ROOT/bin/boards/plan-card-after.sh" "$@" ) 2>/dev/null || true
       return 0
     fi
     # Lost the race: another seat pushed between our fetch and our push. Merge, retry.
@@ -308,8 +306,6 @@ if [ "$(home_door_mode)" = seat ]; then
         [ $# -ge 2 ] || { echo 'usage: home-sync.sh ship "<message>" <path> [path…]' >&2; exit 2; }
         setup
         YMIR_HOME="$HOME_DIR" python3 "$DOOR_PY" ship "$@" || exit $?
-        shift
-        ( cd "$HOME_DIR" && YMIR_HOME="$HOME_DIR" bash "$ROOT/bin/boards/plan-card-after.sh" "$@" ) 2>/dev/null || true
         exit 0
       fi ;;
   esac

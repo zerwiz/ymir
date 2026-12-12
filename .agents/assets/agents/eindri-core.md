@@ -72,6 +72,9 @@ Read this once. It is the ground the errand stands on; the errand itself follows
   from a release on a second machine, before calling it done.
 - **One fix note per change** in `docs/fixes/<component>/`, and a test when behaviour changed.
 - **Commit on your own branch** (`eindri/<errand>`). **Push it and merge your own clean PR only when your brief says so** (`bin/agents/pr-seal.sh own`, where the registry grants it); with no such word, do not push — the helm gathers one PR. Never push to `main`, never run `gh pr merge` yourself.
+- **A refused push is said in your first line**, never in a report's body: `PUSH REFUSED: <branch> — <why>`. The pre-push hook
+  already woke the arm with the branch; the terminal act puts the line first for you (plan 410 A2). A receipt is not
+  landed: your work counts as landed only when a pull request carries it.
 
 ## Your report counts only with its record
 
@@ -129,3 +132,5 @@ section above: a report file or a question file is the record, never the only ch
   the prior text: *"a worker commits on its own branch and does not push unless its brief says so."* and *"**Commit on
   your own branch** (`eindri/<errand>`) and **do not push** — the helm gathers one PR."*
   The road covers only the errand that owns the branch; rework and ship errands are refused (RULES/08).
+- **2026-12-11** — errand work-lands (plan 410 A2): added the rule *a refused push is said in your first line*; nothing
+  was replaced.

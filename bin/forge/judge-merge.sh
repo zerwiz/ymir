@@ -143,9 +143,11 @@ retry_later() {
 # secrets, identity, releases, deletions) always waits for his seal. Prints the reason and returns 1 to hold.
 tier_holds() {  # <n> <repo> <review-id>
   local say_t t
-  say_t="$(python3 "$ROOT/bin/forge/merge-tier.py" "$1" --repo "$2" 2>/dev/null)" || return 1
+  # a tier that cannot answer HOLDS (2026-12-11): a crash used to read as "not held", and the approval merged
+  say_t="$(python3 "$ROOT/bin/forge/merge-tier.py" "$1" --repo "$2" 2>/dev/null)" \
+    || say_t="$(printf 'T2\tcould not read the PR'"'"'s files (the tier door failed)\twait')"
   case "$say_t" in
-    *"$(printf '\twait')") t="${say_t%%$'\t'*}"
+    *"$(printf '\twait')") t="${say_t%%$'\t'*}"; TIER_HELD_WHY="$t: $(printf '%s' "$say_t" | cut -f2)"
       say "judge-merge: $3 — $t: $(printf '%s' "$say_t" | cut -f2) — the Allfather seals this one (ymir work: merge tiers)"; return 0 ;;
   esac
   return 1
@@ -261,7 +263,7 @@ clone_of() {  # <owner/repo> → the local clone the registry names (this tree f
   python3 - "${PROJECTS_YAML:-$FLEET_HOME/hodd/identity/projects.yaml}" "$r" "$FLEET_HOME" <<'PY' 2>/dev/null
 import os, sys, yaml
 path, want, home = sys.argv[1], sys.argv[2].lower(), sys.argv[3]
-try: doc = yaml.safe_load(open(path)) or {}
+try: doc = yaml.load(open(path), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader)) or {}
 except Exception: doc = {}
 for row in doc.get("projects") or []:
     if not isinstance(row, dict): continue
@@ -363,7 +365,7 @@ verdict_void() {  # <report> <task> <repo> <n>
 project_id_of() {  # <owner/repo> → the registry id, or nothing
   python3 - "${PROJECTS_YAML:-$FLEET_HOME/hodd/identity/projects.yaml}" "$1" <<'PY2' 2>/dev/null
 import sys, yaml
-try: doc = yaml.safe_load(open(sys.argv[1])) or {}
+try: doc = yaml.load(open(sys.argv[1]), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader)) or {}
 except Exception: doc = {}
 for row in doc.get("projects") or []:
     g = (row or {}).get("git") or {}
@@ -426,6 +428,20 @@ act() {  # <review-id>
     [ "$DRY" = 1 ] || mv "$settled" "$settled.reopened-$(date -u +%Y%m%dT%H%M%SZ)" 2>/dev/null || rm -f "$settled"
   fi
   [ -e "$settled" ] && [ "$reopen" = 0 ] && { say "judge-merge: $rid — already settled for ${head:0:12}"; return 0; }
+  # A HELD APPROVAL RESTS (plan 409's first finding, 2026-12-11). An approval the merge tier holds for the Allfather's
+  # seal stays unsettled, so every sweep (every three minutes) read its verdict, told the well, asked GitHub for its
+  # permission, its files twice and its merge rule again, about 20 s a held PR; fifteen held PRs kept review-watch
+  # busy around the clock. The hold is remembered per head and rechecked every YMIR_JUDGE_HOLD_RECHECK seconds
+  # (default 3600: a tier switch he turns on is seen within the hour), or at once when a new judge is seated or a
+  # new report is written. A held PR that is merged or closed is settled on its recheck.
+  local held_mark="$REVIEWED/$rid.$head.held" held_age
+  if [ -e "$held_mark" ] && [ ! "$side" -nt "$held_mark" ] && [ ! "$report" -nt "$held_mark" ]; then
+    held_age=$(( $(date +%s) - $(stat -c %Y "$held_mark" 2>/dev/null || echo 0) ))
+    if [ "$held_age" -lt "${YMIR_JUDGE_HOLD_RECHECK:-3600}" ]; then
+      say "judge-merge: $rid — held for the Allfather's seal at ${head:0:12} ($(head -1 "$held_mark" 2>/dev/null)); rechecked in $(( (${YMIR_JUDGE_HOLD_RECHECK:-3600} - held_age) / 60 )) min"
+      return 0
+    fi
+  fi
   # THE KEEPER ACTS ONLY WHERE IT MAY MERGE (review of #863, 2026-11-21). A repository that is not
   # kept (not the operator's own login, not git.keep: true — an upstream the house only tracks), or
   # one this hand cannot write, gets no comment, no wake and no merge: settled in silence.
@@ -443,7 +459,10 @@ act() {  # <review-id>
   fi
 
   # the well remembers the verdict and its items (plan 350 E): the next coder on this work is warned
-  if [ "$DRY" != 1 ] && [ -x "$ROOT/bin/records/well-write.sh" ] && [ "$result" != UNKNOWN ]; then
+  # once per head: the `.logged` mark below is written after this, so a held verdict no longer told the well again on
+  # every pass (plan 409, 2026-12-11)
+  if [ "$DRY" != 1 ] && [ -x "$ROOT/bin/records/well-write.sh" ] && [ "$result" != UNKNOWN ] \
+     && [ ! -e "$REVIEWED/$rid.$head.logged" ]; then
     timeout 60 bash "$ROOT/bin/records/well-write.sh" observe \
       "Judge verdict on $repo#$n at ${head:0:12}: $result${count:+ ($count)}${items:+ — $items}" \
       --store episodic --tags "verdict,review,$(printf '%s' "$result" | tr 'A-Z' 'a-z')" --source judge --task "${task:-$rid}" \
@@ -495,7 +514,20 @@ PY
         fi
         return 0
       fi
-      if tier_holds "$n" "$repo" "$rid"; then return 0; fi
+      if tier_holds "$n" "$repo" "$rid"; then
+        if [ "$DRY" != 1 ]; then
+          local pr_state
+          pr_state="$(gh pr view "$n" -R "$repo" --json state -q .state 2>/dev/null)"
+          case "$pr_state" in
+            MERGED|CLOSED)
+              say "judge-merge: $rid — $repo#$n is $pr_state; the hold is settled"
+              printf 'not open: %s while held for the seal\n' "$pr_state" >"$settled" ;;
+            *) # a hold that could not read the PR's files is a GitHub hiccup, not a tier: asked again next pass
+               case "$TIER_HELD_WHY" in *"could not read"*) ;; *) printf '%s\n' "$TIER_HELD_WHY" >"$held_mark" ;; esac ;;
+          esac
+        fi
+        return 0
+      fi
       if [ "$DRY" = 1 ]; then say "judge-merge: $rid — APPROVE; would run: $SEAL seal $n --repo $repo --head $head --review $rid"; return 0; fi
       out="$("$SEAL" seal "$n" --repo "$repo" --head "$head" --review "$rid" 2>&1)"; rc=$?
       printf '%s\n' "$out"

@@ -11,6 +11,11 @@
 #   rail: fleet    another seat's rail over the tailnet — parallel with the above
 #   rail: hosted   a paid API — truly parallel, and NEVER lawful for vault content
 #
+# harness (optional): pi (default) · claude. A claude seat runs on the Claude Code CLI, read-only, and takes
+#   an Anthropic model only: fable|opus|sonnet|haiku or claude-* (`anthropic/claude-…` also reads as pi's id).
+#   The live panes (logretta-panes.sh) and `divide`/`sortie` honour it; `logretta_sit`, `debate` and `report`
+#   run every seat on pi, so give a claude seat the `anthropic/claude-…` form if you use those.
+#
 # Lenses: architect · security · cost · skeptic · operator · recon (or any name —
 # an unknown lens falls back to "judge this as <name>").
 #

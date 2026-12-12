@@ -111,7 +111,7 @@ numbers repeat the living ones.
 | The window says *unknown* | The card names the reason. Usually this model is in neither the seat's registry nor the catalog — `bin/model/catalog.sh --has <provider>/<model>`, and `bin/model/catalog.sh --which-pi` to see whether the catalogue could be read at all. |
 | The window is `≈` | The window came from the catalog's rounded form (`1M`), not an exact registry entry. That is the honest number; a provider's exact `contextWindow` wins when it exists. |
 | The plans board is empty | The ledger is empty or `YMIR_PLANS_DIR` is wrong; check `$YMIR_HOME/svartalfaheim/*/projects/ymir/plans/`. |
-| `#/near` shows the old three doors | The hall is serving a stale `dist/` — rebuild: `cd apps/odrerir && npm run build`. |
+| `#/near` shows the old three doors | The hall is serving a stale `dist/` — rebuild: `cd ~/.local/share/ymir-apps/odrerir/current/ && npm run build`. |
 
 ## CHANGE LOG
 
@@ -120,3 +120,4 @@ numbers repeat the living ones.
   (the gate's own), `/api/context` is served instead of promised, the window reads
   exact/approximate/unknown-with-a-reason instead of `—`, pending cards carry real ages and
   whole paths, and the page stops advertising scores no door computes.
+- **2026-12-11** — council fix-first 10: paths corrected to where the files are now.

@@ -10,6 +10,8 @@ Telegram). IT NEVER KILLS. A signal that stays red is said once; one that clears
                                   a unit that "fails" every minute would be one more red row in systemctl --failed)
     box-watch.py read [--json]    the reading only, nothing kept, nothing sent
     box-watch.py check --dry-run  print the notices instead of sending them
+    box-watch.py ledger [<name>]  the memory ledger's view: who holds what, the trend, and what is red or off
+    box-watch.py budgets          every unit and app with its declared budget, or "no budget" (plan 409 §4.3)
 
 Signals (thresholds are the operator's, in <home>/config/box-watch.env; the defaults below are counsel):
     forks     new processes or threads a second, 1 s sample BOX_FORKS_PER_SEC=300
@@ -20,6 +22,15 @@ Signals (thresholds are the operator's, in <home>/config/box-watch.env; the defa
     orphan    a process whose terminal session is gone      BOX_ORPHAN_PCT=5 (CPU it burns to count)
               (it holds a tty, and its session leader no longer exists: the window closed, the work kept on)
     disk      free space on each path                       BOX_DISK_FREE_GIB=50, BOX_DISK_PATHS="/"
+
+The memory ledger (plan 409 §4.1–4.2, bin/ward/box_ledger.py): every BOX_LEDGER_MINUTES=5, memory, swap and CPU of
+every house program (matched by command line, config/house-programs.txt), unit and container, appended to
+<home>/state/ward/mem-ledger.jsonl (rotated weekly), and four more signals, each rung once:
+    leak      memory plus swap up BOX_LEAK_MB=50 over BOX_LEAK_HOURS=6, rising at BOX_LEAK_CHECKS=3 checks
+    budget    over its declared budget (`budget:` in config/units.yaml or app.yaml) for BOX_BUDGET_MINUTES=15
+    idle-burn BOX_IDLE_CPU_PCT=2 of a core or more averaged over BOX_IDLE_HOURS=1 (BOX_IDLE_EXEMPT names exceptions)
+    swap-held more in swap than in memory and at least BOX_SWAP_HELD_MB=200, for BOX_SWAP_HELD_MINUTES=60
+What the operator switched off (BOX_OFF, or <home>/state/desk-switches.json) is `off`, never red (plan 404).
 
 Why (2026-12-03, a dev box): two app launch loops and two self-matching helper shells made about 1,400
 processes a second for hours, load 16 to 20, 72 GB of swap, and nobody was told until the shell would not
@@ -50,11 +61,14 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(HERE, "garmr"))
+sys.path.insert(0, HERE)
+import box_ledger  # noqa: E402 — the memory ledger (plan 409), beside this file
 
 DEFAULTS = {
     "BOX_FORKS_PER_SEC": "300", "BOX_LOAD_PER_CPU": "0.75", "BOX_SWAP_GIB": "16",
     "BOX_HOT_PCT": "80", "BOX_HOT_MINUTES": "10", "BOX_ORPHAN_PCT": "5",
     "BOX_DISK_FREE_GIB": "50", "BOX_DISK_PATHS": "/", "BOX_SAMPLE_SECONDS": "1",
+    **box_ledger.DEFAULTS,
 }
 GIB = 1024 ** 3
 
@@ -338,22 +352,42 @@ def main(argv: list[str]) -> int:
         print(__doc__.split("\n")[0])
         return 0
     mode = argv[0] if argv and not argv[0].startswith("-") else "check"
-    if mode not in ("check", "read"):
-        print("usage: box-watch.py [check [--dry-run] | read [--json]]", file=sys.stderr)
+    if mode not in ("check", "read", "ledger", "budgets"):
+        print("usage: box-watch.py [check [--dry-run] | read [--json] | ledger [<name>] | budgets]", file=sys.stderr)
         return 2
+    if mode == "budgets":
+        print(box_ledger.budget_report())
+        return 0
     cfg = settings()
+    if mode == "ledger":
+        if any(a in ("-h", "--help") for a in argv[1:]):
+            print(box_ledger.usage())
+            return 0
+        print(box_ledger.report(home(), argv[1] if len(argv) > 1 else ""))
+        return 0
     path = state_path()
     try:
         state = json.loads(read(path) or "{}")
     except ValueError:
         state = {}
     red, new_state = reading(cfg, state)
+    # the memory ledger: it samples when its interval is due and otherwise answers what it last found, so a red
+    # signal stays red between samples (and is said once). A fault in it never silences the rest of the watch.
+    off: list[dict] = []
+    try:
+        lred, off = box_ledger.tick(cfg, home(), now(), os.uname().nodename, write=(mode == "check"))
+        red += lred
+        new_state["red"] = sorted(set(new_state["red"]) | {r["key"] for r in lred})
+    except Exception as err:  # noqa: BLE001 — named on stderr, the watch goes on
+        print(f"box-watch: the memory ledger faulted: {err.__class__.__name__}: {err}", file=sys.stderr)
     if mode == "read":
         if "--json" in argv:
-            print(json.dumps({"red": red}, indent=1))
+            print(json.dumps({"red": red, "off": off}, indent=1))
         else:
             for r in red:
                 print(f"red   {r['line']}")
+            for r in off:
+                print(f"off   {r['line']}")
             print("ok    nothing red" if not red else f"{len(red)} red")
         return 1 if red else 0
     was = set(state.get("red", []))

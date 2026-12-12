@@ -82,6 +82,9 @@
 # and ONE wake when any holds over 20 worktrees or 100 branches. REPORT ONLY — it never deletes.
 # Not role-gated: every machine counts its own checkouts.
 09:20 bin/time/nornir-job-reap-watch.sh
+# The daily landing clock (plan 410 A3): the landing check itself, with --clock. A finished errand with no pull
+# request after 24 hours raises ONE wake naming it and the command that lands it; each errand is named once.
+09:25 bin/time/saga-land-warnings.sh --clock
 @heart 00:00 bin/time/nornir-job-git-sync.sh
 # Eir checks every surface daily (P8) — a desktop that cannot open is reported.
 @heart 08:15 bin/time/nornir-job-doctor.sh

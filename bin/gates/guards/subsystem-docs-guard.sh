@@ -26,7 +26,7 @@ ROOT="$(_root)"
 CODE="$ROOT"   # the ward's own tree: its libraries; ROOT becomes the repository judged
 _t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
 MAP="$ROOT/.agents/assets/agents/subsystem-docs.md"
-WHERE="$ROOT/bin/records/where.sh"
+WHERE="$CODE/bin/records/where.sh"
 
 case "${1-}" in
   -v|--version) printf '%s\n' "$VERSION"; exit 0 ;;
@@ -46,7 +46,7 @@ if [ ! -x "$WHERE" ]; then
 fi
 
 # 1 · the map's own promises
-if ! out="$("$WHERE" --check 2>&1)"; then
+if ! out="$("$WHERE" --root "$ROOT" --check 2>&1)"; then
   printf 'subsystem-docs-guard[1]{finding,detail}:\n  "the map names a book that does not exist","%s"\n' \
     "$(printf '%s' "$out" | grep -E '^  "' | head -1 | cut -c1-160)"
   fail=1
@@ -63,7 +63,7 @@ while IFS= read -r gov; do
     probe="$(printf '%s' "$probe" | sed -E 's/^ +| +$//g; s/\*.*$//')"
     [ -n "$probe" ] || continue
     case "$probe" in *,*) continue ;; esac
-    "$WHERE" "$probe" >/dev/null 2>&1 || printf '%s\n' "$probe"
+    "$WHERE" --root "$ROOT" "$probe" >/dev/null 2>&1 || printf '%s\n' "$probe"
   done
 done < <(awk '/^governed\[[0-9]+\]\{/{f=1;next} f&&/^```/{f=0} f' "$ROOT/AGENTS.md" \
          | grep -E '^  "' | sed -E 's/^  "([^"]+)".*/\1/') > /tmp/subsys-missing.$$

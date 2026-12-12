@@ -1,5 +1,10 @@
 # Plan sync — a project's plans as whole cards on its board
 
+> **Retired 2026-12-11** (Gimlé plan 359, at the Allfather's word). Plane left Gimlé and Ymir, and the board's jobs
+> left with it: no plan becomes a card, and `plan.sh new`, `note.sh` and `home-sync.sh ship` no longer touch a board. A plan's
+> number comes from the ledger, origin's copy of it, and the heart's claim. The code is kept as a record in `docs/reference/retired/boards/`. The text below
+> describes the feature as it was.
+
 ## What it is
 
 One command that mirrors a project's plan ledger onto that project's board, **one whole card per plan**. People and
@@ -197,3 +202,5 @@ as it does for a 429. A state the place truly lacks is still refused by name.
 - **Relations**: `Stands on` plans relate (`relates_to`), `supersedes` / `renumbered from` mark a `duplicate`, `Blocked by: plan N` marks `blocked_by`. Documents under `docs/` or `hodd/docs/` are attached as links.
 
 Run `plan-sync.sh --project <name> --dry-run` to list every change before it is made.
+- 2026-12-11 — retired with the board (Gimlé plan 359): the board doors moved to `docs/reference/retired/boards/`, the MCP
+  door `ymir_board_sync` left, and the plan tools no longer call `plan-card-after.sh`.

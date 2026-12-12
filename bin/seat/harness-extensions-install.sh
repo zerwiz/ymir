@@ -48,9 +48,23 @@ case "${1:-}" in
   ""|install|--install) ;;
   *) printf 'error: unknown action %s\nhelp: harness-extensions-install.sh [--check]\n' "$1" >&2; exit 2 ;;
 esac
+mode_is_check=0; [ "$mode" = check ] && mode_is_check=1
 
 say() { printf '%s\n' "$*"; }
 changed=0; stale=0; absent=0
+
+# THE HOUSE MUST BE VISIBLE (2026-12-12): a harness with no `ymir` skill cannot find anything the house
+# has, so on --check its row says `absent` — never `current`, whatever else about it matches.
+NO_SKILL=""
+if [ "$mode_is_check" = 1 ] && grep -q -- '--harness-skills' "$ROOT/bin/agents/skill-index.sh" 2>/dev/null; then
+  NO_SKILL="$(bash "$ROOT/bin/agents/skill-index.sh" --harness-skills 2>/dev/null | awk -F'\t' '$2=="absent" { print $1 "\t" $3 }')"
+fi
+no_skill() {  # <harness> -> 0 and an `absent` row when that harness has no ymir skill
+  local p
+  p="$(printf '%s\n' "$NO_SKILL" | awk -F'\t' -v h="$1" '$1==h { print $2; exit }')"
+  [ -n "$p" ] || return 1
+  say "  \"$1\",\"absent\",\"no ymir skill at $p — bin/agents/skill-index.sh --root\""; stale=$((stale+1))
+}
 
 copy_tree() {  # <src-dir> <dst-dir> <label> — copy only what differs, keep one .bak of anything replaced
   local src=$1 dst=$2 label=$3 n=0
@@ -197,7 +211,6 @@ if command -v pi >/dev/null 2>&1; then
   esac
   if [ "${YMIR_PI_DOOR_PATH:-}" = print ]; then
     detail="$detail · PATH block (not written):"
-    say "  \"pi\",\"$state\",\"$detail\""
     pi_door_block | sed 's/^/    # /'
   else
     case "$(pi_door_path_state)" in
@@ -211,22 +224,8 @@ if command -v pi >/dev/null 2>&1; then
                  detail="$detail · door PATH block NOT written (profile not writable)"
                fi ;;
     esac
-    say "  \"pi\",\"$state\",\"$detail\""
   fi
-  case "$(pi_door_state)" in
-    current) detail="$detail · one-home door current" ;;
-    stale)   detail="$detail · one-home door stale"
-             [ "$mode" = "check" ] && { stale=$((stale+1)); [ "$state" = current ] && state="stale"; } ;;
-    absent)  if [ "$mode" = "check" ]; then
-               detail="$detail · one-home door ABSENT (a seat started in another checkout loads two homes)"
-               stale=$((stale+1)); [ "$state" = current ] && state="stale"
-             elif pi_door_seat; then
-               detail="$detail · one-home door seated → $PI_DOOR_DST"
-             else
-               detail="$detail · one-home door NOT seated ($PI_DOOR_DST is not writable)"
-             fi ;;
-  esac
-  say "  \"pi\",\"$state\",\"$detail\""
+  { [ "$state" = current ] && no_skill pi; } || say "  \"pi\",\"$state\",\"$detail\""
 else
   say "  \"pi\",\"absent\",\"no pi on this host\""; absent=$((absent+1))
 fi
@@ -241,6 +240,7 @@ fi
 # deployed home must be able to resolve them. A missing node_modules is a plugin
 # that cannot load at all; install it once, here, rather than failing per file.
 if command -v opencode >/dev/null 2>&1; then
+  if [ "$mode" = check ]; then no_skill opencode || say "  \"opencode\",\"current\",\"the ymir skill is seated\""; fi
   if [ -d "$ROOT/.agents/harness/opencode/plugins" ]; then
     copy_tree "$ROOT/.agents/harness/opencode/plugins" "$HOME/.config/opencode/plugins" "opencode" || true
     if [ "$mode" != "check" ] && command -v npm >/dev/null 2>&1; then
@@ -262,6 +262,7 @@ fi
 
 # ── claude: the hook SCRIPTS; the JSON wiring is named, never merged blind ────
 if command -v claude >/dev/null 2>&1; then
+  no_skill claude || true
   copy_tree "$ROOT/.claude/hooks" "$HOME/.claude/hooks" "claude-hooks" || true
   # (plus the reply-back Stop hook, below: a turn's answer returns to its sender)
   # (and find-before-forge.sh, PreToolUse Write: a new script is shown the closest capability cards)
@@ -522,7 +523,9 @@ if command -v hermes >/dev/null 2>&1; then
     if [ "$mode" = "check" ]; then _hs_out="$(bash "$_hs_door" --check 2>&1)"; _hs_rc=$?
     else _hs_out="$(bash "$_hs_door" 2>&1)"; _hs_rc=$?; fi
     _hs_last="$(printf '%s\n' "$_hs_out" | grep -v '^  "' | tail -1 | tr '"' "'")"
-    if [ "$_hs_rc" -ne 0 ]; then
+    if [ "$_hs_rc" -eq 0 ] && no_skill hermes; then
+      :
+    elif [ "$_hs_rc" -ne 0 ]; then
       say "  \"hermes\",\"stale\",\"$_hs_last\""; stale=$((stale+1))
       printf '%s\n' "$_hs_out" | grep -E '^  "|^error:|^help:' | sed 's/^/    /'
     elif [ "$mode" != "check" ] && ! printf '%s' "$_hs_out" | grep -q 'nothing to change'; then
@@ -538,7 +541,9 @@ fi
 
 # ── codex: hooks.json and the skills links ───────────────────────────────────
 if command -v codex >/dev/null 2>&1; then
-  if [ -f "$ROOT/.codex/hooks.json" ]; then
+  if { [ ! -f "$ROOT/.codex/hooks.json" ] || cmp -s "$ROOT/.codex/hooks.json" "$HOME/.codex/hooks.json" 2>/dev/null; } && no_skill codex; then
+    :
+  elif [ -f "$ROOT/.codex/hooks.json" ]; then
     if cmp -s "$ROOT/.codex/hooks.json" "$HOME/.codex/hooks.json" 2>/dev/null; then
       say "  \"codex\",\"current\",\"hooks.json matches the tree\""
     elif [ "$mode" = "check" ]; then

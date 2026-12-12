@@ -31,11 +31,11 @@ folder rewrites one file instead of colliding on every branch.
 bin[22]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "agent-model.sh","agent-model.sh — WHICH MODEL, ON THIS SEAT.","tool","wired","keep",12,379,"unproven","own"
   "apodex-smoke-test.sh","apodex-smoke-test — validate an Apodex endpoint (GGUF via llama-router).","tool","wired","keep",0,119,"unproven","own"
-  "catalog.sh","catalog.sh — THE door to what this machine can serve.","tool","wired","keep",22,144,"unproven","own"
+  "catalog.sh","catalog.sh — THE door to what this machine can serve.","tool","tested","keep",25,144,"tested","own"
   "free-models.sh","free-models.sh — the free models a harness can serve on this machine, and the one to use.","tool","wired","keep",2,74,"unproven","own"
   "jev-doors.sh","jev-doors.sh — where the decision models answer, in one read.","tool","wired","keep",4,165,"unproven","stamped"
   "llama-ensure.sh","llama-ensure.sh — stand a CUDA llama.cpp engine for local models, or adopt the","tool","wired","keep",3,163,"unproven","own"
-  "local-model-lock.sh","local-model-lock.sh — serialize LOCAL model inference on one machine.","tool","tested","keep",9,132,"tested","forwards"
+  "local-model-lock.sh","local-model-lock.sh — serialize LOCAL model inference on one machine.","tool","tested","keep",10,132,"tested","forwards"
   "model-allow.sh","model-allow.sh — may an Eindri run on this model?","tool","wired","keep",9,28,"unproven","own"
   "model-fetch.sh","model-fetch.sh — fetch a chosen model into the operator's models directory.","tool","wired","keep",1,124,"unproven","own"
   "model-fit.sh","model-fit.sh — choose the best local model for THE USER'S hardware, probed at","tool","wired","keep",2,155,"unproven","own"
@@ -52,8 +52,8 @@ bin[22]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_vram_ledger.sh","test_vram_ledger.sh — the house can say who holds the card (plan 275 item 23).","tool","wired","keep",1,90,"unproven","-"
   "vram-ledger.sh","vram-ledger.sh — WHO HOLDS THE CARD, and how much of it.","tool","wired","keep",1,157,"unproven","own"
 
-**Tally.** verdict: wired=18, tested=4
+**Tally.** verdict: wired=17, tested=5
 
 **Tally.** disposition: keep=22
 
-**Tally.** state: unproven=17, tested=4, no-caller=1
+**Tally.** state: unproven=16, tested=5, no-caller=1

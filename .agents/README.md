@@ -46,6 +46,7 @@ worktrees. Each is a specialist role:
 | `huginn-researcher.md` | Huginn | RAG, web search, analysis, knowledge discovery |
 | `kvasir-scout.md` | Kvasir | Reconnaissance — find where things live, report |
 | `forseti-reviewer.md` | Forseti | Review, QA, acceptance, drift — changes nothing |
+| `picture-judge.md` | unnamed (Fjölsviðr proposed) | Judges every still and clip against its shot row before the operator sees it |
 | `bragi-marketer.md` | Bragi | Marketing, SEO, content, campaigns, social |
 | `snotra-ear.md` | Snotra | Keeper of the meeting ear (systems/snotra); the documenter's craft is Bragi's since 2026-11-25 (plan 374) |
 | `hnoss-designer.md` | Hnoss | Interface & visual design via OpenDesign |

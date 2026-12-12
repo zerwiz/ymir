@@ -14,3 +14,22 @@ config/agents.yaml
 apps/odrerir/public/livehall.json
 config/cron.yaml
 config/tailscale-sync.yaml
+# The operator's own files in the home, for which the repo ships no template. Each is read by the script named.
+config/business.yaml
+config/card-roots
+config/gimle-hosts.txt
+config/harness-kinds
+config/model-chain.json
+config/sessions.yaml
+config/trouble.env
+config/voices.yaml
+# The board doors retired 2026-12-11 (kept under docs/reference/retired/boards/). The retired pages and
+# their catalogue rows still name the old paths on purpose.
+bin/boards/plan-sync.sh
+bin/boards/arm-members.sh
+bin/boards/plan-card-after.sh
+bin/boards/board_adapter_mcp.py
+bin/boards/board_adapters.py
+bin/gates/guards/board-engine-guard.sh
+config/board-topics.yaml
+config/board-topics.yaml.example

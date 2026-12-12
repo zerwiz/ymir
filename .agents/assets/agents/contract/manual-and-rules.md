@@ -10,7 +10,7 @@ Part of the Ymir contract. The prior text is kept verbatim in `docs/contract-his
 none. So a skill is *found* on demand and read then:
 
 ```bash
-bash bin/agents/skill-find.sh "the words you would use"   # search the descriptions
+bash bin/agents/skill-find.sh "the words you would use"   # skills and doors: every word, any order
 bash bin/agents/skill-find.sh --list                       # every skill, one line each
 bash bin/agents/skill-find.sh --where <name>               # the exact path
 bash bin/agents/skill-find.sh --check                      # duplicates, unfindable skills

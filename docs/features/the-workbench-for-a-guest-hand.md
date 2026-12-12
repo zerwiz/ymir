@@ -20,7 +20,7 @@ request. Two more refusals were added on 2026-11-06, both from real evidence rat
 
 ## The skill
 
-`bin/collab/kit/.agents/skills/smidr-the-workbench/` — *Smíðr*, the craft taught at the bench. Six steps of a slice (read, branch from the
+`bin/collab/kit/.agents/skills/the-workbench/` — *Smíðr*, the craft taught at the bench. Six steps of a slice (read, branch from the
 latest base, one concern, the note with the change, a test beside a new module, the pull request in the same session), the
 five things never changed quietly, and a table of what each refusal means with what to do — so a refusal is read as a
 sentence, never worked around with `--no-verify`.
@@ -42,3 +42,4 @@ sentence, never worked around with `--no-verify`.
 ## CHANGE LOG
 
 - **2026-11-06** — Written in the same range as the guard that found the kit's dead fix-note gate.
+- **2026-12-11** — council fix-first 10: paths corrected to where the files are now.

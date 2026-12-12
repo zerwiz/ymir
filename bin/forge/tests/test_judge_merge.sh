@@ -63,6 +63,7 @@ case "$1 $2" in
     case " $* " in
       *" mergeCommit "*) echo "feedbeef00000000000000000000000000000000" ;;
       *" -q .body "*) python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("body",""))' "$F/pr.json" ;;
+      *" -q .state "*) python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("state",""))' "$F/pr.json" ;;
       *" -q .files"*) python3 -c 'import json,sys;[print(f["path"]) for f in json.load(open(sys.argv[1])).get("files",[])]' "$F/pr.json" ;;
       *) cat "$F/pr.json" ;;
     esac ;;
@@ -382,6 +383,41 @@ fresh "$APPROVE"; pr_json "$HEAD_A" green
 out="$(YMIR_PERMISSIONS="$T/perm-bad.yaml" "$JM" act pr-7-review 2>&1)"
 [ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'merge.rule is invalid' && ok "an invalid permissions file merges nothing" || bad "invalid file" "$out"
 fi
+
+# 6e · a held approval rests (plan 409's first finding, 2026-12-11): a T2 hold is remembered per head, so the next sweep
+# does not ask GitHub, the tier and the well again every three minutes; a new report, or the recheck time, asks again,
+# and a held PR that was merged meanwhile is settled.
+t2_files() { python3 - "$FIX/pr.json" "${1:-OPEN}" <<'PY3'
+import json, sys; p = json.load(open(sys.argv[1])); p["files"] = [{"path": "RULES/08-delivery-gate.md", "additions": 2, "deletions": 0}]; p["state"] = sys.argv[2]
+json.dump(p, open(sys.argv[1], "w"))
+PY3
+}
+fresh "$APPROVE"; pr_json "$HEAD_A" green; t2_files
+out="$("$JM" act pr-7-review 2>&1)"
+held="$T/home/state/.reviewed/pr-7-review.$HEAD_A.held"
+[ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'T2: RULES/08' && grep -q '^T2: RULES/08' "$held" 2>/dev/null \
+  && ok "a T2 approval is held, and the hold is remembered for its head" || bad "T2 hold remembered" "$out"
+out="$("$JM" act pr-7-review 2>&1)"
+printf '%s' "$out" | grep -q "held for the Allfather's seal" && ! printf '%s' "$out" | grep -q 'seals this one (ymir work' \
+  && [ ! -e "$T/home/state/.reviewed/pr-7-review.$HEAD_A.acted" ] \
+  && ok "the next sweep rests on the hold: no tier asked, nothing settled" || bad "the hold rests" "$out"
+touch -d '+1 minute' "$T/home/state/eindri-reports/pr-7-review.md"
+out="$("$JM" act pr-7-review 2>&1)"
+printf '%s' "$out" | grep -q 'T2: RULES/08' && ok "a newer report is read again at once" || bad "a newer report wakes the hold" "$out"
+t2_files MERGED
+out="$(YMIR_JUDGE_HOLD_RECHECK=0 "$JM" act pr-7-review 2>&1)"
+grep -q '^not open: MERGED' "$T/home/state/.reviewed/pr-7-review.$HEAD_A.acted" 2>/dev/null && [ "$(merges)" = 0 ] \
+  && ok "on its recheck a held PR that was merged meanwhile is settled" || bad "a merged hold settles" "$out"
+
+# 6f · a tier door that fails holds the approval; it never reads as "not held" (2026-12-11)
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+python3 - "$FIX/pr.json" <<'PY3'
+import json, sys; p = json.load(open(sys.argv[1])); p["files"] = [{"path": "src/hinge.py"}]; json.dump(p, open(sys.argv[1], "w"))
+PY3
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'the tier door failed' \
+  && [ ! -e "$T/home/state/.reviewed/pr-7-review.$HEAD_A.held" ] \
+  && ok "a tier door that crashes holds the approval (and is asked again next pass)" || bad "a failed tier holds" "$out"
 
 # 7 · hold label and draft → no merge
 fresh "$APPROVE"; pr_json "$HEAD_A" green false '[{"name":"hold"}]'

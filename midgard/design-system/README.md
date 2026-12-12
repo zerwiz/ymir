@@ -5,12 +5,13 @@ This is the design system's own page: what the cloth is, what it is made of, and
 across fix notes and one stylesheet, and a design system nobody can read is one that drifts.
 
 ```
-files[6]{file,what it is,who uses it}:
+files[7]{file,what it is,who uses it}:
   "tokens.css","THE CLOTH: `--ymir-bg-0..3` (stone · panel · panel2 · line-soft), `--ymir-cyan-1/2` (bronze — accent, active, focus, links), `--ymir-violet-1/2` (steel — realm identity, secondary), plus space, radius and type sizes","every web surface; imported, never copied"
   "ember.js + ember.d.ts","THE HEARTH: embers rising with a sway over drifting haze. Framework-neutral, `pointer-events: none`, `aria-hidden`, and it honours `prefers-reduced-motion`. The original came from Sessrúmnir's chat","every surface; `import { startEmbers }` or mark `<canvas data-ember>`"
   "icons/ + icons.md","the house icon set and how to choose one","every surface"
   "runes.md","the rune marks and their meanings","where a mark is needed"
   "ymir-mark.svg","the mark itself","the mark"
+  "fonts.css + fonts/","THE FACES: Cormorant, Newsreader, IBM Plex Mono and Noto Sans Runic as woff2 (latin, latin-ext, runic), SIL OFL 1.1 in fonts/OFL.txt","every surface; import beside tokens.css, so no page fetches a face from Google"
   "this file","the cloth's own record","whoever dresses a surface next"
 ```
 
@@ -74,7 +75,7 @@ is visible in the surface's own settings — never inferred.
 
 ## The rule for the next surface
 
-1. Import `midgard/design-system/tokens.css`. Do not copy a hex out of it.
+1. Import `midgard/design-system/tokens.css` and `fonts.css`. Do not copy a hex out of it.
 2. Use the hearth (`ember.js`) rather than writing a third fire.
 3. Take icons from `icons/`, marks from `runes.md`, the mark from `ymir-mark.svg`.
 4. If you want the machine's theme, add the setting and use the resolver — default `house`.
@@ -89,3 +90,6 @@ is visible in the surface's own settings — never inferred.
   app reads the live desktop theme), the two-layer rule (house identity in `tokens.css`, the machine's
   theme as an opt-in overlay), the three forms of drift, the per-app guard, and the five-line rule for the
   next surface.
+- **2026-12-12** — the design steward (Eindri, heimdall): `fonts.css` and `fonts/` added to the files table and to
+  rule 1 (was: import `tokens.css` only), because Bilskirnir and other loopback halls fell back to Georgia and system
+  mono with no way to load the faces. Source: the helm's word, plan 259 §15.15.

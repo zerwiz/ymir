@@ -29,11 +29,14 @@
 | security-audit.sh | security-audit.sh — Vörðr's eyes: WHAT IS THIS MACHINE ACTUALLY EXPO | tested | keep (a human or a cron row must run it) |
 | services-register.sh | services-register.sh — is the register of doors READ, or is it prose? | tested | keep (a human or a cron row must run it) |
 | soak-sampler.sh | soak-sampler.sh — the leak ledger: one row per house service and per E | tested+named | keep (a human or a cron row must run it) |
+| test_box_ledger.sh | test_box_ledger.sh — the memory ledger and its four signals (plan 409  | tested | keep (a human or a cron row must run it) |
 | test_box_watch.sh | test_box_watch.sh — the box watch names the culprit, says it once, and | tested | keep (a human or a cron row must run it) |
 | test_browserkill_note.sh | test_browserkill_note.sh — plan 271 piece 5: a planted scope stop is n | tested | keep (a human or a cron row must run it) |
 | test_contracts.sh | test_contracts.sh — plan 350 F: the behaviour contracts. | tested | keep (a human or a cron row must run it) |
 | test_garmr_identity_named.sh | test_garmr_identity_named.sh — a CRITICAL must name what changed, or i | tested | keep (a human or a cron row must run it) |
+| test_malware_check.sh | test_malware_check.sh — the malware check finds what is planted, says  | tested | keep (a human or a cron row must run it) |
 | test_restart_storm.sh | test_restart_storm.sh — the storm ward's proof, with no real fault (pl | tested | keep (a human or a cron row must run it) |
+| test_security_view.sh | test_security_view.sh — the security scan is a view: it reads the ward | tested | keep (a human or a cron row must run it) |
 | test_soak_sampler.sh | test_soak_sampler.sh — the leak ledger's proof, without a real leak (p | tested | keep (a human or a cron row must run it) |
 | test_trouble.sh | test_trouble.sh — the trouble panel's proof, with no real fault (plan  | tested | keep (a human or a cron row must run it) |
 | test_trouble_veil.sh | test_trouble_veil.sh — plan 350 B in the trouble panel: a Veil report  | tested | keep (a human or a cron row must run it) |

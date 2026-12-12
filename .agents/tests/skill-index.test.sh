@@ -40,6 +40,7 @@ mkdir -p "$REPO/bin/agents" "$REPO/bin/vault" "$REPO/.pi" "$REPO/RULES" \
          "$REPO/.agents/skills" "$REPO/.agents/skills-local"
 cp "$IDX" "$REPO/bin/agents/skill-index.sh"
 cp "$FIND" "$REPO/bin/agents/skill-find.sh"
+cp "$ROOT/bin/agents/skill_rank.py" "$REPO/bin/agents/skill_rank.py"
 chmod +x "$REPO/bin/agents/"*.sh
 printf '#!/usr/bin/env bash\nymir_home_root() { printf -v "$1" %%s "${YMIR_HOME:-/nonexistent}"; }\n' \
   > "$REPO/bin/vault/hoard-lib.sh"
@@ -228,11 +229,80 @@ else
   bad "skill-find did not find a word that lives only in a box skill's body"
 fi
 
+# ── 3c. --shelves names every shelf root and the index, from the same resolver ──
+shelves="$(bash "$IDX" --shelves 2>/dev/null)"
+if printf '%s\n' "$shelves" | grep -qx "home	$YMIR_HOME/.agents/skills" \
+   && printf '%s\n' "$shelves" | grep -qx "index	$INDEX_FILE" \
+   && [ "$(printf '%s\n' "$shelves" | cut -f1 | tr '\n' ' ')" = "ships local home box pi index " ]; then
+  ok "--shelves names the five shelves in precedence order and the index path"
+else
+  bad "--shelves answered: $shelves"
+fi
+
+# ── 3d. a retired skill leaves the index and the finder, and comes back when its line is taken out ──
+mkdir -p "$YMIR_HOME/.agents/skills/old-craft"
+printf -- '---\nname: old-craft\ndescription: A skill the operator retires.\n---\n' > "$YMIR_HOME/.agents/skills/old-craft/SKILL.md"
+bash "$IDX" >/dev/null 2>&1
+grep -q 'name: "old-craft"' "$INDEX_FILE" && ok "a new home skill is indexed" || bad "old-craft was not indexed"
+sleep 1; printf '# retired from the House gate\nold-craft\n' > "$YMIR_HOME/.agents/skills/.retired"
+if bash "$IDX" --check >/dev/null 2>&1; then bad "--check did not see a retire list newer than the index"; else ok "--check calls the index stale after a retirement"; fi
+bash "$IDX" >/dev/null 2>&1
+if ! grep -q 'name: "old-craft"' "$INDEX_FILE" && [ -f "$YMIR_HOME/.agents/skills/old-craft/SKILL.md" ]; then
+  ok "a retired skill leaves the index and stays on disk"
+else
+  bad "the retire list was not honoured"
+fi
+bash "$IDX" --check >/dev/null 2>&1 && ok "--check is green with a retired skill on disk" || bad "--check called a retired skill missing"
+printf '' > "$YMIR_HOME/.agents/skills/.retired"; bash "$IDX" >/dev/null 2>&1
+grep -q 'name: "old-craft"' "$INDEX_FILE" && ok "taking the line out restores the skill" || bad "the skill did not come back"
+rm -rf "$YMIR_HOME/.agents/skills/old-craft" "$YMIR_HOME/.agents/skills/.retired"; bash "$IDX" >/dev/null 2>&1
+
 mkdir -p "$YMIR_HOME/.agents/skills/nodesc"; printf '# no front matter\n' > "$YMIR_HOME/.agents/skills/nodesc/SKILL.md"
 if bash "$RFIND" --check 2>&1 >/dev/null | grep -q 'nodesc/SKILL.md'; then
   ok "skill-find --check names an unfindable skill"
 else
   bad "skill-find --check did not name a skill with no description"
+fi
+
+# ── 7. every harness sees the root skill, and --check never calls a blind one current ──
+mkdir -p "$HOME/.codex" "$HOME/.config/opencode" "$HOME/.hermes"
+rm -f "$HOME/.codex/skills/ymir"
+if bash "$RIDX" --harness-skills | grep -q "^codex$(printf '\t')absent" \
+   && bash "$RIDX" --root-check 2>/dev/null | grep -q '^codex: ymir skill absent'; then
+  ok "a harness with no ymir skill is reported absent"
+else
+  bad "a harness with no ymir skill was not reported absent"
+fi
+bash "$RIDX" --root >/dev/null 2>&1
+missing=""
+for d in .claude/skills .codex/skills .config/opencode/skills .hermes/skills; do
+  [ -r "$HOME/$d/ymir/SKILL.md" ] || missing="$missing $d"
+done
+if [ -z "$missing" ] && ! bash "$RIDX" --harness-skills | grep -q absent; then
+  ok "--root seats the ymir skill for claude, codex, opencode and hermes"
+else
+  bad "--root left these without the ymir skill:$missing"
+fi
+
+# ── 8. the box already holds a name a sync client wrote again: nothing lost, check reaches green ──
+box="$XDG_DATA_HOME/ymir/box-skills/synced"
+mkdir -p "$box" "$HOME/.agents/skills/synced"
+printf -- '---\nname: synced-one\ndescription: The older copy.\n---\nold\n' > "$box/SKILL.md"
+printf -- '---\nname: synced-one\ndescription: The newer copy.\n---\nnew\n' > "$HOME/.agents/skills/synced/SKILL.md"
+bash "$RIDX" --adopt-box >/dev/null 2>&1
+if bash "$RIDX" --root-check >/dev/null 2>&1 && grep -q '^new$' "$box/SKILL.md" \
+   && grep -rq '^old$' "$XDG_DATA_HOME/ymir/box-superseded"; then
+  ok "--adopt-box takes the newer copy, keeps the older one whole, and --root-check is green"
+else
+  bad "the box clash did not resolve (or a copy was lost)"
+fi
+mkdir -p "$HOME/.agents/skills/synced"; cp "$box/SKILL.md" "$HOME/.agents/skills/synced/SKILL.md"
+n_before="$(find "$XDG_DATA_HOME/ymir/box-superseded" -mindepth 1 -maxdepth 1 | wc -l)"
+bash "$RIDX" --adopt-box >/dev/null 2>&1
+if [ ! -e "$HOME/.agents/skills/synced" ] && [ "$(find "$XDG_DATA_HOME/ymir/box-superseded" -mindepth 1 -maxdepth 1 | wc -l)" = "$n_before" ]; then
+  ok "an identical copy is simply removed from the scanned shelf"
+else
+  bad "an identical copy was not handled"
 fi
 
 # the root contract carries the one sentence, and the check reads the same words

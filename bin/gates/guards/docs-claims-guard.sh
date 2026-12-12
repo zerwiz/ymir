@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # docs-claims-guard.sh — Rule 27: a user-facing document may not name a road that is closed.
 #
-# Runs the claims checker over every document a USER reads: the README, the feature
-# catalogue, the lore, and each feature how-to. It fails the push, which is the only
+# Runs the claims checker over every document a USER reads: the README, every feature
+# catalogue entry, the lore, and each feature how-to. It fails the push, which is the only
 # place a stale instruction can still be stopped cheaply.
 #
 #   docs-claims-guard.sh check     # the ward (what guards.sh calls)
@@ -28,14 +28,17 @@ esac
 #   * .agents/skills/ is named debt in the rule: 40 skill files still carry ~400 claims
 #     from an upstream lineage, and a regex is not how those get repaired
 files=("$ROOT/README.md" "$ROOT/FEATURES.md")
-while IFS= read -r page; do files+=("$page"); done < <(ls "$ROOT"/docs/*.md "$ROOT"/docs/features/*.md 2>/dev/null)
+while IFS= read -r page; do files+=("$page"); done < <(ls "$ROOT"/docs/*.md 2>/dev/null)
 while IFS= read -r page; do files+=("$page"); done < <(ls "$ROOT"/RULES/*.md 2>/dev/null)
 while IFS= read -r page; do files+=("$page"); done < <(ls "$ROOT"/.agents/agents/*.md 2>/dev/null)
 
-if out="$(bash "$ROOT/bin/gates/checks/readme-claims.sh" "${files[@]}" 2>&1)"; then
-  printf 'docs-claims-guard[1]{ward,result}:\n  "documentation","every claim resolves across %s page(s)"\n' "${#files[@]}"
+# the catalogue belongs to the repository being judged; one without a catalogue is judged on its pages
+whole=()
+[ -d "$ROOT/docs/features/_catalogue/entries" ] && whole=(--catalogue)
+if out="$(bash "$CODE/bin/gates/checks/readme-claims.sh" --root "$ROOT" "${whole[@]+"${whole[@]}"}" "${files[@]}" 2>&1)"; then
+  printf 'docs-claims-guard[1]{ward,result}:\n  "documentation","every claim resolves across the catalogue and %s other page(s)"\n' "${#files[@]}"
   exit 0
 fi
-printf '%s\n' "$out" | tail -20
+printf '%s\n' "$out" | grep -E 'MISSING|^readme-claims' | tail -20
 printf 'docs-claims-guard: a document names a road that is closed — fix it or waive it in writing (Rule 27)\n' >&2
 exit 1

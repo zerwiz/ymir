@@ -21,6 +21,8 @@ import { serverSeats as resolveServerSeats } from './server-seats.ts';
 import { A2A_PROTOCOL, type AgentInterface } from '../../../packages/contracts/src/index.ts';
 import { readDigest } from './digest.ts';
 import { readSoakHealth } from './health.ts';
+import { houseRoute } from './house/index.ts';
+import { createScansHandler } from './scans.ts';
 
 const PORT = Number(process.env.PORT ?? 3889);
 const HERE = import.meta.dir;
@@ -52,6 +54,12 @@ const RUNES = join(HOARD, 'memory/runes_audit.md');
 const rodd = createRoddHandler({ root: ROOT, home: process.env.SKIRNIR_HOME ?? HOME_DIR });
 const voice = createVoiceHandler({ root: ROOT, home: process.env.SKIRNIR_HOME ?? HOME_DIR,
   temp: process.env.SKIRNIR_VOICE_TMP ?? join(HOARD, 'state/runtime/skirnir-voice') });
+// The Scans gate (plan 259 §15.8): views over what the ward and the records already measure; see scans.ts.
+const scans = createScansHandler({
+  root: ROOT,
+  run: (cmd, killAfterS) => spawnRead(cmd, killAfterS),
+  guard: (req) => ownWindowOnly(req, REQUEST_IP.get(req) ?? ''),
+});
 const WELL = join(ROOT, '.agents/memory/well/episodes.jsonl');
 // The engram store lives in the hoard (never the tree); the well lane reads its
 // supersede TIMESTAMPS only — never a fact's text (plan 60 Part 9's ward).
@@ -1725,6 +1733,20 @@ async function cronSeats() {
   return rows;
 }
 
+/** One Landviði view (plan 395 items 17-19): run its reader, bounded, and cache the answer. A reader that does
+ *  not answer is said as an error object, so a panel paints "did not answer", never an empty board. */
+async function viewDoor(key: string, argv: string[], ttlMs: number, killAfterS: number): Promise<Record<string, unknown>> {
+  return memoAsync('view:' + key, ttlMs, async () => {
+    const raw = await runAsync(argv, 0, killAfterS);
+    try {
+      const d = JSON.parse(raw) as Record<string, unknown>;
+      return key === 'loops' ? { view: 'loops', version: 1, ...d } : d;
+    } catch {
+      return { view: key.split(':')[0], version: 1, error: `${argv[1]} gave no answer` };
+    }
+  });
+}
+
 /** Forget every cached answer for one command. An ACTION must never be answered
  *  by a status read taken before it ran (the status call is memoised for 3 s). */
 function forgetMemo(fragment: string): void {
@@ -3039,6 +3061,12 @@ const server = Bun.serve({
       if (p === '/api/mimir/health') return json(await mimirHealth());
       if (p === '/api/processes') return json(await processes());
       if (p === '/api/ward') return json(wardState());
+      if (p.startsWith('/api/scans/')) {
+        // A scan reads several wards and may outlive Bun's 10 s idle cut; this route may wait.
+        srv.timeout(req, 300);
+        const r = await scans(req);
+        if (r) return r;
+      }
       // The reviews gate shells out twice (lint + compliance), each with a 60s cap,
       // so an unmemoised poll leaves Glitnir hanging for a minute and reads as a
       // dead surface. One answer per minute is what a human review board needs.
@@ -3071,6 +3099,10 @@ const server = Bun.serve({
         return json(fileContent(rel || (realm ? join('svartalfaheim', realm) : '')));
       }
       if (p === '/api/skills') return json(skills());
+      // The House gate (plan 259 §15.9, track C): its rooms are files under server/house/rooms/.
+      if (p === '/api/house' || p.startsWith('/api/house/')) {
+        return (await houseRoute(p, req, url, REQUEST_IP.get(req) ?? '', ROOT)) ?? json({ error: `no route ${p}` }, 404);
+      }
       if (p === '/api/runtime') {
         // No memo here: `runtime()` is cheap now (the digest is read in the
         // background and the release matrix is spawned once per poll), and the
@@ -3105,6 +3137,22 @@ const server = Bun.serve({
       if (p === '/api/cron/stop' && req.method === 'POST') return json(await cronAct('stop'));
       if (p === '/api/cron/seats') return json(await cronSeats());
       if (p === '/api/cron/status') return json(await cronStatus());
+      // plan 395 items 17-19 (plan 406 §10.4): the three views Landviði's apps read. Each is a carrier over
+      // one reader script, read-only, so the hall and Landviði always show the same truth.
+      if (p === '/api/views/workers') {
+        const hours = Number(url.searchParams.get('since_hours') ?? 48);
+        const h = String(Number.isFinite(hours) && hours >= 0 && hours <= 720 ? hours : 48);
+        return json(await viewDoor('workers:' + h, ['python3', 'bin/agents/workers-board.py', '--json', '--since-hours', h], 5_000, 20));
+      }
+      if (p === '/api/views/loops') {
+        srv.timeout(req, 60); // the owning seats are asked over the ssh ring (4 s each, cached 60 s inside)
+        return json(await viewDoor('loops', ['python3', 'bin/time/nornir-status.py', '--json', '--tail', '12'], 30_000, 45));
+      }
+      if (p === '/api/views/fleet') {
+        const probe = url.searchParams.get('probe') === '1';
+        if (probe) srv.timeout(req, 60);
+        return json(await viewDoor(probe ? 'fleet:probe' : 'fleet', ['bash', 'bin/fleet/fleet-registry.sh', ...(probe ? ['--probe'] : [])], probe ? 60_000 : 10_000, 40));
+      }
       if (p === '/api/loaders') return json(await loaders());
       if (p === '/api/checks') return json(await checks());
       if (p === '/api/smidja/health') return json(smidjaHealth());

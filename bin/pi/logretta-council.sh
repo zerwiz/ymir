@@ -19,6 +19,7 @@
 # A seat READS (read · grep · find · ls, never writes) under the stack's `timeout_seconds`, and its answers
 # count against the stack's `max_total_chars`. It runs in its own herdr pane (logretta-panes.sh sit), so the
 # operator watches it work; with no herdr it runs here. The runner is bin/pi/logretta_seat.py.
+# A stack row with `harness: claude` runs that seat on the Claude Code CLI instead of pi.
 #
 # TWO ALLOWANCES, NOT ONE (2026-12-11). The seats share the stack's `max_total_chars`; the CHAIR has its own
 # of the same size, spent from its own ledger, exactly as the extension's arbiter round calls `runRound`
@@ -46,7 +47,7 @@ ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 VERSION="1.0.0"
 case "${1-}" in -v|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  -h|--help|"") sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+  -h|--help|"") sed -n '2,41p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 
 home_or_die() {
   local h=""
@@ -72,6 +73,8 @@ for s in d.get("slots", []) or []:
 raise SystemExit(3)
 PY
 }
+HARNESSES=$(python3 "$SCRIPT_DIR/logretta_claude.py" seats "$STACK") || exit 3
+harness_of() { printf '%s\n' "$HARNESSES" | awk -F'\t' -v s="$1" '$1 == s { print $4; exit }'; }
 persona() { ls "$ROOT"/.agents/agents/"$1"-*.md "$ROOT"/.agents/agents/"$1".md 2>/dev/null | head -1; }
 
 # The well — the chair and the seats drink before they speak, and the verdict waters it after.
@@ -119,7 +122,7 @@ pane_of() { printf '%s\n' "${PANES:-}" | awk -F'\t' -v s="$1" '$1 == s { print $
 # the only other, and its division and verdict are drawn from its own.
 say_text() {
   printf '%s' "$3" | python3 "$SCRIPT_DIR/logretta_seat.py" ask --seat "$1" --model "$2" \
-    --persona "$(persona "$1")" --pane "$(pane_of "$1")" --sitting "$SITTING" \
+    --harness "$(harness_of "$1")" --persona "$(persona "$1")" --pane "$(pane_of "$1")" --sitting "$SITTING" \
     --timeout "$TIMEOUT" --max-chars "$MAX_CHARS" --allowance "${4:-seats}" \
     --cwd "${COUNCIL_CWD:-$ROOT}"
 }

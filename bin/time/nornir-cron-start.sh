@@ -540,9 +540,10 @@ case "${1-}" in
       / cron FAIL rc=/ { ts=$1; c=$0; sub(/^[^ ]+ cron FAIL rc=/,"",c); rc=c; sub(/ .*/,"",rc); sub(/^[0-9]+ /,"",c); sub(/ :: .*/,"",c);
                          fail[c]=ts; frc[c]=rc; want=0; next }
       / cron SKIP /  { want=0; next }
+      / cron done rc=[0-9]+ / { c=$0; rc=c; sub(/^[^ ]+ cron done rc=/,"",rc); sub(/ .*/,"",rc); sub(/^[^ ]+ cron done rc=[0-9]+ [^:]*: /,"",c); drc[c]=rc; next }
       /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]+Z cron / { next }
       want && cur != "" && !(cur in note) && length($0) { note[cur]=substr($0,1,90); want=0 }
-      END { for (c in run) printf "%s\t%s\t%s\t%s\t%s\n", c, run[c], (c in fail ? fail[c] : ""), (c in frc ? frc[c] : ""), (c in note ? note[c] : "") }'
+      END { for (c in run) printf "%s\t%s\t%s\t%s\t%s\t%s\n", c, run[c], (c in fail ? fail[c] : ""), (c in frc ? frc[c] : ""), (c in note ? note[c] : ""), (c in drc ? drc[c] : "") }'
     exit 0
     ;;
   --stop)

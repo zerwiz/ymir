@@ -100,6 +100,20 @@
   contract: 1
   moved: zerwiz/hvergelmir@2f7ce719f511   # left Ymir with its history, 2026-11-19 (bin/apps/split-ledger.py verify: nothing lost)
 
+- id: ymir-plane
+  name: The plane
+  repo: apps/ymir-plane   # it never had a folder here; the canary it carries lived in systems/canary
+  posture: direct-PR
+  git: { host: github.com, owner: zerwiz, repo: ymir-plane, remote: origin, default_branch: main, auth: gh }
+  home: ymir-plane
+  kind: service
+  contract: 1
+  # plan 392's Elixir plane (plan 259 §15.16). The canary left Ymir with its history, 2026-12-12: systems/canary is
+  # its apps/canary; bin/apps/split-ledger.py verify canary said "nothing lost". Ymir keeps bin/canary/ (the shim).
+  moved: zerwiz/ymir-plane@aa4363697095
+  moved_also: systems/canary
+  install_default: heart, forge, dev   # the roles that raise the canary (bin/fleet/fleet-ensure.sh raise_canary)
+
 - id: himinbjorg
   name: Himinbjörg
   repo: apps/himinbjorg
@@ -109,6 +123,18 @@
   kind: electron
   contract: 1
   install_default: heart   # the watchtower runs where the services it watches run (plan 370)
+
+- id: landvidi
+  name: Landviði
+  repo: apps/landvidi
+  posture: direct-PR
+  git: { host: github.com, owner: zerwiz, repo: landvidi, remote: origin, default_branch: main, auth: gh }
+  home: landvidi
+  kind: electron
+  contract: 1
+  # Wave Terminal's whole history with ours on top (plan 406); installs beside stock Wave, never instead of it.
+  # install.sh fetches the release AppImage named in its RELEASE file; it never builds on a seat.
+  # No install_default yet: installed by `apps.sh install landvidi` on the seats the operator names (plan 406 §4 step 8).
 
 - id: rodd
   name: Rödd

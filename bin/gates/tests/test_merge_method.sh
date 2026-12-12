@@ -25,4 +25,38 @@ PATH="$d:$PATH" GH_STUB_JSON='{"headRefName":"yggdrasil/gather-1","body":"x","ti
 t 0 "$?" "merging a gather PR with a merge commit is allowed"
 PATH="$d:$PATH" GH_STUB_JSON='{"headRefName":"eindri/x","body":"x","title":"fix"}' refuse_squash_of_gather 5 --squash >/dev/null 2>&1
 t 0 "$?" "squashing an ordinary PR is allowed"
+# ── plan 410: the marker is read on the REST road too, and a stacked PR is moved before its base is deleted ──
+e="$(mktemp -d)"; trap 'rm -rf "$d" "$e"' EXIT
+cat >"$e/gh" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$GH_LOG"
+case "$1" in
+  pr) [ "${VIEW_FAILS:-0}" = 1 ] && { echo "GraphQL: Projects (classic) is being deprecated" >&2; exit 1; }; echo "$VIEW_JSON" ;;
+  api)
+    case "$*" in
+      *"-X PATCH"*) case "$*" in *"/pulls/${PATCH_FAILS:-none} "*) exit 1 ;; esac; exit 0 ;;
+      *"pulls?state=open&base="*) [ "${LIST_FAILS:-0}" = 1 ] && exit 1; printf '%s\n' ${KIDS:-} ;;
+      *".head.ref + "*) [ "${REFS_FAIL:-0}" = 1 ] && exit 1; echo "feat main" ;;
+      *) [ -n "${API_JSON:-}" ] || exit 1; echo "$API_JSON" ;;
+    esac ;;
+  *) exit 1 ;;
+esac
+STUB
+chmod +x "$e/gh"; export GH_LOG="$e/log"
+t --merge "$(PATH="$e:$PATH" VIEW_FAILS=1 API_JSON='{"headRefName":"eindri/x","body":"MERGE WITH A MERGE COMMIT — batch","title":"t"}' merge_flag_for_pr 5)" "pr: a failed gh pr view reads the marker through the REST API"
+PATH="$e:$PATH" VIEW_FAILS=1 API_JSON='{"headRefName":"eindri/x","body":"MERGE WITH A MERGE COMMIT","title":"t"}' refuse_squash_of_gather 5 --squash >/dev/null 2>&1
+t 1 "$?" "the REST road's marker still refuses a squash"
+PATH="$e:$PATH" VIEW_FAILS=1 API_JSON='' refuse_squash_of_gather 5 --squash >/dev/null 2>&1
+t 1 "$?" "a PR neither road can read is never squashed on a guess"
+PATH="$e:$PATH" VIEW_FAILS=1 API_JSON='' refuse_squash_of_gather 5 --merge >/dev/null 2>&1
+t 0 "$?" "a merge commit needs no reading"
+: >"$GH_LOG"
+t --delete-branch "$(PATH="$e:$PATH" KIDS="6 7" delete_branch_flag 5 acme/widget 2>/dev/null)" "stacked PRs moved: the branch may be deleted"
+t 2 "$(grep -c -- '-X PATCH repos/acme/widget/pulls/[67] -f base=main' "$GH_LOG")" "each stacked PR is retargeted to the merged PR's base"
+t --delete-branch "$(PATH="$e:$PATH" KIDS="" delete_branch_flag 5 acme/widget 2>/dev/null)" "nothing stacked: the branch may be deleted"
+t "" "$(PATH="$e:$PATH" KIDS="6 7" PATCH_FAILS=7 delete_branch_flag 5 acme/widget 2>/dev/null)" "a stacked PR that could not be moved keeps the branch"
+t "" "$(PATH="$e:$PATH" LIST_FAILS=1 delete_branch_flag 5 acme/widget 2>/dev/null)" "an unread stack keeps the branch"
+t "" "$(PATH="$e:$PATH" REFS_FAIL=1 delete_branch_flag 5 acme/widget 2>/dev/null)" "an unread head and base keeps the branch"
+msg="$(PATH="$e:$PATH" KIDS="6" delete_branch_flag 5 acme/widget 2>&1 >/dev/null)"
+case "$msg" in *"PR #6 was stacked on feat — retargeted to main"*) t ok ok "the retarget is said" ;; *) t said "$msg" "the retarget is said" ;; esac
 exit $fail

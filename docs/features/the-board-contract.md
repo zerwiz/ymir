@@ -1,5 +1,10 @@
 # The board contract — how Ymir talks to a board without knowing its engine
 
+> **Retired 2026-12-11** (Gimlé plan 359, at the Allfather's word). Plane left Gimlé and Ymir, and the board's jobs
+> left with it: the contract's doors (`docs/reference/retired/boards/`, where they rest), the collaboration kit's board road, `collab.sh publish`, the
+> board-engine ward and its test. The code is kept as a record in `docs/reference/retired/boards/`. The text below
+> describes the feature as it was.
+
 Ymir is public. The people who install it have GitHub, perhaps Trello or Jira, and usually no Gimlé. So Ymir
 keeps one **board contract** and leaves each board engine to the place that owns it. This house's own board is
 Plane, served by the Gimlé suite, and that code lives in the Gimlé repository.
@@ -93,3 +98,6 @@ A line that must stay can be waived with `board-engine-ok: <why>` on the same li
 
 - 2026-11-20 — first written: the board contract, the split, and the board-engine ward (plan 335).
 - 2026-11-22 — the `relate` verb: typed relations between cards (Gimlé `add_relation`, `list_relations`).
+- 2026-12-11 — retired with the board (Gimlé plan 359): `bin/boards/`, `board-engine-guard.sh` and its test, the kit's
+  board road and `collab.sh publish` moved to `docs/reference/retired/`.
+- 2026-12-12 — a worker (errand rework of PR #1082, at the judge's item): the retirement note names the doors where they now rest.

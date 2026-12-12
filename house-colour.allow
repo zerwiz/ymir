@@ -28,6 +28,8 @@ apps/sessrumnir/src/renderer/src/themes/light.json | held | a Sessrúmnir USER t
 # ── fixtures: the theme engine must read any user's colours, blue ones included ──
 apps/sessrumnir/src/**/*.test.ts | fixture | Sessrúmnir's theme engine tests parse user themes; their colours are test data, and several assert the held Nord theme
 
+apps/hlidskjalf/server/house/themes.test.ts | fixture | the house-theme rule must prove it refuses a blue and a purple accent (RULES/54), so the test carries them
+
 # ── specimens: the law has to name what it refuses ───────────────────────────────
 RULES/54-no-blue-no-purple.md | specimen | the rule names the band and the families it refuses
 bin/gates/guards/house-colour-guard.py | specimen | the ward's own map names the cool CSS colour words it replaces

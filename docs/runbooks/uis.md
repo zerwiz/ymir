@@ -31,7 +31,7 @@ While `bin/desk/in-call.sh holder` prints anything, do not restart apps.
 
 | Hall | For | Door | Port | Key (Omarchy) |
 |---|---|---|---|---|
-| **Hlidskjalf** | the control plane: workspaces, runs, the record, the fleet | `ymir raise`, then `ymir hlidskjalf` | 3888 (page), 3889 (API) | Super+Y |
+| **Hlidskjalf** | the control plane: workspaces, runs, the record, the fleet; the fleet views (workers, the Nornir review queue, every seat: [the-fleet-views](../features/the-fleet-views.md)) | `ymir raise`, then `ymir hlidskjalf` | 3888 (page), 3889 (API) | Super+Y |
 | **Óðrerir** | the live hall board. It reads; it does not act | `ymir odrerir` | 4322 | Super+O |
 | **Sessrúmnir** | the desktop seat over the pi coding agents | `ymir sessrumnir` | — | Super+B |
 | **Smíðja** | the factory and its run viewer | `ymir smidja build`, `start`, `status`, `stop` | 8437 | Super+M |
@@ -110,3 +110,4 @@ started to allow it. See `docs/features/gimle-the-hall.md`.
 ## CHANGE LOG
 
 - **2026-12-10** — written (errand `runbooks-loops-factories-uis`; plans 259, 285, 333).
+- **2026-12-11** — the Hlidskjalf row names the fleet views (plan 395 items 17–19, plan 406 §10.4).

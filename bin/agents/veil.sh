@@ -19,7 +19,18 @@
 #   veil.sh pending [--json]         every item not yet RECEIVED, oldest first, with its age
 #   veil.sh sweep [--dry-run]        resend unreceived items into the holder's pane after VEIL_RECEIPT_S,
 #                                    and mark the ones past VEIL_RED_S red (the trouble panel's `receipts`)
+#   veil.sh owed [--check|--read-only] [--json]
+#                                    every receipted report whose work no pull request carries yet (plan 410 A1):
+#                                    a RECEIVED is not landed. --check asks GitHub again and closes the landed ones
+#   veil.sh landed <id> <pr-url>     close an owed item by hand; GitHub must say the PR is OPEN or MERGED
 #   veil.sh --self-test              prove the contract against temporary doors
+#
+# A RECEIPT IS NOT LANDED (plan 410 A1, 2026-12-11). When `received` or `accepted` answers a report from
+# `agent <errand>` whose record (the `## Record` of its report) names commits on no remote, a refused push, or a
+# branch no pull request carries, the item stays open as OWED: PUSH until a PR exists. The answer says so in the
+# same breath, with the command that lands it (bin/forge/gather.sh <errand>); the session head shows owed pushes
+# first. The reading is bin/forge/landing_owed.py; VEIL_REPORT_STATE names the reports' state dir (default: the
+# dir above the ledger).
 #
 # THE ROADS. `send` hands the line to the arm (bin/voice/rodd-arm.sh tell, class report). When the arm
 # refuses (no arm is held) the line goes at once to the holder's herdr pane (bin/agents/eindri-notify.sh,
@@ -35,13 +46,13 @@
 #
 # Env: VEIL_RECEIPT_S (120) · VEIL_RED_S (600) · VEIL_STATE (default <state>/veil) ·
 #      VEIL_TELL_DOOR · VEIL_PANE_DOOR · VEIL_REPLY_DOOR (the three roads; tests point them elsewhere).
-# Exit: 0 ok · 1 the road failed · 2 usage · 3 no such item · 4 wait timed out.
+# Exit: 0 ok · 1 the road failed · 2 usage · 3 no such item (owed: something is owed) · 4 wait timed out.
 
 # card:
 #   id: veil
 #   name: Veil
 #   does: give a report an id and say it was received, accepted or sent back
-#   when: acknowledge a report; receipt for a message; reports not yet received
+#   when: acknowledge a report; receipt for a message; reports not yet received; owed push; receipted but not landed
 #   run: bin/agents/veil.sh pending
 #   effect: read, write
 #   test: bin/agents/tests/test_veil.sh
@@ -52,7 +63,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 case "${1:-}" in
   -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  -h|--help|'') sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help|'') sed -n '2,49p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   --self-test|self-test) exec bash "$ROOT/bin/agents/tests/test_veil.sh" ;;
 esac
 if [ -z "${VEIL_STATE:-}" ]; then

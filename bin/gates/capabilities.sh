@@ -43,13 +43,24 @@ _root() {
   done
   printf '%s' "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 }
-ROOT="$(_root)"
+CODE="$(_root)"          # the cards engine and schema are THIS door's, never the judged repository's
+ROOT="$CODE"
+# --root DIR: judge another checkout, reading its cards while the engine stays in this tree.
+_args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --root) ROOT="${2-}"; shift 2 ;;
+    --root=*) ROOT="${1#--root=}"; shift ;;
+    *) _args+=("$1"); shift ;;
+  esac
+done
+set -- "${_args[@]+"${_args[@]}"}"
 cd "$ROOT" || exit 2
 # THE CARDS (plan 385): the same door answers "what already does this job?". The card verbs are read
 # live from the scripts, so they run before any of the register's own work.
 case "${1:-}" in
-  find|cards|audit|before-write) exec python3 "$ROOT/bin/gates/capability_cards.py" "$@" ;;
-  --check) python3 "$ROOT/bin/gates/capability_cards.py" check || exit 1 ;;
+  find|cards|audit|before-write) YMIR_CARDS_ROOT="$ROOT" exec python3 "$CODE/bin/gates/capability_cards.py" "$@" ;;
+  --check) YMIR_CARDS_ROOT="$ROOT" python3 "$CODE/bin/gates/capability_cards.py" check || exit 1 ;;
 esac
 OUT=".agents/assets/agents/capabilities.md"
 MODE="${1:-write}"

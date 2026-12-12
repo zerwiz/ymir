@@ -74,13 +74,28 @@ fi
 # READ IT BACK (plan 387, phase 4): a human-facing write is done when GitHub holds what was sent. The body is fetched
 # and compared, whitespace-trimmed; a mismatch or an empty body is said loudly and exits 4 — the PR stands, the URL
 # is still printed, and the caller knows the body did not land as written.
+# The body is read by `gh pr view`, and by the REST API when that fails (it has failed on the retired Projects
+# (classic) field — plan 410); a body that did not land is written ONCE more through the REST API
+# (bin/forge/pr-body.sh, which reads its own write back) before the mismatch is called.
 sent="$(sed -e 's/[[:space:]]*$//' "$pbody" | sed -e '/./,$!d')"
-got="$(gh pr view "$url" --json body -q .body 2>/dev/null | sed -e 's/\r$//' -e 's/[[:space:]]*$//' | sed -e '/./,$!d')"
-rm -f "$pbody"
+read_body() {
+  local b
+  b="$(gh pr view "$url" --json body -q .body 2>/dev/null)" || b="$(bash "$ROOT/bin/forge/pr-body.sh" get "$url" 2>/dev/null)" || b=""
+  printf '%s' "$b" | sed -e 's/\r$//' -e 's/[[:space:]]*$//' | sed -e '/./,$!d'
+}
+same() { [ "$(printf '%s' "$1" | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')" = "$(printf '%s' "$sent" | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')" ]; }
+got="$(read_body)"
 echo "$url"
-if [ -z "$got" ]; then
-  echo "error: read-back: $url has an EMPTY body on GitHub — the body did not land" >&2; exit 4
-elif [ "$(printf '%s' "$got" | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')" != "$(printf '%s' "$sent" | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')" ]; then
-  echo "error: read-back: the body on GitHub differs from the body sent for $url" >&2; exit 4
+if [ -n "$got" ] && same "$got"; then
+  rm -f "$pbody"
+  echo "read-back: the body on GitHub matches what was sent" >&2; exit 0
 fi
-echo "read-back: the body on GitHub matches what was sent" >&2
+if PR_BODY_GH=gh bash "$ROOT/bin/forge/pr-body.sh" set "$url" --body-file "$pbody" >/dev/null 2>&1; then
+  rm -f "$pbody"
+  echo "read-back: the body did not land as sent; it was written again through the REST API and now matches" >&2; exit 0
+fi
+rm -f "$pbody"
+if [ -z "$got" ]; then
+  echo "error: read-back: $url has an EMPTY body on GitHub — the body did not land, and the REST rewrite failed too" >&2; exit 4
+fi
+echo "error: read-back: the body on GitHub differs from the body sent for $url, and the REST rewrite failed too" >&2; exit 4

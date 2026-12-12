@@ -8,7 +8,7 @@ control plane: you look at it (Hlidskjalf is the seat you *act* from).
 
 ## What you need
 
-- Ymir installed; the board app (`apps/odrerir`) and its snapshot feed.
+- Ymir installed; the board app (`zerwiz/odrerir`, installed with `bin/apps/apps.sh install odrerir`) and its snapshot feed.
 
 ## Do it
 
@@ -40,3 +40,4 @@ The snapshot lands at `apps/odrerir/public/livehall.json`, which the board reads
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-11** — council fix-first 10: paths corrected to where the files are now.

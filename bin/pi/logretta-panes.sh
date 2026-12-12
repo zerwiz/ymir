@@ -5,6 +5,8 @@
 # seat gets one pane, running `pi` on that seat's model with its FIGURE's persona, and tapping
 # the room under its own name (`ROOM_TAP_AGENT=<seat>`) so every word it says also lands in the
 # council's record — the panes are the room you watch, the record is the room you keep.
+# A row with `harness: claude` gets the Claude Code CLI instead, read-only, hearing and answering
+# `--room` through bin/pi/logretta_claude.py. No `harness` means pi.
 #
 # Reads `$YMIR_HOME/config/logretta-stack.yaml` (the same file `logretta_sit` reads): a seat is
 # never named in this script (Rule 07).
@@ -25,7 +27,7 @@ ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 VERSION="1.0.0"
 case "${1-}" in -v|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  -h|--help|"") sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+  -h|--help|"") sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 
 home_or_die() {
   local h=""
@@ -38,13 +40,8 @@ H="$(home_or_die)"; STACK="$H/config/logretta-stack.yaml"
 [ -f "$STACK" ] || { printf 'council[1]{error}: "no stack at %s" · help: "bin/pi/logretta-ensure.sh ensure"\n' "$STACK" >&2; exit 3; }
 command -v herdr >/dev/null || { printf 'council[1]{error}: "herdr is absent"\n' >&2; exit 4; }
 
-seats() {  # name<TAB>model<TAB>lens
-  python3 - "$STACK" <<'PY'
-import sys, yaml
-d = yaml.safe_load(open(sys.argv[1])) or {}
-for s in d.get("slots", []) or []:
-    print(f'{s.get("name")}\t{s.get("model")}\t{s.get("lens","judge")}')
-PY
+seats() {  # name<TAB>model<TAB>lens<TAB>harness — refuses a bad harness or a claude seat's foreign model
+  python3 "$SCRIPT_DIR/logretta_claude.py" seats "$STACK"
 }
 
 persona() {  # <seat> → that figure's persona file, if one exists
@@ -56,14 +53,15 @@ jget() { python3 -c "import sys,json;d=json.load(sys.stdin);r=d.get('result',{})
 cmd_up() {
   local room="the-elders"
   while [ $# -gt 0 ]; do case "$1" in --room) room=${2-}; shift 2 ;; *) shift ;; esac; done
-  local out root label="${COUNCIL_LABEL:-council}"
+  local out root rows label="${COUNCIL_LABEL:-council}"
+  rows=$(seats) || exit 3   # before anything is raised
   out=$(herdr workspace create --cwd "$ROOT" --label "$label" --no-focus 2>/dev/null) || {
     printf 'council[1]{error}: "herdr refused the workspace — is its server running?"\n' >&2; exit 4; }
   root=$(printf '%s' "$out" | jget "['root_pane']['pane_id']")
   [ -n "$root" ] || { printf 'council[1]{error}: "herdr returned no pane"\n' >&2; exit 4; }
-  local first=1 pane="$root" name model lens pers
+  local first=1 pane="$root" name model lens harness pers
   printf 'council[1]{room,workspace}:\n  "%s","%s"\n' "$room" "$label"
-  while IFS=$'\t' read -r name model lens; do
+  while IFS=$'\t' read -r name model lens harness; do
     [ -n "$name" ] || continue
     if [ "$first" = 1 ]; then
       pane="$root"; first=0
@@ -73,16 +71,22 @@ cmd_up() {
     fi
     [ -n "$pane" ] || { printf '  "could not split for %s"\n' "$name"; continue; }
     pers="$(persona "$name")"
-    herdr pane run "$pane" env ROOM_TAP_AGENT="$name" COUNCIL_LENS="$lens" pi --name "$name" \
-      --model "$model" ${pers:+--append-system-prompt "$pers"} >/dev/null 2>&1
-    printf '  "%s","%s","%s","%s"\n' "$name" "$pane" "$model" "$lens"
-  done < <(seats)
+    if [ "$harness" = claude ]; then
+      herdr pane run "$pane" env YMIR_HOME="$H" python3 "$SCRIPT_DIR/logretta_claude.py" seat --room "$room" \
+        --seat "$name" --model "$model" --lens "$lens" ${pers:+--persona "$pers"} >/dev/null 2>&1
+    else
+      herdr pane run "$pane" env YMIR_HOME="$H" ROOM_TAP_AGENT="$name" COUNCIL_LENS="$lens" pi --name "$name" \
+        --model "$model" ${pers:+--append-system-prompt "$pers"} >/dev/null 2>&1
+    fi
+    printf '  "%s","%s","%s","%s","%s"\n' "$name" "$pane" "$model" "$lens" "$harness"
+  done <<<"$rows"
 }
 
 # A sitting runs its seats as commands, so it needs shells — `up`'s panes hold a live pi and would read the
 # command as chat. Its own workspace, reused between sittings; a pane is found again by its label.
 cmd_sit() {
-  local label="${COUNCIL_LABEL:-council}-sitting" ws root name _m _l pane rows
+  local label="${COUNCIL_LABEL:-council}-sitting" ws root name _m pane rows seated
+  seated=$(seats) || exit 3
   ws=$(herdr workspace list 2>/dev/null | LABEL="$label" python3 -c "
 import os,sys,json
 for w in json.load(sys.stdin).get('result',{}).get('workspaces') or []:
@@ -99,7 +103,7 @@ for p in json.load(sys.stdin).get('result',{}).get('panes') or []:
     if p.get('workspace_id') == os.environ['WS']: print(p.get('pane_id') + '\t' + (p.get('label') or ''))
 ")
   local direction=right
-  while IFS=$'\t' read -r name _m _l; do
+  while IFS=$'\t' read -r name _m; do
     [ -n "$name" ] || continue
     pane=$(printf '%s\n' "$rows" | awk -F'\t' -v s="$name" '$2 == s { print $1; exit }')
     if [ -z "$pane" ]; then
@@ -113,7 +117,7 @@ for p in json.load(sys.stdin).get('result',{}).get('panes') or []:
       rows=$(printf '%s\n' "$rows" | awk -F'\t' -v p="$pane" '$1 != p'; printf '%s\t%s\n' "$pane" "$name")
     fi
     printf '%s\t%s\n' "$name" "$pane"
-  done < <(seats)
+  done <<<"$seated"
 }
 
 cmd_status() {

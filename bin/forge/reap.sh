@@ -2,7 +2,7 @@
 # card:
 #   id: branch-reap
 #   does: remove merged clean worktrees and delete finished local and remote branches of one repository, recording every branch that has no copy on origin before it goes
-#   when: too many branches; too many worktrees; clean up branches; delete merged branches; retire local-only branches
+#   when: too many branches; too many worktrees; clean up branches; delete merged branches; retire local-only branches; delete old branches
 #   run: bin/forge/reap.sh <repo> --dry-run
 #   effect: read, write, network
 #   test: tests/test_reap.sh

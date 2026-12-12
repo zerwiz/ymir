@@ -24,12 +24,24 @@ VERSION="1.0.0"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do
   [ "$PWD" = / ] && break; cd ..; done; pwd)"
+# --root DIR judges another checkout with THIS door's rules: the ward passes the repository it
+# is judging, while the code and libraries stay in the door's own tree.
+_args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --root) ROOT="${2-}"; shift 2 ;;
+    --root=*) ROOT="${1#--root=}"; shift ;;
+    *) _args+=("$1"); shift ;;
+  esac
+done
+set -- "${_args[@]+"${_args[@]}"}"
 CONTRACT="$ROOT/.agents/home-contract.yaml"
-SEEDER="$ROOT/bin/engine/home-seed.sh"
+CODE="$(cd "$SCRIPT_DIR/../../.." && pwd)"   # the one parser is THIS door's, never the judged repository's
+SEEDER="$CODE/bin/engine/home-seed.sh"
 
 case "${1-}" in
   -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-  ""|check) ;;
+  ""|check|--list) ;;
   --version) printf 'home-contract-check %s\n' "$VERSION"; exit 0 ;;
   *) printf 'error: unknown flag %s\nhelp: home-contract-check.sh [check|--list]\n' "$1" >&2; exit 2 ;;
 esac

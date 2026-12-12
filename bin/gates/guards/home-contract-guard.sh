@@ -31,7 +31,7 @@ _root() {
 ROOT="$(_root)"
 CODE="$ROOT"   # the ward's own tree: its libraries; ROOT becomes the repository judged
 _t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
-CHECK="$ROOT/bin/gates/checks/home-contract-check.sh"
+CHECK="$CODE/bin/gates/checks/home-contract-check.sh"
 
 case "${1-}" in
   -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
@@ -39,7 +39,7 @@ case "${1-}" in
   # vacuously (the same fault features-guard.sh carried until 2026-11-04).
   -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   check|--all|"") ;;
-  --list) exec bash "$CHECK" --list ;;
+  --list) exec bash "$CHECK" --root "$ROOT" --list ;;
   *) printf 'error: unknown action %s\nhelp: home-contract-guard.sh [check|--list]\n' "${1-}" >&2; exit 2 ;;
 esac
 
@@ -49,7 +49,7 @@ esac
   exit 1
 }
 
-if out="$(bash "$CHECK" check 2>&1)"; then
+if out="$(bash "$CHECK" --root "$ROOT" check 2>&1)"; then
   printf 'home-contract-guard[1]{finding,detail}:\n  "none","the contract raises a complete home"\n'
   exit 0
 fi
