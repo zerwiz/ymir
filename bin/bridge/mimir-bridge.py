@@ -38,6 +38,8 @@ from __future__ import annotations
 if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
     print('mimir-bridge.py — the HTTP face of the well (Mimirsbrunn / engram, :4602).')
     raise SystemExit(0)
+import ctypes
+import gc
 import hashlib
 import importlib.util
 import inspect as _inspect
@@ -45,6 +47,7 @@ import json
 import os
 import sqlite3
 import threading
+import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -111,38 +114,54 @@ LOG = Path(os.environ.get(
     str(STORE.parent / "well" / "episodes.jsonl"),
 )).expanduser()
 _log_lock = threading.Lock()
-_log_state: dict = {"sig": None, "hashes": set()}
+_log_state: dict = {"sig": None, "hashes": set(), "ino": None, "offset": 0}
+
+
+def _hashes_in(chunk: bytes, found: set) -> None:
+    for raw in chunk.decode("utf-8", errors="replace").splitlines():
+        line = raw.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            h = json.loads(line).get("hash")
+        except Exception:
+            continue
+        if h:
+            found.add(h)
 
 
 def _log_hashes() -> set:
-    """The content hashes already in the log, reloaded when the file moves.
+    """The content hashes already in the log, brought up to date when it moves.
 
     Another writer (mimir.sh, mimir-ingest.sh) may append between our calls, so
-    the file's (mtime, size) is the signal to re-read rather than trust a stale
-    in-memory set."""
+    the file's (mtime, size) is the signal to look again rather than trust a stale
+    in-memory set. The log only grows, so only the bytes after the last read are
+    read (plan 409: never re-read a whole file that only grows); a log that was
+    replaced or shrank is read whole."""
     try:
         st = LOG.stat()
         sig = (st.st_mtime_ns, st.st_size)
     except OSError:
-        sig = None
+        st, sig = None, None
     with _log_lock:
         if _log_state["sig"] != sig:
-            found = set()
-            try:
-                for line in LOG.read_text(encoding="utf-8", errors="replace").splitlines():
-                    line = line.strip()
-                    if not line.startswith("{"):
-                        continue
-                    try:
-                        h = json.loads(line).get("hash")
-                    except Exception:
-                        continue
-                    if h:
-                        found.add(h)
-            except OSError:
-                pass
+            if st is None:
+                _log_state.update(hashes=set(), ino=None, offset=0)
+            else:
+                grown = st.st_ino == _log_state["ino"] and st.st_size >= _log_state["offset"]
+                found = _log_state["hashes"] if grown else set()
+                start = _log_state["offset"] if grown else 0
+                try:
+                    with LOG.open("rb") as fh:
+                        fh.seek(start)
+                        chunk = fh.read(st.st_size - start)
+                    # a line still being written is left for the next look
+                    whole = chunk.rfind(b"\n") + 1
+                    _hashes_in(chunk[:whole], found)
+                    _log_state.update(hashes=found, ino=st.st_ino, offset=start + whole)
+                except OSError:
+                    pass
             _log_state["sig"] = sig
-            _log_state["hashes"] = found
         return _log_state["hashes"]
 
 
@@ -185,19 +204,98 @@ def append_log(content: str, actors, tags, salience, importance, agent: str, whe
         return True
 
 
+# The native libraries under the engine start one thread per core each at import
+# (OpenBLAS in numpy, rayon in the tokenizer): 56 idle threads on a 28-core seat
+# for a bridge that embeds one sentence at a time. A seat may still set its own.
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+os.environ.setdefault("RAYON_NUM_THREADS", "2")
+
 from engram import Engram  # noqa: E402  (after env is read)
 
 _pool: dict[str, Engram] = {}
 _lock = threading.Lock()
+_shared: dict = {"embedder": None}
+
+
+def embed_threads() -> int | None:
+    """ONNX intra-op threads for the one embedding model (plan 409 §5).
+
+    fastembed's default is one thread per core: 28 on a 28-core seat, each with
+    its own arena, to embed one short sentence at a time. Four is as fast for a
+    recall and a fraction of the memory. MIMIR_EMBED_THREADS=0 keeps the engine's
+    own default."""
+    raw = os.environ.get("MIMIR_EMBED_THREADS", "4").strip()
+    try:
+        n = int(raw)
+    except ValueError:
+        return 4
+    return n if n > 0 else None
 
 
 def engine(agent: str | None) -> Engram:
-    """One Engram instance per agent scope (writes are scoped at construction)."""
+    """One Engram instance per agent scope (writes are scoped at construction).
+
+    The scopes share ONE embedding model. The engine builds a model per
+    instance, so before plan 409 every agent that wrote to the well loaded its
+    own copy: about 126 MB and a thread pool each, 650 MB for a seat with four
+    writers. The engine's Embedder is lock-guarded, so one serves every scope;
+    its model loads on the first embed, so swapping it in here costs nothing."""
     key = agent or "__all__"
     with _lock:
         if key not in _pool:
-            _pool[key] = Engram(path=str(STORE), agent_id=agent)
+            eng = Engram(path=str(STORE), agent_id=agent)
+            emb = _shared["embedder"]
+            if emb is None:
+                emb = eng._embedder
+                threads = embed_threads()
+                if threads and getattr(emb, "_model", True) is None and hasattr(emb, "_threads"):
+                    emb._threads = threads
+                _shared["embedder"] = emb
+            eng._embedder = emb
+            _pool[key] = eng
+        _shared["used"] = time.monotonic()
         return _pool[key]
+
+
+def embed_idle_seconds() -> float:
+    """How long the model may sit unused before it is let go (0 = never)."""
+    try:
+        return max(0.0, float(os.environ.get("MIMIR_EMBED_IDLE_S", "600")))
+    except ValueError:
+        return 600.0
+
+
+def unload_if_idle(now: float | None = None) -> bool:
+    """Let the embedding model go when nobody has asked the well for a while.
+
+    The model is about 170 of the bridge's 260 MB and loads again in under
+    0.2 s, so a well nobody asks rests at about 95 MB. The engine embeds under
+    the Embedder's own lock, so taking that lock means no embed is in flight;
+    the next one loads the model again by itself."""
+    emb, idle = _shared["embedder"], embed_idle_seconds()
+    if emb is None or not idle or getattr(emb, "_model", None) is None:
+        return False
+    now = time.monotonic() if now is None else now
+    if now - _shared.get("used", now) < idle:
+        return False
+    lock = getattr(emb, "_lock", None) or threading.Lock()
+    with lock:
+        emb._model = None
+    gc.collect()
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)   # hand the freed arena back to the box
+    except (OSError, AttributeError):
+        pass
+    return True
+
+
+def _rest_keeper() -> None:
+    while True:
+        time.sleep(60)
+        try:
+            unload_if_idle()
+        except Exception as exc:  # noqa: BLE001  (the keeper must never kill the bridge)
+            print(f"[mimir-bridge] could not let the model rest: {exc}", flush=True)
 
 
 def flush_access(eng: "Engram") -> None:
@@ -802,6 +900,7 @@ def main() -> None:
     # Touch the store so the schema exists before the first request.
     engine(None)
     ensure_schema()
+    threading.Thread(target=_rest_keeper, name="mimir-rest", daemon=True).start()
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     print(f"[mimir-bridge] Mimirsbrunn {HOST}:{PORT} · store {STORE}", flush=True)
     server.serve_forever()
