@@ -4,7 +4,10 @@
 A door is authorised by a credential in the request, never by the network it arrived on.
 The record doors keep listening on loopback and loopback callers on the heart are unchanged.
 What `tailscale serve` publishes is THIS ward, on <door port> + 20000, and the ward refuses
-every request that does not carry one seat's bearer token.
+every request that does not carry one seat's bearer token. The door behind it receives the request without the
+token and with `X-Ymir-Seat: <seat>` (the seat whose token it was; a caller's own header of that name is dropped).
+The plane's API is one of the doors (YMIR_PLANE_PORT, 3897), so a seat's runner reaches the heart's plane with its own
+door token (plan 259 §15.12).
 
   door_ward.py run                the unit's door: on a heart, `serve`; on any other seat, `forward`
   door_ward.py serve              the heart: one warded listener per record door
@@ -24,7 +27,7 @@ No value is ever printed by issue, rotate or revoke, logged, or written to a con
 Every issue, rotation, revocation and refusal is one Rune.
 
 Env: YMIR_HOST - YMIR_FLEET_REGISTRY - YMIR_MCP_WELL_PORT - YMIR_CARDS_PORT - YMIR_MCP_SKILLS_PORT
-     YMIR_MCP_TICKETS_PORT - YMIR_MCP_SNOTRA_PORT - YMIR_HOME_DOOR_PORT - YMIR_A2A_DIRECTORY_PORT - YMIR_REGISTRY_PORT
+     YMIR_MCP_TICKETS_PORT - YMIR_MCP_SNOTRA_PORT - YMIR_HOME_DOOR_PORT - YMIR_A2A_DIRECTORY_PORT - YMIR_PLANE_PORT - YMIR_REGISTRY_PORT
      YMIR_DOOR_WARD_OFFSET (20000) - YMIR_DOOR_FORWARD_PORT (17777)
 """
 from __future__ import annotations
@@ -65,7 +68,8 @@ def door_ports() -> list[int]:
     return [env_port("YMIR_MCP_WELL_PORT", 8317), env_port("YMIR_CARDS_PORT", 8318),
             env_port("YMIR_MCP_SKILLS_PORT", 8319), env_port("YMIR_MCP_TICKETS_PORT", 8320),
             env_port("YMIR_MCP_SNOTRA_PORT", 8321), env_port("YMIR_HOME_DOOR_PORT", 8324),  # allow-port: ymir/resolve.py's home_door
-            directory_port(), env_port("YMIR_REGISTRY_PORT", 11752)]  # allow-port: ymir/resolve.py's registry (11752), not the calendar's 8323
+            directory_port(), env_port("YMIR_REGISTRY_PORT", 11752),  # allow-port: ymir/resolve.py's registry (11752), not the calendar's 8323
+            env_port("YMIR_PLANE_PORT", 3897)]  # allow-port: the plane's API (zerwiz/ymir-plane, plan 259 §15.12): a seat's runner
 
 
 def directory_port() -> int:
@@ -436,12 +440,16 @@ def ward_one(conn: socket.socket, door: int, tokens: Tokens, runes: RuneWriter) 
         if not auth:
             raise Refused("401 Unauthorized", "a bearer token is required")
         scheme, _, presented = auth[0].partition(" ")
-        if len(auth) != 1 or scheme.lower() != "bearer" or not tokens.seat_of(presented.strip()):
+        seat = tokens.seat_of(presented.strip()) if len(auth) == 1 and scheme.lower() == "bearer" else ""
+        if not seat:
             raise Refused("401 Unauthorized", "the bearer token is not one this door knows")
         length = body_length(headers)
         if any(v.lower() == "100-continue" for v in values(headers, "expect")):
             conn.sendall(b"HTTP/1.1 100 Continue\r\n\r\n")
-        kept = [(n, v) for n, v in headers if n.lower() not in HOP and n.lower() != "authorization"]
+        # The door learns WHICH seat called (the plane gives a seat only its own work), never the token. A caller's own
+        # X-Ymir-Seat is dropped: only the ward may say it.
+        kept = [(n, v) for n, v in headers if n.lower() not in HOP and n.lower() not in ("authorization", "x-ymir-seat")]
+        kept.append(("X-Ymir-Seat", seat))
         carry(conn, ("127.0.0.1", door), f"{method} {target} HTTP/1.1\r\n", kept, length, rest)
     except Refused as why:
         runes.put("door-refused", f"door={door} status={why.status.split()[0]} {method[:10]} {path}: {why.why}")

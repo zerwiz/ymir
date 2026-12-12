@@ -126,7 +126,7 @@ class DoorWard(unittest.TestCase):
             json.dump({"heart": "heartbox", "hosts": {"heartbox": {"roles": ["heart"], "tailnet": "127.0.0.1"},
                                                       "seatbox": {"roles": ["forge"]}}}, fh)
         cls.runes = os.path.join(cls.tmp, "runes.md")
-        cls.port, *unused = door_numbers(7)
+        cls.port, *unused = door_numbers(8)
         unused = [str(p) for p in unused]
         cls.door = http.server.ThreadingHTTPServer(("127.0.0.1", cls.port), Door)
         threading.Thread(target=cls.door.serve_forever, daemon=True).start()
@@ -138,7 +138,7 @@ class DoorWard(unittest.TestCase):
                    "YMIR_MCP_WELL_PORT": str(cls.port), "YMIR_CARDS_PORT": unused[0],
                    "YMIR_MCP_SKILLS_PORT": unused[1], "YMIR_MCP_TICKETS_PORT": unused[2],
                    "YMIR_MCP_SNOTRA_PORT": unused[3], "YMIR_A2A_DIRECTORY_PORT": unused[4],
-                   "YMIR_HOME_DOOR_PORT": unused[5],
+                   "YMIR_HOME_DOOR_PORT": unused[5], "YMIR_PLANE_PORT": unused[6],
                    "YMIR_DOOR_WARD_OFFSET": str(OFFSET)}
         issued = cls.run_ward("issue", "seatbox")
         assert issued.returncode == 0, issued.stderr + issued.stdout
@@ -203,6 +203,17 @@ class DoorWard(unittest.TestCase):
         self.assertEqual(status(reply), "200")
         self.assertIn(b"serverInfo", reply)
         self.assertNotIn("Authorization", SEEN[-1]["headers"])
+
+    def test_the_door_learns_which_seat_called_and_a_caller_cannot_say_it(self):
+        reply = request(self.ward, self.token, extra="X-Ymir-Seat: theheart\r\n")
+        self.assertEqual(status(reply), "200")
+        seen = [(k.lower(), v) for k, v in SEEN[-1]["headers"].items()]
+        self.assertEqual([v for k, v in seen if k == "x-ymir-seat"], ["seatbox"])
+
+    def test_the_plane_is_one_of_the_warded_doors(self):
+        env = {k: v for k, v in self.env.items() if k != "YMIR_PLANE_PORT"}
+        out = subprocess.run([sys.executable, WARD, "ports"], env=env, capture_output=True, text=True, timeout=30).stdout
+        self.assertIn(f"3897 {3897 + OFFSET}", out.splitlines())
         self.assertEqual(SEEN[-1]["body"], b'{"a":1}')
 
     def test_a_second_request_cannot_ride_on_the_first_ones_token(self):
