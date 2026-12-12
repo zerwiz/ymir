@@ -70,7 +70,7 @@ bin[85]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "pr-open.sh","--help is answered before anything runs (bin/gates/help-line.py)","tool","tested","keep",6,102,"tested","stamped"
   "pr-patterns.sh","pr-patterns.sh — the ONE place the forbidden-pattern list lives.","tool","wired","keep",8,102,"unproven","exempt"
   "pr-pretest.sh","pr-pretest.sh — the PR-time gate: a REAL npm installation, locally, before","tool","wired","keep",2,59,"unproven","own"
-  "pr-watch.sh","pr-watch.sh — TELL HIM a PR arrived.","tool","wired","keep",1,119,"unproven","stamped"
+  "pr-watch.sh","pr-watch.sh — TELL HIM a PR arrived.","tool","wired","keep",1,120,"unproven","stamped"
   "queue-warden.sh","queue-warden.sh — PR HYGIENE: five open at most, the stale ones named, a conflicting branch","tool","wired","keep",3,432,"unproven","own"
   "reap.sh","card:","tool","tested","keep",25,389,"tested","own"
   "release-npm.sh","release-npm.sh — `ymir release npm <version>`: the npm runbook as one door (plan 365 phase 5).","tool","wired","keep",1,89,"unproven","stamped"
