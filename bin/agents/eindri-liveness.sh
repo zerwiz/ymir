@@ -138,6 +138,16 @@ owed_claim() {  # <claim>
   case "${1%%:*}" in needs-decision|paused|false-done) return 0 ;; esac
   return 1
 }
+# A CLAIM is `<word>: ...` - the state line a seat is asked to write. A stamp line or a report table
+# claims nothing, and a record that claims nothing is not judged for life: the queue-warden writes its
+# report as a table every ten minutes, and reading that table as a claim made the sweep call it dead on
+# every cycle (measured 2026-12-13).
+CLAIM_WORDS="working blocked unproven done resolved failed needs-decision paused false-done stopped"
+claim_line() {  # <status line>
+  local word="${1%%:*}"
+  case " $CLAIM_WORDS " in *" $word "*) [ "$word" != "$1" ] && return 0 ;; esac
+  return 1
+}
 
 closed_claim() {  # <id> — exit 0 when the seat's last status line is terminal (no fork)
   local f="$STATE/$1.status" last="" line
@@ -157,11 +167,12 @@ seats() {  # every LIVE id with a meta record, or the ones the caller named
     printf '%s\n' "$id"
   done
 }
-has_claim() {  # <id> — exit 0 when the status file holds a line: a record with none claims nothing
-  local f="$STATE/$1.status" line
+has_claim() {  # <id> — exit 0 when the last status line is a claim: a record that claims nothing is left alone
+  local f="$STATE/$1.status" last="" line
   [ -f "$f" ] || return 1
-  while IFS= read -r line || [ -n "$line" ]; do [ -n "$line" ] && return 0; done <"$f"
-  return 1
+  while IFS= read -r line || [ -n "$line" ]; do [ -n "$line" ] && last=$line; done <"$f"
+  [ -n "$last" ] || return 1
+  claim_line "$last"
 }
 
 # How many records the sweep leaves alone because they are closed. Printed in the header so
