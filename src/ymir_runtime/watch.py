@@ -48,8 +48,9 @@ import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Mapping, Sequence
+from typing import Callable, Mapping, MutableMapping, Sequence
 
+from . import heartbeat
 from . import reseat as reseat_mod
 from . import identity as identity_mod
 from . import paths as paths_mod
@@ -111,6 +112,8 @@ DEFAULT_ERRAND_STALL_SECONDS = 1800
 # A seat that never wrote a status line gets this long to appear in herdr before a
 # missing agent counts: a harness takes a while to register after the pane opens.
 ERRAND_SETTLE_SECONDS = 600
+# A seat that has spoken still gets this long after launch: the pane opens before the harness registers.
+LAUNCH_SETTLE_SECONDS = 60
 # herdr's word for an agent waiting on a prompt.
 BLOCKED_AGENT_STATE = "blocked"
 # herdr reports an agent's state; these two mean "sitting at the prompt".
@@ -1006,7 +1009,9 @@ def errand_left(paths: ArmPaths, seat_id: str, meta: Mapping[str, str], runner: 
     return (f"{who}; " if who else "") + "left " + ", ".join(left)
 
 
-def errand_wake(paths: ArmPaths, *, runner: proc.Runner = proc.run, now: float | None = None) -> str:
+def errand_wake(
+    paths: ArmPaths, *, runner: proc.Runner = proc.run, now: float | None = None, dead_only: bool = False
+) -> str:
     """One `stale:`/`check:` line about a dispatched errand, or "" when all is well.
 
     For every `state/<id>.meta` touched inside the horizon:
@@ -1096,7 +1101,7 @@ def errand_wake(paths: ArmPaths, *, runner: proc.Runner = proc.run, now: float |
         meta = _read_kv(meta_file)
 
         if head.startswith("done:"):
-            if status_mtime < epoch:
+            if dead_only or status_mtime < epoch:
                 continue
             key, fact = f"{seat_id}|done", f"{int(status_mtime)}|{last}"
             if woke.get(key) == fact:
@@ -1124,6 +1129,13 @@ def errand_wake(paths: ArmPaths, *, runner: proc.Runner = proc.run, now: float |
         if pane not in agents:
             if unspoken and moment - meta_mtime < ERRAND_SETTLE_SECONDS:
                 continue
+            launched = meta.get("launched", "")
+            if launched.isdigit() and moment - int(launched) < LAUNCH_SETTLE_SECONDS:
+                continue
+            if (paths.reports / f"{seat_id}.md").is_file():
+                continue  # it filed its report: the handoff sweep wakes for that
+            if meta.get("worktree") and reseat_mod.process_in(meta["worktree"]):
+                continue  # the worker moved to another pane and still stands in its worktree
             if not unspoken and (
                 (reseat_mod.in_flight(paths.state, seat_id) and not meta.get("reseated"))
                 or not reseat_mod.ineligible(paths.state, seat_id, meta)
@@ -1135,6 +1147,8 @@ def errand_wake(paths: ArmPaths, *, runner: proc.Runner = proc.run, now: float |
             left = errand_left(paths, seat_id, meta, runner)
             why = failure_kind(last, _report_tail(paths, seat_id))
             return f"stale: errand {seat_id} has no agent in {pane} ({said}) — {left} [why: {why}]"
+        if dead_only:
+            continue
         state = agents.get(pane, "")
         if state != BLOCKED_AGENT_STATE:
             forget(f"{seat_id}|blocked")  # the next block is news again
@@ -1170,6 +1184,27 @@ def errand_wake(paths: ArmPaths, *, runner: proc.Runner = proc.run, now: float |
             f" — {left}; read: herdr agent read {pane}"
         )
     return ""
+
+
+def wake_dead_panes(paths: ArmPaths, *, runner: proc.Runner = proc.run, now: float | None = None) -> list[str]:
+    """Put each newly dead worker on the durable wake queue, once, and return the lines.
+
+    The queue, never the arm's one delivery slot: a line nobody carried out of that slot held every
+    errand judgement back. Marking the shared delivery ledger keeps `eindri-liveness.sh`, which
+    corrects the record afterwards, from waking a second time for the same death.
+    """
+    lines: list[str] = []
+    while line := errand_wake(paths, runner=runner, now=now, dead_only=True):
+        reseat_mod.tell_helm(paths.state, line, runner=runner)
+        seat_id = line.removeprefix("stale: errand ").split(" ", 1)[0]
+        try:
+            ledger = paths.state / "eindri-delivered"
+            ledger.mkdir(exist_ok=True)
+            (ledger / f"{seat_id}.dead").write_text(f"{heartbeat.iso()} {seat_id} delivered dead\n", encoding="utf-8")
+        except OSError:
+            say_err(f"could not mark {seat_id} as woken; the liveness sweep may wake for it again")
+        lines.append(line)
+    return lines
 
 
 # ── the fourth eye: the unanswered question ─────────────────────────────────
@@ -1458,6 +1493,8 @@ def cycle(
     )
     # A vanished seat is re-seated BEFORE the handoff sweep, which would record it dead.
     reseat_mod.sweep(paths.state, env=env, runner=runner, probe=probe)
+    # Also before it: the handoff sweep records a dead seat, and an ended record is judged by nobody.
+    wake_dead_panes(paths, runner=runner, now=now)
     sweep_handoff(paths, env=env, runner=runner)
     follow_telegram(paths, session, env=env, runner=runner, now=now)
     if not emit and paths.event.exists() and paths.event.stat().st_size > 0:
@@ -1891,6 +1928,15 @@ def _install_traps(release: Callable[[], None]) -> None:
 USAGE = "usage: syn-watch.sh status [--detail] | start | stop | restart | run [--emit]"
 
 
+def add_user_bin(environ: MutableMapping[str, str]) -> None:
+    """herdr installs itself in ~/.local/bin, which a unit's PATH may not carry. Without it the arm,
+    and every door it runs, reads no pane at all: a dead worker was `UNKNOWN`, never dead."""
+    user_bin = str(Path(environ.get("HOME") or Path.home()) / ".local" / "bin")
+    parts = [part for part in environ.get("PATH", "").split(os.pathsep) if part]
+    if user_bin not in parts:
+        environ["PATH"] = os.pathsep.join([*parts, user_bin])
+
+
 def main(
     argv: Sequence[str],
     *,
@@ -1904,6 +1950,8 @@ def main(
     out=None,
 ) -> int:
     """`python3 -m ymir_runtime watch <verb>` — the arm's door face."""
+    if env is None:
+        add_user_bin(os.environ)
     environ = dict(os.environ) if env is None else dict(env)
     arguments = list(argv)
     verb = arguments[0] if arguments else "status"
