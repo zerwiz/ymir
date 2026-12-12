@@ -100,6 +100,20 @@
   contract: 1
   moved: zerwiz/hvergelmir@2f7ce719f511   # left Ymir with its history, 2026-11-19 (bin/apps/split-ledger.py verify: nothing lost)
 
+- id: ymir-plane
+  name: The plane
+  repo: apps/ymir-plane   # it never had a folder here; the canary it carries lived in systems/canary
+  posture: direct-PR
+  git: { host: github.com, owner: zerwiz, repo: ymir-plane, remote: origin, default_branch: main, auth: gh }
+  home: ymir-plane
+  kind: service
+  contract: 1
+  # plan 392's Elixir plane (plan 259 §15.16). The canary left Ymir with its history, 2026-12-12: systems/canary is
+  # its apps/canary; bin/apps/split-ledger.py verify canary said "nothing lost". Ymir keeps bin/canary/ (the shim).
+  moved: zerwiz/ymir-plane@aa4363697095
+  moved_also: systems/canary
+  install_default: heart, forge, dev   # the roles that raise the canary (bin/fleet/fleet-ensure.sh raise_canary)
+
 - id: himinbjorg
   name: Himinbjörg
   repo: apps/himinbjorg

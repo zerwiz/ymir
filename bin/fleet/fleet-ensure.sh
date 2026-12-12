@@ -883,6 +883,10 @@ raise_canary() {
   case " $AUTOBOOT_HOST_ROLES " in *" heart "*|*" forge "*|*" dev "*) ;; *) return 0 ;; esac
   python3 -I "$SCRIPT_DIR/../engine/elixir_ensure.py" ensure \
     || { say "fleet: canary — NOT ARMED: no Elixir (bin/engine/prereq-ensure.sh elixir)"; return 0; }
+  # the canary lives in the plane now (zerwiz/ymir-plane apps/canary); a seat without the plane installs it first
+  python3 -I "$SCRIPT_DIR/../canary/canary.py" where >/dev/null 2>&1 \
+    || bash "$SCRIPT_DIR/../apps/apps.sh" install ymir-plane >/dev/null 2>&1 \
+    || { say "fleet: canary — NOT ARMED: the plane is not installed (bin/apps/apps.sh install ymir-plane)"; return 0; }
   { bash "$SCRIPT_DIR/../engine/units.sh" write ymir-canary \
       && systemctl --user enable --now ymir-canary.service; } \
     || say "fleet: canary — NOT ARMED: the unit did not start (systemctl --user status ymir-canary)"
