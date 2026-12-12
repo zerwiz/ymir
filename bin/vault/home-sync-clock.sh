@@ -73,13 +73,26 @@ unlock_clock() {
 # 2026-11-13: the comms logs (hodd/memory/comms/*.jsonl — the Telegram log and its kin) are written by the house on
 # every message and merge by union like the runes. Left off this list, one dirty telegram.jsonl held the clock for
 # every hour of a day, and the home fell behind the heart until a hand reconciled it.
-RECORDS='^(hodd/memory/runes_audit\.md|hodd/rooms/.*\.jsonl|hodd/memory/daily/.*\.md|hodd/memory/comms/.*\.jsonl)$'
-rec=$(git status --porcelain | grep -v '^??' | awk '{print $2}' | grep -E "$RECORDS")
+# 2026-12-12: the heart held 16 dirty files for days, and EVERY one was a record the house writes on its own clock:
+# the machine inventories (`running-inventory.sh`, `registries-refresh.sh` → hodd/machines/<host>/), the name and
+# service registers (`name-registry.sh`, the tunnel refresh → hodd/identity/names.yaml, services.yaml), the mail
+# spine's logs (gna-mail import → hodd/memory/mail/*.jsonl, redacted by the home's clean filter on `git add`), and
+# the briefs the review seat and the dispatch write for each errand (hodd/data/<errand>/brief|prompt|context.md).
+# They were committed by hand ("sync the uncommitted record by name") whenever someone noticed. They are records,
+# never scratch, so the clock commits them BY NAME, as it commits the runes.
+RECORDS='^(hodd/memory/runes_audit\.md|hodd/rooms/.*\.jsonl|hodd/memory/daily/.*\.md|hodd/memory/comms/.*\.jsonl|hodd/memory/mail/[^/]+\.jsonl|hodd/machines/[^/]+/[^/]+\.(yaml|md)|hodd/identity/(names|services)\.yaml|hodd/data/[^/]+/(brief|prompt|context)\.md)$'
+# a tracked record that changed, or a NEW record of the same kinds (a new errand's brief)
+rec=$( { git status --porcelain | grep -v '^??' | awk '{print $2}'; git status --porcelain --untracked-files=all | sed -n 's/^?? //p'; } | grep -E "$RECORDS")
+# The mail logs travel only through the redaction filter. If it is not seated (setup above failed), they are left
+# for a hand: raw mail must never be committed.
+if ! git config --get filter.gna-redact.clean >/dev/null 2>&1; then
+  rec=$(printf '%s\n' "$rec" | grep -v '^hodd/memory/mail/')
+fi
 other=$(git status --porcelain | grep -v '^??' | awk '{print $2}' | grep -vE "$RECORDS")
 if [ -n "$rec" ] && [ -z "$other" ] && [ "$DRY" = 0 ]; then
   lock_clock
   printf '%s\n' "$rec" | xargs -r git add -- 2>/dev/null
-  git -c user.name="home-sync-clock" -c user.email="home-sync-clock@ymir" commit -q -m "records: the runes, the room files and the comms logs, by the clock" 2>/dev/null || true
+  git -c user.name="home-sync-clock" -c user.email="home-sync-clock@ymir" commit -q -m "records: what the house wrote itself (runes, rooms, logs, machine records, registers, errand briefs), by the clock" -- $(printf '%s\n' "$rec" | tr '\n' ' ') 2>/dev/null || true
   unlock_clock
 fi
 # NETWORK, IN THE OPEN: no lock is held across the fetch or the push below.
@@ -114,7 +127,8 @@ fi
 dirty=$(git status --porcelain | grep -vc '^??')
 ahead=$(git rev-list --count origin/main..HEAD 2>/dev/null)
 if [ "${dirty:-0}" -gt 0 ]; then
-  printf 'held,%s dirty file(s) and %s local commit(s) — the clock never commits a scratch file\n' "$dirty" "$ahead"
+  printf 'held,%s dirty file(s) and %s local commit(s) — the clock never commits a scratch file: %s\n' "$dirty" "$ahead" \
+    "$(git status --porcelain | grep -v '^??' | awk '{print $2}' | head -3 | tr '\n' ' ')"
   exit 3
 fi
 if [ "${ahead:-0}" -gt 0 ]; then
