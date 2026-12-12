@@ -16,7 +16,14 @@ Verbs:
       the before-set from Ymir's own git: <app>.manifest.tsv (path · bytes · blob · sha256),
       <app>.history.tsv, <app>.records.tsv, <app>.features.tsv, <app>.ties.tsv
   split-ledger.py verify <app> --repo PATH [--app-ref REF] [--ref REF] [--moved FILE] [--after-removal]
+                         [--source PATH] [--mailmap FILE]
       the app repo checked against the before-set; a TOON verdict, exit 1 on any loss
+
+  --source PATH   the repository the app left, when it is not Ymir (an app split out of the suite, Gimlé):
+                  every check reads that repository instead of this one. Default: the Ymir this script is in.
+  --mailmap FILE  authors are compared through this map on both sides (git's mailmap format), for a split that
+                  gave a commit's private address its public form. The map stays in the home, never in a repo,
+                  because it names the old address; the history check says it was used.
   split-ledger.py state <app> --snapshot FILE [--path P ...]
   split-ledger.py state --compare BEFORE AFTER
       the app's data counted and hashed, and two counts compared
@@ -51,8 +58,13 @@ CODE_EXT = {".sh", ".py", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".json", ".yaml"
             ".service", ".desktop", ".ini", ".conf", ""}
 
 
-def git(*args: str, repo: Path = ROOT, binary: bool = False):
-    out = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=not binary)
+SOURCE_NAME = "Ymir"   # --source: the repository the app left, named in the verdict
+MAILMAP = ""   # --mailmap: compare authors as this map names them (git log %aE), on both sides
+
+
+def git(*args: str, repo: Path | None = None, binary: bool = False, pre: tuple = ()):
+    repo = repo or ROOT
+    out = subprocess.run(["git", *pre, "-C", str(repo), *args], capture_output=True, text=not binary)
     if out.returncode != 0:
         raise SystemExit(f"error: git {' '.join(args[:3])} failed in {repo}: "
                          f"{(out.stderr if not binary else out.stderr.decode(errors='replace')).strip()[-300:]}")
@@ -68,7 +80,7 @@ def dirs_of(app: str) -> list[str]:
     return DIRS.get(app, [app])
 
 
-def tree_rows(ref: str, prefix: str, repo: Path = ROOT) -> list[tuple[str, int, str]]:
+def tree_rows(ref: str, prefix: str, repo: Path | None = None) -> list[tuple[str, int, str]]:
     """(path relative to prefix, bytes, blob id) for every file under prefix at ref."""
     rows = []
     out = git("ls-tree", "-r", "-l", "--full-tree", ref, "--", prefix.rstrip("/") + "/" if prefix else ".", repo=repo)
@@ -82,7 +94,7 @@ def tree_rows(ref: str, prefix: str, repo: Path = ROOT) -> list[tuple[str, int, 
     return rows
 
 
-def sha256_of_blobs(blobs: list[str], repo: Path = ROOT) -> dict[str, str]:
+def sha256_of_blobs(blobs: list[str], repo: Path | None = None) -> dict[str, str]:
     """sha256 of each blob's content, through one `git cat-file --batch`."""
     if not blobs:
         return {}
@@ -99,9 +111,13 @@ def sha256_of_blobs(blobs: list[str], repo: Path = ROOT) -> dict[str, str]:
     return out
 
 
-def history(ref: str, path: str, repo: Path = ROOT) -> list[tuple[str, str, str]]:
-    """(author email · author date · subject) per commit touching path — what filter-repo keeps."""
-    out = git("log", "--format=%ae%x1f%aI%x1f%s", ref, "--", path, repo=repo)
+def history(ref: str, path: str, repo: Path | None = None) -> list[tuple[str, str, str]]:
+    """(author email · author date · subject) per commit touching path — what filter-repo keeps. With --mailmap,
+    the author is read through the map (%aE), so a private address given its public form still matches."""
+    if MAILMAP:
+        out = git("log", "--format=%aE%x1f%aI%x1f%s", ref, "--", path, repo=repo, pre=("-c", f"mailmap.file={MAILMAP}"))
+    else:
+        out = git("log", "--format=%ae%x1f%aI%x1f%s", ref, "--", path, repo=repo)
     return [tuple(l.split("\x1f", 2)) for l in out.splitlines() if l]  # type: ignore[misc]
 
 
@@ -224,14 +240,15 @@ def verify(app: str, repo: Path, app_ref: str, ref: str, moved: Path | None, aft
         want |= set(history(ref, base_of(d)))
     got = set(history(app_ref, ".", repo=repo))
     lost = sorted(want - got)
-    add("history", not lost, f"{len(want)} commits touched the app in Ymir; {len(lost)} not in the app repo"
-        + (f" e.g. {lost[0][1][:10]} {lost[0][2][:60]}" if lost else ""))
+    add("history", not lost, f"{len(want)} commits touched the app in {SOURCE_NAME}; {len(lost)} not in the app repo"
+        + (f" e.g. {lost[0][1][:10]} {lost[0][2][:60]}" if lost else "")
+        + (" (authors compared through a mailmap)" if MAILMAP else ""))
     # 3 · records stay in Ymir
     pats = [n.lower() for n in names_of(app)]
     before = {f for f in ymir_files(ref) if f.startswith("docs/fixes/")
               and any(f"/{p}/" in f.lower() or p in Path(f).name.lower() for p in pats)}
     now = {f for f in before if (ROOT / f).exists()}
-    add("records", before == now, f"{len(before)} fix notes in Ymir; {len(before - now)} gone")
+    add("records", before == now, f"{len(before)} fix notes in {SOURCE_NAME}; {len(before - now)} gone")
     # 4 · features — listed for the acceptance run on the installed app
     feats = [f for f in ymir_files(ref) if f.startswith("docs/features/") and f.endswith(".md")
              and "/_catalogue/" not in f and any(p in (ROOT / f).read_text(errors="replace").lower() for p in pats
@@ -308,6 +325,7 @@ def compare(before: dict, after: dict) -> list[str]:
 # ── the door ─────────────────────────────────────────────────────────────────
 
 def main(argv: list[str]) -> int:
+    global ROOT, SOURCE_NAME, MAILMAP
     ap = argparse.ArgumentParser(prog="split-ledger.py", description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="verb", required=True)
     i = sub.add_parser("inventory"); i.add_argument("app"); i.add_argument("--ref", default="HEAD")
@@ -315,6 +333,8 @@ def main(argv: list[str]) -> int:
     v = sub.add_parser("verify"); v.add_argument("app"); v.add_argument("--repo", required=True)
     v.add_argument("--app-ref", default="HEAD"); v.add_argument("--ref", default="HEAD")
     v.add_argument("--moved"); v.add_argument("--after-removal", action="store_true")
+    v.add_argument("--source", help="the repository the app left (default: this Ymir)")
+    v.add_argument("--mailmap", help="compare authors through this git mailmap file")
     s = sub.add_parser("state"); s.add_argument("app", nargs="?"); s.add_argument("--snapshot")
     s.add_argument("--path", action="append", default=[]); s.add_argument("--compare", nargs=2)
     a = ap.parse_args(argv)
@@ -323,6 +343,13 @@ def main(argv: list[str]) -> int:
         print("inventory[1]{" + ",".join(r) + "}:\n  " + ",".join(json.dumps(str(x)) for x in r.values()))
         return 0
     if a.verb == "verify":
+        if a.source:
+            ROOT, SOURCE_NAME = Path(a.source).resolve(), Path(a.source).resolve().name
+        if a.mailmap:
+            if not Path(a.mailmap).is_file():
+                print(f"error: --mailmap {a.mailmap} is not a file", file=sys.stderr)
+                return 2
+            MAILMAP = str(Path(a.mailmap).resolve())
         ok, rows = verify(a.app, Path(a.repo), a.app_ref, a.ref, Path(a.moved) if a.moved else None, a.after_removal)
         print(f"split_verify[{len(rows)}]{{check,verdict,detail}}:")
         for r in rows:
