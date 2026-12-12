@@ -47,6 +47,9 @@ printf '%s\n' "$out" | grep -q '"livedead","DEAD"' && ok "the live seat with no 
 printf '%s\n' "$out" | grep -q '"falsedone1"' && bad "a seat the arm closed as false-done was judged again" || ok "a false-done record is the arm's verdict and is left alone"
 printf '%s\n' "$out" | grep -q '"resolved1"' && bad "a resolved record was judged again" || ok "a resolved record — ended for the arm — is left alone by the sweep"
 printf '%s\n' "$out" | grep -q '"table1"' && bad "a report table was judged as a seat" || ok "a report table is not a claim, so the warden record is left alone"
+out2="$(run check table1)"; rc2=$?
+printf '%s\n' "$out2" | grep -q '"table1","SKIP"' && ok "a named report table is SKIPped on the named-id road" || bad "named report table judged: $out2"
+[ "$rc2" = 0 ] && ok "naming a report table exits 0, not 3" || bad "naming a report table gave rc=$rc2"
 # named ids walk the other road (seats "$@" bypasses closed_claim), so judge() itself must skip it
 out1="$(run check falsedone1)"; rc1=$?
 printf '%s\n' "$out1" | grep -q '"falsedone1","SKIP"' && ok "a named false-done record is SKIPped, not judged DEAD" || bad "named false-done judged: $out1"
