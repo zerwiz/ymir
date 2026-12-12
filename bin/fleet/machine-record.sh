@@ -37,7 +37,8 @@ if [ -z "$STATE" ] && [ "${1:-}" != print ]; then
   . "$ROOT/bin/vault/hoard-lib.sh" 2>/dev/null && hoard_state_dir STATE 2>/dev/null
 fi
 [ -n "$STATE" ] || [ "${1:-}" = print ] || { echo "machine-record: the state dir did not resolve (set YMIR_STATE_DIR)" >&2; exit 3; }
-REG="${YMIR_FLEET_REGISTRY:-${YMIR_HOME:-$HOME/Documents/ymirhome}/hodd/data/fleet.json}"
+_HOME_DIR=""; . "$ROOT/bin/vault/hoard-lib.sh" 2>/dev/null && ymir_home_root _HOME_DIR 2>/dev/null
+REG="${YMIR_FLEET_REGISTRY:-${_HOME_DIR:-/nonexistent}/hodd/data/fleet.json}"
 if [ -z "${LLAMA_SWAP_API_KEY+x}" ] && [ -r "$ROOT/bin/vault/hodd.sh" ]; then
   LLAMA_SWAP_API_KEY="$(bash "$ROOT/bin/vault/hodd.sh" get secrets/platform.env LLAMA_SWAP_API_KEY 2>/dev/null)" || LLAMA_SWAP_API_KEY=""
   export LLAMA_SWAP_API_KEY

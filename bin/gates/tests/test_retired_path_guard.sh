@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# defaults-guard: prose-only — $YMIR_HOME appears here only in help, messages or fixtures; nothing here resolves the home
 # retired-path-guard refuses a NEW file naming hodd/state/, hodd/life/ or hodd/workspaces/ (plan 331.9), names
 # file:line, and passes an edited existing file, a waived line and the exempt shelves (migrations, fix notes).
 set -uo pipefail

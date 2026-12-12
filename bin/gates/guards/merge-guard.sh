@@ -3,7 +3,8 @@
 # --help is answered before anything runs (bin/gates/help-line.py)
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'merge-guard.sh — the arm holder alone merges; a worker never merges its own PR (RULES/08, plan 354).'; exit 0 ;; esac; fi
 set -u
-LEASE="${RODD_ARM_LEASE:-$HOME/Documents/ymirhome/state/.arm.lease}"
+_mg_state=""; . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../vault/hoard-lib.sh" 2>/dev/null && hoard_state_dir _mg_state
+LEASE="${RODD_ARM_LEASE:-${_mg_state:-/nonexistent}/.arm.lease}"
 ARM_HELD=0
 if [ -r "$LEASE" ]; then
   pid=$(sed -n 's/.*pid=\([^ ]*\).*/\1/p' "$LEASE" | head -1)

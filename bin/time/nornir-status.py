@@ -36,7 +36,14 @@ DOW_RE = re.compile(r"^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)(,(Mon|Tue|Wed|Thu|Fri|Sat|S
 
 
 def home():
-    return os.environ.get("YMIR_HOME") or os.path.expanduser("~/Documents/ymirhome")
+    # the one resolver (src/ymir_runtime/paths.py): YMIR_HOME, then the recorded choice, then the one default
+    import sys as _sys
+    from pathlib import Path as _Path
+    _src = str(_Path(__file__).resolve().parents[2] / "src")
+    if _src not in _sys.path:
+        _sys.path.insert(0, _src)
+    from ymir_runtime.paths import ymir_home as _ymir_home
+    return str(_ymir_home(os.environ))
 
 
 def parse_config(path):

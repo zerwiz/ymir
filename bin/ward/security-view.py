@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# defaults-guard: prose-only — $YMIR_HOME appears here only in help, messages or fixtures; nothing here resolves the home
 """security-view.py — the security scan: what the ward already measures, on one page per seat (plan 259 §15.8).
 
 It is a VIEW, never a second scanner. It reads, in this order:
