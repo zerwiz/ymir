@@ -52,7 +52,10 @@ say() { printf '%s\n' "$*"; }
 # an earlier draft had the worker appending to a copy under state/ while `tail`
 # and the harvest read the file in the hoard, so the words grew in one place and
 # were read in another. There is now exactly one path.
-doc_path() { cat "$WORK/docpath" 2>/dev/null; }
+# A state file that is not there is a state (nothing is running), not a failure; one
+# that is there and cannot be read still fails, out loud.
+read_state() { [ -e "$1" ] || return 0; cat "$1"; }
+doc_path() { read_state "$WORK/docpath"; }
 
 have_pactl() { command -v pactl >/dev/null 2>&1; }
 
@@ -372,17 +375,19 @@ do_start() {
 
 do_status() {
   local ff worker_pid cursor base_name
-  ff="$(cat "$WORK/ffmpeg.pid" 2>/dev/null)"
-  worker_pid="$(cat "$WORK/worker.pid" 2>/dev/null)"
-  cursor="$(cat "$WORK/cursor" 2>/dev/null || echo 0)"
-  base_name="$(cat "$WORK/docname" 2>/dev/null)"
+  ff="$(read_state "$WORK/ffmpeg.pid")"
+  worker_pid="$(read_state "$WORK/worker.pid")"
+  cursor="$(read_state "$WORK/cursor")"; cursor="${cursor:-0}"
+  base_name="$(read_state "$WORK/docname")"
   if ! alive "$ff"; then
     say "live_tail{state:stopped}"
     exit 0
   fi
   say "live_tail{state:listening,ffmpeg:$ff,worker:${worker_pid:-none},slices_done:$cursor,doc:$(doc_path)}"
-  local last; last="$(grep -E '^\[' "$(doc_path)" 2>/dev/null | tail -1)"
-  [ -n "$last" ] && say "  $last"
+  # no document yet, or no line in it yet, is a quiet ear — not a failed read
+  local doc last=""; doc="$(doc_path)"
+  if [ -e "$doc" ]; then last="$(awk '/^\[/{l=$0} END{print l}' "$doc")"; fi
+  if [ -n "$last" ]; then say "  $last"; fi
 }
 
 do_tail() {
@@ -412,8 +417,8 @@ join_wav() {
 
 do_stop() {
   local ff worker_pid
-  ff="$(cat "$WORK/ffmpeg.pid" 2>/dev/null)"
-  worker_pid="$(cat "$WORK/worker.pid" 2>/dev/null)"
+  ff="$(read_state "$WORK/ffmpeg.pid")"
+  worker_pid="$(read_state "$WORK/worker.pid")"
   if ! alive "$ff" && [ ! -f "$WORK/docname" ]; then
     say "error: no live tail is running"; exit 1
   fi
@@ -434,14 +439,14 @@ do_stop() {
   rm -f "$WORK/worker.pid" "$LISTENING_FILE"
 
   local base base_name topic minutes transcript actions
-  base="$(cat "$WORK/base" 2>/dev/null)"
-  base_name="$(cat "$WORK/docname" 2>/dev/null)"
-  topic="$(cat "$WORK/topic" 2>/dev/null)"
+  base="$(read_state "$WORK/base")"
+  base_name="$(read_state "$WORK/docname")"
+  topic="$(read_state "$WORK/topic")"
   minutes="$HOARD/$base.md"
   transcript="$HOARD/$base.transcript.txt"
   actions="$HOARD/$base.actions.md"
 
-  local cursor; cursor="$(cat "$WORK/cursor" 2>/dev/null || echo 0)"
+  local cursor; cursor="$(read_state "$WORK/cursor")"; cursor="${cursor:-0}"
   say "  slices written: $cursor"
 
   local wav; wav="$(join_wav "$base" || true)"
