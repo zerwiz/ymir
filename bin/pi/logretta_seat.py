@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""logretta_seat.py — one council seat: a read-only `pi` child, run where the operator can watch it.
+"""logretta_seat.py — one council seat: a read-only `pi` or `claude` child, run where the operator can watch it.
 
-    logretta_seat.py ask --seat S --model M --sitting DIR [--pane ID] [--persona FILE]
+    logretta_seat.py ask --seat S --model M --sitting DIR [--pane ID] [--persona FILE] [--harness pi|claude]
                          [--timeout SECONDS] [--max-chars N] [--allowance seats|chair|NAME]
                          [--cwd DIR]                                          < prompt
     logretta_seat.py run JOBDIR                  (what `ask` types into the seat's pane)
 
 The seat may read the tree and nothing else (`--tools read,grep,find,ls`, the shape
-`.pi/extensions/logretta/runner.ts` gives its seats), and the prompt goes over stdin, never argv.
+`.pi/extensions/logretta/runner.ts` gives its seats), and the prompt goes over stdin, never argv. `--harness claude`
+runs the Claude Code CLI with Read, Grep and Glob and nothing inherited (bin/pi/logretta_claude.py).
 With --pane the child runs in that herdr pane, printing what it reads and says; without one it runs
 here and prints the same to stderr. Stdout of `ask` is the answer alone.
 
@@ -36,6 +37,9 @@ import threading
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from logretta_claude import claude_argv, claude_env  # noqa: E402
+
 READ_TOOLS = "read,grep,find,ls"
 PANE_GRACE = 60  # seconds past the seat's own timeout before the caller gives the pane up
 
@@ -43,6 +47,13 @@ PANE_GRACE = 60  # seconds past the seat's own timeout before the caller gives t
 def seat_argv(pi: str, model: str, persona: str) -> list[str]:
     argv = [pi, "-p", "--mode", "json", "--no-session", "--no-extensions", "--model", model, "--tools", READ_TOOLS]
     return argv + (["--append-system-prompt", persona] if persona else [])
+
+
+def child_argv(spec: dict) -> list[str]:
+    if spec.get("harness") != "claude":
+        return seat_argv(spec["pi"], spec["model"], spec["persona"])
+    return claude_argv(spec["claude"], spec["model"], spec["persona"]) + [
+        "-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence"]
 
 
 def write_result(job: Path, ok: bool, text: str, error: str = "") -> None:
@@ -62,15 +73,16 @@ def run(job: Path, show=None) -> int:
 
     say(f"\n── {spec['seat']} · {spec['model']} · reads {spec['cwd']} · {spec['timeout']}s ──\n")
     errors = tempfile.TemporaryFile("w+")
+    harness = spec.get("harness") or "pi"
     try:
         child = subprocess.Popen(
-            seat_argv(spec["pi"], spec["model"], spec["persona"]), cwd=spec["cwd"], text=True,
+            child_argv(spec), cwd=spec["cwd"], text=True, env=claude_env() if harness == "claude" else None,
             errors="replace", stdin=(job / "prompt.md").open(encoding="utf-8"),
             stdout=subprocess.PIPE, stderr=errors, start_new_session=True,
         )
-    except OSError as error:
-        write_result(job, False, "", f"pi could not start: {error}")
-        say(f"pi could not start: {error}\n")
+    except (OSError, ValueError) as error:
+        write_result(job, False, "", f"{harness} could not start: {error}")
+        say(f"{harness} could not start: {error}\n")
         return 1
     expired = threading.Event()
 
@@ -84,7 +96,7 @@ def run(job: Path, show=None) -> int:
     timer = threading.Timer(spec["timeout"], expire)
     timer.start()
     # The answer is the LAST message's text: what a seat says between two reads is its working, not its report.
-    answer, current = "", ""
+    answer, current, failed = "", "", ""
     try:
         for line in child.stdout:
             try:
@@ -101,15 +113,28 @@ def run(job: Path, show=None) -> int:
                 answer, current = current.strip() or answer, ""
             elif kind == "tool_execution_start":
                 say(f"\n  → {event.get('toolName')} {json.dumps(event.get('args'))[:160]}\n")
+            elif kind == "assistant":  # claude: one event per message
+                for part in (event.get("message") or {}).get("content") or []:
+                    if part.get("type") == "text":
+                        say(part.get("text", ""))
+                    elif part.get("type") == "tool_use":
+                        say(f"\n  → {part.get('name')} {json.dumps(part.get('input'))[:160]}\n")
+            elif kind == "result":  # claude's last word, or why there is none
+                if event.get("is_error"):
+                    failed = str(event.get("result") or event.get("subtype"))[-400:]
+                else:
+                    answer = str(event.get("result") or "").strip()
         child.wait()
     finally:
         timer.cancel()
     answer = current.strip() or answer
     if expired.is_set():
         error = f"timed out after {spec['timeout']}s"
+    elif failed:
+        error = failed
     elif child.returncode != 0:
         errors.seek(0)
-        error = errors.read().strip()[-400:] or f"pi exited {child.returncode}"
+        error = errors.read().strip()[-400:] or f"{harness} exited {child.returncode}"
     else:
         error = "" if answer else "the seat said nothing"
     write_result(job, not error, answer, error)
@@ -159,6 +184,7 @@ def ask(args: argparse.Namespace, prompt: str) -> int:
     (job / "job.json").write_text(json.dumps({
         "seat": args.seat, "model": args.model, "persona": args.persona, "timeout": args.timeout,
         "cwd": args.cwd, "pi": os.environ.get("LOGRETTA_PI", "pi"),
+        "harness": args.harness, "claude": os.environ.get("LOGRETTA_CLAUDE", "claude"),
     }), encoding="utf-8")
     in_pane = False
     if args.pane:
@@ -197,6 +223,7 @@ def main(argv: list[str] | None = None) -> int:
     one.add_argument("--sitting", required=True)
     one.add_argument("--pane", default="")
     one.add_argument("--persona", default="")
+    one.add_argument("--harness", choices=("pi", "claude"), default="pi")
     one.add_argument("--timeout", type=int, default=180)
     one.add_argument("--max-chars", type=int, default=60000)
     one.add_argument("--allowance", default="seats",

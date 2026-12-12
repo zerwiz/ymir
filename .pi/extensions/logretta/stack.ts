@@ -18,15 +18,18 @@
  *       model: llama-swap/qwen3.6-35b-a3b@iq3_s
  *       lens: architect
  *       rail: local
+ *       harness: pi        # optional: pi (default) | claude
  */
 
 export type Rail = "local" | "fleet" | "hosted";
+export type Harness = "pi" | "claude";
 
 export interface Slot {
   name: string;
   model: string;
   lens: string;
   rail: Rail;
+  harness?: Harness;
 }
 
 export interface Stack {
@@ -39,7 +42,11 @@ export interface Stack {
 }
 
 const TOP_KEYS = new Set(["name", "arbiter", "rounds", "timeout_seconds", "max_total_chars", "slots"]);
-const SLOT_KEYS = new Set(["name", "model", "lens", "rail"]);
+const REQUIRED_SLOT_KEYS = ["name", "model", "lens", "rail"] as const;
+const SLOT_KEYS = new Set<string>([...REQUIRED_SLOT_KEYS, "harness"]);
+const HARNESSES: Harness[] = ["pi", "claude"];
+// Anthropic only for claude — the same rule as bin/pi/logretta_claude.py.
+const CLAUDE_MODEL = /^(anthropic\/)?(fable|opus|sonnet|haiku|claude-[A-Za-z0-9.\[\]-]+)$/;
 const RAILS: Rail[] = ["local", "fleet", "hosted"];
 const MIN_SLOTS = 2;
 const MAX_SLOTS = 5;
@@ -116,13 +123,18 @@ export function parseStack(text: string): Stack {
 
   const seen = new Set<string>();
   for (const s of slots) {
-    for (const k of SLOT_KEYS) {
+    for (const k of REQUIRED_SLOT_KEYS) {
       if (!s[k as keyof Slot]) throw new StackError(`slot '${s.name ?? "?"}' is missing '${k}'`);
     }
     if (seen.has(s.name)) throw new StackError(`duplicate slot name '${s.name}'`);
     seen.add(s.name);
     if (!RAILS.includes(s.rail)) throw new StackError(`slot '${s.name}': rail must be ${RAILS.join("|")}, got '${s.rail}'`);
-    if (!/^[A-Za-z0-9_.-]+\/[^\s]+$/.test(s.model)) {
+    if (s.harness !== undefined && !HARNESSES.includes(s.harness)) {
+      throw new StackError(`slot '${s.name}': harness must be ${HARNESSES.join("|")}, got '${s.harness}'`);
+    }
+    if (s.harness === "claude") {
+      if (!CLAUDE_MODEL.test(s.model)) throw new StackError(`slot '${s.name}': a claude seat takes an Anthropic model, got '${s.model}'`);
+    } else if (!/^[A-Za-z0-9_.-]+\/[^\s]+$/.test(s.model)) {
       throw new StackError(`slot '${s.name}': model must be a fully-qualified 'provider/id', got '${s.model}'`);
     }
   }

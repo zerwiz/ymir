@@ -65,6 +65,34 @@ The chair draws on a budget of its own, of the same size, so a verdict is never 
 sitting's allowance first. If the chair returns nothing at all, the run is refused rather than reported as done: a line
 goes into the room saying the council has not ruled, nothing is written to the well, and the command exits 5.
 
+## A seat on the Claude Code CLI
+
+A stack row may name its harness. With no `harness` the seat runs on pi, as before.
+
+```yaml
+  - name: mimir
+    model: anthropic/claude-sonnet-5-5   # fable | opus | sonnet | haiku | claude-*, with or without anthropic/
+    lens: architect
+    rail: hosted
+    harness: claude                      # pi (default) | claude
+```
+
+A claude seat takes an Anthropic model only. Any other id is refused before a pane is raised.
+
+Raise a mixed council with `bin/pi/logretta-panes.sh up --room <room>`. Close it with `down`.
+
+- The claude seat gets `Read`, `Grep` and `Glob`. It loads no contract file, hook, setting or MCP server of the
+  project or the user. It carries its figure's persona and a short council charter.
+- It hears the room as a pi seat does: a line addressed to it, under the room's `rate_per_hour`. The line is typed
+  into its pane. It must be a member of the room.
+- Its final answer to that line is appended to the same room record by Claude Code's `Stop` hook. What a person types
+  into the pane is answered in the pane and is not posted.
+- It watches the `--room` you named, and hears lines said after it sat down.
+- Its files are in `$YMIR_HOME/state/council/seats/<room>.<seat>/`. `tap.log` says what was typed and posted.
+
+`divide` and `sortie` honour `harness: claude` too. `logretta_sit`, `debate` and `report` run every seat on pi. If you
+use those, write a claude seat's model in the `anthropic/claude-…` form.
+
 ## The lenses
 
 A seat is a **remit**, not just a model. Six ship today, and a custom name gets its own brief:
@@ -87,8 +115,10 @@ visible instead of hidden in prose.
 
 - **Nothing is written.** No file, no code, no plan. The verdict is returned to you; record it with
   `ymir_note`, `ymir_plan`, or a Skuld ticket.
-- **Every seat is read-only and sandboxed by its own flags**: `--tools read,grep,find,ls`,
-  `--no-extensions`, `--no-session`. No seat can write, edit, or run a shell command.
+- **A seat in a sitting is read-only and sandboxed by its own flags**: `--tools read,grep,find,ls`,
+  `--no-extensions`, `--no-session` on pi, and `--tools Read,Grep,Glob` on claude. No seat in a sitting can write,
+  edit, or run a shell command. In the live panes of `logretta-panes.sh up`, a claude seat is read-only; a pi seat
+  has pi's ordinary tools.
 - **Local seats speak in turn.** On a rail started with `--models-max 1` (heimdall does), only one
   local model is resident, so each local seat waits for the last to unload. Hosted seats run in
   parallel; the queue line says which is which **before** you spend anything.
@@ -112,3 +142,4 @@ visible instead of hidden in prose.
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
 - **2026-12-11** — an Eindri (errand council-fix-shim-pi-council), after the council's audit: added *The council you can watch* (seats read, run in panes, obey the stack's limits), and said there what a chair with its own allowance and a chair that says nothing each mean.
+- **2026-12-12** — an Eindri (errand sindri-the-council-can-sit-on-t-8fa8788d), on the Allfather's request: added *A seat on the Claude Code CLI*. The read-only limit said "Every seat"; it now says which seats, because a live pi pane has pi's ordinary tools.
