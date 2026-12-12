@@ -7,6 +7,9 @@
 #   a red head            → failure, and the description names the first failing command
 #   a command too slow    → failure, "timed out after"
 #   a pending a dead pass left behind → taken over without posting pending twice
+#   a head gh calls isCrossRepository (a fork) → never run: not this repository's own code
+#   a repo that is not PRIVATE, or whose visibility cannot be read → refused, no head judged
+#   a pass sent TERM          → the lock goes back and it leaves (143); passes cannot overlap
 #   no config in the home → a quiet pass that touches nothing
 #   the heavy lane        → the run takes it (a held lane makes the head wait, still pending)
 #
@@ -37,6 +40,18 @@ cat >"$T/bin/gh" <<'GH'
 F="${FIX:?}"
 case "$1 $2" in
   "pr list") cat "$F/prs.json" ;;
+  # repo view <owner/name> --json visibility -q .visibility — one "owner/name VISIBILITY" per line
+  "repo view")
+    awk -v r="$3" '$1==r{print $2; f=1} END{exit !f}' "$F/visibility" 2>/dev/null ;;
+  # pr view <n> -R <repo> --json isCrossRepository -q .isCrossRepository — answered from prs.json
+  "pr view")
+    python3 - "$F/prs.json" "$3" <<'PY'
+import json, sys
+rows = json.load(open(sys.argv[1])) or []
+hit = [p for p in rows if str(p.get("number")) == sys.argv[2]]
+print("true" if hit and hit[0].get("isCrossRepository") else "false")
+PY
+    ;;
   "api -X")
     # api -X POST repos/<o>/<r>/statuses/<sha> -f state=… -f context=… -f description=…
     sha="${4##*/}"; st="" ctx="" desc=""
@@ -68,6 +83,7 @@ cat marker.txt >>"$OUT"
 [ "$(cat marker.txt)" != red ]
 SH
 printf 'base\n' >"$W/marker.txt"; git -C "$W" add . ; git -C "$W" commit -qm base
+printf 'acme/widget PRIVATE\n' >"$FIX/visibility"
 git clone -q --bare "$W" "$T/remotes/acme/widget.git"
 head_for() {  # <pr> <marker> → sha; pushes the PR head to the remote
   printf '%s\n' "$2" >"$W/marker.txt"; git -C "$W" commit -q --allow-empty -am "pr $1: $2"
@@ -164,7 +180,67 @@ kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
 out="$(bash "$CI" run --once 2>&1)"
 [ "$(posts "$H" pending)" = 1 ] && [ "$(posts "$H" success)" = 1 ] && ok "once the lane is free the next pass finishes it, without a second pending" || bad "after the slot" "$out"
 
-# 10 · status and usage
+# 10 · a fork's head is never run: another repository's code does not run on this host
+N="$(head_for 13 green)"
+printf '[{"number":13,"headRefOid":"%s","isCrossRepository":true}]' "$N" >"$FIX/prs.json"
+before="$(wc -l <"$GHLOG")"
+out="$(bash "$CI" run --once 2>&1)"; rc=$?
+[ "$rc" = 0 ] && printf '%s' "$out" | grep -q "fork's head" && [ "$(wc -l <"$GHLOG")" = "$before" ] \
+  && ok "a fork head is skipped, and posts nothing" || bad "fork head was not skipped" "$out
+$(cat "$GHLOG" 2>/dev/null)"
+[ "$(posts "$N" pending)" = 0 ] && ok "a fork head never even gets a pending status" || bad "a fork head was posted to"
+ran_before="$(wc -l <"$OUT" 2>/dev/null || echo 0)"
+out="$(bash "$CI" _job acme/widget 13 "$N" 2>&1)"; rc=$?
+[ "$rc" = 0 ] && [ "$(posts "$N" pending)" = 0 ] && [ "$(wc -l <"$OUT" 2>/dev/null || echo 0)" = "$ran_before" ] \
+  && printf '%s' "$out" | grep -q "fork's head" \
+  && ok "_job itself refuses a fork head: no fetch, no command, nothing posted" || bad "_job ran a fork head (rc $rc)" "$out"
+
+# 11 · a repository that is not PRIVATE is refused: none of its heads is run
+W2="$(head_for 14 green)"
+printf '[{"number":14,"headRefOid":"%s","isCrossRepository":false}]' "$W2" >"$FIX/prs.json"
+printf 'acme/widget PUBLIC\n' >"$FIX/visibility"
+out="$(bash "$CI" run --once 2>&1)"
+[ "$(posts "$W2" pending)" = 0 ] && [ "$(posts "$W2" success)" = 0 ] && printf '%s' "$out" | grep -q "PUBLIC — not PRIVATE" \
+  && ok "a PUBLIC repo is refused, and says why" || bad "a public repo was judged" "$out
+$(cat "$GHLOG" 2>/dev/null)"
+out="$(bash "$CI" check acme/widget 14 --force 2>&1)"; rc=$?
+[ "$rc" = 0 ] && [ "$(posts "$W2" success)" = 0 ] && ok "check refuses a public repo too, --force included" || bad "check ran a public head (rc $rc)" "$out"
+: >"$FIX/visibility"
+out="$(bash "$CI" check acme/widget 14 --force 2>&1)"; rc=$?
+[ "$rc" = 1 ] && [ "$(posts "$W2" success)" = 0 ] && printf '%s' "$out" | grep -q "cannot be read" \
+  && ok "an unreadable visibility is refused, never assumed private" || bad "unreadable visibility (rc $rc)" "$out"
+printf 'acme/widget PRIVATE\n' >"$FIX/visibility"
+
+# 12 · a stopping signal gives the lock back and takes the pass down with it
+K="$(head_for 15 green)"
+printf '[{"number":15,"headRefOid":"%s"}]' "$K" >"$FIX/prs.json"
+cp "$T/home/config/local-ci.yaml" "$T/cfg-keep.yaml"
+cat >"$T/home/config/local-ci.yaml" <<YAML
+version: 1
+repos:
+  - repo: acme/widget
+    commands:
+      - run: "sleep 60"
+        timeout: 120
+YAML
+lock="$T/home/state/local-ci/pass.lock"
+rm -rf "$lock"
+bash "$CI" run --once >"$T/sig.out" 2>&1 & passpid=$!
+for _ in $(seq 1 100); do [ -f "$lock/pid" ] && break; sleep 0.1; done
+[ -f "$lock/pid" ] && ok "a running pass holds the lock" || bad "the pass took no lock" "$(cat "$T/sig.out" 2>/dev/null)"
+sleep 1
+kill -TERM "$passpid" 2>/dev/null
+( sleep 25; kill -9 "$passpid" 2>/dev/null ) & guard=$!
+wait "$passpid" 2>/dev/null; rcsig=$?
+kill "$guard" 2>/dev/null; wait "$guard" 2>/dev/null
+[ "$rcsig" = 143 ] && ok "a TERM ends the pass with its signal's exit code (143)" || bad "exit $rcsig after TERM" "$(cat "$T/sig.out" 2>/dev/null)"
+[ ! -e "$lock" ] && ok "a TERM gives the lock back" || bad "the lock was left behind by a stopped pass"
+cp "$T/cfg-keep.yaml" "$T/home/config/local-ci.yaml"
+out="$(bash "$CI" run --once 2>&1)"
+printf '%s' "$out" | grep -q "another pass holds" && bad "a stopped pass left the lock: the next pass stood down" "$out" \
+  || ok "the next pass takes the lock at once, so passes cannot overlap"
+
+# 13 · status and usage
 out="$(bash "$CI" status 2>&1)"
 printf '%s' "$out" | grep -q "acme/widget" && printf '%s' "$out" | grep -q "failure" && ok "status shows the config and the ledger" || bad "status" "$out"
 bash "$CI" bogus >/dev/null 2>&1; [ $? = 2 ] && ok "an unknown verb is a usage error (2)" || bad "usage exit"

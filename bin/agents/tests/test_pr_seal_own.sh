@@ -16,9 +16,14 @@
 #   a worker profile still denies every raw merge, and does not deny the door
 # Hermetic: the home, the state, the registry, gh and the ledger door are temp files this test writes.
 set -u
-unset YMIR_ERRAND_ID BROKK_MACHINE_STATE_DIR BROKK_STATE_OVERRIDE BROKK_DATA_OVERRIDE YMIR_DATA_DIR YMIR_MERGE_IDENTITY YMIR_HOARD_LIB_LOADED SEAL_ROAD
+unset YMIR_ERRAND_ID BROKK_MACHINE_STATE_DIR BROKK_STATE_OVERRIDE BROKK_DATA_OVERRIDE YMIR_DATA_DIR YMIR_MERGE_IDENTITY YMIR_HOARD_LIB_LOADED SEAL_ROAD \
+  BROKK_ROOT_OVERRIDE
 HERE="${BASH_SOURCE[0]%/*}"
 ROOT="$(realpath "$HERE/../../..")"
+# The seal (and the check-rollup.py it runs) resolves its own root from BROKK_ROOT_OVERRIDE: a seated
+# machine carries that override, and it would point the seal at a RELEASE tree instead of the tree under
+# test — measured 2026-12-12, this harness then judged a rollup with the other tree's python.
+export BROKK_ROOT_OVERRIDE="$ROOT"
 SEAL="$ROOT/bin/agents/pr-seal.sh"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 pass=0; fail=0
