@@ -26,14 +26,14 @@ compressed beside it (`mem-ledger-<year>-W<week>.jsonl.gz`).
 
 | Signal | Red when | Line (in `<home>/config/box-watch.env`) |
 |---|---|---|
-| `leak` | memory plus swap rose over the window, was up at every check, and never fell back. A restart inside the window starts the count again. | `BOX_LEAK_MB=50`, `BOX_LEAK_HOURS=6`, `BOX_LEAK_CHECKS=3` |
+| `leak` | memory plus swap rose over the window, was up at every check, and never fell back. A restart inside the window starts the count again, and so does a process joining or leaving: a program that gains one instance per session never reads as a leak. | `BOX_LEAK_MB=50`, `BOX_LEAK_HOURS=6`, `BOX_LEAK_CHECKS=3` |
 | `budget` | over its declared budget (`budget:` in `config/units.yaml` or an app's `app.yaml`) for a quarter of an hour | `BOX_BUDGET_MINUTES=15` |
 | `idle-burn` | it averaged this share of a core over the hour. The watch cannot see requests, so the notice says *if nobody used it*. | `BOX_IDLE_CPU_PCT=2`, `BOX_IDLE_HOURS=1`, `BOX_IDLE_EXEMPT=` |
 | `swap-held` | more in swap than in memory, and over the line, for an hour | `BOX_SWAP_HELD_MB=200`, `BOX_SWAP_HELD_MINUTES=60` |
 
 For a unit, the signals read **anonymous memory plus swap**. `memory.current` also counts the page cache, which the
-kernel takes back on its own and which is not a leak. Agent sessions (Claude Code, pi) are in the ledger, but only
-`swap-held` is judged for them. Their size is a matter for the machine's lanes, not a leak in our code.
+kernel takes back on its own and which is not a leak. Agent sessions are in the ledger, but only `swap-held` is judged
+for them. Their size is a matter for the machine's lanes, not a leak in our code.
 
 A program inside a unit that is red for the same signal is the same finding, so it is said once, by the unit.
 
@@ -75,3 +75,5 @@ rotation; and the `ledger` view. Gate `box-ledger`.
 ## CHANGE LOG
 
 - 2026-12-11 — the memory ledger and its four signals (plan 409 §4.1–4.2, step 1).
+- 2026-12-11 — rework of pull request 1058: the leak's history restarts when a program's instance count changes too, and
+  agent sessions are named as a kind, not by a harness (RULES/53).

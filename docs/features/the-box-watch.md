@@ -39,7 +39,7 @@ the arm that owns this machine gets it as a turn, the desktop speaks it, and Tel
 answers in time. A signal that stays red is not repeated. One that clears and turns red again is news again.
 An example line:
 
-> box-watch heimdall: 870 new processes or threads a second (line 300) — the most CPU is in
+> box-watch <host>: 870 new processes or threads a second (line 300) — the most CPU is in
 > ymir-syn-watch.service (116% of a core), which keeps starting: bash …/eindri-handoff.sh sweep (x3484 seen);
 > stop it: systemctl --user stop ymir-syn-watch.service
 
@@ -63,4 +63,5 @@ stop line, the desktop-unit rule, once-only notices, and that nothing in the wat
 ## CHANGE LOG
 
 - 2026-12-03 — the box watch is born (errand from the slow-box night).
-- 2026-12-11 — the memory ledger and its four signals join the watch (plan 409 §4.1–4.2).
+- 2026-12-11 — the memory ledger and its four signals join the watch (plan 409 §4.1–4.2); the example notice names the
+  host by its shape, never a machine's name (RULES/04).

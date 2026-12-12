@@ -15,8 +15,9 @@ append-only, RULES/06). On the first sample of a new ISO week the last week's fi
 (mem-ledger-<year>-W<week>.jsonl.gz) and a new one is begun.
 
 The signals read a short history kept in <home>/state/ward/mem-ledger-state.json, never the ledger itself (a file
-that only grows is not re-read every five minutes). A program's history restarts when it restarts (its oldest
-process's start time changes), so a restart inside the window is never called a leak.
+that only grows is not re-read every five minutes). A program's history restarts when its instances change: on a
+restart (the oldest process's start time changes) and on a process joining or leaving (the count changes). A program
+that gains one instance per session therefore never reads as a leak — the sum grew, but no instance did.
 
   leak       memory plus swap rose by BOX_LEAK_MB over BOX_LEAK_HOURS, up at each of BOX_LEAK_CHECKS checks across the
              window, and never fell back
@@ -28,8 +29,12 @@ process's start time changes), so a restart inside the window is never called a 
   swap-held  more in swap than in memory, and at least BOX_SWAP_HELD_MB, for BOX_SWAP_HELD_MINUTES
 
 For a unit the memory a signal reads is anonymous memory plus swap: memory.current also counts the page cache,
-which the kernel takes back on its own and which is no leak. Agents (kind `agent`: Claude Code, pi) are in the
-ledger, but only swap-held is judged for them: their size is a matter for the machine's lanes (plan 409 §4.4).
+which the kernel takes back on its own and which is no leak. Agent sessions (kind `agent`) are in the ledger, but
+only swap-held is judged for them: their size is a matter for the machine's lanes (plan 409 §4.4).
+
+A unit's history restarts on its oldest process's start time alone: a unit that gains a worker process is still
+the same unit, whose memory is the whole cgroup's. A program's history restarts on both, because its row is a SUM
+of its processes and a sum that grows only because one more process joined is no leak.
 
 The operator's switch is the truth (plan 404): a name in BOX_OFF, or a service <state>/desk-switches.json reports
 off, is shown as `off` and never rings. One that is off yet still running is said once, as its own finding.
@@ -177,6 +182,10 @@ def proc_rows(rules) -> list[dict]:
         row["gen"] = min(row["gen"], start)
         if unit:
             row["units"].add(unit)
+    for row in found.values():
+        # the generation is the oldest instance's start time AND how many instances there are, so a program that
+        # gains or loses one (a session opening, a worker exiting) starts a new history rather than reading as a leak
+        row["gen"] = f"{int(row['gen'])}:{row['n']}"
     return list(found.values())
 
 
@@ -477,8 +486,25 @@ def report(home: str, name: str = "") -> str:
     return "\n".join(out)
 
 
+def usage() -> str:
+    """The one answer to `--help`: what it is, how it is run, what it judges."""
+    return "\n".join([
+        __doc__.split("One sample:")[0].strip(),
+        "",
+        "usage: box_ledger.py [<name>]      the ledger's view (the same as `box-watch.py ledger [<name>]`)",
+        "       box_ledger.py --help        this page",
+        "       box-watch.py check          ... which samples into the ledger and rings the four signals",
+        "",
+        "Signals: leak, budget, idle-burn, swap-held (defaults in DEFAULTS above, overridden in box-watch.env).",
+        "Ledger: <home>/state/ward/mem-ledger.jsonl · history: <home>/state/ward/mem-ledger-state.json.",
+    ])
+
+
 if __name__ == "__main__":  # the ledger's own view; box-watch.py ledger [<name>] is the same answer
     import sys
+    if any(a in ("-h", "--help") for a in sys.argv[1:]):
+        print(usage())
+        sys.exit(0)
     sys.path.insert(0, os.path.join(HERE, "garmr"))
     try:
         import common

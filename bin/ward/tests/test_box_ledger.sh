@@ -6,6 +6,7 @@
 #     appended to the ledger; a process that is not the house's is not
 #   · leak: memory plus swap that rises at every check over the window is red, said once
 #   · a program restarted inside the window, or one that falls back, is no leak; an agent is never a leak
+#   · a program gaining an instance (a session more) starts a new history, so its summed memory is no leak
 #   · budget: a unit over its `budget:` from units.yaml for 15 minutes is red; under it, quiet
 #   · idle-burn: a unit averaging over the line of a core is red; BOX_IDLE_EXEMPT keeps it quiet
 #   · swap-held: more in swap than in memory, over the line, for an hour is red
@@ -77,6 +78,9 @@ def reset():
 
 write(os.path.join(tmp, "notify"), f'#!/bin/sh\nprintf "%s\\n" "$*" >>"{tmp}/sent"\n')
 os.chmod(os.path.join(tmp, "notify"), 0o755)
+# the operator's own list is read BEFORE the repository's, so a seat names its own programs (here: an agent session)
+write(os.path.join(H, "config", "house-programs.txt"),
+      "agent-session   agent   (?:^|/)agent-session(?:\\s|$)\n")
 write(os.path.join(tmp, "units.yaml"),
       "units:\n  - name: svc\n    budget: { memory_mb: 100, idle_cpu_pct: 50 }\n  - name: idle\n")
 ENV = {**os.environ, "YMIR_HOME": H, "BOX_PROC_ROOT": P, "BOX_CGROUP_ROOT": C, "BOX_STATE": os.path.join(tmp, "state.json"),
@@ -106,7 +110,7 @@ def ledger():
         return []
 
 
-HOUSE = "/usr/bin/python3 /home/someone/ymir-runtime/bin/bridge/bridge.py --serve"
+HOUSE = "/usr/bin/python3 /opt/ymir-runtime/bin/bridge/bridge.py --serve"
 PANE = "user.slice/user-1000.slice/user" + AT + "1000.service/app.slice/some-terminal.scope"
 
 # ── 1 · the ledger finds a house program by its command line, in a cgroup no unit of ours owns ────────────────────
@@ -132,11 +136,11 @@ ok(len(ledger()) == len(rows), "a minute later nothing is sampled (every BOX_LED
 reset()
 for i in range(13):  # 0 … 60 min, every 5 min: 300 → 360 MB
     proc(100, HOUSE, 300 + 5 * i, 0, 0, 500, PANE)
-    proc(102, "/home/someone/.local/bin/claude --resume", 200 + 20 * i, 0, 0, 500, PANE)
+    proc(102, "/opt/agent-session --resume", 200 + 20 * i, 0, 0, 500, PANE)
     run(T0 + 300 * i)
 ok("leak: bin/bridge/bridge.py (program) grew 300 → 320 → 340 → 360 MB" in sent(), "a steady rise over the window is a leak",
    sent())
-ok("claude-code" not in sent(), "an agent's growth is never called a leak (it is the lanes' number)")
+ok("agent-session" not in sent(), "an agent's growth is never called a leak (it is the lanes' number)")
 proc(100, HOUSE, 366, 0, 0, 500, PANE)
 run(T0 + 300 * 13)
 ok(sent().count("--key box-watch:") == 1, "a leak that stays red is said once", sent())
@@ -152,6 +156,13 @@ for i in range(13):
     proc(100, HOUSE, 300 + 5 * i if i != 9 else 250, 0, 0, 500, PANE)   # fell back at minute 45
     run(T0 + 300 * i)
 ok("leak:" not in sent(), "a program whose memory fell back is no leak", sent())
+reset()
+for i in range(13):  # the sum rises 10 MB a sample, but only because one more instance joined each sample
+    proc(100, HOUSE, 300, 0, 0, 500, PANE)
+    for j in range(i):
+        proc(200 + j, HOUSE, 10, 0, 0, 500, PANE)
+    run(T0 + 300 * i)
+ok("leak:" not in sent(), "a program gaining an instance (one per session) is no leak: no instance grew", sent())
 
 # ── 4 · budget, from units.yaml ───────────────────────────────────────────────────────────────────────────────────
 reset()

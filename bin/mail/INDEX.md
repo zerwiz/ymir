@@ -29,7 +29,7 @@ The tree replaced a single register on 2026-11-06 (plan 211) so that a change in
 folder rewrites one file instead of colliding on every branch.
 
 bin[24]{file,does,kind,verdict,disposition,callers,lines,state,help}:
-  "README.md","Gná — the one mail desk (production)","data","tested","keep",73,-,"-","-"
+  "README.md","Gná — the one mail desk (production)","data","tested","keep",76,-,"-","-"
   "addresses.sh","addresses.sh — THE register of the mail addresses the house uses, and whether mail can reach them.","tool","wired","keep",5,61,"unproven","own"
   "connect.sh","connect.sh — THE connect door: one button to a signed-in mailbox, and the honest line per account.","tool","wired","keep",10,89,"unproven","own"
   "draft-age.sh","draft-age.sh — a draft cannot grow old quietly.","tool","wired","keep",4,501,"unproven","own"
@@ -44,8 +44,8 @@ bin[24]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "gna_store.py","'''Gná's store: one message once, and the account is the boundary.","tool","wired","keep",0,273,"unproven","-"
   "handle.sh","handle.sh — the operator's own marks on a mail thread: done (with one line how), read, and their undo.","tool","wired","keep",5,125,"unproven","own"
   "inbound-test.sh","inbound-test.sh — THE acceptance test for 'people can mail us' (plan 116 §15.3.4).","tool","wired","keep",3,141,"unproven","own"
-  "install.sh","install.sh — seat Gná's desk on THIS machine.","tool","tested","keep",69,59,"tested","own"
-  "ledger.sh","ledger.sh — the one mail record: what went out, what came in, and when.","tool","wired","keep",4,279,"unproven","own"
+  "install.sh","install.sh — seat Gná's desk on THIS machine.","tool","tested","keep",70,59,"tested","own"
+  "ledger.sh","ledger.sh — the one mail record: what went out, what came in, and when.","tool","wired","keep",7,279,"unproven","own"
   "mail-scan.sh","mail-scan.sh — read-only: the last N hours of a mailbox, as compact JSON.","tool","wired","keep",3,82,"unproven","stamped"
   "test_draft_age.py","'''The proofs for `bin/mail/draft-age.sh` — a draft cannot grow old quietly.","tool","wired","keep",2,494,"unproven","-"
   "test_gna.py","'''The proofs plan 116 asks for before the desk is shown to a human.'''","tool","wired","keep",3,889,"unproven","-"

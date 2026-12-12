@@ -28,15 +28,16 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[5]{file,does,kind,verdict,disposition,callers,lines,state,help}:
-  "README.md","<!-- allow-superseded-path: a generated index must name the folder or the script it indexes, by construction -->","data","tested","keep",73,-,"-","-"
+bin[6]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+  "README.md","<!-- allow-superseded-path: a generated index must name the folder or the script it indexes, by construction -->","data","tested","keep",76,-,"-","-"
   "bitrate-gate.sh","bitrate-gate.sh — a diffusion clip that 'completes' is not a clip that worked.","tool","wired","keep",0,84,"no-caller","stamped"
   "brokk","brokk — the primary agent's CLI (Brokk, the bellows-smith).","tool","tested","keep",71,74,"tested","own"
   "heavy-slot.sh","heavy-slot.sh — this machine's HEAVY LANES: a counted number of heavy jobs at once, and a","tool","wired","keep",5,457,"unproven","own"
   "no-delete-guard.sh","no-delete-guard.sh — Rule 11, ENFORCED.","tool","wired","keep",4,136,"unproven","own"
+  "ymir","ymir — the shim for the core's one entry point (`ymir <verb>`); all logic lives in the ymir/ package.","tool","tested","keep",657,5,"tested","forwards"
 
-**Tally.** verdict: wired=3, tested=2
+**Tally.** verdict: tested=3, wired=3
 
-**Tally.** disposition: keep=5
+**Tally.** disposition: keep=6
 
-**Tally.** state: unproven=2, -=1, no-caller=1, tested=1
+**Tally.** state: tested=2, unproven=2, -=1, no-caller=1

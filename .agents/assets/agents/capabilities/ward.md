@@ -29,6 +29,7 @@
 | security-audit.sh | security-audit.sh — Vörðr's eyes: WHAT IS THIS MACHINE ACTUALLY EXPO | tested | keep (a human or a cron row must run it) |
 | services-register.sh | services-register.sh — is the register of doors READ, or is it prose? | tested | keep (a human or a cron row must run it) |
 | soak-sampler.sh | soak-sampler.sh — the leak ledger: one row per house service and per E | tested+named | keep (a human or a cron row must run it) |
+| test_box_ledger.sh | test_box_ledger.sh — the memory ledger and its four signals (plan 409  | tested | keep (a human or a cron row must run it) |
 | test_box_watch.sh | test_box_watch.sh — the box watch names the culprit, says it once, and | tested | keep (a human or a cron row must run it) |
 | test_browserkill_note.sh | test_browserkill_note.sh — plan 271 piece 5: a planted scope stop is n | tested | keep (a human or a cron row must run it) |
 | test_contracts.sh | test_contracts.sh — plan 350 F: the behaviour contracts. | tested | keep (a human or a cron row must run it) |

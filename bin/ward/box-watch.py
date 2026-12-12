@@ -356,6 +356,9 @@ def main(argv: list[str]) -> int:
         return 2
     cfg = settings()
     if mode == "ledger":
+        if any(a in ("-h", "--help") for a in argv[1:]):
+            print(box_ledger.usage())
+            return 0
         print(box_ledger.report(home(), argv[1] if len(argv) > 1 else ""))
         return 0
     path = state_path()

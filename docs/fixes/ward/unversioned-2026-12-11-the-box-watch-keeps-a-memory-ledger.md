@@ -16,7 +16,7 @@ tool's, so reading memory by unit misses them.
 daemon was added.
 
 - **House programs** are matched by command line against `config/house-programs.txt`, with the home's own list read
-  first. Each sample records resident memory, swap and CPU seconds.
+  first. Each sample records resident memory, swap, CPU seconds and the process count.
 - **Every unit and container** records `memory.current`, anonymous memory, `memory.swap.current`, `memory.peak` and
   `cpu.stat`.
 - One line per program, unit and container goes to `<home>/state/ward/mem-ledger.jsonl`. The file is append-only, and
@@ -30,7 +30,9 @@ daemon was added.
 - `box-watch.py ledger [<name>]` shows the trend and what is red or off.
 
 The signals read a short history in `mem-ledger-state.json`, never the growing ledger. A fault in the ledger is named
-on stderr and never silences the rest of the watch.
+on stderr and never silences the rest of the watch. A program's history restarts when its instances change: on a
+restart, and on a process joining or leaving. Its row is the sum of its processes, so a sum that grew only because one
+more instance joined a session is no leak; the count is part of the generation the history is kept by.
 
 The older soak ledger (`bin/ward/soak-sampler.sh`, plan 286) is untouched. It finds services by unit only, and its
 timer is seated on no seat measured on 2026-12-11. Which ledger the Health view reads is left to the Allfather (plan 409
@@ -39,10 +41,13 @@ timer is seated on no seat measured on 2026-12-11. Which ledger the Health view 
 ## The test
 
 `bin/ward/tests/test_box_ledger.sh` (gate `box-ledger`), all passed: it covers each signal, each non-signal (a restart, a fall back, an
-agent, an exempt unit, a unit under its budget), the switch, once-only notices, the rotation and the view.
-`bin/ward/tests/test_box_watch.sh` still passes. On heimdall one sample found 24 programs and 99 units or containers,
-at 0.14 s of CPU.
+agent, a program that gains an instance, an exempt unit, a unit under its budget), the switch, once-only notices, the
+rotation and the view.
+`bin/ward/tests/test_box_watch.sh` still passes. On the dev client one sample found 24 programs and 99 units or
+containers, at 0.14 s of CPU.
 
 ## CHANGE LOG
 
 - 2026-12-11 — written with the fix (plan 409 §6 step 1).
+- 2026-12-11 — rework of pull request 1058: the leak's generation includes the instance count; the measured seat is named
+  by its shape (RULES/04); `box_ledger.py --help` answers.

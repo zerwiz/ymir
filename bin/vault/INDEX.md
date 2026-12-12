@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[24]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[27]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "confidential.sh","confidential.sh — a session where vault work has no route off the vault (Rule 16).","tool","tested","keep",1,156,"tested","own"
   "converge-home-defaults.py","'''converge-home-defaults.py — converge every private home default on the one resolver.","tool","wired","keep",0,186,"unproven","stamped"
   "envfile.py","'''envfile.py — ONE parser for an env file, reading WHOLE ENTRIES.","tool","wired","keep",3,436,"unproven","own"
@@ -39,12 +39,15 @@ bin[24]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "hoard-lib.sh","hoard-lib.sh — where the operator's HOME lives, and the two roots beneath it.","lib","tested","keep",405,251,"tested","-"
   "hodd-set.sh","hodd-set.sh — set, replace or remove ONE key in an age-encrypted secret file.","tool","wired","keep",13,230,"unproven","own"
   "hodd.sh","hodd.sh — the Allfather's private hoard: path, init, ls, load, emit, get, names, tenant.","tool","tested","keep",71,174,"tested","own"
-  "home-sync-clock.sh","home-sync-clock.sh — the home pulls and pushes itself, hourly, without a hand.","tool","wired","keep",2,97,"unproven","own"
-  "home-sync.sh","home-sync.sh — the one door for editing the home: pull first, ship right after (RULES/50).","tool","wired","keep",17,270,"unproven","own"
+  "home-door.sh","home-door.sh — the shim to the home door (bin/vault/home_door.py); --help lists the verbs.","tool","wired","keep",0,4,"unproven","forwards"
+  "home-sync-clock.sh","home-sync-clock.sh — the home pulls and pushes itself, hourly, without a hand.","tool","wired","keep",4,125,"unproven","own"
+  "home-sync.sh","home-sync.sh — the one door for editing the home: pull first, ship right after (RULES/50).","tool","wired","keep",18,331,"unproven","own"
+  "home_door.py","card:","tool","wired","keep",6,22,"unproven","own"
   "phone-lib.sh","phone-lib.sh — reach the operator's phone storage for the vault's phone key.","lib","wired","keep",1,69,"unproven","-"
   "push.sh","push.sh — commit and push NAMED paths in the home (never `git add -A`).","tool","tested","keep",7,19,"tested","forwards"
   "test_grein_home.py","'''A Grein home is laid out whole, keeps its private half in the user's home, and overwrites nothing.'''","tool","wired","keep",1,79,"unproven","-"
   "test_hodd_set_entries.sh","test_hodd_set_entries.sh — the vault's writer reads WHOLE ENTRIES and proves what it","tool","wired","keep",0,206,"unproven","-"
+  "test_home_lock_off_the_network.sh","test_home_lock_off_the_network.sh — the home's writer lock is taken for LOCAL work only.","tool","wired","keep",0,91,"unproven","-"
   "test_home_redaction_filter.sh","test_home_redaction_filter.sh — the mail spine is redacted on commit, on EVERY seat.","tool","wired","keep",1,116,"unproven","-"
   "test_home_resolvers.sh","test_home_resolvers.sh — the two resolvers that keep the operator's own realm and heart","tool","wired","keep",0,105,"unproven","-"
   "test_home_sync_dirty_tree.sh","test_home_sync_dirty_tree.sh — another seat's dirty file never stops a seat editing the home, and is","tool","wired","keep",0,69,"unproven","-"
@@ -54,8 +57,8 @@ bin[24]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "vault-identity-lib.sh","vault-identity-lib.sh — WHICH KEY OPENS THE VAULT, and WHICH KEYS MAY (plan 342 phase 1).","lib","wired","keep",3,224,"unproven","-"
   "vault-relock.sh","vault-relock.sh — the door that locks the vault to the owner's GitHub SSH keys (plan 342).","tool","wired","keep",5,621,"unproven","own"
 
-**Tally.** verdict: wired=19, tested=5
+**Tally.** verdict: wired=22, tested=5
 
-**Tally.** disposition: keep=24
+**Tally.** disposition: keep=27
 
-**Tally.** state: unproven=19, tested=5
+**Tally.** state: unproven=22, tested=5
