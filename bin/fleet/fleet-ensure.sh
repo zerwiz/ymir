@@ -410,7 +410,7 @@ materialize_units() {  # <owed...> — every owed unit + the target; purge the s
       # the templated units: their ExecStart carries the DURABLE roots
       # (__YMIR_BIN_DIR__ = the pinned runtime, never a disposable worktree), which
       # is what the watch needs to reach the doors it calls.
-      hlidskjalf-spa|hlidskjalf-gate|mimir|bifrost|smidja|nornir|mcp-gateway|door-ward|home-door|syn-watch|snotra-detect|gna-desk)
+      hlidskjalf-spa|hlidskjalf-gate|mimir|bifrost|smidja|nornir|mcp-gateway|door-ward|home-door|syn-watch|snotra-detect|gna-desk|well-mcp)
         case "$p" in
           gna-desk)
             if mail_accounts_declared; then materialize_web_unit "$p"
