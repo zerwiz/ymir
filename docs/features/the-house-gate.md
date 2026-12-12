@@ -18,7 +18,8 @@ Each room has its own page. A room is marked *planned* until its pull request la
 - **Skills** — list, inspect, edit, install, retire and restore skills on every shelf:
   [the-house-skills.md](the-house-skills.md)
 
-- **Instructions** — planned (plan 259 §15.9, item 2)
+- **Instructions** — what every agent loads, and your own instructions rendered into every harness:
+  [the-house-instructions.md](the-house-instructions.md)
 
 - **Plugins** — planned (item 3)
 
@@ -81,3 +82,4 @@ reached the home.
 
 - 2026-12-11 — the worker of errand Bilskirnir track C (plan 259 §15.9): the gate written with its first room,
   Skills. Fix note: `docs/fixes/hlidskjalf/2026-12-11-the-house-gate-and-its-skills-room.md`.
+- 2026-12-11 — the same worker (item 2): the Instructions room is built; its line points at its page.
