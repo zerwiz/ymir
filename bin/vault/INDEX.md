@@ -40,7 +40,7 @@ bin[27]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "hodd-set.sh","hodd-set.sh — set, replace or remove ONE key in an age-encrypted secret file.","tool","wired","keep",14,230,"unproven","own"
   "hodd.sh","hodd.sh — the Allfather's private hoard: path, init, ls, load, emit, get, names, tenant.","tool","tested","keep",69,174,"tested","own"
   "home-door.sh","home-door.sh — the shim to the home door (bin/vault/home_door.py); --help lists the verbs.","tool","wired","keep",0,4,"unproven","forwards"
-  "home-sync-clock.sh","home-sync-clock.sh — the home pulls and pushes itself, hourly, without a hand.","tool","wired","keep",4,125,"unproven","own"
+  "home-sync-clock.sh","home-sync-clock.sh — the home pulls and pushes itself, hourly, without a hand.","tool","wired","keep",4,139,"unproven","own"
   "home-sync.sh","home-sync.sh — the one door for editing the home: pull first, ship right after (RULES/50).","tool","wired","keep",18,327,"unproven","own"
   "home_door.py","card:","tool","wired","keep",6,22,"unproven","own"
   "phone-lib.sh","phone-lib.sh — reach the operator's phone storage for the vault's phone key.","lib","wired","keep",1,69,"unproven","-"

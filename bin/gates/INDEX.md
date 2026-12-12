@@ -28,9 +28,9 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[229]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[230]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "00-the-gate-pack.md","Rule 00 — nothing private here, and the gates judge every change","data","wired","keep",1,29,"-","-"
-  "README.md","`bin/gates/pack/` — the gate pack's source","data","tested","keep",73,-,"-","-"
+  "README.md","`bin/gates/pack/` — the gate pack's source","data","tested","keep",74,-,"-","-"
   "SKILL.md","---","data","tested","keep",32,23,"-","-"
   "SKILL.md","---","data","tested","keep",32,23,"-","-"
   "SKILL.md","---","data","tested","keep",32,22,"-","-"
@@ -84,7 +84,7 @@ bin[229]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "helm-guard.rules.json","'about': 'The roads the helm may not take, and the door for each (plan 343).","data","wired","keep",1,70,"-","-"
   "helm_guard.py","'''helm_guard.py — the helm may not take the wrong road (plan 343).","tool","wired","keep",3,416,"unproven","own"
   "help-exempt.tsv","Entry scripts bin/gates/help-line.py does not require --help of.","data","wired","keep",2,24,"-","-"
-  "help-line.py","'''help-line.py — every entry script under bin/ answers --help before it does anything.","tool","wired","keep",215,221,"unproven","stamped"
+  "help-line.py","'''help-line.py — every entry script under bin/ answers --help before it does anything.","tool","wired","keep",218,221,"unproven","stamped"
   "hoard-guard.sh","hoard-guard.sh — the ward for the PRIVATE HOME repo ($YMIR_HOME).","tool","wired","keep",4,159,"unproven","own"
   "home-contract-check.sh","home-contract-check.sh — the contract that raises a home is itself checked.","tool","wired","keep",3,204,"unproven","own"
   "home-contract-guard.sh","home-contract-guard.sh — the contract that raises a user's home is checked (Rule 42).","tool","wired","keep",2,59,"unproven","own"
@@ -95,7 +95,7 @@ bin[229]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "identity-guard.sh","identity-guard.sh — a commit that leaves by push must not publish a private mailbox.","tool","wired","keep",14,164,"unproven","own"
   "install-hooks.sh","install-hooks.sh — seat this repository's hooks (.githooks/) so every commit and push meets the gates.","tool","wired","keep",5,20,"unproven","exempt"
   "inventory-guard.sh","inventory-guard.sh — a register that runs in no gate is a capability that is silently absent.","tool","wired","keep",5,56,"unproven","own"
-  "inventory.sh","inventory.sh — the honest index of the two shelves nobody can read.","tool","tested","keep",29,587,"tested","stamped"
+  "inventory.sh","inventory.sh — the honest index of the two shelves nobody can read.","tool","tested","keep",31,640,"tested","stamped"
   "language-guard.sh","language-guard.sh — two tongues: English for the work, Old Norse for the names.","tool","wired","keep",3,272,"unproven","own"
   "launchd-layer.sh","launchd-layer.sh — both macOS service-layer tests, in one door (plan 293).","tool","wired","keep",1,54,"unproven","own"
   "lessons-guard.sh","lessons-guard.sh — the judge's recurring items, caught before the push instead of a round later.","tool","wired","keep",5,159,"unproven","stamped"
@@ -195,8 +195,9 @@ bin[229]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_guards_judge_their_repo.py","'''Every ward in bin/gates/guards/ judges the repository it is run in, not the one it lives in.","tool","wired","keep",1,578,"unproven","-"
   "test_handoff_packet.sh","test_handoff_packet.sh — proves the packet door reads the schema's packet and refuses a false one.","tool","wired","keep",1,138,"unproven","-"
   "test_hermes_seat.sh","test_hermes_seat.sh — the acceptance test for plan 177 H1/H2/H3: Hermes carries the seat, the","tool","wired","migrate → src/ymir_runtime/tests/test_hermes_seat.py",0,193,"unproven","-"
-  "test_home_sync_clock.sh","test_home_sync_clock.sh — the clock commits the records the house writes itself, and holds on anything else.","tool","wired","keep",0,28,"unproven","-"
+  "test_home_sync_clock.sh","test_home_sync_clock.sh — the clock commits the records the house writes itself, and holds on anything else.","tool","wired","keep",0,43,"unproven","-"
   "test_hypr_door_guard.sh","test_hypr_door_guard.sh — the ward that keeps every Hyprland act in display-lib.sh (plan 341.2).","tool","wired","keep",1,58,"unproven","-"
+  "test_inventory_lean.sh","The inventory reads each text once and answers 'who names this door' exactly as before, inside its budget (plan 409 §5).","tool","wired","keep",2,64,"unproven","-"
   "test_lessons_guard.sh","test_lessons_guard.sh — the judge's recurring items are caught before the push (2026-12-10).","tool","wired","keep",1,54,"unproven","-"
   "test_main_red.sh","test_main_red.sh — the alarm BITES, and it stays quiet where it must.","tool","wired","keep",1,164,"unproven","-"
   "test_maker_names.sh","test_maker_names.sh — RULES/53: the maker ward refuses a model, a maker or an agent harness in prose,","tool","wired","keep",1,134,"unproven","-"
@@ -259,8 +260,8 @@ bin[229]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "ymir-config-check.sh","ymir-config-check.sh — the DOOR to the config layer (`src/ymir_runtime/config/`).","tool","wired","keep",0,44,"unproven","own"
   "ymir-update-check.sh","ymir-update-check.sh — does a newer Ymir stand on npm?","tool","wired","keep",3,71,"unproven","own"
 
-**Tally.** verdict: wired=203, tested=26
+**Tally.** verdict: wired=204, tested=26
 
-**Tally.** disposition: keep=226, migrate → src/ymir_runtime/doors.py=1, migrate → src/ymir_runtime/state/queue.py=1, migrate → src/ymir_runtime/tests/test_hermes_seat.py=1
+**Tally.** disposition: keep=227, migrate → src/ymir_runtime/doors.py=1, migrate → src/ymir_runtime/state/queue.py=1, migrate → src/ymir_runtime/tests/test_hermes_seat.py=1
 
-**Tally.** state: unproven=184, -=23, tested=21, no-caller=1
+**Tally.** state: unproven=185, -=23, tested=21, no-caller=1

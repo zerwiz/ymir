@@ -29,12 +29,12 @@ The tree replaced a single register on 2026-11-06 (plan 211) so that a change in
 folder rewrites one file instead of colliding on every branch.
 
 bin[6]{file,does,kind,verdict,disposition,callers,lines,state,help}:
-  "README.md","<!-- allow-superseded-path: a generated index must name the folder or the script it indexes, by construction -->","data","tested","keep",73,-,"-","-"
+  "README.md","<!-- allow-superseded-path: a generated index must name the folder or the script it indexes, by construction -->","data","tested","keep",74,-,"-","-"
   "bitrate-gate.sh","bitrate-gate.sh — a diffusion clip that 'completes' is not a clip that worked.","tool","wired","keep",0,84,"no-caller","stamped"
   "brokk","brokk — the primary agent's CLI (Brokk, the bellows-smith).","tool","tested","keep",70,74,"tested","own"
   "heavy-slot.sh","heavy-slot.sh — this machine's HEAVY LANES: a counted number of heavy jobs at once, and a","tool","wired","keep",5,457,"unproven","own"
   "no-delete-guard.sh","no-delete-guard.sh — Rule 11, ENFORCED.","tool","wired","keep",4,136,"unproven","own"
-  "ymir","ymir — the shim for the core's one entry point (`ymir <verb>`); all logic lives in the ymir/ package.","tool","tested","keep",660,5,"tested","forwards"
+  "ymir","ymir — the shim for the core's one entry point (`ymir <verb>`); all logic lives in the ymir/ package.","tool","tested","keep",667,5,"tested","forwards"
 
 **Tally.** verdict: tested=3, wired=3
 

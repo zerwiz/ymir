@@ -28,14 +28,14 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[45]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[46]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "agents-config.sh","agents-config.sh — one YAML for the Allfather's agent/harness/model combination.","tool","wired","keep",17,310,"unproven","own"
   "arm-holder-pane.sh","arm-holder-pane.sh — which herdr pane holds this machine's arm?","tool","wired","keep",5,29,"unproven","stamped"
   "arm-send.sh","arm-send.sh — the wire between the fleet's arm holders (plan 253 phase 3 'the wire'; plan 234; RULES/49).","tool","wired","keep",11,71,"unproven","own"
   "dispatch-profile.sh","dispatch-profile.sh — decide which Eindri dispatch profile is ACTIVE, and","tool","tested","keep",2,277,"tested","own"
   "fleet-apply.sh","fleet-apply.sh — apply fleet-wide preferences to every registered Eindri-home.","tool","wired","keep",1,83,"unproven","own"
   "fleet-deploy.sh","fleet-deploy.sh — refresh the machine's fleet services from THIS package.","tool","wired","keep",0,116,"unproven","own"
-  "fleet-ensure.sh","fleet-ensure.sh — the role-gated RAISE (plan 42's fleet services, plan 51's","tool","wired","keep",13,1016,"unproven","own"
+  "fleet-ensure.sh","fleet-ensure.sh — the role-gated RAISE (plan 42's fleet services, plan 51's","tool","wired","keep",14,1023,"unproven","own"
   "fleet-registry.sh","fleet-registry.sh — one row per seat of the fleet registry: road, arm holder, pin and how far behind, memory and","tool","wired","keep",1,266,"unproven","own"
   "fleet-status.sh","fleet-status.sh — the fleet, in one answer: every machine, the road that reached it, and its state (plan 232 R6,","tool","wired","keep",7,83,"unproven","own"
   "fleet-tell.sh","fleet-tell.sh — ONE road for talking to, and steering, any agent on any machine of the fleet.","tool","wired","keep",15,251,"unproven","own"
@@ -45,9 +45,9 @@ bin[45]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "huginn-research-worker.sh","huginn-research-worker — Apodex-powered research worker (Eindri).","tool","wired","keep",0,136,"unproven","own"
   "huginn-web.sh","huginn-web.sh — Huginn's eyes on the web: Firecrawl, SearXNG and the headless browser (plan 373).","tool","wired","keep",4,164,"unproven","own"
   "job.py","'''job.py — a job shared between machines, kept as pieces in the claims ledger (the engine of `job.sh`).","tool","wired","keep",1,429,"unproven","own"
-  "job.sh","job.sh — a job shared between machines: pieces, holders, checked artifacts, stalls (plan 386).","tool","tested","keep",10,14,"tested","forwards"
+  "job.sh","job.sh — a job shared between machines: pieces, holders, checked artifacts, stalls (plan 386).","tool","tested","keep",14,14,"tested","forwards"
   "live-proof-hand-road.sh","live-proof-hand-road.sh — the live proof plan 393 P4 asks for, run by a person on the seat being proved.","tool","wired","keep",1,82,"no-caller","own"
-  "machine-record.sh","machine-record.sh — what THIS machine can run, measured and written as one record (plan 386, phase 1).","tool","wired","keep",6,169,"unproven","own"
+  "machine-record.sh","machine-record.sh — what THIS machine can run, measured and written as one record (plan 386, phase 1).","tool","wired","keep",7,169,"unproven","own"
   "public-surfaces.py","'''public-surfaces.py — the operator's PUBLIC SURFACES, asked of his home and never spelled here.","tool","wired","keep",2,101,"unproven","own"
   "registry-check.sh","registry-check.sh — is the fleet's registry coherent with itself, with the machine folders, and with reality?","tool","wired","keep",4,81,"unproven","stamped"
   "registry_derive.py","'''registry_derive.py — the fleet registry, derived from the capability records (`registry-check.sh derive`).","tool","wired","keep",2,253,"unproven","own"
@@ -58,6 +58,7 @@ bin[45]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "role-lib.sh","bin/skuld/role-lib.sh -> bin/fleet/role-lib.sh — a forwarding stub, plan 374 (D3, 2026-11-25).","lib","tested","keep",2,124,"tested","-"
   "role.sh","role.sh — declare, read, and validate a machine's ROLE (plan 51, Phase 1).","tool","tested","keep",26,251,"tested","own"
   "tailscale-sync.sh","tailscale-sync.sh — sync the Allfather's pi data across his OWN machines over","tool","wired","keep",0,207,"unproven","own"
+  "test_fleet_collect.py","'''test_fleet_collect.py — every seat holds a capability record for every online seat (queue row 1.15).","data","wired","keep",0,79,"unproven","-"
   "test_fleet_ensure_record_doors.sh","fleet-ensure keeps the record doors reachable on every seat (plan 405, steps 1-3).","tool","wired","keep",0,204,"unproven","-"
   "test_fleet_registry.sh","test_fleet_registry.sh — one row per seat (plan 395 item 19, /api/views/fleet): road, arm, pin and how far behind,","tool","wired","keep",1,94,"unproven","-"
   "test_fleet_tell.sh","test_fleet_tell.sh — the one road for talking to and steering any agent (fleet-tell.sh).","tool","wired","keep",2,107,"unproven","-"
@@ -75,8 +76,8 @@ bin[45]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "ymir-fleet.sh","ymir-fleet.sh — FLEET MODE, one command for npm users.","tool","wired","keep",0,19,"no-caller","own"
   "ymir-platform.sh","ymir-platform.sh — the portability layer.","tool","tested","keep",50,370,"tested","exempt"
 
-**Tally.** verdict: wired=36, tested=9
+**Tally.** verdict: wired=37, tested=9
 
-**Tally.** disposition: keep=45
+**Tally.** disposition: keep=46
 
-**Tally.** state: unproven=33, tested=9, no-caller=2, forward=1
+**Tally.** state: unproven=34, tested=9, no-caller=2, forward=1
