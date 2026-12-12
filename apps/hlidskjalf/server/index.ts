@@ -22,6 +22,7 @@ import { A2A_PROTOCOL, type AgentInterface } from '../../../packages/contracts/s
 import { readDigest } from './digest.ts';
 import { readSoakHealth } from './health.ts';
 import { houseRoute } from './house/index.ts';
+import { createScansHandler } from './scans.ts';
 
 const PORT = Number(process.env.PORT ?? 3889);
 const HERE = import.meta.dir;
@@ -53,6 +54,8 @@ const RUNES = join(HOARD, 'memory/runes_audit.md');
 const rodd = createRoddHandler({ root: ROOT, home: process.env.SKIRNIR_HOME ?? HOME_DIR });
 const voice = createVoiceHandler({ root: ROOT, home: process.env.SKIRNIR_HOME ?? HOME_DIR,
   temp: process.env.SKIRNIR_VOICE_TMP ?? join(HOARD, 'state/runtime/skirnir-voice') });
+// The Scans gate (plan 259 §15.8): views over what the ward and the records already measure; see scans.ts.
+const scans = createScansHandler({ root: ROOT, run: (cmd, killAfterS) => spawnRead(cmd, killAfterS) });
 const WELL = join(ROOT, '.agents/memory/well/episodes.jsonl');
 // The engram store lives in the hoard (never the tree); the well lane reads its
 // supersede TIMESTAMPS only — never a fact's text (plan 60 Part 9's ward).
@@ -3054,6 +3057,12 @@ const server = Bun.serve({
       if (p === '/api/mimir/health') return json(await mimirHealth());
       if (p === '/api/processes') return json(await processes());
       if (p === '/api/ward') return json(wardState());
+      if (p.startsWith('/api/scans/')) {
+        // A scan reads several wards and may outlive Bun's 10 s idle cut; this route may wait.
+        srv.timeout(req, 300);
+        const r = await scans(req);
+        if (r) return r;
+      }
       // The reviews gate shells out twice (lint + compliance), each with a 60s cap,
       // so an unmemoised poll leaves Glitnir hanging for a minute and reads as a
       // dead surface. One answer per minute is what a human review board needs.

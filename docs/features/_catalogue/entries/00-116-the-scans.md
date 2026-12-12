@@ -1,0 +1,8 @@
+---
+section: core-install-run-operate
+---
+| Ward | **Scans** (`bin/ward/security-view.py` · Hlidskjalf's *Scans* gate) | Views over what the house already measures, one page per seat. *Security* reads the audit, Vörðr's report, the host watch, the box watch and the watchtower, and shows each finding with its severity, its file or port, and the command that mends it. Each source says whether it is live, cached (with its age), down (naming the road) or not set. It never mends anything itself | [Scans](docs/features/scans.md) |
+
+## CHANGE LOG
+
+- 2026-12-12 — added with the security scan (plan 259 §15.8).

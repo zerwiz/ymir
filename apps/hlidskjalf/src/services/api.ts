@@ -14,6 +14,18 @@ import type {
   Doors,
 } from '../types';
 
+/** The Scans gate (plan 259 §15.8): one document per seat, from bin/ward/scanlib.py. */
+export type ScanName = 'security';
+export type ScanSeverity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'INFO';
+export interface ScanSource { id: string; state: 'live' | 'cached' | 'down' | 'not-set'; age_s: number | null; why: string; road: string }
+export interface ScanFinding {
+  severity: ScanSeverity; source: string; what: string; where: string; detail: string; remedy: string; mend: string; look: string;
+}
+export interface ScanSeatDoc {
+  seat: string; measured_at: string; counts?: Partial<Record<ScanSeverity, number>>; sources: ScanSource[]; findings: ScanFinding[];
+}
+export interface ScanDoc extends ScanSeatDoc { scan: string; state?: 'down'; why?: string; kept_s?: number; fleet?: ScanSeatDoc[] }
+
 /**
  * Gate API client (W0027 surface).
  *
@@ -774,6 +786,9 @@ export interface SmidjaStats {
 
 export const gateApi = {
   health: () => get<{ ok: boolean; root: string }>('/api/health'),
+  /** A scan may read several wards (about 15 s on a busy seat), and the fleet asks every seat: wait for it. */
+  scan: (name: ScanName, fleet = false, fresh = false) =>
+    get<ScanDoc>(`/api/scans/${name}?fleet=${fleet ? 1 : 0}${fresh ? '&fresh=1' : ''}`, 300_000),
   ward: () => get<{
     paused: boolean; heartbeat: string; heartbeatAgeSeconds: number; silent: boolean;
     findings: number; judged: number; bySeverity: Record<string, number>;
