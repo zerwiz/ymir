@@ -24,7 +24,16 @@
 #   groa-update: NOT whole — owed: <surface> (<risk>), …; steps stopped at their limit: …
 # Exit: 0 whole · 1 the seat could not be seated (or the gateway did not answer) · 4 updated, but
 # surfaces are owed or a step stopped at its limit · 2 usage.
+# The end is always named (plan 350-a): `groa-update: held — not renewed: …` when a home or the pin was left where it
+# stood, and on any exit but 0 a last line `groa-update: exit N — <why>`.
 set -u
+GROA_HELD=""; GROA_WHY=""; SEAT_WHY=""
+groa_close() {
+  local rc=$?
+  [ -z "$GROA_HELD" ] || printf 'groa-update: held — not renewed: %s\n' "$GROA_HELD"
+  [ "$rc" = 0 ] || printf 'groa-update: exit %s — %s\n' "$rc" "${GROA_WHY:-it stopped before its verdict; the lines above are the last it reached}"
+}
+trap groa_close EXIT
 # The ONE resolver (Rule 07): env -> the recorded choice -> the one default.
 if [ -z "${YMIR_HOARD_LIB_LOADED:-}" ]; then
   for _yc in "${ROOT:-}/bin/vault/hoard-lib.sh" \
@@ -64,11 +73,10 @@ while [ $# -gt 0 ]; do
     --check) CHECK=1; shift ;;
     --remote) REMOTE=${2-}; shift 2 ;;
     --branch) BRANCH=${2-}; shift 2 ;;
-    *) printf 'error: unknown flag %s\nhelp: bin/agents/groa-update.sh [--check|--remote|--branch]\n' "$1" >&2; exit 2 ;;
+    *) GROA_WHY="usage: unknown flag $1"; printf 'error: unknown flag %s\nhelp: bin/agents/groa-update.sh [--check|--remote|--branch]\n' "$1" >&2; exit 2 ;;
   esac
 done
 
-style_title "groa" "$([ "$CHECK" = 1 ] && echo 'checking what an update would renew' || echo 'renewing Ymir and every home it keeps')"
 # Resolve remote/branch from the master registry when the resolver is present.
 if [ -x "$SCRIPT_DIR/project-git.sh" ] && "$SCRIPT_DIR/project-git.sh" list 2>/dev/null | grep -q 'ymir-platform'; then
   [ -n "$REMOTE" ] || REMOTE="$("$SCRIPT_DIR/project-git.sh" ymir-platform --field remote 2>/dev/null)"
@@ -99,6 +107,7 @@ command -v sol_line >/dev/null 2>&1 || sol_line() { date '+%Y-%m-%d %H:%M %Z'; }
 GSTEP_STOPPED=""
 # The cloth (bin/desktop/ymir-style.sh): the step lines below wear it when a human is watching.
 _cloth_u="$-"; . "$SCRIPT_DIR/../desktop/ymir-style.sh"; style_init; case "$_cloth_u" in *u*) ;; *) set +u ;; esac
+style_title "groa" "$([ "$CHECK" = 1 ] && echo 'checking what an update would renew' || echo 'renewing Ymir and every home it keeps')"
 exec 7>&2   # step lines go to the real stderr even when the step runs inside $( … 2>&1 )
 gstep() {
   local label=$1 limit=$2 var rc t0
@@ -134,7 +143,10 @@ ff_home() { # <path> <label>
   local cur; cur="$(git -C "$p" branch --show-current 2>/dev/null || echo '')"
   if [ -n "$cur" ] && [ "$cur" != "$BRANCH" ]; then FF_STATE="skipped"; FF_DETAIL="on branch $cur"; return; fi
   local dirty; dirty="$(git -C "$p" status --porcelain | wc -l | tr -d ' ')"
-  if [ "$dirty" != "0" ]; then FF_STATE="skipped"; FF_DETAIL="dirty ($dirty)"; return; fi
+  if [ "$dirty" != "0" ]; then
+    local names; names="$(git -C "$p" status --porcelain | head -3 | cut -c4- | tr -d '"' | paste -sd, - | sed 's/,/, /g')"
+    FF_STATE="skipped"; FF_DETAIL="dirty ($dirty): $names$([ "$dirty" -le 3 ] || echo ', …')"; return
+  fi
   git -C "$p" fetch --quiet --prune "$REMOTE" 2>/dev/null || { FF_STATE="skipped"; FF_DETAIL="offline ($REMOTE)"; return; }
   local local_h target
   local_h="$(git -C "$p" rev-parse HEAD)"
@@ -258,6 +270,7 @@ fi
 [ "$changed_surface" = 1 ] && reread=yes
 
 printf 'groa[1]{state,root,remote,branch,mode}:\n  "renew","%s","%s","%s","%s"\n' "$ROOT" "$REMOTE" "$BRANCH" "$([ "$CHECK" = 1 ] && echo check || echo apply)"
+GROA_HELD="$(groa_held "${ROWS[@]}")"
 printf 'update[%d]{id,target,state,detail}:\n' "${#ROWS[@]}"
 printf '%s\n' "${ROWS[@]}"
 printf 'reread-Brokk: %s\n' "$reread"
@@ -288,7 +301,8 @@ if [ "$CHECK" = 1 ]; then
     fi
   fi
   if command -v codex >/dev/null 2>&1; then
-    command -v node >/dev/null 2>&1 || { printf 'FAIL — node is required to check the Codex plugin.\n' >&2; exit 1; }
+    command -v node >/dev/null 2>&1 || { GROA_WHY="node is required to check the Codex plugin"; printf 'FAIL — %s.\n' "$GROA_WHY" >&2; exit 1; }
+    GROA_WHY="the Codex plugin check failed"
     node "$ROOT/bin/seat/codex-plugin-install.mjs" --check || exit 1
   fi
   exit 0
@@ -474,7 +488,7 @@ if command -v codex >/dev/null 2>&1; then
     printf 'codex plugin: refreshed and verified\n'
   else
     printf 'FAIL — the Codex plugin could not be refreshed; this update is NOT complete.\n' >&2
-    seat_failed=1
+    seat_failed=1; SEAT_WHY="${SEAT_WHY:+$SEAT_WHY, }the Codex plugin"
   fi
 fi
 
@@ -532,7 +546,7 @@ if [ -x "$SCRIPT_DIR/../seat/valknut-load.sh" ]; then
       else
         printf 'FAIL — the harness extensions could not be refreshed.\n' >&2
         printf '      run bin/seat/harness-extensions-install.sh and read its rows\n' >&2
-        seat_failed=1
+        seat_failed=1; SEAT_WHY="${SEAT_WHY:+$SEAT_WHY, }the harness extensions"
       fi
     else
       printf 'harnesses: extensions and contracts current\n'
@@ -542,7 +556,7 @@ if [ -x "$SCRIPT_DIR/../seat/valknut-load.sh" ]; then
     if ! bash "$SCRIPT_DIR/../seat/harness-contract-install.sh" --check >/dev/null 2>&1; then
       bash "$SCRIPT_DIR/../seat/harness-contract-install.sh" >/dev/null 2>&1 \
         && printf 'harness contracts: relinked to the seat contract\n' \
-        || { printf 'FAIL — a harness contract is stale and could not be relinked.\n' >&2; seat_failed=1; }
+        || { printf 'FAIL — a harness contract is stale and could not be relinked.\n' >&2; seat_failed=1; SEAT_WHY="${SEAT_WHY:+$SEAT_WHY, }a harness contract"; }
     fi
   fi
   if [ "${CHECK:-0}" = "1" ]; then
@@ -554,7 +568,7 @@ if [ -x "$SCRIPT_DIR/../seat/valknut-load.sh" ]; then
     # on, which is how an extension fix merged but never loaded (2026-09-30).
     printf 'FAIL — valknut-load could not seat the seat; this update is NOT complete.\n' >&2
     printf '      run bin/seat/valknut-load.sh --status, then bin/seat/verify-seat.sh\n' >&2
-    seat_failed=1
+    seat_failed=1; SEAT_WHY="${SEAT_WHY:+$SEAT_WHY, }valknut-load"
   fi
   # The Gná arm's session side (plan 177 H4): re-seated on every update, so a harness that HAS a
   # hook surface is never left unarmed by an update that moved the code under its feet. This block is
@@ -592,8 +606,9 @@ GROA_ROLE="$(timeout 10 "$SCRIPT_DIR/../fleet/role.sh" resolve 2>/dev/null | hea
 GROA_COMMIT="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null)"
 export GROA_ROLE GROA_COMMIT
 printf '\n'
-groa_verdict "$EIR_OWED" "$GSTEP_STOPPED" "$(groa_accepted "${YMIR_HOME:-}/config/owed-accepted.txt")"
+verdict="$(groa_verdict "$EIR_OWED" "$GSTEP_STOPPED" "$(groa_accepted "${YMIR_HOME:-}/config/owed-accepted.txt")")"
 verdict_rc=$?
+printf '%s\n' "$verdict"
 if [ "$verdict_rc" != 0 ]; then
   # One dated report per NEW owed set, in the home: the brief for the one smith (plan 275, phase B).
   report="$(groa_fault_report "${_hoard:-}/state/groa/faults" "$EIR_OWED" "$GSTEP_STOPPED")"
@@ -603,14 +618,15 @@ fi
 # The seating verdict is the update's verdict: a seat that could not be seated is
 # not updated, and the caller must be able to SEE that in an exit code.
 if [ "${seat_failed:-0}" != 0 ]; then
-  printf 'groa-update: SEATING FAILED — the tree moved but the seat did not\n' >&2
+  GROA_WHY="seating failed, the tree moved but the seat did not: $SEAT_WHY"
   exit 1
 fi
 # A flag nobody reads is a gate that reports and does not fail — the exact shape of fault
 # this file already refuses. Fail the update when the gateway did not answer.
-[ "${GATEWAY_FAILED:-0}" = 0 ] || exit 1
+[ "${GATEWAY_FAILED:-0}" = 0 ] || { GROA_WHY="the ymir-gateway smoke test failed after this update"; exit 1; }
 # Exit 4: the tree and the seat moved, but installs are owed or a step stopped (plan 278). Distinct from
 # 1 (seating failed) so a caller can tell "not updated" from "updated, not whole".
 if [ "$verdict_rc" = 0 ]; then style_next "ymir raise — lift the hall on the renewed tree" "ymir eir — diagnose every surface"
 else style_next "ymir eir fix — mend what is still owed" "ymir groa --check — see what is behind"; fi
+[ "$verdict_rc" = 0 ] || GROA_WHY="$(printf '%s\n' "$verdict" | sed -n '1s/^groa-update: //p')"
 exit "$verdict_rc"
