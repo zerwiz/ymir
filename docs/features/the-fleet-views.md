@@ -140,6 +140,20 @@ Live workers come from the seat's own herdr panes. `state` and `gpu` come from t
 `registry-check.sh derive` wrote them. The canary is the seat's own last cycle (`<state>/canary/latest.json`,
 plan 392).
 
+### What the Decisions, Reviews and Plans apps read (added 2026-12-12)
+
+Landviði's second three apps (plan 406 §3.8) read doors that already existed, with three additions:
+
+| Door | Gives | Added |
+|---|---|---|
+| `/api/pending` | everything waiting on the operator | each decision carries `id`, `question`, `recommend`, `why` and `decision_kind`; each wake carries `line` (its line in the queue) and `text` (the whole line) |
+| `/api/reviews` | Glitnir's open PRs across every watched project | a card the judge has seen carries `verdict`: `result` (`APPROVE`, `PASS`, `NEEDS-REWORK`, `REFUSE`, `none`, `unread`), `items`, `head`, `stale` (the PR moved past the judged head), `at`, `file` |
+| `/api/plans?scope=all` | every plan on every shelf the registry names, from `bin/records/plans-state.sh` | `state` with its `evidence`, `realm`, `project`, and `library`: the plan's path for Bilskirnir's Library (`#library=<library>`), empty for a plan kept in a project's own repository |
+
+The verdict is read from `<state>/eindri-reports/`, the judge's own files: `pr-<owner>--<repo>-<n>-review.md` first,
+then the older `pr-<n>-review.md` only when its text names that repository (or names none and the repository is
+Ymir's own). A seat sees the verdicts written on it; the heart's judge writes on the heart.
+
 ## Notes and limits
 
 - Read-only. No route here acts on a pane, a loop or a seat. Acting stays with the existing tools behind the arm.
@@ -152,3 +166,4 @@ plan 392).
 ## CHANGE LOG
 
 - 2026-12-11 — added: plan 395 items 17–19, as plan 406 §10.4 asks (Ymir's side of Landviði).
+- 2026-12-12 — added: the three doors Landviði's Decisions, Reviews and Plans apps read (plan 406 §3.8, §10.5).
