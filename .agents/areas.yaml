@@ -146,7 +146,7 @@ areas:
 
   - id: docs
     name: documentation and records
-    owns: "the how-to, the decisions, the tickets, the baton"
+    owns: "the how-to, the decisions, the tickets, the handoff"
     question: "can a stranger run this without asking a question?"
     evidence:
       - "a page per user-facing feature"

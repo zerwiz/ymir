@@ -97,7 +97,7 @@ How the reference apps burn it, and what a new app copies:
 
 | App | Where the hearth burns | What to learn from it |
 |---|---|---|
-| Hlidskjalf | `src/components/EmberBackground.tsx`, a fixed canvas behind the whole shell and the login | the simplest wrapper: a canvas, `startEmbers(canvas)` in an effect, return its stop function |
+| Hlidskjalf | `apps/hlidskjalf/src/components/EmberBackground.tsx`, a fixed canvas behind the whole shell and the login | the simplest wrapper: a canvas, `startEmbers(canvas)` in an effect, return its stop function |
 | Sessrúmnir | behind the chat column and the home screen, inside the column at `z-index: -10` | the layering: the column's colour sits on a pseudo-element at `-20`, and `isolation: isolate` keeps the fire inside the column so it is seen |
 | Rödd | behind the engine's page, which is made transparent so the fire shows through | a hearth can warm a page you did not write, without moving its layout |
 
@@ -174,7 +174,7 @@ not painted over such an app; it is **dressed onto it**, the way Rödd does it:
 | the app's own icons | any fake OS chrome (macOS window buttons and the like) is removed |
 | identifiers, API paths, storage keys | every **visible word**, rewritten in the house's voice |
 
-Rödd's `apps/rodd/patch/house.css` is the model: about a dozen variables, mapped once, and nothing else touched. An app
+Rödd's `patch/house.css` (in Rödd's own repository) is the model: about a dozen variables, mapped once, and nothing else touched. An app
 that looks worse after the cloth was dressed wrongly — undo and map fewer things, never restyle more.
 
 ## CHANGE LOG
@@ -184,3 +184,5 @@ that looks worse after the cloth was dressed wrongly — undo and map fewer thin
 - **2026-11-12** — The cloth has no blue and no purple (RULES/54): `house-colour-guard.sh` refuses a cool hue anywhere
   in the repo and names the house colour it becomes; the house accents for Muninn, Dvalin, Utgard and Mannheim moved
   to steel, bone, blood and faint bone.
+- **2026-12-12** — forseti (the heart's PR loop): the Ember row names `apps/hlidskjalf/src/components/EmberBackground.tsx`, and
+  the Rödd example names `patch/house.css` in Rödd's own repository. Source: the docs-claims ward on main.

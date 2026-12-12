@@ -27,7 +27,9 @@ esac
 #     their owners, not by us
 #   * .agents/skills/ is named debt in the rule: 40 skill files still carry ~400 claims
 #     from an upstream lineage, and a regex is not how those get repaired
-files=("$ROOT/README.md" "$ROOT/FEATURES.md")
+files=("$ROOT/README.md")
+# FEATURES.md left the tree (the catalogue replaced it); a repository that still has one is judged on it
+[ -f "$ROOT/FEATURES.md" ] && files+=("$ROOT/FEATURES.md")
 while IFS= read -r page; do files+=("$page"); done < <(ls "$ROOT"/docs/*.md 2>/dev/null)
 while IFS= read -r page; do files+=("$page"); done < <(ls "$ROOT"/RULES/*.md 2>/dev/null)
 while IFS= read -r page; do files+=("$page"); done < <(ls "$ROOT"/.agents/agents/*.md 2>/dev/null)

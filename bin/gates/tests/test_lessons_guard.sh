@@ -42,6 +42,9 @@ case_on docs/old.md "$(printf '\n## 2026-12-10 — after the log\n\nlate')"
 out="$(run)"; rc=$?
 t 1 "$rc" "a section added after the CHANGE LOG is refused (RULES/06)"
 t yes "$(printf '%s' "$out" | grep -q '"fold-note","docs/old.md","5"' && echo yes || echo no)" "the file's old appended section is a note, not a refusal"
+# a note that QUOTES a page in a four-backtick fence: its ``` lines and its "## CHANGE LOG" are code, not headings
+case_on docs/quote.md "$(printf '# Quote\n\nbody\n\n````\n```\n## not a heading\n```\n\n## CHANGE LOG\n\n- a quoted entry\n````\n\n## The fix\n\nmore\n\n## CHANGE LOG\n\n- 2026-12-12 — written.')"
+run >/dev/null; t 0 "$?" "a CHANGE LOG quoted inside a fence does not make the sections after it late"
 git checkout -q -B case base; sed -i 's/^body$/body, edited/' docs/old.md; git commit -qam touch
 run >/dev/null; t 0 "$?" "touching a file with old history passes (the note is the judge's to weigh)"
 case_on src/api.py 'DEFAULT_PORT = 8325'; git checkout -q base

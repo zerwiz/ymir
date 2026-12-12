@@ -33,3 +33,24 @@ bin/boards/board_adapters.py
 bin/gates/guards/board-engine-guard.sh
 config/board-topics.yaml
 config/board-topics.yaml.example
+# Apps that left for their own repositories (Rödd, Sessrúmnir, Óðrerir, Smiðja). The lore, RULES/09 and RULES/36
+# name their old paths as the record of where they lived; this repository no longer ships them.
+apps/rodd
+apps/rodd/patch/patch-ui.py
+apps/sessrumnir
+apps/sessrumnir/src/main/
+apps/odrerir/electron/
+apps/smidja/
+apps/smidja/smidja_smidja_config/
+apps/smidja/smidja_smidja_config/smidja.config.yaml
+apps/smidja-factory/
+.agents/skills/smidja-factory/SKILL.md
+# Paths that belong to another tree on purpose: the collaboration kit ships scripts/gates/ in a client's repository
+# (RULES/53, RULES/07); a client's Elixir fixture (RULES/07); the retired
+# documenter card the lore records (its craft is Bragi's since 2026-11-25, plan 374).
+scripts/gates/maker-guard.sh
+scripts/gates/ops-names.sh
+config/test.exs
+.agents/agents/snotra-documenter.md
+# Retired by #763 (the realms come from the home); docs/design.md records it as a design that was built.
+bin/engine/ymir-invite.sh
