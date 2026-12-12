@@ -276,7 +276,8 @@ function gateForModule(module?: string): GateId | undefined {
 }
 
 export function gateFromHash(): GateId {
-  const raw = window.location.hash.replace(/^#\/?/, '');
+  // A gate may carry a room after it (#/house/skills): the gate is the first segment.
+  const raw = window.location.hash.replace(/^#\/?/, '').split('/')[0];
   return (GATE_IDS as string[]).includes(raw) ? (raw as GateId) : 'fleet';
 }
 
@@ -629,7 +630,7 @@ export const useYmir = create<YmirState>((set, get) => ({
 
   setGate: (gate) =>
     set(() => {
-      if (window.location.hash !== `#/${gate}`) {
+      if (window.location.hash.replace(/^#\/?/, '').split('/')[0] !== gate) {
         window.location.hash = `#/${gate}`;
       }
       return { gate };

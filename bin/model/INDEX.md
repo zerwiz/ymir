@@ -31,7 +31,7 @@ folder rewrites one file instead of colliding on every branch.
 bin[22]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "agent-model.sh","agent-model.sh — WHICH MODEL, ON THIS SEAT.","tool","wired","keep",12,379,"unproven","own"
   "apodex-smoke-test.sh","apodex-smoke-test — validate an Apodex endpoint (GGUF via llama-router).","tool","wired","keep",0,119,"unproven","own"
-  "catalog.sh","catalog.sh — THE door to what this machine can serve.","tool","wired","keep",22,144,"unproven","own"
+  "catalog.sh","catalog.sh — THE door to what this machine can serve.","tool","wired","keep",23,144,"unproven","own"
   "free-models.sh","free-models.sh — the free models a harness can serve on this machine, and the one to use.","tool","wired","keep",2,74,"unproven","own"
   "jev-doors.sh","jev-doors.sh — where the decision models answer, in one read.","tool","wired","keep",4,165,"unproven","stamped"
   "llama-ensure.sh","llama-ensure.sh — stand a CUDA llama.cpp engine for local models, or adopt the","tool","wired","keep",3,163,"unproven","own"

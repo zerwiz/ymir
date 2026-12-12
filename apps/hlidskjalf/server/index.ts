@@ -21,6 +21,7 @@ import { serverSeats as resolveServerSeats } from './server-seats.ts';
 import { A2A_PROTOCOL, type AgentInterface } from '../../../packages/contracts/src/index.ts';
 import { readDigest } from './digest.ts';
 import { readSoakHealth } from './health.ts';
+import { houseRoute } from './house/index.ts';
 
 const PORT = Number(process.env.PORT ?? 3889);
 const HERE = import.meta.dir;
@@ -3085,6 +3086,10 @@ const server = Bun.serve({
         return json(fileContent(rel || (realm ? join('svartalfaheim', realm) : '')));
       }
       if (p === '/api/skills') return json(skills());
+      // The House gate (plan 259 §15.9, track C): its rooms are files under server/house/rooms/.
+      if (p === '/api/house' || p.startsWith('/api/house/')) {
+        return (await houseRoute(p, req, url, REQUEST_IP.get(req) ?? '', ROOT)) ?? json({ error: `no route ${p}` }, 404);
+      }
       if (p === '/api/runtime') {
         // No memo here: `runtime()` is cheap now (the digest is read in the
         // background and the release matrix is spawned once per poll), and the

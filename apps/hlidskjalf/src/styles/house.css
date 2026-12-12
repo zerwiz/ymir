@@ -1,0 +1,175 @@
+/* ============================================================
+   HLIDSKJALF — the House gate (plan 259 §15.9, track C)
+   Tokens only; the list, the fields and the editor are the Forge's.
+   ============================================================ */
+
+.house-gate .stage-head {
+  flex-wrap: wrap;
+  gap: var(--ymir-space-3);
+}
+.house-room {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ymir-space-3);
+}
+.house-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ymir-space-2);
+}
+.house-bar .grow {
+  flex: 1;
+}
+.house-error {
+  /* AA: the danger hue marks the edge; the words are bone */
+  color: var(--ymir-text-0);
+  margin: 0;
+  padding: var(--ymir-space-2) var(--ymir-space-3);
+  border: 1px solid var(--ymir-danger);
+  border-radius: var(--ymir-radius);
+  background: var(--ymir-danger-dim);
+}
+.house-note {
+  color: var(--ymir-text-1);
+  margin: 0;
+  padding: var(--ymir-space-2) var(--ymir-space-3);
+  border: 1px solid var(--realm-tint);
+  border-radius: var(--ymir-radius);
+  background: var(--ymir-bg-2);
+  white-space: pre-wrap;
+  font: var(--ymir-s-mono-s) var(--ymir-font-mono);
+}
+.house-search {
+  background: var(--ymir-bg-0);
+  border: 1px solid var(--ymir-steel-1);
+  border-radius: var(--ymir-radius);
+  padding: 8px 10px;
+  color: var(--ymir-text-0);
+  font-family: var(--ymir-font-body);
+}
+.house-list {
+  max-height: 560px;
+}
+.house-tag {
+  font: var(--ymir-s-mono-s) var(--ymir-font-mono);
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--ymir-steel-1);
+  color: var(--ymir-text-2);
+  white-space: nowrap;
+}
+.house-tag-home {
+  border-color: var(--realm-tint);
+  color: var(--realm-tint);
+}
+.house-tag-ships {
+  color: var(--ymir-text-1);
+}
+.house-tag-readonly {
+  border-style: dashed;
+}
+.house-tag-ok {
+  border-color: var(--ymir-ok);
+  color: var(--ymir-ok);
+}
+.house-tag-warn {
+  border-color: var(--ymir-warn);
+  color: var(--ymir-warn);
+}
+.house-tag-bad {
+  /* AA: the red edge and ground say "down"; the word stays bone (red text alone read 4.11:1) */
+  border-color: var(--ymir-danger);
+  background: var(--ymir-danger-dim);
+  color: var(--ymir-text-0);
+}
+.house-path {
+  margin: 0;
+  word-break: break-all;
+}
+.house-editor {
+  min-height: 360px;
+}
+.house-pre {
+  margin: 0;
+  max-height: 220px;
+  overflow: auto;
+  font: var(--ymir-s-mono-s) var(--ymir-font-mono);
+  color: var(--ymir-text-1);
+  background: var(--ymir-bg-0);
+  border: 1px solid var(--ymir-steel-1);
+  border-radius: var(--ymir-radius);
+  padding: var(--ymir-space-2) var(--ymir-space-3);
+  white-space: pre-wrap;
+}
+.house-actions {
+  gap: var(--ymir-space-2);
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+.house-danger {
+  /* AA: the words stay bone; the danger is the full border (a mark at 3:1 or more) and the hover wash */
+  border-color: var(--ymir-danger);
+  color: var(--ymir-text-0);
+}
+.house-danger:hover:not(:disabled) {
+  background: var(--ymir-danger-dim);
+}
+.house-install .form-grid {
+  align-items: end;
+}
+.house-editor,
+.field textarea.house-editor {
+  font: var(--ymir-s-mono-m) var(--ymir-font-mono);
+}
+/* Every control in the House is a 44 px target (the house cloth, docs/design.md). */
+.house-gate .btn,
+.house-gate .chip,
+.house-gate .stream-tab,
+.house-gate .house-search,
+.house-gate .field input,
+.house-gate summary {
+  min-height: 44px;
+}
+.house-gate summary {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.house-retired ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ymir-space-2);
+}
+/* The skill list: plain buttons, one tab stop each; the chosen one is marked by a full border, never a stripe */
+.house-skill-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.house-skill-list .forge-item {
+  width: 100%;
+  border: 1px solid transparent;
+}
+.house-skill-list .forge-item[aria-current='true'] {
+  background: var(--realm-tint-dim);
+  border-color: var(--realm-tint);
+  color: var(--ymir-text-0);
+}
+/* The inline confirm: the question in words, the action restated, a way to keep things as they are */
+.house-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ymir-space-2);
+  padding: var(--ymir-space-2) var(--ymir-space-3);
+  border: 1px solid var(--ymir-steel-1);
+  border-radius: var(--ymir-radius);
+  background: var(--ymir-bg-2);
+}
+.house-confirm-question {
+  margin: 0;
+  color: var(--ymir-text-0);
+}

@@ -131,7 +131,7 @@ index_tsv() {
 # A live, recursive walk — the fallback when the index cannot be built.
 # Same generic rule as the generator, so the two never disagree in shape.
 live_tsv() {
-  local shelf id label f pack name desc fl
+  local shelf id label f pack name desc fl retired _hit _r
   for shelf in "$SHIPS" "$LOCALS" "$HOMESKILLS" "$BOXSKILLS" "$PISKILLS"; do
     [ -d "$shelf" ] || continue
     case "$shelf" in
@@ -141,8 +141,14 @@ live_tsv() {
       "$BOXSKILLS")  id=box;  label="this box" ;;
       *)          id=pi;    label="yours" ;;
     esac
+    retired="$( [ -f "$shelf/.retired" ] && sed -e 's/#.*$//' -e 's/[[:space:]]*$//' -e 's:/*$::' -e '/^$/d' "$shelf/.retired" 2>/dev/null)"
     while IFS= read -r f; do
       [ -f "$f" ] || continue
+      # the shelf's retire list (bin/agents/skill-index.sh): a retired skill is never offered
+      if [ -n "$retired" ]; then
+        _hit=0; while IFS= read -r _r; do case "${f#"$shelf"/}" in "$_r"/*) _hit=1; break ;; esac; done <<<"$retired"
+        [ "$_hit" = 1 ] && continue
+      fi
       name="$(awk 'BEGIN{i=0} /^---$/{i=!i;next} i&&/^name:/{sub(/^name:[[:space:]]*/,"");print;exit}' "$f" 2>/dev/null)"
       [ -z "$name" ] && name="$(basename "$(dirname "$f")")"
       desc="$(awk 'BEGIN{i=0} /^---$/{i=!i;next} i&&/^description:/{sub(/^description:[[:space:]]*/,"");print;exit}' "$f" 2>/dev/null \
