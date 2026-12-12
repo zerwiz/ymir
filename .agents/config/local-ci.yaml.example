@@ -1,0 +1,23 @@
+# local-ci.yaml — which repositories bin/forge/local-ci.sh judges, and with which commands.
+#
+# This is the TEMPLATE. The live file is the operator's and lives in the home, never in this tree:
+#   <home>/config/local-ci.yaml        (resolved by bin/vault/hoard-lib.sh; seeded once, then yours)
+# As shipped it names no repository, so a pass judges nothing. Names below are placeholders (RULES/04).
+#
+# Each open PR head of each repo gets ONE run: the commands in order, in a fresh checkout of the head,
+# each under its timeout. The first that exits non-zero (or runs out of time) ends the run, and the
+# `local-ci` commit status names it. Every command passing posts `success`.
+version: 1
+
+# seconds per command when neither the repo nor the command names one (env LOCAL_CI_TIMEOUT, else 900)
+timeout: 900
+
+repos: []
+# repos:
+#   - repo: example-owner/example-repo
+#     timeout: 1200                     # this repo's default, per command
+#     commands:
+#       - bash bin/gates/vendor-sync.sh --check
+#       - run: bash bin/gates/run-gates.sh tree
+#         timeout: 2400                 # one command may carry its own
+#       - bash tests/unit.test.sh

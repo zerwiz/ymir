@@ -37,9 +37,14 @@ def _key(c):
     return (c.get("workflowName") or "", c.get("name") or c.get("context") or "?")
 
 
+def _is_status(c):
+    """A commit status (StatusContext) rather than a check run: it has a state and no status."""
+    return c.get("__typename") == "StatusContext" or ("state" in c and "status" not in c)
+
+
 def _unfinished(c):
     """Is this row still owed an answer? A CheckRun has a status; a StatusContext has a state."""
-    if c.get("__typename") == "StatusContext" or ("state" in c and "status" not in c):
+    if _is_status(c):
         return (c.get("state") or "").upper() in ("", "PENDING", "EXPECTED", "QUEUED")
     return (c.get("status") or "").upper() != "COMPLETED"
 
@@ -52,6 +57,16 @@ def _when(c):
     an unfinished row outranks every finished one — the door waits for an answer rather than merging
     past a check that has not run. An empty stamp (a StatusContext) sorts first among its kind.
     """
+    if _is_status(c):
+        # A StatusContext is an EVENT, not a run: `POST /statuses` writes `pending` and later the verdict, and
+        # each carries its own stamp (gh's `startedAt` is the status's createdAt). The newest stamp IS the
+        # verdict, so a runner's own earlier `pending` never hides its later `success` (bin/forge/local-ci.sh,
+        # 2026-12-12). Without a stamp the order cannot be read, so an unstamped pending still outranks
+        # everything, and an unstamped verdict ranks below every stamped row: the door waits, never guesses.
+        when = c.get("startedAt") or ""
+        if when and not when.startswith("0001-"):
+            return (1, when, "")
+        return (2 if _unfinished(c) else 0, "", "")
     return (1 if _unfinished(c) else 0, c.get("startedAt") or "", c.get("completedAt") or "")
 
 
@@ -118,6 +133,22 @@ def _selftest():
     check(len(both) == 2, "a same-named job in another workflow is another check")
     check(sorted(_key(c) for c in both) == [("The gate", "whole-tree"), ("Ymir secret scan", "whole-tree")],
           "the identity is the workflow and the name")
+
+    # a commit status is an event: the runner's own pending, then its verdict — the newest stamp wins
+    def sc(state, when=None):
+        r = {"__typename": "StatusContext", "context": "local-ci", "state": state}
+        if when:
+            r["startedAt"] = when
+        return r
+    pend, done = sc("PENDING", "2026-12-12T09:00:00Z"), sc("SUCCESS", "2026-12-12T09:05:00Z")
+    check(latest([pend, done])[0]["state"] == "SUCCESS", "a status's newer verdict wins over its older pending")
+    check(latest([done, pend])[0]["state"] == "SUCCESS", "the order of the status rows must not matter")
+    check(latest([done, sc("PENDING", "2026-12-12T09:10:00Z")])[0]["state"] == "PENDING",
+          "a newer pending (a re-run) is not hidden by an older verdict")
+    check(latest([done, sc("FAILURE", "2026-12-12T09:10:00Z")])[0]["state"] == "FAILURE",
+          "a newer red status is never hidden by an older green")
+    check(latest([done, sc("PENDING")])[0]["state"] == "PENDING",
+          "an unstamped pending outranks a stamped verdict: the door waits")
 
     # an empty rollup is an empty list, never an error
     check(latest([]) == [] and latest(None) == [], "an empty rollup is an empty list")
