@@ -140,6 +140,20 @@ out="$("$DOOR" file "$TMP/note.md" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && pass "a dry open succeeds" || fail "dry open exited $rc" "$out"
 case "$out" in *"would open"*) pass "nothing was actually opened" ;; *) fail "an opener ran" "$out" ;; esac
 
+printf 'a waiter lets go (plan 409: the heart held 27 waiters, 7 hours old)\n'
+mkdir -p "$TMP/forever"
+printf '#!/bin/sh\nexec sleep 600\n' >"$TMP/forever/notify-send"; chmod +x "$TMP/forever/notify-send"
+t0=$(date +%s)
+PATH="$TMP/forever:$PATH" YMIR_NOTIFY_WAIT_S=2 timeout 20 bash "$ROOT/bin/notify/open-target.sh" __wait notify-send Ymir normal i title body "touch $TMP/clicked" "" >/dev/null 2>&1
+took=$(( $(date +%s) - t0 ))
+[ "$took" -lt 10 ] && pass "a click nobody gives is waited for YMIR_NOTIFY_WAIT_S, then let go (${took}s)" || fail "the waiter kept waiting" "${took}s"
+[ ! -e "$TMP/clicked" ] && pass "letting go opens nothing" || fail "a let-go waiter opened the target" ""
+printf '#!/bin/sh\necho default\n' >"$TMP/forever/notify-send"
+PATH="$TMP/forever:$PATH" YMIR_NOTIFY_WAIT_S=2 timeout 20 bash "$ROOT/bin/notify/open-target.sh" __wait notify-send Ymir normal i title body "touch $TMP/clicked" "" >/dev/null 2>&1
+[ -e "$TMP/clicked" ] && pass "a click inside the wait still opens" || fail "a click was lost" ""
+grep -q 'int(os.environ.get("YMIR_NOTIFY_WAIT_S") or 3600)' "$ROOT/bin/notify/open-target.sh" \
+  && pass "the D-Bus road lets go after the same wait" || fail "the D-Bus road waits its own time" ""
+
 printf '\n'
 [ "$FAILED" = 0 ] && { printf 'open-target: every proof held\n'; exit 0; }
 printf 'open-target: a proof FAILED\n'; exit 1
