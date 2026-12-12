@@ -18,6 +18,11 @@ its page here in the same change (see `AGENTS.md` → *Feature how-tos*).
 | Borrow a mailbox grant (a letter leaves when the grant is on another seat) | [borrow-a-mailbox-grant.md](borrow-a-mailbox-grant.md) |
 | The collaboration doors (who is with us, and how far) | [the-collaboration-doors.md](the-collaboration-doors.md) |
 
+**Built 2026-12-12:**
+
+- Local CI — private pull requests get a free `local-ci` commit status from the heart, and the seal counts it:
+  [local-ci.md](local-ci.md)
+
 **Built 2026-12-11:**
 
 - The House gate — extend the house from Hlidskjalf: skills on every shelf (and, as they land, instructions,
@@ -124,3 +129,4 @@ The private home has one writer, the heart; every other machine keeps a backup: 
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-12** — an Eindri: added *Local CI* under *Built 2026-12-12*.
