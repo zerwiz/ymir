@@ -34,7 +34,7 @@ shared_system_law[6]{rule}:
   "A NAME IS NOT A LICENCE","a place, board, workspace, channel, repo or mailbox that other people use is a SHARED SYSTEM. Seeing that something is missing is a REPORT, never an instruction to create it."
   "THE OWNER COMES FROM THE REGISTRY, NEVER FROM INFERENCE","no object is created in a shared system unless the project registry names its workspace AND its owning company. An empty field is a refusal."
   "CREATES NEED HIS WORD, NAMING THEM","a create, a move, or a delete in a shared system needs the Allfather's explicit instruction that names the thing and the place."
-  "ONE DOOR","every write to Plane, Trello, Gmail, Drive or a similar system goes through a door in bin/boards/ or bin/mail/ that enforces the two rules above. An ad-hoc curl is the fault."
+  "ONE DOOR","every write to Plane, Trello, Gmail, Drive or a similar system goes through the house's door for it that enforces the two rules above: mail and documents through bin/mail/, the to-do board through bin/records/todo.sh. An ad-hoc curl is the fault."
   "REVERSIBLE FIRST","when the shape is uncertain, create nothing; propose the map and wait. A deletion is not a rollback if a person already touched the object."
   "SAY THE FAULT PLAINLY","a wrong write is reported in full — what was created, where, and how it was undone — never softened into 'a sync issue'."
 ```
@@ -46,3 +46,4 @@ where that stops being true.
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-12** — a worker (errand rework of PR #1082, at the judge's item): the ONE DOOR row names where the doors are now. Was: "goes through a door in bin/boards/ or bin/mail/". The board doors retired on 2026-12-11 and rest in `docs/reference/retired/boards/`.

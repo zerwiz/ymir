@@ -202,5 +202,5 @@ as it does for a 429. A state the place truly lacks is still refused by name.
 - **Relations**: `Stands on` plans relate (`relates_to`), `supersedes` / `renumbered from` mark a `duplicate`, `Blocked by: plan N` marks `blocked_by`. Documents under `docs/` or `hodd/docs/` are attached as links.
 
 Run `plan-sync.sh --project <name> --dry-run` to list every change before it is made.
-- 2026-12-11 — retired with the board (Gimlé plan 359): `bin/boards/` moved to `docs/reference/retired/boards/`, the MCP
+- 2026-12-11 — retired with the board (Gimlé plan 359): the board doors moved to `docs/reference/retired/boards/`, the MCP
   door `ymir_board_sync` left, and the plan tools no longer call `plan-card-after.sh`.

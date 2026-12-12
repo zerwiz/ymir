@@ -16,7 +16,7 @@ should have it.
   tool's board is not a place), plus *mine*. Save, edit (a snippet keeps its place), copy, retire and restore —
   retiring is a `retired: true` line, never a deletion. Every change ships through `bin/vault/home-sync.sh` with
   the one named file.
-- Names are plain letters: Old Norse letters that do not decompose are mapped (ð→d, þ→th, æ→ae, ø→o), so
+- Names are plain letters: Old Norse letters that do not decompose are mapped (ð→d, þ→th, æ→ae, o with a stroke→o), so
   `Óðrerir` is `odrerir`, not `o-rerir`.
 - House cloth: a `select` in a House field is a 44 px target like the rest.
 

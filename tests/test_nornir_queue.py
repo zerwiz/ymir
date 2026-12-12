@@ -20,7 +20,8 @@ NOW = 1795521600  # 2026-11-24T12:00:00Z, the heart's clock in its cached answer
 
 def main():
     me = os.uname().nodename.split(".")[0]
-    d = tempfile.mkdtemp(prefix="nornir-queue-")
+    # /tmp, never TMPDIR: a seat's TMPDIR lies under …/seats/<id>/, and nornir-cron-start.sh refuses such a state dir
+    d = tempfile.mkdtemp(prefix="nornir-queue-", dir="/tmp")
     state = os.path.join(d, "state")
     os.makedirs(os.path.join(state, ".nornir-status"))
     reg = os.path.join(d, "fleet.json")
