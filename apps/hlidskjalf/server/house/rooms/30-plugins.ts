@@ -106,19 +106,23 @@ function piEnv(): Record<string, string> {
 
 /** Which pi answers. The gate's unit runs on a trimmed PATH, so a bare `pi` can be invisible there; the
  * house's one answer is bin/model/catalog.sh --which-pi. Remembered for the life of the gate. */
-let piBin: Promise<string> | null = null;
+const piBin = new Map<string, Promise<string>>();
 
 export function parseWhichPi(text: string): string {
   return text.match(/^\s*"([^"]+)","[^"]*","[^"]*"\s*$/m)?.[1] ?? '';
 }
 
 function whichPi(ctx: HouseCtx): Promise<string> {
-  piBin ??= run(['bash', door(ctx, 'bin/model/catalog.sh'), '--which-pi'], { cwd: ctx.root, timeoutMs: 30_000 })
-    .then((r) => parseWhichPi(r.out) || 'pi');
-  return piBin;
+  let found = piBin.get(ctx.root);
+  if (!found) {
+    found = run(['bash', door(ctx, 'bin/model/catalog.sh'), '--which-pi'], { cwd: ctx.root, timeoutMs: 30_000 })
+      .then((r) => parseWhichPi(r.out) || 'pi');
+    piBin.set(ctx.root, found);
+  }
+  return found;
 }
 
-async function pi(ctx: HouseCtx, args: string[], timeoutMs: number) {
+export async function pi(ctx: HouseCtx, args: string[], timeoutMs: number) {
   // Run from $HOME: a checkout's .pi/extensions must never join a package operation (RULES/13).
   return run([await whichPi(ctx), ...args], { cwd: process.env.HOME || ctx.home, timeoutMs, env: piEnv() });
 }

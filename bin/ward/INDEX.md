@@ -41,7 +41,7 @@ bin[48]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "browserkill.bt","/* plan 242 + 0002 phase 1 (2026-11-11): NAME THE SENDER.","data","wired","keep",4,75,"-","-"
   "common.py","'''common.py — the one resolver for Garmr's settings and paths (Rule 07).","tool","wired","migrate → src/ymir_runtime/sessions/common.py",2,223,"unproven","-"
   "contracts.sh","contracts.sh — is every system BEHAVING as it should, today, on this machine?","tool","wired","keep",3,113,"unproven","own"
-  "door-token.sh","door-token.sh — the record doors' tokens, one per seat: issue, rotate, revoke, list, emit (plan 194).","tool","wired","keep",4,4,"unproven","forwards"
+  "door-token.sh","door-token.sh — the record doors' tokens, one per seat: issue, rotate, revoke, list, emit (plan 194).","tool","tested","keep",4,4,"tested","forwards"
   "door_ward.py","'''door_ward.py - the token ward in front of the record doors (plan 194, move 2).","tool","wired","keep",5,546,"unproven","own"
   "escalate.py","'''escalate.py — the severity ladder (plan 98 §'the severity ladder').","tool","tested","keep",1,224,"tested","own"
   "garmr-bite-test.sh","garmr-bite-test.sh — the laws of the bite, proven offline (no real bite is ever taken here).","tool","wired","keep",0,96,"unproven","stamped"
@@ -78,8 +78,8 @@ bin[48]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "ward-answer.sh","ward-answer.sh — answer a ward decision.","tool","wired","keep",0,82,"unproven","own"
   "ward-ask.sh","ward-ask.sh — Vörðr reports, then ASKS.","tool","wired","keep",1,82,"unproven","own"
 
-**Tally.** verdict: wired=41, tested=7
+**Tally.** verdict: wired=40, tested=8
 
 **Tally.** disposition: keep=47, migrate → src/ymir_runtime/sessions/common.py=1
 
-**Tally.** state: unproven=39, tested=7, -=2
+**Tally.** state: unproven=38, tested=8, -=2

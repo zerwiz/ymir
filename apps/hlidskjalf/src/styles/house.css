@@ -287,5 +287,18 @@
   gap: var(--ymir-space-2);
 }
 .house-gate .panel-title {
+  /* wrap between words, never inside one: its narrowest is its longest word */
+  min-width: min-content;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+/* Connections */
+.house-small {
+  font: var(--ymir-s-caption) var(--ymir-font-body);
+}
+.house-gap {
+  margin-left: var(--ymir-space-2);
+}
+.house-gate .data-table td .btn {
   white-space: nowrap;
 }
