@@ -322,7 +322,10 @@ merge_one() {  # <pr> <branch>
     notice "$n" "$branch" "merge-refused" "merge-verdict.sh said NO: $(printf '%s' "$reason" | tail -1 | cut -c1-110)"
     return 0
   fi
-  if gh pr merge "$n" "$flag" --delete-branch >/tmp/qw-mergepr-$n.log 2>&1; then
+  # a PR stacked on this branch is retargeted first; when one cannot be, the branch is kept (plan 410)
+  local del=""
+  type delete_branch_flag >/dev/null 2>&1 && del="$(delete_branch_flag "$n" 2>/dev/null)"
+  if gh pr merge "$n" "$flag" ${del:+"$del"} >/tmp/qw-mergepr-$n.log 2>&1; then
     merges=$((merges + 1))
     notice "$n" "$branch" "merged" "merged with $flag after merge-verdict.sh said yes"
     bash "$ROOT/bin/records/runes-append.sh" engine merge \
