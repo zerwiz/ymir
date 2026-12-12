@@ -10,6 +10,7 @@ the command and run it yourself.
 | Scan | Reads | Command |
 |---|---|---|
 | **Security** | the ward: the audit, Vörðr's report, the host watch, the box watch, the watchtower | `bin/ward/security-view.py read` |
+| **Repeated work** | past sessions (the session scanner and the session index) and the errand reports | `bin/records/loop-scan.py read` |
 
 ## What you need
 
@@ -58,11 +59,50 @@ A reading is kept for five minutes; the page says how old it is.
 
 The exit code is `1` when any seat has a HIGH or CRITICAL finding, `0` otherwise, and `2` for a wrong argument.
 
+## The repeated-work scan
+
+It finds work done by hand again and again and proposes each piece as a **room** (plan 259 §4.1): an id, a title, a
+kind, a prompt, a writer, a schedule and a seat, with its evidence.
+
+| Source | Repeated work it finds | Its road |
+|---|---|---|
+| `scripts` | a house door (a script under `bin/`) run by hand, outside any errand, in many sessions on many days | `ymir sessions collect` → `<home>/state/sessions/outbox/` |
+| `asks` | the same ask typed again in many sessions | `ymir sessions scan` → `<home>/state/sessions/index.db` |
+| `errands` | the same errand sent again and again | `<home>/state/eindri-reports/` |
+
+A piece of work is proposed when it was seen in at least 5 sessions on at least 5 days of the last 30
+(`LOOP_SCAN_MIN_SESSIONS`, `LOOP_SCAN_MIN_DAYS`, `LOOP_SCAN_DAYS`). The schedule is read from when the work was done:
+weekdays, one weekday, or every day, at the hour it was most often done, in the seat's own time zone.
+
+Left out on purpose:
+
+- the house's plumbing, which the contract runs in every session (bearings, replies, the home's door, the finders);
+- the gates and the tests, which already run on every push;
+- a helper of another repository (only a house door can become a command room);
+- anything already a loop: named in `config/cron.yaml`, `config/units.yaml`, or a room or proposal in the home;
+- any line of `<home>/config/loop-scan.ignore` (one word or name per line).
+
+**File a proposal.** On the page, *File this room as a proposal* writes `room.yaml`, `prompt.md` and `evidence.md`
+under `<home>/bilskirnir/proposals/<id>/`, through `bin/vault/home-sync.sh begin`, then `ship` with the named paths.
+The plane has no door to file a room yet; when it has, the same button files it there. A proposal is not a room:
+name its writer and its record, then move it to `bilskirnir/rooms/`. Only this seat's own window may file, and only
+this seat's proposals.
+
+```bash
+bin/records/loop-scan.py read                 # the proposals on this seat
+bin/records/loop-scan.py accept <id>          # file one, through home-sync
+```
+
+![Repeated work at 1440 px, one proposal filed, from fixture data](img/scans-loops-1440.png)
+
+![Proposed rooms at 390 px](img/scans-loops-390.png)
+
 ## Limits
 
 - Mends are shown, never run. Closing a door is your decision. `bin/ward/harden.sh plan` lists the house's mends.
 - The audit takes about ten seconds. *Ask every seat* waits for each seat, up to 90 seconds each.
-- A seat on an older runtime has no `security-view.py`. Its row says so.
+- A seat on an older runtime has no `security-view.py` or `loop-scan.py`. Its row says so.
+- The session scanner records which script ran, not its arguments. A command room's proposal asks you to name them.
 
 ## If it does not work
 
@@ -71,8 +111,11 @@ The exit code is `1` when any seat has a HIGH or CRITICAL finding, `0` otherwise
 | the page says *Down: … gave no reading* | run `bin/ward/security-view.py read` in a terminal and read its error |
 | `himinbjorg` is *Not set* | `bin/apps/apps.sh install himinbjorg` |
 | `host-watch` is *Not set* | `bin/ward/host-watch.sh run`, then give it a timer |
+| `scripts` or `asks` is *Not set* | `ymir sessions collect` or `ymir sessions scan` on that seat |
+| *Not filed: home-sync.sh begin refused* | `bin/vault/home-sync.sh status`, then settle the home |
 | a seat row says ssh could not reach it | `ssh <seat>` by hand; check its row in the fleet registry |
 
 ## CHANGE LOG
 
 - **2026-12-12** — written with the security scan (plan 259 §15.8, track D, errand `bilskirnir-scans`).
+- **2026-12-12** — the repeated-work scan added: its sources, what it leaves out, filing a proposal.

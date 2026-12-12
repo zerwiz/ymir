@@ -55,7 +55,11 @@ const rodd = createRoddHandler({ root: ROOT, home: process.env.SKIRNIR_HOME ?? H
 const voice = createVoiceHandler({ root: ROOT, home: process.env.SKIRNIR_HOME ?? HOME_DIR,
   temp: process.env.SKIRNIR_VOICE_TMP ?? join(HOARD, 'state/runtime/skirnir-voice') });
 // The Scans gate (plan 259 §15.8): views over what the ward and the records already measure; see scans.ts.
-const scans = createScansHandler({ root: ROOT, run: (cmd, killAfterS) => spawnRead(cmd, killAfterS) });
+const scans = createScansHandler({
+  root: ROOT,
+  run: (cmd, killAfterS) => spawnRead(cmd, killAfterS),
+  guard: (req) => ownWindowOnly(req, REQUEST_IP.get(req) ?? ''),
+});
 const WELL = join(ROOT, '.agents/memory/well/episodes.jsonl');
 // The engram store lives in the hoard (never the tree); the well lane reads its
 // supersede TIMESTAMPS only — never a fact's text (plan 60 Part 9's ward).

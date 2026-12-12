@@ -15,7 +15,7 @@ import type {
 } from '../types';
 
 /** The Scans gate (plan 259 §15.8): one document per seat, from bin/ward/scanlib.py. */
-export type ScanName = 'security';
+export type ScanName = 'security' | 'loops';
 export type ScanSeverity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'INFO';
 export interface ScanSource { id: string; state: 'live' | 'cached' | 'down' | 'not-set'; age_s: number | null; why: string; road: string }
 export interface ScanFinding {
@@ -23,8 +23,16 @@ export interface ScanFinding {
 }
 export interface ScanSeatDoc {
   seat: string; measured_at: string; counts?: Partial<Record<ScanSeverity, number>>; sources: ScanSource[]; findings: ScanFinding[];
+  proposals?: LoopProposal[];
+}
+/** A proposed room (plan 259 §4.1) with the evidence of the repeated work it would take over. */
+export interface LoopProposal {
+  id: string; title: string; kind: 'command' | 'agent'; prompt: string; command: string; writer: string;
+  schedule: { cron: string; timezone: string; words: string }; seat: { machine: string; lanes: string[] };
+  evidence: { kind: 'script' | 'ask' | 'errand'; count: number; sessions: number; days: number; first: string; last: string; examples: string[] };
 }
 export interface ScanDoc extends ScanSeatDoc { scan: string; state?: 'down'; why?: string; kept_s?: number; fleet?: ScanSeatDoc[] }
+export interface LoopFiled { ok: boolean; id?: string; paths?: string[]; plane?: string; error?: string }
 
 /**
  * Gate API client (W0027 surface).
@@ -789,6 +797,8 @@ export const gateApi = {
   /** A scan may read several wards (about 15 s on a busy seat), and the fleet asks every seat: wait for it. */
   scan: (name: ScanName, fleet = false, fresh = false) =>
     get<ScanDoc>(`/api/scans/${name}?fleet=${fleet ? 1 : 0}${fresh ? '&fresh=1' : ''}`, 300_000),
+  /** File one proposed room: the plane's door when it has one, until then the home (through home-sync). */
+  acceptLoop: (id: string) => post<LoopFiled>('/api/scans/loops/accept', { id }),
   ward: () => get<{
     paused: boolean; heartbeat: string; heartbeatAgeSeconds: number; silent: boolean;
     findings: number; judged: number; bySeverity: Record<string, number>;

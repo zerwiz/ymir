@@ -213,7 +213,7 @@ export const GATES: GateDef[] = [
   { id: 'snotra', label: 'Snotra', glyph: 'ᛊ', hint: 'Meetings · record · prepare · approve · send' },
   { id: 'mail', label: 'Gná', glyph: 'ᚷ', hint: 'The one mail desk · needs you · unsure · waiting · done' },
   { id: 'house', label: 'House', glyph: 'ᛟ', hint: 'Skills · instructions · plugins · connections · harnesses · snippets · themes' },
-  { id: 'scans', label: 'Scans', glyph: 'ᛒ', hint: 'Security · what the ward measures, and the mend' },
+  { id: 'scans', label: 'Scans', glyph: 'ᛒ', hint: 'Security · repeated work → rooms · the mend for each' },
   { id: 'profile', label: 'Profile', glyph: 'ᛝ', hint: 'Personal & company settings' },
 ];
 

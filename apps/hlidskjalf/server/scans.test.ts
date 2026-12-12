@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import { createScansHandler, type ScanRunner } from './scans.ts';
 
-function rig(answers: Array<{ code: number; out: string; err?: string }>) {
+function rig(answers: Array<{ code: number; out: string; err?: string }>, guard?: (req: Request) => Response | null) {
   const calls: string[][] = [];
   let t = 1_000_000;
   const run: ScanRunner = async (cmd) => {
@@ -10,7 +10,7 @@ function rig(answers: Array<{ code: number; out: string; err?: string }>) {
     const a = answers[Math.min(calls.length - 1, answers.length - 1)];
     return { code: a.code, out: a.out, err: a.err ?? '' };
   };
-  const handle = createScansHandler({ root: '/r', run, now: () => t });
+  const handle = createScansHandler({ root: '/r', run, now: () => t, guard });
   return { calls, handle, tick: (ms: number) => { t += ms; } };
 }
 const doc = (n: number) => JSON.stringify({ scan: 'security', seat: 's', measured_at: 'x', sources: [], findings: Array(n).fill({ severity: 'HIGH' }) });
@@ -56,5 +56,42 @@ describe('the scans door', () => {
     const post = await r.handle(new Request('http://127.0.0.1/api/scans/security', { method: 'POST' }));
     expect(post?.status).toBe(405);
     expect(r.calls.length).toBe(0);
+  });
+});
+
+const post = (h: ReturnType<typeof rig>['handle'], body: unknown) =>
+  h(new Request('http://127.0.0.1/api/scans/loops/accept', { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }));
+const loops = (n: number) => JSON.stringify({ scan: 'loops', seat: 's', measured_at: 'x', sources: [], findings: [], proposals: Array(n).fill({ id: 'loop-a' }) });
+
+describe('the loops door', () => {
+  test('reads the loops scan', async () => {
+    const r = rig([{ code: 0, out: loops(1) }]);
+    const doc = await (await r.handle(new Request('http://127.0.0.1/api/scans/loops')))!.json();
+    expect(r.calls[0]).toEqual(['python3', '/r/bin/records/loop-scan.py', 'read', '--json']);
+    expect(doc.proposals.length).toBe(1);
+  });
+
+  test('accept runs only past the write ward, with a well-formed id', async () => {
+    const refused = rig([{ code: 0, out: '{}' }], () => Response.json({ ok: false }, { status: 403 }));
+    expect((await post(refused.handle, { id: 'loop-a' }))!.status).toBe(403);
+    expect(refused.calls.length).toBe(0);
+    const open = rig([{ code: 0, out: '{}' }], () => null);
+    expect((await post(open.handle, { id: '../etc' }))!.status).toBe(400);
+    expect((await post(open.handle, {}))!.status).toBe(400);
+    expect(open.calls.length).toBe(0);
+    const noWard = rig([{ code: 0, out: '{}' }]);
+    expect((await post(noWard.handle, { id: 'loop-a' }))!.status).toBe(403);
+  });
+
+  test('a filed proposal answers 200 and drops the kept reading; a refusal answers 409', async () => {
+    const r = rig([{ code: 0, out: loops(1) }, { code: 0, out: '{"ok":true,"paths":["bilskirnir/proposals/loop-a/room.yaml"]}' }, { code: 0, out: loops(0) }], () => null);
+    await r.handle(new Request('http://127.0.0.1/api/scans/loops'));
+    const filed = await post(r.handle, { id: 'loop-a' });
+    expect(filed!.status).toBe(200);
+    expect(r.calls[1]).toEqual(['python3', '/r/bin/records/loop-scan.py', 'accept', 'loop-a', '--json']);
+    const after = await (await r.handle(new Request('http://127.0.0.1/api/scans/loops')))!.json();
+    expect(after.proposals.length).toBe(0);
+    const dup = rig([{ code: 3, out: '{"ok":false,"error":"already exists"}' }], () => null);
+    expect((await post(dup.handle, { id: 'loop-a' }))!.status).toBe(409);
   });
 });

@@ -206,3 +206,71 @@
   .scan-finding { padding: var(--ymir-space-3); }
   .scan-copy { width: 100%; justify-content: center; }
 }
+
+/* --- repeated work: a proposed room ------------------------------------------- */
+.scan-proposal {
+  padding: var(--ymir-space-3) var(--ymir-space-4);
+  background: var(--ymir-bg-1);
+  border: 1px solid var(--ymir-steel-2);
+  border-radius: var(--ymir-radius);
+  min-width: 0;
+}
+.scan-proposal-title {
+  margin: 0;
+  font-weight: 500;
+}
+.scan-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--ymir-space-1) var(--ymir-space-3);
+  margin: var(--ymir-space-3) 0 0;
+  font: var(--ymir-s-caption) var(--ymir-font-body);
+}
+.scan-facts dt {
+  font: var(--ymir-s-mono-s) var(--ymir-font-mono);
+  color: var(--ymir-text-1);
+}
+.scan-facts dd {
+  margin: 0;
+  color: var(--ymir-text-0);
+  overflow-wrap: anywhere;
+}
+.scan-inline {
+  font: var(--ymir-s-mono-s) var(--ymir-font-mono);
+  color: var(--ymir-text-0);
+  overflow-wrap: anywhere;
+}
+.scan-more {
+  margin-top: var(--ymir-space-3);
+  color: var(--ymir-text-1);
+}
+.scan-more summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font: var(--ymir-s-caption) var(--ymir-font-body);
+  color: var(--ymir-text-0);
+}
+.scan-prompt {
+  white-space: pre-wrap;
+  margin: var(--ymir-space-2) 0;
+  font: var(--ymir-s-caption) var(--ymir-font-body);
+  color: var(--ymir-text-0);
+  overflow-wrap: anywhere;
+}
+.scan-examples {
+  margin: 0;
+  padding-left: var(--ymir-space-4);
+}
+.scan-file {
+  margin-top: var(--ymir-space-3);
+}
+.scan-file-btn {
+  min-height: 44px;
+}
+@media (max-width: 640px) {
+  .scan-proposal { padding: var(--ymir-space-3); }
+  .scan-facts { grid-template-columns: 1fr; }
+  .scan-file-btn { width: 100%; justify-content: center; }
+}
