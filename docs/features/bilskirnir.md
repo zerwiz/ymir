@@ -13,7 +13,7 @@ It opens in its own Electron window, like the other Ymir apps, and fits every sc
 
 ## What you need
 
-- Ymir installed. The install step `bilskirnir` runs `apps/bilskirnir/setup.sh` for you, and Gróa runs it again after
+- Ymir installed. The install step `bilskirnir` runs `~/.local/share/ymir-apps/bilskirnir/current/setup.sh` for you, and Gróa runs it again after
   every update.
 - `hermes` on your PATH, so Nanna can answer. Without it the hall still opens, and Nanna stays silent.
 - An `electron` binary for the window: a system package (`/usr/lib/electron*`) or `npm` electron. Without it, open
@@ -48,14 +48,14 @@ The launcher entry **Bilskirnir**, with the bronze Ymir mark, is seated by insta
 | 601 to 860 px | the rooms become a drawer, opened by the button at the top left of the chat |
 | 600 px and under | one column, the chat first; the composer stays above a phone's home bar |
 
-`node apps/bilskirnir/tests/screens.mjs <url> <out-dir> <label>` photographs the four proof sizes in a real Chromium.
+`node ~/.local/share/ymir-apps/bilskirnir/current/tests/screens.mjs <url> <out-dir> <label>` photographs the four proof sizes in a real Chromium.
 It fails when the page scrolls sideways or the composer leaves the screen.
 
 ## Settings
 
 | Setting | Where | Default |
 |---|---|---|
-| `PORT` | `apps/bilskirnir/.env` | `8787` |
+| `PORT` | `~/.local/share/ymir-apps/bilskirnir/current/.env` | `8787` |
 | `BILSKIRNIR_HERMES_PORT` | the environment, read by `setup.sh` | `8649` (was `8642`, Hermes's own default; see the 2026-11-19 entry below) |
 | `BILSKIRNIR_MODEL` | the environment, read by `setup.sh` | unset: your choice on Settings › Models, else the first allowed model found |
 | `BILSKIRNIR_MODEL` | the environment, read by `setup.sh` | `qwen3.6-35b-a3b@q4_k_xl-mtp` |
@@ -72,10 +72,10 @@ It fails when the page scrolls sideways or the composer leaves the screen.
 
 ## If it does not work
 
-- **"The hall is silent" in the window.** The server did not answer. Run `apps/bilskirnir/start.sh --check`, then read
-  `apps/bilskirnir/data/run/server.log`.
+- **"The hall is silent" in the window.** The server did not answer. Run `~/.local/share/ymir-apps/bilskirnir/current/start.sh --check`, then read
+  `~/.local/share/ymir-apps/bilskirnir/current/data/run/server.log`.
 - **Nanna says nothing.** Her gateway is down. `start.sh --check` names it; read `data/run/gateway.log`.
-- **The install row says stale.** Run `apps/bilskirnir/setup.sh` and read its lines. Eir's `bilskirnir` surface
+- **The install row says stale.** Run `~/.local/share/ymir-apps/bilskirnir/current/setup.sh` and read its lines. Eir's `bilskirnir` surface
   reports the same.
 
 ## CHANGE LOG
@@ -83,11 +83,12 @@ It fails when the page scrolls sideways or the composer leaves the screen.
 - **2026-11-12** — first written: every screen, its own window, install and Gróa, the house's words.
 - **2026-11-12** — the launcher entry is named Bilskirnir and rides the house's desktop road.
 - **2026-11-12** — the model is chosen on Settings › Models, and `setup.sh` no longer needs pi ([choose a model](bilskirnir-choose-a-model.md)).
+- **2026-12-11** — council fix-first 10: paths corrected to where the files are now.
 
 ## 2026-11-19 — where the hall lives now
 
 Bilskirnir has its own repo, `zerwiz/bilskirnir`, and installs into its own home with `bin/apps/apps.sh install bilskirnir`
-(Gróa's update installs it on every heart and dev seat that lacks it). Commands above that start `apps/bilskirnir/` now
+(Gróa's update installs it on every heart and dev seat that lacks it). Commands above that start `apps/bilskirnir/` now <!-- stale-ok: the old folder, named to say where it went -->
 run from that home (`~/.local/share/ymir-apps/bilskirnir/current/`); the launcher and `ymir-app bilskirnir` find it there.
 Its data home did not move.
 
@@ -122,11 +123,11 @@ model are required, and another device can sign in.
 | Agent settings, **Tools** | choose each agent's tools; a new agent starts without a shell and files |
 
 **Your chats and memory stay.** The hall opens the same data home however it is started. If a second hall was made
-earlier, the start names it, and `scripts/hall-merge.py <from> <into>` shows what it would bring in; add `--apply` with
+earlier, the start names it, and `~/.local/share/ymir-apps/bilskirnir/current/scripts/hall-merge.py <from> <into>` shows what it would bring in; add `--apply` with
 the hall stopped.
 
 **On a phone.** Put your private network's HTTPS proxy in front of the hall's port, set `BILSKIRNIR_PUBLIC_URL` in the
-hall's `.env`, start it again, and run `scripts/phone-link.sh`. The hall refuses to start if no-sign-in mode would
+hall's `.env`, start it again, and run `~/.local/share/ymir-apps/bilskirnir/current/scripts/phone-link.sh`. The hall refuses to start if no-sign-in mode would
 listen beyond the machine.
 
 **Not covered yet.** The `ymir`, `well`, `skuld` and `bolthorn` tool doors and an agent's own `terminal` and `file`

@@ -59,7 +59,7 @@ nothing outside the project's own directory.
 
 ## The desk
 
-`bin/gimle/desk.py` renders the page behind the door: **due this week**, **last decisions**, **questions
+`zerwiz/gimle:desk/desk.py` renders the page behind the door: **due this week**, **last decisions**, **questions
 waiting on me**, then the tiles. It reads a JSON the projector writes and trusts `Remote-User` from Authelia
 (Caddy passes it). It never writes.
 
@@ -69,7 +69,7 @@ bin/gimle/desk.py --port 8487 --data /srv/gimle-desk/meetings.json
 
 ## The MCP
 
-`bin/gimle/mcp-read.py` is one MCP server for the suite, JSON-RPC over `POST /mcp`. With `--plane` it reads
+`zerwiz/gimle:desk/mcp-read.py` is one MCP server for the suite, JSON-RPC over `POST /mcp`. With `--plane` it reads
 **the board** as truth for places, cards and owners — through the same `plane_reader.py` the desk uses, so the
 two faces of the hall can never disagree about what a board holds.
 
@@ -119,7 +119,7 @@ recorded refusal means it is.
 
 This section adds to **The MCP** above; the text there stays as the record of what was built first.
 
-The door that serves the board today is `bin/gimle/mcp/gimle-mcp.py`, a copy of the one the heart runs from
+The door that serves the board today is `zerwiz/gimle:systems/mcp/gimle-mcp.py`, a copy of the one the heart runs from
 the Gimlé kit. It now admits a caller by one of two roads, and every line of `access.jsonl` says which:
 
 - **`bearer-file`**: a static token from the token file, exactly as before;
@@ -135,7 +135,7 @@ places.
 now contain a space, because places are split on commas only.
 
 How to install it, which steps need the operator, and how a person connects are in
-[`bin/gimle/mcp/README.md`](../../bin/gimle/mcp/README.md). The proof is two scripts:
+`zerwiz/gimle:systems/mcp/README.md`. The proof is two scripts:
 
 ```bash
 python3 bin/gimle/mcp/test_oauth_door.py    # against a stand-in issuer
@@ -149,12 +149,13 @@ python3 bin/gimle/mcp/test_dex_login.py     # against the shipped Dex config, in
   running its own copy of the suite, sharing no secret and no document with this installation.
 - **2026-11-19** — appended *the MCP door logs its people in*: the OAuth road, groups for scope, the canvas
   write gate and comma-only places (plan 149).
+- **2026-12-11** — council fix-first 10: paths corrected to where the files are now.
 
 ## 2026-11-20 — the code on this page moved to zerwiz/gimle
 
-The paths above (`bin/gimle/…`, `systems/whiteboard/…`, `bin/gates/tests/test_gimle_mcp_board.sh`) are the
+The paths above (`bin/gimle/…`, `systems/whiteboard/…`, `test_gimle_mcp_board.sh`) are the
 record of where the code lived in Ymir. They left with their history for the Gimlé repository (plan 335,
 *the split*), and Ymir now reaches the board only through the board contract
-([the-board-contract.md](the-board-contract.md)). In Gimlé they are `desk/`, `bin/gimle-deploy.sh`,
-`systems/board/`, `apps/whiteboard/` and `desk/tests/test_mcp_board.sh`. Ymir keeps a copy of each file
+([the-board-contract.md](the-board-contract.md)). In Gimlé they are `zerwiz/gimle:desk/`, `zerwiz/gimle:bin/gimle-deploy.sh`,
+`zerwiz/gimle:systems/board/`, `zerwiz/gimle:apps/whiteboard/` and `zerwiz/gimle:desk/tests/test_mcp_board.sh`. Ymir keeps a copy of each file
 in the home's reference shelf (Rule 11).

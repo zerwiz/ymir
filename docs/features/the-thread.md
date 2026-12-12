@@ -72,8 +72,9 @@ The status route answers without opening anything:
 | `refused: a terminal is loopback-only on this seat` | you reached the gate from another host | use the desktop app, or set `YMIR_TERMINAL_ALLOW_REMOTE=1` deliberately |
 | `the pty broker did not answer` | `node` is not on the gate's PATH, or the socket dir is not writable | run the gate with a PATH that has `node`; check `$XDG_RUNTIME_DIR` |
 | `terminal limit reached (4)` | four shells open | close one; they are listed in the status strip |
-| a shell opens and dies at once | `node-pty` was never compiled on this machine | `cd apps/hlidskjalf/node_modules/node-pty && npx node-gyp rebuild` |
+| a shell opens and dies at once | `node-pty` was never compiled on this machine | `cd apps/hlidskjalf/node_modules/node-pty && npx node-gyp rebuild` | <!-- stale-ok: made by npm install, not shipped -->
 
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-11** — council fix-first 10: paths corrected to where the files are now.

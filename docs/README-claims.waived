@@ -14,3 +14,12 @@ config/agents.yaml
 apps/odrerir/public/livehall.json
 config/cron.yaml
 config/tailscale-sync.yaml
+# The operator's own files in the home, for which the repo ships no template. Each is read by the script named.
+config/business.yaml
+config/card-roots
+config/gimle-hosts.txt
+config/harness-kinds
+config/model-chain.json
+config/sessions.yaml
+config/trouble.env
+config/voices.yaml

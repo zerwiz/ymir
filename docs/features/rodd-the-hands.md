@@ -44,7 +44,7 @@ systems/snotra/services/calendar/calendar-write.sh move <event-id> --to 2026-11-
 
 ## If it does not work
 
-- `no shell` — raise it: `apps/sessrumnir/bin/sessrumnir-web.sh start`.
+- `no shell` — raise it: `~/.local/share/ymir-apps/sessrumnir/current/bin/sessrumnir-web.sh start`.
 - `Nobody is armed` — no session is draining wakes; the line went nowhere and the answer says so.
 - `herdr did not answer` — herdr is not running in this terminal; the list is never invented.
 - `no seat named …` — run `seats` first; the wire will not guess which seat you meant.
@@ -52,3 +52,4 @@ systems/snotra/services/calendar/calendar-write.sh move <event-id> --to 2026-11-
 ## CHANGE LOG
 
 - **2026-11-09** — the page was written with the feature (plan 231 §the six hands; the context budget).
+- **2026-12-11** — council fix-first 10: paths corrected to where the files are now.

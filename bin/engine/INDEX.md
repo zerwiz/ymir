@@ -28,52 +28,56 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[42]{file,does,kind,verdict,disposition,callers,lines,state,help}:
-  "autoboot-lib.sh","autoboot-lib.sh — the boot policy: fleet roles → the Ymir programs they owe.","lib","wired","keep",3,266,"unproven","-"
+bin[46]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+  "autoboot-lib.sh","autoboot-lib.sh — the boot policy: fleet roles → the Ymir programs they owe.","lib","wired","keep",4,288,"unproven","-"
+  "elixir_ensure.py","card:","tool","wired","keep",3,121,"unproven","own"
+  "gitleaks_ensure.py","card:","tool","wired","keep",5,113,"unproven","own"
   "hermes-ensure.sh","hermes-ensure.sh — ensure the Hermes agent runtime is present.","tool","wired","keep",4,89,"unproven","own"
   "home-seed.sh","home-seed.sh — make a home that a fresh user can understand, and offer to keep it in git.","tool","tested","keep",10,270,"tested","own"
   "launchd-ensure.sh","launchd-ensure.sh — seat the macOS service layer: `systemctl --user` answered by launchd.","tool","wired","keep",3,69,"unproven","own"
   "launchd-user.py","'''launchd-user.py — `systemctl --user` on a Mac: Ymir's systemd user units, run by launchd.","tool","wired","keep",7,653,"unproven","stamped"
   "pin-refresh.sh","pin-refresh.sh — bring the PINNED runtime to main, from a tree that is NOT the pin.","tool","wired","keep",8,227,"unproven","own"
-  "prereq-ensure.sh","prereq-ensure.sh — self-healing prerequisite engine for Ymir.","tool","wired","keep",14,354,"unproven","own"
+  "prereq-ensure.sh","prereq-ensure.sh — self-healing prerequisite engine for Ymir.","tool","tested","keep",15,359,"tested","own"
   "prove-install.sh","prove-install.sh — THE INSTALL CLAUSE, proven or NAMED as a gap.","tool","wired","keep",0,166,"unproven","own"
   "release-build.sh","release-build.sh — forge an IMMUTABLE release from one commit (plan 221, P0).","tool","wired","keep",5,334,"unproven","own"
   "release-flip.sh","release-flip.sh — make one release live, in ONE rename, health first (plan 221, P1)","tool","wired","keep",4,209,"unproven","own"
   "release-health.sh","release-health.sh — can THIS directory serve the apps?","tool","wired","keep",4,330,"unproven","own"
   "release-lib.sh","release-lib.sh — the ONE place that knows where a release lives and how a flip happens.","lib","wired","keep",5,290,"unproven","-"
   "release-services.sh","release-services.sh — which long-running services run from a RELEASE, and whether that release is the pin.","tool","wired","keep",1,169,"unproven","own"
-  "release.sh","release.sh — Ymir runs from a RELEASE: a complete, built, proved copy behind one link (plan 275 S9; plans 80 and 226).","tool","wired","keep",10,398,"unproven","stamped"
+  "release.sh","release.sh — Ymir runs from a RELEASE: a complete, built, proved copy behind one link (plan 275 S9; plans 80 and 226).","tool","wired","keep",12,421,"unproven","stamped"
   "runtime-deploy.sh","runtime-deploy.sh — move the PINNED runtime checkout to the merged tree, and prove what is running.","tool","wired","keep",12,188,"unproven","own"
   "runtime-seat.sh","runtime-seat.sh — SEAT the pinned runtime: the checkout every Ymir service and app runs from (plan 269).","tool","wired","keep",8,88,"unproven","own"
+  "test_arm_where_helm.py","'''test_arm_where_helm.py — every seat that hosts a helm owes the arm unit, whatever its role.","tool","wired","keep",0,64,"unproven","-"
   "test_background_units_yield.sh","test_background_units_yield.sh — the minute failsafe and the update loop's proof run yield and are capped (2026-12-06).","tool","wired","keep",0,20,"unproven","-"
+  "test_gitleaks_ensure.py","'''test_gitleaks_ensure.py — the secret scanner is pinned, verified, and found without a PATH.","tool","wired","keep",0,83,"unproven","-"
   "test_heavy_slot.sh","test_heavy_slot.sh — plan 002 §6.1: the machine's heavy lock is real.","tool","wired","keep",1,188,"unproven","-"
   "test_launchd_step_skips.sh","test_launchd_step_skips.sh — the macOS service step skips cleanly on Linux, and never silently (plan 293).","tool","wired","keep",1,112,"unproven","-"
   "test_launchd_user.py","'''test_launchd_user.py — the macOS service layer proved with no Mac in the room (plan 293).","tool","wired","keep",1,385,"unproven","-"
   "test_release_borrow_closure.sh","test_release_borrow_closure.sh — the release's borrowed dependency closure is the WHOLE closure.","tool","wired","keep",0,70,"unproven","-"
   "test_runtime_deploy_stable.sh","test_runtime_deploy_stable.sh — plan 275 S6 and S1 for bin/engine/runtime-deploy.sh, with no real unit touched:","tool","wired","keep",1,87,"unproven","-"
   "test_unit_path_shims.sh","test_unit_path_shims.sh — every house unit's PATH can reach the house's tools.","tool","wired","keep",1,75,"unproven","-"
-  "test_units.sh","test_units.sh — plan 269: every Ymir service and app runs from the pinned runtime, from the first","tool","wired","keep",0,246,"unproven","-"
+  "test_units.sh","test_units.sh — plan 269: every Ymir service and app runs from the pinned runtime, from the first","tool","wired","keep",0,262,"unproven","-"
   "test_units_drift.sh","test_units_drift.sh — plan 278, problem 17: an installed unit that still runs a value its source has","tool","wired","keep",1,66,"unproven","-"
   "test_update_loop_proof.sh","test_update_loop_proof.sh — plan 002 §6.2: a candidate is PROVEN ONCE, and the heart flips.","tool","wired","keep",1,137,"unproven","-"
   "unit-settle-lib.sh","unit-settle-lib.sh — every script that writes a unit hands it to the register afterwards (plan 272, fault 12).","lib","wired","keep",5,50,"unproven","-"
-  "units.py","'''units.py — the ONE writer of every Ymir systemd user unit and desktop launcher (plan 269).","tool","wired","keep",7,859,"unproven","own"
-  "units.sh","units.sh — the ONE writer of every Ymir systemd user unit and desktop launcher (plan 269).","tool","wired","keep",30,36,"unproven","own"
+  "units.py","'''units.py — the ONE writer of every Ymir systemd user unit and desktop launcher (plan 269).","tool","wired","keep",7,878,"unproven","own"
+  "units.sh","units.sh — the ONE writer of every Ymir systemd user unit and desktop launcher (plan 269).","tool","wired","keep",31,36,"unproven","own"
   "update-loop.sh","update-loop.sh — the heart keeps itself on latest main (plan 233 §10)","tool","wired","keep",3,431,"unproven","own"
   "version-stamp.sh","version-stamp.sh — a seat says exactly which build it runs (2026-09-22).","tool","wired","keep",0,25,"unproven","own"
   "ymir-autoboot.sh","ymir-autoboot.sh — the boot proof: what this seat's roles OWE, and whether","tool","wired","keep",4,165,"unproven","own"
   "ymir-config.sh","ymir-config.sh — the operator's own preferences, honoured and remembered.","tool","wired","keep",2,80,"unproven","own"
   "ymir-edit.sh","ymir-edit.sh — open a file in the Allfather's editor, on its own desktop.","tool","tested","keep",0,170,"tested","own"
   "ymir-engine-ensure.sh","ymir-engine-ensure.sh — materialize the engine's private python home.","tool","tested","keep",2,74,"tested","own"
-  "ymir-engine.sh","ymir-engine.sh — the DOOR to the engine (`src/ymir_runtime/`).","tool","wired","keep",7,63,"unproven","own"
-  "ymir-install.sh","ymir-install.sh — THE FIRST SETUP.","tool","tested","keep",41,2069,"tested","own"
+  "ymir-engine.sh","ymir-engine.sh — the DOOR to the engine (`src/ymir_runtime/`).","tool","wired","keep",8,64,"unproven","own"
+  "ymir-install.sh","ymir-install.sh — THE FIRST SETUP.","tool","tested","keep",42,2100,"tested","own"
   "ymir-isolation.sh","ymir-isolation.sh — capability-probed confinement for a single agent command.","tool","wired","keep",0,89,"unproven","own"
   "ymir-migrate.sh","ymir-migrate.sh — versioned STRUCTURE migrations for existing Ymir homes.","tool","tested","keep",9,99,"tested","own"
   "ymir-release.sh","ymir-release.sh — `ymir release`: npm is the T2 door (plan 365); every other verb is the release engine.","tool","wired","keep",1,12,"unproven","stamped"
   "ymir-validate.sh","ymir-validate.sh — verify the installation actually works.","tool","wired","keep",4,332,"unproven","own"
   "ymir.js","/**","tool","wired","keep",4,286,"-","own"
 
-**Tally.** verdict: wired=37, tested=5
+**Tally.** verdict: wired=40, tested=6
 
-**Tally.** disposition: keep=42
+**Tally.** disposition: keep=46
 
-**Tally.** state: unproven=36, tested=5, -=1
+**Tally.** state: unproven=39, tested=6, -=1

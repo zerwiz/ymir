@@ -70,16 +70,16 @@ hung, which a press may replace.
 ## Build the face once, then raise it
 
 ```sh
-apps/rodd/setup.sh     # fetch the engine's own browser face at the pinned tag, then dress it
-apps/rodd/start.sh     # clear strays · host · (tunnel only if the host is another seat) · toolbox · window
-apps/rodd/smoke.sh 45  # must end: assistant audio arrived PASS
+~/.local/share/ymir-apps/rodd/current/setup.sh     # fetch the engine's own browser face at the pinned tag, then dress it
+~/.local/share/ymir-apps/rodd/current/start.sh     # clear strays · host · (tunnel only if the host is another seat) · toolbox · window
+~/.local/share/ymir-apps/rodd/current/smoke.sh 45  # must end: assistant audio arrived PASS
 ```
 
 The face is **fetched, never committed** (RULES/39 — the upstream demo carries its own
 addresses). `setup.sh` keeps the engine checkout in the user cache (`$XDG_CACHE_HOME/ymir/rodd-engine`, `RODD_ENGINE_DIR` overrides — never inside the tree) and copies its `demo/`
-into `apps/rodd/ui`, then stamps the served face with the tag; a second run is a no-op. The <!-- stale-ok: apps/rodd/ui is created by setup.sh at run time — the face is fetched, never committed -->
+into `~/.local/share/ymir-apps/rodd/current/ui`, then stamps the served face with the tag; a second run is a no-op. The <!-- stale-ok: ~/.local/share/ymir-apps/rodd/current/ui is created by setup.sh at run time — the face is fetched, never committed -->
 window is an Electron shell over that face, and it serves it through the demo's own uvicorn —
-so if the window is blank or silent, read `apps/rodd`'s own log line first: a face that never
+so if the window is blank or silent, read `zerwiz/rodd`'s own log line first: a face that never
 opened says so there, and a pipeline that never answered says so in
 `$YMIR_HOME/state/voice/host.log`.
 
@@ -171,7 +171,7 @@ head key is read by NAME from the vault (or from the seat's own pi auth for its 
 - **No echo cancellation.** The client closes the microphone while it speaks. Real barge-in
   waits for AEC.
 - **The camera follows the head.** The window offers the camera only when the head it was raised
-  with can *see*: `apps/rodd/start.sh --vision` raises `gemma-4-12b-vision` and turns the camera
+  with can *see*: `~/.local/share/ymir-apps/rodd/current/start.sh --vision` raises `gemma-4-12b-vision` and turns the camera
   on; the default raises the fast MoE and **hides** the camera switch, because a snapshot on a
   text-only head is answered `500 image input is not supported` and the image then stays in the
   conversation, failing every later turn in that session. Words on the vision head are slower.
@@ -201,7 +201,7 @@ head key is read by NAME from the vault (or from the seat's own pi auth for its 
 - a `500 No user query found in messages` from the rail → that head's chat template refuses
   the pipeline's message shape; choose another head;
 - the window opens and shows nothing, or `smoke.sh` says `the app's own server NOT RUNNING`
-  while `voice-door.sh status` says up → the face, not the pipeline: `apps/rodd/setup.sh`
+  while `voice-door.sh status` says up → the face, not the pipeline: `~/.local/share/ymir-apps/rodd/current/setup.sh`
   rebuilds it from the pinned tag, and the app logs the exact uvicorn it tried to spawn.
 
 ## CHANGE LOG
@@ -234,6 +234,7 @@ head key is read by NAME from the vault (or from the seat's own pi auth for its 
   that needs OAuth says so. Verified with the tools themselves: Chrome DevTools over MCP read the live page,
   its 34-tool list and its clean console; the gates were walked through the toolbox
   (`bash` → NOT DONE then ran on confirm; `rm -rf /` → refused). Plan: 132 §41.
+- **2026-12-11** — council fix-first 10: paths corrected to where the files are now.
 
 ## 2026-11-08 — talking to the arm: the one hand Rödd was missing
 
@@ -333,7 +334,7 @@ core file). Now: the last twenty stderr lines are kept, a missing interpreter is
 **one** console line names the interpreter and the directory, the app pauses and retries **once**,
 and then a window shows *"The UI server did not start"* with the log path and the last lines, and
 the process exits with code 1. Prove it without a display:
-`node apps/rodd/smoke/test-boot-path.mjs`.
+`node ~/.local/share/ymir-apps/rodd/current/smoke/test-boot-path.mjs`.
 
 ### Limits
 
@@ -437,7 +438,7 @@ and — where a python has `onnxruntime` — that the detector actually runs.
 
 Two different detectors live in the voice, and it is worth knowing which is which: **this one** is the
 turn boundary in the pipeline; Rödd's *window* carries its own browser-side VAD
-(`silero_vad_v6.onnx`, copied from `@ricky0123/vad-web` by `apps/rodd/setup.sh`), which was never in git.
+(`silero_vad_v6.onnx`, copied from `@ricky0123/vad-web` by `~/.local/share/ymir-apps/rodd/current/setup.sh`), which was never in git.
 
 ### CHANGE LOG
 
@@ -449,7 +450,7 @@ turn boundary in the pipeline; Rödd's *window* carries its own browser-side VAD
 ## 2026-11-19 — where the window lives now
 
 Rödd's **window** has its own repo, `zerwiz/rodd`, and installs into its own home with `bin/apps/apps.sh install rodd`
-(Gróa's update installs it on every dev seat that lacks it). Paths above that start `apps/rodd/` now live in that home
+(Gróa's update installs it on every dev seat that lacks it). Paths above that start `apps/rodd/` now live in that home <!-- stale-ok: the old folder, named to say where it went -->
 (`~/.local/share/ymir-apps/rodd/current/`); the launcher, `ymir-app rodd` and the `ymir-rodd` unit find it there. Her
 voice — the voice door, the head, the toolbox — and the arm stay in Ymir: the window is a face over them, and says so in
 words on a machine without Ymir.

@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[227]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[229]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "00-the-gate-pack.md","Rule 00 — nothing private here, and the gates judge every change","data","wired","keep",1,29,"-","-"
   "README.md","`bin/gates/pack/` — the gate pack's source","data","tested","keep",75,-,"-","-"
   "SKILL.md","---","data","tested","keep",32,23,"-","-"
@@ -80,7 +80,7 @@ bin[227]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "git-clobber-guard.sh","git-clobber-guard.sh — no command that throws away uncommitted work.","tool","wired","keep",0,86,"unproven","own"
   "gitleaks.toml",".gitleaks.toml — what gitleaks reads in this repository (bin/gates/secret-scan.sh, CI).","data","wired","keep",6,25,"-","-"
   "guards-scope.test.sh","guards-scope.test.sh — prove the pre-push gate bites, and only where it should.","tool","wired","keep",0,130,"unproven","-"
-  "guards.sh","guards.sh — every TREE ward, in one command.","tool","tested","keep",35,494,"tested","own"
+  "guards.sh","guards.sh — every TREE ward, in one command.","tool","tested","keep",36,494,"tested","own"
   "hearth-guard.sh","hearth-guard.sh — one capability, one implementation: a second copy is a fault, and two","tool","wired","keep",1,91,"unproven","own"
   "helm-guard.rules.json","'about': 'The roads the helm may not take, and the door for each (plan 343).","data","wired","keep",1,70,"-","-"
   "helm_guard.py","'''helm_guard.py — the helm may not take the wrong road (plan 343).","tool","wired","keep",3,416,"unproven","own"
@@ -124,9 +124,9 @@ bin[227]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "pgrep-self-match.py","'''pgrep-self-match.py — refuse a `pgrep -f` whose pattern matches the command line it runs in.","tool","wired","keep",3,185,"unproven","own"
   "pkill-guard.sh","cache: tree — this ward's verdict is a pure function of the tracked tree (no $YMIR_HOME read,","tool","wired","keep",1,182,"unproven","own"
   "plan-audit.sh","plan-audit.sh — the plan CONTRACT, as a check over the ledger shelf.","tool","wired","keep",1,872,"unproven","own"
-  "plan.md","Plan template","data","tested","keep",11,32,"-","-"
+  "plan.md","Plan template","data","tested","keep",12,32,"-","-"
   "portability-ratchet.sh","portability-ratchet.sh — the GNU-only callers may go DOWN, never up.","tool","wired","keep",1,110,"unproven","own"
-  "pr-identity-guard.sh","pr-identity-guard.sh — the ward that judges a pull request, and the place the signature lives.","tool","wired","keep",10,169,"unproven","exempt"
+  "pr-identity-guard.sh","pr-identity-guard.sh — the ward that judges a pull request, and the place the signature lives.","tool","wired","keep",10,208,"unproven","exempt"
   "pr-ship-guard.sh","pr-ship-guard.sh — Rule 08, the ship door: the BRANCH is a smith's to push; the PR is not.","tool","wired","keep",2,175,"unproven","own"
   "private-guard.py","'''private-guard — private structure and protected material never cross a surface.'''","tool","tested","keep",5,180,"tested","exempt"
   "private-guard.sh","private-guard.sh — private structure and NDA material never cross a surface.","tool","tested","keep",3,10,"tested","forwards"
@@ -134,9 +134,10 @@ bin[227]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "public-data-ward.test.sh","public-data-ward.test.sh — prove the RULES/04 ward BITES.","tool","wired","keep",2,132,"unproven","-"
   "public-guard.py","'''public-guard.py — the public tree carries TEMPLATES and LOGIC, and nothing private.","tool","wired","keep",7,463,"unproven","own"
   "public-guard.sh","public-guard.sh — the OLDER door to RULES/04's judgement: templates and logic, nothing private.","tool","wired","keep",3,34,"unproven","exempt"
-  "push-road.test.sh","push-road.test.sh — prove the push road mends of plan 339.1, in a THROWAWAY CLONE.","tool","wired","keep",1,172,"unproven","-"
+  "push-road.test.sh","push-road.test.sh — prove the push road mends of plan 339.1, in a THROWAWAY CLONE.","tool","wired","keep",1,188,"unproven","-"
   "queue.sh","queue.sh — THE work queue, and it is DERIVED, never authored.","tool","wired","migrate → src/ymir_runtime/state/queue.py",10,197,"unproven","stamped"
-  "readme-claims.sh","readme-claims.sh — the user-facing documents must not claim what the tree does not hold.","tool","wired","keep",1,106,"unproven","own"
+  "readme-claims.py","'''readme-claims — the user-facing documents must not claim what the tree does not hold.","tool","wired","keep",1,215,"unproven","own"
+  "readme-claims.sh","readme-claims.sh — the user-facing documents must not claim what the tree does not hold.","tool","wired","keep",4,4,"unproven","forwards"
   "registers-guard.sh","registers-guard.sh — every generated register is current.","tool","wired","keep",3,19,"unproven","stamped"
   "registers.sh","registers.sh — every generated register, through one door.","tool","tested","keep",5,88,"tested","own"
   "repo-scrub.sh","repo-scrub.sh — purge private paths from ALL git history before going public.","tool","wired","keep",0,77,"unproven","own"
@@ -151,7 +152,7 @@ bin[227]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "script-hardening-guard.sh","cache: tree","tool","wired","keep",2,75,"unproven","own"
   "seat-woven-driver.sh","seat-woven-driver.sh — seat the engine behind `merge=regenerate`, and PROVE it runs.","tool","wired","keep",2,101,"unproven","own"
   "secret-guard.sh","secret-guard.sh — refuse to commit obvious secrets or private env files.","tool","wired","keep",10,102,"unproven","own"
-  "secret-scan.sh","secret-scan.sh — the secret scan's door, and the generator for the operator's own rules.","tool","wired","keep",7,254,"unproven","own"
+  "secret-scan.sh","secret-scan.sh — the secret scan's door, and the generator for the operator's own rules.","tool","wired","keep",9,262,"unproven","own"
   "secrets-plaintext-guard.sh","secrets-plaintext-guard.sh — the ward for the vault's own shelf (plan 342).","tool","wired","keep",4,142,"unproven","own"
   "sensitive-gate.sh","sensitive-gate.sh — one gate for every external surface of a sensitive artifact set.","tool","wired","keep",0,83,"unproven","stamped"
   "share.yaml","The share list for the skills-MCP fixtures — three invented skills, nothing real.","data","wired","keep",2,13,"-","-"
@@ -215,10 +216,11 @@ bin[227]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_pin_refresh.sh","test_pin_refresh.sh — the pin refresher, and the sentence a failed row gets (plan 292).","tool","wired","keep",0,135,"unproven","-"
   "test_plan_state.sh","ROOT='$(cd '$(dirname '${BASH_SOURCE[0]}')/../..' && pwd)'; ROOT='$(cd '$ROOT/..' && pwd)'","tool","wired","keep",0,22,"unproven","-"
   "test_plan_watch.sh","ROOT='$(cd '$(dirname '$0')/../../..' && pwd)'","tool","wired","keep",0,23,"unproven","-"
-  "test_pr_identity.sh","test_pr_identity.sh — the ward that judges a pull request: the signature is BUILT, the leaks still refuse.","tool","wired","keep",1,126,"unproven","-"
+  "test_pr_identity.sh","test_pr_identity.sh — the ward that judges a pull request: the signature is BUILT, the leaks still refuse.","tool","wired","keep",1,151,"unproven","-"
   "test_pr_patterns_mailbox.sh","test_pr_patterns_mailbox.sh — a MAILBOX is an address, a ROLE TOKEN is not.","tool","wired","keep",0,59,"unproven","-"
   "test_pr_ship_guard.sh","test_pr_ship_guard.sh — proves the ship door judges the PR and not the branch.","tool","wired","keep",0,49,"unproven","-"
   "test_queue_warden.sh","test_queue_warden.sh — the warden is HYGIENE, and its one merge is the heart's, behind one gate.","tool","wired","keep",0,97,"unproven","-"
+  "test_readme_claims.py","'''The claims checker fails on a planted missing path, in each way a page can name one —","tool","wired","keep",1,118,"unproven","-"
   "test_regenerate_on_merge_cleanup.sh","test_regenerate_on_merge_cleanup.sh — the merge driver leaves no `.merge_file_*` behind (2026-11-12).","tool","wired","keep",0,21,"unproven","-"
   "test_registers.sh","test_registers.sh — one door for every generated register.","tool","wired","keep",0,43,"unproven","-"
   "test_require_check_keeps_the_checks.sh","test_require_check_keeps_the_checks.sh — the door that writes main's protection must not lose it.","tool","wired","keep",1,135,"unproven","-"
@@ -257,8 +259,8 @@ bin[227]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "ymir-config-check.sh","ymir-config-check.sh — the DOOR to the config layer (`src/ymir_runtime/config/`).","tool","wired","keep",0,44,"unproven","own"
   "ymir-update-check.sh","ymir-update-check.sh — does a newer Ymir stand on npm?","tool","wired","keep",3,71,"unproven","own"
 
-**Tally.** verdict: wired=203, tested=24
+**Tally.** verdict: wired=205, tested=24
 
-**Tally.** disposition: keep=224, migrate → src/ymir_runtime/doors.py=1, migrate → src/ymir_runtime/state/queue.py=1, migrate → src/ymir_runtime/tests/test_hermes_seat.py=1
+**Tally.** disposition: keep=226, migrate → src/ymir_runtime/doors.py=1, migrate → src/ymir_runtime/state/queue.py=1, migrate → src/ymir_runtime/tests/test_hermes_seat.py=1
 
-**Tally.** state: unproven=184, -=23, tested=19, no-caller=1
+**Tally.** state: unproven=186, -=23, tested=19, no-caller=1

@@ -1,8 +1,8 @@
 # Gladsheim — the fleet room
 
-> **Status: planned — not yet built.** This page is the plain-language contract for a
-> feature that has been named and designed (plan 73, ticket ymir/55) but does not run yet.
-> When it lands, this banner is removed **by a new entry citing this one** (Rule 06).
+> **Status: partly built.** The door (`bin/room/gladsheim.sh`) and the install step
+> (`bin/room/gladsheim-ensure.sh`) are in the tree. The room answers only where its engine is raised;
+> `bin/room/gladsheim.sh status` says whether it is. No test covers it yet. Designed in plan 73, ticket ymir/55.
 
 ## What it is
 
@@ -64,3 +64,4 @@ plan 73 · plan 75 Part 9 (how it ships).
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-11** — council fix-first 10: the status banner said not built; the door and install step exist.
