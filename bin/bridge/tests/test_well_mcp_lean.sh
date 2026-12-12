@@ -60,8 +60,11 @@ out="$(YMIR_ENGRAM_PYTHON="$t/py" bash "$root/bin/bridge/well-mcp-serve.sh" --db
   || bad "through the wrapper: $out"
 
 # ── 3. no engine under the interpreter: the plain door runs ─────────────────────
+# An interpreter that cannot import the engine, by construction: the system python3 can, on a seat where engram
+# is installed in the user's site-packages (the heart), and then the wrapper rightly runs the real engine.
 printf '#!/usr/bin/env bash\necho "plain engram-mcp $*"\n' > "$t/bin/engram-mcp"; chmod +x "$t/bin/engram-mcp"
-out="$(YMIR_ENGRAM_PYTHON=python3 PATH="$t/bin:$PATH" bash "$root/bin/bridge/well-mcp-serve.sh" --db x.engram 2>/dev/null)"
+printf '#!/usr/bin/env bash\nexit 1\n' > "$t/noengine"; chmod +x "$t/noengine"
+out="$(YMIR_ENGRAM_PYTHON="$t/noengine" PATH="$t/bin:$PATH" bash "$root/bin/bridge/well-mcp-serve.sh" --db x.engram 2>/dev/null)"
 [ "$out" = "plain engram-mcp --db x.engram" ] && ok "without the engine, the plain engram-mcp runs with the same arguments" \
   || bad "fallback: $out"
 
