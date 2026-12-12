@@ -43,6 +43,24 @@ class Door(http.server.BaseHTTPRequestHandler):
         pass
 
 
+class KeepAliveDoor(Door):
+    """The node record doors as measured on 2026-12-12: asked to close, they answer keep-alive and
+    hold the socket open."""
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("content-length") or 0))
+        out = b'{"jsonrpc":"2.0","id":1,"result":{}}'
+        self.send_response(200)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(out)))
+        self.send_header("connection", "keep-alive")
+        self.send_header("keep-alive", "timeout=30")
+        self.end_headers()
+        self.wfile.write(out)
+        self.wfile.flush()
+        self.close_connection = False
+
+
 def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -194,6 +212,29 @@ class DoorWard(unittest.TestCase):
                         f"Content-Length: 0\r\n\r\n{smuggled}").encode())
         time.sleep(0.3)
         self.assertEqual([r["path"] for r in SEEN[before:]], ["/first"])
+
+    def test_a_door_that_says_keep_alive_is_answered_as_close(self):
+        """Relayed as keep-alive, the caller's next request is dropped by the ward and reset."""
+        door = http.server.ThreadingHTTPServer(("127.0.0.1", 0), KeepAliveDoor)
+        door.daemon_threads = True
+        threading.Thread(target=door.serve_forever, daemon=True).start()
+        local = free_port()
+        p = self.start("forward", local, YMIR_HOST="seatbox", YMIR_DOOR_FORWARD_PORT=str(local),
+                       YMIR_A2A_DIRECTORY_PORT=str(door.server_address[1]))
+        self.procs.append(p)
+        try:
+            began = time.monotonic()
+            reply = request(local)                      # raw() reads until the ward closes
+            took = time.monotonic() - began
+        finally:
+            door.shutdown()
+            door.server_close()
+        head = reply.split(b"\r\n\r\n")[0].lower()
+        self.assertEqual(status(reply), "200")
+        self.assertIn(b"connection: close", head)
+        self.assertNotIn(b"keep-alive", head)
+        self.assertIn(b'"result"', reply)
+        self.assertLess(took, 10, "the ward waited on the door's idle timeout")
 
     def test_a_chunked_body_is_refused(self):
         reply = raw(self.ward, (f"POST /mcp HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {self.token}\r\n"

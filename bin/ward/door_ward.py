@@ -338,6 +338,67 @@ def answer(conn: socket.socket, status: str, why: str) -> None:
 HOP = {"connection", "keep-alive", "proxy-connection", "proxy-authorization", "upgrade", "expect", "te", "trailer"}
 
 
+def closing_head(head: bytes) -> tuple[bytes, int | None]:
+    """The door's response head, made to say what the ward does: one request, then close. Returns the
+    head to send and the body's length, or None when only the door's close ends it."""
+    lines = head.split(b"\r\n")
+    kept, length, chunked = [lines[0]], None, False
+    for line in lines[1:]:
+        name, _, value = line.partition(b":")
+        name = name.strip().lower()
+        if name in (b"connection", b"keep-alive", b"proxy-connection"):
+            continue
+        if name == b"transfer-encoding":
+            chunked = True
+        elif name == b"content-length" and value.strip().isdigit():
+            length = int(value.strip())
+        kept.append(line)
+    status = lines[0].split(b" ")[1:2]
+    if status in ([b"204"], [b"304"]):
+        length, chunked = 0, False
+    return b"\r\n".join([*kept, b"Connection: close"]) + b"\r\n\r\n", None if chunked else length
+
+
+def relay(conn: socket.socket, up: socket.socket) -> None:
+    """The door's answer back to the caller. A door may answer `keep-alive` although it was asked to
+    close; relayed as it stands, the caller sends its next request down this socket, the ward drops
+    it, and the caller reads a reset (the node record doors, 2026-12-12). So the head says `close`."""
+    buf, in_head, left = b"", True, None
+    while True:
+        ready, _, _ = select.select([up, conn], [], [])
+        if conn in ready and not conn.recv(65536):
+            return                                      # the caller left; drop the stream
+        if up not in ready:
+            continue
+        chunk = up.recv(65536)
+        if not chunk:
+            if in_head and buf:
+                conn.sendall(buf)                       # a cut head is passed on as it came
+            return
+        if in_head:
+            buf += chunk
+            while in_head and b"\r\n\r\n" in buf:
+                head, _, rest = buf.partition(b"\r\n\r\n")
+                if head.split(b" ")[1:2] and head.split(b" ")[1].startswith(b"1"):
+                    conn.sendall(head + b"\r\n\r\n")    # an interim answer; the real one follows
+                    buf = rest
+                    continue
+                out, left = closing_head(head)
+                conn.sendall(out)
+                in_head, chunk, buf = False, rest, b""
+            if in_head:
+                if len(buf) > MAX_HEAD:
+                    return
+                continue
+        if left is None:
+            conn.sendall(chunk)
+        else:
+            conn.sendall(chunk[:left])
+            left -= min(left, len(chunk))
+            if not left:
+                return
+
+
 def carry(conn: socket.socket, upstream: tuple[str, int], request_line: str,
           headers: list[tuple[str, str]], length: int, rest: bytes) -> None:
     """Exactly ONE request goes upstream, with `Connection: close`. Bytes the caller sends after
@@ -361,16 +422,7 @@ def carry(conn: socket.socket, upstream: tuple[str, int], request_line: str,
             left -= len(chunk)
         up.settimeout(None)
         conn.settimeout(None)
-        watched = [up, conn]
-        while True:
-            ready, _, _ = select.select(watched, [], [])
-            if up in ready:
-                chunk = up.recv(65536)
-                if not chunk:
-                    return
-                conn.sendall(chunk)
-            if conn in ready and not conn.recv(65536):
-                return                                  # the caller left; drop the stream
+        relay(conn, up)
 
 
 def ward_one(conn: socket.socket, door: int, tokens: Tokens, runes: RuneWriter) -> None:
