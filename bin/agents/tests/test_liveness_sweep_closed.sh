@@ -29,6 +29,7 @@ mk() {  # <id> <status line or empty>
 }
 for i in $(seq 1 100); do mk "d$i" "done: ok"; mk "f$i" "failed: x"; mk "p$i" "paused: later"; done
 mk closed1 "needs-decision: by hand"; mk nostatus ""
+mk falsedone1 "false-done: 2026-12-12 21:42 EET — the arm checked the record: reported done with nothing committed"
 mk livedead "working: building"
 mk unproven1 "unproven: no evidence"
 
@@ -38,10 +39,11 @@ forks() { awk '/^processes/{print $2}' /proc/stat 2>/dev/null || echo 0; }
 
 a="$(forks)"; out="$(run check)"; b="$(forks)"
 n="$(printf '%s\n' "$out" | grep -c '^  "')"
-[ "$n" = 2 ] && ok "only the live and unproven seats are judged ($n rows of 304 records)" || bad "judged $n rows"
+[ "$n" = 2 ] && ok "only the live and unproven seats are judged ($n rows of 305 records)" || bad "judged $n rows"
 printf '%s\n' "$out" | grep -q '"unproven1","DEAD"' && ok "an unproven seat with no agent is still judged and found DEAD" || bad "unproven1 not judged"
 printf '%s\n' "$out" | grep -q '"livedead","DEAD"' && ok "the live seat with no agent is still found DEAD" || bad "livedead not found DEAD"
-printf '%s\n' "$out" | grep -q '302 record(s) left alone' && ok "the header counts the 302 records it left alone" || bad "left-alone count missing"
+printf '%s\n' "$out" | grep -q '"falsedone1"' && bad "a seat the arm closed as false-done was judged again" || ok "a false-done record is the arm's verdict and is left alone"
+printf '%s\n' "$out" | grep -q '303 record(s) left alone' && ok "the header counts the 303 records it left alone" || bad "left-alone count missing"
 if [ -r /proc/stat ]; then
   [ $((b - a)) -lt 600 ] && ok "a pass forked about $((b - a)) (budget 600; the old pass ~4 per closed record)" || bad "a pass forked $((b - a))"
 fi

@@ -111,8 +111,11 @@ verdict_dead() {  # <id> <evidence>
 # arm ever wrote, ~410 here, and judged the 409 closed ones one by one: ~10 forks each, 4,000
 # a pass, which the process-storm ward read as 2,000 new processes a second. A record is closed
 # when its last status line names one of the words judge() already skips (done, failed,
-# needs-decision, paused) — the same set, so no record judge() would have judged is newly
-# left out. `unproven` stays judged: an act that ended without its proof is still watched.
+# needs-decision, paused, false-done) — the same set, so no record judge() would have judged is
+# newly left out. `false-done` belongs to the ARM: it corrected the claim itself, so the sweep
+# has nothing to add and appending `failed:` would overwrite the arm's precise verdict with a
+# vaguer one (measured 2026-12-12: 13 finished reviews ended as `failed: [liveness]`).
+# `unproven` stays judged: an act that ended without its proof is still watched.
 # The test below forks nothing: it reads the status file with bash itself.
 closed_claim() {  # <id> — exit 0 when the seat's last status line is terminal (no fork)
   local f="$STATE/$1.status" last="" line
@@ -120,7 +123,7 @@ closed_claim() {  # <id> — exit 0 when the seat's last status line is terminal
   while IFS= read -r line || [ -n "$line" ]; do [ -n "$line" ] && last=$line; done <"$f"
   [ -n "$last" ] || return 1
   case "${last%%:*}" in
-    done|failed|needs-decision|paused) return 0 ;;
+    done|failed|needs-decision|paused|false-done) return 0 ;;
   esac
   return 1
 }
@@ -271,7 +274,7 @@ correct() {  # <id> <evidence> — write the truth, then hand it to Gná, ONCE
   # A worker's own word is never overwritten by an inference: if the seat finished
   # between the verdict and this write, the finish stands and nothing is appended.
   case "$claim" in
-    done:*|needs-decision:*|paused:*) return 0 ;;
+    done:*|needs-decision:*|paused:*|false-done:*) return 0 ;;
   esac
   ts="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   # A seat that FINISHED is not a seat that failed. Measured 2026-11-05: an errand
