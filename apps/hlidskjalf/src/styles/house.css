@@ -245,3 +245,47 @@
   font: var(--ymir-s-caption) var(--ymir-font-body);
   color: var(--ymir-text-1);
 }
+/* Plugins: marketplace cards and plain lists */
+.house-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--ymir-space-3);
+}
+.house-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ymir-space-2);
+  padding: var(--ymir-space-3);
+  border: 1px solid var(--ymir-steel-1);
+  border-radius: var(--ymir-radius);
+  background: var(--ymir-bg-2);
+}
+.house-card p {
+  margin: 0;
+}
+.house-list-plain {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ymir-space-2);
+}
+.house-list-plain .row {
+  gap: var(--ymir-space-2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.house-gate a.btn {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+/* A panel head wraps its note under the title instead of breaking the title's word */
+.house-gate .panel-head {
+  flex-wrap: wrap;
+  gap: var(--ymir-space-2);
+}
+.house-gate .panel-title {
+  white-space: nowrap;
+}
