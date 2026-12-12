@@ -15,6 +15,11 @@
 #
 # Hermetic: a fake pi object drives the real factory, a temp home receives the real
 # publication, and no model, network or herdr is touched.
+#
+# LOADING THE .ts: not every node can (a distro build ships without type stripping),
+# so the runtime is chosen by loading a real .ts file, node first and then bun. A
+# Yggdrasil worktree sparse-excludes `.pi/extensions/` (RULES/13); there the copy
+# under test comes from the tree's own index.
 set -u
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -23,13 +28,31 @@ fail=0
 ok()  { printf 'ok - %s\n' "$1"; }
 bad() { printf 'not ok - %s\n' "$1" >&2; fail=1; }
 
-command -v node >/dev/null 2>&1 || { printf '1..0 # skip node is absent\n'; exit 0; }
 command -v python3 >/dev/null 2>&1 || { printf '1..0 # skip python3 is absent\n'; exit 0; }
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 HOME_R="$TMP/home"
-mkdir -p "$HOME_R/state"
+mkdir -p "$HOME_R/state" "$HOME_R/hodd"   # a home is known by its hodd/
+
+# A probe with no TypeScript in it (`-e ''`) passes on a node that cannot strip any.
+printf 'const probe: number = 0;\nprocess.exit(probe);\n' > "$TMP/probe.ts"
+RUN=""
+for candidate in "node" "node --experimental-strip-types" "bun"; do
+  # shellcheck disable=SC2086
+  if $candidate "$TMP/probe.ts" >/dev/null 2>&1; then RUN="$candidate"; break; fi
+done
+[ -n "$RUN" ] || { printf '1..0 # skip no TypeScript-capable runtime (node with type stripping, or bun)\n'; exit 0; }
+
+# Only a SPARSED file (skip-worktree) is taken from the index; a deleted one stays missing.
+if git -C "$ROOT" ls-files -t -- .pi/extensions/context-left 2>/dev/null | grep -q '^S '; then
+  while IFS= read -r f; do
+    mkdir -p "$TMP/tree/$(dirname "$f")"
+    git -C "$ROOT" show ":$f" > "$TMP/tree/$f"
+  done < <(git -C "$ROOT" ls-files -- .pi/extensions/context-left .pi/extensions/lib)
+  EXT="$TMP/tree/.pi/extensions/context-left"
+  printf '# .pi/extensions/ is not checked out here: testing the copy in the index\n'
+fi
 
 # ── 1. shape: Rule 13 — a directory with an index.ts, and the logic beside it ──
 [ -f "$EXT/index.ts" ] && ok "the extension is a directory with an index.ts" \
@@ -105,7 +128,7 @@ JS
 
 printf 'session under test\n' > "$TMP/session-under-test.jsonl"
 OUT="$(cd "$TMP" && TEST_SESSION_FILE="$TMP/session-under-test.jsonl" YMIR_HOME="$HOME_R" YMIR_ROOT="$ROOT" HOME="$TMP" \
-  node "$TMP/harness.mjs" "$EXT/index.ts" 2>"$TMP/err")"
+  $RUN "$TMP/harness.mjs" "$EXT/index.ts" 2>"$TMP/err")"
 if [ -z "$OUT" ]; then
   bad "the extension loads and answers (node said: $(head -3 "$TMP/err" | tr '\n' ' '))"
 else
@@ -161,12 +184,20 @@ else
   bad "the reading is published at state/context-left/<session>.json"
 fi
 
+# The run above refused twice: a refusal belongs in its own session's file, not a shared one.
+FILES="$(ls "$HOME_R/state/context-left" 2>/dev/null | tr '\n' ' ')"
+[ "$FILES" = "session-under-test.json " ] \
+  && ok "one file per session: a refused reading is published under its own session" \
+  || bad "one file per session (got: ${FILES:-nothing})"
+
 # ── 4b. the house's own context door prefers the live reading ────────────────
 DOOR="$ROOT/bin/seat/context.sh"
 if [ -x "$DOOR" ]; then
+  # The first run's record carries a dead pid: remove it, then wait for the holder's last one.
+  rm -f "$PUB"
   ( cd "$TMP" && TEST_SESSION_FILE="$TMP/session-under-test.jsonl" HOLD_MS=20000 YMIR_HOME="$HOME_R" YMIR_ROOT="$ROOT" HOME="$TMP" \
-      node "$TMP/harness.mjs" "$EXT/index.ts" >/dev/null 2>&1 & echo $! > "$TMP/holder.pid" )
-  i=0; while [ "$i" -lt 60 ] && [ ! -s "$HOME_R/state/context-left/session-under-test.json" ]; do i=$((i+1)); sleep 0.1; done
+      $RUN "$TMP/harness.mjs" "$EXT/index.ts" >/dev/null 2>&1 & echo $! > "$TMP/holder.pid" )
+  i=0; while [ "$i" -lt 100 ] && ! grep -q '"tokens": *120000' "$PUB" 2>/dev/null; do i=$((i+1)); sleep 0.1; done
   LIVE="$(YMIR_HOME="$HOME_R" bash "$DOOR" --session "$TMP/session-under-test.jsonl" --json 2>&1)"
   case "$LIVE" in
     *"live harness reading (pi extension)"*) ok "bin/seat/context.sh prints the live extension reading, not a second count" ;;
@@ -206,7 +237,7 @@ PY
 [ $? -eq 0 ] || fail=1
 
 OUT2="$(cd "$TMP" && TEST_SESSION_FILE="$TMP/session-under-test.jsonl" YMIR_HOME="$HOME_R" YMIR_ROOT="$ROOT" HOME="$TMP" \
-  node "$TMP/harness.mjs" "$EXT/index.ts" 2>/dev/null)"
+  $RUN "$TMP/harness.mjs" "$EXT/index.ts" 2>/dev/null)"
 VOICE_OUT="$(YMIR_HOME="$HOME_R" python3 - "$VT" <<'PY' 2>&1
 import asyncio, importlib.util, sys, pathlib
 spec = importlib.util.spec_from_file_location("voice_tools", sys.argv[1])

@@ -12,7 +12,7 @@
  *   * the tool below answers from the harness's own state (`ctx.getContextUsage()`,
  *     `ctx.model.contextWindow`, `ctx.sessionManager.getEntries()`), so it never
  *     invents a window or a token count;
- *   * it PUBLISHES that reading to `<home>/hodd/state/context-left/<session>.json`
+ *   * it PUBLISHES that reading to `<home>/state/context-left/<session>.json`
  *     on every call and on every turn end, and `bin/voice/voice_tools.py` repeats
  *     the published reading instead of keeping a counter of its own.
  *
@@ -165,7 +165,7 @@ function sessionSlug(session: string): string {
 
 function publish(home: string, reading: Reading, extra: Record<string, unknown>): string {
   if (!home) return "";
-  const dir = join(home, "hodd", "state", "context-left");
+  const dir = join(home, "state", "context-left");
   const file = join(dir, `${sessionSlug(reading.session ?? "")}.json`);
   try {
     mkdirSync(dir, { recursive: true });
@@ -230,7 +230,7 @@ export default function contextLeft(pi: ExtensionAPI) {
       const { reading, file } = takeReading(ctx);
       const where = file
         ? `\npublished: ${file} (the voice repeats this reading; it keeps no counter of its own)`
-        : `\nnot published: the home is unresolved, so <home>/hodd/state/context-left/ could not be written`;
+        : `\nnot published: the home is unresolved, so <home>/state/context-left/ could not be written`;
       return { content: [{ type: "text", text: `${renderReading(reading)}${where}` }], details: undefined };
     },
   });
