@@ -45,7 +45,7 @@
 #   id: arm-tell
 #   name: Rödd
 #   does: hand a report to the arm holder's wake queue, or ask who holds the arm
-#   when: report to the helm; who holds the arm; wake the arm holder
+#   when: report to the helm; who holds the arm; wake the arm holder; wake queue
 #   run: bin/voice/rodd-arm.sh tell --from "<who>" "<line>"
 #   effect: write
 #   test: bin/voice/tests/test_rodd_arm.sh

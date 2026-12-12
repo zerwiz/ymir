@@ -41,7 +41,7 @@
 # card:
 #   id: gather
 #   does: gather finished errand branches into one push and one pull request
-#   when: gather a batch; open one pull request for several errands
+#   when: gather a batch; open one pull request for several errands; batch pr; gather branches; merge many prs
 #   run: bin/forge/gather.sh --finished
 #   effect: write, network
 #   test: .agents/tests/gather.test.sh

@@ -21,7 +21,8 @@ else (hnoss, chrome-devtools, firecrawl, trello, a hand-seated a2abridge…) is 
 
 THE PIN. The `ymir` door always names `<pin>/bin/mcp/ymir-mcp.py` with the pin as its LINK path, so an
 update that flips the link moves Hermes with it. A packet list that still names a working tree is a
-red `--check` row (`packet-list`), fixed upstream by `bin/bridge/mcp-config.sh seat`.
+red `--check` row (`packet-list`), and the seat re-points that one door. A list naming the release the pin
+resolves to is correct (that is how root configs spell it).
 
 SKILLS (§4.2 / slice 6). Hermes loads `skills.external_dirs` in every working directory, so the seat
 adds `<pin>/.agents/skills` there — the release's shelf, by the pin, with no link and no per-project
@@ -34,6 +35,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Mapping
@@ -63,6 +65,7 @@ class Plan:
     ledger: dict
     scripts: dict[str, str] = field(default_factory=dict)   # name -> text to write
     rows: list[tuple[str, str, str]] = field(default_factory=list)
+    packet_door: str = ""    # the pin path the packet list's ymir door must name, when it names another
 
     def say(self, name: str, state: str, detail: str) -> None:
         self.rows.append((name, state, detail))
@@ -113,6 +116,28 @@ def door_path(spec: Mapping) -> str:
     return next((a for a in argv if Path(a).parts[-3:] == DOOR_TAIL), "")
 
 
+def set_argument(key: str, value) -> str:
+    """The argument `hermes config set <key>` needs to store exactly `value`.
+
+    Hermes coerces the string itself and parses only list and map literals, so a JSON-encoded string is
+    stored WITH its quotes (measured 2026-12-12: every corrected url read `'"http://…"'`, and the check
+    reported drift after each seat). A string goes as it is; one Hermes would turn into something else
+    is refused, never written wrong.
+    """
+    if not isinstance(value, str):
+        return json.dumps(value)
+    word = value.strip().lower()
+    try:
+        float(word)
+        coerced = True
+    except ValueError:
+        coerced = word in ("true", "yes", "on", "false", "no", "off", "null", "none", "~") or word[:1] in ("[", "{")
+    if coerced:
+        raise C.HermesError(f"{key}: `hermes config set` would not keep {value!r} as text",
+                            "write that entry in ~/.hermes/config.yaml by hand")
+    return value
+
+
 def fingerprint(value) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()[:16]
 
@@ -159,8 +184,11 @@ def plan(config: dict, packets: Mapping[str, Mapping], ledger: dict, pin: Path,
     if listed_door is not None and is_ymir_door(listed_door):
         want_path = str(pin.joinpath(*DOOR_TAIL)) if str(pin) not in ("", ".") else ""
         have_path = door_path(listed_door)
-        if want_path and have_path != want_path:
-            p.say("packet-list", RED, f"ymir names {have_path}, not the pin {want_path} — bin/bridge/mcp-config.sh seat")
+        # The list may spell the pin as the release it resolves to today: every root config does, since pi
+        # reads the link and the release as two homes (RULES/13, PR #1044). Only another TREE is red.
+        if want_path and os.path.realpath(have_path) != os.path.realpath(want_path):
+            p.packet_door = os.path.realpath(want_path)
+            p.say("packet-list", RED, f"ymir names {have_path}, not the pinned runtime — the seat re-points it to {p.packet_door}")
 
     for name, spec in packets.items():
         want = core(hermes_shape(door_on_pin(spec, pin)))
@@ -342,7 +370,7 @@ def apply_ops(env: Mapping[str, str], ops: list[tuple[str, str, object]]) -> lis
     done: list[str] = []
     hermes = C.hermes_bin(env)
     for verb, key, value in ops:
-        argv = [hermes, "config", verb, key] + ([json.dumps(value)] if verb == "set" else [])
+        argv = [hermes, "config", verb, key] + ([set_argument(key, value)] if verb == "set" else [])
         r = C.run(argv, timeout=90, env=env)
         if not r.ok:
             raise C.HermesError(f"`hermes config {verb} {key}` exit {r.rc}: {(r.err or r.out).strip()[-200:]}"
@@ -350,6 +378,26 @@ def apply_ops(env: Mapping[str, str], ops: list[tuple[str, str, object]]) -> lis
                                 "the dated backup beside config.yaml restores the file")
         done.append(key)
     return done
+
+
+def fix_packet_door(path: Path, target: str, out) -> None:
+    """Re-point the packet list's ONE `ymir` door at the pinned release, so `--check` can pass after a seat.
+
+    Before 2026-12-12 the check refused this and named another script, so the seat's own remedy left
+    Hermes `stale` for ever. Only the door's path changes; a backup is kept.
+    """
+    doc = C.load_json(path, None)
+    spec = ((doc or {}).get("mcpServers") or (doc or {}).get("servers") or {}).get("ymir")
+    if not spec:
+        return
+    swap = lambda a: target if Path(str(a)).parts[-3:] == DOOR_TAIL else a  # noqa: E731
+    if spec.get("args"):
+        spec["args"] = [swap(a) for a in spec["args"]]
+    if spec.get("command"):
+        spec["command"] = swap(spec["command"])
+    kept = C.backup(path)
+    C.write_atomic(path, json.dumps(doc, indent=2) + "\n")
+    out(f"hermes-seat: {path}: the ymir door now names the pinned release" + (f" (backup {kept})" if kept else ""))
 
 
 def seat(env: Mapping[str, str] | None = None, *, check: bool = False, dry_run: bool = False,
@@ -387,7 +435,7 @@ def seat(env: Mapping[str, str] | None = None, *, check: bool = False, dry_run: 
         if ops:
             out(C.unified(cfg_path, dump_yaml(config or {}), dump_yaml(p.config)).rstrip("\n"))
             for verb, key, value in ops:
-                out(f"would run: hermes config {verb} {key}" + (f" '{json.dumps(value)}'" if verb == "set" else ""))
+                out(f"would run: hermes config {verb} {key}" + (f" '{set_argument(key, value)}'" if verb == "set" else ""))
         if new_ledger != old_ledger:
             out(C.unified(led_path, old_ledger, new_ledger).rstrip("\n"))
         for name, body in p.scripts.items():
@@ -397,6 +445,8 @@ def seat(env: Mapping[str, str] | None = None, *, check: bool = False, dry_run: 
         out("hermes-seat: dry run — nothing written")
         return 0
 
+    if p.packet_door:
+        fix_packet_door(C.packet_list(env), p.packet_door, out)
     if ops:
         kept = C.backup(cfg_path)
         done = apply_ops(env, ops)
@@ -410,6 +460,6 @@ def seat(env: Mapping[str, str] | None = None, *, check: bool = False, dry_run: 
         C.backup(spath)
         C.write_atomic(spath, body, mode=0o755)
         out(f"hermes-seat: script {spath}")
-    if not (ops or new_ledger != old_ledger or p.scripts):
+    if not (ops or new_ledger != old_ledger or p.scripts or p.packet_door):
         out("hermes-seat: nothing to change")
     return 0
