@@ -24,3 +24,15 @@ of the file, and every reader asks the same three predicates:
 New test cases: a named false-done record is SKIPped and exits 0; an old false-done record is not
 archived. Both fail on main's script (named record judged DEAD, exit 3; record archived), and the
 suite is 16/16 ok with the change.
+
+### Third pass: `resolved` is a word the arm knows and the sweep did not
+
+The arm ends an errand on `done:`, `resolved:`, `failed:` or `false-done:` (ERRAND_ENDED_PREFIXES in
+`src/ymir_runtime/watch.py`). The sweep's set had no `resolved`, so a record corrected to `resolved:`
+looked live to it and drew a fresh `failed: [liveness]` within the minute — measured 2026-12-12 on
+`rework-1114-a019338`, where a rework of an already-merged PR was corrected and re-opened at once.
+
+`resolved` is now in `terminal_claim()` and `standing_claim()`, and the test has a case: a record
+whose last line is `resolved:` is counted among the records left alone and is not judged (3 rows
+before the change, 2 after). This is the judge's own point on #1120 taken to the two files: a word the
+arm knows and the sweep does not is a record that gets re-opened.

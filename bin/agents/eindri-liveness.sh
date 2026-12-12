@@ -119,16 +119,19 @@ verdict_dead() {  # <id> <evidence>
 # `false-done` to two of them left the other two behind, and the judge on PR #1120 caught it:
 # `check <id>` still judged a false-done seat DEAD, and the archive began moving records it had
 # always kept. So the words are named once, here, and every reader asks.
-#   terminal  — the last status line is a verdict; nothing is left to watch
+#   terminal  — the last status line is a verdict; nothing is left to watch. `resolved` is here
+#               because the arm already treats it as ended (ERRAND_ENDED_PREFIXES in watch.py); a word
+#               the arm knows and the sweep does not is how a corrected record gets re-opened
+#               (measured 2026-12-12: a `resolved:` line was followed by a fresh `failed:` within a minute)
 #   standing  — a verdict a sweep may never overwrite: the worker's own word, or the arm's correction
 #               (`failed` is left out on purpose: that word is the sweep's own inference)
 #   owed      — terminal, and still owed to a person (an answer, a rework); never archived
 terminal_claim() {  # <claim>
-  case "${1%%:*}" in done|failed|needs-decision|paused|false-done) return 0 ;; esac
+  case "${1%%:*}" in done|resolved|failed|needs-decision|paused|false-done) return 0 ;; esac
   return 1
 }
 standing_claim() {  # <claim>
-  case "${1%%:*}" in done|needs-decision|paused|false-done) return 0 ;; esac
+  case "${1%%:*}" in done|resolved|needs-decision|paused|false-done) return 0 ;; esac
   return 1
 }
 owed_claim() {  # <claim>
