@@ -292,6 +292,17 @@ resolve_one() {  # <agent> → prints "model<TAB>source<TAB>why"; exit 3 when re
     printf '%s\t%s\t%s' "$EXPLICIT" "explicit --model" "the operator named it for this run"
     return 0
   fi
+  # AN OVERRIDE FOR ANOTHER HARNESS IS NOT THIS ONE'S (2026-12-12). `YMIR_<AGENT>_MODEL` travels with its
+  # `YMIR_<AGENT>_HARNESS`. On the heart, review-seat.service carried `YMIR_FORSETI_MODEL=opus` with
+  # `YMIR_FORSETI_HARNESS=claude` — the per-PR Claude judge's choice — and the keeper asks forseti's model for its
+  # PI seat (`--harness pi`), so this refused 'opus' and the keeper died every run. An override paired with a
+  # different harness is set aside, and the reason is printed; it is still honoured where that harness is asked.
+  local hkey hval
+  hkey="${envkey%_MODEL}_HARNESS"; hval="$(printenv "$hkey" 2>/dev/null || true)"
+  if [ -n "$envval" ] && [ -n "$hval" ] && [ -n "$HARNESS_FLAG" ] && [ "$hval" != "$HARNESS_FLAG" ]; then
+    printf 'agent-model: %s=%s is for harness %s (%s); this asks for %s — not applied\n' "$envkey" "$envval" "$hval" "$hkey" "$HARNESS_FLAG" >&2
+    envval=""
+  fi
   if [ -n "$envval" ]; then
     if listed "$envval"; then printf '%s\t%s\t%s' "$envval" "$envkey" "an environment override, honoured because this seat lists it"
     else refuse "$envkey names '$envval', which this seat's catalogue does NOT list — correct the override or name a listed model"; fi
