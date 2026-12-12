@@ -35,7 +35,7 @@ bin[45]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "dispatch-profile.sh","dispatch-profile.sh — decide which Eindri dispatch profile is ACTIVE, and","tool","tested","keep",2,277,"tested","own"
   "fleet-apply.sh","fleet-apply.sh — apply fleet-wide preferences to every registered Eindri-home.","tool","wired","keep",1,83,"unproven","own"
   "fleet-deploy.sh","fleet-deploy.sh — refresh the machine's fleet services from THIS package.","tool","wired","keep",0,116,"unproven","own"
-  "fleet-ensure.sh","fleet-ensure.sh — the role-gated RAISE (plan 42's fleet services, plan 51's","tool","tested","keep",13,1012,"tested","own"
+  "fleet-ensure.sh","fleet-ensure.sh — the role-gated RAISE (plan 42's fleet services, plan 51's","tool","wired","keep",13,1016,"unproven","own"
   "fleet-registry.sh","fleet-registry.sh — one row per seat of the fleet registry: road, arm holder, pin and how far behind, memory and","tool","wired","keep",1,266,"unproven","own"
   "fleet-status.sh","fleet-status.sh — the fleet, in one answer: every machine, the road that reached it, and its state (plan 232 R6,","tool","wired","keep",7,83,"unproven","own"
   "fleet-tell.sh","fleet-tell.sh — ONE road for talking to, and steering, any agent on any machine of the fleet.","tool","wired","keep",15,251,"unproven","own"
@@ -75,8 +75,8 @@ bin[45]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "ymir-fleet.sh","ymir-fleet.sh — FLEET MODE, one command for npm users.","tool","wired","keep",0,19,"no-caller","own"
   "ymir-platform.sh","ymir-platform.sh — the portability layer.","tool","tested","keep",50,370,"tested","exempt"
 
-**Tally.** verdict: wired=35, tested=10
+**Tally.** verdict: wired=36, tested=9
 
 **Tally.** disposition: keep=45
 
-**Tally.** state: unproven=32, tested=10, no-caller=2, forward=1
+**Tally.** state: unproven=33, tested=9, no-caller=2, forward=1
