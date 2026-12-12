@@ -142,7 +142,8 @@ Scale (reference — fluid via clamp()):
 |---|---|---|
 | s-mono-s | 12 / 16 | timestamps, badges |
 | s-mono-m | 14 / 20 | telemetry, task IDs |
-| s-mono-l | 18 / 24 | hero metrics (traceability index) |
+| s-mono-l | 18 / 24 | hero metrics (traceability index), section heads |
+| s-title | 22 / 28 | view and card titles, a sidebar's name: above a heading, below display |
 | s-display | 28–44 / 1.1 | realm/page titles |
 | s-body | 15 / 22 | descriptions |
 | s-caption | 13 / 18 | secondary notes |
@@ -377,3 +378,6 @@ All components read tokens from `tokens.css`; color-only states are forbidden
 - **2026-12-12** — the design steward (Eindri, heimdall), at the helm's word (*"Bilskirnir does not load the house
   fonts … Vendor the fonts with the cloth"*): §4.1 says the faces are served from `fonts.css` and `fonts/`, and §8
   lists them. Source: plan 259 §15.15.
+- **2026-12-12** — the design steward (Eindri, heimdall), at the operator's word (*"Build all"*), relayed by the helm:
+  §4.1 gains `s-title` (22 / 28) between `s-mono-l` (18) and `s-display` (28–44), so view and card titles keep their
+  size when they move off pixel values; `s-mono-l` is named for section heads too. Source: plan 259 §15.15.
