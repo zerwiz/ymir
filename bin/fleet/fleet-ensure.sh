@@ -888,6 +888,15 @@ raise_canary() {
     || say "fleet: canary — NOT ARMED: the unit did not start (systemctl --user status ymir-canary)"
 }
 
+# The registry (plan 312) stands on the heart: the timer writes the index, the service answers from it.
+raise_registry() {
+  case " $AUTOBOOT_HOST_ROLES " in *" heart "*) ;; *) return 0 ;; esac
+  { bash "$SCRIPT_DIR/../engine/units.sh" write registry-write \
+      && bash "$SCRIPT_DIR/../engine/units.sh" write ymir-registry \
+      && systemctl --user enable --now registry-write.timer ymir-registry.service; } \
+    || say "fleet: registry — NOT ARMED: a unit did not start (systemctl --user status ymir-registry registry-write.timer)"
+}
+
 # The seat lock stands on every seat that hosts a helm, written from the register (config/units.yaml).
 # A transient unit of the same name (systemd-run) shadows the written file, so it is stopped first.
 raise_seat_lock() {
@@ -960,6 +969,7 @@ ensure() {
   raise_home_backup
   raise_seat_lock
   raise_canary
+  raise_registry
   raise_verify "$owed"
 }
 

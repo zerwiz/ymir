@@ -287,7 +287,7 @@ for d in [top] + list((top.get("Foreground") or {}).values()):
                 print("%s%s\tstatic\t%s" % (port, path, "a path" if h.get("Path") else "a fixed text"))
 ' 2>/dev/null)
 fi
-RECORD_PORTS=" ${YMIR_MCP_WELL_PORT:-8317} ${YMIR_CARDS_PORT:-8318} ${YMIR_MCP_SKILLS_PORT:-8319} ${YMIR_MCP_TICKETS_PORT:-8320} ${YMIR_MCP_SNOTRA_PORT:-8321} ${YMIR_HOME_DOOR_PORT:-8324} ${YMIR_A2A_DIRECTORY_PORT:-7777} "  # allow-port: the home door, ymir/resolve.py
+RECORD_PORTS=" ${YMIR_MCP_WELL_PORT:-8317} ${YMIR_CARDS_PORT:-8318} ${YMIR_MCP_SKILLS_PORT:-8319} ${YMIR_MCP_TICKETS_PORT:-8320} ${YMIR_MCP_SNOTRA_PORT:-8321} ${YMIR_HOME_DOOR_PORT:-8324} ${YMIR_REGISTRY_PORT:-11752} ${YMIR_A2A_DIRECTORY_PORT:-7777} "  # allow-port: the home door and the registry, ymir/resolve.py
 while IFS= read -r addr; do
   [ -n "$addr" ] || continue
   case "$RECORD_PORTS" in *" ${addr##*:} "*) ;; *) continue ;; esac
