@@ -220,7 +220,14 @@ materialize_tools() {
   # ships in tools/tickets-mcp/package.json + its lockfile; install it with scripts OFF, and
   # only when the lockfile changed or the SDK is missing.
   if [ -f "$DST/package-lock.json" ] && command -v npm >/dev/null 2>&1; then
-    if [ ! -d "$DST/node_modules/@modelcontextprotocol/sdk" ] || ! cmp -s "$DST/package-lock.json" "$DST/node_modules/.package-lock.json.deployed" 2>/dev/null; then
+    # Every DECLARED dependency must stand, not only the MCP SDK (2026-12-12): Ratatoskr's `@a2a-js/sdk` was
+    # missing on the heart while this check, looking at one package, said all was installed.
+    _missing=""
+    _missing="$(python3 -c 'import json,os,sys
+d=sys.argv[1]
+for k in json.load(open(os.path.join(d,"package.json"))).get("dependencies",{}):
+    if not os.path.isdir(os.path.join(d,"node_modules",k)): print(k)' "$DST" 2>/dev/null | head -1)"
+    if [ -n "$_missing" ] || [ ! -d "$DST/node_modules/@modelcontextprotocol/sdk" ] || ! cmp -s "$DST/package-lock.json" "$DST/node_modules/.package-lock.json.deployed" 2>/dev/null; then
       if ( cd "$DST" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund >/dev/null 2>&1 ); then
         cp -f "$DST/package-lock.json" "$DST/node_modules/.package-lock.json.deployed" 2>/dev/null || true
       else
