@@ -959,6 +959,13 @@ ensure() {
   # Every raise re-measures this machine (the scheduler's 15-minute tick keeps it current): the fleet registry
   # is derived from these records, so a seat with none is a seat nothing knows about.
   bash "$SCRIPT_DIR/machine-record.sh" write || say "fleet: the capability record was not written (bin/fleet/machine-record.sh write)" >&2
+  # Each seat writes only its own record, so this one also asks the others; the tick keeps both current.
+  (cd "$SCRIPT_DIR/../.." && python3 -m ymir fleet collect) \
+    || say "fleet: capability records — a seat could not be read (ymir fleet collect)" >&2
+  _cron="${YMIR_HOME:-$HOME/Documents/ymirhome}/config/cron.yaml"
+  [ ! -f "$_cron" ] || grep -Eq '^[^#]*nornir-job-fleet-jobs\.sh' "$_cron" \
+    || say "fleet: capability records — NOT ARMED: no tick in $_cron (add: @every:15 bin/time/nornir-job-fleet-jobs.sh)"
+  unset _cron
   linger_assert || return 1
   retire_manual_stack
   wire_mcp

@@ -89,8 +89,9 @@ is `PUSH REFUSED: <branch> — <why>`, and the arm gets one wake naming the bran
 opens with the same words.
 
 **The daily landing clock.** `bin/time/saga-land-warnings.sh --clock`, run once a day by cron, names every
-errand that finished more than 24 hours ago with no pull request. All of them go into one wake, and each errand is
-named only once.
+errand that finished more than 24 hours ago with no pull request, a failed one included. All of them go into one
+wake, and each errand is named only once. An errand whose worker left no record, or no report, is read from git: its
+own branch. A judge has no branch to land. By hand: `ymir landing clock --dry-run`.
 
 **A worker branch pushed with no pull request.** A branch named `eindri/<id>` (or `agent/*`,
 `claude/*`) that is on `origin`, older than four hours, and carries no PR — or a PR that was closed
@@ -130,4 +131,5 @@ The rows are printed by `bin/time/saga-land-warnings.sh`, which you can run by h
   (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
 - **2026-11-14** — a LANDING section was added: the digest names worker branches pushed with no PR and commits that exist on no remote (plan 293 part 3).
 - **2026-11-25** — Hermes is named among the harnesses that speak the head (its session hook, `bin/seat/hermes-session-hook.sh`, plan 372).
+- **2026-12-12** — errand wave1-1-12-landing-clock (queue row 1.12): the clock reads git when there is no record, counts failed errands, and answers as `ymir landing`.
 - **2026-12-11** — errand work-lands (plan 410 Part A): owed pushes first in the head and the landing section; a refused push wakes the arm with its branch; the daily landing clock (`--clock`).

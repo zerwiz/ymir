@@ -15,6 +15,8 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n'
 HERE="$(CDPATH='' command cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 rc=0
 bash "$HERE/../fleet/machine-record.sh" write >/dev/null 2>&1 || { echo "fleet-jobs: the machine record could not be written (bin/fleet/machine-record.sh write)" >&2; rc=1; }
+# The other seats' records: each seat writes only its own, so this one asks them (queue row 1.15).
+seats="$(cd "$HERE/../.." && python3 -m ymir fleet collect 2>&1)" || { echo "fleet-jobs: a seat's record could not be read (ymir fleet collect): ${seats:0:400}" >&2; rc=1; }
 out="$(bash "$HERE/../fleet/job.sh" stalls --tell 2>&1)" || { echo "fleet-jobs: job.sh stalls failed: ${out:0:200}" >&2; rc=1; }
 printf '%s\n' "$out" | head -20
 exit "$rc"

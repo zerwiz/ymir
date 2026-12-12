@@ -54,7 +54,7 @@ def test_no_verb_is_usage_exit_2(capsys):
 
 
 @pytest.mark.parametrize("words", [
-    ["sessions"], ["work"], ["projects"], ["hermes"], ["wait-worker"], ["doctor", "hermes"],
+    ["sessions"], ["work"], ["projects"], ["landing"], ["hermes"], ["wait-worker"], ["doctor", "hermes"],
 ])
 def test_every_verb_the_pages_name_answers_help(tmp_path, words):
     done = subprocess.run([str(ROOT / "bin" / "ymir"), *words, "--help"], cwd=tmp_path,
