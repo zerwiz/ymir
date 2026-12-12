@@ -14,9 +14,11 @@
 # What it never does: start a second pi while one stands in the arm's pane, take the channel from a
 # live session, take the session lock from a live holder, or kill anything.
 #
-# The arm is a pi pane in the herdr workspace labelled "arm", started by bin/seat/pi-launcher.sh. The
-# seat-lock holder unit, where a machine has one (bin/seat/lock-hold.sh), is stopped while the new pi
-# takes the lock and started again afterwards: it waits behind the arm and takes over if the arm ends.
+# The arm is a pi pane in the herdr workspace labelled "arm", started by bin/seat/pi-launcher.sh. Its
+# pane is recorded as the helm's (<state>/.pi-helm-pane), which is what lets its pi take a free lock.
+# The seat-lock holder unit, where a machine has one (bin/seat/lock-hold.sh), is stopped while the arm's
+# pi takes the lock (a new pi, or a live one that stands without it) and started again afterwards: it
+# waits behind the arm and takes over if the arm ends.
 # The channel is pi's Telegram seat; a machine with no channel configured seats the arm without one.
 #
 # Env (all optional):
@@ -32,7 +34,7 @@ set -u
 VERSION="1.0.0"
 case "${1-}" in
   -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  -h|--help|"") sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help|"") sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 esac
 SCRIPT_DIR="$(CDPATH='' cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(dirname "$(dirname "$SCRIPT_DIR")")"
@@ -99,6 +101,41 @@ for p in json.load(sys.stdin)["result"]["process_info"]["foreground_processes"]:
     if "pi" in (p.get("name"), os.path.basename(argv[0])): print(p["pid"]); break' 2>/dev/null
 }
 
+# THE ARM IS NAMED THE HELM BEFORE IT IS ASKED TO TAKE THE LOCK (2026-12-12). pi does not take a free
+# session lock at session start: gna-pi-watch's keeper takes it only for a session that is already the
+# helm, and a fresh pi is the helm only when `<state>/.pi-helm-pane` names its herdr pane. That file is
+# written by a pi that has armed, so a new arm never armed, never wrote it, and never took the lock:
+# on the heart the lock stood empty for three minutes, then the stand-in took it back and the unit
+# restarted 46 times. This seat names the arm's pane, because this seat is what makes the pane the arm.
+helm_pane_file() {  # where gna-pi-watch reads the helm's pane: ${BROKK_STATE_OVERRIDE:-<home>/state}
+  local home=""
+  if [ -z "${BROKK_STATE_OVERRIDE:-}" ]; then
+    . "$ROOT/bin/vault/hoard-lib.sh" 2>/dev/null && ymir_home_root home
+    [ -n "$home" ] || return 1
+  fi
+  printf '%s/.pi-helm-pane\n' "${BROKK_STATE_OVERRIDE:-$home/state}"
+}
+
+name_helm_pane() {  # <pane> — record the arm's pane as the helm's, so its pi takes a free lock
+  local f
+  f="$(helm_pane_file)" || { say "WARNING: no home to record the arm's pane in"; return 1; }
+  mkdir -p "$(dirname "$f")" && printf '%s\n' "$1" >"$f"
+}
+
+lock_file() {  # the session-lock path lock-hold.sh resolves
+  bash "$ROOT/bin/seat/lock-hold.sh" --status 2>/dev/null | awk -F'"' '/^ *"/ {print $2; exit}'
+}
+
+# Only the stand-in: the lock-hold.sh placeholder, with no live arm child (`<lock>.child`) behind it.
+# It holds the lock while no session does and yields when it is parked; a session is never taken from.
+is_placeholder() {  # <pid>
+  local lf child
+  ps -o args= -p "$1" 2>/dev/null | grep -q 'seat/lock-hold\.sh' || return 1
+  lf="$(lock_file)"; child="$(cat "${lf:-/nonexistent}.child" 2>/dev/null)"
+  case "$child" in ''|*[!0-9]*) return 0 ;; esac
+  ! kill -0 "$child" 2>/dev/null
+}
+
 # ── seat ─────────────────────────────────────────────────────────────────────
 RESTORE_LOCK=0
 restore_lock_unit() {
@@ -149,7 +186,7 @@ ensure() {
     fi
     made="$pane"
     [ -n "$pane" ] || { say "no pane to seat pi in (herdr would not open a tab in ${ws:-a new arm workspace})"; return 1; }
-    # the lock is taken once, at session start: it must be free before pi starts
+    # the lock must be free before pi starts: its keeper takes it once the pane is named the helm's
     park_lock_unit
     owner="$(lock_owner)"
     if [ -n "$owner" ]; then
@@ -159,8 +196,21 @@ ensure() {
     mkdir -p "$(dirname "$LAUNCH")"
     bash "$ROOT/bin/seat/pi-launcher.sh" write "$HOUSE" "$LAUNCH" >/dev/null ||
       { say "the launcher refused"; restore_lock_unit; return 1; }
+    name_helm_pane "$pane"
     herdr pane run "$pane" "bash $(printf '%q' "$LAUNCH")" >/dev/null
     for _ in $(seq 60); do pid="$(pane_pi "$pane")"; [ -n "$pid" ] && break; nap 2; done
+  else
+    # THE REUSE PATH TAKES A LOCK ONLY THE STAND-IN HOLDS (2026-12-12). A live arm pi that does not hold
+    # the lock was left to wait 180 s for a take that never came, then the unit failed and restarted,
+    # for ever. When nobody holds the lock, or only the stand-in does, the arm's pane is named the
+    # helm's and the stand-in is parked: pi's keeper takes the lock within seconds, in the same session,
+    # with its channel untouched. A lock another live session holds is still never taken.
+    owner="$(lock_owner)"
+    if [ "$owner" != "$pid" ] && { [ -z "$owner" ] || is_placeholder "$owner"; }; then
+      say "pi $pid stands in the arm's pane without the lock (owner: ${owner:-none}); handing it the lock"
+      name_helm_pane "$pane"
+      park_lock_unit
+    fi
   fi
   if [ -z "$pid" ]; then
     say "pi did not start in ${pane:-no pane}"

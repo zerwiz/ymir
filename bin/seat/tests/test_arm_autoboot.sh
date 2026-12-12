@@ -20,7 +20,7 @@ if [ -z "${ARM_TEST_CLEAN:-}" ]; then
   exec env -i ARM_TEST_CLEAN=1 PATH="$PATH" LANG="${LANG:-C.UTF-8}" bash "${BASH_SOURCE[0]}" "$@"
 fi
 T="$(mktemp -d)"
-cleanup() { for f in "$T"/pids/*; do [ -e "$f" ] && kill "$(basename "$f")" 2>/dev/null; done; rm -rf "$T"; }
+cleanup() { [ -n "${STUB_T:-}" ] && systemctl --user stop ymir-seat-lock.service 2>/dev/null; for f in "$T"/pids/*; do [ -e "$f" ] && kill "$(basename "$f")" 2>/dev/null; done; rm -rf "$T"; }
 trap cleanup EXIT
 
 pass=0; fail=0
@@ -64,11 +64,28 @@ case "$1 $2" in
     [ "$3" = "wA:g0" ] && { echo '{"error":{"code":"pane_not_found","message":"pane wA:g0 not found"}}'; exit 1; }
     case "$4" in
       /telegram-connect) [ -e "$STUB_T/deaf" ] || "$STUB_T/stubs/hold-channel" "$(cat "$S/pi")" ;;
-      *) sleep 120 >/dev/null 2>&1 & p=$!; : >"$STUB_T/pids/$p"; echo "$p" >"$S/pi"; echo "$3" >"$S/pi-pane"
-         # the session start of a real pi takes the lock when it is free
-         [ -s "$BROKK_MACHINE_STATE_DIR/brokk.lock" ] || echo "$p" >"$BROKK_MACHINE_STATE_DIR/brokk.lock" ;;
+      *) "$STUB_T/stubs/fake-pi" "$3" >/dev/null 2>&1 & p=$!; : >"$STUB_T/pids/$p"; echo "$p" >"$S/pi"; echo "$3" >"$S/pi-pane" ;;
     esac ;;
 esac
+STUB
+# A pi as gna-pi-watch really is (2026-12-12): its session start does NOT take the lock. Its keeper takes a
+# lock that is free, dead, or held only by the lock-hold.sh stand-in with no live arm child (lockIsFree,
+# lockOwnership), and only while <state>/.pi-helm-pane names its own pane (isRememberedHelmPane). The old
+# stand-in took a free lock at session start, which is why this file passed while the heart's arm never
+# held the lock.
+cat >"$T/stubs/fake-pi" <<'STUB'
+#!/usr/bin/env bash
+pane=$1; L="$BROKK_MACHINE_STATE_DIR/brokk.lock"; HP="${BROKK_STATE_OVERRIDE:-$YMIR_HOME/state}/.pi-helm-pane"
+for _ in $(seq 1200); do
+  if [ "$(cat "$HP" 2>/dev/null)" = "$pane" ]; then
+    o="$(cat "$L" 2>/dev/null)"; c="$(cat "$L.child" 2>/dev/null)"
+    if [ "$o" != "$$" ] && { [ -z "$o" ] || ! kill -0 "$o" 2>/dev/null ||
+         { ps -o args= -p "$o" | grep -q 'seat/lock-hold\.sh' && ! { [ -n "$c" ] && kill -0 "$c" 2>/dev/null; }; }; }; then
+      echo "$$" >"$L"; awk '{print $22}' "/proc/$$/stat" >"$L.starttime"; rm -f "$L.child"
+    fi
+  fi
+  sleep 0.1
+done
 STUB
 cat >"$T/stubs/hold-channel" <<'STUB'
 #!/usr/bin/env bash
@@ -80,6 +97,20 @@ cat >"$T/stubs/systemctl" <<'STUB'
 echo "systemctl $*" >>"$STUB_T/calls"
 case "$*" in
   *"cat ymir-seat-lock.service"*) [ -e "$STUB_T/has-lock-unit" ] ;;
+  # the seat-lock unit runs the REAL bin/seat/lock-hold.sh, as its own session; stopping it ends it the way
+  # systemd does (the whole group), so its TERM trap releases the lock at once
+  *"stop ymir-seat-lock"*)
+    h="$(cat "$STUB_T/lockhold" 2>/dev/null)"; rm -f "$STUB_T/lockhold"
+    if [ -n "$h" ] && kill -0 "$h" 2>/dev/null; then
+      kill $(ps -o pid= --ppid "$h") "$h" 2>/dev/null
+      for _ in $(seq 50); do kill -0 "$h" 2>/dev/null || break; sleep 0.1; done
+    fi ;;
+  *"start --no-block ymir-seat-lock"*)
+    [ -e "$STUB_T/has-lock-unit" ] || exit 0
+    h="$(cat "$STUB_T/lockhold" 2>/dev/null)"; [ -n "$h" ] && kill -0 "$h" 2>/dev/null && exit 0
+    bash -c 'export BROKK_SESSION_PID=$$; exec bash "$0"' "$STUB_ROOT/bin/seat/lock-hold.sh" >/dev/null 2>&1 &
+    echo "$!" >"$STUB_T/lockhold"; : >"$STUB_T/pids/$!"
+    for _ in $(seq 50); do [ -s "$BROKK_MACHINE_STATE_DIR/brokk.lock" ] && break; sleep 0.1; done ;;
   *is-active*) echo inactive ;;
   *is-enabled*) echo enabled ;;
 esac
@@ -102,7 +133,7 @@ printf '%s\n' "$1" >>"$STUB_T/sent"
 STUB
 printf '#!/usr/bin/env bash\nexit 0\n' >"$T/stubs/pi"
 chmod +x "$T/stubs"/*
-export STUB_T="$T" PATH="$T/stubs:$PATH"
+export STUB_T="$T" STUB_ROOT="$ROOT" PATH="$T/stubs:$PATH"
 
 ROLE="$ROOT/bin/fleet/role.sh"; ARM="$ROOT/bin/seat/arm-seat.sh"; WATCH="$ROOT/bin/seat/arm-watch.sh"
 fleet() { printf '%s\n' "$1" >"$REG"; }
@@ -156,9 +187,12 @@ t "unreadable registry: nothing written" [ ! -e "$U/ymir-arm.service" ]
 # ── 3 · seating ──────────────────────────────────────────────────────────────
 LOCK="$BROKK_MACHINE_STATE_DIR/brokk.lock"
 channel() { mkdir -p "$HOME/.pi/agent"; echo '{"profiles":{"default":{"botToken":"x","allowedUserId":1}}}' >"$HOME/.pi/agent/telegram.json"; }
+HELM_PANE="$YMIR_HOME/state/.pi-helm-pane"
 clear_seat() {
+  systemctl --user stop ymir-seat-lock.service
   for f in "$T"/pids/*; do [ -e "$f" ] && kill "$(basename "$f")" 2>/dev/null; done
-  rm -rf "$T/pids"/* "$T/herdr"/* "$LOCK" "$LOCK.starttime" "$HOME/.pi" "$T/deaf" "$T/has-lock-unit"; : >"$T/calls"
+  rm -rf "$T/pids"/* "$T/herdr"/* "$LOCK" "$LOCK.starttime" "$LOCK.child" "$HELM_PANE" "$HOME/.pi" "$T/deaf" "$T/has-lock-unit"
+  : >"$T/calls"
 }
 # pi-launcher needs a seat tree (a worktree hides its own): the house under test is a stand-in
 export YMIR_ARM_HOUSE="$T/house"; mkdir -p "$YMIR_ARM_HOUSE/.pi/extensions/one"; : >"$YMIR_ARM_HOUSE/.pi/extensions/one/index.ts"
@@ -169,6 +203,9 @@ rm -f "$REG"; clear_seat; channel; : >"$T/has-lock-unit"
 OUT="$(bash "$ARM" ensure 2>&1)"; rc=$?; t "heart: the arm is seated" [ $rc -eq 0 ]
 PI="$(cat "$T/herdr/pi" 2>/dev/null)"
 t "heart: pi holds the lock" [ "$(cat "$LOCK" 2>/dev/null)" = "$PI" ]
+t "heart: the arm's pane is named the helm's, which is what lets pi take the lock" [ "$(cat "$HELM_PANE" 2>/dev/null)" = "$(cat "$T/herdr/pi-pane")" ]
+t "heart: the stand-in, started again, waits behind the arm" \
+  bash -c 'h="$(cat "$0")"; kill -0 "$h" && [ "$(cat "$1")" = "$2" ]' "$T/lockhold" "$LOCK" "$PI"
 has "channel connected to pid $PI" "heart: the channel is connected"
 t "heart: the lock holder is parked before pi and started again after" bash -c 'grep -nE "stop ymir-seat-lock|pane run|start --no-block ymir-seat-lock" "$0" | head -3 | tr "\n" " " | grep -q "stop ymir-seat-lock.*pane run.*start --no-block"' "$T/calls"
 t "heart: the pane runs the launcher of the house" grep -q "house/\.pi/extensions/one" "$XDG_CACHE_HOME/ymir/arm-launch.sh"
@@ -199,6 +236,37 @@ t "a ghost first pane: nothing is run in the ghost" bash -c '! grep -q "pane run
 t "a ghost first pane: pi stands in a fresh tab of the arm's workspace" \
   bash -c 'grep -q "tab create --workspace wA" "$0" && grep -q "^wA:p[0-9]" "$1"' "$T/calls" "$T/herdr/pi-pane"
 : >"$T/calls"; OUT="$(bash "$ARM" ensure 2>&1)"; has "already seated" "a ghost first pane: the next run finds the live pi pane"
+
+# the heart, 2026-12-12: pi 4038986 stood in the arm's pane with the channel, the stand-in held the lock, and
+# every pass of the unit took the reuse path, waited 180 s for a take that never came, failed and restarted.
+# The live pi is handed the lock in its own session: no second pi, nothing typed, the channel kept.
+reuse_seat() {  # a live pi in the arm's pane with the channel, the lock held by the stand-in, no helm pane named
+  clear_seat; channel; : >"$T/has-lock-unit"; : >"$T/herdr/ws"
+  herdr pane run wA:p1 'bash launch' >/dev/null; PI="$(cat "$T/herdr/pi")"; "$T/stubs/hold-channel" "$PI"
+  systemctl --user start --no-block ymir-seat-lock.service; HOLD="$(cat "$T/lockhold")"; : >"$T/calls"
+}
+reuse_seat; sleep 0.5
+t "reuse: the stand-in holds the lock and the live pi does not take it by itself" [ "$(cat "$LOCK")" = "$HOLD" ]
+OUT="$(bash "$ARM" ensure 2>&1)"; rc=$?
+t "reuse: a live arm without the lock is seated whole" [ $rc -eq 0 ]
+has "handing it the lock" "reuse: the hand-over is named"
+t "reuse: the same pi holds the lock (no second pi, no restart)" bash -c '[ "$(cat "$0")" = "$1" ] && kill -0 "$1"' "$LOCK" "$PI"
+t "reuse: nothing is typed into the arm's pane" bash -c '! grep -q "pane run" "$0"' "$T/calls"
+t "reuse: the channel stays with the same pi" grep -q "\"pid\":$PI" "$HOME/.pi/agent/tmp/pi-telegram/state.json"
+t "reuse: the stand-in is parked, then started again behind the arm" \
+  bash -c 'grep -n "ymir-seat-lock" "$0" | grep -E "stop|start" | tr "\n" " " | grep -q "stop ymir-seat-lock.*start --no-block"' "$T/calls"
+: >"$T/calls"; OUT="$(bash "$ARM" ensure 2>&1)"; has "already seated" "reuse: the next pass finds the arm whole"
+
+reuse_seat; sleep 60 >/dev/null 2>&1 & C=$!; : >"$T/pids/$C"; echo "$C" >"$LOCK.child"
+OUT="$(bash "$ARM" ensure 2>&1)"
+t "reuse: a stand-in with a live arm child behind it is not taken" [ "$(cat "$LOCK")" = "$HOLD" ]
+t "reuse: …and not parked" bash -c '! grep -q "stop ymir-seat-lock" "$0"' "$T/calls"
+
+reuse_seat; systemctl --user stop ymir-seat-lock.service; : >"$T/calls"
+sleep 60 >/dev/null 2>&1 & O=$!; : >"$T/pids/$O"; echo "$O" >"$LOCK"; rm -f "$LOCK.starttime"
+OUT="$(bash "$ARM" ensure 2>&1)"; t "reuse: a lock another live session holds: the unit fails" [ $? -eq 1 ]
+t "reuse: …the lock stays theirs" [ "$(cat "$LOCK")" = "$O" ]
+t "reuse: …and nothing is parked or named" bash -c '! grep -q "stop ymir-seat-lock" "$0" && [ ! -e "$1" ]' "$T/calls" "$HELM_PANE"
 
 clear_seat; channel; sleep 60 >/dev/null 2>&1 & O=$!; : >"$T/pids/$O"; "$T/stubs/hold-channel" "$O"
 OUT="$(bash "$ARM" ensure 2>&1)"; t "a live foreign channel holder: refused" [ $? -eq 1 ]
