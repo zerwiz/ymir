@@ -874,6 +874,12 @@ def verify_record(
             return done.returncode, (done.stdout or "").strip()
         return _git(runner, repo, *args)
 
+    if git("rev-parse", "--git-dir")[0] != 0:
+        # The path exists but is not a readable repository: a worktree whose owning release was
+        # pruned answers git's "not a git repository" exactly as a missing commit does, and a
+        # claim git cannot READ is not a lie (measured 2026-12-12: three finished reviews were
+        # corrected to false-done over a worktree link into a retired release).
+        return None
     if git("cat-file", "-e", f"{sha}^{{commit}}")[0] != 0:
         if unreachable:
             return None

@@ -21,3 +21,17 @@ The arm read a `done:` against git and called "nothing committed" a false done. 
   pass after it; `test_a_ship_done_with_nothing_committed_is_still_a_check` passes on both, so the
   exemption did not widen.
 - `PYTHONPATH=src python3 -m unittest ymir_runtime.tests.test_watch` — 129 tests, OK.
+
+### Second fault in the same file: a repo the arm cannot read is not a lie
+
+`verify_record()` read a failed `git cat-file` as proof that the claimed commit does not exist. But a
+worktree whose owning release directory was pruned keeps its path and loses its `.git` link, so git
+answers "not a git repository" — the same exit code as a missing object. Measured 2026-12-12: three
+finished reviews (`pr-zerwiz--ymir-1001/1044/1046-review`) were corrected to `false-done` over a
+worktree pointing into a retired release.
+
+`verify_record()` now asks `git rev-parse --git-dir` first and returns `None` — cannot judge — when the
+repo is unreadable, exactly as the docstring already promised for a machine that does not answer.
+`test_a_repo_the_arm_cannot_read_is_not_a_lie` builds a directory that is not a repository: the claim
+stands and no wake is raised; on the code before this change the same case raised
+`false-done … does not hold`. The suite is 130 tests, OK.

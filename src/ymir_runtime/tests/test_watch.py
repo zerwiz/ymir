@@ -1005,6 +1005,17 @@ class HonestReportTest(ArmTestCase):
         self.assertTrue(self.status_tail("probe").startswith("false-done: "), "the status names it by name")
         self.assertEqual(watch.raise_line(self.paths, runner=self.herdr({})), "", "one wake per claim")
 
+    def test_a_repo_the_arm_cannot_read_is_not_a_lie(self) -> None:
+        # A worktree whose owning release is pruned keeps its directory but loses its .git link:
+        # git answers "not a git repository", which read as "the sha is absent" and corrected three
+        # finished reviews to false-done on 2026-12-12. An unreadable repo proves nothing.
+        hollow = self.tmp / "hollow-worktree"
+        hollow.mkdir()
+        self.errand("probe", "done: committed", worktree=str(hollow), mode="batch")
+        self.report("probe", "## Record\ncommit: deadbeef1 invented\nwhere: local only\n")
+        self.assertEqual(watch.raise_line(self.paths, runner=self.herdr({})), "")
+        self.assertTrue(self.status_tail("probe").startswith("done:"), "the claim stands: it was never judged")
+
     def test_the_base_commit_pasted_as_the_record_is_nothing_committed(self) -> None:
         work = self.repo(commits=0, push=False, branch="eindri/probe")
         self.errand("probe", "done: committed", worktree=str(work), mode="batch")
