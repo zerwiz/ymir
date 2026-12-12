@@ -73,6 +73,15 @@ grep -q 'export default 2' "$E/.pi/extensions/one.ts" 2>/dev/null && ok "the loc
 out="$(loader "$R" --seal)"; rc=$?
 [ "$rc" = 0 ] && [ -d "$R/.pi/extensions" ] && ok "--seal in the seated tree itself changes nothing" || bad "--seal in the seat: rc $rc, $out"
 
+# ── 2b. the seated tree reached through a symlink is the seated tree (heimdall, 2026-12-12) ──
+# The seat root is recorded as the release's real path and the check is run from ~/ymir-runtime, a symlink to it;
+# the two spellings must not make the pin "a worktree of the seat that carries its OWN .pi/extensions".
+ln -s "$R" "$t/runtime-link"
+st="$(state_of "$t/runtime-link")"
+[ "$st" = own ] && ok "the seated tree through a symlink is its own home, not a shared copy" || bad "through a symlink the seat reads: $st"
+loader "$t/runtime-link" --check | grep -q "carries its OWN" && bad "--check through a symlink blames the pin for its own extensions" \
+  || ok "--check through a symlink does not blame the pin"
+
 # ── 3. herdr-run's re-attach road seals ───────────────────────────────────────
 sed -n '/show-ref --verify --quiet "refs\/heads\/yggdrasil\/\$NAME"/,/^        else/p' "$root/bin/seat/herdr-run.sh" \
   | grep -q 'valknut-load.sh" --seal' && ok "herdr-run's re-attach road seals the worktree it makes" \
