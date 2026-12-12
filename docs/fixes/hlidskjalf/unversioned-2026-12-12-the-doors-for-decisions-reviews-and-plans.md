@@ -26,7 +26,8 @@ never a collector of its own. Three facts the apps need were not in the gate's a
 - **`/api/plans?scope=all`**: runs `plans-state.sh --json` (cached a minute) and answers every plan with its state, the
   evidence for it, realm and project, and `library`, the path Bilskirnir's Library opens. `/api/plans` without the
   parameter is unchanged.
-- **Docs**: `docs/features/the-fleet-views.md` gains the three shapes.
+- **Docs**: `docs/features/the-fleet-views.md` gains the three shapes. The woven indexes (`bin/*/INDEX.md`) are
+  rewritten from the tree for the new test and callers.
 
 ### Proof
 
