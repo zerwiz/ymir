@@ -40,6 +40,7 @@ mkdir -p "$REPO/bin/agents" "$REPO/bin/vault" "$REPO/.pi" "$REPO/RULES" \
          "$REPO/.agents/skills" "$REPO/.agents/skills-local"
 cp "$IDX" "$REPO/bin/agents/skill-index.sh"
 cp "$FIND" "$REPO/bin/agents/skill-find.sh"
+cp "$ROOT/bin/agents/skill_rank.py" "$REPO/bin/agents/skill_rank.py"
 chmod +x "$REPO/bin/agents/"*.sh
 printf '#!/usr/bin/env bash\nymir_home_root() { printf -v "$1" %%s "${YMIR_HOME:-/nonexistent}"; }\n' \
   > "$REPO/bin/vault/hoard-lib.sh"
@@ -261,6 +262,47 @@ if bash "$RFIND" --check 2>&1 >/dev/null | grep -q 'nodesc/SKILL.md'; then
   ok "skill-find --check names an unfindable skill"
 else
   bad "skill-find --check did not name a skill with no description"
+fi
+
+# ── 7. every harness sees the root skill, and --check never calls a blind one current ──
+mkdir -p "$HOME/.codex" "$HOME/.config/opencode" "$HOME/.hermes"
+rm -f "$HOME/.codex/skills/ymir"
+if bash "$RIDX" --harness-skills | grep -q "^codex$(printf '\t')absent" \
+   && bash "$RIDX" --root-check 2>/dev/null | grep -q '^codex: ymir skill absent'; then
+  ok "a harness with no ymir skill is reported absent"
+else
+  bad "a harness with no ymir skill was not reported absent"
+fi
+bash "$RIDX" --root >/dev/null 2>&1
+missing=""
+for d in .claude/skills .codex/skills .config/opencode/skills .hermes/skills; do
+  [ -r "$HOME/$d/ymir/SKILL.md" ] || missing="$missing $d"
+done
+if [ -z "$missing" ] && ! bash "$RIDX" --harness-skills | grep -q absent; then
+  ok "--root seats the ymir skill for claude, codex, opencode and hermes"
+else
+  bad "--root left these without the ymir skill:$missing"
+fi
+
+# ── 8. the box already holds a name a sync client wrote again: nothing lost, check reaches green ──
+box="$XDG_DATA_HOME/ymir/box-skills/synced"
+mkdir -p "$box" "$HOME/.agents/skills/synced"
+printf -- '---\nname: synced-one\ndescription: The older copy.\n---\nold\n' > "$box/SKILL.md"
+printf -- '---\nname: synced-one\ndescription: The newer copy.\n---\nnew\n' > "$HOME/.agents/skills/synced/SKILL.md"
+bash "$RIDX" --adopt-box >/dev/null 2>&1
+if bash "$RIDX" --root-check >/dev/null 2>&1 && grep -q '^new$' "$box/SKILL.md" \
+   && grep -rq '^old$' "$XDG_DATA_HOME/ymir/box-superseded"; then
+  ok "--adopt-box takes the newer copy, keeps the older one whole, and --root-check is green"
+else
+  bad "the box clash did not resolve (or a copy was lost)"
+fi
+mkdir -p "$HOME/.agents/skills/synced"; cp "$box/SKILL.md" "$HOME/.agents/skills/synced/SKILL.md"
+n_before="$(find "$XDG_DATA_HOME/ymir/box-superseded" -mindepth 1 -maxdepth 1 | wc -l)"
+bash "$RIDX" --adopt-box >/dev/null 2>&1
+if [ ! -e "$HOME/.agents/skills/synced" ] && [ "$(find "$XDG_DATA_HOME/ymir/box-superseded" -mindepth 1 -maxdepth 1 | wc -l)" = "$n_before" ]; then
+  ok "an identical copy is simply removed from the scanned shelf"
+else
+  bad "an identical copy was not handled"
 fi
 
 # the root contract carries the one sentence, and the check reads the same words

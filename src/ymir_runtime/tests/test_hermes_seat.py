@@ -27,7 +27,7 @@ if a[:2] in (["config", "set"], ["config", "unset"]):
     for k in keys[:-1]:
         cur = cur.setdefault(k, {{}})
     if a[1] == "set":
-        cur[keys[-1]] = json.loads(a[3])
+        cur[keys[-1]] = yaml.safe_load(a[3]) if a[3][:1] in "[{{" or a[3] in ("true", "false") else a[3]
     else:
         cur.pop(keys[-1], None)
     yaml.safe_dump(d, open(path, "w"), sort_keys=False)
@@ -199,3 +199,36 @@ def test_config_ops_are_minimal_and_refuse_dotted_names():
                                            ("set", "mcp_servers.new", {"url": "u"})]
     with pytest.raises(S.C.HermesError):
         S.config_ops({"a.b": 1}, {})
+
+
+def test_a_string_is_stored_as_text_and_the_check_passes_after_the_seat(sandbox):
+    env, pin, hh, adapter = sandbox
+    packets = packets_for(pin)
+    packets["ymir"]["args"] = [str(pin.parent / "releases" / "old" / "bin" / "mcp" / "ymir-mcp.py")]
+    write(env, hh, adapter, {"mcp_servers": {"well": {"url": '"https://example.org/mcp/well"'}}}, packets)
+    ledger = {"mcp_servers": {"well": {"value": {"url": "https://example.org/mcp/well"}}}}
+    (hh / ".ymir-owned.json").write_text(json.dumps(ledger))
+    assert lines(env, check=True)[0] == 1
+    assert lines(env)[0] == 0
+    assert cfg(hh)["mcp_servers"]["well"]["url"] == "https://example.org/mcp/well"
+    door = str((pin / "bin" / "mcp" / "ymir-mcp.py").resolve())
+    assert json.loads(adapter.read_text())["mcpServers"]["ymir"]["args"] == [door]
+    rc, out = lines(env, check=True)
+    assert rc == 0, out
+
+
+def test_a_string_hermes_would_retype_is_refused():
+    with pytest.raises(S.C.HermesError):
+        S.set_argument("mcp_servers.x.url", "true")
+
+
+def test_a_packet_list_spelling_the_pinned_release_is_not_red(tmp_path):
+    release = tmp_path / "releases" / "abc"
+    (release / "bin" / "mcp").mkdir(parents=True)
+    (release / "bin" / "mcp" / "ymir-mcp.py").write_text("# door\n")
+    pin = tmp_path / "ymir-runtime"
+    pin.symlink_to(release)
+    door = {"command": "python3", "args": [str(release / "bin" / "mcp" / "ymir-mcp.py")]}
+    p = S.plan({}, {"ymir": door}, {}, pin, tmp_path / "scripts")
+    assert "packet-list" not in [n for n, _, _ in p.rows]
+    assert p.config["mcp_servers"]["ymir"]["args"] == [str(pin / "bin" / "mcp" / "ymir-mcp.py")]
