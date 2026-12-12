@@ -152,7 +152,13 @@ def own(pr):
     return False, "no Arm marker, no errand of this seat, and no local branch — another hand's PR"
 
 def checks(pr):
-    roll = pr.get("statusCheckRollup") or []
+    # ONE ROW PER NAME, THE NEWEST (2026-12-12). A head's checks answer to its sha, and a mend that
+    # only rewrites the body leaves the old red suite in the rollup beside the new green one — the
+    # seal then refuses a green head for ever. GitHub shows the newest row; so does this door.
+    newest = subprocess.run([sys.executable, os.path.join(root, "bin/forge/check-rollup.py"), "latest"],
+                            input=json.dumps(pr.get("statusCheckRollup") or []),
+                            capture_output=True, text=True)
+    roll = json.loads(newest.stdout) if newest.returncode == 0 and newest.stdout.strip() else (pr.get("statusCheckRollup") or [])
     if not roll:
         return False, "no checks reported"
     bad, names = False, []
@@ -428,11 +434,17 @@ seal_judged() {
       --json number,headRefName,headRefOid,title,url,mergeable,mergeStateStatus,statusCheckRollup,isDraft,labels,state >"$tmp" 2>/dev/null; then
     rm -f "$tmp"; judged_refuse "$n" "unreadable" "gh pr view failed for $repo — nothing was merged" 4; return
   fi
-  row="$(python3 - "$tmp" <<'PY'
-import json, sys
+  row="$(python3 - "$tmp" "$ROOT" <<'PY'
+import json, os, subprocess, sys
 p = json.load(open(sys.argv[1]))
+ROOT = sys.argv[2]
 OK = {"SUCCESS", "NEUTRAL", "SKIPPED"}
-roll = p.get("statusCheckRollup") or []
+# one row per name, the newest (see judge_py's checks()): a body-only mend leaves the old red suite
+# in the rollup beside the new green one, and the newest row is the one GitHub shows.
+_newest = subprocess.run([sys.executable, os.path.join(ROOT, "bin/forge/check-rollup.py"), "latest"],
+                         input=json.dumps(p.get("statusCheckRollup") or []),
+                         capture_output=True, text=True)
+roll = json.loads(_newest.stdout) if _newest.returncode == 0 and _newest.stdout.strip() else (p.get("statusCheckRollup") or [])
 red, pend, names = [], [], []
 for c in roll:
     name = c.get("name") or c.get("context") or "?"
