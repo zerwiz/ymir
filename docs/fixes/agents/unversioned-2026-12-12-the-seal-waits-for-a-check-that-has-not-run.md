@@ -21,11 +21,13 @@ The judge's two items on the second head of #1113 were both true.
   StatusContext whose `state` is `PENDING`/`EXPECTED`/empty, ranks above every finished row; then
   `startedAt`, then `completedAt`. The door waits for an unanswered check rather than merging past it.
 - `bin/forge/check-rollup.py --selftest`: a queued row with both stamps `0001-01-01` is planted, in
-  both orders (`check-rollup --selftest: 8 ok`).
+  both orders (`check-rollup --selftest: 9 ok`).
 - `bin/forge/tests/test_check_rollup.sh`: the same case through the CLI, as check 5 of seven.
-- Both notes and the pull-request body corrected to what the head carries: no reader but the seal's two
-  roads, the test's real count, `bin/agents/INDEX.md` named only where it is factually true (it carries
-  no hunk because `pr-seal.sh` is an existing door the index already lists).
+- Both earlier notes corrected to what the head carries: no reader but the seal's two roads, the test's
+  real count, `bin/agents/INDEX.md` named only where it is factually true (it carries no hunk because
+  `pr-seal.sh` is an existing door the index already lists). The pull-request body is corrected in the
+  SAME round this note arrives in — it cannot be corrected by a note that precedes it, and this note
+  said it was, which is the same fault it is about.
 
 ### Test
 

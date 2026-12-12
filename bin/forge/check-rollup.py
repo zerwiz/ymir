@@ -70,6 +70,13 @@ def latest(roll):
 
 
 def _selftest():
+    """The rule, proved on planted rows. The count is counted, never written by hand."""
+    ran = []
+
+    def check(cond, what):
+        assert cond, what
+        ran.append(what)
+
     def row(**kw):
         base = {"__typename": "CheckRun", "workflowName": "The gate", "name": "whole-tree",
                 "status": "COMPLETED", "conclusion": "SUCCESS"}
@@ -81,37 +88,40 @@ def _selftest():
     ctx = {"__typename": "StatusContext", "context": "gitleaks", "state": "SUCCESS"}
 
     got = latest([old, new, ctx])
-    assert [c.get("name") or c.get("context") for c in got] == ["whole-tree", "gitleaks"], got
-    assert got[0]["conclusion"] == "SUCCESS", "the newest row must win"
+    check([c.get("name") or c.get("context") for c in got] == ["whole-tree", "gitleaks"],
+          "a status context beside a check survives")
+    check(got[0]["conclusion"] == "SUCCESS", "the newest row wins")
 
     # a NEWER red is never hidden by an older green: the newest row is the verdict, whatever it says
     regress = row(conclusion="FAILURE", startedAt="2026-12-12T11:00:00Z",
                   completedAt="2026-12-12T11:10:00Z")
-    assert latest([new, regress])[0]["conclusion"] == "FAILURE", "a newer red must not be hidden"
+    check(latest([new, regress])[0]["conclusion"] == "FAILURE", "a newer red must not be hidden")
 
     # a RUNNING row is newer than a finished one it started after, even though gh stamps its
     # completedAt 0001-01-01 — the exact stamp that once hid a pending run under an older green
     running = row(status="IN_PROGRESS", conclusion="", startedAt="2026-12-12T11:30:00Z",
                   completedAt="0001-01-01T00:00:00Z")
-    assert latest([new, running])[0]["status"] == "IN_PROGRESS", "a newer run must not hide under an older green"
+    check(latest([new, running])[0]["status"] == "IN_PROGRESS",
+          "a newer run must not hide under an older green")
 
     # a QUEUED row has not started either: both stamps are 0001-01-01, so a stamp-order key would
     # hide it under an older green and the door would merge past a check that never ran
     queued = row(status="QUEUED", conclusion="", startedAt="0001-01-01T00:00:00Z",
                  completedAt="0001-01-01T00:00:00Z")
-    assert latest([new, queued])[0]["status"] == "QUEUED", "an unrun check must not hide under an older green"
-    assert latest([queued, new])[0]["status"] == "QUEUED", "order must not matter"
+    check(latest([new, queued])[0]["status"] == "QUEUED", "an unrun check must not hide under an older green")
+    check(latest([queued, new])[0]["status"] == "QUEUED", "the order of the rows must not matter")
 
     # two workflows may carry the same job name: the identity is the pair, so neither hides the other
     other = row(workflowName="Ymir secret scan", name="whole-tree", conclusion="FAILURE",
                 startedAt="2026-12-12T10:20:20Z")
-    assert len(latest([new, other])) == 2, "a same-named job in another workflow is another check"
-    assert sorted(_key(c) for c in latest([new, other])) == [("The gate", "whole-tree"),
-                                                             ("Ymir secret scan", "whole-tree")]
+    both = latest([new, other])
+    check(len(both) == 2, "a same-named job in another workflow is another check")
+    check(sorted(_key(c) for c in both) == [("The gate", "whole-tree"), ("Ymir secret scan", "whole-tree")],
+          "the identity is the workflow and the name")
 
     # an empty rollup is an empty list, never an error
-    assert latest([]) == [] and latest(None) == []
-    print("check-rollup --selftest: 8 ok")
+    check(latest([]) == [] and latest(None) == [], "an empty rollup is an empty list")
+    print("check-rollup --selftest: %d ok" % len(ran))
     return 0
 
 
