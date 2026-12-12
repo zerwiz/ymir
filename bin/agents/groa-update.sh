@@ -27,7 +27,7 @@
 # The end is always named (plan 350-a): `groa-update: held — not renewed: …` when a home or the pin was left where it
 # stood, and on any exit but 0 a last line `groa-update: exit N — <why>`.
 set -u
-GROA_HELD=""; GROA_WHY=""
+GROA_HELD=""; GROA_WHY=""; SEAT_WHY=""
 groa_close() {
   local rc=$?
   [ -z "$GROA_HELD" ] || printf 'groa-update: held — not renewed: %s\n' "$GROA_HELD"
@@ -302,7 +302,8 @@ if [ "$CHECK" = 1 ]; then
   fi
   if command -v codex >/dev/null 2>&1; then
     command -v node >/dev/null 2>&1 || { GROA_WHY="node is required to check the Codex plugin"; printf 'FAIL — %s.\n' "$GROA_WHY" >&2; exit 1; }
-    node "$ROOT/bin/seat/codex-plugin-install.mjs" --check || { GROA_WHY="the Codex plugin check failed"; exit 1; }
+    GROA_WHY="the Codex plugin check failed"
+    node "$ROOT/bin/seat/codex-plugin-install.mjs" --check || exit 1
   fi
   exit 0
 fi
@@ -487,7 +488,7 @@ if command -v codex >/dev/null 2>&1; then
     printf 'codex plugin: refreshed and verified\n'
   else
     printf 'FAIL — the Codex plugin could not be refreshed; this update is NOT complete.\n' >&2
-    seat_failed="${seat_failed:+$seat_failed, }the Codex plugin"
+    seat_failed=1; SEAT_WHY="${SEAT_WHY:+$SEAT_WHY, }the Codex plugin"
   fi
 fi
 
@@ -545,7 +546,7 @@ if [ -x "$SCRIPT_DIR/../seat/valknut-load.sh" ]; then
       else
         printf 'FAIL — the harness extensions could not be refreshed.\n' >&2
         printf '      run bin/seat/harness-extensions-install.sh and read its rows\n' >&2
-        seat_failed="${seat_failed:+$seat_failed, }the harness extensions"
+        seat_failed=1; SEAT_WHY="${SEAT_WHY:+$SEAT_WHY, }the harness extensions"
       fi
     else
       printf 'harnesses: extensions and contracts current\n'
@@ -555,7 +556,7 @@ if [ -x "$SCRIPT_DIR/../seat/valknut-load.sh" ]; then
     if ! bash "$SCRIPT_DIR/../seat/harness-contract-install.sh" --check >/dev/null 2>&1; then
       bash "$SCRIPT_DIR/../seat/harness-contract-install.sh" >/dev/null 2>&1 \
         && printf 'harness contracts: relinked to the seat contract\n' \
-        || { printf 'FAIL — a harness contract is stale and could not be relinked.\n' >&2; seat_failed="${seat_failed:+$seat_failed, }a harness contract"; }
+        || { printf 'FAIL — a harness contract is stale and could not be relinked.\n' >&2; seat_failed=1; SEAT_WHY="${SEAT_WHY:+$SEAT_WHY, }a harness contract"; }
     fi
   fi
   if [ "${CHECK:-0}" = "1" ]; then
@@ -567,7 +568,7 @@ if [ -x "$SCRIPT_DIR/../seat/valknut-load.sh" ]; then
     # on, which is how an extension fix merged but never loaded (2026-09-30).
     printf 'FAIL — valknut-load could not seat the seat; this update is NOT complete.\n' >&2
     printf '      run bin/seat/valknut-load.sh --status, then bin/seat/verify-seat.sh\n' >&2
-    seat_failed="${seat_failed:+$seat_failed, }valknut-load"
+    seat_failed=1; SEAT_WHY="${SEAT_WHY:+$SEAT_WHY, }valknut-load"
   fi
   # The Gná arm's session side (plan 177 H4): re-seated on every update, so a harness that HAS a
   # hook surface is never left unarmed by an update that moved the code under its feet. This block is
@@ -617,7 +618,7 @@ fi
 # The seating verdict is the update's verdict: a seat that could not be seated is
 # not updated, and the caller must be able to SEE that in an exit code.
 if [ "${seat_failed:-0}" != 0 ]; then
-  GROA_WHY="seating failed, the tree moved but the seat did not: $seat_failed"
+  GROA_WHY="seating failed, the tree moved but the seat did not: $SEAT_WHY"
   exit 1
 fi
 # A flag nobody reads is a gate that reports and does not fail — the exact shape of fault
