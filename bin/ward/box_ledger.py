@@ -1,0 +1,514 @@
+#!/usr/bin/env python3
+"""box_ledger.py — the memory ledger and its four signals, read by box-watch (plan 409 §4.1–4.2, 2026-12-11).
+
+Not a daemon and not a door: `bin/ward/box-watch.py` calls `tick()` on every run, and the ledger samples only when
+BOX_LEDGER_MINUTES have passed since its last sample (default 5).
+
+One sample:
+  · every HOUSE PROGRAM, matched by its command line against config/house-programs.txt (and the home's own
+    <home>/config/house-programs.txt, read first), so it is found in whatever cgroup started it (herdr's, a
+    terminal's, another tool's): resident memory and swap (/proc/<pid>/status), CPU time (/proc/<pid>/stat);
+  · every UNIT (a `*.service` cgroup) and CONTAINER (a docker-/libpod- scope): memory.current, memory.swap.current,
+    memory.peak, the anonymous memory (memory.stat `anon`) and cpu.stat usage_usec.
+One JSON line per program, unit and container, appended to <home>/state/ward/mem-ledger.jsonl (a data log,
+append-only, RULES/06). On the first sample of a new ISO week the last week's file is compressed beside it
+(mem-ledger-<year>-W<week>.jsonl.gz) and a new one is begun.
+
+The signals read a short history kept in <home>/state/ward/mem-ledger-state.json, never the ledger itself (a file
+that only grows is not re-read every five minutes). A program's history restarts when its instances change: on a
+restart (the oldest process's start time changes) and on a process joining or leaving (the count changes). A program
+that gains one instance per session therefore never reads as a leak — the sum grew, but no instance did.
+
+  leak       memory plus swap rose by BOX_LEAK_MB over BOX_LEAK_HOURS, up at each of BOX_LEAK_CHECKS checks across the
+             window, and never fell back
+  budget     over its declared memory budget (`budget:` in config/units.yaml or an app's app.yaml) for
+             BOX_BUDGET_MINUTES
+  idle-burn  averaged BOX_IDLE_CPU_PCT of a core or more over BOX_IDLE_HOURS (or the budget's idle_cpu_pct). The
+             watch cannot see whether anyone asked the service anything, so the line says "if nobody used it";
+             BOX_IDLE_EXEMPT names what works by design
+  swap-held  more in swap than in memory, and at least BOX_SWAP_HELD_MB, for BOX_SWAP_HELD_MINUTES
+
+For a unit the memory a signal reads is anonymous memory plus swap: memory.current also counts the page cache,
+which the kernel takes back on its own and which is no leak. Agent sessions (kind `agent`) are in the ledger, but
+only swap-held is judged for them: their size is a matter for the machine's lanes (plan 409 §4.4).
+
+A unit's history restarts on its oldest process's start time alone: a unit that gains a worker process is still
+the same unit, whose memory is the whole cgroup's. A program's history restarts on both, because its row is a SUM
+of its processes and a sum that grows only because one more process joined is no leak.
+
+The operator's switch is the truth (plan 404): a name in BOX_OFF, or a service <state>/desk-switches.json reports
+off, is shown as `off` and never rings. One that is off yet still running is said once, as its own finding.
+A red signal rings once: box-watch's own state keeps what was already said.
+"""
+# card:
+#   id: box-ledger
+#   does: sample memory, swap and CPU of every house program, unit and container into the memory ledger, and judge leak, budget, idle-burn and swap-held
+#   when: a service grows or burns without reason; read the ledger's trend for one program
+#   run: bin/ward/box-watch.py ledger [<name>]
+#   effect: read, write
+#   test: bin/ward/tests/test_box_ledger.sh
+#   reason: box-watch reads the machine's pressure each minute but kept no memory per program and no growth over time (plan 409 §2); this is its ledger, not a new daemon. soak-sampler.sh (plan 286) finds services by unit only and is seated nowhere; this one matches house programs by command line in any cgroup
+# end card
+from __future__ import annotations
+
+import datetime
+import glob
+import gzip
+import json
+import os
+import re
+import shutil
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+MB = 1024 * 1024
+
+DEFAULTS = {
+    "BOX_LEDGER": "on", "BOX_LEDGER_MINUTES": "5",
+    "BOX_LEAK_MB": "50", "BOX_LEAK_HOURS": "6", "BOX_LEAK_CHECKS": "3",
+    "BOX_BUDGET_MINUTES": "15",
+    "BOX_IDLE_CPU_PCT": "2", "BOX_IDLE_HOURS": "1", "BOX_IDLE_EXEMPT": "",
+    "BOX_SWAP_HELD_MB": "200", "BOX_SWAP_HELD_MINUTES": "60",
+    "BOX_OFF": "",
+}
+# a unit a ledger row must never be: the session itself, not a service in it
+SESSION = ("user@", "session-", "init.scope", "wayland-wm@", "graphical-session")
+CONTAINER = re.compile(r"^(?:docker|libpod|crio|containerd)-([0-9a-f]{12})[0-9a-f]*\.scope$")
+
+
+# ── where things are ────────────────────────────────────────────────────────────────────────────
+def proc_root() -> str:
+    return os.environ.get("BOX_PROC_ROOT", "/proc")
+
+
+def cgroup_root() -> str:
+    return os.environ.get("BOX_CGROUP_ROOT", "/sys/fs/cgroup")
+
+
+def ledger_dir(home: str) -> str:
+    return os.environ.get("BOX_LEDGER_DIR") or os.path.join(home, "state", "ward")
+
+
+def read(path: str) -> str:
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            return handle.read()
+    except OSError:
+        return ""
+
+
+def number(path: str) -> int | None:
+    text = read(path).strip()
+    return int(text) if text.isdigit() else None
+
+
+# ── the house's programs ────────────────────────────────────────────────────────────────────────
+def program_rules(home: str) -> list[tuple[str, str, re.Pattern]]:
+    """(name, kind, pattern) from the home's list, then the repository's; the first rule that matches wins.
+
+    A line is `<name> <kind> <regex>`; a name of `@1` takes the pattern's first group as the name."""
+    rules = []
+    for path in (os.path.join(home, "config", "house-programs.txt") if home else "",
+                 os.environ.get("BOX_PROGRAMS_FILE") or os.path.join(ROOT, "config", "house-programs.txt")):
+        for line in read(path).splitlines() if path else []:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split(None, 2)
+            if len(parts) < 3:
+                continue
+            try:
+                rules.append((parts[0], parts[1], re.compile(parts[2])))
+            except re.error:
+                continue
+    return rules
+
+
+def classify(cmd: str, rules) -> tuple[str, str] | None:
+    for name, kind, pat in rules:
+        m = pat.search(cmd)
+        if m:
+            return (m.group(1) if name == "@1" and m.groups() else name), kind
+    return None
+
+
+def proc_rows(rules) -> list[dict]:
+    """One row per house program: its processes summed."""
+    hz = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
+    root = proc_root()
+    found: dict[str, dict] = {}
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return []
+    for pid in names:
+        if not pid.isdigit():
+            continue
+        cmd = read(os.path.join(root, pid, "cmdline")).replace("\0", " ").strip()
+        if not cmd:
+            continue
+        hit = classify(cmd, rules)
+        if not hit:
+            continue
+        stat = read(os.path.join(root, pid, "stat"))
+        if ")" not in stat:
+            continue
+        f = stat[stat.rfind(")") + 2:].split()
+        status = read(os.path.join(root, pid, "status"))
+        kb = {k: 0 for k in ("VmRSS", "VmSwap")}
+        for line in status.splitlines():
+            key = line.split(":", 1)[0]
+            if key in kb:
+                try:
+                    kb[key] = int(line.split()[1])
+                except (IndexError, ValueError):
+                    pass
+        unit = ""
+        for line in read(os.path.join(root, pid, "cgroup")).splitlines():
+            if line.startswith("0::"):
+                leaf = line[3:].rstrip("/").rsplit("/", 1)[-1]
+                unit = leaf if leaf.endswith(".service") else ""
+        try:
+            ticks, start = int(f[11]) + int(f[12]), int(f[19])
+        except (IndexError, ValueError):
+            continue
+        name, kind = hit
+        row = found.setdefault(name, {"kind": kind, "name": name, "mem_mb": 0.0, "swap_mb": 0.0, "cpu_s": 0.0,
+                                      "n": 0, "gen": start, "units": set()})
+        row["mem_mb"] += kb["VmRSS"] / 1024
+        row["swap_mb"] += kb["VmSwap"] / 1024
+        row["cpu_s"] += ticks / hz
+        row["n"] += 1
+        row["gen"] = min(row["gen"], start)
+        if unit:
+            row["units"].add(unit)
+    for row in found.values():
+        # the generation is the oldest instance's start time AND how many instances there are, so a program that
+        # gains or loses one (a session opening, a worker exiting) starts a new history rather than reading as a leak
+        row["gen"] = f"{int(row['gen'])}:{row['n']}"
+    return list(found.values())
+
+
+def unit_rows() -> list[dict]:
+    """One row per service and container cgroup."""
+    out = []
+    root = cgroup_root()
+    for here, _dirs, files in os.walk(root):
+        leaf = os.path.basename(here)
+        box = CONTAINER.match(leaf)
+        if not (box or leaf.endswith(".service")) or leaf.startswith(SESSION) or "memory.current" not in files:
+            continue
+        cur = number(os.path.join(here, "memory.current"))
+        if not cur:
+            continue
+        anon = None
+        for line in read(os.path.join(here, "memory.stat")).splitlines():
+            if line.startswith("anon "):
+                anon = int(line.split()[1])
+                break
+        usec = 0
+        for line in read(os.path.join(here, "cpu.stat")).splitlines():
+            if line.startswith("usage_usec "):
+                usec = int(line.split()[1])
+        procs = read(os.path.join(here, "cgroup.procs")).split()
+        gen = 0
+        if procs:  # the cgroup's oldest process: a restart changes it, a worker coming and going does not
+            starts = []
+            for pid in procs[:64]:
+                stat = read(os.path.join(proc_root(), pid, "stat"))
+                if ")" in stat:
+                    try:
+                        starts.append(int(stat[stat.rfind(")") + 2:].split()[19]))
+                    except (IndexError, ValueError):
+                        pass
+            gen = min(starts) if starts else 0
+        rel = os.path.relpath(here, root)
+        out.append({
+            "kind": "container" if box else "unit",
+            "name": (f"container {box.group(1)}" if box else leaf),
+            "scope": "user" if "/user@" in "/" + rel else "system",
+            "mem_mb": cur / MB, "anon_mb": (anon / MB) if anon is not None else None,
+            "swap_mb": (number(os.path.join(here, "memory.swap.current")) or 0) / MB,
+            "peak_mb": (lambda p: p / MB if p is not None else None)(number(os.path.join(here, "memory.peak"))),
+            "cpu_s": usec / 1e6, "gen": gen,
+        })
+    return out
+
+
+# ── budgets (plan 409 §4.3) ─────────────────────────────────────────────────────────────────────
+def declared_budgets() -> dict[str, dict]:
+    """{name: {memory_mb, idle_cpu_pct}} from config/units.yaml (`<name>.service`) and every app's app.yaml (each unit
+    the app owns, and the app's own name). A unit or app with no `budget:` line is simply absent."""
+    out: dict[str, dict] = {}
+    try:
+        import yaml
+        loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+    except ImportError:
+        return out
+
+    def take(names, budget):
+        if isinstance(budget, dict):
+            clean = {k: float(v) for k, v in budget.items() if k in ("memory_mb", "idle_cpu_pct")
+                     and isinstance(v, (int, float))}
+            if clean:
+                for n in names:
+                    out[n] = clean
+
+    units = os.environ.get("BOX_UNITS_YAML") or os.path.join(ROOT, "config", "units.yaml")
+    try:
+        doc = yaml.load(read(units), Loader=loader) or {}  # noqa: S506 — a safe loader
+    except yaml.YAMLError:
+        doc = {}
+    for entry in doc.get("units") or []:
+        if isinstance(entry, dict) and entry.get("name"):
+            take([f"{entry['name']}.service"], entry.get("budget"))
+    apps_home = os.environ.get("YMIR_APPS_HOME") or os.path.join(
+        os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "ymir-apps")
+    for path in sorted(glob.glob(os.path.join(apps_home, "*", "current", "app.yaml"))
+                       + glob.glob(os.path.join(ROOT, "apps", "*", "app.yaml"))):
+        try:
+            app = yaml.load(read(path), Loader=loader) or {}  # noqa: S506
+        except yaml.YAMLError:
+            continue
+        if isinstance(app, dict):
+            names = [str(u) if str(u).endswith(".service") else f"{u}.service" for u in app.get("units") or []]
+            take(names + [str(app.get("name") or "")], app.get("budget"))
+    out.pop("", None)
+    return out
+
+
+# ── the operator's switch (plan 404) ────────────────────────────────────────────────────────────
+def switched_off(cfg: dict, state_dir: str) -> set[str]:
+    off = set(cfg.get("BOX_OFF", "").split())
+    try:
+        doc = json.loads(read(os.path.join(state_dir, "desk-switches.json")) or "{}")
+    except ValueError:
+        doc = {}
+    rows = doc.get("services", doc) if isinstance(doc, dict) else doc
+    items = rows.items() if isinstance(rows, dict) else ((r.get("service"), r) for r in rows if isinstance(r, dict))
+    for name, row in items:
+        st = row.get("state") if isinstance(row, dict) else row
+        if name and str(st).lower() in ("off", "stopped", "disabled", "inactive"):
+            off.add(str(name))
+    return off | {n + ".service" for n in off if not n.endswith(".service")}
+
+
+# ── the four signals ────────────────────────────────────────────────────────────────────────────
+def weight(row: dict) -> float:
+    """Memory plus swap: anonymous memory for a cgroup (its page cache is no leak), resident memory for a program."""
+    mem = row.get("anon_mb") if row.get("anon_mb") is not None else row["mem_mb"]
+    return float(mem) + float(row.get("swap_mb") or 0)
+
+
+def human_h(seconds: float) -> str:
+    h, m = int(seconds // 3600), int(seconds % 3600 // 60)
+    return f"{h} h {m} min" if h else f"{m} min"
+
+
+def next_cmd(row: dict) -> str:
+    if row["kind"] == "unit":
+        return f"{'systemctl --user' if row.get('scope') == 'user' else 'systemctl'} status {row['name']}"
+    return f"bin/ward/box-watch.py ledger '{row['name']}'"
+
+
+def at(hist: list, when: float) -> list:
+    return min(hist, key=lambda s: abs(s[0] - when))
+
+
+def judge(rows: list[dict], hist: dict, marks: dict, cfg: dict, budgets: dict, t: float) -> list[dict]:
+    red = []
+    interval = float(cfg["BOX_LEDGER_MINUTES"]) * 60
+    exempt = set(cfg["BOX_IDLE_EXEMPT"].split())
+    for row in rows:
+        key = f"{row['kind']}:{row['name']}"
+        h = hist.get(key, [])
+        kind, name, w = row["kind"], row["name"], weight(row)
+        agent = kind == "agent"
+        # leak
+        win = float(cfg["BOX_LEAK_HOURS"]) * 3600
+        checks = max(1, int(cfg["BOX_LEAK_CHECKS"]))
+        if not agent and h and h[0][0] <= t - win + interval / 2:
+            pts = [at(h, t - win + win * k / checks)[1] for k in range(checks + 1)]
+            # never falls back: no sample in the window drops more than a fifth of the line below the highest before it
+            # (a program that gave memory back is breathing, not leaking)
+            inside = [s[1] for s in h if s[0] >= t - win - interval / 2]
+            tol, top, fell = float(cfg["BOX_LEAK_MB"]) / 5, float("-inf"), False
+            for v in inside:
+                fell = fell or v < top - tol
+                top = max(top, v)
+            if (not fell and all(b > a for a, b in zip(pts, pts[1:]))
+                    and pts[-1] - pts[0] >= float(cfg["BOX_LEAK_MB"])):
+                red.append({"key": f"leak:{key}", "signal": "leak", "row": row, "line":
+                            f"leak: {name} ({kind}) grew {' → '.join(f'{p:.0f}' for p in pts)} MB of memory plus swap "
+                            f"over {human_h(win)}, not restarted, never falling back; next: {next_cmd(row)}"})
+        # budget
+        b = budgets.get(name) or budgets.get(name.removesuffix(".service"))
+        limit = (b or {}).get("memory_mb")
+        if limit and not agent and w > limit:
+            since = marks.setdefault("over", {}).setdefault(key, t)
+            if t - since >= float(cfg["BOX_BUDGET_MINUTES"]) * 60 - 1:
+                red.append({"key": f"budget:{key}", "signal": "budget", "row": row, "line":
+                            f"budget: {name} ({kind}) holds {w:.0f} MB against its budget of {limit:.0f} MB, for "
+                            f"{human_h(t - since)}; next: {next_cmd(row)}"})
+        else:
+            marks.setdefault("over", {}).pop(key, None)
+        # idle-burn
+        iwin = float(cfg["BOX_IDLE_HOURS"]) * 3600
+        line_pct = float((b or {}).get("idle_cpu_pct") or cfg["BOX_IDLE_CPU_PCT"])
+        if not agent and name not in exempt and h and h[0][0] <= t - iwin + interval / 2:
+            first = at(h, t - iwin)
+            span = h[-1][0] - first[0]
+            pct = 100.0 * (h[-1][2] - first[2]) / span if span > 0 else 0.0
+            if pct >= line_pct:
+                red.append({"key": f"idle-burn:{key}", "signal": "idle-burn", "row": row, "line":
+                            f"idle-burn: {name} ({kind}) averaged {pct:.1f}% of a core over {human_h(span)} (line "
+                            f"{line_pct:g}%); if nobody used it then, it burns idle; next: {next_cmd(row)}"})
+        # swap-held
+        swap, mem = float(row.get("swap_mb") or 0), float(row["mem_mb"])
+        if swap >= float(cfg["BOX_SWAP_HELD_MB"]) and swap > mem:
+            since = marks.setdefault("swap", {}).setdefault(key, t)
+            if t - since >= float(cfg["BOX_SWAP_HELD_MINUTES"]) * 60 - 1:
+                red.append({"key": f"swap-held:{key}", "signal": "swap-held", "row": row, "line":
+                            f"swap-held: {name} ({kind}) holds {swap:.0f} MB in swap against {mem:.0f} MB in memory, "
+                            f"for {human_h(t - since)}; next: {next_cmd(row)}"})
+        else:
+            marks.setdefault("swap", {}).pop(key, None)
+    # a program inside a unit that is red for the same signal is the same finding: said once, by the unit
+    unit_red = {(r["signal"], r["row"]["name"]) for r in red if r["row"]["kind"] == "unit"}
+    return [r for r in red if not (r["row"]["kind"] in ("program", "agent")
+                                   and any((r["signal"], u) in unit_red for u in r["row"].get("units", ())))]
+
+
+# ── one run ─────────────────────────────────────────────────────────────────────────────────────
+def iso_week(t: float) -> str:
+    y, w, _ = datetime.datetime.fromtimestamp(t, datetime.timezone.utc).isocalendar()
+    return f"{y}-W{w:02d}"
+
+
+def rotate(path: str, week: str) -> None:
+    """Compress last week's ledger beside it; the new week starts a new file."""
+    if not os.path.isfile(path) or not week:
+        return
+    dest = os.path.join(os.path.dirname(path), f"mem-ledger-{week}.jsonl.gz")
+    n = 2
+    while os.path.exists(dest):
+        dest = os.path.join(os.path.dirname(path), f"mem-ledger-{week}-{n}.jsonl.gz")
+        n += 1
+    with open(path, "rb") as src, gzip.open(dest, "wb") as out:
+        shutil.copyfileobj(src, out)
+    os.remove(path)
+
+
+def load_state(path: str) -> dict:
+    try:
+        return json.loads(read(path) or "{}")
+    except ValueError:
+        return {}
+
+
+def tick(cfg: dict, home: str, t: float, host: str, write: bool = True) -> tuple[list[dict], list[dict]]:
+    """(red, off): the ledger's signals now. Samples, appends and judges when a sample is due; between samples it
+    answers what the last sample found, so a red signal stays red (and box-watch says it once)."""
+    if str(cfg.get("BOX_LEDGER", "on")).lower() in ("off", "0", "no"):
+        return [], []
+    d = ledger_dir(home)
+    spath = os.path.join(d, "mem-ledger-state.json")
+    state = load_state(spath)
+    due = t - float(state.get("t", 0)) >= float(cfg["BOX_LEDGER_MINUTES"]) * 60 - 1
+    if write and due:
+        rows = proc_rows(program_rules(home)) + unit_rows()
+        hist, marks = state.get("hist", {}), state.get("marks", {})
+        keep_s = max(float(cfg["BOX_LEAK_HOURS"]), float(cfg["BOX_IDLE_HOURS"])) * 3600 \
+            + 2 * float(cfg["BOX_LEDGER_MINUTES"]) * 60
+        live = set()
+        for row in rows:
+            key = f"{row['kind']}:{row['name']}"
+            live.add(key)
+            h = [s for s in hist.get(key, []) if s[0] >= t - keep_s and s[3] == row["gen"]]
+            h.append([t, round(weight(row), 1), round(row["cpu_s"], 2), row["gen"]])
+            hist[key] = h
+        hist = {k: v for k, v in hist.items() if k in live}
+        for m in marks.values():
+            for k in [k for k in m if k not in live]:
+                m.pop(k)
+        red = judge(rows, hist, marks, cfg, declared_budgets(), t)
+        off = switched_off(cfg, os.path.join(home, "state") if home else d)
+        said, quiet = [], []
+        for r in red:
+            (quiet if r["row"]["name"] in off else said).append(r)
+        for row in rows:  # plan 404 §2.3: off, yet running — its own finding, said once
+            if row["kind"] == "unit" and row["name"] in off:
+                said.append({"key": f"running-off:{row['name']}", "signal": "running-off", "row": row, "line":
+                             f"{row['name']} was switched off, yet it is running ({row['mem_mb']:.0f} MB): something "
+                             f"starts it again; next: {next_cmd(row)}"})
+        stamp = datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        os.makedirs(d, exist_ok=True)
+        lpath = os.path.join(d, "mem-ledger.jsonl")
+        week = iso_week(t)
+        if state.get("week") and state["week"] != week:
+            rotate(lpath, state["week"])
+        with open(lpath, "a", encoding="utf-8") as fh:
+            for row in rows:
+                line = {"t": stamp, "host": host, **{k: (round(v, 1) if isinstance(v, float) else v)
+                                                     for k, v in row.items() if k != "units" and v is not None}}
+                fh.write(json.dumps(line, ensure_ascii=False) + "\n")
+        state = {"t": t, "week": week, "hist": hist, "marks": marks,
+                 "red": [{"key": r["key"], "line": r["line"]} for r in said],
+                 "off": [{"key": r["key"], "line": r["line"]} for r in quiet]}
+        tmp = spath + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(state, fh)
+        os.replace(tmp, spath)
+    return list(state.get("red", [])), list(state.get("off", []))
+
+
+def report(home: str, name: str = "") -> str:
+    """The ledger's own view, from its kept history: top by memory and by CPU, with the trend over the window."""
+    state = load_state(os.path.join(ledger_dir(home), "mem-ledger-state.json"))
+    hist = state.get("hist", {})
+    if not hist:
+        return "the ledger has no sample yet (box-watch samples every BOX_LEDGER_MINUTES)"
+    rows = []
+    for key, h in hist.items():
+        if name and key.split(":", 1)[1] != name:
+            continue
+        span = h[-1][0] - h[0][0]
+        cpu = 100.0 * (h[-1][2] - h[0][2]) / span if span > 0 else 0.0
+        rows.append((key, h[0][1], h[-1][1], cpu, span))
+    rows.sort(key=lambda r: -r[2])
+    out = [f"ledger[{len(rows)}]{{who,mb_now,mb_first,cpu_pct,over}}:"]
+    for key, first, last, cpu, span in rows[: 40 if not name else None]:
+        out.append(f'  "{key}","{last:.0f}","{first:.0f}","{cpu:.1f}","{human_h(span)}"')
+    for r in state.get("red", []):
+        out.append(f"red   {r['line']}")
+    for r in state.get("off", []):
+        out.append(f"off   {r['line']}")
+    return "\n".join(out)
+
+
+def usage() -> str:
+    """The one answer to `--help`: what it is, how it is run, what it judges."""
+    return "\n".join([
+        __doc__.split("One sample:")[0].strip(),
+        "",
+        "usage: box_ledger.py [<name>]      the ledger's view (the same as `box-watch.py ledger [<name>]`)",
+        "       box_ledger.py --help        this page",
+        "       box-watch.py check          ... which samples into the ledger and rings the four signals",
+        "",
+        "Signals: leak, budget, idle-burn, swap-held (defaults in DEFAULTS above, overridden in box-watch.env).",
+        "Ledger: <home>/state/ward/mem-ledger.jsonl · history: <home>/state/ward/mem-ledger-state.json.",
+    ])
+
+
+if __name__ == "__main__":  # the ledger's own view; box-watch.py ledger [<name>] is the same answer
+    import sys
+    if any(a in ("-h", "--help") for a in sys.argv[1:]):
+        print(usage())
+        sys.exit(0)
+    sys.path.insert(0, os.path.join(HERE, "garmr"))
+    try:
+        import common
+        _home = common.ymir_home()
+    except Exception:  # noqa: BLE001
+        _home = os.path.expanduser(os.environ.get("YMIR_HOME", ""))
+    print(report(_home, sys.argv[1] if len(sys.argv) > 1 else ""))
