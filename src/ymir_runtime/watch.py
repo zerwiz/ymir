@@ -840,6 +840,7 @@ def verify_record(
     branch and not already the base's; and where the record says `pushed` (or `parked`),
     origin must hold it under `refs/heads/<branch>` (or `refs/parked/<id>`). A machine
     other than this one is asked over ssh; a machine that does not answer proves nothing.
+    A `kind=scout` errand owes no commit: its sha need only exist.
     """
     sha = record.get("sha", "")
     if not sha:
@@ -874,6 +875,8 @@ def verify_record(
         if unreachable:
             return None
         return f"commit {sha}, which {where_text} does not hold"
+    if meta.get("kind", "") == "scout":
+        return ""  # a judge or scout commits nothing: the sha is the head it read
     branch = record.get("branch", "").strip() or f"eindri/{seat_id}"
     ref = ""
     for candidate in (f"refs/heads/{branch}", f"refs/remotes/origin/{branch}"):
