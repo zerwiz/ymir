@@ -13,8 +13,13 @@
 # Usage:
 #   review-verdict.sh write <pr> --head <sha> --verdict PASS|REFUSE|NEEDS-REWORK \
 #       [--repo owner/repo] [--ruleset <id>] --reason "<one line>" [--finding <text> …] [--json]
-#   review-verdict.sh show <pr> [--json]
+#   review-verdict.sh show <pr> [--repo owner/repo]
 #   review-verdict.sh list
+#
+# Two file names are read, because two writers use them: the review spine (eindri-review-spawn.sh) writes
+# pr-<owner>--<repo>-<n>-review.md (lower-cased), and this door's `write` and the review seat write pr-<n>-review.md.
+# `show` with --repo reads the spine's name first, then the bare number; without --repo it reads the bare number,
+# then the one spine file for that number, and refuses (naming them) when several repositories have one.
 #
 # Exit: 0 written · 1 a fault · 2 usage · 3 refused.
 set -u
@@ -48,17 +53,22 @@ case "$ACTION" in write|show|list) ;; *) usage "action required: write | show | 
 if [ "$ACTION" = "list" ]; then
   mkdir -p "$REPORTS"
   n=0
-  printf 'verdicts[3]{pr,head,verdict}:\n'
+  printf 'verdicts[4]{pr,repo,head,verdict}:\n'
   for f in "$REPORTS"/pr-*-review.md; do
     [ -r "$f" ] || continue
-    pr="$(basename "$f" | sed -n 's/^pr-\([0-9]*\)-review\.md$/\1/p')"
+    b="$(basename "$f")"
+    pr="$(printf '%s' "$b" | sed -n 's/^pr-\([0-9]*\)-review\.md$/\1/p')"; repo=""
+    if [ -z "$pr" ]; then   # the spine's name: pr-<owner>--<repo>-<n>-review.md
+      pr="$(printf '%s' "$b" | sed -n 's/^pr-[a-z0-9._-]*--[a-z0-9._-]*-\([0-9][0-9]*\)-review\.md$/\1/p')"
+      repo="$(printf '%s' "$b" | sed -n 's/^pr-\([a-z0-9._-]*\)--\([a-z0-9._-]*\)-[0-9][0-9]*-review\.md$/\1\/\2/p')"
+    fi
     [ -n "$pr" ] || continue
     head="$(grep -oE '\b[0-9a-f]{40}\b' "$f" | head -1)"
     v="$(head -1 "$f")"
-    printf '  "%s","%s","%s"\n' "$pr" "${head:0:12}" "$(printf '%s' "$v" | cut -c1-60)"
+    printf '  "%s","%s","%s","%s"\n' "$pr" "$repo" "${head:0:12}" "$(printf '%s' "$v" | cut -c1-60)"
     n=$((n + 1))
   done
-  [ "$n" -gt 0 ] || printf '  "none","","no verdict has been written"\n'
+  [ "$n" -gt 0 ] || printf '  "none","","","no verdict has been written"\n'
   exit 0
 fi
 
@@ -68,8 +78,32 @@ case "$PR" in ''|*[!0-9]*) usage "the PR must be a number" ;; esac
 FILE="$REPORTS/pr-$PR-review.md"
 
 if [ "$ACTION" = "show" ]; then
-  [ -r "$FILE" ] || refuse "no verdict for PR #$PR at $FILE"
-  cat "$FILE"; exit 0
+  SHOW_REPO=""
+  while [ $# -gt 0 ]; do case "$1" in
+    --repo) SHOW_REPO="${2:-}"; shift 2 ;;
+    --repo=*) SHOW_REPO="${1#--repo=}"; shift ;;
+    --json) shift ;;   # accepted as before; the verdict file is printed as it is
+    *) usage "unknown argument $1" ;;
+  esac; done
+  if [ -n "$SHOW_REPO" ]; then
+    case "$SHOW_REPO" in */*) ;; *) usage "--repo is owner/repo" ;; esac
+    lc="$(printf '%s' "$SHOW_REPO" | tr '[:upper:]' '[:lower:]')"
+    named="$REPORTS/pr-${lc%%/*}--${lc#*/}-$PR-review.md"
+    if [ -r "$named" ]; then cat "$named"; exit 0; fi
+    [ -r "$FILE" ] || refuse "no verdict for $SHOW_REPO#$PR at $named or $FILE"
+    cat "$FILE"; exit 0
+  fi
+  if [ -r "$FILE" ]; then cat "$FILE"; exit 0; fi
+  found=()
+  for f in "$REPORTS"/pr-*--*-"$PR"-review.md; do
+    [ -r "$f" ] || continue
+    found+=("$f")
+  done
+  case "${#found[@]}" in
+    0) refuse "no verdict for PR #$PR at $FILE or pr-<owner>--<repo>-$PR-review.md" ;;
+    1) cat "${found[0]}"; exit 0 ;;
+    *) refuse "PR #$PR has a verdict in ${#found[@]} repositories — name one with --repo: $(for f in "${found[@]}"; do basename "$f"; done | tr '\n' ' ')" ;;
+  esac
 fi
 
 HEAD=""; VERDICT=""; REASON=""; REPO="${YMIR_SHIP_REPO:-zerwiz/ymir}"; RULESET=""; JSON=0

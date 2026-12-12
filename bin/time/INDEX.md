@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[77]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[79]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "brokk-wake-grant.sh","--help is answered before anything runs (bin/gates/help-line.py)","tool","wired","keep",0,130,"unproven","stamped"
   "brokk-wake-lib.sh","Shared durable wake queue and portable lock helpers.","lib","tested","keep",4,1883,"tested","-"
   "calendar-ask.sh","bin/time/managandr/calendar-ask.sh -> systems/snotra/services/calendar/calendar-ask.sh — Mánagandr's read door (plan 374 A6).","tool","tested","keep",4,21,"tested","forwards"
@@ -36,13 +36,14 @@ bin[77]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "calendar-write.sh","bin/time/managandr/calendar-write.sh -> systems/snotra/services/calendar/calendar-write.sh — Mánagandr's write door (plan 231 R2; moved her…","tool","wired","keep",2,17,"unproven","forwards"
   "calendar-write.sh","bin/time/snotra/calendar-write.sh -> bin/time/managandr/calendar-write.sh — a forwarding stub, plan 374 (A6, 2026-11-25).","tool","wired","keep",2,9,"forward","forwards"
   "cron-fail-lib.sh","cron-fail-lib.sh — the ONE sentence a failed scheduled row gets (plan 292).","lib","wired","keep",3,72,"unproven","-"
+  "cron-run-job.sh","cron-run-job.sh — run one Nornir row in a login shell, on the tree the scheduler was started from.","tool","wired","keep",2,22,"unproven","own"
   "daily-line.sh","daily-line.sh — THE daily line: what moved, what is blocked, what is owed — written from the record,","tool","wired","keep",1,91,"unproven","stamped"
   "daily_moved.py","'''daily_moved.py — what moved today, read from the record (plan 252).","tool","wired","keep",1,214,"unproven","own"
   "event-trigger-resolve.py","'''event-trigger-resolve — who may start a smithy, and when.","tool","wired","keep",2,171,"unproven","own"
   "event-trigger.sh","event-trigger.sh — the one door that starts a smithy without a person typing.","tool","wired","keep",2,479,"unproven","own"
   "forge-dark.sh","forge-dark.sh — has the forge been dark for more than 24 hours?","tool","wired","keep",1,55,"unproven","stamped"
   "housewatch.sh","housewatch.sh — the quiet parts of the house, checked on a timer so they cannot go quiet.","tool","wired","keep",1,139,"unproven","own"
-  "nornir-cron-start.sh","nornir-cron-start.sh - ensure Brokk's scheduled jobs are running (idempotent).","tool","tested","keep",17,631,"tested","own"
+  "nornir-cron-start.sh","nornir-cron-start.sh - ensure Brokk's scheduled jobs are running (idempotent).","tool","tested","keep",18,638,"tested","own"
   "nornir-fleet.py","'''nornir-fleet.py — the Nornir board for every machine, with an honest row for one that cannot be reached.","tool","wired","keep",1,104,"no-caller","stamped"
   "nornir-job-agnostic-audit.sh","nornir-job-agnostic-audit.sh — is what we PUBLISHED still free of the words the operator refuses to publish?","tool","wired","keep",1,106,"unproven","stamped"
   "nornir-job-asken-handoff.sh","nornir-job-asken-handoff.sh — the rollover, on the schedule.","tool","wired","keep",0,65,"unproven","stamped"
@@ -53,16 +54,16 @@ bin[77]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "nornir-job-doctor.sh","nornir-job-doctor.sh — Eir, the healer, on the schedule.","tool","wired","keep",0,37,"unproven","stamped"
   "nornir-job-eindri-liveness.sh","nornir-job-eindri-liveness.sh — the five-minute question: is each seated worker's pane still a worker?","tool","wired","keep",0,20,"no-caller","stamped"
   "nornir-job-eindri-stall.sh","nornir-job-eindri-stall.sh — the arm's ten-minute question: is a WORKING errand still MOVING?","tool","wired","keep",0,54,"unproven","stamped"
-  "nornir-job-fleet-jobs.sh","nornir-job-fleet-jobs.sh — the fleet's shared-work tick (plan 386, phase 4): what this machine can run is measured","tool","wired","keep",0,21,"unproven","stamped"
+  "nornir-job-fleet-jobs.sh","nornir-job-fleet-jobs.sh — the fleet's shared-work tick (plan 386, phase 4): what this machine can run is measured","tool","wired","keep",2,23,"unproven","stamped"
   "nornir-job-fleet-roads.sh","nornir-job-fleet-roads.sh — the timed fleet measurement, and the alarm beyond the digest (plan 393 P1, section 6).","tool","wired","keep",1,50,"no-caller","stamped"
   "nornir-job-forgejo-git.sh","nornir-job-forgejo-git.sh — the local git round: issues and PRs on the forge.","tool","wired","keep",0,89,"unproven","stamped"
   "nornir-job-git-sync.sh","nornir-job-git-sync.sh - Yggdrasil, the world-tree kept in order.","tool","wired","keep",2,178,"unproven","stamped"
   "nornir-job-gna-mail.sh","nornir-job-gna-mail.sh — the desk's own clock: import, then prove the desk answers.","tool","wired","keep",1,199,"unproven","stamped"
-  "nornir-job-groa-update.sh","nornir-job-groa-update.sh — every installation keeps itself current, and it decides HOW from its own home.","tool","wired","keep",0,252,"unproven","stamped"
+  "nornir-job-groa-update.sh","nornir-job-groa-update.sh — every installation keeps itself current, and it decides HOW from its own home.","tool","wired","keep",0,255,"unproven","stamped"
   "nornir-job-hall-snapshot.sh","nornir-job-hall-snapshot.sh — Óðrerir: refresh the Live Hall's board.","tool","wired","keep",1,33,"unproven","stamped"
   "nornir-job-memory-housekeeping.sh","nornir-job-memory-housekeeping.sh - Muninn, the raven of memory.","tool","wired","keep",0,155,"unproven","stamped"
   "nornir-job-nidhogg.sh","nornir-job-nidhogg.sh — Níðhöggr on the clock (plan 350, part B4).","tool","wired","keep",2,93,"unproven","own"
-  "nornir-job-nsr-compliance.sh","nornir-job-nsr-compliance.sh — the NorthStar compliance round, nightly.","tool","wired","keep",0,56,"unproven","stamped"
+  "nornir-job-nsr-compliance.sh","nornir-job-nsr-compliance.sh — the NorthStar compliance round, nightly.","tool","wired","keep",1,56,"unproven","stamped"
   "nornir-job-observer.sh","nornir-job-observer.sh - Huginn, the raven of observation.","tool","wired","keep",0,183,"unproven","stamped"
   "nornir-job-plan-watch.sh","nornir-job-plan-watch.sh — the clock that watches the master plan.","tool","wired","keep",2,183,"unproven","stamped"
   "nornir-job-private-scan.sh","nornir-job-private-scan.sh — the twice-daily sweep of the Ymir repository for things that belong in the home.","tool","wired","keep",2,365,"unproven","stamped"
@@ -84,7 +85,7 @@ bin[77]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "saga-land-warnings.sh","saga-land-warnings.sh — Sága's eye on work that finished and never landed.","tool","wired","keep",4,368,"unproven","own"
   "saga-session-start.sh","saga-session-start.sh — Sága: the SHORT HEAD at session start, everything else on demand.","tool","tested","keep",18,650,"tested","own"
   "saga-sessionstart-run.sh","saga-sessionstart-run.sh - session-open entry point for run-tier harnesses.","tool","wired","keep",2,119,"unproven","stamped"
-  "saga-wake-drain.sh","saga-wake-drain.sh - present durable Brokk wakes, or acknowledge them.","tool","tested","keep",14,364,"tested","own"
+  "saga-wake-drain.sh","saga-wake-drain.sh - present durable Brokk wakes, or acknowledge them.","tool","tested","keep",14,381,"tested","own"
   "seat-currency.sh","seat-currency.sh — is this seat's Ymir checkout, and its home, behind origin?","tool","wired","keep",2,85,"unproven","own"
   "sol-lib.sh","sol-lib.sh — Sól's stamp for shell roads.","lib","wired","keep",12,44,"unproven","-"
   "sol.sh","sol.sh — Sól, the sun's wheel: THE clock and date door.","tool","tested","keep",7,248,"tested","own"
@@ -92,6 +93,7 @@ bin[77]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_brief_watch.sh","test_brief_watch.sh — the morning brief is judged, not just run.","tool","wired","keep",0,216,"unproven","-"
   "test_clock_lock.sh","test_clock_lock.sh — the Nornir clock watches the right lock, says why it stops, and is started once","tool","wired","keep",1,83,"unproven","-"
   "test_cron_invalid.sh","test_cron_invalid.sh — `--status` counts the invalid rows of the schedule as it is NOW, and a clock that","tool","wired","keep",1,38,"unproven","-"
+  "test_cron_run_job.sh","test_cron_run_job.sh — a Nornir row runs the tree its clock runs, whatever a login profile exports (2026-12-12).","tool","wired","keep",1,30,"unproven","-"
   "test_dead_arm_lease.sh","test_dead_arm_lease.sh — a lease row that names a dead pid is NOT a held arm.","tool","wired","keep",0,27,"unproven","-"
   "test_event_trigger.sh","test_event_trigger.sh — a smithy may be started by a person, the clock, or an","tool","wired","keep",1,251,"unproven","-"
   "test_nornir_mend.sh","test_nornir_mend.sh — the board dedupes a row declared twice, shows a skip as a skip, and names an unreachable machine.","tool","wired","keep",0,30,"unproven","-"
@@ -107,8 +109,8 @@ bin[77]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "week-pass-lib.sh","week-pass-lib.sh — the one law the three weekly passes share.","lib","wired","keep",3,135,"unproven","-"
   "well-vault-sync.sh","well-vault-sync.sh — Völundr's memory across the Allfather's machines.","tool","wired","keep",3,159,"unproven","own"
 
-**Tally.** verdict: wired=71, tested=6
+**Tally.** verdict: wired=73, tested=6
 
-**Tally.** disposition: keep=77
+**Tally.** disposition: keep=79
 
-**Tally.** state: unproven=64, tested=6, no-caller=5, -=1, forward=1
+**Tally.** state: unproven=66, tested=6, no-caller=5, -=1, forward=1
