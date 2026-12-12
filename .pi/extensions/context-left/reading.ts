@@ -77,9 +77,13 @@ const positive = (n: unknown): n is number =>
  * ratio is unknown, the answer says so and names which half.
  */
 export function deriveReading(s: Snapshot): Reading {
+  // A refusal is published too, so it must say whose it is and when: without the session it
+  // lands in a shared file and the session's own keeps the older number.
+  const whose = { model: s.model, session: s.session, at: s.at };
   if (!positive(s.contextWindow)) {
     return {
       ok: false,
+      ...whose,
       reason:
         `the context window is unknown for ${s.model || "this model"} — the catalogue declares no ` +
         `contextWindow, and a window is never assumed (RULES/07). Nothing here is a guess: ask again ` +
@@ -89,6 +93,7 @@ export function deriveReading(s: Snapshot): Reading {
   if (!positive(s.tokens)) {
     return {
       ok: false,
+      ...whose,
       reason:
         "the harness reports no measured context for this session yet (it is null right after a " +
         "compaction and before the next response). Ask again after the next turn — an estimate " +
