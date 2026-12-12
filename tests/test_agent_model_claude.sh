@@ -117,6 +117,16 @@ out="$(bash "$AM" plain --plain 2>"$TMP/plain.err")"; rc=$?
 [ "$out" = opencode-go/deepseek-v4.1-flash ] && grep -q 'FINDING' "$TMP/plain.err" \
   && ok "'opus' on a pi row is still judged by pi's catalogue" || bad "a pi row skipped the catalogue (rc=$rc)" "$out"
 
+# the heart, 2026-12-12: review-seat.service carried YMIR_FORSETI_MODEL=opus with YMIR_FORSETI_HARNESS=claude (the
+# per-PR Claude judge's choice), and the keeper's pi question refused 'opus' every run. An override paired with another
+# harness is set aside for a pi question, said aloud, and still honoured where its own harness is asked.
+out="$(YMIR_FORSETI_MODEL=opus YMIR_FORSETI_HARNESS=claude bash "$AM" forseti --harness pi --plain 2>"$TMP/pair.err")"; rc=$?
+[ "$rc" -eq 0 ] && [ -n "$out" ] && [ "$out" != opus ] && grep -q 'not applied' "$TMP/pair.err" \
+  && ok "a claude-paired override is set aside for a pi question, and says so" || bad "paired override (rc=$rc)" "$out $(cat "$TMP/pair.err")"
+out="$(YMIR_FORSETI_MODEL=opus YMIR_FORSETI_HARNESS=claude bash "$AM" forseti --harness claude --plain 2>&1)"; rc=$?
+[ "$rc" -eq 0 ] && [ "$out" = claude-opus-5-5 ] \
+  && ok "the same override is honoured where its own harness is asked" || bad "paired override on claude (rc=$rc)" "$out"
+
 out="$(bash "$AM" forseti --harness pi --plain 2>"$TMP/hpi.err")"; rc=$?
 [ "$rc" -eq 0 ] && [ "$out" = opencode-go/deepseek-v4.1-flash ] && grep -q 'FINDING' "$TMP/hpi.err" \
   && ok "--harness pi on a claude row is judged by pi's catalogue, never a Claude name" || bad "--harness pi on a claude row (rc=$rc)" "$out $(cat "$TMP/hpi.err")"
