@@ -334,7 +334,7 @@ units:
   - { name: nornir,            mode: adopt, kind: service, roles: all }
   - { name: skirnir-telegram,  mode: adopt, kind: service, roles: all }
   - { name: skirnir-timer,     mode: adopt, kind: service, roles: all }
-  - { name: ymir-syn-watch,    mode: adopt, kind: service, roles: all }
+  - { name: ymir-syn-watch,    mode: adopt, kind: service, roles: all, budget: { memory_mb: 64, idle_cpu_pct: 2 } }
   - { name: gimle-project,     mode: adopt, kind: service, roles: all, restart: false }
   - { name: stt-shim,          mode: adopt, kind: service, roles: all, restart: false }
   # the terminal voice client (speech-to-speech talk → Rödd's engine), started on demand; registered 2026-11-12 so Eir
