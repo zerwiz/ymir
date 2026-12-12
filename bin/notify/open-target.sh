@@ -43,6 +43,7 @@
 #   YMIR_NOTIFY_ALLOW_TOAST  0        1=a test or a worktree may really reach the operator
 #   YMIR_NOTIFY_CLICK_ROAD   (found)  dbus · notify-send · none: what carries a click to us
 #   YMIR_NOTIFY_APPARMOR_PROFILE  /etc/apparmor.d/notify-send   present = notify-send is confined
+#   YMIR_NOTIFY_WAIT_S    3600        how long a toast's waiter listens for the click, then lets go (plan 409)
 set -u
 
 VERSION="1.1.0"
@@ -277,7 +278,7 @@ bus_notify() {
   local py
   py="$(bus_python)" || return 3
   "$py" - "$@" <<'PY'
-import sys
+import os, sys
 from gi.repository import Gio, GLib
 
 NAME, PATH = "org.freedesktop.Notifications", "/org/freedesktop/Notifications"
@@ -315,7 +316,7 @@ try:
                               Gio.DBusCallFlags.NONE, 5000, None).unpack()[0])
 except GLib.Error:
     sys.exit(3)
-GLib.timeout_add_seconds(86400, loop.quit)
+GLib.timeout_add_seconds(int(os.environ.get("YMIR_NOTIFY_WAIT_S") or 3600), loop.quit)
 loop.run()
 PY
 }
@@ -348,14 +349,21 @@ spawn_waiter() {  # <road> <app> <urgency> <glyph> <title> <body> <click> <expir
 }
 
 # --wait prints the action he chose; closing the toast prints nothing, and opens nothing.
+# THE WAIT ENDS (plan 409 §5, 2026-12-12). A waiter listened until the toast closed, and on a seat with no desk in
+# front of it nothing ever closes one: the heart held 27 waiters, 106 MB, the oldest 7 hours old, one more for every
+# notice. Every waiter now lets go after YMIR_NOTIFY_WAIT_S (default an hour); a click after that opens nothing.
+wait_seconds() {
+  case "${YMIR_NOTIFY_WAIT_S:-}" in ''|*[!0-9]*|0) printf '3600' ;; *) printf '%s' "$YMIR_NOTIFY_WAIT_S" ;; esac
+}
 verb_wait() {  # <road> <app> <urgency> <glyph> <title> <body> <click> <expire>
-  local road="$1" chosen
+  local road="$1" chosen wait_s
   shift
+  wait_s="$(wait_seconds)"; export YMIR_NOTIFY_WAIT_S="$wait_s"
   printf 'ready\n'; exec >/dev/null 2>&1
   if [ "$road" = dbus ]; then
     chosen="$(bus_notify send "$1" "$2" "$3" "$4" "$5" "$7")"
   else
-    chosen="$(notify-send -a "$1" -u "$2" -i "$3" ${7:+-t "$7"} --action=default=Open --wait "$4" ${5:+"$5"} 2>/dev/null)"
+    chosen="$(timeout "$wait_s" notify-send -a "$1" -u "$2" -i "$3" ${7:+-t "$7"} --action=default=Open --wait "$4" ${5:+"$5"} 2>/dev/null)"
   fi
   [ "$chosen" = default ] && bash -c "$6" >/dev/null 2>&1
   return 0
