@@ -125,24 +125,74 @@ for record in index.split(b"\0"):
 tracked = list(tracked_modes)
 tracked_set = set(tracked)
 corpus_paths = [ROOT / p for p in tracked if p.endswith(TEXTY)]
-corpus = []
-for p in corpus_paths:
-    corpus.append(read(p))
-for f in ("AGENTS.md", "README.md", "opencode.json", "package.json"):
-    corpus.append(read(ROOT / f))
-CORPUS = "\n".join(corpus)
+# NOTHING WHOLE IS KEPT (plan 409 §5, 2026-12-12). The corpus was one joined string, and one
+# non-ASCII character makes Python store a string at four bytes a character: 43 M characters
+# held 172 MB, beside a 79 MB list of the same texts, and every door then read every other door
+# from disk again (2.8 million reads). The run took 75 s of a full core and 350 MB, once per
+# worktree it wove. Now each text is read once and reduced to what the verdicts ask of it:
+#   - the door names it contains (`names_in`, exact: a name is made of [\w.-] only, so every
+#     occurrence lies inside one maximal run of those characters, and runs are looked up once);
+#   - the `import`/`from` phrases, for the import test in `state_of`.
+# The output is byte-for-byte what the whole-string scan wrote (bin/gates/tests/test_inventory_lean.sh).
+DOOR_NAMES = {Path(p).name for p in tracked if p.startswith(("bin/", ".agents/backend/"))}
+NAME_LENS = sorted({len(n) for n in DOOR_NAMES})
+_RUN = re.compile(r"[\w.-]+")
+_PLAIN_NAME = re.compile(r"[\w.-]+")
+_RUN_NAMES = {}
+
+def names_in(text):
+    """Every door name that occurs in TEXT: the same answer as `name in text`, per name."""
+    found = set()
+    for run in set(_RUN.findall(text)):
+        hit = _RUN_NAMES.get(run)
+        if hit is None:
+            hit = set()
+            for size in NAME_LENS:
+                if size > len(run):
+                    break
+                for i in range(len(run) - size + 1):
+                    if run[i:i + size] in DOOR_NAMES:
+                        hit.add(run[i:i + size])
+            _RUN_NAMES[run] = hit
+        found |= hit
+    return found
+
+_IMPORT_PHRASE = re.compile(r"(?:import|from)\s+[\w.-]*.?", re.S)
+
+class Shelf:
+    """A body of text reduced to its door names and its import phrases. `name in shelf` answers
+    as `name in "\n".join(texts)` did; a name outside the door names (none today) is answered by
+    reading the texts again, never guessed. `.imports` stands in for the text in the import test."""
+    def __init__(self, texts):
+        self._texts = texts                      # a function that yields the texts afresh
+        self.names, phrases = set(), []
+        for text in texts():
+            self.names |= names_in(text)
+            phrases.extend(_IMPORT_PHRASE.findall(text))
+        self.imports = "\n".join(phrases)
+    def __contains__(self, name):
+        if name in DOOR_NAMES and _PLAIN_NAME.fullmatch(name):
+            return name in self.names
+        return any(name in t for t in self._texts())
+
+def _corpus_texts():
+    for p in corpus_paths:
+        yield read(p)
+    for f in ("AGENTS.md", "README.md", "opencode.json", "package.json"):
+        yield read(ROOT / f)
+CORPUS = Shelf(_corpus_texts)
 
 # A test is a test wherever it lives. This used to read ONLY `.agents/tests/`, so 73 doors
 # that `src/ymir_runtime/tests/` and the `.agents/backend/fm-*.test.sh` suites really do
 # exercise were reported untested — which is how a second register could claim 64 of them
 # were undecided while the first said they were fine.
 TEST_ROOTS = (".agents/tests", "src", "tools", ".agents/backend", "apps", "packages")
-TESTS = "\n".join(
+TESTS = Shelf(lambda: (
     read(p)
     for root in TEST_ROOTS
     for p in (ROOT / root).rglob("*")
     if p.is_file() and (".test." in p.name or "/tests/" in p.as_posix() or p.name.endswith("_test.py"))
-) or ""
+))
 
 PY_MODULES = {p.stem for p in SRC.rglob("*.py")} if SRC.exists() else set()
 PY_MODULE_PATHS = {p.stem: p.relative_to(ROOT).as_posix() for p in SRC.rglob("*.py")} if SRC.exists() else {}
@@ -171,6 +221,9 @@ BIN_TRACKED = (
      if p.is_file() and p.name != "README.md" and p.relative_to(ROOT).as_posix() in tracked_set]
     if BIN.exists() else []
 )
+# each door's text, read ONCE and reduced to the door names it contains (it was read again for
+# every other door: 1,689 doors, 2.8 million reads)
+NAMES_IN = {p: names_in(read(p, 200000)) for p in BIN_TRACKED}
 
 
 # ---- state: what the tree itself can prove about a script ---------------------
@@ -249,7 +302,7 @@ def state_of(rel, name, text, tested):
     if (name.endswith((".sh", ".py", ".mjs", ".cjs")) and "/checks.d/" not in rel and "/tests/" not in rel
             and not name.startswith(("test_", "fm-")) and ".test." not in name
             and not (NAMED_BY.get(name, set()) - {rel})
-            and not (name.endswith(".py") and re.search(r"(import|from)\s+[\w.]*\b" + re.escape(name[:-3]) + r"\b", CORPUS))):
+            and not (name.endswith(".py") and re.search(r"(import|from)\s+[\w.]*\b" + re.escape(name[:-3]) + r"\b", CORPUS.imports))):
         return "no-caller"
     return "tested" if tested else "unproven"
 
@@ -274,7 +327,7 @@ def analyse(path: Path, shelf: str):
     for other in BIN_TRACKED:
         if other == path or other.name in ("README.md", "CAPABILITIES.md", "INDEX.md"):
             continue
-        if name in read(other, 200000): called_by.append(other.name)
+        if name in NAMES_IN[other]: called_by.append(other.name)
     outside = name in CORPUS
     tested = name in TESTS
 

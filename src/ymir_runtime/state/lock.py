@@ -325,7 +325,11 @@ def write_pointer(lock: Path, env: Mapping[str, str] | None = None) -> None:
 def _private_lock_over_home_state(env: Mapping[str, str] | None = None) -> bool:
     """A seat or test that moved its machine dir but not its state dir would write the HOME's pointer."""
     e = _env(env)
-    if not e.get("BROKK_MACHINE_STATE_DIR") or e.get("BROKK_STATE_OVERRIDE") or is_eindri_home(e):
+    # A state dir named on purpose is not the home's by default: YMIR_STATE_DIR moves it exactly as
+    # BROKK_STATE_OVERRIDE does (hoard_state_dir reads it first). Counting only the latter refused the pointer
+    # to every sandbox that pins YMIR_STATE_DIR, and gleipnir-machine-lock.test.sh was red on main from 2026-11-25.
+    if (not e.get("BROKK_MACHINE_STATE_DIR") or e.get("BROKK_STATE_OVERRIDE") or e.get("YMIR_STATE_DIR")
+            or is_eindri_home(e)):
         return False
     primary = {k: v for k, v in e.items() if k != "BROKK_MACHINE_STATE_DIR"}
     return machine_state_dir(e) != machine_state_dir(primary)

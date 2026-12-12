@@ -111,38 +111,54 @@ LOG = Path(os.environ.get(
     str(STORE.parent / "well" / "episodes.jsonl"),
 )).expanduser()
 _log_lock = threading.Lock()
-_log_state: dict = {"sig": None, "hashes": set()}
+_log_state: dict = {"sig": None, "hashes": set(), "ino": None, "offset": 0}
+
+
+def _hashes_in(chunk: bytes, found: set) -> None:
+    for raw in chunk.decode("utf-8", errors="replace").splitlines():
+        line = raw.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            h = json.loads(line).get("hash")
+        except Exception:
+            continue
+        if h:
+            found.add(h)
 
 
 def _log_hashes() -> set:
-    """The content hashes already in the log, reloaded when the file moves.
+    """The content hashes already in the log, brought up to date when it moves.
 
     Another writer (mimir.sh, mimir-ingest.sh) may append between our calls, so
-    the file's (mtime, size) is the signal to re-read rather than trust a stale
-    in-memory set."""
+    the file's (mtime, size) is the signal to look again rather than trust a stale
+    in-memory set. The log only grows, so only the bytes after the last read are
+    read (plan 409: never re-read a whole file that only grows); a log that was
+    replaced or shrank is read whole."""
     try:
         st = LOG.stat()
         sig = (st.st_mtime_ns, st.st_size)
     except OSError:
-        sig = None
+        st, sig = None, None
     with _log_lock:
         if _log_state["sig"] != sig:
-            found = set()
-            try:
-                for line in LOG.read_text(encoding="utf-8", errors="replace").splitlines():
-                    line = line.strip()
-                    if not line.startswith("{"):
-                        continue
-                    try:
-                        h = json.loads(line).get("hash")
-                    except Exception:
-                        continue
-                    if h:
-                        found.add(h)
-            except OSError:
-                pass
+            if st is None:
+                _log_state.update(hashes=set(), ino=None, offset=0)
+            else:
+                grown = st.st_ino == _log_state["ino"] and st.st_size >= _log_state["offset"]
+                found = _log_state["hashes"] if grown else set()
+                start = _log_state["offset"] if grown else 0
+                try:
+                    with LOG.open("rb") as fh:
+                        fh.seek(start)
+                        chunk = fh.read(st.st_size - start)
+                    # a line still being written is left for the next look
+                    whole = chunk.rfind(b"\n") + 1
+                    _hashes_in(chunk[:whole], found)
+                    _log_state.update(hashes=found, ino=st.st_ino, offset=start + whole)
+                except OSError:
+                    pass
             _log_state["sig"] = sig
-            _log_state["hashes"] = found
         return _log_state["hashes"]
 
 
@@ -185,14 +201,30 @@ def append_log(content: str, actors, tags, salience, importance, agent: str, whe
         return True
 
 
-from engram import Engram  # noqa: E402  (after env is read)
+def _well_model():
+    """One embedding model per process, resting when idle (bin/bridge/well_model.py, plan 409 §5).
+
+    Loaded by path, as the policy is, and installed BEFORE the engine is imported."""
+    spec = importlib.util.spec_from_file_location("well_model", Path(__file__).resolve().parent / "well_model.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    mod.install()
+    return mod
+
+
+well_model = _well_model()
+
+from engram import Engram  # noqa: E402  (after env is read, and after the model is shared)
 
 _pool: dict[str, Engram] = {}
 _lock = threading.Lock()
 
 
 def engine(agent: str | None) -> Engram:
-    """One Engram instance per agent scope (writes are scoped at construction)."""
+    """One Engram instance per agent scope (writes are scoped at construction).
+
+    Every scope shares ONE embedding model (`well_model.install()`): before plan 409 each agent
+    that wrote to the well loaded its own copy, about 126 MB and a thread pool each."""
     key = agent or "__all__"
     with _lock:
         if key not in _pool:
@@ -802,6 +834,7 @@ def main() -> None:
     # Touch the store so the schema exists before the first request.
     engine(None)
     ensure_schema()
+    well_model.start_keeper()
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     print(f"[mimir-bridge] Mimirsbrunn {HOST}:{PORT} · store {STORE}", flush=True)
     server.serve_forever()

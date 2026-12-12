@@ -44,6 +44,9 @@ This touches only the Brokk repo and its own worktrees, never anything under `pr
    - `galdr-reread: yes|no` — whether the instruction surface moved and Galdr's owning assets must be refreshed
    - `nudge-eindri-homes: <id> ...|none`
 
+   A home or pin left where it stood is named near the end: `groa-update: held — not renewed: <target>: <why>`.
+   Any exit but 0 ends with `groa-update: exit N — <why>`. Report those words, never the number alone.
+
 2. **Re-read AGENTS.md if your own instructions changed.**
    When `reread-Brokk: yes`, the tracked instruction surface (`AGENTS.md`, `bin/`, or `.agents/skills/`) just advanced under you.
    **Read `AGENTS.md` now** (CLAUDE.md is a real `@AGENTS.md` pointer to it) to refresh your operating instructions before doing anything else.
@@ -198,3 +201,5 @@ law; Rule 07's reason applied to topology).
   seated. A surface listed in `$YMIR_HOME/config/owed-accepted.txt` is named but does not fail the update. A new
   owed set writes one report to `state/groa/faults/` (the brief for plan 275's one smith). The helper is
   `bin/agents/groa-verdict-lib.sh`; the how-to is `docs/features/an-update-finishes-the-installs.md`.
+- **2026-12-12** — Eindri `wave1-1-8-groa-reason`: the run step says Gróa now names a held target and the reason for
+  any exit but 0, so an agent reports the reason (plan 350-a, build queue 1.8).

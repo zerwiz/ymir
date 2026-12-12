@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# defaults-guard: prose-only — $YMIR_HOME appears here only in help, messages or fixtures; nothing here resolves the home
 """web.py — token-saving web search and page extraction (the engine behind search.sh and extract.sh).
 
 A search returns ranked results with a short query-relevant highlight, never whole pages. An extract returns

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# defaults-guard: prose-only — $YMIR_HOME appears here only in help, messages or fixtures; nothing here resolves the home
 # kokoro-serve-start.sh — the ExecStart of kokoro-serve.service: look at the port, then start the engine on it
 # (2026-12-03).
 #

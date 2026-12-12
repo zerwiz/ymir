@@ -93,7 +93,9 @@ if [ "${groa_rc:-}" = 124 ]; then
   groa_stuck="$(grep -E '^(step|==|──|groa-update: step)' "$GLOG" 2>/dev/null | tail -1 | cut -c1-160)"
   hung="${hung:+$hung, }groa (timed out${groa_stuck:+ in: $groa_stuck})"
 fi
-case "${groa_rc:-}" in 0|4) ;; '') failed="no finished Gróa tick in $GLOG" ;; 124) ;; *) failed="Gróa exited ${groa_rc}" ;; esac
+case "${groa_rc:-}" in 0|4) ;; '') failed="no finished Gróa tick in $GLOG" ;; 124) ;; *) # the reason the last run's GUARD line carries, never the bare number
+  groa_why="$(awk '/^── /&&!/tick finished/{w=""} /^GUARD: /{w=$0} END{print w}' "$GLOG" 2>/dev/null | sed -n 's/^GUARD: [^)]*): //p' | cut -c1-200)"
+  failed="Gróa exited ${groa_rc}${groa_why:+: $groa_why}" ;; esac
 
 # 2 · Eir looks, mends what it may, and looks again
 [ -x "$EIR" ] || { failed="${failed:+$failed; }Eir is missing at $EIR"; }

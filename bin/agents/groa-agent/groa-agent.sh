@@ -79,12 +79,18 @@ running(){ [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; }
 # its memory — the daily log always, the Runes ledger when she acted or stopped,
 # and the well when the tree actually moved.
 record_report(){
-  local offset="$1" segment guard behind updated migrations line
+  local offset="$1" held="${2:-}" segment guard behind updated migrations line
   segment="$(tail -c +$((offset+1)) "$LOG" 2>/dev/null || true)"
   guard="$(printf '%s' "$segment" | sed -n 's/.*GUARD: *//p' | head -1)"
   behind="$(printf '%s' "$segment" | sed -n 's/.*BEHIND: *//p' | head -1)"
   updated="$(printf '%s' "$segment" | sed -n 's/.*UPDATED: *//p' | head -1)"
   migrations="$(printf '%s' "$segment" | sed -n 's/.*MIGRATIONS: *//p' | head -1)"
+
+  # a target left where it stood is a record of its own: the night did not renew it
+  if [ -n "$held" ] && [ -x "$REPO/bin/records/daily-log.sh" ]; then
+    ( cd "$REPO" && YMIR_HOME="$HOME_DIR" bin/records/daily-log.sh add --actor groa "Gróa held: $held" ) >/dev/null 2>&1 || true
+  fi
+  [ -z "$held" ] || printf 'Gróa held: %s\n' "$held" >> "$LOG"
 
   # nothing was behind and nothing moved: no record, no noise
   [ -z "$guard" ] && { [ -z "$behind" ] || [ "$behind" = "none" ]; } &&     { [ -z "$updated" ] || [ "$updated" = "nothing" ]; } && return 0
@@ -119,9 +125,12 @@ file_fault(){  # <rc> <what>
     printf 'The last lines of `%s`:\n\n```\n' "$LOG"; tail -40 "$LOG" 2>/dev/null; printf '```\n'; } > "$f"
 }
 
+# what the updater itself said in this run's part of the log: `exit` (why it did not end 0) or `held` (what it left)
+said(){ tail -c +$(($1+1)) "$LOG" 2>/dev/null | sed -n "s/^groa-update: $2[^—]*— //p" | tail -1; }
+
 # run the update (or the agent), then record what it found; the return code is the update's own
 run_and_record(){
-  local offset rc before after
+  local offset rc before after why=""
   offset="$(wc -c < "$LOG" 2>/dev/null || echo 0)"
   if [ "$MODE" = agent ]; then
     ( cd "$REPO" && timeout "$TIMEOUT" opencode run -m "$MODEL" "$PROMPT_TEXT" >> "$LOG" 2>&1 ); rc=$?
@@ -129,20 +138,25 @@ run_and_record(){
     tail -c +$((offset+1)) "$LOG" | grep -q 'Model unavailable' && rc=69
   else
     before="$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null)"
+    # one remote that does not answer is not the update's end: Gróa fetches her own and names an offline one
+    ( cd "$REPO" && git fetch -q --all --prune ) >> "$LOG" 2>&1 || echo "fetch: a remote of $REPO did not answer (above)" >> "$LOG"
     if [ "${GROA_KIND:-run}" = check ]; then
-      ( cd "$REPO" && git fetch -q --all --prune && timeout "$TIMEOUT" bash bin/agents/groa-update.sh --check ) >> "$LOG" 2>&1; rc=$?
+      ( cd "$REPO" && timeout "$TIMEOUT" bash bin/agents/groa-update.sh --check ) >> "$LOG" 2>&1; rc=$?
     else
-      ( cd "$REPO" && git fetch -q --all --prune && timeout "$TIMEOUT" bash bin/agents/groa-update.sh ) >> "$LOG" 2>&1; rc=$?
+      ( cd "$REPO" && timeout "$TIMEOUT" bash bin/agents/groa-update.sh ) >> "$LOG" 2>&1; rc=$?
     fi
     after="$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null)"
     if [ "$rc" = 0 ]; then
       if [ "$before" = "$after" ]; then echo "UPDATED: nothing" >> "$LOG"; else echo "UPDATED: $before..$after" >> "$LOG"; fi
     else
-      echo "GUARD: groa-update.sh exited $rc ($before → $after)" >> "$LOG"
+      why="$(said "$offset" exit)"
+      if [ -z "$why" ] && [ "$rc" = 124 ]; then why="stopped at the ${TIMEOUT}s limit of the whole run (GROA_TIMEOUT)"; fi
+      [ -n "$why" ] || why="it gave no reason; its last line: $(tail -c +$((offset+1)) "$LOG" | tail -1 | cut -c1-200)"
+      echo "GUARD: groa-update.sh exited $rc ($before → $after): $why" >> "$LOG"
     fi
   fi
-  [ "$rc" = 0 ] || file_fault "$rc" "$([ "$MODE" = agent ] && echo "the agent run" || echo "bin/agents/groa-update.sh")"
-  record_report "$offset"
+  [ "$rc" = 0 ] || file_fault "$rc" "$([ "$MODE" = agent ] && echo "the agent run" || echo "bin/agents/groa-update.sh: $why")"
+  record_report "$offset" "$(said "$offset" held)"
   return "$rc"
 }
 

@@ -17,7 +17,8 @@ ROOT="$(realpath "$(dirname "${BASH_SOURCE[0]}")/../..")"
 STATUS="$ROOT/bin/records/projects_status.py"
 usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; }
 die() { printf 'error: %s\n' "$1" >&2; [ -n "${2:-}" ] && printf 'help: %s\n' "$2" >&2; exit "${3:-1}"; }
-HOME_DIR="${YMIR_HOME:-$HOME/Documents/ymirhome}"
+HOME_DIR=""; . "$ROOT/bin/vault/hoard-lib.sh" 2>/dev/null && ymir_home_root HOME_DIR
+[ -n "$HOME_DIR" ] || die "the home did not resolve" "set YMIR_HOME, or run bin/engine/ymir-install.sh"
 REG="$HOME_DIR/hodd/identity/projects.yaml"
 
 resolve() {  # <id> -> prints the clone path on this seat

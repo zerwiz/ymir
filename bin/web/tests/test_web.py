@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# defaults-guard: prose-only — $YMIR_HOME appears here only in help, messages or fixtures; nothing here resolves the home
 """Tests for bin/web: provider adapters (mocked), the SearXNG path and the built-in extractor against a fake
 server on loopback, caps, cache, refusals, and the data-not-instructions label. No network, no model."""
 import json

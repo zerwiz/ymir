@@ -24,16 +24,23 @@ import sys
 import tempfile
 from pathlib import Path
 
-try:
-    from mcp.server.fastmcp import FastMCP
-except ImportError:  # pragma: no cover - the one production dependency
-    raise SystemExit(
-        "ymir-mcp: the MCP SDK is missing. Install it once for this user:\n"
-        "  python3 -m pip install --user 'mcp<2'\n"
-        "The door is useless without it, so it refuses rather than half-starts."
-    )
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+# THE LEAN SERVER (plan 409 §5, 2026-12-12). Every agent session starts its own copy of this door, and the MCP SDK's
+# import alone holds 62 MB: 24 sessions on a dev seat held 1.7 GB in this one door. `lean_mcp.py` serves the same
+# tools, prompts and resources over stdio with the standard library (about 12 MB). YMIR_MCP_SDK=1 runs the SDK again.
+if os.environ.get("YMIR_MCP_SDK") == "1":
+    try:
+        from mcp.server.fastmcp import FastMCP
+        from mcp.server.fastmcp.prompts import Prompt
+        from mcp.server.fastmcp.resources import FunctionResource
+    except ImportError:  # pragma: no cover
+        raise SystemExit(
+            "ymir-mcp: YMIR_MCP_SDK=1 asks for the MCP SDK, and it is missing. Install it once for this user:\n"
+            "  python3 -m pip install --user 'mcp<2'"
+        )
+else:
+    from lean_mcp import FastMCP, FunctionResource, Prompt  # noqa: E402  (next to this file)
+
 from pin_root import PinRoot  # noqa: E402  (next to this file)
 
 # the tree whose doors are run: asked at every use, so a release flip is followed without a restart (plan 395 item 3)
@@ -634,8 +641,6 @@ def ymir_extract(url: str, mode: str = "main", question: str = "", schema: str =
 
 
 def _register_figures() -> None:
-    from mcp.server.fastmcp.prompts import Prompt
-    from mcp.server.fastmcp.resources import FunctionResource
     for card in _fig.figure_cards(ROOT).values():
         mcp.add_prompt(Prompt.from_function(lambda c=card: _fig.figure_prompt(c), name=card["name"],
                                             description=(card["description"] or card["name"])[:300]))

@@ -48,8 +48,9 @@ import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Mapping, Sequence
+from typing import Callable, Mapping, MutableMapping, Sequence
 
+from . import heartbeat
 from . import reseat as reseat_mod
 from . import identity as identity_mod
 from . import paths as paths_mod
@@ -111,6 +112,8 @@ DEFAULT_ERRAND_STALL_SECONDS = 1800
 # A seat that never wrote a status line gets this long to appear in herdr before a
 # missing agent counts: a harness takes a while to register after the pane opens.
 ERRAND_SETTLE_SECONDS = 600
+# A seat that has spoken still gets this long after launch: the pane opens before the harness registers.
+LAUNCH_SETTLE_SECONDS = 60
 # herdr's word for an agent waiting on a prompt.
 BLOCKED_AGENT_STATE = "blocked"
 # herdr reports an agent's state; these two mean "sitting at the prompt".
@@ -489,34 +492,34 @@ def session_owner(
     env: Mapping[str, str],
     runner: proc.Runner = proc.run,
     stat_reader: Callable[[int], str] | None = None,
+    owner_reader: Callable[[Mapping[str, str]], str] | None = None,
 ) -> str:
     """The live session that holds this home's helm, or `none`.
 
-    The lock law is Gleipnir's (`bin/vault/gleipnir-lock-lib.sh`): the machine-global
-    lock for the primary, the per-home lock for an Eindri-home, the legacy path
-    honoured for a session that started before the contract. This module does not
-    re-derive it — it asks the library, exactly as the bash arm did.
+    The lock law is Gleipnir's (`bin/vault/gleipnir-lock-lib.sh`), and that library is a
+    thin door over `ymir_runtime.state.lock`: `gleipnir_lock_owner` runs
+    `python3 -m ymir_runtime.state lock owner`. The arm asks the same function in its own
+    process. Forking bash and a fresh interpreter on every 5 s cycle cost a third of a
+    second of CPU each time on the heart, nearly all of the unit's 6 % of a core
+    (plan 409 §5, 2026-12-12). `runner` is kept for the callers' signature; the lock
+    read no longer runs a child.
     """
     library = paths.root / "bin" / "vault" / "gleipnir-lock-lib.sh"
     if not library.is_file():
         return "none"
-    script = "\n".join(
-        [
-            f'. "{library}" 2>/dev/null || exit 1',
-            "gleipnir_lock_owner _ymir_owner 2>/dev/null || true",
-            # Fallback: the owner reader can answer empty when the lock exists but
-            # its starttime sidecar is missing (a stale or hand-written lock). The
-            # pid in the lock file is still the truth; the caller checks liveness.
-            'if [ -z "${_ymir_owner:-}" ]; then gleipnir_lock_path _p 2>/dev/null || true; [ -n "${_p:-}" ] && [ -r "$_p" ] && _ymir_owner="$(cat "$_p" 2>/dev/null)"; fi',
-            'printf "%s" "${_ymir_owner:-}"',
-            "",
-        ]
-    )
-    result = runner(["bash", "-c", script], env=dict(env))
-    owner = (result.stdout or "").strip()
+    read = owner_reader or _lock_owner
+    try:
+        owner = (read(env) or "").strip()
+    except Exception:  # noqa: BLE001 - the shell door's `|| true`: an unreadable lock is no owner
+        owner = ""
     if not owner.isdigit():
         return "none"
     return owner if proc.pid_alive(owner, stat_reader=stat_reader or proc._proc_stat) else "none"
+
+
+def _lock_owner(env: Mapping[str, str]) -> str:
+    """`gleipnir_lock_owner`, in process: the machine lock, then the legacy per-home lock."""
+    return lock_mod.lock_owner(dict(env))
 
 
 # ── the raise ───────────────────────────────────────────────────────────────
@@ -1006,7 +1009,9 @@ def errand_left(paths: ArmPaths, seat_id: str, meta: Mapping[str, str], runner: 
     return (f"{who}; " if who else "") + "left " + ", ".join(left)
 
 
-def errand_wake(paths: ArmPaths, *, runner: proc.Runner = proc.run, now: float | None = None) -> str:
+def errand_wake(
+    paths: ArmPaths, *, runner: proc.Runner = proc.run, now: float | None = None, dead_only: bool = False
+) -> str:
     """One `stale:`/`check:` line about a dispatched errand, or "" when all is well.
 
     For every `state/<id>.meta` touched inside the horizon:
@@ -1096,7 +1101,7 @@ def errand_wake(paths: ArmPaths, *, runner: proc.Runner = proc.run, now: float |
         meta = _read_kv(meta_file)
 
         if head.startswith("done:"):
-            if status_mtime < epoch:
+            if dead_only or status_mtime < epoch:
                 continue
             key, fact = f"{seat_id}|done", f"{int(status_mtime)}|{last}"
             if woke.get(key) == fact:
@@ -1124,6 +1129,13 @@ def errand_wake(paths: ArmPaths, *, runner: proc.Runner = proc.run, now: float |
         if pane not in agents:
             if unspoken and moment - meta_mtime < ERRAND_SETTLE_SECONDS:
                 continue
+            launched = meta.get("launched", "")
+            if launched.isdigit() and moment - int(launched) < LAUNCH_SETTLE_SECONDS:
+                continue
+            if (paths.reports / f"{seat_id}.md").is_file():
+                continue  # it filed its report: the handoff sweep wakes for that
+            if meta.get("worktree") and reseat_mod.process_in(meta["worktree"]):
+                continue  # the worker moved to another pane and still stands in its worktree
             if not unspoken and (
                 (reseat_mod.in_flight(paths.state, seat_id) and not meta.get("reseated"))
                 or not reseat_mod.ineligible(paths.state, seat_id, meta)
@@ -1135,6 +1147,8 @@ def errand_wake(paths: ArmPaths, *, runner: proc.Runner = proc.run, now: float |
             left = errand_left(paths, seat_id, meta, runner)
             why = failure_kind(last, _report_tail(paths, seat_id))
             return f"stale: errand {seat_id} has no agent in {pane} ({said}) — {left} [why: {why}]"
+        if dead_only:
+            continue
         state = agents.get(pane, "")
         if state != BLOCKED_AGENT_STATE:
             forget(f"{seat_id}|blocked")  # the next block is news again
@@ -1170,6 +1184,38 @@ def errand_wake(paths: ArmPaths, *, runner: proc.Runner = proc.run, now: float |
             f" — {left}; read: herdr agent read {pane}"
         )
     return ""
+
+
+def wake_dead_panes(paths: ArmPaths, *, runner: proc.Runner = proc.run, now: float | None = None) -> bool:
+    """Put each newly dead worker on the durable wake queue, once. False when the queue refused a line.
+
+    The queue, never the arm's one delivery slot: a line nobody carried out of that slot held every
+    errand judgement back. The `dead-woke` mark tells `eindri-liveness.sh`, which corrects the record
+    and tells the well afterwards, not to wake a second time for the same death. A refused write takes
+    the errand's key back, so the next cycle says it again.
+    """
+    while line := errand_wake(paths, runner=runner, now=now, dead_only=True):
+        seat_id = line.removeprefix("stale: errand ").split(" ", 1)[0]
+        if not reseat_mod.tell_helm(paths.state, line, runner=runner):
+            _forget_errand_key(paths, f"{seat_id}|dead")
+            say_err(f"the wake queue refused the dead pane of {seat_id}; trying again next cycle")
+            return False
+        try:
+            ledger = paths.state / "eindri-delivered"
+            ledger.mkdir(exist_ok=True)
+            (ledger / f"{seat_id}.dead-woke").write_text(f"{heartbeat.iso()} {seat_id} delivered dead-woke\n", encoding="utf-8")
+        except OSError:
+            say_err(f"could not mark {seat_id} as woken; the liveness sweep may wake for it again")
+    return True
+
+
+def _forget_errand_key(paths: ArmPaths, key: str) -> None:
+    try:
+        woke = json.loads(paths.errand_woke.read_text(encoding="utf-8"))
+        if woke.pop(key, None) is not None:
+            paths.errand_woke.write_text(json.dumps(woke, sort_keys=True), encoding="utf-8")
+    except (OSError, ValueError, AttributeError):
+        say_err(f"could not take back {key} from the errand ledger")
 
 
 # ── the fourth eye: the unanswered question ─────────────────────────────────
@@ -1458,7 +1504,10 @@ def cycle(
     )
     # A vanished seat is re-seated BEFORE the handoff sweep, which would record it dead.
     reseat_mod.sweep(paths.state, env=env, runner=runner, probe=probe)
-    sweep_handoff(paths, env=env, runner=runner)
+    # Also before it: the handoff sweep records a dead seat, and an ended record is judged by nobody.
+    # A refused wake holds that sweep for this cycle, or the record would close over a death nobody heard.
+    if wake_dead_panes(paths, runner=runner, now=now):
+        sweep_handoff(paths, env=env, runner=runner)
     follow_telegram(paths, session, env=env, runner=runner, now=now)
     if not emit and paths.event.exists() and paths.event.stat().st_size > 0:
         # The slot still holds an undelivered line. Raising now would consume a
@@ -1891,6 +1940,15 @@ def _install_traps(release: Callable[[], None]) -> None:
 USAGE = "usage: syn-watch.sh status [--detail] | start | stop | restart | run [--emit]"
 
 
+def add_user_bin(environ: MutableMapping[str, str]) -> None:
+    """herdr installs itself in ~/.local/bin, which a unit's PATH may not carry. Without it the arm,
+    and every door it runs, reads no pane at all: a dead worker was `UNKNOWN`, never dead."""
+    user_bin = str(Path(environ.get("HOME") or Path.home()) / ".local" / "bin")
+    parts = [part for part in environ.get("PATH", "").split(os.pathsep) if part]
+    if user_bin not in parts:
+        environ["PATH"] = os.pathsep.join([*parts, user_bin])
+
+
 def main(
     argv: Sequence[str],
     *,
@@ -1904,6 +1962,8 @@ def main(
     out=None,
 ) -> int:
     """`python3 -m ymir_runtime watch <verb>` — the arm's door face."""
+    if env is None:
+        add_user_bin(os.environ)
     environ = dict(os.environ) if env is None else dict(env)
     arguments = list(argv)
     verb = arguments[0] if arguments else "status"

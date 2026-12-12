@@ -37,10 +37,20 @@ def tier(files, deleted=()):
     return "T1", "ordinary code or tests"
 
 
+def _home():
+    # the one resolver (src/ymir_runtime/paths.py): YMIR_HOME, then the recorded choice, then the one default
+    import sys as _sys
+    from pathlib import Path as _Path
+    _src = str(_Path(__file__).resolve().parents[2] / "src")
+    if _src not in _sys.path:
+        _sys.path.insert(0, _src)
+    from ymir_runtime.paths import ymir_home as _ymir_home
+    return str(_ymir_home(os.environ))
+
+
 def switches():
     cfg = {}
-    for p in (os.environ.get("YMIR_WORK_CONFIG"), os.path.join(os.environ.get("YMIR_HOME") or os.path.expanduser("~/Documents/ymirhome"),
-                                                                "hodd", "config", "eindri-dispatch.json")):
+    for p in (os.environ.get("YMIR_WORK_CONFIG"), os.path.join(_home(), "hodd", "config", "eindri-dispatch.json")):
         if p and os.path.exists(p):
             try:
                 cfg = json.load(open(p)).get("merge", {})

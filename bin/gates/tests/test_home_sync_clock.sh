@@ -18,6 +18,21 @@ echo b >>hodd/memory/runes_audit.md; echo '{"m":1}' >>hodd/memory/comms/telegram
 clock; check $? "records committed and pushed"
 [ -z "$(git status --porcelain)" ]; check $? "tree clean after the clock"
 [ "$(git rev-list --count origin/main..HEAD)" = 0 ]; check $? "nothing left unpushed"
+# 1b. the heart, 2026-12-12: 16 dirty files held the clock for days, and every one was a record the house writes
+#     itself — machine inventories, the name and service registers, the mail logs, the errand briefs. They are
+#     committed and pushed by name, a NEW errand's brief too; a stray env file beside them is never swept up.
+mkdir -p hodd/machines/host-a hodd/identity hodd/memory/mail hodd/data/pr-x-review hodd/data/new-errand config
+for f in hodd/machines/host-a/running.yaml hodd/identity/names.yaml hodd/identity/services.yaml hodd/memory/mail/messages.jsonl hodd/data/pr-x-review/brief.md; do echo v1 >"$f"; done
+git config filter.gna-redact.clean cat
+git add hodd && git -c user.name=t -c user.email=t@t commit -qm records && git push -q origin main
+for f in hodd/machines/host-a/running.yaml hodd/identity/names.yaml hodd/identity/services.yaml hodd/memory/mail/messages.jsonl hodd/data/pr-x-review/brief.md; do echo v2 >>"$f"; done
+echo brief >hodd/data/new-errand/brief.md; echo SECRET=1 >config/stray.env
+clock; check $? "the house's own records are committed and pushed"
+[ -z "$(git status --porcelain | grep -v '^??')" ]; check $? "no tracked record is left dirty"
+git ls-files --error-unmatch hodd/data/new-errand/brief.md >/dev/null 2>&1; check $? "a new errand's brief is committed"
+! git ls-files --error-unmatch config/stray.env >/dev/null 2>&1; check $? "a stray env file is never swept up"
+[ "$(git rev-list --count origin/main..HEAD)" = 0 ]; check $? "nothing left unpushed"
+rm -f config/stray.env
 # 2. any other dirty file holds the clock, and nothing is committed
 echo y >>notes.md; echo c >>hodd/memory/runes_audit.md
 before=$(git rev-parse HEAD)
