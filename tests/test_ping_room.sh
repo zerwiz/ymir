@@ -16,6 +16,9 @@ printf '#!/bin/sh\nexit 0\n' > "$TMP/bin/cloudflared"; chmod +x "$TMP/bin/cloudf
 export PATH="$TMP/bin:$PATH"
 
 export PING_CMD="python3 -m http.server 3011" PING_PORT=3011
+# d0cdfead6 (agnostic code) took the public hostname out of ping-room.sh: `claim` now refuses unless
+# the run names it in PING_ROOM_HOST. The test was not told, so both claim checks went red.
+export PING_ROOM_HOST=ping.example.org
 check "start raises a room" "$DOOR" start --port 3011 --mode local --title Test
 check "status says up" bash -c "'$DOOR' status | grep -qP 'room\tup'"
 check "url is the local room" bash -c "'$DOOR' url | grep -q '127.0.0.1:3011'"
@@ -28,7 +31,7 @@ check "tailnet url is https magicdns" bash -c "'$DOOR' url | grep -q '^https://.
 check "claim is refused without a raised room after stop" bash -c "'$DOOR' stop >/dev/null; '$DOOR' claim >/dev/null 2>&1; test \$? -ne 0"
 check "start for claim" "$DOOR" start --port 3011 --mode local
 check "claim records the host" "$DOOR" claim
-check "claim file names the ping host the run was told" bash -c "grep -q 'example.org' '\$YMIR_HOME/state/thing/claim.json'"
+check "claim file names the ping host the run was told" bash -c "grep -q '\"url\":\"https://ping.example.org\"' '$YMIR_HOME/state/thing/claim.json'"
 python3 - "$YMIR_HOME/state/thing/claim.json" <<'PY'
 import json,sys
 p=sys.argv[1]; d=json.load(open(p)); d['host']='other-host'; json.dump(d,open(p,'w'))
