@@ -27,7 +27,8 @@ Each room has its own page. A room is marked *planned* until its pull request la
 - **Connections** — every MCP connection, its state, and a sign-in button where one is needed:
   [the-house-connections.md](the-house-connections.md)
 
-- **Harnesses** — planned (item 5)
+- **Harnesses** — the harness CLIs on every seat, their versions, and an update by the road each came by:
+  [the-house-harnesses.md](the-house-harnesses.md)
 
 - **Snippets** — planned (item 6)
 
@@ -87,3 +88,4 @@ reached the home.
 - 2026-12-11 — the same worker (item 2): the Instructions room is built; its line points at its page.
 - 2026-12-11 — the same worker (item 3): the Plugins room is built; its line points at its page.
 - 2026-12-11 — the same worker (item 4): the Connections room is built; its line points at its page.
+- 2026-12-11 — the same worker (item 5): the Harnesses room is built; its line points at its page.
