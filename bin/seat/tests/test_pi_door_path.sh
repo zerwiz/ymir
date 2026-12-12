@@ -62,5 +62,18 @@ sum1="$(md5sum <"$HOME/.bashrc")"
 pi_door_path_seat && [ "$sum1" = "$(md5sum <"$HOME/.bashrc")" ] && pass "a second seat changes nothing" \
   || flunk "a second seat changes nothing"
 
+# heimdall, 2026-12-12: ~/.bash_profile exists and sources only ~/.bashrc, which returns at once when not
+# interactive (as Omarchy's does). bash -l reads ~/.bash_profile and never ~/.profile, so a unit, a cron row or an
+# ssh command got the mise shim. The seat writes the block where bash -l reads it.
+rm -f "$HOME/.profile" "$HOME/.bashrc.bak-ymir-pi-door"
+printf '[[ $- != *i* ]] && return\n' >"$HOME/.bashrc"
+printf '[[ -f ~/.bashrc ]] && . ~/.bashrc\nexport PATH="%s:$PATH"\n' "$work/mise/bin" >"$HOME/.bash_profile"
+pi_door_path_seat && pass "a seat with ~/.bash_profile is seated" || flunk "a seat with ~/.bash_profile is seated" "rc=$?"
+grep -qF '# >>> ymir pi door >>>' "$HOME/.bash_profile" && pass "the block is in ~/.bash_profile, the file bash -l reads" \
+  || flunk "the block is in ~/.bash_profile, the file bash -l reads" "$(cat "$HOME/.bash_profile")"
+login="$(env -i HOME="$HOME" PATH=/usr/bin:/bin bash -lc 'command -v pi')"
+[ "$login" = "$HOME/.pi/agent/bin/pi" ] && pass "a login shell that is not a prompt finds the door first" \
+  || flunk "a login shell that is not a prompt finds the door first" "resolved $login"
+
 printf '\n%s passed, %s failed\n' "$ok" "$fail"
 [ "$fail" = 0 ]
