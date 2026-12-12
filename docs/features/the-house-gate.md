@@ -30,7 +30,7 @@ Each room has its own page. A room is marked *planned* until its pull request la
 - **Harnesses** — the harness CLIs on every seat, their versions, and an update by the road each came by:
   [the-house-harnesses.md](the-house-harnesses.md)
 
-- **Snippets** — planned (item 6)
+- **Snippets** — saved prompts in the home, shared per Gimlé place: [the-house-snippets.md](the-house-snippets.md)
 
 - **Themes** — planned (item 7)
 
@@ -89,3 +89,4 @@ reached the home.
 - 2026-12-11 — the same worker (item 3): the Plugins room is built; its line points at its page.
 - 2026-12-11 — the same worker (item 4): the Connections room is built; its line points at its page.
 - 2026-12-11 — the same worker (item 5): the Harnesses room is built; its line points at its page.
+- 2026-12-11 — the same worker (item 6): the Snippets room is built; its line points at its page.
