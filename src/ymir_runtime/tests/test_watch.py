@@ -783,6 +783,31 @@ class ErrandWakeTest(ArmTestCase):
         self.errand("probe", "done: committed", worktree=str(work), mode="batch")
         self.assertEqual(watch.raise_line(self.paths, runner=self.herdr({})), "")
 
+    def test_a_scout_done_with_nothing_committed_is_quiet(self) -> None:
+        # einharjar-spawn writes `mode=` for `kind=ship` only, so a review or scout errand
+        # carries `kind=` and no `mode=`. Its deliverable is the report, so an empty branch
+        # is honest — not a false done (2026-12-12: the heart woke on every finished review).
+        (self.paths.state / ".arm.errand-epoch").write_text("1\n", encoding="utf-8")
+        work = self.repo(commits=0, push=False)
+        self.errand("probe", "done: NEEDS-REWORK, 2 items", worktree=str(work), kind="scout", mode="")
+        self.assertEqual(watch.raise_line(self.paths, runner=self.herdr({})), "")
+        self.assertEqual(watch.raise_line(self.paths, runner=self.herdr({})), "", "judged once, then silent")
+
+    def test_a_review_done_on_a_branch_level_with_main_is_quiet(self) -> None:
+        (self.paths.state / ".arm.errand-epoch").write_text("1\n", encoding="utf-8")
+        work = self.repo(commits=0, push=True)
+        self.errand("probe", "done: APPROVE, 0 items", worktree=str(work), kind="review", mode="")
+        self.assertEqual(watch.raise_line(self.paths, runner=self.herdr({})), "")
+
+    def test_a_ship_done_with_nothing_committed_is_still_a_check(self) -> None:
+        # The exemption reads `kind` as well as `mode`; a ship errand still owes its commit.
+        (self.paths.state / ".arm.errand-epoch").write_text("1\n", encoding="utf-8")
+        work = self.repo(commits=0, push=False)
+        self.errand("probe", "done: shipped it", worktree=str(work), kind="ship", mode="direct-PR")
+        self.assertIn(
+            "reported done with nothing committed", watch.raise_line(self.paths, runner=self.herdr({}))
+        )
+
     def test_a_lone_done_with_no_branch_pushed_is_a_check(self) -> None:
         (self.paths.state / ".arm.errand-epoch").write_text("1\n", encoding="utf-8")
         work = self.repo(commits=1, push=False)
@@ -979,6 +1004,31 @@ class HonestReportTest(ArmTestCase):
         self.assertEqual(line, f"check: errand probe false-done — reported done with commit deadbeef1, which {work} does not hold")
         self.assertTrue(self.status_tail("probe").startswith("false-done: "), "the status names it by name")
         self.assertEqual(watch.raise_line(self.paths, runner=self.herdr({})), "", "one wake per claim")
+
+    def test_a_repo_the_arm_cannot_read_is_not_a_lie(self) -> None:
+        # A worktree whose owning release is pruned keeps its directory but loses its .git link:
+        # git answers "not a git repository", which read as "the sha is absent" and corrected three
+        # finished reviews to false-done on 2026-12-12. An unreadable repo proves nothing.
+        hollow = self.tmp / "hollow-worktree"
+        hollow.mkdir()
+        self.errand("probe", "done: committed", worktree=str(hollow), mode="batch")
+        self.report("probe", "## Record\ncommit: deadbeef1 invented\nwhere: local only\n")
+        self.assertEqual(watch.raise_line(self.paths, runner=self.herdr({})), "")
+        self.assertTrue(self.status_tail("probe").startswith("done:"), "the claim stands: it was never judged")
+
+    def test_a_plain_dir_in_the_record_does_not_switch_off_the_check(self) -> None:
+        # The judge on #1122 caught the first draft: an unreadable path NAMED BY THE RECORD must not
+        # decide "cannot judge". The worktree is readable and does not hold the sha, so the claim is
+        # still false-done, and the message names the repo that was actually read.
+        work = self.repo(commits=1, push=False, branch="eindri/probe")
+        plain = self.tmp / "plain-dir"
+        plain.mkdir()
+        self.errand("probe", "done: committed", worktree=str(work), mode="batch")
+        self.report("probe", f"## Record\ncommit: deadbeef1 invented\nrepo: {plain}\nwhere: local only\n")
+        self.assertEqual(
+            watch.raise_line(self.paths, runner=self.herdr({})),
+            f"check: errand probe false-done — reported done with commit deadbeef1, which {work} does not hold",
+        )
 
     def test_the_base_commit_pasted_as_the_record_is_nothing_committed(self) -> None:
         work = self.repo(commits=0, push=False, branch="eindri/probe")

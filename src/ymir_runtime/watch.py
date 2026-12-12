@@ -852,27 +852,49 @@ def verify_record(
     machine = record.get("machine", "").strip()
     short = machine.split(".")[0].lower()
     remote = bool(machine) and short not in (local_host, "localhost", "this", "this-machine", "local")
-    repo = record.get("repo", "").strip()
-    if not remote and not (repo and os.path.isdir(repo)):
-        worktree, project = meta.get("worktree", ""), meta.get("project", "")
-        repo = worktree if worktree and os.path.isdir(worktree) else project if project and os.path.isdir(project) else ""
-    if not repo:
-        return None
-    where_text = f"{repo} on {machine}" if remote else repo
+    # WHICH REPOSITORY (2026-12-12). The record names one; the errand's worktree and project are the
+    # fallbacks. The first that git can READ is the one judged — a broken worktree link (a worktree
+    # whose owning release was pruned) answers "not a git repository" exactly as a missing commit
+    # does, and a claim git cannot read is not a lie. The judge on PR #1122 caught the first draft of
+    # this: turning off the check whenever the record's own `repo:` was an unreadable directory let a
+    # report dodge the honesty ward. So the fallbacks are tried, and only when none reads is the
+    # verdict "cannot judge".
+    worktree, project = meta.get("worktree", ""), meta.get("project", "")
+    candidates = [record.get("repo", "").strip()]
+    if not remote:
+        candidates += [worktree, project]
 
     unreachable = False
 
-    def git(*args: str) -> tuple[int, str]:
+    def git_in(path: str, *args: str) -> tuple[int, str]:
         nonlocal unreachable
         if remote:
             done = runner(
-                ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", machine, "git", "-C", repo, *args],
+                ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", machine, "git", "-C", path, *args],
                 timeout=25,
             )
             if done.returncode == 255:
                 unreachable = True
             return done.returncode, (done.stdout or "").strip()
-        return _git(runner, repo, *args)
+        return _git(runner, path, *args)
+
+    repo = ""
+    for candidate in candidates:
+        if not candidate:
+            continue
+        if remote:
+            # the machine is the judge here: a path it cannot open is a fault to name, not silence
+            repo = candidate
+            break
+        if os.path.isdir(candidate) and git_in(candidate, "rev-parse", "--git-dir")[0] == 0:
+            repo = candidate
+            break
+    if not repo:
+        return None
+    where_text = f"{repo} on {machine}" if remote else repo
+
+    def git(*args: str) -> tuple[int, str]:
+        return git_in(repo, *args)
 
     if git("cat-file", "-e", f"{sha}^{{commit}}")[0] != 0:
         if unreachable:
@@ -907,6 +929,21 @@ def verify_record(
     elif where == "local" and meta.get("mode", "") in PUSHING_MODES:
         return "no branch pushed (the record says local only)"
     return ""
+
+
+def _owes_no_commit(meta: Mapping[str, str], record: Mapping[str, str]) -> bool:
+    """True when the errand owes a record, not a commit.
+
+    `mode` names the delivery contract of a ship errand; a scout, review or recon errand
+    is named by `kind`, because bin/agents/einherjar-spawn.sh writes `mode=` for
+    `kind=ship` only. Both are read here, so a review that commits nothing is honest
+    instead of being corrected to `false-done:`.
+    """
+    return bool(
+        record.get("nothing")
+        or meta.get("mode", "") in NO_COMMIT_MODES
+        or meta.get("kind", "") in NO_COMMIT_MODES
+    )
 
 
 def done_verdict(
@@ -944,13 +981,13 @@ def done_verdict(
             rc, text = _git(runner, worktree, "branch", "--show-current")
             branch = text if rc == 0 else ""
         if not branch:
-            return "" if mode in NO_COMMIT_MODES or record.get("nothing") else "nothing committed"
+            return "" if _owes_no_commit(meta, record) else "nothing committed"
     ahead = _count(runner, repo, f"{base}..{branch}")
     if ahead is None:
         return None
     if ahead == 0:
         # Honest when the report says so, or when the errand owed a report, not a commit.
-        return "" if mode in NO_COMMIT_MODES or record.get("nothing") else "nothing committed"
+        return "" if _owes_no_commit(meta, record) else "nothing committed"
     if mode == "batch":
         return ""
     if _git(runner, repo, "rev-parse", "--verify", "-q", f"refs/remotes/origin/{branch}")[0] != 0:
