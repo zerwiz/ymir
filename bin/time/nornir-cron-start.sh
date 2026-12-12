@@ -325,12 +325,19 @@ scheduler='
     # a failure is described by its OWN last stderr lines (its stdout when stderr is empty).
     _t0=$(date +%s)
     _out="$(mktemp "${TMPDIR:-/tmp}/nornir-row.XXXXXX")"; _err="$(mktemp "${TMPDIR:-/tmp}/nornir-row.XXXXXX")"
+    # THE ROW RUNS THE TREE OF ITS CLOCK (2026-12-12): a login shell reads ~/.profile, and a profile that exports its own
+    # BROKK_ROOT_OVERRIDE (on the heart it named ~/ymir, a working tree) sent every row to that tree instead of the pin.
+    # bin/time/cron-run-job.sh re-asserts root, home, state and config after the profile; a scheduler started from
+    # an older tree that lacks it keeps the plain login shell.
+    _runner="$root/bin/time/cron-run-job.sh"
     if [ -n "$_out" ] && [ -n "$_err" ]; then
-      bash -lc "$cmd" >"$_out" 2>"$_err"
+      if [ -r "$_runner" ]; then bash "$_runner" "$home" "$state" "$confdir" "$root" "$cmd" >"$_out" 2>"$_err"
+      else bash -lc "$cmd" >"$_out" 2>"$_err"; fi
       _rc=$?
       cat "$_out" "$_err" >>"$log" 2>/dev/null
     else
-      bash -lc "$cmd" >>"$log" 2>&1
+      if [ -r "$_runner" ]; then bash "$_runner" "$home" "$state" "$confdir" "$root" "$cmd" >>"$log" 2>&1
+      else bash -lc "$cmd" >>"$log" 2>&1; fi
       _rc=$?
     fi
     printf "%s cron done rc=%s %ss seat=%s: %s\n" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$_rc" "$(( $(date +%s) - _t0 ))" "$(hostname -s 2>/dev/null)" "$cmd" >>"$log" 2>/dev/null
