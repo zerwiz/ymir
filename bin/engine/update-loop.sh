@@ -148,8 +148,18 @@ prove_candidate() {  # <id> <full-sha> → 0 proven pass · 1 proven fail · 2 c
     [ -n "$wt_parent" ] && { git -C "$ROOT" worktree remove --force "$wt_parent/tree" >/dev/null 2>&1 || true; rm -rf -- "$wt_parent"; }
     return 2
   fi
-  ( cd "$tree" && bash bin/gates/ci-verify.sh ) >"$PROVE_LOG" 2>&1
+  # THE PROOF IS OF THE CODE, NOT OF THIS SEAT'S HOME (2026-12-12). Three gates (queue,
+  # plan-ledger, portability) read the operator's private home when one is present, and skip
+  # on CI, which has none. The heart proved main with its home in reach, so a stale queue view,
+  # a new plan without its contract, or a baseline written weeks ago held a sha CI had proven
+  # green — and a red proof is recorded once per sha, so no later home fix could release it.
+  # The suite runs here as CI runs it: with an empty home. The home's own wards still run on
+  # the clock (plan-watch, Eir); they are the home's to keep, never the code's.
+  local prove_home=""
+  prove_home="$(mktemp -d "${TMPDIR:-/tmp}/ymir-prove-home.XXXXXX" 2>/dev/null)" || prove_home=""
+  ( cd "$tree" && if [ -n "$prove_home" ]; then export YMIR_HOME="$prove_home"; fi; bash bin/gates/ci-verify.sh ) >"$PROVE_LOG" 2>&1
   rc=$?
+  [ -n "$prove_home" ] && rm -rf -- "$prove_home"
   fails="$(grep -E '"(FAIL|fail)"' "$PROVE_LOG" 2>/dev/null | sed 's/^ *//; s/","/ /g; s/"//g' | head -6 | tr '\n' '; ')"
   [ -n "$wt_parent" ] && { git -C "$ROOT" worktree remove --force "$wt_parent/tree" >/dev/null 2>&1 || true; rm -rf -- "$wt_parent"; }
   if [ $rc -eq 0 ]; then

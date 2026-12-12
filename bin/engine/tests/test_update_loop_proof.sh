@@ -50,6 +50,8 @@ LOOP="$R/bin/engine/update-loop.sh"
 cat >"$R/bin/gates/ci-verify.sh" <<'CI'
 #!/usr/bin/env bash
 echo x >>"$PROVE_COUNTER"
+# what home the suite was given: the proof must judge the code as CI does, never this seat's home
+printf '%s\n' "${YMIR_HOME:-}" >>"$PROVE_COUNTER.home"
 printf 'ci_verify[1]{gate,status,detail}:\n  "fixture","FAIL","the suite is red on purpose, and this test counts how often it ran"\n'
 exit 1
 CI
@@ -90,6 +92,11 @@ t "the first pass proves once (PROVE,once)"                    first_said_once
 t "the suite ran exactly once"                                 first_ran_once
 t "the outcome was RECORDED as fail"                           first_recorded
 t "the first pass says it held (exit 1)"                       first_held
+# the seat's home ($YMIR_HOME above, with a plan shelf in it) never reaches the proof: an empty one does
+mkdir -p "$YMIR_HOME/svartalfaheim"
+proof_home_empty() { local h; h="$(head -1 "$PROVE_COUNTER.home" 2>/dev/null)"
+                     [ -n "$h" ] && [ "$h" != "$YMIR_HOME" ] && [ ! -e "$h" ]; }
+t "the suite ran with an empty home of its own, not the seat's (as CI does)" proof_home_empty
 
 # ── 2. the second pass reads the record and does NOT prove again ─────────────
 "$LOOP" run >"$T/p2.out" 2>&1; rc2=$?

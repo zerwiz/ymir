@@ -161,13 +161,30 @@ want = collections.Counter(open(listed).read().splitlines())
 if not want or not os.path.exists(queue):
     raise SystemExit(0)
 os.rename(queue, aside)
+# A writer that opened the queue just before the move still writes into the moved file (`>>` opens,
+# writes, closes). Measured on the heart under load (2026-12-12): 1 of 600 wakes was written there
+# after it was read and before it was removed, and the ack lost it. So the move settles before the
+# read, and whatever the moved file grew by after the read is given back too, never unlinked unread.
+import time
+time.sleep(0.05)
+with open(aside, "rb") as f:
+    raw = f.read()
 keep = []
-for l in open(aside).read().splitlines():
+for l in raw.decode("utf-8", "replace").splitlines():
     if want.get(l, 0) > 0:
         want[l] -= 1
     else:
         keep.append(l)
 give_back(keep)
+while True:
+    with open(aside, "rb") as f:
+        f.seek(len(raw))
+        late = f.read()
+    if not late:
+        break
+    raw += late
+    give_back(late.decode("utf-8", "replace").splitlines())
+    time.sleep(0.05)
 os.remove(aside)
 PY
 }
