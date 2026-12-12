@@ -99,13 +99,25 @@ for p in changed:
         lines = git("show", f"{head}:{p}").splitlines()
         if not lines:
             continue
-        log_at = next((i for i, l in enumerate(lines) if re.match(r"^##\s+CHANGE LOG\s*$", l)), None)
+        # A fenced block is code, never a heading: a fence closes only on the same mark at least as long, so a
+        # ``` line inside a ```` fence (a note quoting a page) stays inside it (the fence-row fix note, 2026-12-12).
+        fenced, mark = [], ""
+        for l in lines:
+            m = re.match(r"^\s{0,3}(`{3,}|~{3,})", l)
+            if m:
+                run = m.group(1)
+                if not mark:
+                    mark = run
+                elif run[0] == mark[0] and len(run) >= len(mark):
+                    mark = ""
+                fenced.append(True)
+                continue
+            fenced.append(bool(mark))
+        log_at = next((i for i, l in enumerate(lines)
+                       if not fenced[i] and re.match(r"^##\s+CHANGE LOG\s*$", l)), None)
         new_lines = {n for n, _ in added_lines(p)}
-        fence = False
         for i, l in enumerate(lines):
-            if l.lstrip().startswith("```"):
-                fence = not fence
-            if fence or not l.startswith("## "):
+            if fenced[i] or not l.startswith("## "):
                 continue
             why = None
             if log_at is not None and i > log_at:
