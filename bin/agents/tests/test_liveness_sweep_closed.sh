@@ -29,6 +29,7 @@ mk() {  # <id> <status line or empty>
 }
 for i in $(seq 1 100); do mk "d$i" "done: ok"; mk "f$i" "failed: x"; mk "p$i" "paused: later"; done
 mk closed1 "needs-decision: by hand"; mk nostatus ""
+mk falsedone1 "false-done: 2026-12-12 21:42 EET — the arm checked the record: reported done with nothing committed"
 mk livedead "working: building"
 mk unproven1 "unproven: no evidence"
 
@@ -38,16 +39,22 @@ forks() { awk '/^processes/{print $2}' /proc/stat 2>/dev/null || echo 0; }
 
 a="$(forks)"; out="$(run check)"; b="$(forks)"
 n="$(printf '%s\n' "$out" | grep -c '^  "')"
-[ "$n" = 2 ] && ok "only the live and unproven seats are judged ($n rows of 304 records)" || bad "judged $n rows"
+[ "$n" = 2 ] && ok "only the live and unproven seats are judged ($n rows of 305 records)" || bad "judged $n rows"
 printf '%s\n' "$out" | grep -q '"unproven1","DEAD"' && ok "an unproven seat with no agent is still judged and found DEAD" || bad "unproven1 not judged"
 printf '%s\n' "$out" | grep -q '"livedead","DEAD"' && ok "the live seat with no agent is still found DEAD" || bad "livedead not found DEAD"
-printf '%s\n' "$out" | grep -q '302 record(s) left alone' && ok "the header counts the 302 records it left alone" || bad "left-alone count missing"
+printf '%s\n' "$out" | grep -q '"falsedone1"' && bad "a seat the arm closed as false-done was judged again" || ok "a false-done record is the arm's verdict and is left alone"
+# named ids walk the other road (seats "$@" bypasses closed_claim), so judge() itself must skip it
+out1="$(run check falsedone1)"; rc1=$?
+printf '%s\n' "$out1" | grep -q '"falsedone1","SKIP"' && ok "a named false-done record is SKIPped, not judged DEAD" || bad "named false-done judged: $out1"
+[ "$rc1" = 0 ] && ok "naming a false-done record exits 0, not 3" || bad "naming a false-done record gave rc=$rc1"
+printf '%s\n' "$out" | grep -q '303 record(s) left alone' && ok "the header counts the 303 records it left alone" || bad "left-alone count missing"
 if [ -r /proc/stat ]; then
   [ $((b - a)) -lt 600 ] && ok "a pass forked about $((b - a)) (budget 600; the old pass ~4 per closed record)" || bad "a pass forked $((b - a))"
 fi
 
 # archive
 touch -d '40 days ago' "$TMP/state/d1.status" "$TMP/state/livedead.status"
+touch -d '40 days ago' "$TMP/state/falsedone1.status" "$TMP/state/falsedone1.meta"
 mk waiting "needs-decision: which door"
 touch -d '40 days ago' "$TMP/state/waiting.status"
 run archive --days 14 >/dev/null
@@ -55,6 +62,7 @@ run archive --days 14 >/dev/null
 [ -e "$TMP/state/d2.meta" ] && ok "a fresh closed record stayed" || bad "d2 moved"
 [ -e "$TMP/state/livedead.meta" ] && ok "an old LIVE record never moves" || bad "a live record moved"
 [ -e "$TMP/state/waiting.meta" ] && ok "an old record waiting on an answer stays" || bad "a waiting record moved"
+[ -e "$TMP/state/falsedone1.meta" ] && ok "an old false-done record stays: a rework is still owed" || bad "a false-done record was archived"
 run archive --restore d1 >/dev/null
 for flag in --days --restore; do
   timeout 5 bash -c 'env PATH="$1/fake:$PATH" YMIR_HOME="$1/home" YMIR_STATE_DIR="$1/state" BROKK_STATE_OVERRIDE="$1/state" bash "$2/bin/agents/eindri-liveness.sh" archive "$3"' _ "$TMP" "$ROOT" "$flag" >/dev/null 2>&1
