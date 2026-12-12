@@ -97,6 +97,22 @@ PY2
 }
 rw_timer="$(render_timer review-watch)"
 t "review-watch rests after each pass (OnUnitInactiveSec=3min, no OnUnitActiveSec)" bash -c 'printf "%s\n" "$0" | grep -qx "OnUnitInactiveSec=3min" && ! printf "%s\n" "$0" | grep -q "^OnUnitActiveSec"' "$rw_timer"
+# A WARDEN DOOR THAT IS NOT SEATED HERE ENDS 78 (warden-lib, plan 290), and that is an answer, not a crash
+# (2026-12-12: ship-watch and issue-watch read `failed` on the heart every pass because 78 was not a success).
+render_service() {  # <unit> — the service the register renders for it
+  python3 - "$ROOT" "$1" <<'PY3'
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(sys.argv[1]) / "bin/engine"))
+import units, yaml
+doc = yaml.safe_load(open(Path(sys.argv[1]) / "config/units.yaml"))
+e = next(x for x in doc["units"] if x["name"] == sys.argv[2])
+print(units.render_entry(e, Path("/pin"), {})[sys.argv[2] + ".service"])
+PY3
+}
+for door in issue-watch ship-watch pr-watch review-watch review-seat; do
+  t "$door: a door not seated here (exit 78) ends clean" bash -c 'printf "%s\n" "$0" | grep -qx "SuccessExitStatus=78"' "$(render_service "$door")"
+done
 t "fresh seat: a timer without from: end still counts from the start" bash -c 'grep -qx "OnUnitActiveSec=10min" "$0/queue-warden.timer"' "$YMIR_UNIT_DIR"
 t "fresh seat: no unit names the tree the seat ran from" bash -c '! grep -rl -e "$0" -e "$1" "$2" >/dev/null' "$ROOT" "$TREE" "$YMIR_UNIT_DIR"
 # the launchers THIS tree ships templates for; an app that left for its own repo (2026-11-19) ships its own
