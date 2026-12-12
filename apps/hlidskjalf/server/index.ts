@@ -22,6 +22,7 @@ import { A2A_PROTOCOL, type AgentInterface } from '../../../packages/contracts/s
 import { readDigest } from './digest.ts';
 import { readSoakHealth } from './health.ts';
 import { houseRoute } from './house/index.ts';
+import { verdictFor } from './verdicts.ts';
 import { createScansHandler } from './scans.ts';
 
 const PORT = Number(process.env.PORT ?? 3889);
@@ -1277,7 +1278,15 @@ async function reviews(scope: 'watched' | 'all' = 'watched') {
     state: 'open', checks: [], checklist: [{ label: 'the gate is still running — it shows on the next refresh', done: false }],
     additions: 0, deletions: 0, updatedAt: new Date().toISOString(),
   };
-  const cards: unknown[] = reads.flatMap((r) => r.cards);
+  // Forseti's verdict on each PR, from the judge's own files (plan 406 §3.8): read, never guessed; a file with no
+  // verdict line says `unread`, a PR the judge has not seen carries none.
+  const reportsDir = join(HOME_STATE_DIR, 'eindri-reports');
+  const ownRepo = reg.projects.find((p) => p.id === 'ymir-platform')?.repo ?? '';
+  const cards: unknown[] = reads.flatMap((r) => r.cards).map((c) => {
+    const card = c as { repo?: string; number?: number; head?: string };
+    const verdict = card.repo && card.number ? verdictFor(reportsDir, card.repo, card.number, card.head ?? '', ownRepo) : null;
+    return verdict ? { ...card, verdict } : card;
+  });
   const repos = reads.map((r) => r.row);
   cards.push(gate);
   const failed = repos.filter((r) => !r.ok);
@@ -2948,6 +2957,31 @@ const server = Bun.serve({
             return JSON.parse(execFileSync('bash', [script, '--json'], { timeout: 30_000 }).toString().trim());
           } catch (e) {
             return { error: String(e).slice(0, 160), items: [] };
+          }
+        }));
+      }
+      if (p === '/api/plans' && url.searchParams.get('scope') === 'all') {
+        // EVERY SHELF THE REGISTRY NAMES (plan 406 §3.8, Landviði's Plans app): the house's one plans door,
+        // bin/records/plans-state.sh (plan 298), with each plan's state and the evidence for it. `library` is the
+        // plan's path under the home, for Bilskirnir's Library (`#library=home/<path>`); a plan kept in a
+        // project's own repository has none. The default answer below (one ledger) is unchanged.
+        return json(await memoAsync('plans:all', 60_000, async () => {
+          const raw = await runAsync(['bash', join(ROOT, 'bin/records/plans-state.sh'), '--json'], 60_000, 50);
+          try {
+            const d = JSON.parse(raw) as { as_of?: string; counts?: unknown; shelves?: unknown[];
+              plans?: Array<Record<string, unknown>> };
+            const home = resolve(HOME_DIR) + '/';
+            const plans = (d.plans ?? []).map((x) => {
+              const path = String(x.path ?? '');
+              return { n: x.number, slug: x.slug, title: x.title, state: x.state, evidence: x.evidence,
+                realm: x.realm, project: x.project, age_days: x.age_days, mtime: x.mtime,
+                library: path.startsWith(home) ? 'home/' + path.slice(home.length) : '' };
+            });
+            return { scope: 'all', as_of: d.as_of ?? '', counts: d.counts ?? {}, shelves: d.shelves ?? [],
+              count: plans.length, plans };
+          } catch {
+            return { scope: 'all', error: 'the plans door gave no answer — run: bin/records/plans-state.sh --check',
+              count: 0, plans: [], shelves: [] };
           }
         }));
       }

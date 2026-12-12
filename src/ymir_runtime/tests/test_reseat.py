@@ -59,6 +59,13 @@ class ReseatTest(unittest.TestCase):
         self.assertFalse(reseat.claim(self.state, "probe", "second"))
         self.assertEqual(self.sweep([]), [])
 
+    def test_a_second_caller_is_told_a_reseat_is_under_way(self) -> None:
+        # the liveness sweep runs in the same arm cycle; a refusal here made it wake the helm too
+        self.errand()
+        reseat.claim(self.state, "probe", "the arm started it")
+        seated, detail = reseat.reseat("probe", env={"BROKK_STATE_OVERRIDE": str(self.state)}, runner=self.herdr([]))
+        self.assertEqual((seated, detail), (True, "a re-seat is under way"))
+
     def test_an_errand_that_ended_reported_or_was_closed_stays_down(self) -> None:
         for status in ("done: shipped", "failed: gave up", "needs-decision: which?", "paused: waiting"):
             with self.subTest(status):

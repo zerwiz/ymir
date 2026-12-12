@@ -18,12 +18,14 @@ months ago.
 ```sh
 bin/fleet/machine-record.sh write            # measure this machine
 bin/fleet/machine-record.sh show             # every record this machine holds
+ymir fleet collect                           # ask every machine for its record and keep them here
 bin/fleet/registry-check.sh derive           # ask every machine, print what would change
 bin/fleet/registry-check.sh derive --write   # write it; you then commit your home
 ```
 
-A record is also written each time `bin/fleet/fleet-ensure.sh ensure` runs, and every 15 minutes if your
-`config/cron.yaml` has this row:
+Each machine writes only its own record, so the others are asked for theirs. Both happen each time
+`bin/fleet/fleet-ensure.sh ensure` runs, and every 15 minutes if your `config/cron.yaml` has this row (`ensure`
+tells you when it is missing):
 
 ```
 @every:15 bin/time/nornir-job-fleet-jobs.sh
@@ -52,8 +54,10 @@ Other roles are yours to set. They are never changed.
 
 - `ssh refused this machine's key`: add this machine's key to that one, then run it again.
 - `rail unread`: the model server did not answer, or the key is wrong.
-- `show` lists nothing: no record has been written here. Run `write`, or `derive`.
+- `show` lists only this machine: run `ymir fleet collect`.
+- `show` lists nothing: no record has been written here. Run `write`, or `ymir fleet collect`.
 
 ## CHANGE LOG
 
 - **2026-12-10** — opened with the `derive` verb (errand registry-and-law-true).
+- **2026-12-12** — each machine now collects the others' records (`ymir fleet collect`; queue row 1.15).

@@ -137,6 +137,7 @@ capability_folders[36]{folder,index}:
 | `test_hermes_wait_worker` | wait-worker (plan 317 slice 9): finished means not-working AND a hando | yes | yes (bin/ imports the engine) |
 | `test_landed` | landed.py — the teardown gate, proven on real repositories. | yes | yes (bin/ imports the engine) |
 | `test_lifecycle` | status · send · stop — the other three verbs, read from the record. | yes | yes (bin/ imports the engine) |
+| `test_pane_death` | Kill a worker's pane: the helm is woken exactly once, naming the erran | yes | yes (bin/ imports the engine) |
 | `test_paths` | paths.py — the home law, read once. | yes | yes (bin/ imports the engine) |
 | `test_push_guard` | The refused pushes of the 2026-12-10 agent audits, replayed against th | yes | yes (bin/ imports the engine) |
 | `test_rail` | fleet/rail.py — the living rail resolver (plan 51, Parts 9a/9b/9c). | yes | yes (bin/ imports the engine) |

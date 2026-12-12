@@ -3,6 +3,7 @@
 #
 # Sourced by bin/agents/groa-update.sh; pure functions, so a test can drive them with no real update.
 #
+#   groa_held <update-rows...>                  the targets left where they stood, "target: why" joined with "; "
 #   groa_owed_from <eir-output>                 the `owed: <surface> <risk>` lines Eir printed, as "surface risk"
 #   groa_accepted <file>                        surfaces the operator accepted as owed on this machine, one per line
 #   groa_verdict <owed> <stopped> <accepted>    prints the closing line(s); returns 0 whole · 4 not whole
@@ -11,6 +12,13 @@
 # The accepted list lives in the home (`$YMIR_HOME/config/owed-accepted.txt`): a surface the operator has
 # looked at and said "leave it" is still NAMED in the closing line, but it no longer makes the update fail.
 # Nothing in this file names a machine, a user or a path (RULES/04).
+
+groa_held() {  # <'  "id","target","state","detail"'>... → skipped or failed targets; a remote route is its host's own
+  [ "$#" -gt 0 ] || return 0
+  printf '%s\n' "$@" \
+    | sed -n 's/^  "[^"]*","\([^"]*\)","\(skipped\|failed\)","\(.*\)"$/\1: \3/p' \
+    | grep -v ': remote route ' | paste -sd';' - | sed 's/;/; /g'
+}
 
 groa_owed_from() {  # <text> → "surface risk" per line
   printf '%s\n' "${1-}" | sed -n 's/^owed: \([A-Za-z0-9_]*\) \(safe\|ask\|never\)$/\1 \2/p'

@@ -78,7 +78,7 @@ def ineligible(state: str | Path, seat_id: str, meta: Mapping[str, str]) -> str:
     return ""
 
 
-def _process_in(worktree: str) -> bool:
+def process_in(worktree: str) -> bool:
     """Is a harness process standing in this worktree? A second agent must never join a first."""
     target = os.path.realpath(worktree)
     proc_root = Path("/proc")
@@ -114,7 +114,7 @@ def agent_stands(
                     if line.split(" ", 1)[0] == pane]
         if any(c in HARNESS_PROCESSES or c == "node" for c in commands):
             return True
-        return bool(worktree) and _process_in(worktree)
+        return bool(worktree) and process_in(worktree)
     binary = backend_mod.herdr_bin(env=env, probe=probe) or "herdr"
     listed = runner([binary, "agent", "list"])
     if not proc.ok(listed):
@@ -130,13 +130,14 @@ def agent_stands(
         where = agent.get("foreground_cwd") or agent.get("cwd") or ""
         if real and where and os.path.realpath(where) == real:
             return True
-    return bool(worktree) and _process_in(worktree)
+    return bool(worktree) and process_in(worktree)
 
 
-def tell_helm(state: str | Path, line: str, *, runner: proc.Runner = proc.run) -> None:
-    """One line into the helm's wake queue, through the one writer (bin/agents/eindri-wake-lib.sh)."""
+def tell_helm(state: str | Path, line: str, *, runner: proc.Runner = proc.run) -> bool:
+    """One line into the helm's wake queue, through the one writer (bin/agents/eindri-wake-lib.sh).
+    False when the line was not written."""
     lib = CODE_ROOT / "bin" / "agents" / "eindri-wake-lib.sh"
-    runner(["bash", "-c", '. "$1"; EINDRI_STATE="$2" eindri_queue_wake "$3"', "_", str(lib), str(state), line])
+    return proc.ok(runner(["bash", "-c", '. "$1"; EINDRI_STATE="$2" eindri_queue_wake "$3"', "_", str(lib), str(state), line]))
 
 
 def _branch_facts(worktree: str, base: str, runner: proc.Runner) -> str:
@@ -172,6 +173,10 @@ def reseat(
     roots = paths.resolve(environ)
     state = roots.state
     meta = heartbeat.read_meta(state, seat_id)
+    if meta and in_flight(state, seat_id) and not meta.get("reseated"):
+        # The arm started it a moment ago. It tells the helm itself; a caller that read this as a
+        # refusal recorded the seat dead and woke the helm a second time.
+        return True, "a re-seat is under way"
     why_not = ineligible(state, seat_id, meta) if meta else "no seat record"
     if why_not:
         return False, why_not

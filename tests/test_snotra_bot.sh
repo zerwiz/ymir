@@ -48,6 +48,7 @@ PY
 python3 "$TMP/srv.py" 18099 "$TMP/req.log" & SRV=$!
 sleep 1
 export VEXA_API_URL="http://127.0.0.1:18099" VEXA_API_KEY="test-key" VEXA_ALLOW_HTTP=1
+export YMIR_LOUD_STOP_NOTIFY=0   # a planted failure never rings the house
 
 check "join dispatches" bash -c "'$DOOR' join 'https://meet.google.com/abc-defg-hij' | grep -q '^dispatched'"
 check "the door never says joined" bash -c "! '$DOOR' join 'https://meet.google.com/abc-defg-hij' | grep -q '^joined'"
@@ -82,6 +83,32 @@ python3 "$TMP/srv.py" 18099 "$TMP/req2.log" --empty & SRV=$!
 sleep 1
 refute "status refuses to call a registered meeting a join" "$DOOR" status "google_meet/abc-defg-hij"
 check "and says why" bash -c "'$DOOR' status 'google_meet/abc-defg-hij' 2>&1 | grep -q 'not a join'"
+check "not-running exits 4 and is no stop" bash -c "o=\$('$DOOR' status google_meet/abc-defg-hij 2>&1); [ \$? -eq 4 ] && ! grep -q 'stopped at line' <<<\"\$o\""
+# an engine that answers 200 with nothing, or with garbage
+for kind in empty garbage; do
+  kill $SRV 2>/dev/null; sleep 0.5
+  body=""; [ "$kind" = garbage ] && body="<html>"
+  python3 - 18099 "$body" <<'PY' & SRV=$!
+import sys
+from http.server import BaseHTTPRequestHandler,HTTPServer
+class H(BaseHTTPRequestHandler):
+    def do_GET(self):
+        b=(b"ok" if self.path=="/health" else sys.argv[2].encode())
+        self.send_response(200); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b)
+    def log_message(self,*a): pass
+HTTPServer(('127.0.0.1',int(sys.argv[1])),H).serve_forever()
+PY
+  sleep 1
+  o="$("$DOOR" status google_meet/abc-defg-hij 2>&1)"; rc=$?
+  if [ "$kind" = empty ]; then
+    if [ "$rc" = 4 ] && grep -q not-running <<<"$o" && ! grep -q 'stopped at line' <<<"$o"; then ok "an empty answer is not-running"; else bad "an empty answer is not-running" "rc=$rc $o"; fi
+  else
+    if [ "$rc" = 1 ] && grep -q 'not JSON' <<<"$o"; then ok "a garbage answer is still a failure"; else bad "a garbage answer is still a failure" "rc=$rc $o"; fi
+  fi
+done
+kill $SRV 2>/dev/null; sleep 0.5
+python3 "$TMP/srv.py" 18099 "$TMP/req3.log" --empty & SRV=$!
+sleep 1
 check "stop answers" bash -c "'$DOOR' stop 'google_meet/abc-defg-hij' | grep -q 'stopped'"
 check "health answers" bash -c "'$DOOR' health | grep -q 'up'"
 unset VEXA_ALLOW_HTTP

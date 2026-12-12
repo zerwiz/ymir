@@ -330,11 +330,12 @@ units:
   - { name: garmr-brain,       mode: adopt, kind: service, roles: all }
   - { name: housewatch,        mode: adopt, kind: service, roles: all }
   - { name: mcp-gateway,       mode: adopt, kind: service, roles: all }
-  - { name: mimir,             mode: adopt, kind: service, roles: all }
+  - { name: well-mcp,          mode: adopt, kind: service, roles: all, budget: { memory_mb: 320, idle_cpu_pct: 1 } }
+  - { name: mimir,             mode: adopt, kind: service, roles: all, budget: { memory_mb: 320, idle_cpu_pct: 1 } }
   - { name: nornir,            mode: adopt, kind: service, roles: all }
   - { name: skirnir-telegram,  mode: adopt, kind: service, roles: all }
   - { name: skirnir-timer,     mode: adopt, kind: service, roles: all }
-  - { name: ymir-syn-watch,    mode: adopt, kind: service, roles: all }
+  - { name: ymir-syn-watch,    mode: adopt, kind: service, roles: all, budget: { memory_mb: 64, idle_cpu_pct: 2 } }
   - { name: gimle-project,     mode: adopt, kind: service, roles: all, restart: false }
   - { name: stt-shim,          mode: adopt, kind: service, roles: all, restart: false }
   # the terminal voice client (speech-to-speech talk → Rödd's engine), started on demand; registered 2026-11-12 so Eir
