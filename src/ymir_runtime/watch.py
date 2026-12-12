@@ -104,6 +104,22 @@ TERMINAL_WAKE_PREFIXES = ("done:", "failed:", "needs-decision:", "paused:")
 # A status that has ended (per the brief: `done:` · `resolved:` · `failed:`) is no
 # longer a dead or a stalled worker — only a `done:` is still checked against git.
 ERRAND_ENDED_PREFIXES = ("done:", "resolved:", "failed:", "false-done:")
+# A CLAIM is `<word>: ...` - the state line the briefs ask a seat to write. A stamp line or a report
+# table claims nothing, and a record that claims nothing is not judged for life: the queue-warden
+# writes its report as a table every ten minutes, and reading that table as a claim woke the helm
+# on every cycle (measured 2026-12-13).
+CLAIM_WORDS = (
+    "working", "blocked", "unproven", "needs-decision", "paused", "stopped",
+    "done", "resolved", "failed", "false-done",
+)
+
+
+def _is_claim(line: str) -> bool:
+    """True when a status line is `<word>: ...` with a word this house's briefs write."""
+    word, sep, _ = line.partition(":")
+    return bool(sep) and word.strip().lower() in CLAIM_WORDS
+
+
 # The lines these checks raise carry their own dedup ledger, so the generic brake
 # (three per hour) must not swallow the fourth dead worker of a bad night.
 ERRAND_PREFIXES = ("stale: errand ", "check: errand ")
@@ -1134,6 +1150,8 @@ def errand_wake(
             last = next((line.strip() for line in reversed(lines) if line.strip()), "")
             if not last:
                 continue
+            if not _is_claim(last):
+                continue  # a stamp line or a report table is not a claim of life
         head = last.lower()
         meta = _read_kv(meta_file)
 
