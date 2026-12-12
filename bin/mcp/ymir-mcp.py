@@ -441,26 +441,6 @@ def ymir_veil(action: str = "pending", id: str = "", text: str = "", to: str = "
 
 
 @mcp.tool()
-def ymir_board_sync(project: str = "", plan: int = 0, file: str = "", dry_run: bool = False,
-                    highest: bool = False) -> str:
-    """Vingólf — Mirror a project's plan ledger onto its board (Plane through Gimlé, or the adapter the project's
-    registry row names): one card per plan, its state from the plan's Status (an appended Status closes it),
-    assigned to the plan's owner. `highest` prints the highest plan number already on the board. Name a
-    `project` (registry id) or a plan `file`; `plan` limits it to one number."""
-    door = str(ROOT / "bin" / "boards" / "plan-sync.sh")
-    if not project and not file:
-        return "ymir_board_sync needs `project` (a registry id, e.g. ymir) or `file` (a plan file)."
-    argv = ["bash", door] + (["--project", project] if project else ["--file", file])
-    if highest:
-        argv.append("--highest")
-    if plan:
-        argv += ["--plan", str(plan)]
-    if dry_run:
-        argv.append("--dry-run")
-    return _run(argv, 600)
-
-
-@mcp.tool()
 def ymir_publish(action: str = "check") -> str:
     """Gjallarhorn — Put an app on a public name ONLY behind the hall's login (Gjallarhorn's publish door, from this
     machine's publish.yaml in the home). action: check (refuses an app with no gate or nobody named) ·

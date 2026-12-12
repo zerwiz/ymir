@@ -859,7 +859,7 @@ def opened_date(path):
         return None
 
 
-HOUSES = ("ymir-labs", "brokk-forge", "runestone-labs", "muninn-labs", "dvalin", "utgard-studios", "askr")
+HOUSES = ("ymir-labs", "brokk-forge", "runestone-labs", "muninn-labs", "dvalin", "example-studio", "askr")
 
 
 def _slug(x):

@@ -59,7 +59,7 @@ t "hermes-telegram: no token writes nothing"      bash -c 'mkdir -p '"$TMPD"'/hh
 t "ymir-mcp: selftest"                          bash -c 'python3 '"$ROOT"'/bin/mcp/ymir-mcp.py --selftest | grep -q doors'
 # every door built for plan 350/335 is reachable from every harness through the MCP (2026-11-22, his word:
 # "the MCPs must have all tools we're making")
-for d in ymir_veil ymir_board_sync ymir_publish gna_fleet_tell; do
+for d in ymir_veil ymir_publish gna_fleet_tell; do
   t "ymir-mcp: carries $d"                     bash -c 'python3 '"$ROOT"'/bin/mcp/ymir-mcp.py --selftest | grep -q "'"$d"'"'
 done
 t "seat-surface: check passes"                  bash -c 'bash '"$ROOT"'/bin/seat/seat-surface.sh --check >/dev/null'

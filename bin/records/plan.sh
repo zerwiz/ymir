@@ -200,14 +200,8 @@ refuse_stale_ledger() {
   return 0
 }
 
-# The next number is after the highest the LEDGER has AND the highest the project's BOARD has (2026-11-22: two seats
-# each took 352 twenty minutes apart, before either had pushed). The board is the one place every seat writes to at
-# once, so it closes the window a fetch cannot. A seat with no road to the board uses the ledger alone, and says so.
-board_highest() {
-  [ "${YMIR_PLAN_BOARD_CHECK:-1}" = 1 ] || return 0
-  local who="${OWNER:-$PROJECT}"; [ -n "$who" ] || return 0
-  timeout "${YMIR_PLAN_BOARD_TIMEOUT:-45}" bash "$ROOT/bin/boards/plan-sync.sh" --project "$who" --highest 2>/dev/null | tail -1 | grep -E '^[0-9]+$' || true
-}
+# The board's highest number used to be a second floor here (2026-11-22); it left with the board (Gimlé plan
+# 359, 2026-12-11). The ledger, origin's copy of it, and the heart's claim are the floors now.
 # NO LEDGER, NO NUMBER (plan 389). With an empty LEDGER every read below answered "nothing", so the board's
 # highest alone became the next number — a taken one — and `new` wrote to the filesystem root.
 require_ledger() {
@@ -245,7 +239,7 @@ refuse_reused_number() {   # <n> <holders>
 next_number() {
   local a c
   a="$(ls "$LEDGER" 2>/dev/null | grep -oE '^[0-9]+' | sort -n | tail -1)"; a="${a:-0}"
-  for c in "$(origin_highest)" "$(board_highest)"; do
+  for c in "$(origin_highest)"; do
     [ -n "$c" ] && [ "$((10#$c))" -gt "$((10#$a))" ] && a="$c"
   done
   echo $((10#$a + 1))
@@ -331,13 +325,12 @@ case "${1:-}" in
         [ -n "$from_meeting" ] && printf 'from_meeting: %s\n' "$from_meeting"
         printf '\n**Opened %s.**\n' "$(bash "$ROOT/bin/time/sol.sh" iso --plain 2>/dev/null | cut -c1-10)"
       } > "$body"
-      floor="$(board_highest)"; seed=()
+      floor=""; seed=()
       [ -f "$LEDGER/README.md" ] && seed=(--seed-file "$LEDGER/README.md")
       claimed="$(YMIR_HOME="$HOME_DIR" python3 "$ROOT/bin/vault/home_door.py" plan --ledger "${LEDGER#$HOME_DIR/}" \
         --name "__PAD__-${slug}.md" --body-file "$body" --row "| __N__ | [$title](__FILE__) | open |" \
         --floor "$((10#${floor:-0}))" ${seed[@]+"${seed[@]}"})" || { printf 'plan: FAILED — no plan was created\n' >&2; exit 1; }
       printf 'created %s\n  shelf: %s (%s)\n  number %s, taken by the heart\n' "$HOME_DIR/${claimed#*$'\t'}" "$LEDGER" "$SCOPE" "${claimed%%$'\t'*}"
-      bash "$ROOT/bin/boards/plan-card-after.sh" "$HOME_DIR/${claimed#*$'\t'}" 2>/dev/null || true
       exit 0
     fi
     refuse_stale_ledger || exit 1
@@ -372,9 +365,7 @@ case "${1:-}" in
     row="$(printf '| %s | [%s](%s) | open |' "$n" "$title" "$(basename "$f")")"
     { printf '%s\n' "$row" >> "$LEDGER/README.md"; } 2>/dev/null && grep -qxF -- "$row" "$LEDGER/README.md" \
       || { printf 'plan: FAILED — %s was written but its index row was not added to %s/README.md; add it by hand:\n%s\n' "$f" "$LEDGER" "$row" >&2; exit 1; }
-    printf 'created %s\n  shelf: %s (%s)\n' "$f" "$LEDGER" "$SCOPE"
-    # the plan's card follows it onto the board, on any seat with a road; a seat without one says so (plan 335)
-    bash "$ROOT/bin/boards/plan-card-after.sh" "$f" 2>/dev/null || true ;;
+    printf 'created %s\n  shelf: %s (%s)\n' "$f" "$LEDGER" "$SCOPE" ;;
   shelves)
     # Every realm and every project folder in this home, and whether each has a plans shelf.
     # Read from the folders, so it holds for any user's home and any number of projects.

@@ -12,8 +12,9 @@ gathers from the home and from GitHub, across every seat:
   PRs open, and why     red gate · gate running · conflict · rework asked · draft · on hold · green
   alarms and mends      the Runes ledger: notify rows at HIGH/CRITICAL, and every `mend` row
   waiting on him        the open cards of his half of his to-do (the board, through
-                        bin/records/todo.sh), oldest first, the open `decision` cards on the
-                        project boards, and the voice ledger's open items
+                        bin/records/todo.sh), oldest first, and the voice ledger's open items
+                        (the project boards' `decision` cards left with the board on 2026-12-11,
+                        Gimlé plan 359)
 
 His to-do lives on the board since 2026-11-20, and `bin/records/todo.sh` is the ONE door to it.
 The report reads it with `todo.sh list --json` and closes a card where the work is PROVEN done:
@@ -592,32 +593,6 @@ def proofs(items, gh, default_repo, errand_lookup, now, date_of=None):
     return out
 
 
-# ── the boards ────────────────────────────────────────────────────────────────────────────────
-
-def board_decisions(rows, home):
-    """Open `decision` cards on every board the registry names (plan 335), and what could not be read."""
-    sys.path.insert(0, str(ROOT / "bin/boards"))
-    try:
-        from board_adapter_mcp import BoardRefusal, McpBoard, resolve_token  # noqa: PLC0415
-    except ImportError as e:
-        return [], [f"the board adapter could not load ({e})"]
-    seen, cards, errors = set(), [], []
-    for r in rows:
-        b = r.get("board") or {}
-        if not isinstance(b, dict) or b.get("adapter") != "mcp" or not b.get("place") or b["place"] in seen:
-            continue
-        seen.add(b["place"])
-        mcp = b.get("mcp") or {}
-        try:
-            board = McpBoard(b["place"], mcp["url"], resolve_token(mcp.get("token_from"), str(home), str(ROOT)))
-            for c in board.list_cards("decision"):
-                if c.get("group") not in ("done", "cancelled"):
-                    cards.append({"place": b["place"], "card": c.get("card"), "title": c.get("title", "")})
-        except (BoardRefusal, KeyError, OSError, ValueError, RuntimeError) as e:
-            errors.append(f"board {b['place']}: {clip(str(e), 90)}")
-    return cards, errors
-
-
 # ── the report ────────────────────────────────────────────────────────────────────────────────
 
 def needs_him(errands, cards, his):
@@ -833,10 +808,7 @@ def collect(a, home, now, since):
             items = []
             problems.append(f"his to-do could not be read — {why}, and {TODO} is not there; nothing was closed")
     his = waiting_on_him(items)
-    decisions = []
-    if not a.no_board:
-        decisions, errs = board_decisions(rows, home)
-        problems += errs
+    decisions = []   # the project boards' decision cards left with the board (Gimlé plan 359)
     # every errand any seat named tonight, plus this seat's own record of any errand his list names
     lookup = {e["id"]: e for e in errands}
     words = set()
@@ -878,7 +850,7 @@ def main(argv=None):
     ap.add_argument("--default-repo", help="the repo a bare 'PR 810' on his list means (default: this checkout's origin)")
     ap.add_argument("--no-fleet", action="store_true", help="read this seat only")
     ap.add_argument("--no-github", action="store_true", help="read no PRs (and tick nothing)")
-    ap.add_argument("--no-board", action="store_true", help="read no board")
+    ap.add_argument("--no-board", action="store_true", help="accepted and ignored: no project board is read since 2026-12-11")
     ap.add_argument("--no-send", action="store_true", help="write the report, send no message")
     ap.add_argument("--no-sync", action="store_true", help="do not pull or ship the home (tests)")
     ap.add_argument("--github-fixture", help=argparse.SUPPRESS)

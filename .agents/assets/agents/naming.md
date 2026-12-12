@@ -46,7 +46,7 @@ platform[89]{subsystem,norse,role}:
   "The decision held","Urðr","what has been: holds what is unresolved for the Allfather and reconciles it (MCP ymir_pending)"
   "Software smidja","Smíðja","repeatable agent+code pipeline: rosters, bounded phases, typed envelopes, retries/acceptance, trace"
   "Smíðja orchestrator","Völundr","the master of the smiths who leads Smíðja and dispatches its smiths; gives a figure its kit (MCP ymir_figure); the dispatch queue"
-  "Control-plane hub / federation & sync","Vingólf","the assembly hall: coordination, identity, and sync across substrates, plans onto boards (MCP ymir_board_sync); never executes code"
+  "Control-plane hub / federation & sync","Vingólf","the assembly hall: coordination, identity, and sync across substrates; never executes code (its plans-onto-boards door, MCP ymir_board_sync, left with the board on 2026-12-11, Gimlé plan 359)"
   "Records keeper (plans · docs · memory)","Reginn (the Elder)","the keeper who remembers — the plan ledger, the documentation shelves, the home's layout (MCP ymir_plan, ymir_note, ymir_header, ymir_push, ymir_place, ymir_find_home, ymir_layout, ymir_import, ymir_index, ymir_structure, ymir_daily); skill elder-home"
   "Document freshness","Dellingr","the dawn: grades a document nýr · eldri · forn · safn from measurable signals only (bin/records/grade.sh, MCP ymir_dellingr), under Reginn"
   "Encrypted document vault","Hnitbjörg","the mountain stronghold where the mead was hidden; a LUKS2 container, sealed by default, opened only by the operator (bin/vault/hnitbjorg.sh); never the hoard's secrets"
@@ -130,7 +130,7 @@ must be true is that **one figure answers for it**. Every Ymir MCP tool's descri
 | Andhrímnir | `ymir_context`, `ymir_core_four` | - |
 | Sága | `ymir_where` | - |
 | Galdr | `ymir_rule` | - |
-| Vingólf | `ymir_board_sync` | `foreman-board-sync` |
+| Vingólf | — (`ymir_board_sync` retired 2026-12-11) | `foreman-board-sync` |
 | Völundr | `ymir_figure` | `queue-warden`, `dispatch`, `mill-worker`, `smidja` |
 | Gná | `ymir_arm`, `gna_fleet_tell` | `gna-desk` |
 | Eindri | `ymir_errand` | - |
