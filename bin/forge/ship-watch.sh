@@ -68,7 +68,7 @@ warden_require_identity || exit 3
 mapfile -t REPOS < <(python3 - "$PROJECTS" <<'PY'
 import sys,yaml
 try:
-    cfg=yaml.safe_load(open(sys.argv[1])) or {}
+    cfg=yaml.load(open(sys.argv[1]), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader)) or {}
 except Exception:
     cfg={}
 for p in (cfg.get("projects") or []):
@@ -81,8 +81,23 @@ for p in (cfg.get("projects") or []):
 PY
 )
 
+# ONE QUESTION FIRST (plan 409 §5, 2026-12-12). The registry names over a hundred reviewer-merges repositories, and
+# this loop asked each one for its open pull requests every five minutes: a gh call and two Python starts per
+# repository, about 70 s of CPU a pass on the heart, a fifth of a core all day, for repositories that mostly have
+# none. One search per owner now names the repositories that hold an open pull request, and only those are asked.
+# The search index can trail a new pull request by a moment; the next pass finds it. If the search fails, every
+# repository is asked, as before.
+mapfile -t OWNERS < <(printf '%s\n' "${REPOS[@]}" | awk -F/ 'NF==2 {print $1}' | sort -u)
+OPEN_REPOS=""; searched=1
+for owner in "${OWNERS[@]}"; do
+  found="$(gh search prs --owner "$owner" --state open --limit 1000 --json repository \
+           --jq '.[].repository.nameWithOwner' 2>/dev/null)" || { searched=0; break; }
+  OPEN_REPOS+="$found"$'\n'
+done
+
 for repo in "${REPOS[@]}"; do
   [ -n "$repo" ] || continue
+  if [ "$searched" = 1 ] && ! printf '%s' "$OPEN_REPOS" | grep -qixF -- "$repo"; then continue; fi
   warden_require_repos "$repo" || continue
   prs="$(gh pr list -R "$repo" --state open --limit 100 --json number,headRefOid,mergeable,isDraft,statusCheckRollup 2>/dev/null)" || continue
   [ -n "$prs" ] || prs="[]"
