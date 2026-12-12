@@ -15,3 +15,6 @@ PR #1129 taught has_claim() that a report table is not a claim, but a caller tha
 ## CHANGE LOG
 
 - **2026-12-13** — written with the fix, after the table rule from #1129 left this road open.
+- **2026-12-13** — the code comment above judge()'s claim_line() check said *seats() filters named ids too*, which
+  was false: seats() passes a named id straight through. Reworded to say that, so the comment matches the code.
+  Source: the judge's item on pull request 1131.
