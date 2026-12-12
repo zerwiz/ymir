@@ -909,6 +909,21 @@ def verify_record(
     return ""
 
 
+def _owes_no_commit(meta: Mapping[str, str], record: Mapping[str, str]) -> bool:
+    """True when the errand owes a record, not a commit.
+
+    `mode` names the delivery contract of a ship errand; a scout, review or recon errand
+    is named by `kind`, because bin/agents/einherjar-spawn.sh writes `mode=` for
+    `kind=ship` only. Both are read here, so a review that commits nothing is honest
+    instead of being corrected to `false-done:`.
+    """
+    return bool(
+        record.get("nothing")
+        or meta.get("mode", "") in NO_COMMIT_MODES
+        or meta.get("kind", "") in NO_COMMIT_MODES
+    )
+
+
 def done_verdict(
     seat_id: str,
     meta: Mapping[str, str],
@@ -944,13 +959,13 @@ def done_verdict(
             rc, text = _git(runner, worktree, "branch", "--show-current")
             branch = text if rc == 0 else ""
         if not branch:
-            return "" if mode in NO_COMMIT_MODES or record.get("nothing") else "nothing committed"
+            return "" if _owes_no_commit(meta, record) else "nothing committed"
     ahead = _count(runner, repo, f"{base}..{branch}")
     if ahead is None:
         return None
     if ahead == 0:
         # Honest when the report says so, or when the errand owed a report, not a commit.
-        return "" if mode in NO_COMMIT_MODES or record.get("nothing") else "nothing committed"
+        return "" if _owes_no_commit(meta, record) else "nothing committed"
     if mode == "batch":
         return ""
     if _git(runner, repo, "rev-parse", "--verify", "-q", f"refs/remotes/origin/{branch}")[0] != 0:

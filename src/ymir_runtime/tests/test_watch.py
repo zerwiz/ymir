@@ -783,6 +783,31 @@ class ErrandWakeTest(ArmTestCase):
         self.errand("probe", "done: committed", worktree=str(work), mode="batch")
         self.assertEqual(watch.raise_line(self.paths, runner=self.herdr({})), "")
 
+    def test_a_scout_done_with_nothing_committed_is_quiet(self) -> None:
+        # einharjar-spawn writes `mode=` for `kind=ship` only, so a review or scout errand
+        # carries `kind=` and no `mode=`. Its deliverable is the report, so an empty branch
+        # is honest — not a false done (2026-12-12: the heart woke on every finished review).
+        (self.paths.state / ".arm.errand-epoch").write_text("1\n", encoding="utf-8")
+        work = self.repo(commits=0, push=False)
+        self.errand("probe", "done: NEEDS-REWORK, 2 items", worktree=str(work), kind="scout", mode="")
+        self.assertEqual(watch.raise_line(self.paths, runner=self.herdr({})), "")
+        self.assertEqual(watch.raise_line(self.paths, runner=self.herdr({})), "", "judged once, then silent")
+
+    def test_a_review_done_on_a_branch_level_with_main_is_quiet(self) -> None:
+        (self.paths.state / ".arm.errand-epoch").write_text("1\n", encoding="utf-8")
+        work = self.repo(commits=0, push=True)
+        self.errand("probe", "done: APPROVE, 0 items", worktree=str(work), kind="review", mode="")
+        self.assertEqual(watch.raise_line(self.paths, runner=self.herdr({})), "")
+
+    def test_a_ship_done_with_nothing_committed_is_still_a_check(self) -> None:
+        # The exemption reads `kind` as well as `mode`; a ship errand still owes its commit.
+        (self.paths.state / ".arm.errand-epoch").write_text("1\n", encoding="utf-8")
+        work = self.repo(commits=0, push=False)
+        self.errand("probe", "done: shipped it", worktree=str(work), kind="ship", mode="direct-PR")
+        self.assertIn(
+            "reported done with nothing committed", watch.raise_line(self.paths, runner=self.herdr({}))
+        )
+
     def test_a_lone_done_with_no_branch_pushed_is_a_check(self) -> None:
         (self.paths.state / ".arm.errand-epoch").write_text("1\n", encoding="utf-8")
         work = self.repo(commits=1, push=False)
