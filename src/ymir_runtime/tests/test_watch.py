@@ -1004,6 +1004,25 @@ class HonestReportTest(ArmTestCase):
         self.errand("probe", "done: the report is filed", worktree=str(work), mode="scout")
         self.assertEqual(watch.raise_line(self.paths, runner=self.herdr({})), "")
 
+    def test_a_judge_naming_the_head_it_judged_needs_no_branch(self) -> None:
+        work = self.repo(commits=1, push=False, branch="someone/pr-head")
+        self.errand("probe", "done: judged", worktree=str(work), mode="direct-PR", kind="scout")
+        self.report("probe", f"## Record\ncommit: {self.head(work)}\nbranch: detached\nwhere: local only\n")
+        self.assertEqual(watch.raise_line(self.paths, runner=self.herdr({})), "")
+        self.assertTrue(self.status_tail("probe").startswith("done:"))
+
+    def test_a_judge_naming_a_head_the_repo_does_not_hold_is_false_done(self) -> None:
+        work = self.repo(commits=1, push=False, branch="someone/pr-head")
+        self.errand("probe", "done: judged", worktree=str(work), kind="scout")
+        self.report("probe", "## Record\ncommit: deadbeef1 invented\nbranch: detached\n")
+        self.assertIn(f"deadbeef1, which {work} does not hold", watch.raise_line(self.paths, runner=self.herdr({})))
+
+    def test_a_ship_errand_on_a_detached_head_is_still_false_done(self) -> None:
+        work = self.repo(commits=1, push=False, branch="someone/pr-head")
+        self.errand("probe", "done: committed", worktree=str(work), mode="batch", kind="ship")
+        self.report("probe", f"## Record\ncommit: {self.head(work)}\nbranch: detached\nwhere: local only\n")
+        self.assertIn("on detached, a branch", watch.raise_line(self.paths, runner=self.herdr({})))
+
     def test_a_report_that_says_nothing_committed_is_honest(self) -> None:
         work = self.repo(commits=0, push=False, branch="eindri/probe")
         self.errand("probe", "done: found nothing to change", worktree=str(work), mode="batch")
