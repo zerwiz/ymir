@@ -46,16 +46,25 @@ case "$1 $2" in
   "workspace list") if [ -e "$S/ws" ]; then echo '{"result":{"workspaces":[{"label":"arm","workspace_id":"wA"}]}}'
                     else echo '{"result":{"workspaces":[]}}'; fi ;;
   "workspace create") : >"$S/ws"; echo '{"result":{"root_pane":{"pane_id":"wA:p1"}}}' ;;
-  "pane list") echo '{"result":{"panes":[{"pane_id":"wA:p1"}]}}' ;;
+  # a GHOST pane (restored from herdr's snapshot with no terminal behind it) is listed FIRST and answers
+  # pane_not_found to every verb, as w3T:p1 did on the heart; tabs opened by `tab create` are listed after it
+  "pane list") printf '{"result":{"panes":[{"pane_id":"wA:g0"},{"pane_id":"wA:p1"}'
+               for t in $(cat "$S/tabs" 2>/dev/null); do printf ',{"pane_id":"%s"}' "$t"; done; printf ']}}\n' ;;
+  "tab create") n=$(( $(wc -l <"$S/tabs" 2>/dev/null || echo 0) + 2 )); echo "wA:p$n" >>"$S/tabs"
+                echo "{\"result\":{\"tab\":{\"tab_id\":\"wA:t$n\"},\"root_pane\":{\"pane_id\":\"wA:p$n\"}}}" ;;
+  "pane close") sed -i "/^$3\$/d" "$S/tabs" 2>/dev/null ;;
   "pane process-info")
+    pane="$4"; [ "$3" = "--pane" ] || pane="$3"
+    if [ "$pane" = "wA:g0" ]; then echo '{"error":{"code":"pane_not_found","message":"pane not found"}}'; exit 1; fi
     p="$(cat "$S/pi" 2>/dev/null)"
-    if [ -n "$p" ] && kill -0 "$p" 2>/dev/null; then
+    if [ -n "$p" ] && kill -0 "$p" 2>/dev/null && [ "$pane" = "$(cat "$S/pi-pane" 2>/dev/null)" ]; then
       echo "{\"result\":{\"process_info\":{\"foreground_processes\":[{\"pid\":$p,\"name\":\"pi\",\"argv\":[\"pi\"]}]}}}"
     else echo '{"result":{"process_info":{"foreground_processes":[{"pid":1,"name":"bash","argv":["bash"]}]}}}'; fi ;;
   "pane run")
+    [ "$3" = "wA:g0" ] && { echo '{"error":{"code":"pane_not_found","message":"pane wA:g0 not found"}}'; exit 1; }
     case "$4" in
       /telegram-connect) [ -e "$STUB_T/deaf" ] || "$STUB_T/stubs/hold-channel" "$(cat "$S/pi")" ;;
-      *) sleep 120 >/dev/null 2>&1 & p=$!; : >"$STUB_T/pids/$p"; echo "$p" >"$S/pi"
+      *) sleep 120 >/dev/null 2>&1 & p=$!; : >"$STUB_T/pids/$p"; echo "$p" >"$S/pi"; echo "$3" >"$S/pi-pane"
          # the session start of a real pi takes the lock when it is free
          [ -s "$BROKK_MACHINE_STATE_DIR/brokk.lock" ] || echo "$p" >"$BROKK_MACHINE_STATE_DIR/brokk.lock" ;;
     esac ;;
@@ -180,6 +189,16 @@ for _ in $(seq 40); do grep -q "watching pid" "$T/watch.log" 2>/dev/null && brea
 kill "$PI2"; wait "$W"; rc=$?; OUT="$(cat "$T/watch.log")"
 t "run: losing the arm ends the unit non-zero (systemd restarts it)" [ $rc -eq 1 ]
 has "the arm is lost" "run: the loss is named"
+# the heart, 2026-12-12: the arm's workspace stands, its first pane is a ghost, and pi is gone — the arm is seated
+# in a fresh tab of that workspace and nothing is ever typed into the ghost (it was: "pane w3T:p1 not found", four
+# restarts, then systemd gave up)
+kill "$(cat "$T/herdr/pi")" 2>/dev/null; rm -f "$LOCK"; : >"$T/calls"
+OUT="$(bash "$ARM" ensure 2>&1)"; rc=$?
+t "a ghost first pane: the arm is seated all the same" [ $rc -eq 0 ]
+t "a ghost first pane: nothing is run in the ghost" bash -c '! grep -q "pane run wA:g0" "$0"' "$T/calls"
+t "a ghost first pane: pi stands in a fresh tab of the arm's workspace" \
+  bash -c 'grep -q "tab create --workspace wA" "$0" && grep -q "^wA:p[0-9]" "$1"' "$T/calls" "$T/herdr/pi-pane"
+: >"$T/calls"; OUT="$(bash "$ARM" ensure 2>&1)"; has "already seated" "a ghost first pane: the next run finds the live pi pane"
 
 clear_seat; channel; sleep 60 >/dev/null 2>&1 & O=$!; : >"$T/pids/$O"; "$T/stubs/hold-channel" "$O"
 OUT="$(bash "$ARM" ensure 2>&1)"; t "a live foreign channel holder: refused" [ $? -eq 1 ]
