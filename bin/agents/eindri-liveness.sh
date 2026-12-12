@@ -110,19 +110,41 @@ verdict_dead() {  # <id> <evidence>
 # A CLOSED record is not a claim of life (2026-12-05). The sweep walked every record the
 # arm ever wrote, ~410 here, and judged the 409 closed ones one by one: ~10 forks each, 4,000
 # a pass, which the process-storm ward read as 2,000 new processes a second. A record is closed
-# when its last status line names one of the words judge() already skips (done, failed,
-# needs-decision, paused) — the same set, so no record judge() would have judged is newly
-# left out. `unproven` stays judged: an act that ended without its proof is still watched.
-# The test below forks nothing: it reads the status file with bash itself.
+# when its last status line is a terminal claim, and `unproven` stays judged: an act that ended
+# without its proof is still watched. The test below forks nothing: it reads the status file
+# with bash itself.
+#
+# THE TERMINAL WORDS, IN ONE PLACE (2026-12-12). Four readers ask this set — closed_claim(),
+# judge(), correct() and the archive — and each used to write the list out for itself. Adding
+# `false-done` to two of them left the other two behind, and the judge on PR #1120 caught it:
+# `check <id>` still judged a false-done seat DEAD, and the archive began moving records it had
+# always kept. So the words are named once, here, and every reader asks.
+#   terminal  — the last status line is a verdict; nothing is left to watch. `resolved` is here
+#               because the arm already treats it as ended (ERRAND_ENDED_PREFIXES in watch.py); a word
+#               the arm knows and the sweep does not is how a corrected record gets re-opened
+#               (measured 2026-12-12: a `resolved:` line was followed by a fresh `failed:` within a minute)
+#   standing  — a verdict a sweep may never overwrite: the worker's own word, or the arm's correction
+#               (`failed` is left out on purpose: that word is the sweep's own inference)
+#   owed      — terminal, and still owed to a person (an answer, a rework); never archived
+terminal_claim() {  # <claim>
+  case "${1%%:*}" in done|resolved|failed|needs-decision|paused|false-done) return 0 ;; esac
+  return 1
+}
+standing_claim() {  # <claim>
+  case "${1%%:*}" in done|resolved|needs-decision|paused|false-done) return 0 ;; esac
+  return 1
+}
+owed_claim() {  # <claim>
+  case "${1%%:*}" in needs-decision|paused|false-done) return 0 ;; esac
+  return 1
+}
+
 closed_claim() {  # <id> — exit 0 when the seat's last status line is terminal (no fork)
   local f="$STATE/$1.status" last="" line
   [ -f "$f" ] || return 1
   while IFS= read -r line || [ -n "$line" ]; do [ -n "$line" ] && last=$line; done <"$f"
   [ -n "$last" ] || return 1
-  case "${last%%:*}" in
-    done|failed|needs-decision|paused) return 0 ;;
-  esac
-  return 1
+  terminal_claim "$last"
 }
 
 seats() {  # every LIVE id with a meta record, or the ones the caller named
@@ -180,11 +202,10 @@ tmux_window() {  # <window-id> -> the pane foreground commands in that window
 judge() {  # <id> -> "verdict\tevidence"
   local id=$1 claim backend pane wt hit state cmd
   claim="$(last_status "$id")"
-  case "$claim" in
-    '') printf 'SKIP\tno status line — nothing claims life\n'; return 0 ;;
-    done:*|failed:*|needs-decision:*|paused:*)
-        printf 'SKIP\tstatus is already terminal: %.60s\n' "$claim"; return 0 ;;
-  esac
+  if [ -z "$claim" ]; then printf 'SKIP\tno status line — nothing claims life\n'; return 0; fi
+  if terminal_claim "$claim"; then
+    printf 'SKIP\tstatus is already terminal: %.60s\n' "$claim"; return 0
+  fi
   backend="$(meta_field "$STATE/$id.meta" backend)"
   pane="$(meta_field "$STATE/$id.meta" window)"
   wt="$(meta_field "$STATE/$id.meta" worktree)"
@@ -270,9 +291,7 @@ correct() {  # <id> <evidence> — write the truth, then hand it to Gná, ONCE
   claim="$(last_status "$id")"
   # A worker's own word is never overwritten by an inference: if the seat finished
   # between the verdict and this write, the finish stands and nothing is appended.
-  case "$claim" in
-    done:*|needs-decision:*|paused:*) return 0 ;;
-  esac
+  standing_claim "$claim" && return 0
   ts="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   # A seat that FINISHED is not a seat that failed. Measured 2026-11-05: an errand
   # committed its work and stopped without the terminal `eindri-acclaim`; the sweep
@@ -371,8 +390,8 @@ if [ "$ACTION" = archive ]; then
     [ -f "$f" ] || continue
     id=${f##*/}; id=${id%.meta}
     closed_claim "$id" || continue
-    # a record still waiting on an answer is not finished: the sweep skips it, the archive leaves it
-    case "$(last_status "$id")" in needs-decision*|paused*) continue ;; esac
+    # a record still owed to a person is not finished: the sweep skips it, the archive leaves it
+    owed_claim "$(last_status "$id")" && continue
     # age by the last write to the status file: an errand closed 2 days ago is not old
     if [ -z "$(find "$STATE/$id.status" -maxdepth 0 -mtime "-$days" 2>/dev/null)" ]; then
       if [ "$dry" = 1 ]; then printf 'would archive %s\n' "$id"; else
