@@ -444,20 +444,50 @@ class SessionOwnerTest(ArmTestCase):
         self.env["YMIR_ENGINE_ROOT"] = str(Path(__file__).resolve().parents[3])
         self.env["BROKK_ROOT_OVERRIDE"] = str(Path(__file__).resolve().parents[3])
         self.paths = watch.arm_paths(self.env)
-    def test_a_live_owner_from_the_lock_library_is_used(self) -> None:
-        runner = Recorder(responses={"bash -c": completed(0, f"{os.getpid()}\n")})
-        self.assertEqual(watch.session_owner(self.paths, env=self.env, runner=runner), str(os.getpid()))
+    def test_a_live_owner_from_the_lock_is_used(self) -> None:
+        reader = lambda env: f"{os.getpid()}\n"  # noqa: E731
+        self.assertEqual(watch.session_owner(self.paths, env=self.env, owner_reader=reader), str(os.getpid()))
 
     def test_an_empty_lock_is_none(self) -> None:
-        runner = Recorder(responses={"bash -c": completed(0, "")})
-        self.assertEqual(watch.session_owner(self.paths, env=self.env, runner=runner), "none")
+        self.assertEqual(watch.session_owner(self.paths, env=self.env, owner_reader=lambda env: ""), "none")
 
     def test_a_dead_owner_is_none(self) -> None:
-        runner = Recorder(responses={"bash -c": completed(0, "4000000")})
         self.assertEqual(
-            watch.session_owner(self.paths, env=self.env, runner=runner, stat_reader=lambda pid: ""),
+            watch.session_owner(
+                self.paths, env=self.env, owner_reader=lambda env: "4000000", stat_reader=lambda pid: ""
+            ),
             "none",
         )
+
+    def test_an_unreadable_lock_is_none(self) -> None:
+        def broken(env):  # noqa: ANN001, ANN202
+            raise OSError("no lock")
+
+        self.assertEqual(watch.session_owner(self.paths, env=self.env, owner_reader=broken), "none")
+
+    def test_the_lock_is_read_in_process_with_no_child(self) -> None:
+        # plan 409 §5: the lock read forked bash and a fresh interpreter every 5 s cycle.
+        env = dict(self.env)
+        state_root = Path(env["XDG_STATE_HOME"]) / "ymir"
+        state_root.mkdir(parents=True, exist_ok=True)
+        (state_root / "brokk.lock").write_text(f"{os.getpid()}\n", encoding="utf-8")
+        runner = Recorder()
+        self.assertEqual(watch.session_owner(self.paths, env=env, runner=runner), str(os.getpid()))
+        self.assertEqual(runner.calls, [])
+
+    def test_the_in_process_read_matches_the_lock_library(self) -> None:
+        env = dict(self.env)
+        env.pop("BROKK_MACHINE_STATE_DIR", None)
+        state_root = Path(env["XDG_STATE_HOME"]) / "ymir"
+        state_root.mkdir(parents=True, exist_ok=True)
+        (state_root / "brokk.lock").write_text(f"{os.getpid()}\n", encoding="utf-8")
+        library = self.paths.root / "bin" / "vault" / "gleipnir-lock-lib.sh"
+        shell = proc.run(
+            ["bash", "-c", f'. "{library}" && gleipnir_lock_owner o && printf "%s" "$o"'],
+            env={**os.environ, **env},
+        )
+        self.assertEqual(watch._lock_owner(env), (shell.stdout or "").strip())
+        self.assertEqual(watch._lock_owner(env), str(os.getpid()))
 
 
 class CycleTest(ArmTestCase):

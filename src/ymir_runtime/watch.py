@@ -489,34 +489,34 @@ def session_owner(
     env: Mapping[str, str],
     runner: proc.Runner = proc.run,
     stat_reader: Callable[[int], str] | None = None,
+    owner_reader: Callable[[Mapping[str, str]], str] | None = None,
 ) -> str:
     """The live session that holds this home's helm, or `none`.
 
-    The lock law is Gleipnir's (`bin/vault/gleipnir-lock-lib.sh`): the machine-global
-    lock for the primary, the per-home lock for an Eindri-home, the legacy path
-    honoured for a session that started before the contract. This module does not
-    re-derive it — it asks the library, exactly as the bash arm did.
+    The lock law is Gleipnir's (`bin/vault/gleipnir-lock-lib.sh`), and that library is a
+    thin door over `ymir_runtime.state.lock`: `gleipnir_lock_owner` runs
+    `python3 -m ymir_runtime.state lock owner`. The arm asks the same function in its own
+    process. Forking bash and a fresh interpreter on every 5 s cycle cost a third of a
+    second of CPU each time on the heart, nearly all of the unit's 6 % of a core
+    (plan 409 §5, 2026-12-12). `runner` is kept for the callers' signature; the lock
+    read no longer runs a child.
     """
     library = paths.root / "bin" / "vault" / "gleipnir-lock-lib.sh"
     if not library.is_file():
         return "none"
-    script = "\n".join(
-        [
-            f'. "{library}" 2>/dev/null || exit 1',
-            "gleipnir_lock_owner _ymir_owner 2>/dev/null || true",
-            # Fallback: the owner reader can answer empty when the lock exists but
-            # its starttime sidecar is missing (a stale or hand-written lock). The
-            # pid in the lock file is still the truth; the caller checks liveness.
-            'if [ -z "${_ymir_owner:-}" ]; then gleipnir_lock_path _p 2>/dev/null || true; [ -n "${_p:-}" ] && [ -r "$_p" ] && _ymir_owner="$(cat "$_p" 2>/dev/null)"; fi',
-            'printf "%s" "${_ymir_owner:-}"',
-            "",
-        ]
-    )
-    result = runner(["bash", "-c", script], env=dict(env))
-    owner = (result.stdout or "").strip()
+    read = owner_reader or _lock_owner
+    try:
+        owner = (read(env) or "").strip()
+    except Exception:  # noqa: BLE001 - the shell door's `|| true`: an unreadable lock is no owner
+        owner = ""
     if not owner.isdigit():
         return "none"
     return owner if proc.pid_alive(owner, stat_reader=stat_reader or proc._proc_stat) else "none"
+
+
+def _lock_owner(env: Mapping[str, str]) -> str:
+    """`gleipnir_lock_owner`, in process: the machine lock, then the legacy per-home lock."""
+    return lock_mod.lock_owner(dict(env))
 
 
 # ── the raise ───────────────────────────────────────────────────────────────
