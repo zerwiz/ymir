@@ -355,6 +355,54 @@ out="$("$JM" act pr-7-review 2>&1)"
 [ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'raw output beats the verdict' \
   && ok "an APPROVE whose own run shows a FAIL line is void" || bad "raw output beats the verdict" "$out"
 
+# 6c-bis · a NEGATIVE CONTROL is not a red (2026-12-13), and the rule FAILS CLOSED: only a shaped
+# control — a fenced block under a heading naming main/the base, or a `control:` line — is spared.
+# Prose that merely mentions main ("rebased on main: 2 failed") is a head result and still voids.
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+printf '\n## On main (the control)\n\n```\ntest_hinge.sh: 5 passed, 8 failed\n```\n' \
+  >>"$T/home/state/eindri-reports/pr-7-review.md"
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" -ge 1 ] && ok "a shaped control block does not void the approval" || bad "a control block voided the approval" "$out"
+
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+printf '\n- the suite on the branch rebased on main: 2 failed\n' >>"$T/home/state/eindri-reports/pr-7-review.md"
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'raw output beats the verdict' \
+  && ok "prose naming main is a head result and still voids" || bad "a head failure hid behind the word main" "$out"
+
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+printf '\ncontrol: against main 8 failed\n' >>"$T/home/state/eindri-reports/pr-7-review.md"
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" -ge 1 ] && ok "a one-line control is spared" || bad "a one-line control voided the approval" "$out"
+
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+printf '\n- at the head: 8 failed\n' >>"$T/home/state/eindri-reports/pr-7-review.md"
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'raw output beats the verdict' \
+  && ok "a failure named at the head still voids" || bad "a head failure escaped the scan" "$out"
+
+# the escapes the judge named on #1141: an unclosed control fence, a fence after a closed one, and a
+# heading that merely mentions main must all still be scanned (the rule fails CLOSED)
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+printf '\n## On main\n\n```\ncontrol only\n' >>"$T/home/state/eindri-reports/pr-7-review.md"
+printf '\n- the suite: 2 failed\n' >>"$T/home/state/eindri-reports/pr-7-review.md"
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'raw output beats the verdict' \
+  && ok "an unclosed control fence does not spare what follows" || bad "an unclosed fence hid a failure" "$out"
+
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+printf '\n## On main\n\n```\n5 passed, 8 failed\n```\n\n## On the head\n\n```\n1 passed, 2 failed\n```\n' \
+  >>"$T/home/state/eindri-reports/pr-7-review.md"
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'raw output beats the verdict' \
+  && ok "a second block after a closed control is scanned" || bad "a closed control spared the next block" "$out"
+
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+printf '\n## Main findings\n\n- the suite: 3 failed\n' >>"$T/home/state/eindri-reports/pr-7-review.md"
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'raw output beats the verdict' \
+  && ok "a heading that merely mentions main does not spare its lines" || bad "a main-mentioning heading spared a failure" "$out"
+
 # 6d · the operator's merge rule (plan 394): click and never hold an approval; keeper and no file merge
 if ! python3 -c 'import jsonschema' 2>/dev/null; then
   printf '  skip the merge-rule cases: python3 has no jsonschema here, so no permissions file can be judged\n'
