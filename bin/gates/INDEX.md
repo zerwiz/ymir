@@ -195,7 +195,7 @@ bin[230]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_guards_judge_their_repo.py","'''Every ward in bin/gates/guards/ judges the repository it is run in, not the one it lives in.","tool","wired","keep",1,578,"unproven","-"
   "test_handoff_packet.sh","test_handoff_packet.sh — proves the packet door reads the schema's packet and refuses a false one.","tool","wired","keep",1,138,"unproven","-"
   "test_hermes_seat.sh","test_hermes_seat.sh — the acceptance test for plan 177 H1/H2/H3: Hermes carries the seat, the","tool","wired","migrate → src/ymir_runtime/tests/test_hermes_seat.py",0,193,"unproven","-"
-  "test_home_sync_clock.sh","test_home_sync_clock.sh — the clock commits the records the house writes itself, and holds on anything else.","tool","wired","keep",0,43,"unproven","-"
+  "test_home_sync_clock.sh","test_home_sync_clock.sh — the clock commits the records the house writes itself, and holds on anything else.","tool","wired","keep",0,45,"unproven","-"
   "test_hypr_door_guard.sh","test_hypr_door_guard.sh — the ward that keeps every Hyprland act in display-lib.sh (plan 341.2).","tool","wired","keep",1,58,"unproven","-"
   "test_inventory_lean.sh","The inventory reads each text once and answers 'who names this door' exactly as before, inside its budget (plan 409 §5).","tool","wired","keep",2,64,"unproven","-"
   "test_lessons_guard.sh","test_lessons_guard.sh — the judge's recurring items are caught before the push (2026-12-10).","tool","wired","keep",1,54,"unproven","-"

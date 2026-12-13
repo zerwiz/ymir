@@ -15,6 +15,7 @@
 | gather-notice.sh | gather-notice.sh — when the LAST errand of a batch finishes, the helm  | tested+named | keep (a human or a cron row must run it) |
 | gather.sh | gather.sh — gather a batch of errand branches into ONE push and ONE PR | tested+named | keep (a human or a cron row must run it) |
 | github-deploy.sh | github-deploy.sh — zero-trust deploys (W0035). Sync secrets from the l | tested+named | keep (a human or a cron row must run it) |
+| github-reach-lib.sh | github-reach-lib.sh — a GitHub call that rides out an address that doe | tested | keep (a human or a cron row must run it) |
 | gjallarhorn-expose.sh | gjallarhorn-expose.sh — put EVERY app on its own public hostname (Gjal | tested+named | keep (a human or a cron row must run it) |
 | gjallarhorn-notify.sh | gjallarhorn-notify.sh — the horn (W0036). Unified push: Telegram + a w | tested+named | keep (a human or a cron row must run it) |
 | gjallarhorn-publish.sh | gjallarhorn-publish.sh — put an app on a public name BEHIND the hall's | tested | keep (a human or a cron row must run it) |
@@ -58,6 +59,7 @@
 | test_check_rollup.sh | test_check_rollup.sh — the newest check row per (workflow, name) is th | tested | keep (a human or a cron row must run it) |
 | test_delivery_queue.sh | test_delivery_queue.sh — the delivery keeper's read-only views (plan 3 | tested | keep (a human or a cron row must run it) |
 | test_gather_notice.sh | test_gather_notice.sh — the LAST errand of a batch calls the gather. | tested+named | keep (a human or a cron row must run it) |
+| test_github_reach.sh | test_github_reach.sh — the house rides out a GitHub address that does  | tested | keep (a human or a cron row must run it) |
 | test_gjallarhorn_no_hall.sh | test_gjallarhorn_no_hall.sh — a tunnel never publishes a hall. | tested | keep (a human or a cron row must run it) |
 | test_gjallarhorn_publish.sh | test_gjallarhorn_publish.sh — an app is published only behind the hall | tested | keep (a human or a cron row must run it) |
 | test_judge_merge.sh | test_judge_merge.sh — the judge's verdict is the seal (RULES/08, its s | tested+named | keep (a human or a cron row must run it) |
