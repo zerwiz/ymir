@@ -22,9 +22,13 @@ of it ran in no gate.
 - `REMOTE_CMD` and the daily round's `low()` prefer the seat's `bin/agents/build-nice.sh`, then guard `ionice` with
   `command -v`, then run under `nice` alone (RULES/05: a GNU-only caller may fall, never rise).
 - `config/projects.schema.json`: `$defs.copy.worktrees`.
-- `tests/test_project_ledger.sh`: fourteen new cases — a copy with a `fork` remote that sorts before the registered
+- `confidential_trim()` is the one place a confidential project's record is reduced to its id and path (RULES/15).
+  The clean-up manifest's new `pr` and `merged` columns leaked into it — a PR url names the repository the id is meant
+  to hide — in `_archive_row()` and in the `deleted` history event; both now strip `repo`, `branch`, `reason`, `why`,
+  `pr` and `merged`, and the removal/move log event uses the same helper instead of its own list.
+- `tests/test_project_ledger.sh`: sixteen new cases — a copy with a `fork` remote that sorts before the registered
   `origin`, a committed `.env` holding a `ghp_` token, a repository whose linked worktree lives outside it with a
-  detached commit, and `ionice` absent from PATH on both roads.
+  detached commit, `ionice` absent from PATH on both roads, and a confidential manifest row and deletion carrying a PR.
 - `bin/gates/checks.d/0558-project-ledger.sh` (new): the suite now runs in CI. Before this it ran nowhere.
 
 ### Files
@@ -36,11 +40,13 @@ of it ran in no gate.
 - `docs/fixes/records/unversioned-2026-12-13-the-rescue-keeps-the-work-it-finds.md`
 
 ### Verified
-`bash tests/test_project_ledger.sh` — 76 passed, 0 failed. The same suite run against the judged head `008d78c5`:
-12 failed, reproducing all three probes (the fork took the branch, the token reached the remote, and the outside
-worktree's commit was gone). `bash bin/gates/checks.d/0558-project-ledger.sh`: the gate row passes.
+`bash tests/test_project_ledger.sh` — 84 passed, 0 failed. The same suite run against the judged head `cb299240e`:
+the three probes reproduce (the fork took the branch, the token reached the remote, and the outside worktree's commit
+was gone), and the two confidential cases fail. `bash bin/gates/checks.d/0558-project-ledger.sh`: the gate row passes.
 `bash bin/gates/guards.sh --base origin/main`: clean.
 
 ## CHANGE LOG
 
 - **2026-12-13** — opened, with the fix it records.
+- **2026-12-13** — the judge's sixth item (a confidential project's `pr` and `merged` on import) answered in the same
+  change, with two cases; the suite stands at 84.

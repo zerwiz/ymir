@@ -159,10 +159,12 @@ py "r=R['$(real "$T/drive/seat-a/CodeP/idle")']; assert r['kind']=='archive'"; o
 
 # import a clean-up manifest and a rescue log
 mkdir -p "$T/m"
-printf 'moved_at\tname\tsize\tlast_commit\tbranch\tremote\tpushed\tdirty_files\tpr\tmerged\twent_to\tverified\n2026-12-13T10:00:00Z\tgamma\t1.5G\t2026-11-01\tmain\tgit@github.com:acme/secretproj.git\tno(2 unpushed)\t0\t-\t-\t%s/m/gamma\trsync-c\n2026-12-13T10:01:00Z\tPlain Folder\t10M\tno-git\t-\tnone\tno-git\t-\t-\t-\t%s/m/Plain Folder\trsync-c\n' "$T" "$T" >"$T/m/MANIFEST.tsv"
+printf 'moved_at\tname\tsize\tlast_commit\tbranch\tremote\tpushed\tdirty_files\tpr\tmerged\twent_to\tverified\n2026-12-13T10:00:00Z\tgamma\t1.5G\t2026-11-01\tmain\tgit@github.com:acme/secretproj.git\tno(2 unpushed)\t0\thttps://github.com/acme/secretproj/pull/7\tyes\t%s/m/gamma\trsync-c\n2026-12-13T10:01:00Z\tPlain Folder\t10M\tno-git\t-\tnone\tno-git\t-\t-\t-\t%s/m/Plain Folder\trsync-c\n2026-12-13T10:02:00Z\tsecdel\t2G\t2026-11-01\tmain\tgit@github.com:acme/secretproj.git\tno(1 unpushed)\t0\thttps://github.com/acme/secretproj/pull/8\tyes\tmerged into github.com/acme/secretproj\t-\n' "$T" "$T" >"$T/m/MANIFEST.tsv"
 printf 'when\taction\tpath\tsize\trepo\tbranch\treason\n2026-12-13T09:00Z\tremoved\t/x/wt\t2G\tacme/secretproj\tfeat/secret-name\tmerged\n2026-12-13T09:05Z\tmoved\t/x/work/foo\t1G\tz/foo\tmain\tidle\n\t-> /d/rescue/foo\n' >"$T/m/log.tsv"
 bash "$P" import "$T/m/MANIFEST.tsv" "$T/m/log.tsv" >/dev/null; ok "import manifests" $?
 py "r=R['$T/m/gamma']; assert r['kind']=='archive' and r['unpushed']==2 and r['project']=='secretproj' and r['remote'] is None"; ok "manifest row: archive, unpushed, confidential kept by id" $?
+py "r=R['$T/m/gamma']; assert 'pr' not in r and 'merged' not in r, r"; ok "a confidential archive row keeps no pull request (judge item 6)" $?
+py "e=[h for h in d['history'] if h.get('event')=='deleted' and h.get('path')=='~/CodeP/secdel']; assert e and not ({'pr','merged','why'} & set(e[0])), e"; ok "a confidential deletion event keeps no pr, no merged, no why (judge item 6)" $?
 py "assert '/d/rescue/foo/tree' in R"; ok "moved tree recorded" $?
 py "r=R['$T/m/Plain Folder']; assert r['no_git'] and r['last_commit'] is None and 'pr' not in r"; ok "a non-git folder from the manifest is recorded as such" $?
 py "assert not any(h.get('branch')=='feat/secret-name' for h in d['history'])"; ok "confidential history carries no branch" $?

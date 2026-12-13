@@ -1048,6 +1048,14 @@ def shlex_quote(s: str) -> str:
     return shlex.quote(s)
 
 
+def confidential_trim(d: dict) -> None:
+    """A confidential project is kept by id and path only (RULES/15): no remote, no branch, no pull request, and no
+    reason that would name any of them. `pr` and `merged` arrived with the clean-up manifest's columns, and a PR url
+    carries the repository the id is meant to hide."""
+    for k in ("repo", "branch", "reason", "why", "pr", "merged"):
+        d.pop(k, None)
+
+
 def _archive_row(path, reg, pol, src, machine, **kw) -> dict:
     remote = kw.pop("remote", "") or ""
     proj = reg.match("", remote)
@@ -1059,7 +1067,7 @@ def _archive_row(path, reg, pol, src, machine, **kw) -> dict:
            "imported_from": src, "made_by": f"cleanup:{machine}"}
     row.update(kw)
     if conf:
-        row.pop("reason", None)
+        confidential_trim(row)
     judge(row, pol)
     return row
 
@@ -1119,6 +1127,8 @@ def cmd_import(a) -> int:
                     proj = reg.match("", remote)
                     ev = {"at": v.get("moved_at"), "event": "deleted", "path": origin, "why": went,
                           "project": str(proj["id"]) if proj else None, "imported_from": src} | extra
+                    if reg.confidential(proj):
+                        confidential_trim(ev)
                     event(ev)
                     continue
                 path = went or os.path.join(srcdir, base)
@@ -1154,8 +1164,7 @@ def cmd_import(a) -> int:
                 proj = reg.match(v.get("path", ""), remote)
                 ev["project"] = str(proj["id"]) if proj else None
                 if reg.confidential(proj):
-                    for k in ("repo", "branch", "reason"):
-                        ev.pop(k, None)
+                    confidential_trim(ev)
                 event(ev)
                 last = ev
                 if mm and v.get("action") == "moved":
