@@ -355,6 +355,21 @@ out="$("$JM" act pr-7-review 2>&1)"
 [ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'raw output beats the verdict' \
   && ok "an APPROVE whose own run shows a FAIL line is void" || bad "raw output beats the verdict" "$out"
 
+# 6c-bis · a NEGATIVE CONTROL is not a red (2026-12-13): a judge proves its test bites by running it
+# against the base and reporting the failures there. That must not void an approval — #1118 and #1138
+# were both lost this way — while a line that also names the head still voids.
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+printf '\n- the new test catches the fault: `test_hinge.sh` against main'"'"'s code gave 5 passed, 8 failed\n' \
+  >>"$T/home/state/eindri-reports/pr-7-review.md"
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" -ge 1 ] && ok "a failure count measured against main does not void the approval" || bad "a negative control voided the approval" "$out"
+
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+printf '\n- at the head, against main: 8 failed\n' >>"$T/home/state/eindri-reports/pr-7-review.md"
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'raw output beats the verdict' \
+  && ok "a failure named at the head still voids, even beside a base comparison" || bad "a head failure escaped the scan" "$out"
+
 # 6d · the operator's merge rule (plan 394): click and never hold an approval; keeper and no file merge
 if ! python3 -c 'import jsonschema' 2>/dev/null; then
   printf '  skip the merge-rule cases: python3 has no jsonschema here, so no permissions file can be judged\n'
