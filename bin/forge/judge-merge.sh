@@ -349,8 +349,10 @@ verdict_void() {  # <report> <task> <repo> <n>
   # first draft spared any line naming the base, which the judge rightly refused: "rebased on main: 2
   # failed" and "not ok 4 - rebases on the base cleanly" are HEAD results and would have escaped. So the
   # sparing is opt-in and shaped, never inferred from prose: a control is a fenced block whose opening
-  # fence sits under a heading naming main or the base, or under a line that starts with `control:`, and
-  # the brief asks the judge to write it that way. Everything else is scanned as before.
+  # fence sits under a heading that BEGINS `On main` / `On origin/main` / `On the base` / `Control`, or a
+  # line that begins `control:` — and a `control:` line spares only itself, never a fence beneath it,
+  # while neither shape is spared when it names the head. The brief asks the judge to write it that way.
+  # Everything else is scanned as before.
   scan="$(python3 - "$report" <<'PYSCAN'
 import re, sys
 # A control is a heading that BEGINS with "On main" / "On origin/main" / "On the base" / "Control"
