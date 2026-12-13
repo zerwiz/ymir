@@ -7,6 +7,11 @@
 # Each open PR head of each repo gets ONE run: the commands in order, in a fresh checkout of the head,
 # each under its timeout. The first that exits non-zero (or runs out of time) ends the run, and the
 # `local-ci` commit status names it. Every command passing posts `success`.
+#
+# WHOSE CODE IS RUN: the head is fetched and its commands run on the machine that runs this pass. So a
+# repository is judged only when its visibility is PRIVATE (INTERNAL and PUBLIC are refused, and so is a
+# visibility that cannot be read), and a head from a fork (`isCrossRepository`) is skipped: a pull
+# request from another repository carries code that repository's owner wrote, not this one's.
 version: 1
 
 # seconds per command when neither the repo nor the command names one (env LOCAL_CI_TIMEOUT, else 900)
@@ -17,7 +22,7 @@ repos: []
 #   - repo: example-owner/example-repo
 #     timeout: 1200                     # this repo's default, per command
 #     commands:
-#       - bash bin/gates/vendor-sync.sh --check
-#       - run: bash bin/gates/run-gates.sh tree
+#       - bash bin/gates/guards.sh --base origin/main
+#       - run: bash bin/gates/ci-verify.sh
 #         timeout: 2400                 # one command may carry its own
 #       - bash tests/unit.test.sh
