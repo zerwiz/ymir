@@ -234,7 +234,11 @@ READ_AS="$(gh api user -q .login 2>/dev/null || echo unknown)"
 
 # ── the notices (append-only; a notice is never a close) ─────────────────────────────────────
 NOTICES="$STATE/queue-warden.notices.log"
-STATUS="$STATE/queue-warden.status"
+# The pass is the UNIT's record, so it never wears an errand's name. `<id>.status` beside `<id>.meta` is how
+# every reader finds an errand; the old `queue-warden.status` was also the record of a long-gone errand named
+# queue-warden, and the liveness sweep and the trouble panel read this table as that errand's claim, called it
+# dead, and turned red on every pass (2026-12-13). The old file is left alone: it is that errand's now.
+STATUS="$STATE/queue-warden.pass"
 mkdir -p "$STATE" 2>/dev/null || true
 STAMP_ISO="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 notices=()
