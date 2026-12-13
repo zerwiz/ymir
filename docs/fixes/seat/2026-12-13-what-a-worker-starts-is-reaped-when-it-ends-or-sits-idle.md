@@ -1,0 +1,11 @@
+## seat · 2026-12-13 · 2026-12-13 — what a worker starts is reaped when it ends or sits idle
+
+### Why
+Plan 421 phase 2. A worker's test Hermes gateways outlived it, reparented to systemd and holding the live hall's ports, and an idle worker's Playwright headless Chrome burned CPU for an hour. errand-procs.py only stopped processes whose cwd was in the worktree, and only when the seat closed; an idle seat whose errand is not terminal was never touched. A process group is escaped by setsid; a cgroup is not, except by asking the user manager for a scope of one's own, and Chromium does exactly that (measured on this box: a headless Chrome moves itself to app-org.chromium.Chromium-<pid>.scope, reparented to systemd, and overwrites its own environment block). Each worker now stands in its own recorded scope (agent-scope.sh --errand, with pane and worktree), and errand-procs.py scopes finds the worker's processes by four links: its cgroup; descendants by parent pid in any cgroup; processes whose environment names the scope (YMIR_CEILING_SCOPE); orphans and browsers whose cwd is the worker's git worktree and that started after it; plus escapees remembered by pid and start time at each sweep. ENDED (the lead is gone) stops all of them. IDLE (the pane is not working and nothing was reported for YMIR_REAP_IDLE_SECS, default 1800 s) stops every browser, the harness's shell children and what they run, and whatever left the harness's tree; the harness and its tool servers (an MCP server behind npm exec) stay. A working pane is never touched. A zombie counts as ended. seat-reap.sh empties the errand's scope when it closes or retires a seat, reaps scopes at each --sweep, and gains --scopes / --scopes-list; nornir-job-eindri-liveness.sh runs --scopes on its existing five-minute clock, so no second daemon. Proven on the box with a real headless Chrome left by an exited worker: found in its own Chromium scope and stopped with its five helpers. Test: bin/seat/tests/test_worker_scope_reap.sh (14 failures before the change).
+
+### Files
+- `bin/seat/errand-procs.py`
+- `bin/seat/seat-reap.sh`
+- `bin/time/nornir-job-eindri-liveness.sh`
+- `bin/seat/tests/test_worker_scope_reap.sh`
+- `bin/seat/agent-scope.sh`

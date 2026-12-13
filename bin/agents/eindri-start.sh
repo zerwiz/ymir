@@ -524,7 +524,15 @@ $REQ"
   if [ -z "$tmux_cmd" ]; then
     printf 'error: the %s launcher refused this seat — no tmux window was opened\n' "$KIND" >&2; exit 1
   fi
-  tmux new-window -t "$SESSION" -n "$LABEL" -c "$PWD" bash -lc "$tmux_cmd" 2>/dev/null \
+  # The whole worker under the build ceiling, in its own recorded scope (plan 421), as on the herdr road:
+  # everything it starts inherits the ceiling, and bin/seat/errand-procs.py reaps what it leaves.
+  tmux_launch=(bash -lc "$tmux_cmd")
+  if [ -x "$SCRIPT_DIR/../seat/agent-scope.sh" ] && [ "${YMIR_AGENT_SCOPE:-1}" != "0" ]; then
+    _errand="$(printf '%s' "$SEAT_NAME" | tr -c 'A-Za-z0-9:_.-' '-')"
+    tmux_launch=("$SCRIPT_DIR/../seat/agent-scope.sh" --name "ymir-$_errand-$$" --errand "$_errand" --pane "tmux:$SESSION:$LABEL"
+                 $([ "${YMIR_WORKER_CEILING:-1}" = 0 ] || printf -- '--ceiling') -- "${tmux_launch[@]}")
+  fi
+  tmux new-window -t "$SESSION" -n "$LABEL" -c "$PWD" "${tmux_launch[@]}" 2>/dev/null \
     && seat="tmux:$SESSION:$LABEL"
 fi
 # The refusal names its real cause (a question, too short, a busy local model), as herdr-run said it.
