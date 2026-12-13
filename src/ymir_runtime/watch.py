@@ -32,6 +32,7 @@ The state, all under the resolved state dir (Rule 04: the home, never the tree):
     .arm.errand-epoch   when `done:` lines were first judged against git (older ones never are)
     <id>.meta/.status   the dispatched errands the arm now questions (`errand_wake`)
     eindri-reports/<id>.md  the report whose `## Record` a `done:` is verified against (plan 339.2)
+    .arm.handoff-swept  what the shelves held at the last handoff sweep, and when the minute's sweep last ran
     eindri-questions/<id>.md  a question; unanswered 15 min wakes the helm, 1 h the operator (plan 339.3)
     fleet/messages.jsonl  the send log: a line into the worker's pane after its question answers it
 """
@@ -199,6 +200,10 @@ class ArmPaths:
     @property
     def errand_woke(self) -> Path:
         return self.state / ".arm.errand-woke"
+
+    @property
+    def handoff_swept(self) -> Path:
+        return self.state / ".arm.handoff-swept"
 
     @property
     def lease(self) -> Path:
@@ -1562,7 +1567,7 @@ def cycle(
     # Also before it: the handoff sweep records a dead seat, and an ended record is judged by nobody.
     # A refused wake holds that sweep for this cycle, or the record would close over a death nobody heard.
     if wake_dead_panes(paths, runner=runner, now=now):
-        sweep_handoff(paths, env=env, runner=runner)
+        sweep_handoff_when_due(paths, env=env, runner=runner, now=now)
     follow_telegram(paths, session, env=env, runner=runner, now=now)
     if not emit and paths.event.exists() and paths.event.stat().st_size > 0:
         # The slot still holds an undelivered line. Raising now would consume a
@@ -1612,8 +1617,52 @@ def follow_telegram(
     runner([str(door), "sync", "--quiet"], env=child_env)
 
 
-def sweep_handoff(paths: ArmPaths, *, env: Mapping[str, str], runner: proc.Runner = proc.run) -> None:
-    """The mid-session sweep: a filed report becomes a wake within seconds.
+HANDOFF_FLOOR_SECONDS = 60
+
+
+def sweep_handoff_when_due(
+    paths: ArmPaths, *, env: Mapping[str, str], runner: proc.Runner = proc.run, now: float | None = None
+) -> None:
+    """Sweep when a shelf has moved, else once a minute.
+
+    The sweep costs a second of CPU over a full house, so asking it every poll held a sixth of a core
+    with nothing to deliver. A new report or question changes its shelf's mtime; so does a delivery mark
+    made or removed (a dead pane's `dead-woke` among them). What changes no shelf, a seat that finished
+    without a word and the sweep's slow questions, is asked on the floor: `EINDRI_SLOW_SWEEP_SECONDS`
+    (60; 0 sweeps every cycle). Only a sweep the floor was due for restarts that clock, so early sweeps
+    never push the slow questions back.
+    """
+    text = str(env.get("EINDRI_SLOW_SWEEP_SECONDS", ""))
+    floor = int(text) if text.isascii() and text.isdigit() else HANDOFF_FLOOR_SECONDS
+    # Read BEFORE the sweep: a report filed while it runs is still news on the next cycle.
+    shelves = []
+    for shelf in (paths.reports, paths.questions, paths.state / "eindri-delivered"):
+        try:
+            shelves.append(shelf.stat().st_mtime_ns)
+        except OSError:
+            shelves.append(0)
+    try:
+        last = json.loads(paths.handoff_swept.read_text(encoding="utf-8"))
+        seen, timed = last["shelves"], float(last["timed"])
+    except (OSError, ValueError, KeyError, TypeError):
+        seen, timed = None, 0.0
+    moment = time.time() if now is None else now
+    due = not 0 <= moment - timed < floor
+    if not due and seen == shelves:
+        return
+    if not sweep_handoff(paths, env=env, runner=runner):
+        return  # a sweep that failed is asked again next cycle
+    if due:
+        # Stamped after the run, so the sweep's own slow stamp is a full floor old by the next one.
+        timed = time.time() if now is None else now
+    try:
+        paths.handoff_swept.write_text(json.dumps({"shelves": shelves, "timed": timed}), encoding="utf-8")
+    except OSError:
+        say_err("could not record the handoff sweep; sweeping again next cycle")
+
+
+def sweep_handoff(paths: ArmPaths, *, env: Mapping[str, str], runner: proc.Runner = proc.run) -> bool:
+    """The mid-session sweep: a filed report becomes a wake within seconds. False when it failed.
 
     `bin/agents/eindri-handoff.sh` owns the shelf scan and its ledger; this only points
     it at the SAME state dir the arm watches.
@@ -1625,10 +1674,11 @@ def sweep_handoff(paths: ArmPaths, *, env: Mapping[str, str], runner: proc.Runne
     if not os.access(door, os.X_OK):
         door = paths.root / "bin" / "eindri-handoff.sh"
     if not os.access(door, os.X_OK):
-        return
+        return True
     child_env = dict(env)
     child_env["BROKK_STATE_OVERRIDE"] = str(paths.state)
-    runner([str(door), "sweep"], env=child_env)
+    # 3 is the sweep's "something was waiting and is delivered now"
+    return runner([str(door), "sweep"], env=child_env).returncode in (0, 3)
 
 
 # ── status ──────────────────────────────────────────────────────────────────

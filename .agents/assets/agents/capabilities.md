@@ -129,6 +129,7 @@ capability_folders[36]{folder,index}:
 | `test_dispatch` | dispatch/ — the decision table as Python reading data (plan 58, Part 1 | yes | yes (bin/ imports the engine) |
 | `test_factory` | The factory road: which road a brief takes, and who says 'done'. | yes | yes (bin/ imports the engine) |
 | `test_grants` | grants/ — the realm law: a cross-operator share is signed by each Heim | yes | yes (bin/ imports the engine) |
+| `test_handoff_gate` | The arm sweeps the handoff shelves when one has moved, else once a min | yes | yes (bin/ imports the engine) |
 | `test_harness` | harness.py — the choice, the provenance, and the exact launch line. | yes | yes (bin/ imports the engine) |
 | `test_heartbeat` | heartbeat.py — the silence judgement, identical to the shell condition | yes | yes (bin/ imports the engine) |
 | `test_hermes_doctor` | `ymir doctor hermes` (plan 317 slice 8): a stale descriptor is red; an | yes | yes (bin/ imports the engine) |
