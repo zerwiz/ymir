@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/zerwiz/ymir/config/projects.schema.json",
   "title": "hodd/identity/projects.yaml — how every project is handled (the `handling:` block)",
-  "description": "The shape of the `handling:` block a row of the project registry carries (plan 345). One row answers, in one read: is it public, where do its plans live, which board, who works on it, is it private to the operator, who merges and under what rule, where and how it deploys, and which vault keys it uses (names only). The block sits UNDER `handling:` so the older top-level keys (`board:` read by plan-sync, `delivery:` read by the shipper) keep their meaning untouched. Every measured value carries `source:` — where it was read. A value nobody could measure is the string `unmeasured` (or an object with `status: unmeasured`), never a guess. The reader is `bin/records/project.sh`; `--audit` judges every row against this file.",
+  "description": "The shape of the `handling:` block a row of the project registry carries (plan 345). One row answers, in one read: is it public, where do its plans live, which board, who works on it, is it private to the operator, who merges and under what rule, where and how it deploys, and which vault keys it uses (names only). The block sits UNDER `handling:` so the older top-level keys (`board:` read by plan-sync, `delivery:` read by the shipper) keep their meaning untouched. Every measured value carries `source:` — where it was read. A value nobody could measure is the string `unmeasured` (or an object with `status: unmeasured`), never a guess. The reader is `bin/records/project.sh`; `--audit` judges every row against this file. `$defs.copies_ledger` and `$defs.copies_policy` are the fleet's project ledger (hodd/identity/project-copies/).",
   "type": "object",
   "required": [
     "projects"
@@ -549,6 +549,389 @@
           }
         }
       ]
+    },
+    "copy": {
+      "description": "One copy of a project on one machine (the fleet's project ledger, bin/records/project_copies.py). Machine-written by `projects.sh scan`; a confidential project keeps its id and path only (remote, branch and upstream are null).",
+      "type": "object",
+      "required": [
+        "path",
+        "kind",
+        "state"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "project": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "the projects.yaml id; null = unregistered"
+        },
+        "company": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "the project's company; `unknown` is flagged for the operator, never guessed"
+        },
+        "realm": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "confidential": {
+          "type": "boolean"
+        },
+        "kind": {
+          "enum": [
+            "primary",
+            "worktree",
+            "scratch",
+            "submodule",
+            "archive"
+          ]
+        },
+        "state": {
+          "enum": [
+            "active",
+            "claimed",
+            "unpushed",
+            "dirty",
+            "safe-to-delete",
+            "idle",
+            "archived"
+          ]
+        },
+        "why": {
+          "type": "string"
+        },
+        "remote": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "head": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "upstream": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ahead": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "behind": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "unpushed": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "dirty": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "stashes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "no_remote": {
+          "type": "boolean"
+        },
+        "landed": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "size_mb": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "build_mb": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "builds": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "mb"
+            ],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "mb": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "measured_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "last_commit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "last_touch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "idle_days": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "made_by": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "cloudroom:<thread> · eindri:<errand> · person:<user> · cleanup:<run> · unknown"
+        },
+        "claim": {
+          "type": "object",
+          "required": [
+            "by",
+            "at"
+          ],
+          "properties": {
+            "by": {
+              "type": "string"
+            },
+            "at": {
+              "type": "string"
+            },
+            "note": {
+              "type": "string"
+            }
+          }
+        },
+        "missing": {
+          "type": "boolean"
+        },
+        "mounted": {
+          "type": "boolean"
+        },
+        "nested_in": {
+          "type": "string"
+        },
+        "archived_from": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "archived_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "imported_from": {
+          "type": "string"
+        },
+        "verified": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "requested": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "flags": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "company-unknown",
+              "unregistered",
+              "no-remote"
+            ]
+          }
+        }
+      }
+    },
+    "copies_ledger": {
+      "description": "hodd/identity/project-copies/<machine>.yaml — one machine's copies, written only by a scan of that machine.",
+      "type": "object",
+      "required": [
+        "version",
+        "machine",
+        "copies"
+      ],
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "machine": {
+          "type": "string"
+        },
+        "scanned_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "roots": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "min_free_gb": {
+          "type": "number"
+        },
+        "disk": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "mount": {
+                "type": "string"
+              },
+              "free_gb": {
+                "type": "number"
+              },
+              "size_gb": {
+                "type": "number"
+              },
+              "used_pct": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "copies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/copy"
+          }
+        },
+        "history": {
+          "type": "array",
+          "description": "append-only: claimed, released, deleted, archived, build-cleared, gone, and imported clean-up events",
+          "items": {
+            "type": "object",
+            "required": [
+              "event"
+            ]
+          }
+        }
+      }
+    },
+    "copies_policy": {
+      "description": "hodd/identity/project-copies.yaml — the hand-kept settings of the ledger.",
+      "type": "object",
+      "properties": {
+        "idle_days": {
+          "type": "number",
+          "description": "a primary clone untouched this long is archived (21)"
+        },
+        "build_idle_days": {
+          "type": "number",
+          "description": "build outputs in a copy untouched this long are cleared (7)"
+        },
+        "rescue_quiet_hours": {
+          "type": "number",
+          "description": "work touched within this many hours is not rescued (24)"
+        },
+        "min_free_gb": {
+          "type": "number",
+          "description": "the disk law (40)"
+        },
+        "roots": {
+          "type": "object",
+          "description": "extra roots per machine, or '*' for all: path[:depth]",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "archive": {
+          "type": "object",
+          "description": "the external drive per machine",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "path"
+            ],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "confidential_ok": {
+                "type": "boolean",
+                "description": "approved for confidential and NDA projects (RULES/15); false unless the operator says so"
+              },
+              "min_free_gb": {
+                "type": "number"
+              },
+              "label": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

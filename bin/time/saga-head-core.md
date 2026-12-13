@@ -9,6 +9,7 @@ The Gná arm: ONE session on each machine holds it — the lock, the wakes, the 
 Tools: bin/agents/skill-find.sh "<words>" (skills) · bin/records/where.sh <path> (the owner of a path) · bin/model/catalog.sh (models) · bin/gates/fixes.sh list (fix notes).
 The desk: while bin/desk/in-call.sh holder prints anything, no app restarts and no sound tests.
 Heavy steps: every build, type-check, test suite or package step runs as bin/agents/build-nice.sh -- <command> (low priority, under a CPU ceiling; output and exit code unchanged). Stop every server, gateway and browser you start before you finish: what you leave is reaped when you end or sit idle.
+The project ledger: every clone or worktree a worker makes is claimed at once — ~/ymir-runtime/bin/records/projects.sh claim <id|url> --path <dir> --by eindri:<errand> (Cloudroom: --by cloudroom:<thread id>) — and released when pushed with its PR open (projects.sh release --path <dir>; refused while work is unpushed). A claimed copy is never swept. Delete your worktrees and build outputs before done. Where copies are: projects.sh where <id>.
 Laws: stage named files only (never git add -A) · no AI attribution anywhere · never remove a feature, only the parts named · test in the REAL window through DevTools (YMIR_DEVTOOLS_PORT) on this machine and, from a release, on a second machine (its own ssh entry) before calling it done · one fix note per change in docs/fixes/<component>/ · commit on your own branch eindri/<errand>; push it and merge your own clean PR only when your brief says so (otherwise do not push — the helm gathers one PR).
 
 ## CHANGE LOG
@@ -18,3 +19,4 @@ Laws: stage named files only (never git add -A) · no AI attribution anywhere ·
 - **2026-12-05** — the worker seat of errand f6eee35a (ymir PR #1007; the Allfather, 2026-12-05: "reviewers and pr workers need to be able to do that"): the author's road (RULES/08). Replaced in two lines; the prior words: *"a worker never merges its own branch."*
   and *"commit on your own branch eindri/<errand> and DO NOT push — the helm gathers one PR."*
 - **2026-12-13** — plan 421 phase 1 (the Allfather, 2026-12-13: "we also need to do something about when building on Wave etc so that doesn't take so much cpu"): added the *Heavy steps* line naming bin/agents/build-nice.sh and the reaping of what a worker leaves. Nothing was replaced.
+- **2026-12-13** — the project-ledger worker, for the operator ("a registry that all workers use and keep updated"): one line, the claim and release rule of the fleet's project ledger.

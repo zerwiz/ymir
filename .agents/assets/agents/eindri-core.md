@@ -72,6 +72,13 @@ Read this once. It is the ground the errand stands on; the errand itself follows
   from a release on a second machine, before calling it done.
 - **One fix note per change** in `docs/fixes/<component>/`, and a test when behaviour changed.
 - **Commit on your own branch** (`eindri/<errand>`). **Push it and merge your own clean PR only when your brief says so** (`bin/agents/pr-seal.sh own`, where the registry grants it); with no such word, do not push — the helm gathers one PR. Never push to `main`, never run `gh pr merge` yourself.
+- **Claim every copy you make, release it when you are done** (the fleet's project ledger). A clone or worktree you
+  create is recorded at once: `~/ymir-runtime/bin/records/projects.sh claim <project id|repo url> --path <dir> --by
+  eindri:<errand>` (a Cloudroom worker writes `--by cloudroom:<thread id>`; a person `--by person:<name>`). When the
+  work is pushed and its pull request opened, `projects.sh release --path <dir>` lets it go; release refuses while
+  unpushed commits or uncommitted files remain. A claimed copy is never swept by `reap` or `clean`; an unclaimed one
+  with nothing unpushed may be. Delete your own worktrees and build outputs (`target/`, `_build/`, `node_modules/`)
+  before you call the errand done.
 - **A refused push is said in your first line**, never in a report's body: `PUSH REFUSED: <branch> — <why>`. The pre-push hook
   already woke the arm with the branch; the terminal act puts the line first for you (plan 410 A2). A receipt is not
   landed: your work counts as landed only when a pull request carries it.
@@ -134,3 +141,6 @@ section above: a report file or a question file is the record, never the only ch
   The road covers only the errand that owns the branch; rework and ship errands are refused (RULES/08).
 - **2026-12-11** — errand work-lands (plan 410 A2): added the rule *a refused push is said in your first line*; nothing
   was replaced.
+- **2026-12-13** — the project-ledger worker, for the operator ("a registry that all workers use and keep updated"):
+  added the rule *claim every copy you make, release it when you are done* (the fleet's project ledger); nothing was
+  replaced.

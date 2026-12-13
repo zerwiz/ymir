@@ -310,6 +310,11 @@ SEC_LANDING() {
   else
     printf 'landing: bin/time/saga-land-warnings.sh absent — branches with no PR and commits on no remote are unseen\n'
   fi
+  # The fleet's project ledger (hodd/identity/project-copies/): silent unless a copy here holds unpushed or
+  # uncommitted work nobody claims, or a disk is under the law. Reads the ledger only; the daily scan writes it.
+  if [ -f "$SCRIPT_DIR/../records/project_copies.py" ]; then
+    timeout 10 python3 "$SCRIPT_DIR/../records/project_copies.py" digest 2>/dev/null || true
+  fi
 }
 
 SEC_CONTEXT() {
