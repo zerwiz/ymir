@@ -32,3 +32,7 @@ Every loop end is one of `success`, `no-op`, `blocked`, `budget` or `escalated`.
 ```
 bin/agents/breaker.sh reset <goal>
 ```
+
+## CHANGE LOG
+
+- 2026-12-13 — Eindri sindri-plan-304-phase-4: new page, for the breaker of plan 304 phase 4.
