@@ -1,4 +1,4 @@
-# The arm is shown every Veil id, and a report on a closed PR is settled, not owed
+# The arm is shown every Veil id, and a closed PR settles only when no work still owes a landing
 
 **Date:** 2026-12-13 · **Component:** agents (`bin/agents/veil.py`, `bin/agents/veil.sh`,
 `bin/agents/eindri-acclaim.sh`, `bin/time/saga-wake-drain.sh`, `bin/ward/trouble.py`) · **Plan:** 350 B
@@ -31,19 +31,32 @@ The ledger and the wake ledger show three breaks:
   still stands for when the arm refuses too.
 - **The drain:** the collapsed `REPORTS` row now lists every Veil id it folds, with
   `bin/agents/veil.sh received <id>`.
-- **SETTLED (new stage):** a report about a pull request that is already MERGED or CLOSED needs no
+- **SETTLED (new stage):** a report about a pull request that is already MERGED needs no
   receipt. The sweep writes a `settled` event naming the PR and its state, and the stage reads
-  `SETTLED`. It is never a fake `RECEIVED`, and `received` still works on it afterwards. The PR is found
-  only from a PR URL in the text or a review errand's name (`agent pr-<owner>--<repo>-<n>-review`). A bare
-  `PR #n` is never guessed. An OPEN or unread PR is live work and stays owed, and the sweep asks GitHub
-  about one PR at most once every `VEIL_SETTLE_EVERY_S` (600). `VEIL_SETTLE=off` turns it off. The trouble
-  panel does not count a settled item.
+  `SETTLED`. It is never a fake `RECEIVED`, and `received` still works on it afterwards. The PR is
+  found only from a PR URL in the text or a review errand's name (`agent pr-<owner>--<repo>-<n>-review`).
+  A bare `PR #n` is never guessed. An OPEN or unread PR is live work and stays owed. `VEIL_SETTLE=off`
+  turns it off. The trouble panel does not count a settled item.
+- **A CLOSED PR is not a landing.** `settled_by()` first treated CLOSED like MERGED, so a report about a
+  closed, unmerged pull request was settled, left the pending list, and never reached `cmd_answer`, where
+  `owed_row()` writes the landing duty; `bin/forge/landing_owed.py` counts only an OPEN or MERGED PR as
+  landed, so that work went silently unowed (measured on the real closed PR #1087). Now a CLOSED PR settles
+  only when `owed_row(it, check=True)` finds no landing duty behind the report — a scout or review errand,
+  or a branch another OPEN or MERGED PR carries. Otherwise the item stays `UNRECEIVED` and keeps waiting for
+  a receipt, which is where the duty is written.
+- **The settle cache keeps the answer, not only the when.** `settle-asked.json` holds `{"ts", "st"}` per PR
+  URL, so ten reports about one closed PR cost one GitHub question and each is answered from it inside
+  `VEIL_SETTLE_EVERY_S` (600); an older cache holding a bare number still throttles.
 
 The Allfather's rule is unchanged: the holder must say RECEIVED for live work.
 
 ## Proof
 
-- `bash bin/agents/tests/test_veil_reaches_the_arm.sh`: 20 passed, 0 failed. Against main: 10 failed.
+- `bash bin/agents/tests/test_veil_reaches_the_arm.sh`: 20 passed, 0 failed for the arm roads, then 24 passed,
+  0 failed with the closed-PR section. The three new checks fail on the judged head `532861350591` (21 passed,
+  3 failed): a ship report on the CLOSED PR with an unlanded branch stays `UNRECEIVED` and in `pending`, a
+  review (scout) errand on the same CLOSED PR still settles, and no `settled` event is written for the unlanded
+  one. Against `origin/main` 11 fail, because main has no SETTLED stage at all.
 - `bash bin/agents/tests/test_veil.sh`: 26 passed, 0 failed. The three-try pane case now refuses the arm
   as well, so it still proves the retry.
 - `bash bin/ward/tests/test_trouble.sh`: all passed.

@@ -394,6 +394,20 @@ PR_URL = re.compile(r"https://github\.com/([\w.-]+)/([\w.-]+)/pull/(\d+)")
 PR_ERRAND = re.compile(r"^agent pr-([\w.]+(?:-[\w.]+)*?)--([\w.-]+)-(\d+)-[a-z]+$")
 
 
+def asked_state(value) -> tuple[int, str]:
+    """(when GitHub was last asked, what it said) for one PR: `{"ts": …, "st": …}`; a bare int is an older
+    cache written before the state was kept, and it throttles without answering."""
+    if isinstance(value, dict):
+        try:
+            return int(value.get("ts", 0) or 0), str(value.get("st") or "")
+        except (TypeError, ValueError):
+            return 0, ""
+    try:
+        return int(value or 0), ""
+    except (TypeError, ValueError):
+        return 0, ""
+
+
 def prs_of(it: dict) -> list[str]:
     """The pull requests a report is about: every PR URL in its text, and the PR a review errand is named for
     (`agent pr-<owner>--<repo>-<n>-review`). A bare `PR #n` names no repository and is never guessed."""
@@ -404,22 +418,41 @@ def prs_of(it: dict) -> list[str]:
     return list(dict.fromkeys(found))
 
 
-def settled_by(it: dict, now: int, asked: dict) -> tuple[str, str] | None:
-    """(pr, why) when every pull request the report names is MERGED or CLOSED. An OPEN or unread one is live work
-    the holder still owes a receipt; it is asked again only after VEIL_SETTLE_EVERY_S (asked: url -> last ts)."""
+def settled_by(it: dict, now: int, asked: dict, seen: dict | None = None) -> tuple[str, str] | None:
+    """(pr, why) when every pull request the report names is settled. MERGED settles: the work landed. CLOSED does
+    not settle on its own (2026-12-13, judge of #1138): a closed, unmerged PR lands nothing, so it settles only when
+    no landing duty stands behind the report (owed_row is None: a scout/review errand, or a branch another
+    OPEN/MERGED PR carries); otherwise the report stays owed and keeps its receipt. An OPEN or unread PR is live work
+    the holder still owes a receipt. One GitHub question per PR per VEIL_SETTLE_EVERY_S (asked: url -> last ts);
+    `seen` (url -> state) carries an answer already given in this sweep to the next report about the same PR."""
     prs = prs_of(it)
     if not prs or not LANDING:
         return None
-    states = []
+    seen = seen if seen is not None else {}
+    states, closed = [], False
     for url in prs:
-        if now - int(asked.get(url, 0)) < SETTLE_EVERY_S:
-            return None
-        st = LANDING.pr_state(url)
+        st = seen.get(url) or ""
+        if not st:
+            ts, cached = asked_state(asked.get(url))
+            if ts and now - ts < SETTLE_EVERY_S:
+                st = cached or "unread"   # already answered inside the window: never asked twice for nothing
+            else:
+                st = LANDING.pr_state(url) or "unread"
+                asked[url] = {"ts": now, "st": st}
+            seen[url] = st
         if st not in ("MERGED", "CLOSED"):
-            asked[url] = now
             return None
+        closed = closed or st == "CLOSED"
         states.append(f"{url} is {st}")
-    return prs[0], "settled by the sweep: " + "; ".join(states) + " — no live work stands behind this report"
+    if closed and owed_row(it, check=True) is not None:
+        # DATA-LOSS (2026-12-13): a CLOSED, unmerged PR used to settle here, and the report never reached
+        # cmd_answer, where owed_row writes the landing duty. Closed work that no PR carries stays UNRECEIVED.
+        return None
+    why = "; ".join(states)
+    if closed:
+        return prs[0], ("settled by the sweep: " + why + " — the closed PR lands no work, and no landing duty "
+                        "stands behind this report")
+    return prs[0], "settled by the sweep: " + why + " — no live work stands behind this report"
 
 
 def asked_cache() -> tuple[Path, dict]:
@@ -444,10 +477,11 @@ def cmd_sweep(args: list[str]) -> int:
     now = int(time.time())
     resent, red, settled = 0, 0, 0
     cache_path, asked = asked_cache()
+    seen: dict[str, str] = {}
     for it in unreceived(now):
         age = now - it["sent"]
         if age >= RECEIPT_S and SETTLE:
-            done = settled_by(it, now, asked)
+            done = settled_by(it, now, asked, seen)
             if done:
                 settled += 1
                 if not dry:

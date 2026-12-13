@@ -91,6 +91,34 @@ else bad "panel: $out"; fi
 "$V" received "$o1" --by helm >/dev/null 2>&1 && "$V" status "$o1" | grep -q '"RECEIVED"' \
   && ok "a settled item can still be received by hand" || bad "late receipt"
 
+# 3b · a CLOSED, unmerged PR is not a settlement when work still owes a landing (judge of #1138, DATA-LOSS):
+# the old sweep settled it and the report never reached cmd_answer, where owed_row writes the landing duty.
+mkdir -p "$T/eindri-reports"
+cat >"$T/eindri-reports/closed-work.md" <<EOF
+# closed-work
+
+## Record
+
+- commit: 1234567
+- branch: eindri/closed-work
+- repo: $T/gone
+- machine: t
+- where: local only
+EOF
+c1="$("$V" send --queued --from "agent closed-work" "shipped https://github.com/acme/widget/pull/2 — the branch was closed unmerged" 2>&1 | sed -n '2s/^  "\([^"]*\)".*/\1/p')"
+printf 'kind=scout\n' >"$T/pr-acme--widget-2-review.meta"
+c2="$("$V" send --queued --from "agent pr-acme--widget-2-review" "NEEDS-REWORK on PR #2" 2>&1 | sed -n '2s/^  "\([^"]*\)".*/\1/p')"
+VEIL_RECEIPT_S=0 VEIL_RED_S=99999 "$V" sweep >/dev/null 2>&1
+"$V" status "$c1" | grep -q '"UNRECEIVED"' \
+  && ok "a CLOSED PR with an unlanded branch leaves the report UNRECEIVED, not SETTLED" \
+  || bad "a closed, unlanded report was settled: $("$V" status "$c1")"
+"$V" pending | grep -q "$c1" && ok "the closed, unlanded report still waits for a receipt" || bad "c1 left pending"
+"$V" status "$c2" | grep -q '"SETTLED"' && ok "a review (scout) errand on a CLOSED PR still settles" \
+  || bad "c2: $("$V" status "$c2")"
+grep "\"$c1\"" "$VEIL_STATE/ledger.jsonl" | grep -q '"event": "settled"' \
+  && bad "a settled event was written for work a CLOSED PR does not land" \
+  || ok "no settled event is written for a closed, unlanded report"
+
 # 4 · the drain: collapsed errand reports still name the ids the holder must answer
 TREE="$T/tree"; S="$T/dstate"; M="$T/machine"
 mkdir -p "$TREE/bin" "$S" "$M"
