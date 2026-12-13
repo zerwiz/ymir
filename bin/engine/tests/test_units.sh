@@ -238,6 +238,9 @@ UNIT
 out="$(bash "$UNITS" check 2>&1)"
 t "home: a unit naming only the home is not a Ymir unit (no row)" bash -c '! grep -q "\"stray-home\"" <<<"$0"' "$out"
 rm -f "$YMIR_UNIT_DIR/hlidskjalf-gate.service" "$YMIR_UNIT_DIR/stray-home.service"
+for u in door-ward home-sync-clock ymir-plane-runner; do
+  t "register: $u is registered and keeps its own writer" grep -qE "^  - \{ name: $u, +mode: adopt" "$ROOT/config/units.yaml"
+done
 t "register: heart-doors is registered, off the heart" grep -qE '^  - \{ name: heart-doors, +mode: adopt.*roles: \[forge, dev, hand\]' "$ROOT/config/units.yaml"
 
 # 7c — the WRITE side: `units.sh write` must never rewrite a home path onto the pin. This is what happened on

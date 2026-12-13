@@ -92,8 +92,10 @@ class Hermes(Backend):
     def catalogue(self):
         """Every session with its state — this is `list`, in the house's own row shape."""
         rows = []
+        # The list is read ONCE: asking `get` per row re-ran `hermes sessions list` for every session
+        # (measured 2026-12-13: 20 sessions, 21 runs, 153 s behind `backend list`).
         for row in self.sessions():
-            state, reason, detail = self.get(row["id"])
+            state, reason, detail = self.state_of(row)
             rows.append({"name": row["title"] or "?", "harness": "hermes",
                          "target": "hermes:%s" % row["id"], "pane": "",
                          "state": state, "reason": reason,
@@ -124,6 +126,10 @@ class Hermes(Backend):
         row = self.find(self.resolve(target))
         if row is None:
             return DEAD, "no such session", ""
+        return self.state_of(row)
+
+    def state_of(self, row):
+        """The state of a row the session list already gave: one store read, no second list."""
         status, err = self.admission(row["id"])
         detail = "session=%s status=%s" % (row["id"][:24], status or "-")
         if err:

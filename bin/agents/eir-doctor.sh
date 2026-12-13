@@ -81,6 +81,8 @@ while [ $# -gt 0 ]; do
 done
 
 have() { command -v "$1" >/dev/null 2>&1; }
+# A bounded call: exit 124 when the bound is hit. A layer with no `timeout` runs the call unbounded (RULES/05).
+bounded() { local s=$1; shift; if have timeout; then timeout "$s" "$@"; else "$@"; fi; }
 say_ok() { return 0; }
 
 # ── the platform and the role: a `hand` on Android is a lawful substrate with
@@ -340,7 +342,13 @@ s_a2abridge() { [ -z "$(a2ab_fault)" ]; }
 agentroad_fault() {
   local ready="$SCRIPT_DIR/../seat/backend.sh" relay="$SCRIPT_DIR/../bridge/ratatoskr-relay.sh"
   if [ ! -x "$ready" ]; then printf 'the backend door is missing — reinstall (bin/engine/ymir-install.sh)'; return 0; fi
-  if ! python3 "$SCRIPT_DIR/../seat/backends/door.py" list >/dev/null 2>&1; then
+  local rc=0 bound="${YMIR_EIR_BACKEND_BOUND:-90}"
+  bounded "$bound" python3 "$SCRIPT_DIR/../seat/backends/door.py" list >/dev/null 2>&1 || rc=$?
+  if [ "$rc" = 124 ]; then
+    printf 'the backend door did not list this machine in %s s — bin/seat/backend.sh list' "$bound"
+    return 0
+  fi
+  if [ "$rc" != 0 ]; then
     printf 'the backend door cannot list this machine — bin/seat/backend.sh list'
     return 0
   fi
@@ -802,11 +810,19 @@ f_pirun() { s_pirun; }
 # a project's AGENTS.md), the Eindri-only PreToolUse (Claude must never spawn its own subagents),
 # and the global Gná arm (a seat in any project takes a wake). A host with no Claude is healthy:
 # nothing to wire. A Claude present with a stale or absent entry is a NAMED failure.
+# THE CLAUDE SECTION ALONE, BOUNDED (2026-12-13): the whole installer judges every harness, and this surface reads
+# only the claude rows. Under load the full --check took 126-168 s, run up to three times a mend, so
+# `mend:claudehooks` outlived Gróa's 300 s cap every night.
+CLAUDE_HOOKS_BOUND="${YMIR_EIR_CLAUDE_BOUND:-120}"
+claude_hooks_check() {
+  bounded "$CLAUDE_HOOKS_BOUND" "$SCRIPT_DIR/../seat/harness-extensions-install.sh" --check --only claude 2>/dev/null
+}
 s_claudehooks() {
   command -v claude >/dev/null 2>&1 || return 0
   [ -x "$SCRIPT_DIR/../seat/harness-extensions-install.sh" ] || return 1
-  local out
-  out="$("$SCRIPT_DIR/../seat/harness-extensions-install.sh" --check 2>/dev/null)" || true
+  local out rc
+  out="$(claude_hooks_check)"; rc=$?
+  [ "$rc" = 124 ] && return 1     # no answer is not health
   ! printf '%s\n' "$out" | grep -q '"claude-[^"]*","stale"'
 }
 # The detail names the rows the installer's own --check calls stale (it used to print a fixed
@@ -815,7 +831,9 @@ claudehooks_detail() {
   command -v claude >/dev/null 2>&1 || { printf 'no claude on this host'; return 0; }
   local door="$SCRIPT_DIR/../seat/harness-extensions-install.sh" out stale
   [ -x "$door" ] || { printf 'the installer is missing (bin/seat/harness-extensions-install.sh)'; return 0; }
-  out="$("$door" --check 2>/dev/null)" || true
+  local rc
+  out="$(claude_hooks_check)"; rc=$?
+  [ "$rc" = 124 ] && { printf 'the check did not answer in %s s — bin/seat/harness-extensions-install.sh --check --only claude' "$CLAUDE_HOOKS_BOUND"; return 0; }
   stale="$(printf '%s\n' "$out" | awk -F'","' '/"claude-[^"]*","stale"/{gsub(/^ *"/,"",$1); printf "%s%s", (n++?", ":""), $1}')"
   if [ -n "$stale" ]; then
     printf 'stale: %s — bin/seat/harness-extensions-install.sh (a pinned runtime that lags origin is the usual cause: bin/seat/armpin.sh)' "$stale"
@@ -833,7 +851,7 @@ nornir_detail() { bash "$SCRIPT_DIR/../time/nornir-status.sh" 2>/dev/null | awk 
 s_renewal() { [ -x "$SCRIPT_DIR/groa-agent/renewal-check.sh" ] && "$SCRIPT_DIR/groa-agent/renewal-check.sh" >/dev/null 2>&1; }
 renewal_detail() { "$SCRIPT_DIR/groa-agent/renewal-check.sh" --detail 2>/dev/null || true; }
 f_renewal() { [ -x "$SCRIPT_DIR/groa-agent/seat.sh" ] && bash "$SCRIPT_DIR/groa-agent/seat.sh" --quiet >/dev/null 2>&1; s_renewal; }
-f_claudehooks() { [ -x "$SCRIPT_DIR/../seat/harness-extensions-install.sh" ] && "$SCRIPT_DIR/../seat/harness-extensions-install.sh" >/dev/null 2>&1 && s_claudehooks; }
+f_claudehooks() { [ -x "$SCRIPT_DIR/../seat/harness-extensions-install.sh" ] && bounded "$CLAUDE_HOOKS_BOUND" "$SCRIPT_DIR/../seat/harness-extensions-install.sh" --only claude >/dev/null 2>&1 && s_claudehooks; }
 # OpenCode launch shape (plan 262): OpenCode v2's interactive TUI takes --prompt and --auto but not --model,
 # and a release that drops either flag kills every OpenCode worker in its pane. The surface reads
 # `opencode --help` through the launcher's own check, so a drifted TUI is a red surface, not a dead
@@ -889,7 +907,19 @@ runtimepin_detail() {
   fi
   printf '%s' "$comps"
 }
+# An UNREGISTERED unit is cleared only by a row in config/units.yaml: no writer adds one. When that is the whole
+# red (nothing off the pin, the pin current) the mend says so at once; it used to install the pin's whole
+# dependency closure first and run past Gróa's 300 s cap, then stay red.
+runtimepin_unmendable() {
+  local units="$SCRIPT_DIR/../engine/units.sh" d="$SCRIPT_DIR/../engine/pin-refresh.sh" out
+  [ -x "$units" ] || return 1
+  out="$("$units" check 2>/dev/null)"
+  printf '%s\n' "$out" | grep -q '"UNREGISTERED"' || return 1
+  printf '%s\n' "$out" | grep -qE '"(OFF-PIN|ABSENT)"' && return 1
+  [ ! -x "$d" ] || "$d" --check --quiet >/dev/null 2>&1
+}
 f_runtimepin() {
+  runtimepin_unmendable && return 1
   [ -x "$SCRIPT_DIR/../engine/runtime-seat.sh" ] || return 1
   "$SCRIPT_DIR/../engine/runtime-seat.sh" >/dev/null 2>&1
   # The refresher refuses when this seat runs FROM the pin (a copy inside the pin proves nothing about
@@ -980,9 +1010,11 @@ gates_detail() {
 }
 # The gate pack (plan 372): every app repository carries Ymir's gates, byte for byte, at a revision Ymir's HEAD has
 # not moved past. Read-only: re-seating is a pull request per repository (bin/gates/pack.sh seat), never a mend here.
-s_gatepack() { timeout 120 bash "$SCRIPT_DIR/../gates/pack.sh" status --quiet >/dev/null 2>&1; }
+# ONE reading for the verdict and the row's words: each asks GitHub once per app repository (93 s under load).
+s_gatepack() { GATEPACK_OUT="$(bounded 120 bash "$SCRIPT_DIR/../gates/pack.sh" status 2>/dev/null)"; }
 gatepack_detail() {
-  timeout 120 bash "$SCRIPT_DIR/../gates/pack.sh" status 2>/dev/null \
+  [ -n "${GATEPACK_OUT:-}" ] || { printf 'the gate pack gave no answer in 120 s — bin/gates/pack.sh status'; return 0; }
+  printf '%s\n' "$GATEPACK_OUT" \
     | awk -F'"' '/^  "/ && $4 != "current" {printf "%s%s %s", sep, $2, $4; sep="; "} /^verdict:/ {v=$0} END {if (sep) printf " — bin/gates/pack.sh status"; else print v}'
 }
 f_migrations(){ [ -x "$SCRIPT_DIR/../engine/ymir-migrate.sh" ] && "$SCRIPT_DIR/../engine/ymir-migrate.sh" apply >/dev/null 2>&1; }
@@ -1220,6 +1252,12 @@ ok_text() {
     vault)   printf 'the vault tooling stands (a sealed vault is healthy)' ;;
     vaultkeys) printf "the vault opens with this seat's SSH key, and the declarations match GitHub" ;;
     ward)    printf 'no door above the floor' ;;
+    # the slow surfaces: a healthy row needs no second reading to say what its detail would have said
+    # (measured 2026-12-13 under load: agentroad 156 s + 155 s, claudehooks 168 s + 126 s)
+    agentroad)   printf 'backend door answers · relay seated · no bridge name lies' ;;
+    claudehooks) command -v claude >/dev/null 2>&1 && printf 'the Claude hooks: AGENTS.md · Eindri-only · NDA-write (the global Gná arm is opt-in)' || printf 'no claude on this host' ;;
+    nornir)      printf 'every job is where it should be' ;;
+    runtimepin)  printf 'every unit and launcher is on the pin' ;;
   esac
 }
 
