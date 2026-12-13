@@ -15,10 +15,15 @@
 #   claim.sh open <job key> --field k=v…        # a shared job's piece, recorded unheld (bin/fleet/job.sh)
 #   claim.sh set <key> --field k=v…             # change a piece's job fields; the holder is untouched
 #   claim.sh finish <job key> --field proof=…   # the receiver checked the artifact: state=done, never retaken
+#   claim.sh report <key> [--role <r>] [--progress "<words>"] [--pct <0-100>] [--waiting "<words>"] [--pr <url>]
+#                   [--done]                    # the holder tells the fleet board how far it is (plan 419 part 8);
+#                                               # --done closes the task (state=done, with its PR)
+#   take also accepts --field task=…, project=…, repo=…, branch=…, agent=… (what the board shows)
 #
 # Keys (the one grammar):
 #   pr:<owner>/<repo>#<n>         plan:<n>.<step>         branch:<owner>/<repo>:<name>
 #   job:<job id>.<piece>          one piece of a job shared between machines (plan 386)
+#   task:<slug>                   any other task, named in words (plan 419): task:fix-the-calendar-door
 #
 # Rules:
 #   - A claim is per (key, role). A judge and a coder may hold the same PR; two coders may not.
@@ -29,7 +34,8 @@
 #   - A claim is never deleted (Rule 11): release rewrites it as state=released; git keeps the history.
 #   - Layout: <home>/state/claims/<key-name>/<role>
 #
-# Env: YMIR_SEAT (the seat's name; default: short hostname) · CLAIM_STALE_SECONDS · CLAIM_NOW (epoch,
+# Env: YMIR_SEAT (the seat's name; default: short hostname, and <host>:<thread> inside a Cloudroom thread, so two
+#      threads on one machine are two holders) · CLAIM_STALE_SECONDS · CLAIM_NOW (epoch,
 #      tests) · CLAIM_NO_SYNC=1 (do not touch git; a stated skip, Rule 25) · CLAIM_SHIP_EVERY (1200)
 # Exit: 0 ok · 1 refused (held by another seat) · 2 usage · 3 the home could not be reached/written
 
@@ -53,13 +59,16 @@ ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 STALE="${CLAIM_STALE_SECONDS:-7200}"
 SHIP_EVERY="${CLAIM_SHIP_EVERY:-1200}"
 
-usage() { sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,42p' "$0" | sed 's/^# \{0,1\}//'; }
 case "${1-}" in ""|-h|--help) usage; [ -n "${1-}" ] && exit 0; exit 2 ;; -v|-V|--version) echo "$VERSION"; exit 0 ;; esac
 
 now() { printf '%s' "${CLAIM_NOW:-$(date +%s)}"; }
 iso() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ; }
 epoch() { date -u -d "$1" +%s 2>/dev/null || echo 0; }
-SEAT="${YMIR_SEAT:-$(hostname -s 2>/dev/null || hostname)}"
+HOST_NAME="$(hostname -s 2>/dev/null || hostname)"
+if [ -n "${YMIR_SEAT:-}" ]; then SEAT="$YMIR_SEAT"
+elif [ -n "${ROOM_THREAD_ID:-}" ]; then SEAT="$HOST_NAME:$ROOM_THREAD_ID"   # each Cloudroom thread is its own agent
+else SEAT="$HOST_NAME"; fi
 
 home_dir() {
   local h
@@ -93,6 +102,9 @@ normalise() {
     job)
       [[ "$rest" =~ ^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$ ]] || return 2
       printf 'job:%s' "$rest" ;;
+    task)
+      [[ "$rest" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]{0,119}$ ]] || return 2
+      printf 'task:%s' "$(printf '%s' "$rest" | tr 'A-Z' 'a-z')" ;;
     *) return 2 ;;
   esac
 }
@@ -152,6 +164,9 @@ undo_local() {  # <canonical key> <role> <message> — drop OUR unpushed commit 
 
 # the fields a job's piece carries through every rewrite of its claim
 JOB_FIELDS="owner item artifact after assigned pace opened reported refused stall_told proof verified_by finished"
+# the fields the fleet board shows (plan 419 part 8), kept through every rewrite like a job's
+BOARD_FIELDS="machine thread agent task project repo branch progress pct waiting pr updated shipped"
+JOB_FIELDS="$JOB_FIELDS $BOARD_FIELDS"
 set_field() {  # <file> <name> <value> — replace or append one line
   local f="$1" k="$2" v="$3" tmp
   tmp="$(mktemp)"; { grep -v "^$k=" "$f" 2>/dev/null; printf '%s=%s\n' "$k" "$v"; } >"$tmp"; cat "$tmp" >"$f"; rm -f "$tmp"
@@ -185,13 +200,18 @@ write_claim() {  # <file> <key> <role> <errand> <head> <extra-note>
 
 # ── commands ──────────────────────────────────────────────────────────────────
 cmd="$1"; shift
-KEY=""; ROLE="coder"; ERRAND=""; HEAD=""; ADOPT=0; FLEET=0; ALL=0; SYNC=0; FIELDS=()
+KEY=""; ROLE="coder"; ERRAND=""; HEAD=""; ADOPT=0; FLEET=0; ALL=0; SYNC=0; FIELDS=(); DONE=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --role) ROLE="${2-}"; shift 2 ;;
     --errand) ERRAND="${2-}"; shift 2 ;;
     --head) HEAD="${2-}"; shift 2 ;;
     --field) FIELDS+=("${2-}"); shift 2 ;;
+    --progress) FIELDS+=("progress=${2-}"); shift 2 ;;
+    --pct) FIELDS+=("pct=${2-}"); shift 2 ;;
+    --waiting) FIELDS+=("waiting=${2-}"); shift 2 ;;
+    --pr) FIELDS+=("pr=${2-}"); shift 2 ;;
+    --done) DONE=1; shift ;;
     --adopt-stale) ADOPT=1; shift ;;
     --fleet) FLEET=1; shift ;;
     --all) ALL=1; shift ;;
@@ -203,13 +223,13 @@ done
 valid_role "$ROLE" || { echo "claim: role must be coder|judge|shipper (got $ROLE)" >&2; exit 2; }
 
 need_key() {
-  [ -n "$KEY" ] || { echo "claim: $cmd needs a key (pr:<o>/<r>#<n> | plan:<n>.<step> | branch:<o>/<r>:<name> | job:<id>.<piece>)" >&2; exit 2; }
-  KEY="$(normalise "$KEY")" || { echo "claim: bad key — use pr:<owner>/<repo>#<n>, plan:<n>.<step>, branch:<owner>/<repo>:<name> or job:<id>.<piece>" >&2; exit 2; }
+  [ -n "$KEY" ] || { echo "claim: $cmd needs a key (pr:<o>/<r>#<n> | plan:<n>.<step> | branch:<o>/<r>:<name> | job:<id>.<piece> | task:<slug>)" >&2; exit 2; }
+  KEY="$(normalise "$KEY")" || { echo "claim: bad key — use pr:<owner>/<repo>#<n>, plan:<n>.<step>, branch:<owner>/<repo>:<name>, job:<id>.<piece> or task:<slug>" >&2; exit 2; }
 }
 
 case "$cmd" in
   take)
-    need_key; [ -n "$ERRAND" ] || ERRAND="${YMIR_ERRAND:-$ROLE-$$}"
+    need_key; [ -n "$ERRAND" ] || ERRAND="${YMIR_ERRAND:-${ROOM_THREAD_ID:-$ROLE-$$}}"
     sync_in || echo "claim: the home could not be pulled — taking on the local view (UNVERIFIED)" >&2
     f="$(claim_file "$KEY" "$ROLE")"; v="$(verdict "$f")"; note=""
     if [ "$v" = done ]; then
@@ -234,7 +254,13 @@ case "$cmd" in
         exit 1
       fi
     fi
+    prev_seat="$(f_get "$f" seat)"
     write_claim "$f" "$KEY" "$ROLE" "$ERRAND" "$HEAD" "$note"
+    # what the fleet board shows beside the claim (plan 419 part 8): where it runs, and what the caller named
+    set_field "$f" machine "$HOST_NAME"; set_field "$f" updated "$(iso "$(now)")"
+    [ -n "${ROOM_THREAD_ID:-}" ] && set_field "$f" thread "$ROOM_THREAD_ID"
+    [ "$prev_seat" = "$SEAT" ] || for _bf in progress pct waiting pr; do sed -i "/^$_bf=/d" "$f"; done   # a new holder starts a fresh report
+    apply_fields "$f" || exit 2
     msg="claims: $SEAT takes $KEY as $ROLE ($ERRAND)"
     ship_claim "$KEY" "$ROLE" "$msg"; rc=$?
     if [ "$rc" = 3 ]; then
@@ -267,6 +293,36 @@ case "$cmd" in
     ship_claim "$KEY" "$ROLE" "claims: $SEAT ${cmd}s $KEY"; rc=$?
     [ "$rc" = 0 ] || echo "claim: $KEY is written here but NOT shared (home-sync exit $rc)" >&2
     printf 'claim[1]{key,role,state,shared}:\n  "%s","%s","%s","%s"\n' "$KEY" "$ROLE" "$(f_get "$f" state)" "$([ "$rc" = 0 ] && echo yes || echo no)"
+    ;;
+
+  report)
+    need_key; f="$(claim_file "$KEY" "$ROLE")"
+    [ -f "$f" ] && [ "$(f_get "$f" state)" = held ] && [ "$(f_get "$f" seat)" = "$SEAT" ] \
+      || { echo "claim: $KEY ($ROLE) is not held by this seat ($SEAT) — take it first (claim.sh take $KEY)" >&2; exit 1; }
+    for pair in ${FIELDS[@]+"${FIELDS[@]}"}; do
+      case "$pair" in pct=*) v="${pair#pct=}"; [[ "$v" =~ ^[0-9]{1,3}$ ]] && [ "$v" -le 100 ] \
+        || { echo "claim: --pct is a whole number from 0 to 100 (got $v)" >&2; exit 2; } ;; esac
+    done
+    [ "${#FIELDS[@]}" -gt 0 ] || [ "$DONE" = 1 ] || { echo "claim: report needs --progress, --pct, --waiting, --pr or --done" >&2; exit 2; }
+    apply_fields "$f" || exit 2
+    t="$(now)"; set_field "$f" updated "$(iso "$t")"; set_field "$f" heartbeat "$(iso "$t")"
+    if [ "$DONE" = 1 ]; then
+      set_field "$f" state done; set_field "$f" finished "$(iso "$t")"; set_field "$f" verified_by "$SEAT"
+      set_field "$f" waiting ""; [ -n "$(f_get "$f" pct)" ] && set_field "$f" pct 100
+    fi
+    # A report is a meaningful event, but a report every minute would flood the home: ship when the task is done,
+    # when a PR is named, or when the shared copy is older than CLAIM_REPORT_SHIP_EVERY (default 300 s).
+    last="$(epoch "$(f_get "$f" shipped)")"; force=0
+    [ "$DONE" = 1 ] && force=1
+    case " ${FIELDS[*]:-} " in *" pr="*) force=1 ;; esac
+    shared=kept-local
+    if [ "$force" = 1 ] || [ $(( t - last )) -ge "${CLAIM_REPORT_SHIP_EVERY:-300}" ]; then
+      set_field "$f" shipped "$(iso "$t")"
+      if ship_claim "$KEY" "$ROLE" "claims: $SEAT reports on $KEY"; then shared=shared
+      else echo "claim: the report is kept here, NOT shared — the home could not be pushed" >&2; fi
+    fi
+    printf 'claim[1]{key,role,state,progress,pct,pr,shared}:\n  "%s","%s","%s","%s","%s","%s","%s"\n' "$KEY" "$ROLE" \
+      "$(f_get "$f" state)" "$(f_get "$f" progress)" "$(f_get "$f" pct)" "$(f_get "$f" pr)" "$shared"
     ;;
 
   show)

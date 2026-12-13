@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+"""room_measure.py — how much room THIS machine has, measured, never assumed (plan 419 parts 6-8).
+
+Prints one JSON object: cores, load, CPU temperature, memory, swap, disk, GPU, and the agents running here
+(Ymir's herdr workers, Cloudroom threads and any other harness), each counted from /proc.
+
+It is self-contained on purpose: `room.sh --fleet` pipes this file over SSH to a machine whose pin does not carry it
+yet (`ssh <road> python3 - < room_measure.py`), so it reads nothing from the home and imports only the standard library.
+
+An agent is a harness ROOT process (claude, codex, pi, opencode, grok, kimi, hermes) whose parent is not a harness:
+a harness's own helpers are not agents. It is a Cloudroom thread when its environment carries ROOM_THREAD_ID or its
+command line names cloudroom; a Ymir worker when it stands in a Yggdrasil worktree (/.yggdrasil/); otherwise "other"
+(a person's own session, the helm). Every one of them costs the machine memory and CPU, so every one is counted.
+
+A value that cannot be read is null, never zero (a null is "not measured", a zero is a measurement).
+"""
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import time
+
+PROC = os.environ.get("ROOM_PROC", "/proc")
+SYS = os.environ.get("ROOM_SYS", "/sys")
+HARNESS = {"claude", "codex", "pi", "opencode", "grok", "kimi", "hermes"}
+CPU_CHIPS = ("k10temp", "coretemp", "zenpower", "cpu_thermal", "acpitz", "soc_thermal")
+
+
+def read(path, default=None):
+    try:
+        with open(path, "rb") as fh:
+            return fh.read().decode("utf-8", "replace")
+    except OSError:
+        return default
+
+
+def cores():
+    try:
+        return len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        return os.cpu_count()
+
+
+def load():
+    raw = read(os.path.join(PROC, "loadavg"))
+    if not raw:
+        return None
+    p = raw.split()
+    return {"1m": float(p[0]), "5m": float(p[1]), "15m": float(p[2])}
+
+
+def meminfo():
+    raw = read(os.path.join(PROC, "meminfo"))
+    if not raw:
+        return None, None
+    kv = {}
+    for line in raw.splitlines():
+        k, _, v = line.partition(":")
+        try:
+            kv[k.strip()] = int(v.split()[0])  # kB
+        except (ValueError, IndexError):
+            pass
+    mb = lambda k: round(kv[k] / 1024) if k in kv else None
+    mem = {"total_mb": mb("MemTotal"), "available_mb": mb("MemAvailable")}
+    if mem["total_mb"] and mem["available_mb"] is not None:
+        mem["available_pct"] = round(100 * mem["available_mb"] / mem["total_mb"], 1)
+    swap = {"total_mb": mb("SwapTotal"), "free_mb": mb("SwapFree")}
+    if swap["total_mb"]:
+        swap["used_pct"] = round(100 * (swap["total_mb"] - (swap["free_mb"] or 0)) / swap["total_mb"], 1)
+    elif swap["total_mb"] == 0:
+        swap["used_pct"] = 0.0
+    return mem, swap
+
+
+def cpu_temp():
+    """The hottest CPU sensor in °C: hwmon chips named for a CPU first, then the thermal zones."""
+    best = None
+    base = os.path.join(SYS, "class", "hwmon")
+    try:
+        mons = sorted(os.listdir(base))
+    except OSError:
+        mons = []
+    for mon in mons:
+        name = (read(os.path.join(base, mon, "name"), "") or "").strip()
+        if name not in CPU_CHIPS:
+            continue
+        try:
+            files = os.listdir(os.path.join(base, mon))
+        except OSError:
+            continue
+        for f in files:
+            if f.startswith("temp") and f.endswith("_input"):
+                try:
+                    t = int((read(os.path.join(base, mon, f), "") or "").strip()) / 1000
+                except ValueError:
+                    continue
+                if 0 < t < 150:
+                    best = t if best is None else max(best, t)
+    if best is None:
+        zones = os.path.join(SYS, "class", "thermal")
+        try:
+            for z in os.listdir(zones):
+                if not z.startswith("thermal_zone"):
+                    continue
+                try:
+                    t = int((read(os.path.join(zones, z, "temp"), "") or "").strip()) / 1000
+                except ValueError:
+                    continue
+                if 0 < t < 150:
+                    best = t if best is None else max(best, t)
+        except OSError:
+            pass
+    return None if best is None else round(best, 1)
+
+
+def gpus():
+    out = []
+    if shutil.which("nvidia-smi"):
+        try:
+            r = subprocess.run(
+                ["nvidia-smi", "--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu",
+                 "--format=csv,noheader,nounits"],
+                capture_output=True, text=True, timeout=8)
+            for line in r.stdout.strip().splitlines():
+                p = [x.strip() for x in line.split(",")]
+                if len(p) < 5:
+                    continue
+                num = lambda s: None if s in ("", "[N/A]", "N/A") else float(s)
+                out.append({"name": p[0], "use_pct": num(p[1]), "mem_used_mb": num(p[2]),
+                            "mem_total_mb": num(p[3]), "temp_c": num(p[4])})
+        except (OSError, subprocess.SubprocessError):
+            pass
+    drm = os.path.join(SYS, "class", "drm")
+    try:
+        cards = sorted(c for c in os.listdir(drm) if c.startswith("card") and "-" not in c)
+    except OSError:
+        cards = []
+    for c in cards:
+        dev = os.path.join(drm, c, "device")
+        busy = read(os.path.join(dev, "gpu_busy_percent"))
+        if busy is None:
+            continue  # not an AMD card with its own counters (an NVIDIA card is read above)
+        used = read(os.path.join(dev, "mem_info_vram_used"))
+        total = read(os.path.join(dev, "mem_info_vram_total"))
+        mb = lambda s: round(int(s) / 1048576) if s and s.strip().isdigit() else None
+        out.append({"name": c, "use_pct": float(busy.strip() or 0), "mem_used_mb": mb(used),
+                    "mem_total_mb": mb(total), "temp_c": None})
+    return out
+
+
+def disk():
+    out = {}
+    for label, path in (("root", "/"), ("home", os.path.expanduser("~"))):
+        try:
+            u = shutil.disk_usage(path)
+            out[label] = {"free_gb": round(u.free / 1e9, 1), "used_pct": round(100 * u.used / u.total, 1)}
+        except OSError:
+            out[label] = None
+    return out
+
+
+def agents():
+    """Every harness root process on the machine, sorted by kind."""
+    procs = {}
+    try:
+        pids = [p for p in os.listdir(PROC) if p.isdigit()]
+    except OSError:
+        return None
+    for pid in pids:
+        stat = read(os.path.join(PROC, pid, "stat"))
+        if not stat:
+            continue
+        try:
+            comm = stat[stat.index("(") + 1:stat.rindex(")")]
+            ppid = int(stat[stat.rindex(")") + 2:].split()[1])
+        except (ValueError, IndexError):
+            continue
+        procs[pid] = (comm, ppid)
+    rows = []
+    for pid, (comm, ppid) in procs.items():
+        if comm not in HARNESS:
+            continue
+        if procs.get(str(ppid), ("", 0))[0] in HARNESS:
+            continue  # a harness's own child is not a second agent
+        cmd = (read(os.path.join(PROC, pid, "cmdline"), "") or "").replace("\0", " ").strip()
+        env = read(os.path.join(PROC, pid, "environ"), "") or ""
+        try:
+            cwd = os.readlink(os.path.join(PROC, pid, "cwd"))
+        except OSError:
+            cwd = ""
+        thread = ""
+        for item in env.split("\0"):
+            if item.startswith("ROOM_THREAD_ID="):
+                thread = item.split("=", 1)[1]
+        if thread or "cloudroom" in cmd.lower():
+            kind = "cloudroom"
+        elif "/.yggdrasil/" in cwd:
+            kind = "ymir"
+        else:
+            kind = "other"
+        rss = None
+        status = read(os.path.join(PROC, pid, "status"), "") or ""
+        for line in status.splitlines():
+            if line.startswith("VmRSS:"):
+                try:
+                    rss = round(int(line.split()[1]) / 1024)
+                except (ValueError, IndexError):
+                    pass
+        rows.append({"pid": int(pid), "harness": comm, "kind": kind, "thread": thread or None,
+                     "cwd": os.path.basename(cwd.rstrip("/")) if cwd else None, "rss_mb": rss})
+    rows.sort(key=lambda r: (r["kind"], r["pid"]))
+    count = {"cloudroom": 0, "ymir": 0, "other": 0}
+    for r in rows:
+        count[r["kind"]] += 1
+    return {"total": len(rows), "by_kind": count, "list": rows}
+
+
+def main():
+    mem, swap = meminfo()
+    doc = {
+        "host": socket.gethostname().split(".")[0].lower(),
+        "measured_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "cores": cores(),
+        "load": load(),
+        "temp_c": cpu_temp(),
+        "memory": mem,
+        "swap": swap,
+        "disk": disk(),
+        "gpus": gpus(),
+        "agents": agents(),
+    }
+    json.dump(doc, sys.stdout, separators=(",", ":"))
+    sys.stdout.write("\n")
+
+
+if __name__ == "__main__":
+    main()

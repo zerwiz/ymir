@@ -59,7 +59,7 @@ bin[101]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "harness-extensions-install.sh","harness-extensions-install.sh — every harness gets the house's extensions and packages, on install AND on update.","tool","wired","keep",16,643,"unproven","own"
   "harness-kind.sh","harness-kind.sh — which adapter seats a worker kind, when the kind's name is the operator's own.","tool","wired","keep",6,95,"unproven","own"
   "helm-identity.sh","helm-identity.sh — WHO holds this helm, WHAT it is for, WHICH machine and fleet it","tool","wired","keep",6,145,"unproven","own"
-  "herdr-agents.py","'''herdr-agents.py — list the agents standing in this herdr session, as TOON.","tool","wired","keep",20,263,"unproven","stamped"
+  "herdr-agents.py","'''herdr-agents.py — list the agents standing in this herdr session, as TOON.","tool","wired","keep",21,263,"unproven","stamped"
   "herdr-editor.py","'''herdr-editor.py — read the INPUT BOX of an agent's pane, and say what is in it.","tool","wired","keep",3,184,"unproven","own"
   "herdr-ensure.sh","herdr-ensure.sh — Þjazi: guarantee the terminal backend Ymir needs.","tool","wired","keep",4,106,"unproven","own"
   "herdr-run.sh","herdr-run.sh — raise an Eindri in herdr, by the grain that fits the errand.","tool","tested","keep",26,945,"tested","own"

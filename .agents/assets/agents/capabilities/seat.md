@@ -76,6 +76,7 @@
 | test_harness_cli.sh | test_harness_cli.sh — bin/seat/harness-cli.sh against scratch descript | tested | keep (a human or a cron row must run it) |
 | test_herdr_editor.sh | test_herdr_editor.sh — the input-box reader, judged on the two shapes  | tested | keep (a human or a cron row must run it) |
 | test_lock_ask.sh | The ward for bin/seat/lock-ask.sh — a read-only agent asks the lock ow | tested | keep (a human or a cron row must run it) |
+| test_pending_detail.sh | test_pending_detail.sh — pending.sh --json carries what a window needs | tested | keep (a human or a cron row must run it) |
 | test_pi_door.sh | The ward for bin/seat/pi-door.sh — one extension home for a seat start | tested | keep (a human or a cron row must run it) |
 | test_pi_door_path.sh | The ward for the pi door's PATH block (bin/seat/harness-extensions-insta | tested | keep (a human or a cron row must run it) |
 | test_pi_loads_the_pin.sh | The ward for "pi loads the pin": every harness binder points at the pinn | tested | keep (a human or a cron row must run it) |

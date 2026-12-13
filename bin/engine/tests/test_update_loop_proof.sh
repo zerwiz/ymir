@@ -19,6 +19,7 @@
 # is about the DECISION the loop makes and how many times it makes the heavy work happen, not
 # about npm or systemd. `bin/heavy-slot.sh` is the real door, so the loop also takes the slot.
 set -uo pipefail
+export YMIR_GOVERNOR=off   # the machine's strain is the governor's own test (bin/fleet/tests/test_room_governor.sh)
 REPO_ROOT="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
 pass=0; fail=0
 t() { local name=$1; shift; if "$@"; then printf '  ok   %s\n' "$name"; pass=$((pass+1)); else printf '  FAIL %s\n' "$name"; fail=$((fail+1)); fi; }

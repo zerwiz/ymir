@@ -27,7 +27,7 @@ printf '{"hosts":{"%s":{"user":"u","tailnet":"here.example"},"faraway":{"user":"
 export YMIR_FLEET_REGISTRY="$YMIR_DATA_DIR/fleet.json" FLEET_TELL_REGISTRY="$YMIR_DATA_DIR/fleet.json" YMIR_RUNTIME_DIR="$ROOT"
 export SENTLOG="$T/sent" DOORS="$T/doors.log" BRIEFS="$T/briefs"
 export EINDRI_SEND_WAIT=0 YMIR_NO_INJECT=1 YMIR_CLAIMS=off YMIR_HERDR_AGENT_WAIT=0 YMIR_AGENT_SCOPE=0 YMIR_DISPATCH_NO_HELM=1
-export YMIR_ACCLAIM_WELL=/bin/true WELL_BRIEF_DOOR=/bin/true YMIR_AUTO_REVIEW=off VEIL_ARM=off VEIL_PR_CHECKS=off YMIR_SEAT_SETTLE=1 YMIR_BUILDER_BUDGET_ENFORCE=0
+export YMIR_ACCLAIM_WELL=/bin/true WELL_BRIEF_DOOR=/bin/true YMIR_AUTO_REVIEW=off VEIL_ARM=off VEIL_PR_CHECKS=off YMIR_SEAT_SETTLE=1 YMIR_BUILDER_BUDGET_ENFORCE=0 YMIR_GOVERNOR=off
 
 cat >"$T/bin/herdr" <<'S'
 #!/usr/bin/env bash
