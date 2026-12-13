@@ -80,6 +80,10 @@ git -C "$R" checkout -q main
 # a dead errand (its pane holds no agent), a stalled one (idle agent, silent two hours), a busy twin
 printf 'project=%s\nseat_pane=w9:p9\nlaunched=%s\n' "$R" "$old" > "$S/ghost.meta"
 printf 'working: on it\n' > "$S/ghost.status"
+# a timer unit that shares an old errand's name: the errand's meta names a gone pane, the unit rewrites the status
+# with its own table every pass. A table claims nothing, so no errand is judged dead (queue-warden, 2026-12-13)
+printf 'seat_pane=wV:p1\nlaunched=%s\n' "$old" > "$S/unitname.meta"
+printf 'stamp\t2026-12-13T10:00:00Z\nhost\tt\nmerges\t0\n' > "$S/unitname.status"
 printf 'project=%s\nseat_pane=w8:p8\nlaunched=%s\n' "$R" "$old" > "$S/sleepy.meta"
 printf 'working: on it\n' > "$S/sleepy.status"; touch -d "@$old" "$S/sleepy.status"
 printf 'project=%s\nseat_pane=w7:p7\nlaunched=%s\n' "$R" "$old" > "$S/busy.meta"
@@ -129,6 +133,7 @@ case "$(note_of "$out" unpushed)" in *eindri/judge*) no "fresh local commits are
 case "$(note_of "$out" errands)" in *"ghost dead"*) ok "an errand whose pane holds no agent is dead" ;; *) no "dead named ($(note_of "$out" errands))" ;; esac
 case "$(note_of "$out" errands)" in *"sleepy stalled"*) ok "an idle agent silent past the line is stalled" ;; *) no "stalled named ($(note_of "$out" errands))" ;; esac
 case "$(note_of "$out" errands)" in *busy*) no "a working agent is neither dead nor stalled" ;; *) ok "a working agent is neither dead nor stalled" ;; esac
+case "$(note_of "$out" errands)" in *unitname*) no "a unit's own table is not read as an errand ($(note_of "$out" errands))" ;; *) ok "a unit's own table is not read as an errand" ;; esac
 
 # 1b · the pin: behind past its line for longer than its hours is red; inside the hours it is not
 mkdir -p "$S/trouble"; printf '{"pin": %s}' "$((now - 3 * 3600))" > "$S/trouble/testhost.since.json"
