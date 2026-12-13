@@ -344,7 +344,57 @@ verdict_void() {  # <report> <task> <repo> <n>
   # THE RAW OUTPUT BEATS THE VERDICT (plan 387, phase 3): an APPROVE whose own report carries a failed run — a test
   # runner's FAIL line, a failure count above zero, a red marker — is void. The judge may add reasons to block; it can
   # never talk one away.
-  hit="$(grep -nE '^\s*(FAIL|not ok)\b|✖|\b(failed|fail|failures|errors)[=: ]+[1-9][0-9]*\b|\b[1-9][0-9]* (failed|failing)\b|result: (FAIL|RED)\b' "$report" 2>/dev/null | head -2 | tr '\n' ' ')"
+  # A NEGATIVE CONTROL IS NOT A RED (2026-12-13), and the rule FAILS CLOSED. A judge proves its test
+  # bites by running it against the base; that evidence must not void the approval (#1118, #1138). The
+  # first draft spared any line naming the base, which the judge rightly refused: "rebased on main: 2
+  # failed" and "not ok 4 - rebases on the base cleanly" are HEAD results and would have escaped. So the
+  # sparing is opt-in and shaped, never inferred from prose: a control is a fenced block whose opening
+  # fence sits under a heading naming main or the base, or under a line that starts with `control:`, and
+  # the brief asks the judge to write it that way. Everything else is scanned as before.
+  scan="$(python3 - "$report" <<'PYSCAN'
+import re, sys
+# A control is a heading that BEGINS with "On main" / "On origin/main" / "On the base" / "Control"
+# (or a line that begins `control:`), never a heading that merely mentions main somewhere: "## Main
+# findings" and "## Head vs base" are ordinary sections and stay scanned.
+CONTROL_HEADING = re.compile(r"^#{1,6}\s+(on\s+(origin/)?main|on\s+the\s+base|control)\b", re.I)
+HEAD_MENTION = re.compile(r"\b(head|judged head|this head|this branch)\b", re.I)
+CONTROL_LINE = re.compile(r"^\s*control\s*:", re.I)
+FENCE = re.compile(r"^\s*```")
+try:
+    lines = open(sys.argv[1], errors="replace").read().splitlines()
+except OSError:
+    lines = []
+out, prev, skipped = [], "", []
+in_control = False
+for line in lines:
+    if FENCE.match(line):
+        if in_control:
+            in_control = False        # a closing fence ends the block; the next one starts afresh
+            prev = ""                 # and the heading does not carry over to it
+            skipped = []
+            continue
+        if prev and CONTROL_HEADING.match(prev) and not HEAD_MENTION.search(prev):
+            in_control = True
+            skipped = []
+            continue
+        out.append(line)
+        prev = line
+        continue
+    if in_control:
+        skipped.append(line)          # spared only if the block closes
+        continue
+    if CONTROL_LINE.match(line) and not HEAD_MENTION.search(line):
+        prev = line
+        continue
+    out.append(line)
+    if line.strip():
+        prev = line
+if in_control:
+    out.extend(skipped)               # an unclosed control fence proves nothing: scan what it held
+print("\n".join(out))
+PYSCAN
+)" || scan="$(cat "$report" 2>/dev/null)"
+  hit="$(printf '%s\n' "$scan" | grep -nE '^\s*(FAIL|not ok)\b|✖|\b(failed|fail|failures|errors)[=: ]+[1-9][0-9]*\b|\b[1-9][0-9]* (failed|failing)\b|result: (FAIL|RED)\b' 2>/dev/null | head -2 | tr '\n' ' ')"
   if [ -n "$hit" ]; then
     VOID_WHY="the judge's own run output shows a failure (${hit:0:160}) — raw output beats the verdict"
     return 0
