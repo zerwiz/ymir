@@ -348,38 +348,50 @@ verdict_void() {  # <report> <task> <repo> <n>
   # bites by running it against the base; that evidence must not void the approval (#1118, #1138). The
   # first draft spared any line naming the base, which the judge rightly refused: "rebased on main: 2
   # failed" and "not ok 4 - rebases on the base cleanly" are HEAD results and would have escaped. So the
-  # sparing is opt-in and shaped, never inferred from prose: a control is a fenced block whose opening
-  # fence sits under a heading naming main or the base, or under a line that starts with `control:`, and
-  # the brief asks the judge to write it that way. Everything else is scanned as before.
+  # sparing is opt-in and shaped, never inferred from prose. A control is:
+  #   · a fenced block whose opening fence sits under a heading that BEGINS "On main", "On the base" or
+  #     "Control" — narrowed 2026-12-13, so `## Main findings` and `# Review … against main` are scanned;
+  #   · a line that starts with `control:`.
+  # Every other escape the judge found is closed here, each failing CLOSED: a heading or `control:` line
+  # that also names the head is scanned ("## On main vs head" is a head claim), a closing fence clears
+  # its heading so the next block is not spared by it, and an unclosed fence is not a control — what it
+  # held is scanned. The brief asks the judge for the same shape.
   scan="$(python3 - "$report" <<'PYSCAN'
 import re, sys
-HEADING = re.compile(r"^#{1,6}\s+.*\b(main|origin/main|base)\b", re.I)
+HEADING = re.compile(r"^#{1,6}\s+(?:on\s+(?:the\s+)?(?:origin/)?(?:main|base)|control)\b", re.I)
 CONTROL = re.compile(r"^\s*control\s*:", re.I)
 FENCE = re.compile(r"^\s*```")
+HEAD = re.compile(r"\bhead\b", re.I)          # a control that argues about the head is a head claim
+# A shaped control heading or line, and never one that names the head.
+control_shaped = lambda s: bool(s) and not HEAD.search(s) and bool(HEADING.match(s) or CONTROL.match(s))
 try:
     lines = open(sys.argv[1], errors="replace").read().splitlines()
 except OSError:
     lines = []
-out, prev, skipping = [], "", False
+out, prev, skipping, spared = [], "", False, []
 for line in lines:
     if FENCE.match(line):
         if skipping:
-            skipping = False          # closing fence of a spared block
+            skipping = False          # closing fence: the block ends here, and so does its heading
+            prev, spared = "", []
             continue
-        if HEADING.match(prev) or CONTROL.match(prev):
+        if control_shaped(prev):
             skipping = True           # a control block: its failures are the base's, not the head's
             continue
         out.append(line)
         prev = line
         continue
     if skipping:
+        spared.append(line)           # held, not dropped: an unclosed fence gives it back below
         continue
-    if CONTROL.match(line):
+    if control_shaped(line):
         prev = line
         continue                      # a one-line control: `control: against main, 8 failed`
     out.append(line)
     if line.strip():
         prev = line
+if skipping:
+    out.extend(spared)                # an unclosed control fence is no control: scan what it held
 print("\n".join(out))
 PYSCAN
 )"

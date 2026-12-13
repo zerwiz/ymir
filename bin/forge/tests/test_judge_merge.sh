@@ -381,6 +381,43 @@ out="$("$JM" act pr-7-review 2>&1)"
 [ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'raw output beats the verdict' \
   && ok "a failure named at the head still voids" || bad "a head failure escaped the scan" "$out"
 
+# 6c-bis-2 · the three escapes the judge found in the first shaped scanner (2026-12-13). Each must
+#           FAIL CLOSED: an unclosed control fence spares nothing, a closing fence ends its heading so
+#           the next block is scanned, and only a heading that BEGINS On main / On the base / Control
+#           spares a block — `## Main findings` or `## Head vs base` is a head claim.
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+printf '\n## On main (the control)\n\n```\ntest_hinge.sh: 5 passed, 8 failed\n' \
+  >>"$T/home/state/eindri-reports/pr-7-review.md"
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'raw output beats the verdict' \
+  && ok "an unclosed control fence spares nothing: the rest of the report is scanned" || bad "an unclosed fence spared the report" "$out"
+
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+printf '\n## On main\n\n```\nok\n```\n\n```\ntest_hinge.sh: 8 failed\n```\n' \
+  >>"$T/home/state/eindri-reports/pr-7-review.md"
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'raw output beats the verdict' \
+  && ok "a closing fence ends its heading: the next block is a head result" || bad "a second block was spared by the first heading" "$out"
+
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+printf '\n## Main findings\n\n```\ntest_hinge.sh: 8 failed\n```\n' >>"$T/home/state/eindri-reports/pr-7-review.md"
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'raw output beats the verdict' \
+  && ok "a heading that merely names main does not spare its block" || bad "'## Main findings' spared a failure" "$out"
+
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+printf '\n## Head vs base\n\n```\ntest_hinge.sh: 8 failed\n```\n' >>"$T/home/state/eindri-reports/pr-7-review.md"
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'raw output beats the verdict' \
+  && ok "a heading naming the head and the base does not spare its block" || bad "'## Head vs base' spared a failure" "$out"
+
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+printf '\n# Review of #7 against main\n\n```\ntest_hinge.sh: 8 failed\n```\n' >>"$T/home/state/eindri-reports/pr-7-review.md"
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'raw output beats the verdict' \
+  && ok "a review title naming main does not spare its block" || bad "a title spared a failure" "$out"
+
+
 # 6d · the operator's merge rule (plan 394): click and never hold an approval; keeper and no file merge
 if ! python3 -c 'import jsonschema' 2>/dev/null; then
   printf '  skip the merge-rule cases: python3 has no jsonschema here, so no permissions file can be judged\n'
