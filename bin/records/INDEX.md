@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[91]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[92]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "agents-status.sh","agents-status.sh — which agents are running, where, on what work, and which are idle.","tool","wired","keep",1,50,"unproven","stamped"
   "audit-apply.sh","audit-apply.sh — turn an audit into work, in one door.","tool","wired","keep",0,98,"no-caller","stamped"
   "behind.sh","behind.sh — the arithmetic of being behind: opened/closed this week, net, stale-30d, unbuilt phases.","tool","wired","keep",0,48,"no-caller","stamped"
@@ -73,10 +73,11 @@ bin[91]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "project-brief.sh","project-brief.sh — 'this project', for any session in any harness (Claude Code, Pi, OpenCode, Hermes).","tool","wired","keep",1,21,"unproven","forwards"
   "project.sh","project.sh — how is this project handled?","tool","wired","keep",3,32,"unproven","forwards"
   "project_brief.py","'''project_brief — the 'this project' section of the session-start digest (see project-brief.sh).'''","tool","wired","keep",1,143,"unproven","stamped"
+  "project_copies.py","'''project_copies.py — the fleet's project ledger: every copy of every project on every machine.","tool","wired","keep",2,1652,"unproven","own"
   "project_registry.py","'''project_registry.py — the reader behind bin/records/project.sh (plan 345).","tool","wired","keep",1,392,"unproven","own"
   "projects-status.sh","projects-status.sh — every project the user works on: worktrees, PRs, CI, kit (plan 367).","tool","wired","keep",2,6,"unproven","forwards"
-  "projects.sh","projects.sh — `ymir projects`: see, add and tend every project you work on (plan 367).","tool","wired","keep",3,127,"unproven","own"
-  "projects_status.py","'''projects_status.py — every project the user works on, with its worktrees, PRs, CI and kit (plan 367).","tool","wired","keep",3,447,"unproven","own"
+  "projects.sh","projects.sh — `ymir projects`: see, add and tend every project you work on (plan 367).","tool","wired","keep",6,140,"unproven","own"
+  "projects_status.py","'''projects_status.py — every project the user works on, with its worktrees, PRs, CI and kit (plan 367).","tool","wired","keep",4,448,"unproven","own"
   "regenerate-on-merge.sh","regenerate-on-merge.sh — the merge driver for WOVEN documents (Þættir, plan 174).","tool","wired","keep",5,46,"unproven","stamped"
   "registries-refresh.sh","registries-refresh.sh — write the four measured registries for this host into the home.","tool","wired","keep",1,35,"unproven","stamped"
   "registry-audit.sh","registry-audit.sh — does the registry answer for every service, and does every row tell the truth?","tool","wired","keep",1,400,"unproven","own"
@@ -121,8 +122,8 @@ bin[91]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "wyrd-db.sh","wyrd-db.sh — the database layer (W0040).","tool","wired","keep",0,49,"unproven","own"
   "ymir-state.sh","ymir-state.sh — the DOOR to the engine's STATE module (`src/ymir_runtime/state/`).","tool","tested","keep",14,44,"tested","own"
 
-**Tally.** verdict: wired=78, tested=13
+**Tally.** verdict: wired=79, tested=13
 
-**Tally.** disposition: keep=90, migrate → src/ymir_runtime/library.py=1
+**Tally.** disposition: keep=91, migrate → src/ymir_runtime/library.py=1
 
-**Tally.** state: unproven=71, tested=13, no-caller=7
+**Tally.** state: unproven=72, tested=13, no-caller=7

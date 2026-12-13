@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[47]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[48]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "agents-config.sh","agents-config.sh — one YAML for the Allfather's agent/harness/model combination.","tool","wired","keep",17,310,"unproven","own"
   "arm-holder-pane.sh","arm-holder-pane.sh — which herdr pane holds this machine's arm?","tool","wired","keep",5,29,"unproven","stamped"
   "arm-send.sh","arm-send.sh — the wire between the fleet's arm holders (plan 253 phase 3 'the wire'; plan 234; RULES/49).","tool","wired","keep",11,71,"unproven","own"
@@ -51,10 +51,10 @@ bin[47]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "public-surfaces.py","'''public-surfaces.py — the operator's PUBLIC SURFACES, asked of his home and never spelled here.","tool","wired","keep",2,101,"unproven","own"
   "registry-check.sh","registry-check.sh — is the fleet's registry coherent with itself, with the machine folders, and with reality?","tool","wired","keep",4,81,"unproven","stamped"
   "registry_derive.py","'''registry_derive.py — the fleet registry, derived from the capability records (`registry-check.sh derive`).","tool","wired","keep",2,253,"unproven","own"
-  "road-lib.sh","road-lib.sh — one owner for HOW this machine reaches another one (RULES/07: the fleet registry names the","lib","wired","keep",6,88,"unproven","-"
+  "road-lib.sh","road-lib.sh — one owner for HOW this machine reaches another one (RULES/07: the fleet registry names the","lib","wired","keep",7,88,"unproven","-"
   "road-up.sh","road-up.sh — the hand's road to the fleet: raise it, check it, lower it.","tool","wired","keep",2,150,"unproven","own"
   "roads.sh","Fleet roads — OUTPUT of the registry (hodd/data/fleet.json).","tool","wired","keep",5,141,"unproven","exempt"
-  "roads_record.py","'''roads_record.py — the table fleet-status.sh prints, and the record it leaves (plan 393 P1).","tool","wired","keep",4,104,"unproven","exempt"
+  "roads_record.py","'''roads_record.py — the table fleet-status.sh prints, and the record it leaves (plan 393 P1).","tool","wired","keep",5,106,"unproven","exempt"
   "role-lib.sh","bin/skuld/role-lib.sh -> bin/fleet/role-lib.sh — a forwarding stub, plan 374 (D3, 2026-11-25).","lib","tested","keep",2,124,"tested","-"
   "role.sh","role.sh — declare, read, and validate a machine's ROLE (plan 51, Phase 1).","tool","tested","keep",26,251,"tested","own"
   "tailscale-sync.sh","tailscale-sync.sh — sync the Allfather's pi data across his OWN machines over","tool","wired","keep",0,207,"unproven","own"
@@ -70,6 +70,7 @@ bin[47]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_public_surfaces.py","'''test_surfaces.py — the surfaces come from the operator's home, and a missing one is said, never invented.","tool","wired","keep",1,84,"unproven","-"
   "test_registry_derive.py","'''test_registry_derive.py — the fleet registry is derived from capability records, never typed.","tool","wired","keep",0,184,"unproven","-"
   "test_roads_job.sh","test_roads_job.sh — the timed fleet measurement and the live-proof script (plan 393 P1, P4).","tool","wired","keep",2,72,"unproven","-"
+  "test_roads_record_bytes.sh","test_roads_record_bytes.sh — a probe line cut mid-character never stops the roads record (2026-12-13).","tool","wired","keep",0,19,"unproven","-"
   "test_seat_lock_unit.py","'''Every seat that hosts a helm owns the seat-lock unit, written from the register.","tool","wired","keep",0,92,"unproven","-"
   "topology.sh","topology.sh — what IS this machine in the fleet, and is it talking to the heart?","tool","tested","keep",8,139,"tested","own"
   "work.py","'''work.py — `ymir work`: the one door to the work road (plan 365).","tool","wired","keep",8,388,"unproven","own"
@@ -77,8 +78,8 @@ bin[47]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "ymir-fleet.sh","ymir-fleet.sh — FLEET MODE, one command for npm users.","tool","wired","keep",0,19,"no-caller","own"
   "ymir-platform.sh","ymir-platform.sh — the portability layer.","tool","tested","keep",51,370,"tested","exempt"
 
-**Tally.** verdict: wired=38, tested=9
+**Tally.** verdict: wired=39, tested=9
 
-**Tally.** disposition: keep=47
+**Tally.** disposition: keep=48
 
-**Tally.** state: unproven=35, tested=9, no-caller=2, forward=1
+**Tally.** state: unproven=36, tested=9, no-caller=2, forward=1
