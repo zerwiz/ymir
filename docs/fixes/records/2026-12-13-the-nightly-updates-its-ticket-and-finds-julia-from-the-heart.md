@@ -8,8 +8,4 @@ only the rail's `LLAMA_SWAP_API_KEY` was set, and its refusal printed a line of 
 **Fix.** The digest adds the night's counts to the class's ticket as one comment a day (`class_ticket.noted`).
 `score` reads `JEV_LOCAL_URL` from the hoard too, falls back to `LLAMA_SWAP_API_KEY`, and reports the error's own line.
 
-**Also.** The vault is the same on every seat, so the heart's database address in it made every seat write to its
-own loopback: a seat now takes that address from the hoard only when it is the heart. A silent julia left the night
-without tickets: they are now filed unscored, by error kind. `deploy/compose/sessions-db.yaml` is the heart's database.
-
 **Proof.** `PYTHONPATH=src python3 -m unittest ymir_runtime.tests.test_sessions_scan`.
