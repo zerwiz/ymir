@@ -172,10 +172,40 @@ EOF
 printf '#!/usr/bin/env bash\necho "$2" >> "%s/taken"\n' "$T" > "$T/door"
 printf '# A Third Document\n\nIts body.\n' > "$home/hodd/docs/third-document.md"
 git -C "$home" add hodd/docs/third-document.md && git -C "$home" commit -qm "a third source"
-LEARN_HOME_SYNC="$T/sync" LEARN_HOME_DOOR="$T/door" YMIR_HOME="$home" bash "$LEARN" >"$T/g.out" 2>&1; rc=$?
+# The run gets a TMPDIR of its own: the mend re-runs the door, and a cleanup that only the EXIT trap did
+# was lost across the old `exec` (2026-12-13, judged) — so the leftovers are counted, not assumed.
+mkdir -p "$T/tmp"
+LEARN_HOME_SYNC="$T/sync" LEARN_HOME_DOOR="$T/door" TMPDIR="$T/tmp" YMIR_HOME="$home" bash "$LEARN" >"$T/g.out" 2>&1; rc=$?
 [ "$rc" = 0 ] && ok "a stale base is mended and shipped" || bad "a stale base exited $rc: $(tail -3 "$T/g.out")"
+residue="$(ls -A "$T/tmp" 2>/dev/null | tr '\n' ' ')"
+[ -z "${residue// /}" ] \
+  && ok "a mend leaves no temp file behind (the trap still fires)" \
+  || bad "a mend leaked into TMPDIR: $residue"
 [ "$(tr '\n' ' ' < "$T/taken" 2>/dev/null)" = "hodd/identity/assistant/approved/one.md hodd/identity/assistant/approved/two.md " ] \
   && ok "only the generated files were taken from the heart" || bad "took: $(cat "$T/taken" 2>/dev/null)"
+
+# ── (h) a mend that cannot take the heart's copy says WHY and exits 4 (2026-12-13) ──────────
+# The fault: `home-door.sh take` failing mid-mend exited 4 with no row at all, so the scheduler's
+# notice read "rc=4 and no output" — the exact sentence the 2026-11-21 row was written to end.
+rm -f "$T/refused"
+printf '#!/usr/bin/env bash\necho "home-door: the heart did not answer" >&2\nexit 1\n' > "$T/door-no"
+printf '# A Fourth Document\n\nIts body.\n' > "$home/hodd/docs/fourth-document.md"
+git -C "$home" add hodd/docs/fourth-document.md && git -C "$home" commit -qm "a fourth source"
+LEARN_HOME_SYNC="$T/sync" LEARN_HOME_DOOR="$T/door-no" YMIR_HOME="$home" bash "$LEARN" >"$T/h.out" 2>"$T/h.err"; rc=$?
+[ "$rc" = 4 ] && ok "a failed take exits 4" || bad "a failed take exited $rc, not 4"
+fold_row="$(grep 'learn-home{ship,status,reason}' "$T/h.err" | tail -1)"
+case "$fold_row" in
+  *"could not take the heart's copy of hodd/identity/assistant/approved/one.md"*)
+    ok "a failed take names the path it could not take" ;;
+  *) bad "a failed take prints no row naming the path: ${fold_row:-<none>}" ;;
+esac
+case "$fold_row" in
+  *'the heart did not answer'*) ok "a failed take carries the door's own reason" ;;
+  *) bad "a failed take swallowed the door's words: ${fold_row:-<none>}" ;;
+esac
+[ -n "$(git -C "$home" status --porcelain)" ] \
+  && ok "a failed take leaves the map for the next night" \
+  || bad "a failed take left nothing to ship"
 
 printf 'test_learn_home_ship: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]

@@ -57,10 +57,25 @@ done
 # shellcheck disable=SC1091
 . "$ROOT/bin/vault/hoard-lib.sh" 2>/dev/null || true
 ymir_home_root HOME_R 2>/dev/null || true
-[ -n "${HOME_R:-}" ] || { printf 'learn-home: the hoard is unresolved\n' >&2; exit 2; }
 SHELF="hodd/identity/assistant/approved"
+
+# Every way this door fails says the SAME row (2026-11-21): the shelf, then the reason in the failing
+# tool's own last words. A path that exits non-zero in silence is the fault the row was written for —
+# the scheduler's notice then reads "rc=4 and no output", which cannot be told from a job that had
+# nothing to do (measured 2026-12-13: a failed `home-door.sh take` mid-mend exited 4 and said nothing).
+say_failed() {  # <why> [<rc>]
+  local why
+  why="$(printf '%s' "${1:-the tool exited non-zero and said nothing}" | grep -v '^[[:space:]]*$' | tail -n 1 \
+         | tr -d '"' | cut -c1-160)"
+  printf 'learn-home{ship,status,reason}:"failed","the home did not ship %s — %s"\n' \
+    "$SHELF" "${why:-the tool exited non-zero and said nothing}" >&2
+  exit "${2:-4}"
+}
+
+[ -n "${HOME_R:-}" ] || say_failed \
+  "the hoard is unresolved — bin/vault/hoard-lib.sh could not name the home" 2
 DEST="$HOME_R/$SHELF"
-mkdir -p "$DEST" 2>/dev/null || exit 3
+mkdir -p "$DEST" 2>/dev/null || say_failed "$DEST could not be made — the shelf cannot be written here" 3
 
 # The counts the python pass reports travel back through a file, not through stdout: the summary
 # is a TOON row a sharp eye reads, and parsing it back would be a second, brittle contract.
@@ -302,10 +317,8 @@ fi
 # The tree, not the counters, is what decides: a night that wrote nothing still ships the work a
 # previous run left uncommitted, and a night that wrote facts identical to what the home already
 # holds commits nothing at all.
-git -C "$HOME_R" rev-parse --git-dir >/dev/null 2>&1 || {
-  printf 'learn-home: %s is not a git repository, so nothing can be shipped\n' "$HOME_R" >&2
-  exit 5
-}
+git -C "$HOME_R" rev-parse --git-dir >/dev/null 2>&1 \
+  || say_failed "$HOME_R is not a git repository, so nothing can be shipped" 5
 dirty="$(git -C "$HOME_R" status --porcelain -- "$SHELF" 2>/dev/null | wc -l | tr -d ' ')"
 if [ -z "$dirty" ] || [ "$dirty" = 0 ]; then
   printf 'learn-home{ship,status,written,unchanged,retired}:"skipped","no-change",%s,%s,%s\n' \
@@ -317,25 +330,33 @@ msg="skirnir: the home map, regenerated ($WRITTEN written, $RETIRED retired)"
 # line is named in the failure row. The old row said "see home-sync above" inside single quotes, so the
 # shelf printed as a literal $SHELF, and the scheduler's notice read "no output".
 _sync_log="$(mktemp "${TMPDIR:-/tmp}/learn-home-sync.XXXXXX")"
+trap 'rm -f "$COUNTS" "$_sync_log"' EXIT
 if ! bash "${LEARN_HOME_SYNC:-$ROOT/bin/vault/home-sync.sh}" ship "$msg" "$SHELF" >"$_sync_log" 2>&1; then
   cat "$_sync_log" >&2
   # Another machine regenerated the map first. These files are generated, so nothing is lost by taking the
   # heart's copy of each (the door sets ours aside), writing the map again on top, and shipping once more.
   _stale="$(sed -n "s/^home-door: REFUSED .*stale base: the heart's copy changed since it was read: //p" "$_sync_log" | tr ',' '\n' | tr -d ' ')"
   if [ -n "$_stale" ] && [ -z "${LEARN_HOME_RETRIED:-}" ]; then
-    rm -f "$_sync_log"
     while IFS= read -r _path; do
       case "$_path" in
-        "$SHELF"/*) bash "${LEARN_HOME_DOOR:-$ROOT/bin/vault/home-door.sh}" take "$_path" >&2 || exit 4 ;;
+        "$SHELF"/*) ;;
+        *) continue ;;
       esac
+      # A take that fails is a failed ship, not a bare exit: the path is named, the door's words are
+      # passed through, and the row is printed by the one helper (2026-12-13).
+      if ! _take="$(bash "${LEARN_HOME_DOOR:-$ROOT/bin/vault/home-door.sh}" take "$_path" 2>&1)"; then
+        printf '%s\n' "$_take" >&2
+        say_failed "the door could not take the heart's copy of ${_path} — ${_take}"
+      fi
+      printf '%s\n' "$_take" >&2
     done <<<"$_stale"
-    LEARN_HOME_RETRIED=1 exec bash "$SCRIPT_DIR/learn-home.sh"
+    # `exec` replaces this shell and bash runs no EXIT trap when it does, so a mend would leak the counter
+    # file the trap owns (2026-12-13, judged). The second pass runs as a CHILD and its status is carried,
+    # so the trap fires exactly once and any cleanup added to it later survives this path too.
+    LEARN_HOME_RETRIED=1 bash "$SCRIPT_DIR/learn-home.sh"
+    exit $?
   fi
-  _why="$(grep -v '^[[:space:]]*$' "$_sync_log" | tail -n 1 | tr -d '"' | cut -c1-160)"
-  rm -f "$_sync_log"
-  printf 'learn-home{ship,status,reason}:"failed","the home did not ship %s — %s"\n' \
-    "$SHELF" "${_why:-home-sync exited non-zero and said nothing}" >&2
-  exit 4
+  say_failed "$(grep -v '^[[:space:]]*$' "$_sync_log" | tail -n 1)"
 fi
 cat "$_sync_log"; rm -f "$_sync_log"
 printf 'learn-home{ship,status,path,written,retired}:"shipped","%s",%s,%s\n' \
