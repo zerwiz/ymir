@@ -497,16 +497,22 @@ wake_kind=report
 # THE ARM CONTRACT (plan 350 B): the report carries a Veil id the holder answers with RECEIVED. The wake
 # below IS the delivery (--queued), so the id is recorded without a second queue line; the Veil's sweep
 # resends it into the holder's pane when no receipt comes, and a red follows past ten minutes.
-VEIL_ID=""
+# THE ID MUST RIDE A LINE THE ARM READS (2026-12-13). `--queued` promises that the wake below carries the id.
+# When another road delivered this errand first (the handoff failsafe, seconds earlier), no wake is written
+# here, so the id rode nothing: on the heart 178 of 179 errand wakes reached the arm without one, and it
+# could not answer what it was never shown. An errand already delivered hands its id on the arm's own road.
+VEIL_ID=""; _delivered=0
+eindri_is_delivered "$AGENT" "$wake_kind" && _delivered=1
 if [ -x "$SCRIPT_DIR/veil.sh" ] && [ "${VEIL_ARM:-on}" != off ]; then
   _vk=report; [ "$kind" = UNPROVEN ] && _vk=finding
   _reply=""; _pane="$(sed -n 's/^window=//p' "$STATE/$AGENT.meta" 2>/dev/null | head -1)"; [ -n "$_pane" ] && _reply="herdr:$_pane"
-  VEIL_ID="$(BROKK_STATE_OVERRIDE="$STATE" "$SCRIPT_DIR/veil.sh" send --queued --from "agent $AGENT" --kind "$_vk" ${_reply:+--reply-to "$_reply"} "$kind: ${LINE:-$detail}" 2>/dev/null \
+  _vq="--queued"; [ "$_delivered" = 1 ] && _vq=""
+  VEIL_ID="$(BROKK_STATE_OVERRIDE="$STATE" "$SCRIPT_DIR/veil.sh" send $_vq --from "agent $AGENT" --kind "$_vk" ${_reply:+--reply-to "$_reply"} "$kind: ${LINE:-$detail}" 2>/dev/null \
     | sed -n '2s/^  "\([^"]*\)".*/\1/p')"
   [ -n "$VEIL_ID" ] && detail="$detail [veil $VEIL_ID — answer: bin/agents/veil.sh received $VEIL_ID]"
-  unset _vk _reply _pane
+  unset _vk _reply _pane _vq
 fi
-if eindri_is_delivered "$AGENT" "$wake_kind"; then
+if [ "$_delivered" = 1 ]; then
   detail="$detail (already delivered — no duplicate wake)"
 else
   if [ "$kind" = "QUESTION" ]; then

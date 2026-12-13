@@ -86,7 +86,8 @@ Three keys and a gate, in this order. On any machine but the heart's the first o
 ## What it writes down
 
 - `$STATE/queue-warden.notices.log` — append-only, one ISO-stamped line per notice.
-- `$STATE/queue-warden.status` — the latest pass, rewritten each run.
+- `$STATE/queue-warden.pass` — the latest pass, rewritten each run. It was `queue-warden.status` until
+  2026-12-13; that name is how an errand's record is found, and it was read as one.
 
 ## Limits
 
@@ -117,3 +118,7 @@ Three keys and a gate, in this order. On any machine but the heart's the first o
   are what remain. The one merge left is the heart's, behind `merge: on`, the machine's role, and
   `bin/forge/merge-verdict.sh`. The policy also adopted the shared layout (`enabled`, no wrapper,
   `bin/forge/warden-policy.py`). See `docs/fixes/forge/2026-11-14-the-warden-stopped-merging.md`.
+- **2026-12-13** — an Eindri, sent by the counsellor on the heart: the latest pass is written to
+  `queue-warden.pass`, not `queue-warden.status`. Was: "`$STATE/queue-warden.status` — the latest pass". Why: that
+  name is an errand record's, and an old errand named queue-warden was judged dead on every pass. Source: the
+  errand "the arm receives its reports, and an errand record no longer shares a name with a unit".

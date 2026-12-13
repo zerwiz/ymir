@@ -62,6 +62,16 @@ GIB = 1024 ** 3
 SIGNALS = ("disk", "guardian", "pin", "unpushed", "questions", "errands", "hyprland", "tells", "loops", "receipts", "contracts",
            "mail", "clock")
 ENDED = ("done:", "resolved:", "failed:")
+# A CLAIM is `<word>: ...`, the state line a seat writes (the same words as bin/agents/eindri-liveness.sh). A record
+# whose last line claims nothing is not an errand's: a timer unit's own pass table (`merges<TAB>0`) once shared the
+# name of a long-gone errand, and reading it as a claim called that errand dead on every reading (2026-12-13).
+CLAIM_WORDS = {"working", "blocked", "unproven", "done", "resolved", "failed", "needs-decision", "paused",
+               "false-done", "stopped"}
+
+
+def is_claim(line: str) -> bool:
+    word, sep, _ = line.partition(":")
+    return bool(sep) and word.strip().lower() in CLAIM_WORDS
 IDLE = {"idle", "done", "waiting", "unknown"}
 
 
@@ -408,6 +418,8 @@ def sig_errands(c: Ctx) -> dict:
         if not lines:
             continue
         last, head = lines[-1], lines[-1].lower()
+        if not is_claim(last):
+            continue  # a unit's table or a stamp line claims nothing: no errand stands behind it
         if head.startswith("done:"):
             # a worker's own claim, while the helm may still believe it: the helm's sweep closing an old
             # errand ("terminal act recorded by the helm") is bookkeeping, not a report to be judged
@@ -567,7 +579,8 @@ def sig_receipts(c: Ctx) -> dict:
             continue
         if ev.get("event") == "sent" and ev.get("kind") != "steer":
             sent[ev.get("id", "")] = ev
-        elif ev.get("event") in ("received", "accepted", "rework"):
+        elif ev.get("event") in ("received", "accepted", "rework", "settled"):
+            # settled: the sweep closed it because the PR it reports on is merged or closed (veil.sh, SETTLED)
             answered.add(ev.get("id", ""))
     old = sorted((c.now - int(ev.get("ts", c.now)), ev.get("from", "?")) for i, ev in sent.items()
                  if i not in answered and c.now - int(ev.get("ts", c.now)) > line)
