@@ -851,7 +851,10 @@ def cmd_where(a) -> int:
     p = reg.resolve(a.ref)
     pid = str(p["id"]) if p else None
     slug = norm_remote(a.ref)
-    rows = [r for r in rows_all() if (pid and r.get("project") == pid) or (not pid and r.get("remote") == slug)]
+    def named(r):  # an unregistered project: by its remote, or by its folder's name (here or where it came from)
+        return r.get("remote") == slug or os.path.basename(r["path"]) == a.ref or \
+            os.path.basename(str(r.get("archived_from") or "")) == a.ref
+    rows = [r for r in rows_all() if (pid and r.get("project") == pid) or (not pid and named(r))]
     if a.json:
         print(json.dumps(rows, default=str, indent=1))
         return 0
@@ -994,14 +997,53 @@ def shlex_quote(s: str) -> str:
     return shlex.quote(s)
 
 
+def _archive_row(path, reg, pol, src, machine, **kw) -> dict:
+    remote = kw.pop("remote", "") or ""
+    proj = reg.match("", remote)
+    conf = reg.confidential(proj)
+    branch = kw.pop("branch", None)
+    row = {"path": path, "project": str(proj["id"]) if proj else None, "company": reg.company(proj),
+           "realm": (proj or {}).get("realm"), "confidential": conf, "kind": "archive",
+           "remote": None if conf else (remote or None), "branch": None if conf or branch in ("", "-") else branch,
+           "imported_from": src, "made_by": f"cleanup:{machine}"}
+    row.update(kw)
+    if conf:
+        row.pop("reason", None)
+    judge(row, pol)
+    return row
+
+
 def cmd_import(a) -> int:
+    """A clean-up worker's manifests. History events go to --machine's ledger (where the work happened); archive rows
+    go to --archive-on's (the machine whose drive now holds them; default: --machine)."""
     machine = a.machine or this_machine()
+    arch_m = a.archive_on or machine
     reg = Registry()
     begin()
-    doc = load_ledger(machine)
+    hist = load_ledger(machine)
+    arch = hist if arch_m == machine else load_ledger(arch_m)
     pol = policy()
-    have = {r["path"]: r for r in doc["copies"]}
-    added = events = 0
+    arch["copies"] = [r for r in arch["copies"] if str(r.get("path", "")).startswith("/")]   # a path is absolute, always
+    have = {r["path"]: r for r in arch["copies"]}
+    added = updated = events = 0
+
+    def put(row):
+        nonlocal added, updated
+        old = have.get(row["path"])
+        if old is None:
+            arch["copies"].append(row)
+            have[row["path"]] = row
+            added += 1
+        else:
+            old.update(row)
+            updated += 1
+
+    def event(ev):
+        nonlocal events
+        if ev not in hist["history"]:
+            hist["history"].append(ev)
+            events += 1
+
     for src in a.files:
         text = read_source(src)
         lines = text.splitlines()
@@ -1014,82 +1056,77 @@ def cmd_import(a) -> int:
                 if not ln.strip():
                     continue
                 v = dict(zip(hdr, ln.split("\t")))
-                path = (v.get("went_to") or "").strip() or os.path.join(srcdir, v.get("name", ""))
-                remote = norm_remote(v.get("remote", ""))
-                proj = reg.match("", remote)
+                name = v.get("name", "")
+                host, _, base = name.rpartition(":") if re.match(r"^[a-z0-9-]+:", name) else ("", "", name)
+                origin = f"{host}:~/CodeP/{base}" if host else f"~/CodeP/{base}"
+                went = (v.get("went_to") or "").strip()
                 pushed = v.get("pushed", "")
                 m = re.search(r"no\((\d+)", pushed)
-                conf = reg.confidential(proj)
-                row = have.get(path, {})
-                row.update({
-                    "path": path, "project": str(proj["id"]) if proj else None, "company": reg.company(proj),
-                    "realm": (proj or {}).get("realm"), "confidential": conf, "kind": "archive",
-                    "remote": None if conf else (remote or None), "branch": None if conf else (v.get("branch") or None),
-                    "unpushed": int(m.group(1)) if m else 0, "no_remote": pushed in ("no-remote", "no-git"),
-                    "dirty": int(v["dirty_files"]) if (v.get("dirty_files") or "").isdigit() else None,
-                    "size_mb": size_mb_of(v.get("size", "")),
-                    "last_commit": None if v.get("last_commit") in (None, "", "-", "no-git") else v["last_commit"],
-                    "archived_at": v.get("moved_at") or None, "archived_from": f"~/CodeP/{v.get('name')}",
-                    "verified": v.get("verified") or None, "imported_from": src, "made_by": f"cleanup:{machine}",
-                })
+                remote = norm_remote(v.get("remote", "")) if v.get("remote") not in (None, "", "none", "-") else ""
+                extra = {k: v[k] for k in ("pr", "merged") if v.get(k) and v[k] != "-"}
+                if went and not went.startswith("/"):        # not moved: deleted because GitHub holds all of it
+                    proj = reg.match("", remote)
+                    ev = {"at": v.get("moved_at"), "event": "deleted", "path": origin, "why": went,
+                          "project": str(proj["id"]) if proj else None, "imported_from": src} | extra
+                    event(ev)
+                    continue
+                path = went or os.path.join(srcdir, base)
+                row = _archive_row(path, reg, pol, src, machine, remote=remote, branch=v.get("branch"),
+                                   unpushed=int(m.group(1)) if m else 0, no_remote=pushed in ("no-remote", "no-git"),
+                                   dirty=int(v["dirty_files"]) if (v.get("dirty_files") or "").isdigit() else None,
+                                   size_mb=size_mb_of(v.get("size", "")),
+                                   last_commit=None if v.get("last_commit") in (None, "", "-", "no-git") else v["last_commit"],
+                                   archived_at=v.get("moved_at") or None, archived_from=origin,
+                                   verified=v.get("verified") or None, **extra)
                 if pushed == "no-git":
                     row["no_git"] = True
-                for k in ("pr", "merged"):
-                    if v.get(k) and v[k] != "-":
-                        row[k] = v[k]
-                judge(row, pol)
-                if path not in have:
-                    doc["copies"].append(row)
-                    have[path] = row
-                    added += 1
+                put(row)
         elif "action" in hdr and "path" in hdr:             # a removal/move log
             last = None
             for ln in lines[1:]:
-                if ln.startswith("\t->") or ln.strip().startswith("->"):
-                    dest = ln.split("->", 1)[1].strip()
-                    if last is not None:
-                        last["dest"] = dest
-                        tree = os.path.join(dest, "tree")
-                        remote = norm_remote("github.com/" + last.get("repo", "")) if last.get("repo") else ""
-                        proj = reg.match("", remote)
-                        conf = reg.confidential(proj)
-                        if tree not in have:
-                            row = {"path": tree, "project": str(proj["id"]) if proj else None, "company": reg.company(proj),
-                                   "realm": (proj or {}).get("realm"), "confidential": conf, "kind": "archive",
-                                   "remote": None if conf else (remote or None), "branch": None if conf else (last.get("branch") or None),
-                                   "size_mb": size_mb_of(last.get("size", "")), "archived_at": last.get("when"),
-                                   "archived_from": last.get("path"), "imported_from": src, "made_by": f"cleanup:{machine}",
-                                   "unpushed": 0, "dirty": None}
-                            judge(row, pol)
-                            doc["copies"].append(row)
-                            have[tree] = row
-                            added += 1
-                    continue
                 if not ln.strip():
+                    continue
+                if ln.lstrip().startswith("->"):             # the destination on its own line
+                    if last is not None:
+                        last["dest"] = ln.split("->", 1)[1].strip()
+                        _moved(last, reg, pol, src, machine, put, tree=True)   # that log keeps the copy in <dest>/tree
                     continue
                 v = dict(zip(hdr, ln.split("\t")))
                 ev = {"at": v.get("when"), "event": v.get("action"), "path": v.get("path"), "imported_from": src}
                 for k in ("size", "repo", "branch", "reason"):
-                    if v.get(k):
+                    if v.get(k) and v[k] != "-":
                         ev[k] = v[k]
-                remote = norm_remote("github.com/" + v["repo"]) if v.get("repo") else ""
+                mm = re.search(r"\s->\s(/\S+)", v.get("reason", ""))
+                if mm:                                        # the destination inline in the reason
+                    ev["dest"] = mm.group(1)
+                remote = norm_remote("github.com/" + v["repo"]) if v.get("repo") not in (None, "", "-") else ""
                 proj = reg.match(v.get("path", ""), remote)
                 ev["project"] = str(proj["id"]) if proj else None
                 if reg.confidential(proj):
                     for k in ("repo", "branch", "reason"):
                         ev.pop(k, None)
-                if ev not in doc["history"]:
-                    doc["history"].append(ev)
-                    events += 1
+                event(ev)
                 last = ev
+                if mm and v.get("action") == "moved":
+                    _moved(ev, reg, pol, src, machine, put, tree=False)
         else:
-            die(f"{src}: an unknown manifest (header: {lines[0][:80]})", "the importer reads the CodeP MANIFEST.tsv and the rescue log.tsv")
-    mark_nested(doc["copies"])
-    doc["copies"].sort(key=lambda r: r["path"])
-    f = save_ledger(machine, doc)
-    print(f"imported into {machine}: {added} archive copies, {events} history events")
-    print(ship(f"projects: import clean-up manifest for {machine}", [f]))
+            die(f"{src}: an unknown manifest (header: {lines[0][:80]})", "the importer reads the CodeP MANIFEST.tsv and the clean-up log.tsv")
+    written = []
+    for m_, d in ({machine: hist, arch_m: arch}).items():
+        mark_nested(d["copies"])
+        d["copies"].sort(key=lambda r: r["path"])
+        written.append(save_ledger(m_, d))
+    print(f"imported: {added} archive copies added and {updated} updated in {arch_m}; {events} history events in {machine}")
+    print(ship(f"projects: import clean-up manifest ({machine}{', archive on ' + arch_m if arch_m != machine else ''})", written))
     return 0
+
+
+def _moved(ev: dict, reg, pol, src, machine, put, tree: bool) -> None:
+    dest = ev.get("dest") or ""
+    tree = os.path.join(dest, "tree") if tree else dest
+    remote = norm_remote("github.com/" + ev["repo"]) if ev.get("repo") else ""
+    put(_archive_row(tree, reg, pol, src, machine, remote=remote, branch=ev.get("branch"), unpushed=0, dirty=None,
+                     size_mb=size_mb_of(ev.get("size", "")), archived_at=ev.get("at"), archived_from=ev.get("path")))
 
 
 def size_mb_of(s: str) -> int | None:
@@ -1446,6 +1483,7 @@ def main(argv=None) -> int:
     s = sub.add_parser("page"); s.add_argument("--ship", action="store_true")
     s = sub.add_parser("digest")
     s = sub.add_parser("import"); s.add_argument("files", nargs="+"); s.add_argument("--machine")
+    s.add_argument("--archive-on", help="the machine whose drive holds the moved copies (default: --machine)")
     s = sub.add_parser("clean"); s.add_argument("--apply", action="store_true")
     a = ap.parse_args(argv)
     return {"scan": cmd_scan, "claim": cmd_claim, "release": cmd_release, "held": cmd_held, "where": cmd_where,

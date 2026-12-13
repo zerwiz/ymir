@@ -167,6 +167,15 @@ py "assert '/d/rescue/foo/tree' in R"; ok "moved tree recorded" $?
 py "r=R['$T/m/Plain Folder']; assert r['no_git'] and r['last_commit'] is None and 'pr' not in r"; ok "a non-git folder from the manifest is recorded as such" $?
 py "assert not any(h.get('branch')=='feat/secret-name' for h in d['history'])"; ok "confidential history carries no branch" $?
 bash "$P" import "$T/m/MANIFEST.tsv" >/dev/null; py "assert sum(1 for p in R if p.endswith('/gamma'))==1"; ok "import is idempotent" $?
+# the final shapes: a row deleted because GitHub holds it, a row from another machine, a log with the destination inline
+printf 'moved_at\tname\tsize\tlast_commit\tbranch\tremote\tpushed\tdirty_files\tpr\tmerged\twent_to\tverified\n2026-12-13T11:00:00Z\tdelta\t1M\t2026-11-01\tmain\thttps://github.com/acme/secretproj.git\tyes\t0\t-\t-\tdeleted (fully on GitHub)\t-\n2026-12-13T11:01:00Z\tseat-b:eps\t2M\t2026-11-01\tmain\tnone\tno-remote\t0\t-\t-\t%s/m/_seat-b/eps\trsync-c\n' "$T" >"$T/m/M2.tsv"
+printf 'when\taction\tpath\tsize\trepo\tbranch\treason\n2026-12-13T12:00Z\tmoved\tseat-b:~/work/x\t1M\t-\t-\tscratch -> %s/m/seat-b-work_x (rsync -c verified)\n' "$T" >"$T/m/log-b.tsv"
+bash "$P" import "$T/m/M2.tsv" >/dev/null; ok "import the final manifest" $?
+py "assert not any(p.endswith('/delta') for p in R) and any(h.get('event')=='deleted' and h.get('path')=='~/CodeP/delta' for h in d['history'])"; ok "a row deleted for GitHub is history, not a copy" $?
+py "r=R['$T/m/_seat-b/eps']; assert r['archived_from']=='seat-b:~/CodeP/eps'"; ok "a row from another machine keeps its origin" $?
+bash "$P" import "$T/m/log-b.tsv" --machine seat-b --archive-on seat-a >/dev/null; ok "import a log for another machine" $?
+py "assert '$T/m/seat-b-work_x' in R"; ok "its moved copy is filed on the drive's machine" $?
+python3 -c "import yaml;d=yaml.safe_load(open('$YMIR_HOME/hodd/identity/project-copies/seat-b.yaml'));assert any(h.get('dest')=='$T/m/seat-b-work_x' for h in d['history'])"; ok "its event is in the other machine's history" $?
 
 # reap honours the ledger
 git -C "$A" worktree add -q "$HOME/work/held-merged" merged 2>/dev/null || git -C "$A" worktree add -q -b merged2 "$HOME/work/held-merged" main
