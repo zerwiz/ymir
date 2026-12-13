@@ -7,7 +7,8 @@
 #   1. the helper: a network error then success passes; a network error every time returns 75; an auth refusal is
 #      returned at once, never tried again, and is not 75; the stamp keeps the streak and a success clears it
 #   2. the warden doors: GitHub silent → exit 75 with one plain line; a timeout then an answer → allowed through;
-#      a refusal → exit 3, as before
+#      a refusal → exit 3, as before; issue-watch's issue list and review-watch's `gh auth status` (the call
+#      after the identity gate) ride out a timeout the same way → exit 75, a refusal keeps its old exit
 #   3. the home's clock: a fetch that never answers → exit 75; a fetch that answers on the second try → exit 0
 #   4. the SSH-keys ward: GitHub silent → exit 75, the keys on disk kept; a timeout then the keys → exit 0;
 #      a 404 → exit 1
@@ -123,6 +124,32 @@ t "warden: two timeouts then an answer goes through, on the third try" \
 plan gh auth
 door >/dev/null 2>&1; rc=$?
 t "warden: an auth refusal still ends 3" test "$rc" = 3
+
+# the door's NEXT GitHub call rides out a timeout too, not only the identity gate (#1136 judge, round 1):
+# the real doors run, the identity answers, and the call after it never does → exit 75, one plain line.
+mkdir -p "$H/config/machines/heimdall"
+printf 'issue-watch:\n  enabled: on\nreview-watch:\n  enabled: on\n' >"$H/config/machines/heimdall/wardens.yaml"
+realdoor() {  # <door script> <args…>
+  local d="$1"; shift
+  YMIR_HOME="$H" YMIR_MACHINE=heimdall YMIR_STATE_DIR="$H/state" ISSUE_WATCH_REPO=octo/ours \
+    bash "$ROOT/bin/forge/$d" "$@"
+}
+plan gh ok net net net net
+out="$(realdoor issue-watch.sh --dry-run 2>&1)"; rc=$?
+t "issue-watch: identity answers, the issue list never does → exit 75" test "$rc" = 75
+t "issue-watch: with one plain line" grep -q "issue-watch: GitHub did not answer — skipped this pass" <<<"$out"
+t "issue-watch: the list was tried GITHUB_REACH_TRIES (4) times after the identity" test "$(calls gh)" = 5
+plan gh ok auth
+realdoor issue-watch.sh --dry-run >/dev/null 2>&1; rc=$?
+t "issue-watch: a refused issue list still ends 1" test "$rc" = 1
+plan gh ok net net net net
+out="$(realdoor review-watch.sh --repo octo/ours --dry-run 2>&1)"; rc=$?
+t "review-watch: identity answers, gh auth status never does → exit 75" test "$rc" = 75
+t "review-watch: with one plain line" grep -q "review-watch: GitHub did not answer — skipped this pass" <<<"$out"
+plan gh ok auth
+out="$(realdoor review-watch.sh --repo octo/ours --dry-run 2>&1)"; rc=$?
+t "review-watch: a refused gh auth status still ends 3, with the refusal" \
+  bash -c 'test "$1" = 3 && grep -q "NO working GitHub identity" <<<"$2"' _ "$rc" "$out"
 
 # ── 3 · the home's clock ────────────────────────────────────────────────────────────────────────────
 G="$T/origin.git"; HM="$T/ymirhome"

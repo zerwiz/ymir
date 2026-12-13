@@ -50,8 +50,9 @@ warden_require_door || exit "${WARDEN_RC_NOT_HERE:-78}"
 warden_require_repos "$REPO" || exit 3
 warden_require_identity || warden_refused $?
 
-issues=$(gh issue list --repo "$REPO" --state open --json number,title,labels,createdAt 2>/dev/null) \
-  || { printf 'issue-watch: gh issue list failed for %s\n' "$REPO" >&2; exit 1; }
+issues=$(github_call gh issue list --repo "$REPO" --state open --json number,title,labels,createdAt 2>/dev/null); rc=$?
+[ "$rc" = "$GITHUB_RC_TEMPFAIL" ] && github_tempfail issue-watch
+[ "$rc" = 0 ] || { printf 'issue-watch: gh issue list failed for %s\n' "$REPO" >&2; exit 1; }
 [ -n "$issues" ] || issues='[]'
 
 say() {  # <message> <target>

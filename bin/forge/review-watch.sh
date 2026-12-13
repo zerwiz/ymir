@@ -145,7 +145,9 @@ warden_require_door || exit "${WARDEN_RC_NOT_HERE:-78}"
 WARDEN_REPOS="${REPOS[*]}"
 warden_require_repos "${REPOS[@]}" || exit 3
 warden_require_identity || warden_refused $?
-if ! gh auth status >/dev/null 2>&1; then
+github_call gh auth status >/dev/null 2>&1; rc=$?
+[ "$rc" = "$GITHUB_RC_TEMPFAIL" ] && github_tempfail review-watch
+if [ "$rc" != 0 ]; then
   refuse "this seat has NO working GitHub identity (gh auth status failed) — the watch cannot read a PR, so it refuses rather than reporting an empty repository"
 fi
 
