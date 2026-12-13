@@ -74,13 +74,15 @@ is 1 "a held call stays beside a model that fits" python3 "$CARD" yield --held
 cat > "$T/bin/systemctl" <<'SH'
 #!/usr/bin/env bash
 echo "$*" >> "$CALLS"
+# the real unit takes the watcher down with it: the reason must already be written by now
+case "$*" in *SIGKILL*) grep -q 'yield:' "$YMIR_HOME/state/voice/idle.log" 2>/dev/null && echo why-first >> "$CALLS" ;; esac
 SH
 chmod +x "$T/bin/systemctl"; export CALLS="$T/calls"; : > "$CALLS"
 rail big loading "$T/big-00001-of-00002.gguf"
 mkdir -p "$T/yh"
 YMIR_HOME="$T/yh" YMIR_VOICE_ON_CARD=1 YMIR_VOICE_PORT=9 timeout 30 bash "$HERE/../voice-idle.sh" watch >/dev/null 2>&1
 grep -q 'kill --signal=SIGKILL ymir-voice-host.service' "$CALLS" && ok "the watcher takes the engine off the card at once" || bad "the watcher takes the engine off the card at once" "$(cat "$CALLS")"
-grep -q 'yield: stopped' "$T/yh/state/voice/idle.log" && ok "and writes why" || bad "and writes why"
+grep -q 'why-first' "$CALLS" && ok "and writes why before the kill" || bad "and writes why before the kill" "$(cat "$CALLS")"
 
 printf '#!/usr/bin/env bash\nexit 9\n' > "$T/bin/nvidia-smi"
 is 0 "no card to read: never refused" python3 "$CARD" fits

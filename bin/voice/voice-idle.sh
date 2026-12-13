@@ -116,10 +116,11 @@ yield_to_rail() {
   local why held=""
   judge && held=--held
   why="$(python3 "$ROOT/bin/voice/voice-card.py" yield $held)" || return 1
+  # say why FIRST: this watcher is bound to the engine's unit, and systemd ends it the moment the engine dies
+  say "voice: $why — let the card go"
+  log "yield: stopping $UNIT; $why"
   systemctl --user kill --signal=SIGKILL "$UNIT" 2>/dev/null || true
   systemctl --user stop "$UNIT" 2>/dev/null || true
-  say "voice: $why — let the card go"
-  log "yield: stopped $UNIT; $why"
   return 0
 }
 
