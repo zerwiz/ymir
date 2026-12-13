@@ -351,15 +351,31 @@ verdict_void() {  # <report> <task> <repo> <n>
   # sparing is opt-in and shaped, never inferred from prose: a control is a fenced block whose opening
   # fence sits under a heading naming main or the base, or under a line that starts with `control:`, and
   # the brief asks the judge to write it that way. Everything else is scanned as before.
-  scan="$(python3 - "$report" <<'PYSCAN'
+  #
+  # THE HEAD CHECK IS A SEARCH, NEVER AN ANCHOR (judge of #1143, 2026-12-13). `HEAD_MENTION.match(prev)`
+  # was anchored at column 0 while an opener always starts with '#' or the word `control:`, so it could
+  # never fire: "## On main vs the head" and "## Control: this branch" spared a HEAD failure, and the
+  # `control:` branch spared "control: at the judged head 2 failed" with no head check at all. An opener
+  # that names the head ANYWHERE is a head result, and is scanned. A `control:` line is a control too:
+  # it both stands alone and opens the fenced block beneath it. And a scanner that exits non-zero proves
+  # nothing, so the raw report is scanned instead (fail closed, never silently spare).
+  if ! scan="$(python3 - "$report" <<'PYSCAN'
 import re, sys
-# A control is a heading that BEGINS with "On main" / "On origin/main" / "On the base" / "Control"
-# (or a line that begins `control:`), never a heading that merely mentions main somewhere: "## Main
-# findings" and "## Head vs base" are ordinary sections and stay scanned.
+# An opener is a heading that BEGINS with "On main" / "On origin/main" / "On the base" / "Control", or
+# a line that begins `control:` — never a heading that merely mentions main somewhere: "## Main
+# findings" and "## Head vs base" are ordinary sections and stay scanned. An opener that names the head
+# (in the heading, anywhere in it) is a head result and is never a control.
 CONTROL_HEADING = re.compile(r"^#{1,6}\s+(on\s+(origin/)?main|on\s+the\s+base|control)\b", re.I)
-HEAD_MENTION = re.compile(r"\b(head|judged head|this head|this branch)\b", re.I)
 CONTROL_LINE = re.compile(r"^\s*control\s*:", re.I)
+HEAD_MENTION = re.compile(r"\b(head|judged head|this head|this branch)\b", re.I)
 FENCE = re.compile(r"^\s*```")
+
+def is_control_opener(line):
+    # .search, not .match: the head may be named anywhere in the opener, not only at column 0
+    if not line or HEAD_MENTION.search(line):
+        return False
+    return bool(CONTROL_HEADING.match(line) or CONTROL_LINE.match(line))
+
 try:
     lines = open(sys.argv[1], errors="replace").read().splitlines()
 except OSError:
@@ -370,10 +386,10 @@ for line in lines:
     if FENCE.match(line):
         if in_control:
             in_control = False        # a closing fence ends the block; the next one starts afresh
-            prev = ""                 # and the heading does not carry over to it
+            prev = ""                 # and the opener does not carry over to it
             skipped = []
             continue
-        if prev and CONTROL_HEADING.match(prev) and not HEAD_MENTION.match(prev):
+        if is_control_opener(prev):
             in_control = True
             skipped = []
             continue
@@ -383,8 +399,8 @@ for line in lines:
     if in_control:
         skipped.append(line)          # spared only if the block closes
         continue
-    if CONTROL_LINE.match(line):
-        prev = line
+    if CONTROL_LINE.match(line) and not HEAD_MENTION.search(line):
+        prev = line                   # a `control:` line is spared, and opens the block below it
         continue
     out.append(line)
     if line.strip():
@@ -393,7 +409,11 @@ if in_control:
     out.extend(skipped)               # an unclosed control fence proves nothing: scan what it held
 print("\n".join(out))
 PYSCAN
-)"
+)"; then
+    # A SCANNER THAT FAILED PROVES NOTHING: scan the whole report rather than spare what it held.
+    printf 'judge-merge: the control scanner failed; scanning the raw report\n' >&2
+    scan="$(cat "$report" 2>/dev/null || true)"
+  fi
   hit="$(printf '%s\n' "$scan" | grep -nE '^\s*(FAIL|not ok)\b|✖|\b(failed|fail|failures|errors)[=: ]+[1-9][0-9]*\b|\b[1-9][0-9]* (failed|failing)\b|result: (FAIL|RED)\b' 2>/dev/null | head -2 | tr '\n' ' ')"
   if [ -n "$hit" ]; then
     VOID_WHY="the judge's own run output shows a failure (${hit:0:160}) — raw output beats the verdict"

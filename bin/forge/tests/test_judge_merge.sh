@@ -403,6 +403,33 @@ out="$("$JM" act pr-7-review 2>&1)"
 [ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'raw output beats the verdict' \
   && ok "a heading that merely mentions main does not spare its lines" || bad "a main-mentioning heading spared a failure" "$out"
 
+# the escapes the judge named on #1143: the head check was anchored at column 0 (it could never fire on a
+# heading), and the `control:` line spared whatever it held with no head check at all. An opener that names
+# the head ANYWHERE is a head result, so it is scanned and voids — the rule fails CLOSED.
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+printf '\n## On main vs the head\n\n```\n1 passed, 2 failed\n```\n' >>"$T/home/state/eindri-reports/pr-7-review.md"
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'raw output beats the verdict' \
+  && ok "a control heading that names the head does not spare its block" || bad "a head-naming heading spared a head failure" "$out"
+
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+printf '\n## Control: this branch\n\n```\n3 failed\n```\n' >>"$T/home/state/eindri-reports/pr-7-review.md"
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'raw output beats the verdict' \
+  && ok "a Control heading that names the branch does not spare its block" || bad "a branch-naming Control heading spared a failure" "$out"
+
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+printf '\ncontrol: at the judged head 2 failed\n' >>"$T/home/state/eindri-reports/pr-7-review.md"
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'raw output beats the verdict' \
+  && ok "a control: line that names the head still voids" || bad "a head-naming control line escaped the scan" "$out"
+
+# the shape is one rule, not two: a `control:` line is an opener too, so the block beneath it is a control
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+printf '\ncontrol: the same suite against main\n\n```\n5 passed, 8 failed\n```\n' >>"$T/home/state/eindri-reports/pr-7-review.md"
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" -ge 1 ] && ok "a block under a control: line is spared" || bad "a block under a control: line voided the approval" "$out"
+
 # 6d · the operator's merge rule (plan 394): click and never hold an approval; keeper and no file merge
 if ! python3 -c 'import jsonschema' 2>/dev/null; then
   printf '  skip the merge-rule cases: python3 has no jsonschema here, so no permissions file can be judged\n'
