@@ -14,6 +14,7 @@ THE AUDIT CONTRACT (fierce by law):
 4. The gates: a NEW FIX NOTE at `docs/fixes/<component>/` exists and names the change; the extension ABI unbroken (the `bin/` doors plus the arm's `signal:`/`stale:`/`check:`/`heartbeat:` grammar; for arm-adjacent changes verify `bin/pi/syn-watch.sh status` still reads up); the naming law (no dead `mcp.json`; no imported terms used as Ymir component names); NO PRIVATE DATA in the diff (keys, secrets, tailnet IPs, operator identity, confidential material) — grep the diff.
 5. Append-only respected (no ledger/changelog rewrite; a correction is a new entry).
 6. `bash -n` clean on every changed shell script; a changed extension loads without the tool-name conflict that seats no agent.
+7. A CONTROL RUN GOES IN A SHAPED BLOCK (2026-12-13). Proving a test bites means running it against the base and reporting the failures there; `bin/forge/judge-merge.sh` voids an APPROVE that carries a failure count, so write that evidence where the door can tell it apart: a fenced block under a heading that names main or the base (`## On main`), or a line that starts `control:`. Prose that merely mentions main — "rebased on main: 2 failed" — is read as a head result and voids the approval, as it should.
 
 ONE COMPLETE PASS (2026-12-10). Each judgement round costs the house a rework, a CI run and another judge, so find everything the first time.
 - Run every check above before you write the verdict, and keep going after the first fault: the list you send is the WHOLE list.
