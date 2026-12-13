@@ -25,6 +25,8 @@
 #                                   and seat the voice in a herdr pane (or this terminal)
 #   voice-door.sh stop [--host]     lower the client and tunnel; --host lowers the pipeline
 #   voice-door.sh host [--stop] [--now]  raise/stop the pipeline here (--now: the operator says go, call or not)
+#   voice-door.sh can-host          may the engine be raised here now? (ok <card|cpu>, or why not)
+#   voice-door.sh gate [--install|--stop]  the door in front of the engine: wake on connect, fall back, lend the seat
 #   voice-door.sh client            speak and listen here, against a host
 #   voice-door.sh log [--lines N]   what the voice has DONE: turns, tool calls, well recalls
 #   voice-door.sh plan              print exactly what would run, change nothing
@@ -32,6 +34,10 @@
 #
 # Env (all optional, all defaulted):
 #   YMIR_VOICE_PORT          host port                      (default 8890)
+#   YMIR_VOICE_ENGINE_PORT   the engine's own port, when a gate holds YMIR_VOICE_PORT (default: the same port)
+#   YMIR_VOICE_CARD_PORT     gate: a forwarded port to another seat's gate, tried before this engine
+#   YMIR_VOICE_CARD_HOST     gate --install: that seat, as ssh knows it; keeps the forward up
+#   YMIR_VOICE_VRAM_MIB      card room one engine start needs  (default 1024 + 1024 per pipeline)
 #   YMIR_VOICE_HOST          host machine, as ssh knows it  (default: probe fleet order)
 #   YMIR_VOICE_STT           stt backend                     (default faster-whisper)
 #   YMIR_VOICE_STT_MODEL     stt model                       (default small: multilingual)
@@ -39,7 +45,8 @@
 #   YMIR_VOICE_STT_COMPUTE   compute type                    (default int8; float16 on a card)
 #   YMIR_VOICE_STT_LANGUAGE  the language the ear hears      (default auto: detect each turn)
 #   YMIR_VOICE_ANSWER_LANGUAGE  the tongue it answers in     (default auto: the one spoken to it)
-#   YMIR_VOICE_TTS           tts backend                     (default kokoro)
+#   YMIR_VOICE_TTS           tts backend                     (default kokoro; piper = the fast CPU mouth)
+#   YMIR_VOICE_PIPER_MODEL   the Piper voice (.onnx)         (default: ~/.local/share/piper-voices/en_US-amy-medium)
 #   YMIR_VOICE_TTS_VOICE     kokoro voice                    (default af_nicole)
 #   YMIR_VOICE_HEAD_URL      OpenAI-compatible chat endpoint  (default http://127.0.0.1:8080/v1)
 #   YMIR_VOICE_HEAD_MODEL    the head model id               (REQUIRED to host)
@@ -112,6 +119,10 @@ SMART_TURN_WAIT_MS="${YMIR_VOICE_SMART_TURN_WAIT_MS:-1200}"
 BARGE_IN="${YMIR_VOICE_BARGE_IN:-0}"
 TOOLS_ON="${YMIR_VOICE_TOOLS:-1}"
 PANE="${YMIR_VOICE_PANE:-1}"
+# plan 423: with a gate, clients keep YMIR_VOICE_PORT and the engine sits behind it on its own port
+ENGINE_PORT="${YMIR_VOICE_ENGINE_PORT:-$PORT}"
+GATE_UNIT="ymir-voice-gate.service"
+FORWARD_UNIT="ymir-voice-forward.service"
 CHAT_SIZE="${YMIR_VOICE_CHAT_SIZE:-12}"
 PIPELINES="${YMIR_VOICE_PIPELINES:-1}"
 VOICE_NAME="${YMIR_VOICE_NAME:-Skirnir}"
@@ -168,10 +179,10 @@ raise_head_proxy() {
 }
 
 case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  -h|--help|"") sed -n '2,45p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'; exit 0 ;; esac
+  -h|--help|"") sed -n '2,52p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'; exit 0 ;; esac
 CMD="${1-}"; shift || true
 DO_STOP=0; DO_INSTALL=0; DO_NOW="${YMIR_DESK_NOW:-0}"
-case "$CMD" in status|which-host|host|client|plan|--install|install|start|stop|log) ;; *) printf 'error: unknown command %s\nhelp: bin/voice/voice-door.sh [status|host|client|plan|--install]\n' "$CMD" >&2; exit 2 ;; esac
+case "$CMD" in status|which-host|host|can-host|gate|client|plan|--install|install|start|stop|log) ;; *) printf 'error: unknown command %s\nhelp: bin/voice/voice-door.sh [status|host|can-host|gate|client|plan|--install]\n' "$CMD" >&2; exit 2 ;; esac
 [ "$CMD" = install ] && CMD=--install
 while [ $# -gt 0 ]; do case "$1" in --stop) DO_STOP=1 ;; --install) DO_INSTALL=1 ;; --now) DO_NOW=1 ;; *) shift; continue ;; esac; shift; done
 
@@ -243,7 +254,8 @@ resolve_host() {
   return 1
 }
 
-host_answers() { curl -s -o /dev/null --max-time 3 "http://127.0.0.1:$PORT/" || curl -s -o /dev/null --max-time 3 "http://127.0.0.1:$PORT/docs"; }
+# the ENGINE, never the gate in front of it: a gate answers while the engine sleeps
+host_answers() { curl -s -o /dev/null --max-time 3 "http://127.0.0.1:$ENGINE_PORT/" || curl -s -o /dev/null --max-time 3 "http://127.0.0.1:$ENGINE_PORT/docs"; }
 
 # the host's own loopback is the truth: ask it there, over ssh, not through a tunnel
 host_answers_on() {
@@ -266,13 +278,37 @@ answer_language_clause() {
   esac
 }
 
+PIPER_PORT="${YMIR_VOICE_PIPER_PORT:-8895}"
+
+# the engine has no Piper backend of its own: Piper is served beside it, in the OpenAI shape it does speak
+raise_piper() {
+  command -v systemd-run >/dev/null 2>&1 || return 1
+  systemctl --user stop rodd-piper.service 2>/dev/null || true
+  mkdir -p "$STATE_DIR"
+  systemd-run --user --unit=rodd-piper.service --collect \
+    --property=PartOf="$UNIT" \
+    --property=StandardOutput=append:"$STATE_DIR/piper.log" \
+    --property=StandardError=append:"$STATE_DIR/piper.log" \
+    --setenv=YMIR_VOICE_PIPER_PORT="$PIPER_PORT" \
+    ${YMIR_VOICE_PIPER_MODEL:+--setenv=YMIR_VOICE_PIPER_MODEL="$YMIR_VOICE_PIPER_MODEL"} \
+    "$VENV/bin/python" "$ROOT/bin/voice/piper-serve.py" >/dev/null 2>&1 || return 1
+  for _ in $(seq 1 60); do
+    curl -s -o /dev/null --max-time 1 "http://127.0.0.1:$PIPER_PORT/health" && return 0
+    sleep 0.5
+  done
+  return 1
+}
+
 HOST_ARGV=()
 build_host_argv() {
+  local -a mouth=(--tts "$TTS" --kokoro_voice "$TTS_VOICE" --kokoro_lang_code a)
+  [ "$TTS" != piper ] || mouth=(--tts openai --openai_tts_base_url "http://127.0.0.1:$PIPER_PORT/v1"
+    --openai_tts_model piper --openai_tts_voice piper)
   HOST_ARGV=(
     --stt "$STT" --faster_whisper_stt_model_name "$STT_MODEL"
     --faster_whisper_stt_gen_language "$STT_LANGUAGE"
     --faster_whisper_stt_device "$STT_DEVICE" --faster_whisper_stt_compute_type "$STT_COMPUTE"
-    --tts "$TTS" --kokoro_voice "$TTS_VOICE" --kokoro_lang_code a
+    "${mouth[@]}"
     --llm_backend chat-completions --responses_api_base_url "$HEAD_URL"
     --responses_api_stream true --model_name "$HEAD_MODEL"
     --init_chat_role system
@@ -280,7 +316,7 @@ build_host_argv() {
     --vad silero --thresh "$VAD_THRESH" --min_speech_ms "$MIN_SPEECH_MS" --min_silence_ms "$MIN_SILENCE_MS" --speculative_reopen_ms "$REOPEN_MS"
     --smart_turn_max_wait_ms "$SMART_TURN_WAIT_MS"
     --num_pipelines "$PIPELINES" --chat_size "${CHAT_SIZE:-12}"
-    --log_transcripts --host 127.0.0.1 --port "$PORT" --log_level info
+    --log_transcripts --host 127.0.0.1 --port "$ENGINE_PORT" --log_level info
   )
 }
 
@@ -291,16 +327,99 @@ cuda_lib_path() {
   printf '%s' "$sp/cublas/lib:$sp/cudnn/lib"
 }
 
+# does this machine put the ear and the voice on a compute card? (YMIR_VOICE_GPU=on, and a card that answers)
+on_card() {
+  local v="${YMIR_VOICE_GPU:-}"
+  [ -n "$v" ] || v="$(sed -n 's/^[[:space:]]*YMIR_VOICE_GPU[[:space:]]*=[[:space:]]*//p' "${XDG_CONFIG_HOME:-$HOME/.config}/ymir/voice.env" 2>/dev/null | tail -1 | tr -d "\"'")"
+  [ "$v" = on ] && command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L >/dev/null 2>&1
+}
+
+# THE RAIL WINS (plan 423): the engine never takes room a rail model needs; one line says why when it stays down
+card_fits() { YMIR_VOICE_PIPELINES="$PIPELINES" python3 "$ROOT/bin/voice/voice-card.py" fits; }
+
 # --- commands ---------------------------------------------------------------
 
+# may the engine be raised here, now? The gate asks before it wakes anything: "ok card", "ok cpu", or "no <why>"
+cmd_can_host() {
+  local why
+  [ -n "$(find_engine || true)" ] || { say "no the engine is not installed here"; return 1; }
+  why="$("$ROOT/bin/desk/in-call.sh" check --what "the voice engine" 2>&1)" || { say "no ${why##*$'\n'}"; return 1; }
+  if on_card; then
+    if ! systemctl --user is-active --quiet "$UNIT" 2>/dev/null; then
+      why="$(card_fits)" || { say "no $why"; return 1; }
+    fi
+    say "ok card"; return 0
+  fi
+  say "ok cpu"
+}
+
+# the gate is a resident, so it runs from the pin, never from the tree this command happens to sit in
+cmd_gate() {
+  local units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user" py="$VENV/bin/python" run_root card_host card_port
+  if [ "$DO_STOP" = 1 ]; then
+    systemctl --user disable --now "$GATE_UNIT" "$FORWARD_UNIT" 2>/dev/null
+    say "the gate is down"; return 0
+  fi
+  [ -x "$py" ] || { err "error: the engine's venv is absent; run: bin/voice/voice-door.sh --install"; return 1; }
+  [ "$DO_INSTALL" = 1 ] || exec "$py" "$ROOT/bin/voice/voice-gate.py"
+  run_root="${YMIR_RUNTIME_DIR:-$HOME/ymir-runtime}"
+  [ -r "$run_root/bin/voice/voice-gate.py" ] || { err "error: $run_root has no voice gate yet — flip the pin to a release that does"; return 1; }
+  card_host="${YMIR_VOICE_CARD_HOST:-}"; card_port="${YMIR_VOICE_CARD_PORT:-}"
+  [ "$ENGINE_PORT" != "$PORT" ] || [ -n "$card_port" ] || {
+    err "error: nothing to stand in front of — set YMIR_VOICE_ENGINE_PORT (and/or YMIR_VOICE_CARD_PORT) in ~/.config/ymir/voice.env"; return 1; }
+  mkdir -p "$units" "$STATE_DIR"
+  if [ -n "$card_host" ] && [ -n "$card_port" ]; then
+    cat > "$units/$FORWARD_UNIT" <<EOF
+# rendered by voice-door.sh gate --install: the loopback road to the card seat's gate
+[Unit]
+Description=Ymir voice — forward :$card_port to the card seat's voice gate
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ConnectTimeout=5 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -L 127.0.0.1:$card_port:127.0.0.1:$PORT $card_host
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+EOF
+  fi
+  cat > "$units/$GATE_UNIT" <<EOF
+# rendered by voice-door.sh gate --install: wake on connect, CPU fallback, seat lending
+[Unit]
+Description=Ymir voice — the gate on :$PORT, in front of the engine
+After=network-online.target
+
+[Service]
+ExecStart=$py $run_root/bin/voice/voice-gate.py
+Environment=YMIR_HOME=${YMIR_HOME:-}
+Environment=PATH=$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
+EOF
+  systemctl --user daemon-reload
+  if [ -n "$card_host" ] && [ -n "$card_port" ]; then systemctl --user enable --now "$FORWARD_UNIT"; fi
+  systemctl --user enable --now "$GATE_UNIT" || { err "error: the gate did not start — journalctl --user -u $GATE_UNIT"; return 1; }
+  say "the gate is up on 127.0.0.1:$PORT"
+}
+
 cmd_status() {
-  local eng host key road
+  local eng host key road mouth=cpu gate=none
+  if on_card; then STT_DEVICE=cuda; STT_COMPUTE=float16; mouth=cuda; fi
+  if [ "$ENGINE_PORT" != "$PORT" ]; then
+    if systemctl --user is-active --quiet "$GATE_UNIT" 2>/dev/null; then gate="up on $PORT, engine behind on $ENGINE_PORT"
+    else gate="not running (engine on $ENGINE_PORT)"; fi
+  fi
   eng="$(find_engine || true)"
   host="$(resolve_host || true)"
   key="$([ -n "$HEAD_KEY_NAME" ] && echo "ref:$HEAD_KEY_NAME" || echo "none")"
   road="local"
   [ -n "$host" ] && [ "$host" != "$(hostname -s)" ] && road="tunnel"
-  printf 'voice[9]{key,value}:\n'
+  printf 'voice[11]{key,value}:\n'
   printf '  "engine","%s"\n' "${eng:-ABSENT — run: voice-door.sh --install}"
   printf '  "port","%s"\n' "$PORT"
   printf '  "host seat","%s"\n' "${host:-none reachable}"
@@ -308,6 +427,9 @@ cmd_status() {
   printf '  "head","%s %s"\n' "$HEAD_URL" "${HEAD_MODEL:-MODEL-UNSET}"
   printf '  "head key","%s"\n' "$key"
   printf '  "ear","%s · %s · %s · tongue %s"\n' "$STT_MODEL" "$STT_DEVICE" "$STT_COMPUTE" "$STT_LANGUAGE"
+  if [ "$TTS" = piper ]; then printf '  "mouth","piper · %s · cpu"\n' "$(basename "${YMIR_VOICE_PIPER_MODEL:-en_US-amy-medium.onnx}" .onnx)"
+  else printf '  "mouth","%s · %s · %s"\n' "$TTS" "$TTS_VOICE" "$mouth"; fi
+  printf '  "gate","%s"\n' "$gate"
   printf '  "answers in","%s"\n' "$ANSWER_LANGUAGE"
   printf '  "answers now","%s"\n' "$([ -n "$host" ] && host_answers_on "$host" && echo 'yes (on the host seat)' || echo no)"
   [ -n "${eng:-}" ] || return 1
@@ -333,6 +455,7 @@ cmd_host() {
     systemctl --user stop "$IDLE_UNIT" 2>/dev/null || true
     systemctl --user stop "$UNIT" 2>/dev/null && say "stopped $UNIT" || say "was not running"
     systemctl --user stop rodd-head-proxy.service 2>/dev/null || true   # one raised before PartOf existed
+    systemctl --user stop rodd-piper.service 2>/dev/null || true
     return 0
   fi
   eng="$(find_engine || true)"
@@ -402,10 +525,12 @@ cmd_host() {
   # proxy used to be raised FIRST and then the old unit stopped — which killed the proxy that had just been raised,
   # and the engine's warm-up then met a closed door ("APIConnectionError: Connection error" at start-up).
   systemctl --user stop "$UNIT" 2>/dev/null || true
+  local room
+  if [ "$_vgpu" = on ] && ! room="$(card_fits)"; then err "refused: $room"; return 4; fi
   if [ "${RODD_HEAD_MODE_RESOLVED:-local}" = "online" ]; then
     raise_head_proxy || err "warning: the head proxy did not answer on $PROXY_PORT — the head may refuse"
   fi
-  # shellcheck disable=SC2046
+  if [ "$TTS" = piper ] && ! raise_piper; then err "error: the Piper mouth did not come up — read $STATE_DIR/piper.log"; return 1; fi
   build_host_argv
   # CUDA_MODULE_LOADING=LAZY (2026-11-14, plan 275 item 10): the engine's import initialises every CUDA module
   # for every kernel it might ever use, before it can answer. Measured on this machine, same command, same card:
@@ -425,7 +550,7 @@ cmd_host() {
     --property=StandardError=append:"$STATE_DIR/host.log" \
     "$eng" serve "${HOST_ARGV[@]}" "${engine_pin[@]}" >/dev/null || {
       err "error: could not raise $UNIT"; return 1; }
-  printf '%s\n' "$(date +%Y-%m-%dT%H:%M:%S%z) unit=$UNIT port=$PORT head=$HEAD_URL/$HEAD_MODEL" >> "$STATE_DIR/host.seat"
+  printf '%s\n' "$(date +%Y-%m-%dT%H:%M:%S%z) unit=$UNIT port=$ENGINE_PORT head=$HEAD_URL/$HEAD_MODEL" >> "$STATE_DIR/host.seat"
   # THE CARD IS BORROWED, NOT KEPT (plan 275 item 23). Raise the idle watcher beside the
   # engine: after YMIR_VOICE_IDLE_SECONDS with no session in use it stops the engine and the
   # card is free for the rail. It is best-effort by design — an engine that runs and never
@@ -437,13 +562,15 @@ cmd_host() {
       --property=BindsTo="$UNIT" --property=After="$UNIT" \
       --property=StandardOutput=append:"$STATE_DIR/idle.log" \
       --property=StandardError=append:"$STATE_DIR/idle.log" \
-      --setenv=YMIR_VOICE_PORT="$PORT" \
+      --setenv=YMIR_VOICE_PORT="$ENGINE_PORT" \
+      --setenv=YMIR_VOICE_ON_CARD="$([ "$_vgpu" = on ] && echo 1 || echo 0)" \
+      --setenv=YMIR_VOICE_PIPELINES="$PIPELINES" \
       --setenv=YMIR_VOICE_IDLE_SECONDS="${YMIR_VOICE_IDLE_SECONDS:-300}" \
       "$ROOT/bin/voice/voice-idle.sh" watch >/dev/null 2>&1 \
       || err "warning: the idle watcher did not start — the engine will hold the card until it is stopped"
   fi
-  for _ in $(seq 1 90); do host_answers && { say "host up on 127.0.0.1:$PORT (log: $STATE_DIR/host.log)"; return 0; }; sleep 1; done
-  err "error: $UNIT started but nothing answers on $PORT yet — read $STATE_DIR/host.log"
+  for _ in $(seq 1 90); do host_answers && { say "host up on 127.0.0.1:$ENGINE_PORT (log: $STATE_DIR/host.log)"; return 0; }; sleep 1; done
+  err "error: $UNIT started but nothing answers on $ENGINE_PORT yet — read $STATE_DIR/host.log"
   return 1
 }
 
@@ -584,6 +711,8 @@ case "$CMD" in
   which-host) resolve_host ;;   # the ONE answer to "where does the engine live" (Rödd asks this, plan 275)
   plan)    cmd_plan ;;
   host)    cmd_host ;;
+  can-host) cmd_can_host ;;
+  gate)    cmd_gate ;;
   client)  cmd_client "$@" ;;
   start)   cmd_start "$@" ;;
   stop)    cmd_stop ;;
