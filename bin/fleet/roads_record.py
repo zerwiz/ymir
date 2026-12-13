@@ -26,7 +26,9 @@ def read_probes(tmp: str, me: str) -> list[dict]:
             raw = ["none", "the probe left no answer"]
             path = os.path.join(tmp, name)
             if os.path.exists(path):
-                with open(path, encoding="utf-8") as fh:
+                # A probe line may be cut mid-character: `cut -c` on a seat whose ssh session runs in the C locale
+                # counts bytes, and a Norse letter split in two stopped every roads record (2026-12-13). Read any bytes.
+                with open(path, encoding="utf-8", errors="replace") as fh:
                     raw = fh.read().rstrip("\n").split("\t")
             found = raw[2:] + [""] * len(FIELDS)
             row = {"host": name, "role": roles, "road": raw[0], "why": raw[1] if len(raw) > 1 else "",
