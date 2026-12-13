@@ -344,7 +344,41 @@ verdict_void() {  # <report> <task> <repo> <n>
   # THE RAW OUTPUT BEATS THE VERDICT (plan 387, phase 3): an APPROVE whose own report carries a failed run — a test
   # runner's FAIL line, a failure count above zero, a red marker — is void. The judge may add reasons to block; it can
   # never talk one away.
-  hit="$(grep -nE '^\s*(FAIL|not ok)\b|✖|\b(failed|fail|failures|errors)[=: ]+[1-9][0-9]*\b|\b[1-9][0-9]* (failed|failing)\b|result: (FAIL|RED)\b' "$report" 2>/dev/null | head -2 | tr '\n' ' ')"
+  # A NEGATIVE CONTROL IS NOT A RED (2026-12-13), and the rule is MARKED, never inferred. Six judge
+  # rounds proved that no reading of prose can be made safe: every word list ("on main", "the base",
+  # "control") was beaten by an ordinary head sentence that happened to contain it, and every heading
+  # rule by a heading that happened to mention main. So the sparing is one exact shape and nothing else:
+  # a fenced block whose opening fence is ```control. A judge puts its base run there; everything else
+  # in the report is scanned exactly as before. An unclosed ```control block is scanned (fail closed),
+  # and a scanner that cannot run falls back to the raw report.
+  scan="$(python3 - "$report" <<'PYSCAN'
+import re, sys
+OPEN = re.compile(r"^\s*```\s*control\s*$", re.I)
+FENCE = re.compile(r"^\s*```")
+try:
+    lines = open(sys.argv[1], errors="replace").read().splitlines()
+except OSError:
+    lines = []
+out, skipped, in_control = [], [], False
+for line in lines:
+    if in_control:
+        if FENCE.match(line):
+            in_control = False        # a closed control block: its lines are spared
+            skipped = []
+        else:
+            skipped.append(line)
+        continue
+    if OPEN.match(line):
+        in_control = True
+        skipped = []
+        continue
+    out.append(line)
+if in_control:
+    out.extend(skipped)               # an unclosed control block proves nothing: scan what it held
+print("\n".join(out))
+PYSCAN
+)" || scan="$(cat "$report" 2>/dev/null)"
+  hit="$(printf '%s\n' "$scan" | grep -nE '^\s*(FAIL|not ok)\b|✖|\b(failed|fail|failures|errors)[=: ]+[1-9][0-9]*\b|\b[1-9][0-9]* (failed|failing)\b|result: (FAIL|RED)\b' 2>/dev/null | head -2 | tr '\n' ' ')"
   if [ -n "$hit" ]; then
     VOID_WHY="the judge's own run output shows a failure (${hit:0:160}) — raw output beats the verdict"
     return 0
