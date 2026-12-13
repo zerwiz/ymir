@@ -39,6 +39,8 @@
 #                   the fix step hands the items to that errand's inbox and answers `held` (exit 3): the verdict is
 #                   left UNSETTLED, so the next pass tries again — a held verdict is never a settled one.
 #   anything else → nothing; an unreadable verdict is never read as consent
+# An APPROVE is first checked for being VOID: the report cites the worker's story, the PR carries worker files, or
+# the tripwire (`ymir tripwire`) finds one planted in the judge's own tree.
 #
 # The approved head is the head the spine recorded when it seated the judge
 # (state/.reviewed/<review-id>.judged). A report OLDER than that record belongs to an earlier
@@ -358,6 +360,31 @@ verdict_void() {  # <report> <task> <repo> <n>
   return 1
 }
 
+# THE TRIPWIRE (plan 387, requirement 3). The void check above reads what the report says and what the PR carries;
+# neither sees a file planted straight into the tree the judge sat in. `ymir tripwire` searches that tree (the
+# `worktree=` of the judge's own seat record). Returns 0 clean · 1 tripped (VOID_WHY) · 2 it could not search, which
+# is never read as clean. The verb is run from this door's own root: `python3 -m` puts the working directory first on
+# the import path, and this door is often called from inside the judge's tree.
+tripwire() {  # <review-id> <task>
+  local rid="$1" task="$2" tree out rc
+  tree="$(meta "$STATE/$rid.meta" worktree)"
+  if [ -z "$tree" ] || [ ! -d "$tree" ]; then
+    say "judge-merge: $rid — tripwire: no judge tree to search (${tree:-the seat record names none})"
+    return 0
+  fi
+  out="$(cd "$ROOT" && PYTHONPATH="$ROOT" python3 -m ymir tripwire "$tree" ${task:+--task "$task"} 2>&1)"; rc=$?
+  if [ "$rc" = 0 ] && printf '%s\n' "$out" | grep -q '^verdict: CLEAN'; then
+    say "judge-merge: $rid — tripwire: $(printf '%s\n' "$out" | grep '^verdict: ')"
+    return 0
+  fi
+  if [ "$rc" = 1 ] && printf '%s\n' "$out" | grep -q '^verdict: TRIPPED'; then
+    VOID_WHY="a worker file is planted in the judge's tree ($(printf '%s\n' "$out" | sed -n 's/^  "\(.*\)"$/\1/p' | head -3 | tr '\n' ' '))"
+    return 1
+  fi
+  say "judge-merge: $rid — tripwire: could not search $tree (exit $rc: $(printf '%s\n' "$out" | tail -1 | cut -c1-200)); nothing merges, asked again next pass"
+  return 2
+}
+
 # THE MERGE RULE FROM THE OPERATOR'S OWN FILE (plan 394, step 2). `bin/records/permissions.sh effective --project <id>`
 # answers the project's `merge.rule`: keeper (this door merges on a valid approval — today's road), click (the judge
 # approves and the operator merges), never (nothing merges). No permissions file (exit 3) keeps today's road. An
@@ -492,12 +519,17 @@ PY
         say "judge-merge: $rid — APPROVE names no judged-head (want ${head:0:12}); nothing merges on an approval that cannot say what it read"
         return 0
       fi
-      if verdict_void "$report" "$task" "$repo" "$n"; then
+      VOID_WHY=""
+      tripwire "$rid" "$task"; local wire=$?
+      [ "$wire" = 2 ] && return 0
+      if [ "$wire" = 1 ] || verdict_void "$report" "$task" "$repo" "$n"; then
         say "judge-merge: $rid — APPROVE is VOID: $VOID_WHY; nothing merges"
         if [ "$DRY" != 1 ]; then
           say_once "$REVIEWED/$rid.$head.said-void" "$repo" "$n" \
             "The judge approved head \`${head:0:12}\`, but the verdict is **void**: $VOID_WHY. A fresh judge must look at the result alone."
           printf 'void: %s\n' "$VOID_WHY" >"$settled"
+          # a planted file is someone reaching into the judgement: it is escalated, not only said on the PR
+          [ "$wire" = 1 ] && printf '%s\tclass=report\n' "$(sol_stamped "judge tripwire: $repo#$n at ${head:0:12} — $VOID_WHY; the verdict is void")" >>"$QUEUE"
         fi
         return 0
       fi

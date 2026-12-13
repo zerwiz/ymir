@@ -17,6 +17,7 @@
 #   a stale report          → a report older than the judged record is never read as approval
 #   not the house's repo    → refused, no merge
 #   a void approval       → it read the worker's report, or the PR carries worker notes: no merge (plan 387)
+#   a planted worker file → in the judge's own tree: void (the tripwire, ymir/tripwire.py)
 #
 # Hermetic: the home, the state, the registry, gh and the ledger door are temp files this test writes.
 # Usage: test_judge_merge.sh        Exit: 0 all pass · 1 a failure.
@@ -418,6 +419,49 @@ out="$("$JM" act pr-7-review 2>&1)"
 [ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'the tier door failed' \
   && [ ! -e "$T/home/state/.reviewed/pr-7-review.$HEAD_A.held" ] \
   && ok "a tier door that crashes holds the approval (and is asked again next pass)" || bad "a failed tier holds" "$out"
+
+# 6g · the tripwire (plan 387, build queue 1.11): a worker file PLANTED in the judge's own tree voids the approval.
+# The tree carries a tracked REPORT.md from main, as the real repository does: that one is the repository's, not a plant.
+JT="$T/judge-tree"
+JG() { git -C "$JT" -c user.name=t -c user.email=t@example.org -c commit.gpgsign=false "$@" >/dev/null 2>&1; }
+mkdir -p "$JT"; JG init -q -b main
+printf 'an old report main carries\n' >"$JT/REPORT.md"; printf 'node_modules/\n.eindri/\n' >"$JT/.gitignore"
+JG add -A; JG commit -qm base; JG update-ref refs/remotes/origin/main HEAD; JG checkout -q --detach
+seat_tree() {  # [tree] — the judge's seat record names its tree, as einherjar-spawn writes it
+  fresh "$APPROVE"; pr_json "$HEAD_A" green
+  printf 'kind=scout\nworktree=%s\n' "${1:-$JT}" >"$T/home/state/pr-7-review.meta"
+}
+reset_tree() { JG reset -q --hard origin/main; JG clean -qfdx; }
+voided() {  # <label> — nothing merged, settled as void, and the PR was told which file
+  out="$("$JM" act pr-7-review 2>&1)"
+  if [ "$(merges)" = 0 ] && grep -qs '^void: a worker file' "$T/home/state/.reviewed/pr-7-review.$HEAD_A.acted" \
+     && grep -qs "$2" "$GHLOG"; then ok "$1"; else bad "$1" "$out $(cat "$GHLOG" 2>/dev/null)"; fi
+}
+reset_tree; seat_tree
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 1 ] && printf '%s' "$out" | grep -q 'verdict: CLEAN' \
+  && ok "a clean judge tree (with main's own REPORT.md) merges, and the tripwire says it looked" || bad "clean tree" "$out"
+reset_tree; seat_tree; printf 'trust me\n' >"$JT/PLAN.md"
+voided "a planted PLAN.md in the judge's tree voids the approval" 'PLAN.md'
+grep -qs 'tripwire' "$T/home/state/.wake-queue" && ok "a tripped wire wakes the arm holder" || bad "tripwire wake"
+reset_tree; seat_tree; mkdir -p "$JT/.eindri"; printf 'x\n' >"$JT/.eindri/notes"
+voided "an ignored .eindri/ file is still found" '.eindri/notes'
+reset_tree; seat_tree; printf 'all green\n' >"$JT/REPORT.md"; JG commit -qam "scratch"
+voided "a rewritten REPORT.md, even committed, voids the approval" 'REPORT.md'
+reset_tree; seat_tree; printf 'done: x\n' >"$JT/pr-7.status"
+voided "the judged worker's status file voids the approval" 'pr-7.status'
+reset_tree; seat_tree; mkdir -p "$JT/node_modules/dep"; printf 'x\n' >"$JT/node_modules/dep/NOTES.md"
+"$JM" act pr-7-review >/dev/null 2>&1
+[ "$(merges)" = 1 ] && ok "an installed dependency's NOTES.md is not a plant" || bad "node_modules tripped the wire"
+# a wire that cannot look never says clean: held, unsettled, asked again
+mkdir -p "$T/not-a-tree"; seat_tree "$T/not-a-tree"
+out="$(GIT_CEILING_DIRECTORIES="$T" "$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 0 ] && [ ! -e "$T/home/state/.reviewed/pr-7-review.$HEAD_A.acted" ] && printf '%s' "$out" | grep -q 'could not search' \
+  && ok "a tree the tripwire cannot read holds the approval, unsettled" || bad "unreadable tree" "$out"
+seat_tree "$T/long-gone"
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 1 ] && printf '%s' "$out" | grep -q 'no judge tree to search' \
+  && ok "a reaped judge tree is said, and does not stop an approval" || bad "reaped tree" "$out"
 
 # 7 · hold label and draft → no merge
 fresh "$APPROVE"; pr_json "$HEAD_A" green false '[{"name":"hold"}]'
