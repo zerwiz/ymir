@@ -12,7 +12,9 @@ cd "$T/home" || exit 1
 mkdir -p hodd/memory/comms
 echo a >hodd/memory/runes_audit.md; echo '{}' >hodd/memory/comms/telegram.jsonl; echo x >notes.md
 git add . && git -c user.name=t -c user.email=t@t commit -qm init && git push -q origin main
-clock() { YMIR_HOME="$T/home" bash "$ROOT/bin/vault/home-sync-clock.sh" >/dev/null 2>&1; }
+# the state dir is fenced outside the planted home: a real home ignores state/* (its .gitignore), this one has none,
+# and the clock's GitHub reach stamp (bin/forge/github-reach-lib.sh) lives in state
+clock() { YMIR_HOME="$T/home" YMIR_STATE_DIR="$T/state" bash "$ROOT/bin/vault/home-sync-clock.sh" >/dev/null 2>&1; }
 # 1. a dirty runes ledger and a dirty comms log are committed and pushed (2026-11-13: the comms log held the clock)
 echo b >>hodd/memory/runes_audit.md; echo '{"m":1}' >>hodd/memory/comms/telegram.jsonl
 clock; check $? "records committed and pushed"

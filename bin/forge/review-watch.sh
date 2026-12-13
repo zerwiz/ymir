@@ -144,7 +144,7 @@ warden_begin review-watch || die "this machine cannot be named from the fleet re
 warden_require_door || exit "${WARDEN_RC_NOT_HERE:-78}"
 WARDEN_REPOS="${REPOS[*]}"
 warden_require_repos "${REPOS[@]}" || exit 3
-warden_require_identity || exit 3
+warden_require_identity || warden_refused $?
 if ! gh auth status >/dev/null 2>&1; then
   refuse "this seat has NO working GitHub identity (gh auth status failed) — the watch cannot read a PR, so it refuses rather than reporting an empty repository"
 fi

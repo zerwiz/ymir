@@ -36,12 +36,16 @@
 #   HEIMDALL_KEYS_FILE  override the authorized_keys target
 #   HEIMDALL_HTTP_TIMEOUT  curl timeout seconds (default 15)
 #
-# Exit: 0 ok, 1 failure, 2 usage, 3 nothing to do.
+# Exit: 0 ok, 1 failure, 2 usage, 3 nothing to do, 75 GitHub did not answer (after the retries; skipped this pass).
 set -u
 # the bash floor (RULES/05): macOS ships bash 3.2 — re-run under bash >= 4, or say how to get one
 [ "${BASH_VERSINFO[0]:-0}" -ge 4 ] || { . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../fleet/ymir-platform.sh" && ymir_bash_floor "$@"; }
 
-VERSION="1.1.0"
+VERSION="1.2.0"
+# A fetch that meets a GitHub address that does not answer is tried again on a fresh resolve (2026-12-13). The lib is
+# optional: a ward copied alone still fetches, once.
+# shellcheck source=bin/forge/github-reach-lib.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../forge/github-reach-lib.sh" 2>/dev/null || github_call() { "$@"; }
 KEYS_FILE="${HEIMDALL_KEYS_FILE:-$HOME/.ssh/authorized_keys}"
 CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/heimdall"
 USERS_FILE="$CONF_DIR/gh-users"
@@ -88,8 +92,9 @@ fingerprint() {
 }
 
 fetch_keys() {
-  local user="$1" out
-  out="$(curl -fsSL --max-time "$HTTP_TIMEOUT" "https://github.com/$user.keys")" || return 1
+  local user="$1" out rc
+  out="$(github_call curl -fsSL --max-time "$HTTP_TIMEOUT" "https://github.com/$user.keys")"; rc=$?
+  [ "$rc" = 0 ] || return "$rc"
   [ -n "$out" ] || return 1
   printf '%s\n' "$out"
 }
@@ -222,7 +227,7 @@ cmd_add() {
   cp -a "$KEYS_FILE" "$staging"
 
   printf 'heimdall_add[%d]{source,fetched,added,total}:\n' "$((${#users[@]} + ${#literals[@]}))"
-  local rc=0
+  local rc=0 unreached=0 frc
 
   absorb() {
     before="$(count_keys_in "$staging")"
@@ -262,9 +267,16 @@ cmd_add() {
           printf '%s github:%s\n' "$k" "$user" >>"$fetched_keys"
         done <<<"$raw"
       else
-        say "heimdall: could not fetch keys for '$user' (offline or unknown user)"
+        frc=$?
         printf '  "%s","0","0","%s"\n' "$user" "$(count_keys)"
-        rc=1
+        if [ "$frc" = 75 ]; then
+          # nothing answered, after the retries: the keys on disk stand, and the next pass tries again
+          say "heimdall: GitHub did not answer for '$user'"
+          unreached=1
+        else
+          say "heimdall: could not fetch keys for '$user' (offline or unknown user)"
+          rc=1
+        fi
         continue
       fi
       absorb
@@ -286,6 +298,10 @@ cmd_add() {
     mv "$staging" "$KEYS_FILE"
     ensure_mode "$KEYS_FILE" 600
     say "heimdall: authorized keys updated ($(count_keys) keys)"
+  fi
+  if [ "$rc" = 0 ] && [ "$unreached" = 1 ]; then
+    printf 'heimdall: GitHub did not answer — skipped this pass\n' >&2
+    return 75
   fi
   return $rc
 }
@@ -355,6 +371,7 @@ Description=Heimdall — refresh SSH authorized keys from GitHub
 [Service]
 Type=oneshot
 ExecStart=$self add --quiet
+SuccessExitStatus=75
 UNIT
       cat >"$unit_dir/heimdall-ssh-keys.timer" <<'UNIT'
 [Unit]

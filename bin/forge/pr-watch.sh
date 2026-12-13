@@ -13,7 +13,7 @@
 #   nothing changed   → silence (a chatty watcher is ignored, which is worse than none)
 #
 # Usage: pr-watch.sh [--dry-run] [--hours N] [--status]
-# Exit: 0 ran · 1 a fault (named) · 2 usage.
+# Exit: 0 ran · 1 a fault (named) · 2 usage · 3 refused · 75 GitHub did not answer (skipped this pass) · 78 not seated here.
 # --help is answered before anything runs (bin/gates/help-line.py)
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'pr-watch.sh — TELL HIM a PR arrived.'; exit 0 ;; esac; fi
 set -uo pipefail
@@ -52,9 +52,11 @@ command -v gh >/dev/null 2>&1 || { printf 'pr-watch: gh missing\n' >&2; exit 1; 
 WARDEN_REPOS="$REPO"
 warden_require_door || exit "${WARDEN_RC_NOT_HERE:-78}"
 warden_require_repos "$REPO" || exit 3
-warden_require_identity || exit 3
+warden_require_identity || warden_refused $?
 NOW=$(date +%s)
-prs=$(gh pr list --repo "$REPO" --state open --json number,title,author,mergeStateStatus,createdAt,headRefName 2>/dev/null) || { printf 'pr-watch: gh pr list failed for %s\n' "$REPO" >&2; exit 1; }
+prs=$(github_call gh pr list --repo "$REPO" --state open --json number,title,author,mergeStateStatus,createdAt,headRefName 2>/dev/null); rc=$?
+[ "$rc" = "$GITHUB_RC_TEMPFAIL" ] && github_tempfail pr-watch
+[ "$rc" = 0 ] || { printf 'pr-watch: gh pr list failed for %s\n' "$REPO" >&2; exit 1; }
 [ -n "$prs" ] || prs='[]'
 SAID="$(python3 - "$SEEN" "$NOW" "$HOURS" "$DRY" "$STATUS" "$REPO" "$ROOT" <<PY
 import json,sys,os,re,subprocess,datetime,hashlib

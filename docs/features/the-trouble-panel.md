@@ -32,6 +32,12 @@ Plan 369 added one more:
 |---|---|---|
 | `clock` | the Nornir scheduler is stopped on a machine that has run one, and one restart by `check` did not keep it up | a second stop within 900 s is red (`TROUBLE_CLOCK_SETTLE_S`) |
 
+A GitHub address that did not answer (2026-12-13) added one more:
+
+| Signal | Red when | The line, and the variable that moves it |
+|---|---|---|
+| `github` | no GitHub call from this machine has had an answer for an hour. Each door tries a timed-out call again a few times and then skips its pass (exit 75), so this row is where a long outage shows. Read from `state/github-reach.json`, which `bin/forge/github-reach-lib.sh` writes | 3600 s (`TROUBLE_GITHUB_S`) |
+
 `check` is the one verb that mends: it starts a stopped clock once (the `nornir` unit where it is seated).
 `read` and `--dry-run` start nothing.
 
@@ -94,3 +100,4 @@ signal first went bad). The home's `state/` is not committed.
 - 2026-11-25 — the `clock` row, restarted once by `check` before it is red (plan 369 item 17).
 - 2026-11-20 — first page: nine signals, the notice on the turn to red, the fleet row (plan 339.5, 339.6, 341.4).
 - **2026-12-11** — council fix-first 10: paths corrected to where the files are now.
+- **2026-12-13** — an Eindri, for the errand from forseti: the `github` row, red after an hour in which no GitHub call from the machine had an answer.
