@@ -22,6 +22,8 @@ LEDGER = STATE / "ledger.jsonl"
 RECEIPT_S = int(os.environ.get("VEIL_RECEIPT_S", "120") or 120)
 RED_S = int(os.environ.get("VEIL_RED_S", "600") or 600)
 PANE_TRIES = int(os.environ.get("VEIL_PANE_TRIES", "3") or 3)
+SETTLE = os.environ.get("VEIL_SETTLE", "on") != "off"
+SETTLE_EVERY_S = int(os.environ.get("VEIL_SETTLE_EVERY_S", "600") or 600)
 TELL = os.environ.get("VEIL_TELL_DOOR", "")
 PANE = os.environ.get("VEIL_PANE_DOOR", "")
 REPLY = os.environ.get("VEIL_REPLY_DOOR", "")
@@ -86,6 +88,10 @@ def items() -> dict[str, dict]:
         elif kind == "landed":
             it["landed"] = ev.get("ts", 0)
             it["landed_pr"] = ev.get("pr", "")
+        elif kind == "settled":
+            it["settled"] = ev.get("ts", 0)
+            it["settled_why"] = ev.get("why", "")
+            it["settled_pr"] = ev.get("pr", "")
         elif kind in ("delivered", "resent", "alarmed", "undelivered"):
             it[kind] = ev.get("ts", 0)
             if kind == "undelivered" and ev.get("road") == "pane":
@@ -101,6 +107,10 @@ def stage(it: dict) -> str:
     for k in ("accepted", "rework", "received"):
         if it.get(k):
             return ANSWERS[k]
+    # SETTLED is not a receipt: nobody said "I have it". The sweep closed it because the pull request the report is
+    # about was already merged or closed, so no work stands behind it; the reason is in the ledger.
+    if it.get("settled"):
+        return "SETTLED"
     return "UNRECEIVED"
 
 
@@ -380,26 +390,150 @@ def cmd_pending(args: list[str]) -> int:
     return 0
 
 
+PR_URL = re.compile(r"https://github\.com/([\w.-]+)/([\w.-]+)/pull/(\d+)")
+PR_ERRAND = re.compile(r"^agent pr-([\w.]+(?:-[\w.]+)*?)--([\w.-]+)-(\d+)-[a-z]+$")
+
+
+def asked_state(value) -> tuple[int, str, dict]:
+    """(when GitHub was last asked, what it said, the landing duties already decided) for one PR:
+    `{"ts": …, "st": …, "owed": {"agent <errand>": owes}}`. A bare int, or a dict written before the owed
+    decision was kept, is an older cache: it still throttles, and the duty is decided once more when the window
+    has run out."""
+    if isinstance(value, dict):
+        try:
+            ts = int(value.get("ts", 0) or 0)
+        except (TypeError, ValueError):
+            ts = 0
+        owed = value.get("owed")
+        return ts, str(value.get("st") or ""), (owed if isinstance(owed, dict) else {})
+    try:
+        return int(value or 0), "", {}
+    except (TypeError, ValueError):
+        return 0, "", {}
+
+
+def prs_of(it: dict) -> list[str]:
+    """The pull requests a report is about: every PR URL in its text, and the PR a review errand is named for
+    (`agent pr-<owner>--<repo>-<n>-review`). A bare `PR #n` names no repository and is never guessed."""
+    found = [f"https://github.com/{o}/{r}/pull/{n}" for o, r, n in PR_URL.findall(it.get("text", ""))]
+    m = PR_ERRAND.match(it.get("from", ""))
+    if m:
+        found.append(f"https://github.com/{m.group(1)}/{m.group(2)}/pull/{m.group(3)}")
+    return list(dict.fromkeys(found))
+
+
+def settled_by(it: dict, now: int, asked: dict, seen: dict | None = None) -> tuple[str, str] | None:
+    """(pr, why) when every pull request the report names is settled. MERGED settles: the work landed. CLOSED does
+    not settle on its own (2026-12-13, judge of #1138): a closed, unmerged PR lands nothing, so it settles only when
+    no landing duty stands behind the report (owed_row is None: a scout/review errand, or a branch another
+    OPEN/MERGED PR carries); otherwise the report stays owed and keeps its receipt. An OPEN or unread PR is live work
+    the holder still owes a receipt.
+
+    ONE GITHUB QUESTION PER PR PER VEIL_SETTLE_EVERY_S, AND ONE LANDING DECISION PER REPORT (2026-12-13, the judge's
+    second finding on #1138). A CLOSED, unlanded report stays UNRECEIVED by design, so asking owed_row again on every
+    sweep — and owed_row asks `gh pr view` per URL and `gh pr list` per branch — turned the sweep into a GitHub
+    hammer on a cron beat. The answer is kept beside the state (`owed`: sender -> owes), and inside the window the
+    sweep reads it instead of asking. `seen` (url -> cache entry) carries this sweep's answers between reports."""
+    prs = prs_of(it)
+    if not prs or not LANDING:
+        return None
+    seen = seen if seen is not None else {}
+    frm = it.get("from", "")
+    states, closed = [], False
+    for url in prs:
+        ent = seen.get(url)
+        if not isinstance(ent, dict):
+            ts, cached, duties = asked_state(asked.get(url))
+            if ts and now - ts < SETTLE_EVERY_S:
+                ent = {"ts": ts, "st": cached, "owed": duties}   # already answered inside the window
+            else:
+                ent = {"ts": now, "st": LANDING.pr_state(url) or "", "owed": {}}
+            asked[url] = ent
+            seen[url] = ent
+        st = str(ent.get("st") or "")
+        if st not in ("MERGED", "CLOSED"):
+            return None
+        closed = closed or st == "CLOSED"
+        states.append(f"{url} is {st}")
+    why = "; ".join(states)
+    if not closed:
+        return prs[0], "settled by the sweep: " + why + " — no live work stands behind this report"
+    # a closed, unmerged PR lands nothing: settle only when no landing duty stands behind THIS report
+    duties = [seen[url].setdefault("owed", {}) for url in prs]
+    if all(frm in d for d in duties):
+        owes = any(bool(d[frm]) for d in duties)
+    else:
+        owes = owed_row(it, check=True) is not None
+        for d in duties:
+            d[frm] = owes
+    if owes:
+        # DATA-LOSS (2026-12-13): a CLOSED, unmerged PR used to settle here, and the report never reached
+        # cmd_answer, where owed_row writes the landing duty. Closed work that no PR carries stays UNRECEIVED.
+        return None
+    return prs[0], ("settled by the sweep: " + why + " — the closed PR lands no work, and no landing duty "
+                    "stands behind this report")
+
+
+def asked_cache() -> tuple[Path, dict]:
+    p = STATE / "settle-asked.json"
+    try:
+        return p, json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return p, {}
+
+
+def to_arm(it: dict, why: str) -> tuple[bool, str]:
+    """The arm's own queue (bin/voice/rodd-arm.sh tell): the road every holder drains, a pi arm included."""
+    if not TELL or not os.access(TELL, os.X_OK):
+        return False, "no arm door"
+    rc, out = run([TELL, "tell", "--from", it.get("from") or "script veil", "--class", "report",
+                   line_for(it) + f" ({why})"], 60)
+    return rc == 0, (out.splitlines() or [""])[-1][:160]
+
+
 def cmd_sweep(args: list[str]) -> int:
     dry = "--dry-run" in args
     now = int(time.time())
-    resent, red = 0, 0
+    resent, red, settled = 0, 0, 0
+    cache_path, asked = asked_cache()
+    seen: dict[str, str] = {}
     for it in unreceived(now):
         age = now - it["sent"]
-        # at least once: a pane resend that did not land is tried again on the next sweep, three times at most
+        if age >= RECEIPT_S and SETTLE:
+            done = settled_by(it, now, asked, seen)
+            if done:
+                settled += 1
+                if not dry:
+                    append({"id": it["id"], "event": "settled", "pr": done[0], "why": done[1]})
+                continue
+        # at least once: a pane resend that did not land is tried again on the next sweep, three times at most.
+        # THE PANE IS NOT THE ONLY ROAD (2026-12-13): a pi arm has no pane the lock names, so on the heart every
+        # pane resend failed ("no live pane for the lock owner", 45 of 45) and the id never reached the holder.
+        # A resend the pane did not take goes into the arm's own queue, which every holder drains.
         if age >= RECEIPT_S and not it.get("resent") and it.get("pane_tries", 0) < PANE_TRIES:
             if dry:
                 resent += 1
             else:
-                ok, why = to_pane(it, f"no RECEIVED in {age}s — resent")
+                why_line = f"no RECEIVED in {age}s — resent"
+                ok, why = to_pane(it, why_line)
                 append({"id": it["id"], "event": "resent" if ok else "undelivered", "road": "pane", "why": why})
+                if not ok:
+                    ok, why = to_arm(it, why_line)
+                    if ok:
+                        append({"id": it["id"], "event": "resent", "road": "arm", "why": why})
                 resent += ok
         if age >= RED_S:
             red += 1
             if not it.get("alarmed") and not dry:
                 append({"id": it["id"], "event": "alarmed", "road": "trouble:receipts"})
-    print("veil-sweep[1]{resent,red,receipt_s,red_s,dry}:")
-    print(f"  {resent},{red},{RECEIPT_S},{RED_S},{q('yes' if dry else 'no')}")
+    if asked and not dry:
+        try:
+            STATE.mkdir(parents=True, exist_ok=True)
+            cache_path.write_text(json.dumps(asked), encoding="utf-8")
+        except OSError:
+            pass  # a lost throttle costs one more question to GitHub, never a receipt
+    print("veil-sweep[1]{resent,settled,red,receipt_s,red_s,dry}:")
+    print(f"  {resent},{settled},{red},{RECEIPT_S},{RED_S},{q('yes' if dry else 'no')}")
     return 1 if red else 0
 
 

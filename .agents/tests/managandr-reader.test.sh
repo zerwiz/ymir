@@ -168,6 +168,25 @@ else
   ok "the door needs no jq"
 fi
 
+# ── 8. a connect failure is tried again, and the reason is named ────────────
+cat > "$TMP/reach.mjs" <<'JS'
+const { reach } = await import(process.argv[2]);
+const fail = (code) => Object.assign(new TypeError("fetch failed"), { cause: { code } });
+let n = 0;
+const res = await reach(async () => { if (++n < 3) throw fail("UND_ERR_CONNECT_TIMEOUT"); return "ok"; }, "https://vendor.example/x");
+console.log(res, n);
+n = 0;
+await reach(async () => { n++; throw fail("UND_ERR_CONNECT_TIMEOUT"); }, "https://vendor.example/x").catch((e) => console.log(e.message, n));
+n = 0;
+await reach(async () => { n++; throw fail("ECONNRESET"); }, "https://vendor.example/x").catch((e) => console.log(e.message, n));
+JS
+node "$TMP/reach.mjs" "$READER" >"$TMP/reach.out" 2>&1
+grep -qx "ok 3" "$TMP/reach.out" && ok "a connect timeout is tried again" || bad "no retry: $(cat "$TMP/reach.out")"
+grep -qx "could not reach vendor.example (UND_ERR_CONNECT_TIMEOUT, 3 tries) 3" "$TMP/reach.out" \
+  && ok "a dead vendor is named with its code" || bad "reason not named: $(cat "$TMP/reach.out")"
+grep -qx "could not reach vendor.example (ECONNRESET, 1 try) 1" "$TMP/reach.out" \
+  && ok "a failure after connecting is not repeated" || bad "reset was repeated: $(cat "$TMP/reach.out")"
+
 if [ "$fail" -eq 0 ]; then
   printf 'managandr-reader: all checks passed\n'
   exit 0
