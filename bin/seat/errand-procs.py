@@ -175,11 +175,11 @@ def children(ppid: dict[int, int]) -> dict[int, list[int]]:
 
 def tree(pid: int) -> list[int]:
     kids = children(proc_table()[0])
-    out, todo = [], [pid]
-    while todo:
-        p = todo.pop()
+    out, pending = [], [pid]
+    while pending:
+        p = pending.pop()
         out.append(p)
-        todo.extend(kids.get(p, []))
+        pending.extend(kids.get(p, []))
     return out
 
 
@@ -286,11 +286,11 @@ def idle_victims(lead: int, members: set[int]) -> set[int]:
         chain.add(node)
 
     def subtree(p: int) -> set[int]:
-        out, todo = set(), [p]
-        while todo:
-            q = todo.pop()
+        out, pending = set(), [p]
+        while pending:
+            q = pending.pop()
             out.add(q)
-            todo.extend(kids.get(q, []))
+            pending.extend(kids.get(q, []))
         return out & members
 
     victims = members - subtree(node) - chain                                   # (a)
@@ -357,12 +357,12 @@ def worker_procs(rec: dict, members: set[int], me: set[int]) -> set[int]:
     unit, uid = rec["unit"], os.getuid()
     ppid, _comm = proc_table()
     kids = children(ppid)
-    out, todo = set(members), list(members)
-    while todo:
-        for k in kids.get(todo.pop(), []):
+    out, pending = set(members), list(members)
+    while pending:
+        for k in kids.get(pending.pop(), []):
             if k not in out:
                 out.add(k)
-                todo.append(k)
+                pending.append(k)
     mark = b"YMIR_CEILING_SCOPE=" + unit.encode()
     for pid in ppid:
         if pid in out:
@@ -404,12 +404,12 @@ def worker_procs(rec: dict, members: set[int], me: set[int]) -> set[int]:
                 out.add(int(pid_s))
     except OSError:
         pass
-    todo = list(out)   # and what the linked ones started (a browser's zygote and renderers)
-    while todo:
-        for k in kids.get(todo.pop(), []):
+    pending = list(out)   # and what the linked ones started (a browser's zygote and renderers)
+    while pending:
+        for k in kids.get(pending.pop(), []):
             if k not in out:
                 out.add(k)
-                todo.append(k)
+                pending.append(k)
     return {p for p in out if p not in me and alive(p)}
 
 
