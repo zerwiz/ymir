@@ -641,7 +641,7 @@ def ssh_opts() -> list[str]:
 
 
 REMOTE_CMD = ("bash -lc 'for d in ~/ymir-runtime ~/ymir; do [ -x $d/bin/records/projects.sh ] && "
-              "grep -q project_copies $d/bin/records/projects.sh && exec $d/bin/records/projects.sh scan --print {extra}; done; "
+              "grep -q project_copies $d/bin/records/projects.sh && exec nice -n 19 ionice -c3 $d/bin/records/projects.sh scan --print {extra}; done; "
               "echo no-ledger-scan >&2; exit 127'")
 
 

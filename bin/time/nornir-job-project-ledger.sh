@@ -23,12 +23,14 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n'
 set -u
 ROOT="$(readlink -f "$(dirname "${BASH_SOURCE[0]}")/../..")"
 P="$ROOT/bin/records/projects.sh"
-timeout 3600 bash "$P" scan || { printf 'project-ledger: the scan failed\n' >&2; exit 1; }
+# low priority, CPU and disk: a scan walks every repository and must never crowd a busy machine
+low() { if [ -x "$ROOT/bin/agents/build-nice.sh" ]; then "$ROOT/bin/agents/build-nice.sh" -- "$@"; else nice -n 19 ionice -c3 "$@"; fi; }
+low timeout 3600 bash "$P" scan || { printf 'project-ledger: the scan failed\n' >&2; exit 1; }
 # shellcheck source=/dev/null
 . "$ROOT/bin/vault/hoard-lib.sh"
 hoard_state_dir STATE 2>/dev/null || STATE="${XDG_STATE_HOME:-$HOME/.local/state}/ymir"
 mkdir -p "$STATE"
-timeout 1800 bash "$P" clean >"$STATE/project-ledger-clean-plan.txt" 2>&1 || true
+low timeout 1800 bash "$P" clean >"$STATE/project-ledger-clean-plan.txt" 2>&1 || true
 timeout 300 bash "$P" page --ship >/dev/null 2>&1 || true
 said="$(bash "$P" digest)"; rc=$?
 if [ "$rc" = 3 ] && [ -n "$said" ]; then
