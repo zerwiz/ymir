@@ -22,6 +22,9 @@ absent()  { if present "$1"; then return 1; else return 0; fi; }     # t $? — 
 # 1. it is a door
 [ -x "$WARDEN" ]; t $? "script exists/executable"
 bash -n "$WARDEN" 2>/dev/null; t $? "syntax"
+# the unit's own pass never wears an errand's record name (<id>.status beside <id>.meta), 2026-12-13
+present 'STATUS="\$STATE/queue-warden\.pass"'; t $? "the pass is written to queue-warden.pass"
+absent 'queue-warden\.status'; t $? "nothing writes the errand-shaped queue-warden.status"
 
 # 2. every fault of the old door is GONE
 absent 'git add -A'; t $? "no blanket 'git add -A'"
