@@ -16,8 +16,10 @@ pass of the issue watch.
 - A flip to the release already running and restarted is a no-op and no longer overwrites the rollback target.
 
 ### Not wired
-- The merge door (`bin/agents/pr-seal.sh`) and the judge's comment door (`bin/forge/judge-merge.sh`): the worker's
-  permission guard refused the edit.
+- **The open part:** the merge door (`bin/agents/pr-seal.sh`) and the judge's comment door (`bin/forge/judge-merge.sh`)
+  are not wired, so a re-run merge is not yet a keyed no-op. A worker does not edit the gate that judges its work, because
+  a worker that can edit it can weaken it. The permission guard refused the edit and the counsellor ruled that it
+  stands. The helm adds the keys in its own pull request, judged before any seal.
 - No gate row in `bin/gates/checks.d/` yet for the door test.
 - Gróa, Eir, the canary and the update loop record no terminal reason.
 
@@ -29,3 +31,4 @@ pass of the issue watch.
 ## CHANGE LOG
 
 - 2026-12-13 — Eindri sindri-plan-304-phase-4: named the feature page and its catalogue entry.
+- 2026-12-13 — Eindri sindri-plan-304-phase-4: said why the merge doors are unwired (the counsellor's ruling).
