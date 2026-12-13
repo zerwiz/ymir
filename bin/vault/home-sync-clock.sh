@@ -14,7 +14,8 @@
 # (send the logs and the journal, refresh the backup) and the timer is every 5 minutes.
 #
 # Usage: home-sync-clock.sh [--dry-run] [--install-timer]
-# Exit: 0 ok · 1 a fault (named) · 3 refused (dirty tree or a real conflict).
+# Exit: 0 ok · 1 a fault (named) · 3 refused (dirty tree or a real conflict) · 75 GitHub did not answer, after the
+# retries of bin/forge/github-reach-lib.sh: the pass is skipped, and its unit counts 75 as success.
 case "${1-}" in
   -h|--help) sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
 esac
@@ -22,6 +23,9 @@ set -uo pipefail
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(CDPATH='' cd "$SELF_DIR/../.." && pwd)"
 . "$ROOT/bin/vault/hoard-lib.sh" 2>/dev/null || true
+# A fetch or push that meets an address that does not answer is tried again on a fresh resolve (2026-12-13)
+# shellcheck source=bin/forge/github-reach-lib.sh
+. "$ROOT/bin/forge/github-reach-lib.sh" 2>/dev/null || { github_call() { "$@"; }; GITHUB_RC_TEMPFAIL=75; }
 H=""; declare -f ymir_home_root >/dev/null 2>&1 && ymir_home_root H 2>/dev/null
 # The one resolver says where the home is (defaults-guard); a home it cannot name is a fault, never a guess.
 [ -n "$H" ] || { printf 'home-sync-clock: the resolver (bin/vault/hoard-lib.sh) named no home\n' >&2; exit 1; }
@@ -32,7 +36,7 @@ DRY=0
 for a in "$@"; do case "$a" in --install-timer) TIMER=1;; --dry-run) DRY=1;; esac; done
 if [ "${TIMER:-0}" = 1 ]; then
   U="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"; mkdir -p "$U"
-  printf '[Unit]\nDescription=home-sync-clock — pull, then push if clean and ahead\n\n[Service]\nType=oneshot\nWorkingDirectory=%s\nExecStart=/usr/bin/env bash %s/bin/vault/home-sync-clock.sh\n' "$ROOT" "$ROOT" >"$U/home-sync-clock.service"
+  printf '[Unit]\nDescription=home-sync-clock — pull, then push if clean and ahead\n\n[Service]\nType=oneshot\nWorkingDirectory=%s\nExecStart=/usr/bin/env bash %s/bin/vault/home-sync-clock.sh\nSuccessExitStatus=75\n' "$ROOT" "$ROOT" >"$U/home-sync-clock.service"
   printf '[Unit]\nDescription=home-sync-clock — every %s\n\n[Timer]\nOnBootSec=2min\nOnUnitActiveSec=%s\nAccuracySec=30s\nUnit=home-sync-clock.service\n\n[Install]\nWantedBy=timers.target\n' "$EVERY" "$EVERY" >"$U/home-sync-clock.timer"
   systemctl --user daemon-reload 2>/dev/null || true
   systemctl --user enable home-sync-clock.timer >/dev/null 2>&1 || true
@@ -96,7 +100,9 @@ if [ -n "$rec" ] && [ -z "$other" ] && [ "$DRY" = 0 ]; then
   unlock_clock
 fi
 # NETWORK, IN THE OPEN: no lock is held across the fetch or the push below.
-git fetch -q origin 2>/dev/null || { printf 'home-sync-clock: fetch failed\n' >&2; exit 1; }
+github_call git fetch -q origin 2>/dev/null; rc=$?
+if [ "$rc" = "$GITHUB_RC_TEMPFAIL" ]; then printf 'home-sync-clock: GitHub did not answer — skipped this pass\n' >&2; exit 75; fi
+[ "$rc" = 0 ] || { printf 'home-sync-clock: fetch failed\n' >&2; exit 1; }
 behind=$(git rev-list --count HEAD..origin/main 2>/dev/null)
 if [ "${behind:-0}" -gt 0 ]; then
   if [ "$DRY" = 1 ]; then printf 'would-pull,%s\n' "$behind"; exit 0; fi
@@ -133,6 +139,8 @@ if [ "${dirty:-0}" -gt 0 ]; then
 fi
 if [ "${ahead:-0}" -gt 0 ]; then
   [ "$DRY" = 1 ] && { printf 'would-push,%s\n' "$ahead"; exit 0; }
-  git push origin main >/dev/null 2>&1 || { printf 'push raced, will retry next hour\n' >&2; exit 1; }
+  github_call git push origin main >/dev/null 2>&1; rc=$?
+  if [ "$rc" = "$GITHUB_RC_TEMPFAIL" ]; then printf 'home-sync-clock: GitHub did not answer — skipped this pass\n' >&2; exit 75; fi
+  [ "$rc" = 0 ] || { printf 'push raced, will retry next hour\n' >&2; exit 1; }
 fi
 printf 'home-sync-clock,pulled=%s,pushed=%s,left=%s\n' "${behind:-0}" "${ahead:-0}" "$(git rev-list --count origin/main..HEAD)"

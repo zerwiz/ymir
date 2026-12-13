@@ -27,6 +27,9 @@ One reading per machine, of the nine things that failed silently on 2026-11-20 �
                starts it once first; the row is red only when it is still stopped
     receipts   a Veil report the arm holder has not answered RECEIVED within TROUBLE_RECEIPT_S (600)
                seconds (plan 350 B, the arm contract: bin/agents/veil.sh pending), with the count
+    github     no GitHub call from this machine has had an answer for TROUBLE_GITHUB_S (3600) seconds: every call
+               since then failed on the network, after its retries (bin/forge/github-reach-lib.sh keeps
+               <state>/github-reach.json). A single skipped pass is not trouble; an hour of them is
 
 Verbs (bin/ward/trouble.sh is the door; it resolves the home and passes it in):
 
@@ -60,7 +63,7 @@ from pathlib import Path
 
 GIB = 1024 ** 3
 SIGNALS = ("disk", "guardian", "pin", "unpushed", "questions", "errands", "hyprland", "tells", "loops", "receipts", "contracts",
-           "mail", "clock")
+           "mail", "clock", "github")
 ENDED = ("done:", "resolved:", "failed:")
 # A CLAIM is `<word>: ...`, the state line a seat writes (the same words as bin/agents/eindri-liveness.sh). A record
 # whose last line claims nothing is not an errand's: a timer unit's own pass table (`merges<TAB>0`) once shared the
@@ -660,10 +663,33 @@ def sig_loops(c: Ctx) -> dict:
                count=len(loops), branch=worst["branch"])
 
 
+def sig_github(c: Ctx) -> dict:
+    """An address GitHub does not answer from here (2026-12-13): the doors skip their pass (exit 75), so the
+    outage is quiet unless this row says it. RED only when the streak of unanswered calls is older than the line."""
+    stamp = c.state / "github-reach.json"
+    if not stamp.exists():
+        return row("github", "SKIP", "no GitHub call has been stamped here yet (bin/forge/github-reach-lib.sh)")
+    try:
+        doc = json.loads(stamp.read_text())
+        first = int(doc.get("first_fail") or 0)
+    except (OSError, ValueError, TypeError):
+        return row("github", "SKIP", "the GitHub reach stamp is unreadable")
+    if not first:
+        return row("github", "ok", "GitHub answered the last call from this machine")
+    line = env_int("TROUBLE_GITHUB_S", 3600)
+    mins = int((c.now - first) // 60)
+    if c.now - first < line:
+        return row("github", "ok", f"GitHub has not answered for {mins} min ({doc.get('fails', 0)} skipped call(s)); "
+                   f"the line is {line // 60} min")
+    return row("github", "RED", f"GitHub has not answered this machine for {mins} min ({doc.get('fails', 0)} call(s) "
+               f"skipped after their retries, the last by {doc.get('what') or '?'}) — the route to GitHub is down here; "
+               "check the router or the ISP", count=int(doc.get("fails") or 0))
+
+
 PROBES = {"disk": sig_disk, "guardian": sig_guardian, "pin": sig_pin, "unpushed": sig_unpushed,
           "questions": sig_questions, "errands": sig_errands, "hyprland": sig_hyprland, "tells": sig_tells,
           "loops": sig_loops, "receipts": sig_receipts,
-          "contracts": sig_contracts, "mail": sig_mail, "clock": sig_clock}
+          "contracts": sig_contracts, "mail": sig_mail, "clock": sig_clock, "github": sig_github}
 
 
 def reading(c: Ctx, only: list[str]) -> dict:
@@ -691,6 +717,7 @@ BUTTONS = {
     "receipts": ["📬 Answer the waiting reports|On {host}, run bin/agents/veil.sh pending and answer each with bin/agents/veil.sh received <id>"],
     "mail": ["📧 Sign in to the mail again|On {host}, run bin/mail/connect.sh setup --check, then bin/mail/connect.sh setup to sign in once more, and show the mail line it ends with"],
     "clock": ["⏰ Show why the clock stops|On {host}, run bin/time/nornir-cron-start.sh --status, show the last cron retired and cron stop lines of the home's state/cron.log and the file state/.lock-path"],
+    "github": ["🌐 Show which GitHub address fails|On {host}, resolve api.github.com and github.com, ping and curl each address they return, and name the one that does not answer"],
     "loops": ["🐍 Show the looping branch|On {host}, run bin/gates/nidhogg.sh commits and show which writer repeats the commit, then stop that writer"],
 }
 

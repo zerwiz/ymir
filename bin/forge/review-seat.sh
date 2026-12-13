@@ -481,7 +481,7 @@ case "$ACTION" in
     # shellcheck disable=SC2086
     IFS=', ' read -r -a _repos <<<"$DEFAULT_REPOS"
     warden_require_repos "${_repos[@]}" || exit 3
-    warden_require_identity || exit 3 ;;
+    warden_require_identity || warden_refused $? ;;
 esac
 case "$ACTION" in
   status)  cmd_status "$@" ;;

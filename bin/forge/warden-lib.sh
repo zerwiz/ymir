@@ -25,18 +25,22 @@
 #   warden_begin queue-warden                 # resolve this machine, this door, this identity
 #   warden_require_door || exit 3             # a clean skip when the machine does not name the door
 #   warden_require_repos "$REPO" || exit 3    # refuse a repository that is not ours
-#   warden_require_identity || exit 3         # refuse an identity mismatch, naming both
+#   warden_require_identity || warden_refused $?   # refuse an identity mismatch (3), or skip the pass when
+#                                                  # GitHub did not answer (75, EX_TEMPFAIL; github-reach-lib.sh)
 #   warden_runes acted "read 4 open PRs; cap 5; merges 0"
 #   ...
 #   warden_merge_allowed 747 || exit 3        # the three yeses, or why one is missing
 #
-# EXIT CODES: 0 yes · 1 no · 3 refused (the door's own convention: a refusal is not a fault).
+# EXIT CODES: 0 yes · 1 no · 3 refused (the door's own convention: a refusal is not a fault) ·
+#   75 GitHub did not answer, after the retries (github-reach-lib.sh): the pass is skipped, not failed.
 set -u
 
 WARDEN_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WARDEN_ROOT="${BROKK_ROOT_OVERRIDE:-$(CDPATH='' cd "$WARDEN_LIB_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do [ "$PWD" = / ] && break; cd ..; done; pwd)}"
 WARDEN_POLICY="${WARDEN_POLICY:-$WARDEN_LIB_DIR/warden-policy.py}"
 WARDEN_PY="${WARDEN_PY:-python3}"
+# shellcheck source=bin/forge/github-reach-lib.sh
+. "$WARDEN_LIB_DIR/github-reach-lib.sh"
 
 if [ -z "${YMIR_HOARD_LIB_LOADED:-}" ]; then
   # shellcheck source=bin/vault/hoard-lib.sh
@@ -150,13 +154,24 @@ warden_require_checkout() {  # <checkout> — the repository a checkout would pu
 }
 
 # ── 3 · the machine's own identity ─────────────────────────────────────────
-warden_gh_login() {  # the login a gh call would act as, or empty
+warden_gh_login() {  # the login a gh call would act as, or empty · 75 when GitHub never answered
   command -v gh >/dev/null 2>&1 || return 1
-  gh api user --jq .login 2>/dev/null || gh api user 2>/dev/null | sed -n 's/.*"login"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p'
+  local login rc
+  # A timeout is tried again on a fresh resolve (github-reach-lib.sh); a refusal is not.
+  login="$(github_call gh api user --jq .login 2>/dev/null)"; rc=$?
+  [ "$rc" = "$GITHUB_RC_TEMPFAIL" ] && return "$rc"
+  if [ "$rc" = 0 ] && [ -n "$login" ]; then printf '%s\n' "$login"; return 0; fi
+  gh api user 2>/dev/null | sed -n 's/.*"login"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p'
 }
 
-warden_require_identity() {  # 0 match (or unnamed) · 1 a mismatch, both names printed
-  WARDEN_IDENTITY_ACTUAL="$(warden_gh_login || true)"
+warden_require_identity() {  # 0 match (or unnamed) · 1 a mismatch, both names printed · 75 GitHub did not answer
+  local rc=0
+  WARDEN_IDENTITY_ACTUAL="$(warden_gh_login)" || rc=$?
+  if [ "$rc" = "$GITHUB_RC_TEMPFAIL" ]; then
+    # Nothing answered, after the retries: not a refusal of the identity, and not proof of one. The pass is skipped.
+    printf '%s: GitHub did not answer on %s — skipped this pass\n' "${WARDEN_DOOR:-warden}" "${WARDEN_MACHINE:-this machine}" >&2
+    return "$rc"
+  fi
   if [ -z "$WARDEN_IDENTITY_ACTUAL" ]; then
     printf '%s: REFUSED on %s — no GitHub identity answers (gh api user), so the door cannot prove whose hand it is\n' \
       "${WARDEN_DOOR:-warden}" "${WARDEN_MACHINE:-this machine}" >&2
@@ -177,6 +192,11 @@ warden_require_identity() {  # 0 match (or unnamed) · 1 a mismatch, both names 
   fi
   WARDEN_IDENTITY_MATCH=1
   return 0
+}
+
+warden_refused() {  # <rc> — end the door on a failed require: 75 stays 75 (skipped this pass), anything else is 3
+  [ "${1:-3}" = "$GITHUB_RC_TEMPFAIL" ] && exit "$GITHUB_RC_TEMPFAIL"
+  exit 3
 }
 
 warden_token_ref() { warden_policy_get token_ref ""; }
