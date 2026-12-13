@@ -348,16 +348,22 @@ verdict_void() {  # <report> <task> <repo> <n>
   # bites by running it against the base; that evidence must not void the approval (#1118, #1138). The
   # first draft spared any line naming the base, which the judge rightly refused: "rebased on main: 2
   # failed" and "not ok 4 - rebases on the base cleanly" are HEAD results and would have escaped. So the
-  # sparing is opt-in and shaped, never inferred from prose: a control is a fenced block whose opening
-  # fence sits under a heading naming main or the base, or under a line that starts with `control:`, and
-  # the brief asks the judge to write it that way. Everything else is scanned as before.
+  # sparing is opt-in and shaped, never inferred from prose. Exactly two shapes are spared, and the brief
+  # (item 7) asks the judge to write a control that way: a fenced block whose opening fence sits under a
+  # heading that BEGINS `On main`, `On origin/main` or `On the base`, and one line that begins `control:`
+  # (that line only; a fence below it is scanned). Neither may carry a head-ish word (head, branch, PR,
+  # pull request, rebase, gather, or a hex sha): such a control may be a head result, so it is scanned.
+  # Everything else is scanned as before, and an unclosed control fence is scanned too.
   scan="$(python3 - "$report" <<'PYSCAN'
 import re, sys
-# A control is a heading that BEGINS with "On main" / "On origin/main" / "On the base" / "Control"
-# (or a line that begins `control:`), never a heading that merely mentions main somewhere: "## Main
-# findings" and "## Head vs base" are ordinary sections and stay scanned.
-CONTROL_HEADING = re.compile(r"^#{1,6}\s+(on\s+(origin/)?main|on\s+the\s+base|control)\b", re.I)
-HEAD_MENTION = re.compile(r"\b(head|judged head|this head|this branch)\b", re.I)
+# A control is a heading that BEGINS with "On main" / "On origin/main" / "On the base" (or a line that
+# begins `control:`), never a heading that merely mentions main somewhere: "## Main findings", "## Head
+# vs base" and a bare "## Control checks" are ordinary sections and stay scanned.
+CONTROL_HEADING = re.compile(r"^#{1,6}\s+(on\s+(origin/)?main|on\s+the\s+base)\b", re.I)
+# a head-ish word closes the class (#1146 judge): whatever names the head, a branch, a PR, a rebase, a
+# gather batch or a commit is not proven to be the base, so it is scanned like any other line
+HEAD_MENTION = re.compile(
+    r"\b(heads?|branch(es)?|prs?|pull\s+requests?|rebas\w*|gather\w*)\b|\b[0-9a-f]{7,40}\b", re.I)
 CONTROL_LINE = re.compile(r"^\s*control\s*:", re.I)
 FENCE = re.compile(r"^\s*```")
 try:

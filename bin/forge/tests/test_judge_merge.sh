@@ -356,7 +356,8 @@ out="$("$JM" act pr-7-review 2>&1)"
   && ok "an APPROVE whose own run shows a FAIL line is void" || bad "raw output beats the verdict" "$out"
 
 # 6c-bis · a NEGATIVE CONTROL is not a red (2026-12-13), and the rule FAILS CLOSED: only a shaped
-# control — a fenced block under a heading naming main/the base, or a `control:` line — is spared.
+# control — a fenced block under a heading that begins On main / On the base, or a `control:` line,
+# neither naming the head — is spared.
 # Prose that merely mentions main ("rebased on main: 2 failed") is a head result and still voids.
 fresh "$APPROVE"; pr_json "$HEAD_A" green
 printf '\n## On main (the control)\n\n```\ntest_hinge.sh: 5 passed, 8 failed\n```\n' \
@@ -416,6 +417,29 @@ printf '\ncontrol: at the judged head 2 failed\n' >>"$T/home/state/eindri-report
 out="$("$JM" act pr-7-review 2>&1)"
 [ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'raw output beats the verdict' \
   && ok "a control: line that names the head still voids" || bad "a head-naming control line spared a failure" "$out"
+
+# the head-ish shapes the judge named on #1146: a bare Control heading, and any control heading or
+# control: line carrying a head-ish word (branch, PR, rebase, gather, head, a hex sha) is scanned
+for shape in \
+  '## Control checks\n\n```\n1 passed, 2 failed\n```' \
+  '## Control run on the branch\n\n```\n1 passed, 2 failed\n```' \
+  '## Control: the PR branch\n\n```\n1 passed, 2 failed\n```' \
+  '## On main after rebasing the PR\n\n```\n1 passed, 2 failed\n```' \
+  '## On the base of the gather batch\n\n```\n1 passed, 2 failed\n```' \
+  'control: the gather PR suite gave 2 failed' \
+  'control: the pull request run gave 2 failed' \
+  'control: c0ac37d294dd gave 2 failed'; do
+  fresh "$APPROVE"; pr_json "$HEAD_A" green
+  printf "\n$shape\n" >>"$T/home/state/eindri-reports/pr-7-review.md"
+  out="$("$JM" act pr-7-review 2>&1)"
+  label="$(printf "$shape" | head -1)"
+  [ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'raw output beats the verdict' \
+    && ok "a head-ish control is scanned: $label" || bad "a head-ish control spared a failure: $label" "$out"
+done
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+printf '\n## On the base\n\n```\nthe old code: 26 passed, 1 failed\n```\n' >>"$T/home/state/eindri-reports/pr-7-review.md"
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" -ge 1 ] && ok "an On the base control naming no head is still spared" || bad "an On the base control voided the approval" "$out"
 
 # 6d · the operator's merge rule (plan 394): click and never hold an approval; keeper and no file merge
 if ! python3 -c 'import jsonschema' 2>/dev/null; then
