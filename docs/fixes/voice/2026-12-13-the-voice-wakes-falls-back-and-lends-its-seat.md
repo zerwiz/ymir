@@ -41,10 +41,3 @@ not choose the `realtime` subprotocol, which drops every browser; it is fixed an
 
 **Not proved live:** the rail taking the card from a running engine (the rail was in use), and the road through the
 public door, which needs this merged and on the pin.
-
-## Repair on the same pull request
-
-CI refused two things: the three new scripts did not answer `--help`, and the forward unit restarted without a start
-limit. A limit on that unit would have left the road dead after five tries while the card seat slept. So the unit is
-gone: the gate opens the ssh forward itself when a window asks, which also switches back at once. The gate's own unit
-carries `StartLimitIntervalSec` and `StartLimitBurst`.
