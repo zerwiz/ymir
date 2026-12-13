@@ -344,7 +344,46 @@ verdict_void() {  # <report> <task> <repo> <n>
   # THE RAW OUTPUT BEATS THE VERDICT (plan 387, phase 3): an APPROVE whose own report carries a failed run — a test
   # runner's FAIL line, a failure count above zero, a red marker — is void. The judge may add reasons to block; it can
   # never talk one away.
-  hit="$(grep -nE '^\s*(FAIL|not ok)\b|✖|\b(failed|fail|failures|errors)[=: ]+[1-9][0-9]*\b|\b[1-9][0-9]* (failed|failing)\b|result: (FAIL|RED)\b' "$report" 2>/dev/null | head -2 | tr '\n' ' ')"
+  # A NEGATIVE CONTROL IS NOT A RED (2026-12-13), and the rule FAILS CLOSED. A judge proves its test
+  # bites by running it against the base; that evidence must not void the approval (#1118, #1138). The
+  # first draft spared any line naming the base, which the judge rightly refused: "rebased on main: 2
+  # failed" and "not ok 4 - rebases on the base cleanly" are HEAD results and would have escaped. So the
+  # sparing is opt-in and shaped, never inferred from prose: a control is a fenced block whose opening
+  # fence sits under a heading naming main or the base, or under a line that starts with `control:`, and
+  # the brief asks the judge to write it that way. Everything else is scanned as before.
+  scan="$(python3 - "$report" <<'PYSCAN'
+import re, sys
+HEADING = re.compile(r"^#{1,6}\s+.*\b(main|origin/main|base)\b", re.I)
+CONTROL = re.compile(r"^\s*control\s*:", re.I)
+FENCE = re.compile(r"^\s*```")
+try:
+    lines = open(sys.argv[1], errors="replace").read().splitlines()
+except OSError:
+    lines = []
+out, prev, skipping = [], "", False
+for line in lines:
+    if FENCE.match(line):
+        if skipping:
+            skipping = False          # closing fence of a spared block
+            continue
+        if HEADING.match(prev) or CONTROL.match(prev):
+            skipping = True           # a control block: its failures are the base's, not the head's
+            continue
+        out.append(line)
+        prev = line
+        continue
+    if skipping:
+        continue
+    if CONTROL.match(line):
+        prev = line
+        continue                      # a one-line control: `control: against main, 8 failed`
+    out.append(line)
+    if line.strip():
+        prev = line
+print("\n".join(out))
+PYSCAN
+)"
+  hit="$(printf '%s\n' "$scan" | grep -nE '^\s*(FAIL|not ok)\b|✖|\b(failed|fail|failures|errors)[=: ]+[1-9][0-9]*\b|\b[1-9][0-9]* (failed|failing)\b|result: (FAIL|RED)\b' 2>/dev/null | head -2 | tr '\n' ' ')"
   if [ -n "$hit" ]; then
     VOID_WHY="the judge's own run output shows a failure (${hit:0:160}) — raw output beats the verdict"
     return 0
