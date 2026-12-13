@@ -14,6 +14,13 @@ THE AUDIT CONTRACT (fierce by law):
 4. The gates: a NEW FIX NOTE at `docs/fixes/<component>/` exists and names the change; the extension ABI unbroken (the `bin/` doors plus the arm's `signal:`/`stale:`/`check:`/`heartbeat:` grammar; for arm-adjacent changes verify `bin/pi/syn-watch.sh status` still reads up); the naming law (no dead `mcp.json`; no imported terms used as Ymir component names); NO PRIVATE DATA in the diff (keys, secrets, tailnet IPs, operator identity, confidential material) — grep the diff.
 5. Append-only respected (no ledger/changelog rewrite; a correction is a new entry).
 6. `bash -n` clean on every changed shell script; a changed extension loads without the tool-name conflict that seats no agent.
+7. A CONTROL RUN GOES IN A ```control BLOCK (2026-12-13). Proving a test bites means running it against the base and reporting the failures there; `bin/forge/judge-merge.sh` voids an APPROVE that carries a failure count, so put that evidence in a fenced block whose opening fence is exactly ```control:
+
+   ```control
+   test_hinge.sh: 5 passed, 8 failed
+   ```
+
+   Nothing else is spared. A plain fence, a heading that mentions main, prose like "rebased on main: 2 failed", an unclosed ```control block, and any failure elsewhere in the report all void the approval — the door reads only the marker, never the prose.
 
 ONE COMPLETE PASS (2026-12-10). Each judgement round costs the house a rework, a CI run and another judge, so find everything the first time.
 - Run every check above before you write the verdict, and keep going after the first fault: the list you send is the WHOLE list.
@@ -116,3 +123,4 @@ The move IS the acknowledgement: without it Brokk rings again and eventually tre
 - **2026-11-21** — appended THE MERGE GOES THROUGH THE DOOR: the judge is seated with its own permission profile (role forseti), raw `gh pr merge` is refused, and an APPROVE is carried out by `bin/forge/judge-merge.sh act <review-id>` (RULES/08). Fix note: `docs/fixes/seat/2026-11-21-the-judges-seat-opens-the-merge-door.md`.
 - **2026-12-10** — forseti (the heart's PR loop), for the operator: added ONE COMPLETE PASS (a re-judgement raises only unanswered items, faults the new commits brought in, and red gates, private data or security faults; older misses become notes) and CI DOES NOT GATE YOUR JUDGEMENT (a pending check is the door's to wait for); the earlier verdicts on the PR are an input; 'seal-ready' no longer waits for green. Why: PRs #1021, #1028, #1029 and #1035 each took three or four rounds, and judges held approvals for pending CI. Source: the operator, 2026-12-10, "Can we make it equally good but faster?" then "Implement this".
 - **2026-12-10** — forseti (the heart's PR loop), for the operator: NAME THE CLASS, NOT ONLY THE LINE, and run `lessons-guard.sh` first. Why: #1028 and #1035 lost rounds to one instance fixed per round. Source: the operator, 2026-12-10, "Fix all problems".
+- **2026-12-13** — forseti (the heart's PR loop), for the operator: added item 7, the ```control block, after six judge rounds proved no prose rule could be made safe — every word list was beaten by an ordinary head sentence that contained it. Why: the merge door voided two good approvals (#1118, #1138) on their own on-main control runs, and each attempt to spare them by inference leaked. Source: the operator, 2026-12-13, "Fix the issues", and the judge's six rounds on #1139–#1146.
