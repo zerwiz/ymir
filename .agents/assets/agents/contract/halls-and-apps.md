@@ -65,6 +65,20 @@ the apps folder anymore if installed they need their own places"*, *"we can not 
 - An application lives in `apps/`; `bin/` holds function-named machine tools, never an application's name in a path
   (RULES/23).
 
+## Relaunching a desktop app (plan 421, 2026-12-13)
+
+An agent that restarts a desktop app launches it **inside the graphical session**, never by running the binary over a
+plain SSH tty. A process started from an SSH shell has no Wayland or X display, no session bus and none of the
+desktop's environment; on 2026-12-13 an app relaunched that way crashed (SIGSEGV) one second after it started.
+
+- On a Hyprland desktop under uwsm: `uwsm app -- <app>`, or `hyprctl dispatch exec <app>`. Both start the app as the
+  desktop's own child, in its own app scope, with the session's environment.
+- On another desktop, use that desktop's own launcher (its `.desktop` entry, `gtk-launch <entry>`, or `open -a` on
+  macOS), never the bare binary from a shell that is not the session's.
+- An app the Allfather is using is not restarted at all without his word, and never while `bin/desk/in-call.sh holder`
+  prints anything.
+- An interactive app he uses is never put under the worker build ceiling (`bin/agents/build-nice.sh`).
+
 ## The schedule (Nornir) and the portal
 
 - **Nornir** runs stateless jobs (process → inject → execute → write → exit), defined in `config/cron.yaml` and started
@@ -80,3 +94,6 @@ the apps folder anymore if installed they need their own places"*, *"we can not 
 
 - **2026-11-25** — written when the contract was split by topic (plan 369 item 7); its text is folded from the
   sections of the prior `AGENTS.md`, kept verbatim in `docs/contract-history/AGENTS-2026-11-24.md`.
+- **2026-12-13** — an Eindri, at the Allfather's word (plan 421 part 6): added *Relaunching a desktop app* (inside the
+  graphical session, `uwsm app --` or `hyprctl dispatch exec`, never over a plain SSH tty), after an app relaunched over
+  SSH crashed that day. Nothing was replaced, so no prior text is copied to `docs/contract-history/`.

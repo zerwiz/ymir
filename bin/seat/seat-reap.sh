@@ -30,6 +30,9 @@
 #                            then the worktrees of closed errands (plan 339.4,
 #                            bin/forge/worktree-reap.py — branches never deleted)
 #   seat-reap.sh --list      what --sweep WOULD do, closing nothing
+#   seat-reap.sh --scopes    the worker scopes only (plan 421): empty an ended worker's scope, and strip an idle
+#                            one (past YMIR_REAP_IDLE_SECS, default 1800) down to the agent — browsers, test
+#                            servers and gateways go (bin/seat/errand-procs.py scopes); --scopes-list judges only
 #   seat-reap.sh --close-pane P  close an ORPHAN pane (a bare shell, no errand) —
 #                            the ONLY door; the Allfather's word, never a sweep
 #   seat-reap.sh --install   seat the sweep on every harness this host runs
@@ -498,12 +501,42 @@ rune_retire() {  # <id> <pane> <ws> <step> — ONE runes line per retirement
 # A closed seat used to leave its test daemons, dev servers, replays, browsers and MCP servers running for days.
 # bin/seat/errand-procs.py stops what runs in the worktree and started after it was born (never older, never an
 # editor or terminal). Called only after the seat is closed; its count rides the step.
-reap_procs() {  # <worktree> -> prints "+procs-stopped:<n>" when it stopped any
-  local wt=$1 n
-  [ -n "$wt" ] && [ -d "$wt" ] && [ -f "$SCRIPT_DIR/errand-procs.py" ] || return 0
-  n="$(python3 "$SCRIPT_DIR/errand-procs.py" stop "$wt" 2>/dev/null | grep -c '^stop ')"
-  [ "${n:-0}" -gt 0 ] && printf '+procs-stopped:%s' "$n"
+# Plan 421: what does not sit in the worktree (a test hall's gateways, a headless browser reparented to systemd) still
+# stands in the worker's own cgroup scope, so the errand's scopes are emptied too.
+reap_procs() {  # <worktree> [<errand id>] -> prints "+procs-stopped:<n>" / "+scope-stopped:<n>" when it stopped any
+  local wt=$1 eid=${2:-} n
+  [ -f "$SCRIPT_DIR/errand-procs.py" ] || return 0
+  if [ -n "$wt" ] && [ -d "$wt" ]; then
+    n="$(python3 "$SCRIPT_DIR/errand-procs.py" stop "$wt" 2>/dev/null | grep -c '^stop ')"
+    [ "${n:-0}" -gt 0 ] && printf '+procs-stopped:%s' "$n"
+  fi
+  if [ -n "$eid" ]; then
+    n="$(python3 "$SCRIPT_DIR/errand-procs.py" scopes stop "$(printf '%s' "$eid" | tr -c 'A-Za-z0-9:_.-' '-')" 2>/dev/null | grep -c '^stop ')"
+    [ "${n:-0}" -gt 0 ] && printf '+scope-stopped:%s' "$n"
+  fi
   return 0
+}
+
+# reap_scopes <do-it: 0|1> — the worker scopes on this machine (bin/seat/errand-procs.py scopes): a scope whose worker
+# has ENDED is emptied; one whose worker sits IDLE past YMIR_REAP_IDLE_SECS (default 1800) after its last report keeps
+# the agent and loses what it started (browsers, test servers, gateways). Its rows are printed only when it stopped
+# something, or always on --scopes. Runs on the liveness clock (bin/time/nornir-job-eindri-liveness.sh) and each sweep.
+reap_scopes() {
+  local do_it=$1 tmp d hs="" out
+  [ -f "$SCRIPT_DIR/errand-procs.py" ] || return 0
+  tmp="$(mktemp 2>/dev/null)" || return 0
+  [ "$HAVE_HERDR" = 1 ] && agents_json >"$tmp" 2>/dev/null
+  local -a dirs=()
+  while IFS= read -r d; do dirs+=(--status-dir "$d"); done < <(state_dirs)
+  # the errand records also live on the home's state shelf, where the spawner writes them
+  for d in "$ROOT/bin/vault/hoard-lib.sh"; do
+    [ -r "$d" ] && hs="$(. "$d" >/dev/null 2>&1; hoard_state_dir _hs >/dev/null 2>&1; printf '%s' "${_hs:-}")"
+  done
+  [ -n "$hs" ] && [ -d "$hs" ] && dirs+=(--status-dir "$hs")
+  out="$(python3 "$SCRIPT_DIR/errand-procs.py" scopes "$([ "$do_it" = 1 ] && printf reap || printf list)" \
+           --agents "$tmp" ${dirs[@]+"${dirs[@]}"} 2>/dev/null)"
+  rm -f "$tmp"
+  printf '%s\n' "$out" | grep '^scopes\[\|^  "'
 }
 
 retire_seat() {  # <id> <ws> <pane> -> one TOON row; 0 retired, 1 refused/failed
@@ -539,7 +572,7 @@ retire_seat() {  # <id> <ws> <pane> -> one TOON row; 0 retired, 1 refused/failed
   if [ -n "$ws" ] && [ "$HAVE_HERDR" = 1 ] && ! agent_live "$ws" "$wt"; then
     if herdr workspace close "$ws" >/dev/null 2>&1; then
       note_ws_closed "$ws"
-      step="${step}+workspace-closed$(reap_procs "$wt")"
+      step="${step}+workspace-closed$(reap_procs "$wt" "$id")"
       rune_retire "$id" "$pane" "$ws" "$step"
       printf '  "%s","%s","%s","retired: %s — %s (escalation: %s)"\n' "$id" "$ws" "$pane" "$VERDICT" "$REASON" "$step"
       return 0
@@ -553,7 +586,7 @@ retire_seat() {  # <id> <ws> <pane> -> one TOON row; 0 retired, 1 refused/failed
     step="term-agent-pid-${pid}"
     sleep 2
     if [ -n "$ws" ] && [ "$HAVE_HERDR" = 1 ] && ! agent_live "$ws" "$wt"; then
-      herdr workspace close "$ws" >/dev/null 2>&1 && { note_ws_closed "$ws"; step="${step}+workspace-closed$(reap_procs "$wt")"; }
+      herdr workspace close "$ws" >/dev/null 2>&1 && { note_ws_closed "$ws"; step="${step}+workspace-closed$(reap_procs "$wt" "$id")"; }
     fi
   fi
 
@@ -594,7 +627,7 @@ close_seat() {
     fi
     if herdr workspace close "$ws" >/dev/null 2>&1; then
       note_ws_closed "$ws"
-      why="${why}$(reap_procs "$wt")"
+      why="${why}$(reap_procs "$wt" "$id")"
       printf '  "%s","%s","%s","%s"\n' "$id" "$ws" "$pane" "$why"
       clear_idle "$id"
       local d
@@ -1125,8 +1158,10 @@ sweep_worktrees() { # <do-it: 0|1>
 
 case "${1:-}" in
   -h|--help|help) usage; exit 0 ;;
-  --sweep)   shift; sweep 1; sweep_worktrees 1 ;;
-  --list)    shift; sweep 0; sweep_worktrees 0 ;;
+  --sweep)   shift; sweep 1; sweep_worktrees 1; reap_scopes 1 ;;
+  --list)    shift; sweep 0; sweep_worktrees 0; reap_scopes 0 ;;
+  --scopes)  shift; reap_scopes 1 ;;
+  --scopes-list) shift; reap_scopes 0 ;;
   --status)  shift; sweep 0 ;;
   --shell)
     # Close the bare shell holding a worktree — refuse a live agent, as everywhere.

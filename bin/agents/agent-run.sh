@@ -25,6 +25,16 @@ MODEL="$("$SCRIPT_DIR/../fleet/agents-config.sh" get "$AGENT" model 2>/dev/null)
 
 have() { command -v "$1" >/dev/null 2>&1; }
 
+# THE CEILING (plan 421): the whole run stands in its own scope under the build ceiling of build-nice.sh, so the
+# harness and all it starts (browsers, test servers) inherit it, and bin/seat/errand-procs.py reaps what it leaves
+# once it has ended. A run already inside a ceiling scope stays in it. YMIR_AGENT_SCOPE=0 runs it bare.
+SCOPE=()
+if [ -x "$SCRIPT_DIR/../seat/agent-scope.sh" ] && [ "${YMIR_AGENT_SCOPE:-1}" != "0" ] && [ -z "${YMIR_CEILING_SCOPE:-}" ]; then
+  _errand="$(printf '%s' "$AGENT" | tr -c 'A-Za-z0-9:_.-' '-')"
+  SCOPE=("$SCRIPT_DIR/../seat/agent-scope.sh" --ceiling --errand "agent-run-$_errand" --name "ymir-agent-run-$_errand-$$" --)
+fi
+scoped() { [ "${#SCOPE[@]}" -gt 0 ] && SCOPE[5]="ymir-agent-run-$_errand-$$-$1"; }   # <n>: one unit name per scope
+
 # A kind the home names, seated by the sdk-tui adapter: its launcher is the one judge of its program and its model.
 if [ "$("$SCRIPT_DIR/../seat/harness-kind.sh" adapter "$HARNESS" 2>/dev/null)" = sdk-tui ]; then
   LAUNCHER="$SCRIPT_DIR/../seat/sdk-tui-launcher.sh"
@@ -34,22 +44,22 @@ if [ "$("$SCRIPT_DIR/../seat/harness-kind.sh" adapter "$HARNESS" 2>/dev/null)" =
   # One turn on the program's own agent. Its Claude Code road is interactive only, so a Claude row runs the
   # program's own default sign-in here.
   case "$ROAD" in
-    claude-code*) exec "$PROG" run -p "$TASK" --policy auto-edit ;;
-    *)            exec "$PROG" run -p "$TASK" --model "${ROAD#*$'\t'}" --policy auto-edit ;;
+    claude-code*) exec ${SCOPE[@]+"${SCOPE[@]}"} "$PROG" run -p "$TASK" --policy auto-edit ;;
+    *)            exec ${SCOPE[@]+"${SCOPE[@]}"} "$PROG" run -p "$TASK" --model "${ROAD#*$'\t'}" --policy auto-edit ;;
   esac
 fi
 
 run() {
   case "$HARNESS" in
-    pi)       exec pi --print --model "$MODEL" "$TASK" ;;
+    pi)       exec ${SCOPE[@]+"${SCOPE[@]}"} pi --print --model "$MODEL" "$TASK" ;;
     opencode) # `--agent` works when the agent is a primary (apply emits primaries)
-              opencode run --agent "$AGENT" "$TASK" && exit 0
-              exec opencode run -m "$MODEL" "$TASK" ;;
-    claude)   exec claude -p ${MODEL:+--model "$MODEL"} "$TASK" ;;
-    codex)    exec codex exec "$TASK" ;;
-    gemini)   exec gemini -p "$TASK" ;;
-    qwen)     exec qwen -p "$TASK" ;;
-    hermes)   exec hermes "$TASK" ;;
+              scoped 1; ${SCOPE[@]+"${SCOPE[@]}"} opencode run --agent "$AGENT" "$TASK" && exit 0
+              scoped 2; exec ${SCOPE[@]+"${SCOPE[@]}"} opencode run -m "$MODEL" "$TASK" ;;
+    claude)   exec ${SCOPE[@]+"${SCOPE[@]}"} claude -p ${MODEL:+--model "$MODEL"} "$TASK" ;;
+    codex)    exec ${SCOPE[@]+"${SCOPE[@]}"} codex exec "$TASK" ;;
+    gemini)   exec ${SCOPE[@]+"${SCOPE[@]}"} gemini -p "$TASK" ;;
+    qwen)     exec ${SCOPE[@]+"${SCOPE[@]}"} qwen -p "$TASK" ;;
+    hermes)   exec ${SCOPE[@]+"${SCOPE[@]}"} hermes "$TASK" ;;
     *)        printf 'error: harness not wired: %s\nhelp: pick pi|opencode|claude|codex|gemini|qwen|hermes in config/agents.yaml\n' "$HARNESS" >&2; exit 1 ;;
   esac
 }

@@ -308,6 +308,35 @@ except Exception:
     pass' 2>/dev/null
 }
 
+# ── the worker's ceiling (plan 421) ──────────────────────────────────────────────────────────────────────────
+# Every Eindri seat stands in its own scope under the build ceiling of bin/agents/build-nice.sh, recorded with its
+# errand and pane so bin/seat/errand-procs.py can reap what it leaves when it ends or idles. YMIR_WORKER_CEILING=0
+# drops the ceiling (the memory scope stays); YMIR_AGENT_SCOPE=0 drops the scope altogether.
+worker_ceiling_args() {  # <pane> -> agent-scope.sh flags (unquoted words: the errand and pane carry no spaces)
+  [ "${YMIR_WORKER_CEILING:-1}" = 0 ] || printf -- '--ceiling '
+  printf -- '--errand %s --pane %s' "$(printf '%s' "$NAME" | tr -c 'A-Za-z0-9:_.-' '-')" "${1:-none}"
+  # the worktree, for the reaper's cwd link; a path with a space is left out rather than split
+  case "${SEAT_CWD:-}" in ''|*[[:space:]]*) ;; *) printf -- ' --cwd %s' "$SEAT_CWD" ;; esac
+}
+adopt_worker() {  # <pane> — scope the harness herdr spawned in that pane
+  local pid
+  [ -x "$SCRIPT_DIR/agent-scope.sh" ] && [ "${YMIR_AGENT_SCOPE:-1}" != "0" ] || return 0
+  pid="$(hdr pane process-info --pane "$1" 2>/dev/null | python3 -c '
+import json, sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    raise SystemExit(0)
+procs = ((d.get("result") or {}).get("process_info") or {}).get("foreground_processes") or []
+for p in procs:
+    if (p.get("name") or "") == sys.argv[1]:
+        print(p.get("pid") or ""); break
+' "$KIND" 2>/dev/null)"
+  [ -n "$pid" ] || { printf 'herdr-run[1]{scope}:\n  "not adopted — no %s process found in pane %s"\n' "$KIND" "$1" >&2; return 0; }
+  # shellcheck disable=SC2046  # worker_ceiling_args prints flags meant to split
+  "$SCRIPT_DIR/agent-scope.sh" adopt --name "ymir-$NAME-$$" $(worker_ceiling_args "$1") "$pid" >&2 || true
+}
+
 case "$ACTION" in
   available)
     if can_use_herdr; then
@@ -676,7 +705,7 @@ $PROMPT" ;;
       # the errand's name travels with the program, so its hooks and the doors it runs know which errand they serve
       sdk_line="env YMIR_ERRAND_ID=$(printf '%q' "$NAME") YMIR_SEAT_NAME=$(printf '%q' "$NAME") ${sdk_line#env }"
       if [ -x "$SCRIPT_DIR/agent-scope.sh" ] && [ "${YMIR_AGENT_SCOPE:-1}" != "0" ]; then
-        sdk_line="$(printf '%q ' "$SCRIPT_DIR/agent-scope.sh" --name "ymir-$NAME-$$")-- bash -lc $(printf '%q' "cd $(printf '%q' "$SEAT_CWD") && $sdk_line")"
+        sdk_line="$(printf '%q ' "$SCRIPT_DIR/agent-scope.sh" --name "ymir-$NAME-$$" $(worker_ceiling_args "$pane"))-- bash -lc $(printf '%q' "cd $(printf '%q' "$SEAT_CWD") && $sdk_line")"
       else
         sdk_line="cd $(printf '%q' "$SEAT_CWD") && $sdk_line"
       fi
@@ -707,7 +736,7 @@ $PROMPT" ;;
       # limit dies alone, and the desk keeps its other 26. The scope carries the whole
       # `cd … && opencode …` line, so the agent's own process is inside the scope, not beside it.
       if [ -x "$SCRIPT_DIR/agent-scope.sh" ] && [ "${YMIR_AGENT_SCOPE:-1}" != "0" ]; then
-        oc_line="$(printf '%q ' "$SCRIPT_DIR/agent-scope.sh" --name "ymir-$NAME-$$")-- bash -lc $(printf '%q' "cd $(printf '%q' "$SEAT_CWD") && $oc_line")"
+        oc_line="$(printf '%q ' "$SCRIPT_DIR/agent-scope.sh" --name "ymir-$NAME-$$" $(worker_ceiling_args "$pane"))-- bash -lc $(printf '%q' "cd $(printf '%q' "$SEAT_CWD") && $oc_line")"
       else
         oc_line="cd $(printf '%q' "$SEAT_CWD") && $oc_line"
       fi
@@ -778,6 +807,10 @@ $PROMPT" ;;
         _i=0; [ "${MODEL_ARGS[0]:-}" = -- ] && _i=1
         for (( ; _i<${#MODEL_ARGS[@]}; _i++ )); do launch+=" $(printf '%q' "${MODEL_ARGS[$_i]}")"; done
         launch+=" -- \"\$(cat $(printf '%q' "$brief_file"))\""
+        # the whole worker under the build ceiling, in its own scope (plan 421): the harness and all it starts
+        if [ -x "$SCRIPT_DIR/agent-scope.sh" ] && [ "${YMIR_AGENT_SCOPE:-1}" != "0" ]; then
+          launch="$(printf '%q ' "$SCRIPT_DIR/agent-scope.sh" --name "ymir-$NAME-$$" $(worker_ceiling_args "$pane"))-- bash -lc $(printf '%q' "$launch")"
+        fi
         if hdr pane run "$pane" "$launch" >/dev/null 2>&1; then
           seat_form="0.7 pane-run"
           injected="brief-in-launch"     # the brief is the first turn; nothing is typed after it
@@ -797,6 +830,10 @@ $PROMPT" ;;
         if agent_ready "$AGENT_REF"; then ready=yes; break; fi
         sleep 1
       done
+      # herdr spawned this harness itself (`agent start --kind`), so no wrapper stood before it: the running agent and
+      # its children are ADOPTED into their own scope under the build ceiling (plan 421), and all it starts later
+      # inherits it. A host that cannot scope says so in the seat's output and the seat stands as before.
+      [ "${seat_form:-}" = "0.8 --kind/--pane" ] && adopt_worker "$pane"
       # Inject the task, then CONFIRM the agent moved — a prompt that was accepted and swallowed
       # looks identical to one that landed until you look at the state. One retry, never a loop.
       # `agent prompt` where it exists; `agent send` (the 0.7.4 verb) where it does not.
