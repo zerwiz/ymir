@@ -24,12 +24,18 @@ Env (all optional):
   YMIR_VOICE_PORT               the port clients use                          (default 8890)
   YMIR_VOICE_ENGINE_PORT        this machine's engine, behind the gate        (unset: no local engine)
   YMIR_VOICE_CARD_PORT          a forwarded port to another seat's gate       (unset: none)
+  YMIR_VOICE_CARD_HOST          that seat, as ssh knows it: the gate opens the forward itself when a window
+                                asks, so it switches back the moment the seat returns (unset: forwarded elsewhere)
   YMIR_VOICE_SEAT_QUIET_SECONDS quiet before a seat is given back             (default 25; 0 = never)
   YMIR_VOICE_SEAT_WAKE_RMS      loudness that takes a seat back, 16-bit RMS   (default 600)
   YMIR_VOICE_WAKE_SECONDS       how long a cold engine may take               (default 150)
   YMIR_VOICE_CARD_PROBE_SECONDS how long the other seat has to answer         (default 3)
   YMIR_VOICE_WAKE_CMD / _CAN_CMD  raise the local engine / may it be raised   (default: this tree's voice-door.sh)
 """
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print('voice-gate.py — card: id: voice-gate does: stand in front of the voice engine to wake it on connect, fall back to the CPU and lend its seat when: voice window…')
+    raise SystemExit(0)
 import array
 import asyncio
 import base64
@@ -38,6 +44,7 @@ import json
 import math
 import os
 import shlex
+import socket
 import sys
 import time
 import urllib.error
@@ -155,15 +162,47 @@ class Card:
 
     kind = "card"
 
-    def __init__(self, port: int):
-        self.port = port
+    def __init__(self, port: int, host: str = "", remote_port: int = 0):
+        self.port, self.host, self.remote_port = port, host, remote_port or port
+        self._forward = None
+        self._lock = asyncio.Lock()
+
+    def _listening(self) -> bool:
+        with socket.socket() as s:
+            s.settimeout(1)
+            return s.connect_ex(("127.0.0.1", self.port)) == 0
+
+    async def forward(self) -> None:
+        """Open the loopback road to the card seat, if it is ours to open and is not there."""
+        if not self.host:
+            return
+        async with self._lock:
+            if await asyncio.to_thread(self._listening):
+                return
+            if self._forward is None or self._forward.returncode is not None:
+                self._forward = await asyncio.create_subprocess_exec(
+                    *shlex.split(_env("YMIR_VOICE_SSH", "ssh")), "-N", "-o", "BatchMode=yes",
+                    "-o", "ExitOnForwardFailure=yes", "-o", "ConnectTimeout=3", "-o", "ServerAliveInterval=5",
+                    "-o", "ServerAliveCountMax=2", "-L", f"127.0.0.1:{self.port}:127.0.0.1:{self.remote_port}",
+                    self.host, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL)
+            deadline = time.monotonic() + float(_env("YMIR_VOICE_CARD_PROBE_SECONDS", "3"))
+            while self._forward.returncode is None and time.monotonic() < deadline:
+                if await asyncio.to_thread(self._listening):
+                    return
+                await asyncio.sleep(0.1)
+
+    def close(self) -> None:
+        if self._forward is not None and self._forward.returncode is None:
+            self._forward.kill()
 
     async def health(self) -> dict:
+        await self.forward()
         timeout = float(_env("YMIR_VOICE_CARD_PROBE_SECONDS", "3"))
         state = await asyncio.to_thread(http_json, f"http://127.0.0.1:{self.port}/gate/health", timeout)
         return state or {"can_serve": False, "up": False, "engine": self.kind, "why": "the card seat does not answer"}
 
     async def pool(self) -> dict | None:
+        await self.forward()
         return await asyncio.to_thread(http_json, f"http://127.0.0.1:{self.port}/v1/pool", 3)
 
     async def open(self) -> str:
@@ -176,7 +215,8 @@ class Card:
 def backends() -> list:
     found = []
     if _env("YMIR_VOICE_CARD_PORT"):
-        found.append(Card(int(_env("YMIR_VOICE_CARD_PORT"))))
+        found.append(Card(int(_env("YMIR_VOICE_CARD_PORT")), _env("YMIR_VOICE_CARD_HOST"),
+                          int(_env("YMIR_VOICE_PORT", "8890"))))
     if _env("YMIR_VOICE_ENGINE_PORT"):
         found.append(Local(int(_env("YMIR_VOICE_ENGINE_PORT"))))
     return found

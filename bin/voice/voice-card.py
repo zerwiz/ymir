@@ -21,6 +21,10 @@ Env: YMIR_VOICE_VRAM_MIB (room one start needs; default 1024 MiB, plus 1024 per 
 http://127.0.0.1:8080; empty = no rail here) · YMIR_VOICE_HEAD_KEY_PROVIDER (provider in ~/.pi/agent/auth.json).
 A machine with no nvidia-smi has no card to guard: it fits, and nothing yields.
 """
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print('voice-card.py — card: id: voice-card does: say whether the voice engine may hold the compute card, or must give it to the model rail when: voice engine out of…')
+    raise SystemExit(0)
 import glob
 import json
 import os

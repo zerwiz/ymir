@@ -36,7 +36,7 @@
 #   YMIR_VOICE_PORT          host port                      (default 8890)
 #   YMIR_VOICE_ENGINE_PORT   the engine's own port, when a gate holds YMIR_VOICE_PORT (default: the same port)
 #   YMIR_VOICE_CARD_PORT     gate: a forwarded port to another seat's gate, tried before this engine
-#   YMIR_VOICE_CARD_HOST     gate --install: that seat, as ssh knows it; keeps the forward up
+#   YMIR_VOICE_CARD_HOST     gate: that seat, as ssh knows it; the gate opens the forward itself
 #   YMIR_VOICE_VRAM_MIB      card room one engine start needs  (default 1024 + 1024 per pipeline)
 #   YMIR_VOICE_HOST          host machine, as ssh knows it  (default: probe fleet order)
 #   YMIR_VOICE_STT           stt backend                     (default faster-whisper)
@@ -122,7 +122,6 @@ PANE="${YMIR_VOICE_PANE:-1}"
 # plan 423: with a gate, clients keep YMIR_VOICE_PORT and the engine sits behind it on its own port
 ENGINE_PORT="${YMIR_VOICE_ENGINE_PORT:-$PORT}"
 GATE_UNIT="ymir-voice-gate.service"
-FORWARD_UNIT="ymir-voice-forward.service"
 CHAT_SIZE="${YMIR_VOICE_CHAT_SIZE:-12}"
 PIPELINES="${YMIR_VOICE_PIPELINES:-1}"
 VOICE_NAME="${YMIR_VOICE_NAME:-Skirnir}"
@@ -355,41 +354,25 @@ cmd_can_host() {
 
 # the gate is a resident, so it runs from the pin, never from the tree this command happens to sit in
 cmd_gate() {
-  local units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user" py="$VENV/bin/python" run_root card_host card_port
+  local units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user" py="$VENV/bin/python" run_root
   if [ "$DO_STOP" = 1 ]; then
-    systemctl --user disable --now "$GATE_UNIT" "$FORWARD_UNIT" 2>/dev/null
+    systemctl --user disable --now "$GATE_UNIT" 2>/dev/null
     say "the gate is down"; return 0
   fi
   [ -x "$py" ] || { err "error: the engine's venv is absent; run: bin/voice/voice-door.sh --install"; return 1; }
   [ "$DO_INSTALL" = 1 ] || exec "$py" "$ROOT/bin/voice/voice-gate.py"
   run_root="${YMIR_RUNTIME_DIR:-$HOME/ymir-runtime}"
   [ -r "$run_root/bin/voice/voice-gate.py" ] || { err "error: $run_root has no voice gate yet — flip the pin to a release that does"; return 1; }
-  card_host="${YMIR_VOICE_CARD_HOST:-}"; card_port="${YMIR_VOICE_CARD_PORT:-}"
-  [ "$ENGINE_PORT" != "$PORT" ] || [ -n "$card_port" ] || {
+  [ "$ENGINE_PORT" != "$PORT" ] || [ -n "${YMIR_VOICE_CARD_PORT:-}" ] || {
     err "error: nothing to stand in front of — set YMIR_VOICE_ENGINE_PORT (and/or YMIR_VOICE_CARD_PORT) in ~/.config/ymir/voice.env"; return 1; }
   mkdir -p "$units" "$STATE_DIR"
-  if [ -n "$card_host" ] && [ -n "$card_port" ]; then
-    cat > "$units/$FORWARD_UNIT" <<EOF
-# rendered by voice-door.sh gate --install: the loopback road to the card seat's gate
-[Unit]
-Description=Ymir voice — forward :$card_port to the card seat's voice gate
-After=network-online.target
-StartLimitIntervalSec=0
-
-[Service]
-ExecStart=/usr/bin/ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ConnectTimeout=5 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -L 127.0.0.1:$card_port:127.0.0.1:$PORT $card_host
-Restart=always
-RestartSec=5
-
-[Install]
-WantedBy=default.target
-EOF
-  fi
   cat > "$units/$GATE_UNIT" <<EOF
 # rendered by voice-door.sh gate --install: wake on connect, CPU fallback, seat lending
 [Unit]
 Description=Ymir voice — the gate on :$PORT, in front of the engine
 After=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
 
 [Service]
 ExecStart=$py $run_root/bin/voice/voice-gate.py
@@ -402,7 +385,6 @@ RestartSec=3
 WantedBy=default.target
 EOF
   systemctl --user daemon-reload
-  if [ -n "$card_host" ] && [ -n "$card_port" ]; then systemctl --user enable --now "$FORWARD_UNIT"; fi
   systemctl --user enable --now "$GATE_UNIT" || { err "error: the gate did not start — journalctl --user -u $GATE_UNIT"; return 1; }
   say "the gate is up on 127.0.0.1:$PORT"
 }

@@ -89,7 +89,7 @@ YMIR_VOICE_STT_MODEL=base.en
 ```
 
 ```sh
-bash ~/ymir-runtime/bin/voice/voice-door.sh gate --install     # units: ymir-voice-gate, ymir-voice-forward
+bash ~/ymir-runtime/bin/voice/voice-door.sh gate --install     # unit: ymir-voice-gate (it opens the ssh forward)
 bash ~/ymir-runtime/bin/voice/voice-door.sh gate --stop
 ```
 

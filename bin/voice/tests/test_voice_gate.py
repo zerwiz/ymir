@@ -149,6 +149,25 @@ async def start_gate(choices: list, port: int = 0):
     return server, server.sockets[0].getsockname()[1]
 
 
+FAKE_SSH = """
+import socket, sys, threading
+_, port, _, target = sys.argv[sys.argv.index('-L') + 1].split(':')
+def pipe(a, b):
+    try:
+        while data := a.recv(65536):
+            b.sendall(data)
+    except OSError:
+        pass
+    b.close()
+srv = socket.create_server(('127.0.0.1', int(port)))
+while True:
+    client, _ = srv.accept()
+    far = socket.create_connection(('127.0.0.1', int(target)))
+    for pair in ((client, far), (far, client)):
+        threading.Thread(target=pipe, args=pair, daemon=True).start()
+"""
+
+
 async def get_json(url: str):
     def fetch():
         try:
@@ -256,6 +275,27 @@ async def main() -> None:
     far_server.close()
     server.close()
     await near.stop()
+
+    print("forward")
+    seat = FakeEngine()
+    seat_server, seat_port = await start_gate([Local(seat, free_port())])
+    with tempfile.TemporaryDirectory() as tmp:
+        # a stand-in for ssh: it reads -L and pipes that loopback port to the card seat's gate
+        fake = os.path.join(tmp, "ssh.py")
+        with open(fake, "w") as f:
+            f.write(FAKE_SSH)
+        os.environ["YMIR_VOICE_SSH"] = f"{sys.executable} {fake}"
+        card = gate.Card(free_port(), "cardseat", seat_port)
+        state = await card.health()
+        check("the gate opens the road to the card seat itself", state.get("can_serve") is True, str(state))
+        card.close()
+        await asyncio.sleep(0.3)
+        state = await card.health()
+        check("and opens it again when it has dropped", state.get("can_serve") is True, str(state))
+        card.close()
+        os.environ.pop("YMIR_VOICE_SSH")
+    seat_server.close()
+    await seat.stop()
 
     print("refuse")
     dead = Local(FakeEngine(), free_port(), allowed=False)
