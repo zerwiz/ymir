@@ -317,8 +317,20 @@ msg="skirnir: the home map, regenerated ($WRITTEN written, $RETIRED retired)"
 # line is named in the failure row. The old row said "see home-sync above" inside single quotes, so the
 # shelf printed as a literal $SHELF, and the scheduler's notice read "no output".
 _sync_log="$(mktemp "${TMPDIR:-/tmp}/learn-home-sync.XXXXXX")"
-if ! bash "$ROOT/bin/vault/home-sync.sh" ship "$msg" "$SHELF" >"$_sync_log" 2>&1; then
+if ! bash "${LEARN_HOME_SYNC:-$ROOT/bin/vault/home-sync.sh}" ship "$msg" "$SHELF" >"$_sync_log" 2>&1; then
   cat "$_sync_log" >&2
+  # Another machine regenerated the map first. These files are generated, so nothing is lost by taking the
+  # heart's copy of each (the door sets ours aside), writing the map again on top, and shipping once more.
+  _stale="$(sed -n "s/^home-door: REFUSED .*stale base: the heart's copy changed since it was read: //p" "$_sync_log" | tr ',' '\n' | tr -d ' ')"
+  if [ -n "$_stale" ] && [ -z "${LEARN_HOME_RETRIED:-}" ]; then
+    rm -f "$_sync_log"
+    while IFS= read -r _path; do
+      case "$_path" in
+        "$SHELF"/*) bash "${LEARN_HOME_DOOR:-$ROOT/bin/vault/home-door.sh}" take "$_path" >&2 || exit 4 ;;
+      esac
+    done <<<"$_stale"
+    LEARN_HOME_RETRIED=1 exec bash "$SCRIPT_DIR/learn-home.sh"
+  fi
   _why="$(grep -v '^[[:space:]]*$' "$_sync_log" | tail -n 1 | tr -d '"' | cut -c1-160)"
   rm -f "$_sync_log"
   printf 'learn-home{ship,status,reason}:"failed","the home did not ship %s — %s"\n' \

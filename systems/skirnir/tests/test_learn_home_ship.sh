@@ -158,5 +158,24 @@ case "$fail_row" in
 esac
 grep -q 'home-sync' "$T/f.err" && ok "home-sync's own words reach stderr" || bad "home-sync's words were swallowed"
 
+# ── (g) another machine shipped first: its copy is taken and the map ships again ────────────
+git -C "$home" remote set-url origin "$remote"
+cat > "$T/sync" <<EOF
+#!/usr/bin/env bash
+if [ ! -f "$T/refused" ]; then
+  : > "$T/refused"
+  echo "home-door: REFUSED — stale base: the heart's copy changed since it was read: hodd/identity/assistant/approved/one.md, hodd/identity/assistant/approved/two.md, hodd/docs/not-generated.md" >&2
+  exit 1
+fi
+exec bash "$ROOT/bin/vault/home-sync.sh" "\$@"
+EOF
+printf '#!/usr/bin/env bash\necho "$2" >> "%s/taken"\n' "$T" > "$T/door"
+printf '# A Third Document\n\nIts body.\n' > "$home/hodd/docs/third-document.md"
+git -C "$home" add hodd/docs/third-document.md && git -C "$home" commit -qm "a third source"
+LEARN_HOME_SYNC="$T/sync" LEARN_HOME_DOOR="$T/door" YMIR_HOME="$home" bash "$LEARN" >"$T/g.out" 2>&1; rc=$?
+[ "$rc" = 0 ] && ok "a stale base is mended and shipped" || bad "a stale base exited $rc: $(tail -3 "$T/g.out")"
+[ "$(tr '\n' ' ' < "$T/taken" 2>/dev/null)" = "hodd/identity/assistant/approved/one.md hodd/identity/assistant/approved/two.md " ] \
+  && ok "only the generated files were taken from the heart" || bad "took: $(cat "$T/taken" 2>/dev/null)"
+
 printf 'test_learn_home_ship: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]
