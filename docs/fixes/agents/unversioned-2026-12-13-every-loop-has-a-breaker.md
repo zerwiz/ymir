@@ -24,3 +24,8 @@ pass of the issue watch.
 ### Files
 - `bin/agents/breaker.sh`, `src/ymir_runtime/breaker.py`
 - `bin/agents/tests/test_breaker_doors.sh`, `src/ymir_runtime/tests/test_breaker.py`
+- `docs/features/loop-breakers.md`, `docs/features/_catalogue/entries/06-108-loop-breakers.md`
+
+## CHANGE LOG
+
+- 2026-12-13 — Eindri sindri-plan-304-phase-4: named the feature page and its catalogue entry.
