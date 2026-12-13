@@ -479,6 +479,17 @@ HERDR_INSTALLED=0; command -v herdr >/dev/null 2>&1 && [ "${YMIR_HERDR_PANES:-1}
 # the launcher's own pane (the child gets its own; the [from …] stamp depends on it).
 [ -n "${HERDR_SOCKET_PATH:-}" ] || { _hs="${XDG_CONFIG_HOME:-$HOME/.config}/herdr/herdr.sock"; [ -S "$_hs" ] && export HERDR_SOCKET_PATH="$_hs"; }
 unset HERDR_PANE_ID HERDR_TAB_ID
+# A DISPATCHER OUTSIDE A PANE (2026-12-13): a Cloudroom thread, a unit or a cron has no HERDR_ENV, though the herdr
+# server runs and answers on its socket. herdr-run's eindri verb gates on HERDR_ENV ("is this shell inside herdr?"),
+# so every such dispatch died "no herdr session" while herdr stood. The gate here is the server answering (as in
+# einherjar-spawn.sh and src/ymir_runtime/backend.py), and the flag is set for the child only when it does. Outside
+# a pane, `herdr pane current` names the FOCUSED pane — the operator's — so a pane split would land beside whatever
+# he is looking at: such a seat is a tab (or the space asked for), never a split.
+if [ "$HERDR_INSTALLED" = 1 ] && [ "${HERDR_ENV:-}" != 1 ] && herdr workspace list >/dev/null 2>&1; then
+  export HERDR_ENV=1
+  [ "$SEAT" = "--space" ] || SEAT="--tab"
+  printf 'eindri-start: dispatched from outside a herdr pane — the server answers, seating in a %s\n' "${SEAT#--}" >&2
+fi
 SEAT_NAME="${TASK_ID:-$LABEL}"
 herdr_err="$STATE/eindri-briefs/$SEAT_NAME.herdr-seat.err"; mkdir -p "$STATE/eindri-briefs"
 if [ -x "$SCRIPT_DIR/../seat/herdr-run.sh" ] && [ "$HERDR_INSTALLED" = 1 ]; then

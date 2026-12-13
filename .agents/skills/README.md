@@ -11,7 +11,7 @@ dispatches for that work. A skill owned by `brokk` means the primary keeps it in
 hand — a dedicated seat is added when the work earns one.
 
 ```
-skills[35]{skill,does,owner}:
+skills[36]{skill,does,owner}:
   "galdr-ymirsystem","agent-CLI ergonomics — the master builder/maintainer of the runtime","galdr"
   "tyr-check","the judge — galdr principles + runtime gates","tyr"
   "rules-check-drift","rules-file drift — keeps AGENTS.md true after code changes","tyr"
@@ -47,6 +47,7 @@ skills[35]{skill,does,owner}:
   "maestro-video","the video forge — Maestro over REST: t2v, i2v, music, voice, and the provision road for a seat","volundr"
   "veil-arm","the arm contract — report with an id, RECEIVED/ACCEPTED/REWORK back, steer any agent (Hermes too)","brokk"
   "andhrimnir-tokens","token optimisation and token audits — cost per task, the prefix each seat loads, cache hits, duplicate seats, model per task","andhrimnir"
+  "gna-arm-eindri-dispatch","the helm, the arm and Eindri — who holds the arm, what a non-holder may do, dispatch from Cloudroom and across machines, one dispatcher per errand","brokk"
 ```
 
 The control-plane UI guide is not a standalone skill: **hlidskjalf-ui** and its
@@ -70,3 +71,4 @@ Governance: `.agents/skills/galdr-ymirsystem/SKILL.md`; adopted-skill provenance
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-13** — an Eindri (errand skill-helm-arm-eindri-cloudroom): registered `gna-arm-eindri-dispatch`, the skill for the helm, the arm holders and Eindri, fleet wide and from Cloudroom (the registry count 35 → 36). Source: the operator's request of 2026-12-13.
