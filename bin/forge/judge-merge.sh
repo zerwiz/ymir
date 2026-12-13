@@ -349,17 +349,38 @@ verdict_void() {  # <report> <task> <repo> <n>
   # names the base, not the judged head, so it is dropped before the scan; a line that also names the
   # head is kept and still voids. Two approvals were lost to this (#1118, #1138) while #1134's void was
   # right — its failures were at the head too — so the rule stays sharp and only the control is spared.
+  # THE FILTER MUST NOT FAIL OPEN. Only an EXPLICIT control phrasing spares a line, and three kinds of
+  # line are never spared: a runner's own verdict (`FAIL`, `not ok`, ✖, `result: FAIL|RED`), and any
+  # line that names the head, names the branch, or says something was rebased/merged/fetched — an
+  # ordinary head description such as "the suite on the branch rebased on main: 2 failed" is a RED.
   scan="$(python3 - "$report" <<'PYSCAN'
 import re, sys
-base = re.compile(r"\b(on|against|with|from)\s+(the\s+)?(main|origin/main|base)\b", re.I)
-head = re.compile(r"\b(at|on|for)\s+(the\s+)?(head|judged head|this head|this branch)\b", re.I)
+
+# A runner's own verdict is never a control: it always beats the verdict (plan 387, phase 3).
+raw = re.compile(r"^\s*(?:FAIL|not ok)\b|✖|\bresult:\s*(?:FAIL|RED)\b", re.I)
+# The only line the control spares: one that explicitly measures the BASE ("against main's code",
+# "on the base's code", "a negative control"). A bare "main" alone is not enough.
+control = re.compile(
+    r"\b(?:against|on|with|from|for)\s+(?:the\s+)?(?:origin/main|main|base)(?:['\u2019]s)?"
+    r"(?:\s+(?:code|branch|commit|tip|tree))?\b|\bnegative\s+control\b",
+    re.I)
+# Anything that names the judged head or the branch, or says a rebase/merge/fetch happened, is
+# about the head and is never spared — that is the leak the first version left open.
+head = re.compile(
+    r"\b(?:at|on|for|against)\s+(?:the\s+)?(?:judged\s+|new\s+|this\s+)?(?:head|branch)\b"
+    r"|\bthe\s+branch\b|\b(?:rebase[sd]?|rebasing|merge[sd]?|merging|fetch(?:ed|es|ing)?)\b",
+    re.I)
+
 try:
     lines = open(sys.argv[1], errors="replace").read().splitlines()
 except OSError:
     lines = []
 for line in lines:
-    if base.search(line) and not head.search(line):
-        continue  # a control run against the base: not a failure at the head
+    if raw.search(line):
+        print(line)  # a runner's own red always beats the verdict
+        continue
+    if control.search(line) and not head.search(line):
+        continue  # an explicit control measured against the base: not a failure at the head
     print(line)
 PYSCAN
 )"

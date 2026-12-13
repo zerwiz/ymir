@@ -17,6 +17,7 @@
 #   a stale report          → a report older than the judged record is never read as approval
 #   not the house's repo    → refused, no merge
 #   a void approval       → it read the worker's report, or the PR carries worker notes: no merge (plan 387)
+#   a base control        → spared only when explicit; every other line with a failure still voids (plan 387)
 #
 # Hermetic: the home, the state, the registry, gh and the ledger door are temp files this test writes.
 # Usage: test_judge_merge.sh        Exit: 0 all pass · 1 a failure.
@@ -369,6 +370,25 @@ printf '\n- at the head, against main: 8 failed\n' >>"$T/home/state/eindri-repor
 out="$("$JM" act pr-7-review 2>&1)"
 [ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'raw output beats the verdict' \
   && ok "a failure named at the head still voids, even beside a base comparison" || bad "a head failure escaped the scan" "$out"
+
+# 6c-ter · the control filter must not FAIL OPEN (judge of #1139): only an explicit control phrasing—
+# against/on the base's code, a negative control—spares a line. These five escaped the first filter:
+# three ordinary head descriptions that merely mention main, and two raw runner lines that plan 387
+# says always beat the verdict. Each must still void.
+escaping=(
+  'the suite on the branch rebased on main: 2 failed'
+  'merged with main and ran the gates: 3 failed'
+  'after a fresh fetch from origin/main: 1 failed'
+  'not ok 4 - rebases on the base cleanly'
+  'result: RED — conflicts with main, 2 failing'
+)
+for one in "${escaping[@]}"; do
+  fresh "$APPROVE"; pr_json "$HEAD_A" green
+  printf '\n%s\n' "$one" >>"$T/home/state/eindri-reports/pr-7-review.md"
+  out="$("$JM" act pr-7-review 2>&1)"
+  [ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'raw output beats the verdict' \
+    && ok "the void does not fail open on: $one" || bad "the void failed open on: $one" "$out"
+done
 
 # 6d · the operator's merge rule (plan 394): click and never hold an approval; keeper and no file merge
 if ! python3 -c 'import jsonschema' 2>/dev/null; then
