@@ -1014,7 +1014,7 @@ def cmd_import(a) -> int:
                 if not ln.strip():
                     continue
                 v = dict(zip(hdr, ln.split("\t")))
-                path = os.path.join(srcdir, v.get("name", ""))
+                path = (v.get("went_to") or "").strip() or os.path.join(srcdir, v.get("name", ""))
                 remote = norm_remote(v.get("remote", ""))
                 proj = reg.match("", remote)
                 pushed = v.get("pushed", "")
@@ -1027,12 +1027,15 @@ def cmd_import(a) -> int:
                     "remote": None if conf else (remote or None), "branch": None if conf else (v.get("branch") or None),
                     "unpushed": int(m.group(1)) if m else 0, "no_remote": pushed in ("no-remote", "no-git"),
                     "dirty": int(v["dirty_files"]) if (v.get("dirty_files") or "").isdigit() else None,
-                    "size_mb": size_mb_of(v.get("size", "")), "last_commit": v.get("last_commit") or None,
+                    "size_mb": size_mb_of(v.get("size", "")),
+                    "last_commit": None if v.get("last_commit") in (None, "", "-", "no-git") else v["last_commit"],
                     "archived_at": v.get("moved_at") or None, "archived_from": f"~/CodeP/{v.get('name')}",
                     "verified": v.get("verified") or None, "imported_from": src, "made_by": f"cleanup:{machine}",
                 })
+                if pushed == "no-git":
+                    row["no_git"] = True
                 for k in ("pr", "merged"):
-                    if v.get(k):
+                    if v.get(k) and v[k] != "-":
                         row[k] = v[k]
                 judge(row, pol)
                 if path not in have:

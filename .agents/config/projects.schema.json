@@ -802,6 +802,34 @@
               "no-remote"
             ]
           }
+        },
+        "pr": {
+          "type": "string",
+          "description": "the pull request a clean-up opened for this copy's rescued work"
+        },
+        "merged": {
+          "type": "string"
+        },
+        "no_git": {
+          "type": "boolean",
+          "description": "an archived folder that was not a git repository"
+        },
+        "rescued": {
+          "type": "object",
+          "properties": {
+            "branch": {
+              "type": "string"
+            },
+            "sha": {
+              "type": "string"
+            },
+            "at": {
+              "type": "string"
+            },
+            "pr": {
+              "type": "string"
+            }
+          }
         }
       }
     },
