@@ -59,7 +59,7 @@ check() {  # [--heavy] [--json] → prints the verdict, returns room.py's exit
 
 verb="${1:-}"; shift || true
 case "$verb" in
-  -h|--help|"") sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; [ -n "$verb" ] && exit 0; exit 2 ;;
+  -h|--help|"") sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; [ -n "$verb" ] && exit 0; exit 2 ;;
   check) check "$@"; exit $? ;;
   log)
     n=20; [ "${1:-}" = --n ] && n="${2:-20}"

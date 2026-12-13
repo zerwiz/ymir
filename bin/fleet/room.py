@@ -28,6 +28,7 @@ heavy column):
 
 A limit nobody measured is not judged, and says so; an unmeasured machine is "unknown", never "room".
 """
+import calendar
 import concurrent.futures
 import hashlib
 import json
@@ -37,6 +38,11 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+
+# --help is answered before anything runs, by every entry script (bin/gates/help-line.py)
+if __name__ == "__main__" and sys.argv[1:2] in (["-h"], ["--help"]):
+    print(__doc__)
+    raise SystemExit(0)
 
 HERE_DIR = Path(__file__).resolve().parent
 MEASURE = HERE_DIR / "room_measure.py"
@@ -293,7 +299,7 @@ def claims(home):
 
         def ts(s):
             try:
-                return time.mktime(time.strptime(s, "%Y-%m-%dT%H:%M:%SZ")) - time.timezone
+                return calendar.timegm(time.strptime(s, "%Y-%m-%dT%H:%M:%SZ"))
             except (ValueError, TypeError):
                 return 0
 

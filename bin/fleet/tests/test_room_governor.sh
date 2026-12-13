@@ -79,6 +79,31 @@ if printf '%s' "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin); ass
   ok "the measurement says cores, load, memory and the agents by kind"
 else bad "measurement shape" "$out"; fi
 
+# ── 1b. how an agent is classified: its own env, its worktree, its executable — never a word in its arguments ──
+FAKEPROC="$TMP/proc"; mkdir -p "$FAKEPROC" "$TMP/sys" "$TMP/plain" "$TMP/.yggdrasil/rework-x"
+agent() {  # <pid> <comm> <argv0> <cwd> <environ>
+  local d="$FAKEPROC/$1"; mkdir -p "$d"
+  printf '%s (%s) S 1 %s 0 -1\n' "$1" "$2" "$1" >"$d/stat"
+  printf '%s\0--text\0the cloudroom thread brief\0' "$3" >"$d/cmdline"
+  printf '%b' "$5" >"$d/environ"
+  ln -s "$4" "$d/cwd"
+  printf 'VmRSS: 1024 kB\n' >"$d/status"
+}
+agent 100 pi     /usr/bin/pi            "$TMP/plain"               'HOME=/home/x\0'
+agent 101 claude /usr/bin/claude        "$TMP/.yggdrasil/rework-x" 'HOME=/home/x\0'
+agent 102 claude /usr/bin/claude        "$TMP/plain"               'ROOM_THREAD_ID=abc\0'
+agent 103 pi     /opt/cloudroom/bin/pi  "$TMP/plain"               'HOME=/home/x\0'
+out="$(ROOM_PROC="$FAKEPROC" ROOM_SYS="$TMP/sys" python3 -I "$ROOT/bin/fleet/room_measure.py")"
+if printf '%s' "$out" | python3 -c '
+import json,sys; d=json.load(sys.stdin); k={r["pid"]:r["kind"] for r in d["agents"]["list"]}
+assert k[100]=="other", k       # cloudroom only in its arguments (the word in a brief): not a thread
+assert k[101]=="ymir", k        # it stands in a Yggdrasil worktree
+assert k[102]=="cloudroom", k   # ROOM_THREAD_ID in its environment
+assert k[103]=="cloudroom", k   # the executable itself is Cloudroom’s
+assert d["agents"]["by_kind"]=={"cloudroom":2,"ymir":1,"other":1}, d["agents"]'; then
+  ok "an agent is a Cloudroom thread by its env or executable, a Ymir worker by its worktree, never by a word in its arguments"
+else bad "agent classification" "$out"; fi
+
 # ── 2. the governor's verdicts ───────────────────────────────────────────────
 out="$(YMIR_ROOM_FIXTURE="$TMP/calm.json" bash "$GOV" check 2>&1)"; rc=$?
 [ "$rc" = 0 ] && ok "a calm machine has room (exit 0)" || bad "calm rc $rc" "$out"
@@ -141,6 +166,37 @@ out="$(YMIR_SEAT=seat-a bash "$CLAIM" report task:fix-the-door --pr https://gith
 [ "$rc" = 0 ] && case "$out" in *'"done"'*'pull/7'*) true ;; *) false ;; esac && ok "--done closes the task with its PR" || bad "done" "$rc $out"
 out="$(YMIR_SEAT=seat-b bash "$CLAIM" take task:fix-the-door 2>&1)"; rc=$?
 [ "$rc" = 1 ] && ok "a finished task is not taken again" || bad "retake done" "$rc $out"
+
+# --done closes a task: or job: key only: a judged PR is reworked again, so closing it would lock the key
+bash "$CLAIM" take pr:o/r#7 --role judge --head aaaa111 >/dev/null 2>&1
+out="$(bash "$CLAIM" report pr:o/r#7 --role judge --done 2>&1)"; rc=$?
+[ "$rc" = 2 ] && case "$out" in *"task: or job: key only"*) true ;; *) false ;; esac \
+  && ok "--done is refused on a pr: key, naming task: (a judged PR is reworked again)" || bad "pr --done" "$rc $out"
+out="$(bash "$CLAIM" show pr:o/r#7 --role judge 2>&1)"; rc=$?
+[ "$rc" = 0 ] && case "$out" in *held*) true ;; *) false ;; esac \
+  && ok "the refused --done left the pr: claim open, not locked done" || bad "pr state after refusal" "$rc $out"
+out="$(YMIR_SEAT=seat-z bash "$CLAIM" take pr:o/r#7 --role judge --head bbbb222 2>&1)"; rc=$?
+[ "$rc" = 0 ] && ok "the next round of the same PR can be taken at a new head" || bad "rework take after refused --done" "$rc $out"
+
+# a claim's stamp is UTC wherever it is read: no hour lost or gained under DST (calendar.timegm, not mktime)
+dstz=""
+for z in Australia/Sydney America/Santiago Pacific/Auckland; do
+  [ "$(TZ="$z" python3 -c 'import time; print(1 if time.localtime().tm_isdst > 0 else 0)' 2>/dev/null)" = 1 ] && { dstz="$z"; break; }
+done
+cq="$TMP/home/state/claims/task_tz-check/coder"; mkdir -p "$(dirname "$cq")"
+stamp="$(date -u -d "@$(( $(date +%s) - 600 ))" +%Y-%m-%dT%H:%M:%SZ)"
+printf 'key=task:tz-check\nrole=coder\nstate=held\nseat=seat-a\nmachine=alpha\nstarted=%s\nheartbeat=%s\nupdated=%s\n' \
+  "$stamp" "$stamp" "$stamp" >"$cq"
+out="$(TZ="${dstz:-UTC}" YMIR_ROOM_FIXTURE="$TMP/calm.json" bash "$ROOM" board --json)"
+if [ -z "$dstz" ]; then
+  ok "no zone is in DST on this date, so the DST reading was not exercised (calendar.timegm reads no zone)"
+elif printf '%s' "$out" | python3 -c '
+import json,sys; d=json.load(sys.stdin)
+c=[x for x in d["claims"] if x["key"]=="task:tz-check"][0]
+assert c["state"]=="held", c
+assert 540 <= c["age_s"] <= 660, c["age_s"]'; then
+  ok "a claim's UTC stamp reads the same under DST ($dstz): held, ten minutes old — no hour lost"
+else bad "DST stamp" "$out"; fi
 
 # ── 5. tell-all, dry-run ─────────────────────────────────────────────────────
 printf '{"alpha":["w1:p1","w1:p2"],"beta":"herdr is not installed"}' >"$TMP/panes.json"

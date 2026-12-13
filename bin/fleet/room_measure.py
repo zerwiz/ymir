@@ -9,8 +9,10 @@ yet (`ssh <road> python3 - < room_measure.py`), so it reads nothing from the hom
 
 An agent is a harness ROOT process (claude, codex, pi, opencode, grok, kimi, hermes) whose parent is not a harness:
 a harness's own helpers are not agents. It is a Cloudroom thread when its environment carries ROOM_THREAD_ID or its
-command line names cloudroom; a Ymir worker when it stands in a Yggdrasil worktree (/.yggdrasil/); otherwise "other"
-(a person's own session, the helm). Every one of them costs the machine memory and CPU, so every one is counted.
+executable is Cloudroom's; a Ymir worker when it stands in a Yggdrasil worktree (/.yggdrasil/); otherwise "other"
+(a person's own session, the helm). The order matters: the thread's env, then the worktree, then the executable — a
+word in an argument (a brief, a document path) never makes a seat a thread. Every one of them costs the machine
+memory and CPU, so every one is counted.
 
 A value that cannot be read is null, never zero (a null is "not measured", a zero is a measurement).
 """
@@ -21,6 +23,11 @@ import socket
 import subprocess
 import sys
 import time
+
+# --help is answered before anything runs, by every entry script (bin/gates/help-line.py)
+if __name__ == "__main__" and sys.argv[1:2] in (["-h"], ["--help"]):
+    print(__doc__)
+    raise SystemExit(0)
 
 PROC = os.environ.get("ROOM_PROC", "/proc")
 SYS = os.environ.get("ROOM_SYS", "/sys")
@@ -194,10 +201,15 @@ def agents():
         for item in env.split("\0"):
             if item.startswith("ROOM_THREAD_ID="):
                 thread = item.split("=", 1)[1]
-        if thread or "cloudroom" in cmd.lower():
+        exe = (cmd.split(" ", 1)[0] if cmd else "").lower()
+        # The thread's own env says it first; a Ymir worker stands in a Yggdrasil worktree; only then does the
+        # executable name Cloudroom — a word in some argument (a brief, a path) does not make a seat a thread.
+        if thread:
             kind = "cloudroom"
         elif "/.yggdrasil/" in cwd:
             kind = "ymir"
+        elif "cloudroom" in exe:
+            kind = "cloudroom"
         else:
             kind = "other"
         rss = None

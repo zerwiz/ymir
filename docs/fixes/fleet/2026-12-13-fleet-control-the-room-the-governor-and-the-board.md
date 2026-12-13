@@ -16,8 +16,9 @@ start road refused on it. Two workers took the same task the same day, because a
 
 - **`bin/fleet/room_measure.py`** measures one machine from `/proc` and `/sys`: cores, load, the hottest CPU sensor,
   memory, swap, disk, every GPU (NVIDIA and AMD), and every agent: each harness root process, sorted as a Cloudroom
-  thread (`ROOM_THREAD_ID` in its environment), a Ymir worker (it stands in `/.yggdrasil/`) or other. Self-contained, so
-  it is piped over ssh to a machine whose pin does not carry it yet.
+  thread (`ROOM_THREAD_ID` in its environment, else its executable names Cloudroom), a Ymir worker (it stands in
+  `/.yggdrasil/`) or other — a word in some argument never makes a seat a thread. Self-contained, so it is piped over
+  ssh to a machine whose pin does not carry it yet.
 - **`bin/fleet/room.sh`** (`room.py`): this machine, `--fleet` (every machine in the home's registry with a builder
   budget and a road, measured in parallel, cached 60 s, a silent machine named), and `board` (the room plus every claim).
   The verdict is written once in `room.py`: a machine HOLDS new workers past 1.25 load per core, 90 °C, under 10 %
@@ -33,7 +34,8 @@ start road refused on it. Two workers took the same task the same day, because a
   `--wait-max`, and after 900 s (`YMIR_GOVERNOR_WAIT_MAX`) runs and says it ran past the governor: an update road that
   never moves is a worse outage than a hot machine.
 - **`bin/agents/claim.sh`**: a `task:<slug>` key for any task named in words; `report <key> --progress --pct --waiting --pr
-  [--done]` (only the holder; shipped when done, when a PR is named, or every 5 minutes at most); `take` records the
+  [--done]` (only the holder; `--done` closes a `task:` or `job:` key only; shipped when done, when a PR is named, or
+  every 5 minutes at most); `take` records the
   machine and the Cloudroom thread and accepts the board's fields (`--field task=… repo=… branch=…`); inside a Cloudroom
   thread the seat is `<host>:<thread>`, so two threads on one machine are two holders.
 - **`bin/fleet/tell-all.sh`** (`tell_all.py`): stop, pause, resume, report or any line to every agent, or every agent on
@@ -48,9 +50,10 @@ start road refused on it. Two workers took the same task the same day, because a
 
 ### Test
 
-`bash bin/fleet/tests/test_room_governor.sh` — 29 cases on a throwaway home and fixture measurements: the verdicts and
-their reasons, the machine named elsewhere, the unmeasured machine, governor start and a second taker refused, report
-and done, the board, tell-all's targets with a silent machine and an unlisted one, and eindri-start refusing on a held
+`bash bin/fleet/tests/test_room_governor.sh` — 34 cases on a throwaway home and fixture measurements: the verdicts and
+their reasons, the machine named elsewhere, the unmeasured machine, how an agent is classified from a fake `/proc`,
+governor start and a second taker refused, report and done, `--done` refused on a `pr:` key, a claim's stamp read under
+DST, the board, tell-all's targets with a silent machine and an unlisted one, and eindri-start refusing on a held
 machine. Also green: `tests/test_claims_ledger.sh` (31), `bin/agents/tests/test_sender_direct.sh` (48),
 `bin/engine/tests/test_heavy_slot.sh` (20), `bin/agents/tests/test_builder_budget.sh` (9),
 `bin/time/tests/test_saga_head.sh` (42). Live: `room.sh --fleet` measured all four machines over their roads;
@@ -66,3 +69,4 @@ machine. Also green: `tests/test_claims_ledger.sh` (31), `bin/agents/tests/test_
   `bin/engine/tests/test_update_loop_pin_road.sh`, `bin/engine/tests/test_update_loop_proof.sh`,
   `bin/forge/tests/test_local_ci.sh`
 - `docs/features/fleet-control-and-the-board.md`
+

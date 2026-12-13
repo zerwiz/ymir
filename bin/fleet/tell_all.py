@@ -17,6 +17,11 @@ import shutil
 import subprocess
 import sys
 
+# --help is answered before anything runs, by every entry script (bin/gates/help-line.py)
+if __name__ == "__main__" and sys.argv[1:2] in (["-h"], ["--help"]):
+    print(__doc__)
+    raise SystemExit(0)
+
 VERBS = {
     "stop": ("STOP (fleet control): finish the step you are on, commit your work on your own branch, write where you "
              "stopped on the board (bin/agents/claim.sh report <your task key> --progress \"stopped: <where>\"), and "

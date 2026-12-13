@@ -43,7 +43,7 @@ bin[132]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "brokk-update.sh","brokk-update.sh — back-compat alias.","tool","wired","keep",2,10,"unproven","forwards"
   "build-nice.sh","build-nice.sh — a build, a type-check, a test suite or a package step that never takes the machine.","tool","wired","keep",6,121,"unproven","own"
   "builder-budget.sh","builder-budget.sh — how many BUILDERS this machine may hold, and how many stand.","tool","wired","keep",4,190,"unproven","own"
-  "claim.sh","claim.sh — the fleet's claims ledger: one task, one holder, visible to every seat (plan 343.12).","tool","tested","keep",36,417,"tested","own"
+  "claim.sh","claim.sh — the fleet's claims ledger: one task, one holder, visible to every seat (plan 343.12).","tool","tested","keep",36,425,"tested","own"
   "claim_check.py","'''claim_check.py — what a reply claims, checked on the artifact before it is passed on (plan 387, phase 1).","tool","wired","keep",4,150,"unproven","exempt"
   "cmd-limit-lib.sh","cmd-limit-lib.sh — ONE number for how long a worker's single shell call may run.","lib","wired","keep",3,80,"unproven","-"
   "decision.py","'''decision.py — a decision is asked once (the engine of `decision.sh`, plan 388, on Urðr's store).","tool","wired","keep",1,329,"unproven","own"

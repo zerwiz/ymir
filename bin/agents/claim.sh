@@ -17,7 +17,7 @@
 #   claim.sh finish <job key> --field proof=…   # the receiver checked the artifact: state=done, never retaken
 #   claim.sh report <key> [--role <r>] [--progress "<words>"] [--pct <0-100>] [--waiting "<words>"] [--pr <url>]
 #                   [--done]                    # the holder tells the fleet board how far it is (plan 419 part 8);
-#                                               # --done closes the task (state=done, with its PR)
+#                                               # --done closes a task: or job: key (state=done, with its PR)
 #   take also accepts --field task=…, project=…, repo=…, branch=…, agent=… (what the board shows)
 #
 # Keys (the one grammar):
@@ -59,7 +59,7 @@ ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 STALE="${CLAIM_STALE_SECONDS:-7200}"
 SHIP_EVERY="${CLAIM_SHIP_EVERY:-1200}"
 
-usage() { sed -n '2,42p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'; }
 case "${1-}" in ""|-h|--help) usage; [ -n "${1-}" ] && exit 0; exit 2 ;; -v|-V|--version) echo "$VERSION"; exit 0 ;; esac
 
 now() { printf '%s' "${CLAIM_NOW:-$(date +%s)}"; }
@@ -303,6 +303,14 @@ case "$cmd" in
       case "$pair" in pct=*) v="${pair#pct=}"; [[ "$v" =~ ^[0-9]{1,3}$ ]] && [ "$v" -le 100 ] \
         || { echo "claim: --pct is a whole number from 0 to 100 (got $v)" >&2; exit 2; } ;; esac
     done
+    # Only a task: or job: key is CLOSED. A pr:, branch: or plan: claim is judged and reworked again, so marking it
+    # done would lock the same key against the next round (2026-12-13: a judged PR could never be reworked again).
+    if [ "$DONE" = 1 ]; then
+      case "$KEY" in
+        task:*|job:*) ;;
+        *) echo "claim: --done closes a task: or job: key only — $KEY is judged again, so report it with --progress and leave it open" >&2; exit 2 ;;
+      esac
+    fi
     [ "${#FIELDS[@]}" -gt 0 ] || [ "$DONE" = 1 ] || { echo "claim: report needs --progress, --pct, --waiting, --pr or --done" >&2; exit 2; }
     apply_fields "$f" || exit 2
     t="$(now)"; set_field "$f" updated "$(iso "$t")"; set_field "$f" heartbeat "$(iso "$t")"

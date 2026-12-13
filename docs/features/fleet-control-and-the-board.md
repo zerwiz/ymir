@@ -27,7 +27,7 @@ full, and two workers took the same task. Nothing counted Cloudroom threads, and
 | `bin/fleet/governor.sh check [--heavy]` | may a worker (or a heavy job) start here? exit 0 yes, 3 no, 4 not measured |
 | `bin/fleet/governor.sh start task:<slug> --task "<words>"` | the room check, then the claim: run it before you take work |
 | `bin/agents/claim.sh report <key> --progress "<words>" --pct 40` | tell the board how far you are |
-| `bin/agents/claim.sh report <key> --pr <url> --done` | close the task with its PR |
+| `bin/agents/claim.sh report task:<slug> --pr <url> --done` | close a `task:` or `job:` key with its PR (a `pr:` key is judged again, so it stays open) |
 | `bin/fleet/tell-all.sh --machine <host> pause` | pause every agent on one machine |
 | `bin/fleet/tell-all.sh --dry-run report` | list every agent a line would reach, and send nothing |
 | `bin/fleet/governor.sh log` | the governor's last holds on this machine |
