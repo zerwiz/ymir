@@ -59,8 +59,11 @@ def jev_scorer(env: Mapping[str, str]) -> Callable[[list[dict]], list[dict]]:
             if key:
                 child["JEV_LOCAL_API_KEY"] = key
         request = json.dumps({"causes": CAUSES, "risks": RISKS, "items": items})
-        done = subprocess.run([runtime, str(SCRIPT)], input=request, env=child, capture_output=True, text=True,
-                              timeout=1800, check=False)
+        try:
+            done = subprocess.run([runtime, str(SCRIPT)], input=request, env=child, capture_output=True,
+                                  text=True, timeout=1800, check=False)
+        except subprocess.TimeoutExpired as error:
+            raise ScanError(f"julia did not answer within {int(error.timeout)} seconds") from error
         verdicts = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
         if done.returncode != 0 and not verdicts:
             # The thrown error's own line, not the source line the runtime prints above the stack.

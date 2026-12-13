@@ -42,14 +42,22 @@ You need Node 22.18 or newer on each machine. The reader is
 | `ymir sessions ship` | any machine | Sends new lines to the heart. With no heart it says so and keeps them. |
 | `ymir sessions sync` | every machine, hourly | `collect` then `ship`. |
 | `ymir sessions score` | where julia is reachable, with the database | julia gives each failure a cause class and a risk. |
-| `ymir sessions nightly` | the heart, daily | `score`, then the digest: the three largest causes become one skuld ticket each and a lesson in the well. A cause that already has its ticket gets that night's counts as one comment a day. `--dry-run` writes neither. |
+| `ymir sessions nightly` | the heart, daily | `score`, then the digest: the three largest causes become one skuld ticket each and a lesson in the well. A cause that already has its ticket gets that night's counts as one comment a day. When julia does not answer, the tickets are filed unscored, by error kind, and the job still succeeds. `--dry-run` writes neither. |
 | `ymir sessions serve` | the heart | The read-only JSON API below. |
 
 ### Set it up on a fleet
 
-1. On the heart, create a Postgres database and put its address in the vault's `secrets/platform.env` as
-   `YMIR_SESSIONS_PG_URL=postgresql://<user>:<password>@127.0.0.1:5432/<database>`.
-   Run `ymir sessions migrate`; it creates the `agent_sessions` tables and is safe to repeat.
+1. The heart needs a Postgres database. With none of your own, raise the small one Ymir ships, on the heart,
+   from its installed runtime (loopback only, 256 MB). Name the password once and keep the address in the vault:
+
+   ```bash
+   pw=$(openssl rand -hex 24)
+   printf 'postgresql://ymir_sessions:%s@127.0.0.1:22091/ymir_sessions' "$pw" | bash ~/ymir-runtime/bin/vault/hodd-set.sh --stdin YMIR_SESSIONS_PG_URL
+   YMIR_SESSIONS_PG_PASSWORD="$pw" docker compose -f ~/ymir-runtime/deploy/compose/sessions-db.yaml up -d
+   ymir sessions migrate
+   ```
+
+   `migrate` creates the `agent_sessions` tables and is safe to repeat.
 2. Every other machine needs only its row in the fleet registry and ssh to the heart: `ship` sends the lines to the
    heart's pinned runtime. The database never leaves loopback and no other machine holds its password.
 3. For scoring, the default is this machine's own rail. A heart with no `julia-1` of its own names another
@@ -119,3 +127,6 @@ that recurs in three or more sessions, or a session that ended on an error, beco
   four-digit default.
 - 2026-12-13 — Eindri (sindri-plan-368), plan 368: a later night comments on the class's ticket; the scorer's door and
   key are also read from the hoard, with `LLAMA_SWAP_API_KEY` as the key's fallback. Source: the errand brief.
+- 2026-12-13 — the same Eindri: the shipped database for the heart (`deploy/compose/sessions-db.yaml`); tickets are filed
+  unscored when julia is silent; a seat no longer takes the shared vault's loopback address for its own. Source: the
+  helm's answer to the errand's question.

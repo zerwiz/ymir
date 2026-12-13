@@ -19,7 +19,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from ymir_runtime.sessions import api, collect, digest, reader, report, score, shell, store
+from ymir_runtime.sessions import api, cli, collect, digest, reader, report, score, ship, shell, store
 from ymir_runtime.sessions.common import ScanError
 
 NODE = shutil.which("node")
@@ -408,6 +408,50 @@ class StoreTest(unittest.TestCase):
         hostile = api.route(self.db, "/sessions/x';DROP TABLE agent_sessions.event;--/timeline", {})
         self.assertEqual(hostile["events"], [])
         self.assertEqual(self.counts()[0]["e"], 2)
+
+
+    def test_a_silent_julia_still_files_the_tickets_and_the_nightly_succeeds(self) -> None:
+        self.db.ingest([call("seat-a", n, error="timeout") for n in range(6)]
+                       + [call("seat-a", 9, error="unclassified")])
+        made: list[dict] = []
+
+        def tool(url: str, name: str, args: dict) -> str:
+            made.extend([args] if name in ("tickets_create", "remember") else [])
+            return {"tickets_create": "ticket ymir/8 created (#42)", "namespaces_list": "ymir"}.get(name, "")
+
+        def silent(env):
+            def run(items):
+                raise ScanError("julia did not answer: fetch failed")
+            return run
+
+        out = io.StringIO()
+        with mock.patch.object(score, "jev_scorer", silent), mock.patch.object(digest.mcp, "call", tool), \
+                mock.patch.object(digest.mcp, "door", lambda name, env: name), \
+                mock.patch.object(cli, "environment", lambda env: dict(self.env)), \
+                mock.patch("sys.stdout", out), mock.patch("sys.stderr", io.StringIO()):
+            self.assertEqual(cli.main(["nightly", "--days", "36500"]), 0)
+        self.assertIn("filed unscored", out.getvalue())
+        self.assertEqual([a["title"] for a in made], ["[sessions:unscored:timeout] agent tool calls keep failing: "
+                                                      "unscored:timeout"])
+        self.assertIn("unscored: julia did not answer", made[0]["description"])
+
+
+class RoadTest(Seat):
+    """The vault is the same on every seat, and the database address in it is the heart's loopback."""
+
+    def road(self, extra: dict, hoard: str):
+        env = {**self.env, **extra}
+        with mock.patch.object(ship, "secret", lambda e, name: e.get(name) or hoard), \
+                mock.patch.object(ship, "fleet", lambda e: {"heart": "the-heart", "hosts": {
+                    "the-heart": {"user": "u", "tailnet": "heart.test"}}}), \
+                mock.patch.object(ship, "Store") as database:
+            return ship.road(env), database.called
+
+    def test_a_seat_sends_over_ssh_and_the_heart_writes_directly(self) -> None:
+        url = "postgresql://u@127.0.0.1:1/d"
+        self.assertFalse(self.road({}, url)[1], "another seat never writes to the hoard's loopback address")
+        self.assertTrue(self.road({"YMIR_SEAT": "the-heart"}, url)[1])
+        self.assertTrue(self.road({"YMIR_SESSIONS_PG_URL": url}, "")[1])
 
 
 class FakeStore:
