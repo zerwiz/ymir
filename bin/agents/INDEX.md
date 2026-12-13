@@ -107,7 +107,7 @@ bin[127]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "skill-index.sh","skill-index.sh — Sága's sight over the crafts: one index of EVERY skill we","tool","tested","keep",5,554,"tested","stamped"
   "skill-smoke.sh","skill-smoke.sh — a skill whose commands no longer exist is a hallucination waiting for its reader (plan 350 D).","tool","wired","keep",1,94,"unproven","own"
   "skill-vendor-sync.sh","skill-vendor-sync.sh — keep imported third-party skill packs current.","tool","tested","keep",0,115,"tested","stamped"
-  "skill_rank.py","card:","tool","tested","keep",1,159,"tested","none"
+  "skill_rank.py","card:","tool","tested","keep",1,163,"tested","stamped"
   "spam-guard.sh","spam-guard.sh — a model that loops is a fault, and the agent holding the Gná arm hears of it.","tool","wired","keep",0,182,"no-caller","own"
   "surfaces.py","'''surfaces.py — read config/surfaces.yaml, the ONE register of Eir's surfaces (plan 278).","tool","wired","keep",5,55,"unproven","stamped"
   "syn-judge.sh","syn-judge.sh — the supervisor's JUDGEMENT: one model turn, through doors the house already carries.","tool","wired","keep",1,87,"unproven","own"
