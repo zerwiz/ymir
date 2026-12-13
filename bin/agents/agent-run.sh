@@ -31,7 +31,9 @@ have() { command -v "$1" >/dev/null 2>&1; }
 SCOPE=()
 if [ -x "$SCRIPT_DIR/../seat/agent-scope.sh" ] && [ "${YMIR_AGENT_SCOPE:-1}" != "0" ] && [ -z "${YMIR_CEILING_SCOPE:-}" ]; then
   _errand="$(printf '%s' "$AGENT" | tr -c 'A-Za-z0-9:_.-' '-')"
-  SCOPE=("$SCRIPT_DIR/../seat/agent-scope.sh" --ceiling --errand "agent-run-$_errand" --name "ymir-agent-run-$_errand-$$" --)
+  # the worktree link only for a run inside a linked worktree (its .git is a file); elsewhere the record names no tree
+  _cwd=/; [ -f "$PWD/.git" ] && _cwd="$PWD"
+  SCOPE=("$SCRIPT_DIR/../seat/agent-scope.sh" --ceiling --errand "agent-run-$_errand" --name "ymir-agent-run-$_errand-$$" --cwd "$_cwd" --)
 fi
 scoped() { [ "${#SCOPE[@]}" -gt 0 ] && SCOPE[5]="ymir-agent-run-$_errand-$$-$1"; }   # <n>: one unit name per scope
 

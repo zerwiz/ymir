@@ -301,14 +301,24 @@ def idle_victims(lead: int, members: set[int]) -> set[int]:
     return victims - chain
 
 
-def pane_status(agents_file: str) -> dict[str, str]:
+# A pane herdr LISTED with one of these is positively not working, and only then may the idle clock run (#1140 judge,
+# round 1). A pane herdr does not list (a tmux seat, an agent-run with no pane), a record with no pane, or an agents
+# file that is missing, empty or unreadable is UNKNOWN, and an unknown worker is treated as working: untouched.
+NOT_WORKING = ("idle", "done")
+
+
+def pane_status(agents_file: str) -> dict[str, str] | None:
+    """{pane: status} from herdr's agent list, or None when the list could not be read (status unknown)."""
     if not agents_file:
-        return {}
+        return None
     try:
         import json
-        return {a.get("pane_id") or "": a.get("agent_status") or "" for a in json.load(open(agents_file)) or []}
+        rows = json.load(open(agents_file))
+        if not isinstance(rows, list):
+            return None
+        return {a.get("pane_id") or "": a.get("agent_status") or "" for a in rows if isinstance(a, dict)}
     except Exception:
-        return {}
+        return None
 
 
 def last_report(rec: dict, status_dirs: list[str]) -> float:
@@ -366,8 +376,10 @@ def worker_procs(rec: dict, members: set[int], me: set[int]) -> set[int]:
             continue
     # the worktree link: an ORPHAN or a BROWSER of this user whose working directory is the worker's git worktree and
     # that started after the worker did (Chromium overwrites its environment block, but it keeps its cwd)
+    # Only a LINKED worktree counts (its .git is a file): a primary checkout or the pin (a .git directory) is shared
+    # by the operator and every session, and a process started there is never the worker's (#1140 judge, round 1).
     cwd = os.path.realpath(rec.get("cwd") or "/")
-    if cwd not in ("/", os.path.realpath(os.path.expanduser("~"))) and os.path.lexists(os.path.join(cwd, ".git")):
+    if cwd not in ("/", os.path.realpath(os.path.expanduser("~"))) and os.path.isfile(os.path.join(cwd, ".git")):
         born = float(rec.get("started") or 0) - 1
         hz, btime = os.sysconf("SC_CLK_TCK"), boot_time()
         for pid, pp in ppid.items():
@@ -469,11 +481,17 @@ def scopes(argv: list[str]) -> int:
         if not lead:
             victims, verdict, why = sorted(procs), "ended", "the worker is gone; what it left is stopped"
         else:
-            st = panes.get(rec.get("pane") or "", "")
+            pane = rec.get("pane") or ""
+            st = panes.get(pane) if (panes is not None and pane) else None
             if st == "working":
                 if not dry:
                     os.utime(rec["path"])   # the last sweep that saw it working counts as a report
                 rows.append((unit, rec.get("errand", ""), "working", 0, "the agent is working — untouched"))
+                continue
+            if st not in NOT_WORKING:
+                why = ("no pane is recorded" if not pane else "the agent list could not be read" if panes is None
+                       else f"herdr does not list {pane}" if st is None else f"herdr says {st}")
+                rows.append((unit, rec.get("errand", ""), "unknown", 0, f"{why} — not known idle, untouched"))
                 continue
             quiet = now - last_report(rec, status_dirs)
             if quiet < idle_secs:

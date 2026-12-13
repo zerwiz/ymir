@@ -11,8 +11,11 @@
 #   · a browser that leaves the cgroup for a scope of its own (Chromium does) is still found, by its parent
 #   · ENDED: when the lead is gone, everything left in the scope is stopped, and an orphan that left both the cgroup
 #     and its parent is found by its environment (YMIR_CEILING_SCOPE); the empty record goes
+#   · a status that is not known (no pane, a pane herdr does not list, an empty or unreadable agents file) is never
+#     read as idle: everything is left running
 #   · a browser that cleared its environment and lost its parent is found by the worker's worktree (its cwd) — but
-#     an older one in the same worktree, started before the worker, is not
+#     an older one in the same worktree, started before the worker, is not, and a primary checkout (a .git
+#     directory) is never taken as a worker's worktree
 #   · `scopes stop <errand>` (the seat closed) empties that errand's scope and no other
 #   · agent-scope.sh adopt puts an already-running process and its children in a ceiling scope
 # Fenced: the records live in the test's temp dir; only processes this test started, inside scopes this test made,
@@ -126,6 +129,27 @@ python3 "$E" scopes reap --idle-secs 0 --agents "$TMP/agents.json" --grace 1 >"$
 up "$browser" && up "$daemon" && up "$server" && grep -q '"working",0' "$TMP/out.working" && ok "a working pane is left alone" \
   || bad "working: $(cat "$TMP/out.working")"
 
+# an UNKNOWN status is never read as idle (#1140 judge, round 1): a record with no pane, a pane herdr does not list
+# (a tmux seat), and an agents file that is empty or unreadable all leave everything running, even past the idle time
+rec="$TMP/records/$u1.scope"; cp "$rec" "$TMP/rec.kept"
+unknown_kept() {  # <name> <agents file> — the reap at idle 0 must stop nothing
+  python3 "$E" scopes reap --idle-secs 0 --agents "$2" --grace 1 >"$TMP/out.unknown"
+  sleep 0.3
+  up "$browser" && up "$daemon" && up "$server" && grep -q '"unknown",0' "$TMP/out.unknown" && ok "UNKNOWN is untouched: $1" \
+    || bad "unknown ($1): $(cat "$TMP/out.unknown")"
+}
+printf '[{"pane_id":"pane-%s","agent_status":"idle"}]' "$$" >"$TMP/agents.json"
+sed 's/^pane=.*/pane=/' "$TMP/rec.kept" >"$rec"
+unknown_kept "a record with no pane" "$TMP/agents.json"
+sed 's/^pane=.*/pane=tmux:ymir:t/' "$TMP/rec.kept" >"$rec"
+unknown_kept "a tmux pane herdr does not list" "$TMP/agents.json"
+cp "$TMP/rec.kept" "$rec"
+: >"$TMP/agents.empty"
+unknown_kept "an empty agents file" "$TMP/agents.empty"
+printf 'herdr: timed out\n' >"$TMP/agents.bad"
+unknown_kept "an unreadable agents file" "$TMP/agents.bad"
+unknown_kept "no agents file at all" "$TMP/agents.none"
+
 # IDLE: the agent stays, what it started goes
 printf '[{"pane_id":"pane-%s","agent_status":"idle"}]' "$$" >"$TMP/agents.json"
 python3 "$E" scopes reap --idle-secs 3600 --agents "$TMP/agents.json" --grace 1 >"$TMP/out.fresh"
@@ -154,6 +178,24 @@ up "$older" && ok "a browser in the same worktree that started BEFORE the worker
 wait_for '! systemctl --user is-active -q "$u1.scope"'
 python3 "$E" scopes reap >/dev/null
 [ ! -e "$TMP/records/$u1.scope" ] && ok "the empty scope's record is removed" || bad "record left: $(ls "$TMP/records")"
+
+# the worktree link takes only a LINKED worktree (#1140 judge, round 1): a worker whose record names a primary
+# checkout (a .git directory) ends, and an orphan browser of the operator's started there after it is left alone
+mkdir -p "$TMP/repo/.git"
+ur="ymir-test-repo-$$"
+"$S" --errand "r-$$" --cwd "$TMP/repo" --name "$ur" -- sleep 918 >/dev/null 2>&1 & r=$!
+MINE+=("$r")
+wait_for '[ -s "$TMP/records/$ur.scope" ]' && wait_for 'case "$(cg "$r")" in */"$ur.scope") true ;; *) false ;; esac'
+CGS+=("$(cg "$r")")
+sleep 1.2
+(cd "$TMP/repo" && env -i setsid -f "$TMP/chrome-headless-shell" 933 </dev/null >/dev/null 2>&1)
+wait_for '[ -n "$(pgrep -f "^$TMP/chrome-headless-shell 933")" ]'; shared="$(pgrep -f "^$TMP/chrome-headless-shell 933")"; MINE+=("$shared")
+kill -9 "$r"; wait "$r" 2>/dev/null
+python3 "$E" scopes reap --grace 1 >"$TMP/out.repo"
+sleep 0.5
+up "$shared" && ok "ENDED: a browser in a primary checkout (a .git directory) is not linked to the worker" \
+  || bad "the shared checkout's browser was stopped: $(cat "$TMP/out.repo")"
+kill "$shared" 2>/dev/null
 
 # `scopes stop <errand>`: the seat closed — that errand's scope only
 u2="ymir-test-a-$$"; u3="ymir-test-b-$$"
