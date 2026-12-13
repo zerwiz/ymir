@@ -15,5 +15,7 @@
 #   breaker.sh errand <id> --worktree <dir>     14 the same tool call 3 times in a row · 13 over budget
 #   breaker.sh end <loop> <goal> success|no-op|blocked|budget|escalated
 #   breaker.sh reset <goal> · report [--days N]
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'breaker.sh — the circuit breaker every loop shares (plan 304 phase 4).'; exit 0 ;; esac; fi
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PYTHONPATH="$ROOT/src${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m ymir_runtime.breaker "$@"
