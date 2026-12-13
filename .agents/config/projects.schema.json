@@ -760,6 +760,13 @@
         "missing": {
           "type": "boolean"
         },
+        "worktrees": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "the linked worktrees that hang on this copy: their detached HEADs count as its unpushed work, and it is never removed or moved while any of them exists"
+        },
         "mounted": {
           "type": "boolean"
         },

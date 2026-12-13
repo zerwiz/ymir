@@ -62,6 +62,7 @@ SECRET_OK = (".env.example", ".env.sample", ".env.template", "*.example")
 SECRET_TEXT = re.compile(rb"-----BEGIN [A-Z ]*PRIVATE KEY-----|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|"
                          rb"sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|xox[abpr]-[A-Za-z0-9-]{10,}|glpat-[A-Za-z0-9_-]{20}")
 RESCUE_MAX_BYTES = 5 * 1024 * 1024
+PUSH_SCAN_MAX_COMMITS = 500          # a rescue scans every commit it would push, up to this many; beyond it a person looks
 CONFIDENTIAL_VIS = {"confidential", "nda", "vault", "secret", "nda-vault"}
 DEFAULT_POLICY = {"idle_days": 21, "build_idle_days": 7, "rescue_quiet_hours": 24,
                   "min_free_gb": float(os.environ.get("PROJECTS_MIN_FREE_GB", "40")), "roots": {}, "archive": {}}
@@ -105,6 +106,15 @@ def run(args: list[str], cwd: str | None = None, timeout: int = 60, inp: str | N
         return r.returncode, (r.stderr if stderr else r.stdout)
     except (OSError, subprocess.TimeoutExpired):
         return 127, ""
+
+
+def run_b(args: list[str], timeout: int = 60) -> tuple[int, bytes]:
+    """run(), but binary: a blob's bytes are what a secret scan must read (`text=True` cannot decode every blob)."""
+    try:
+        r = subprocess.run(args, capture_output=True, timeout=timeout)
+        return r.returncode, r.stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return 127, b""
 
 
 def git(path: str, *args: str, timeout: int = 60, env: dict | None = None) -> tuple[int, str]:
@@ -426,6 +436,37 @@ def kind_of(path: str, gitpath: str, machine: str, pol: dict, reg: Registry, pro
     return "scratch"
 
 
+def linked_worktrees(path: str) -> list[dict]:
+    """The worktrees linked to this repository, other than the copy itself (`git worktree list --porcelain`).
+
+    Their `.git` is a file pointing into this repository, and their commits live in ITS object store — so removing the
+    repository strands them and loses what they hold (judge, probe B)."""
+    rc, out = git(path, "worktree", "list", "--porcelain", timeout=60)
+    if rc != 0:
+        return []
+    rows: list[dict] = []
+    cur: dict | None = None
+    for line in out.splitlines():
+        if line.startswith("worktree "):
+            if cur:
+                rows.append(cur)
+            cur = {"path": line[len("worktree "):]}
+        elif cur is None:
+            continue
+        elif line.startswith("HEAD "):
+            cur["HEAD"] = line[len("HEAD "):]
+        elif line.startswith("branch "):
+            cur["branch"] = line[len("branch "):]
+        elif line.strip() == "detached":
+            cur["detached"] = True
+        elif line.startswith(("locked", "prunable")):
+            cur[line.split()[0]] = line.partition(" ")[2] or True
+    if cur:
+        rows.append(cur)
+    here = os.path.realpath(path)
+    return [w for w in rows if os.path.realpath(w.get("path") or "") != here]
+
+
 def inspect(path: str, machine: str, pol: dict, reg: Registry, prev: dict | None, sizes: bool) -> dict | None:
     path = os.path.realpath(path)
     gitpath = os.path.join(path, ".git")
@@ -454,14 +495,19 @@ def inspect(path: str, machine: str, pol: dict, reg: Registry, prev: dict | None
         if rc == 0 and len(lr.split()) == 2:
             behind, ahead = (int(x) for x in lr.split())
     has_remote_refs = bool(git(path, "for-each-ref", "--count=1", "refs/remotes", timeout=10)[1].strip())
+    not_on_remotes = ["--not", "--remotes"] if has_remote_refs else []
     scope = ["HEAD"] if kind == "worktree" else ["HEAD", "--branches"]
     if head:
-        if has_remote_refs:
-            unpushed = int(git(path, "rev-list", "--count", *scope, "--not", "--remotes", timeout=60)[1].strip() or 0)
-        else:
-            unpushed = int(git(path, "rev-list", "--count", *scope, timeout=60)[1].strip() or 0)
+        unpushed = int(git(path, "rev-list", "--count", *scope, *not_on_remotes, timeout=60)[1].strip() or 0)
     else:
         unpushed = 0
+    # A linked worktree's DETACHED HEAD is work of this repository, held in its object store: `--branches` cannot see it,
+    # so the repository would be judged as holding nothing and deleted under it (judge, probe B).
+    linked = [] if kind == "worktree" else linked_worktrees(path)
+    for w in linked:
+        if w.get("detached") and w.get("HEAD"):
+            rc, n = git(path, "rev-list", "--count", w["HEAD"], *not_on_remotes, timeout=60)
+            unpushed += int(n.strip() or 0) if rc == 0 else 0
     rc, st = git(path, "status", "--porcelain=v1", "--ignore-submodules=dirty", timeout=120)
     dirty = len([l for l in st.splitlines() if l.strip()]) if rc == 0 else None
     stashes = 0
@@ -505,6 +551,8 @@ def inspect(path: str, machine: str, pol: dict, reg: Registry, prev: dict | None
         "landed": landed, "size_mb": size, "build_mb": build_mb, "builds": builds, "measured_at": measured,
         "last_commit": last_commit, "last_touch": touch, "made_by": made_by(path, branch, kind),
     }
+    if linked:
+        row["worktrees"] = [w["path"] for w in linked]
     if prev:
         for k in ("claim", "archived_from", "archived_at", "imported_from", "rescued"):
             if prev.get(k):
@@ -640,8 +688,11 @@ def ssh_opts() -> list[str]:
     return [l for l in out.splitlines() if l] or ["-o", "BatchMode=yes", "-o", "ConnectTimeout=6"]
 
 
-REMOTE_CMD = ("bash -lc 'for d in ~/ymir-runtime ~/ymir; do [ -x $d/bin/records/projects.sh ] && "
-              "grep -q project_copies $d/bin/records/projects.sh && exec nice -n 19 ionice -c3 $d/bin/records/projects.sh scan --print {extra}; done; "
+REMOTE_CMD = ("bash -lc 'low() { if [ -x \"$1/bin/agents/build-nice.sh\" ]; then exec \"$1/bin/agents/build-nice.sh\" -- \"$1/bin/records/projects.sh\" scan --print {extra}; "
+              "elif command -v ionice >/dev/null 2>&1; then exec nice -n 19 ionice -c3 \"$1/bin/records/projects.sh\" scan --print {extra}; "
+              "else exec nice -n 19 \"$1/bin/records/projects.sh\" scan --print {extra}; fi; }; "
+              "for d in ~/ymir-runtime ~/ymir; do [ -x \"$d/bin/records/projects.sh\" ] && "
+              "grep -q project_copies \"$d/bin/records/projects.sh\" && low \"$d\"; done; "
               "echo no-ledger-scan >&2; exit 127'")
 
 
@@ -1185,6 +1236,86 @@ def gh_slug(remote: str | None) -> str:
     return ""
 
 
+def push_remote(path: str, proj: dict | None) -> tuple[str, str]:
+    """The remote a rescue may push to, and its URL: the one that names the project's registered remote.
+
+    It is never merely the first name `git remote` prints — that list is alphabetical, so a `fork` sorts before `origin`
+    and the rescue went to the fork (judge, probe A). No registered match means no push at all: the copy is kept and
+    the reason is named."""
+    rc, out = git(path, "remote", "-v", timeout=10)
+    urls: dict[str, str] = {}
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[0] not in urls:
+            urls[parts[0]] = parts[1]
+    if not urls:
+        return "", ""
+    wanted = set(Registry.slugs(proj)) if proj else set()
+    if wanted:
+        hit = sorted(n for n, u in urls.items() if norm_remote(u) in wanted)
+        if hit:
+            name = "origin" if "origin" in hit else hit[0]
+            return name, urls[name]
+        return "", ""
+    if "origin" in urls:
+        return "origin", urls["origin"]
+    if len(urls) == 1:
+        name = next(iter(urls))
+        return name, urls[name]
+    return "", ""
+
+
+def commit_offenders(path: str, ref: str) -> list[str]:
+    """What one commit adds that must never be pushed: a secret-shaped name, a secret-shaped string, a blob over 5 MB."""
+    rc, out = git(path, "diff-tree", "--no-commit-id", "-m", "--root", "-r", "--name-only", "--diff-filter=d", "-z",
+                  ref, timeout=120)
+    if rc != 0:
+        return []
+    short = ref[:8]
+    bad: list[str] = []
+    for f in out.split("\0"):
+        if not f:
+            continue
+        if secret_name(f):
+            bad.append(f"{f} (secret-shaped name, in {short})")
+            continue
+        rc, size = git(path, "cat-file", "-s", f"{ref}:{f}", timeout=30)
+        try:
+            n = int(size.strip())
+        except ValueError:
+            continue                     # a submodule or a path this commit deletes: no blob to read
+        if n > RESCUE_MAX_BYTES:
+            bad.append(f"{f} (over 5 MB, in {short})")
+            continue
+        rc, blob = run_b(["git", "-C", path, "cat-file", "blob", f"{ref}:{f}"], timeout=60)
+        if rc == 0 and SECRET_TEXT.search(blob):
+            bad.append(f"{f} (holds a secret-shaped string, in {short})")
+    return bad
+
+
+def push_scan(path: str, refs: list[str], out: list[str]) -> bool:
+    """True when every commit those refs would carry past the remotes is clean of a secret or a big file.
+
+    The rescue pushes COMMITTED work as well as the uncommitted files `rescue_files()` already judges, so the scan runs
+    over the commits themselves — otherwise a committed `.env` holding a token reaches the remote (judge, probe A)."""
+    rc, listed = git(path, "rev-list", *refs, "--not", "--remotes", timeout=600)
+    if rc != 0:
+        out.append("  REFUSED: the commits a push would carry could not be listed; nothing was pushed and the copy is kept")
+        return False
+    shas = [s for s in listed.split() if s]
+    if len(shas) > PUSH_SCAN_MAX_COMMITS:
+        out.append(f"  REFUSED: {len(shas)} commit(s) are on no remote, more than the scan's {PUSH_SCAN_MAX_COMMITS}; "
+                   f"a person must look before they are pushed; nothing was pushed and the copy is kept")
+        return False
+    for c in shas:
+        bad = commit_offenders(path, c)
+        if bad:
+            out.append(f"  REFUSED to push committed work holding a secret or a big file: {', '.join(bad[:5])}"
+                       + (" …" if len(bad) > 5 else "") + "; nothing was pushed and the copy is kept")
+            return False
+    return True
+
+
 def rescue(r: dict, machine: str, reg: Registry, apply: bool, out: list[str]) -> bool:
     """Commit a copy's work onto a cleanup branch WITHOUT touching it: a temporary index, `commit-tree`, and a push of
     that commit. The copy's working tree, index and current branch stay exactly as they were."""
@@ -1193,9 +1324,11 @@ def rescue(r: dict, machine: str, reg: Registry, apply: bool, out: list[str]) ->
     take, skip = rescue_files(path) if (r.get("dirty") or 0) else ([], [])
     proj = reg.by_id.get(r.get("project") or "")
     rule = str((proj or {}).get("delivery") or "operator-merges")
-    remote_name = (git(path, "remote", timeout=10)[1].split() or [""])[0]
+    remote_name, remote_url = push_remote(path, proj)
     if not remote_name:
-        out.append(f"keep    {path} — work on no remote (no remote to push to); a person must say where it goes")
+        remotes = ", ".join(git(path, "remote", timeout=10)[1].split()) or "none"
+        out.append(f"keep    {path} — its remotes ({remotes}) do not name the project's registered remote; "
+                   f"a fork is never pushed to, so a person must say where the work goes")
         return False
     if (r.get("stashes") or 0):
         out.append(f"note    {path} — {r['stashes']} stash(es) are not pushed by the rescue; it stays kept")
@@ -1235,6 +1368,8 @@ def rescue(r: dict, machine: str, reg: Registry, apply: bool, out: list[str]) ->
         if not sha:
             out.append(f"  FAILED to build the rescue commit in {path}; nothing changed, it is kept")
             return False
+    if not push_scan(path, [sha], out):
+        return False
     rc, err = run(["git", "-C", path, "push", "-q", remote_name, f"{sha}:refs/heads/{branch}"], timeout=300, stderr=True)
     if rc != 0:
         out.append(f"  PUSH REFUSED for {path} → {branch}: {(err.strip().splitlines() or ['?'])[-1][:200]}; nothing was deleted")
@@ -1249,9 +1384,12 @@ def rescue(r: dict, machine: str, reg: Registry, apply: bool, out: list[str]) ->
             n = git(path, "rev-list", "--count", b, "--not", "--remotes", timeout=30)[1].strip()
             if n and int(n) > 0:
                 tgt = f"{branch}-{re.sub(r'[^A-Za-z0-9._-]', '-', b)}"
+                if not push_scan(path, [f"refs/heads/{b}"], out):
+                    out.append(f"  NOT pushed {b} → {tgt}")
+                    continue
                 ok = run(["git", "-C", path, "push", "-q", remote_name, f"refs/heads/{b}:refs/heads/{tgt}"], timeout=300)[0] == 0
                 out.append(f"  {'pushed' if ok else 'FAILED to push'} {b} → {tgt}")
-    rem = norm_remote(git(path, "remote", "get-url", remote_name, timeout=10)[1])
+    rem = norm_remote(remote_url)
     slug = gh_slug(rem)
     pr = ""
     if slug:
@@ -1269,6 +1407,20 @@ def rescue(r: dict, machine: str, reg: Registry, apply: bool, out: list[str]) ->
     return True
 
 
+def keep_worktrees(path: str, out: list[str], verb: str) -> bool:
+    """True when it is safe to take this repository away: nothing else hangs on it.
+
+    A linked worktree's `.git` is a pointer into this repository and its commits live in ITS object store, so removing
+    the repository strands the worktree and loses what it holds (judge, probe B). Every rmtree of a repository asks
+    this first — remove_copy and archive_copy both."""
+    linked = linked_worktrees(path)
+    if not linked:
+        return True
+    out.append(f"  KEPT {path} — {len(linked)} linked worktree(s) hang on it ({linked[0]['path']}"
+               + (" …" if len(linked) > 1 else "") + f"); {verb} would strand their work")
+    return False
+
+
 def remove_copy(r: dict, out: list[str]) -> bool:
     path = r["path"]
     if r.get("kind") == "worktree":
@@ -1281,6 +1433,8 @@ def remove_copy(r: dict, out: list[str]) -> bool:
         if br and br != "detached":
             git(main, "branch", "-d", br, timeout=30)      # -d, never -D: an unmerged branch stays
         return True
+    if not keep_worktrees(path, out, "deleting it"):
+        return False
     shutil.rmtree(path)
     return True
 
@@ -1304,6 +1458,8 @@ def archive_copy(r: dict, drive: dict, machine: str, out: list[str]) -> str | No
         return None
     if git(dest, "rev-parse", "HEAD", timeout=30)[1].strip() != git(src, "rev-parse", "HEAD", timeout=30)[1].strip():
         out.append(f"  FAILED: the copy's HEAD differs at {dest}; the source is kept")
+        return None
+    if not keep_worktrees(src, out, "archiving it"):
         return None
     shutil.rmtree(src)
     return dest

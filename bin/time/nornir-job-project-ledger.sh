@@ -23,8 +23,15 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n'
 set -u
 ROOT="$(readlink -f "$(dirname "${BASH_SOURCE[0]}")/../..")"
 P="$ROOT/bin/records/projects.sh"
-# low priority, CPU and disk: a scan walks every repository and must never crowd a busy machine
-low() { if [ -x "$ROOT/bin/agents/build-nice.sh" ]; then "$ROOT/bin/agents/build-nice.sh" -- "$@"; else nice -n 19 ionice -c3 "$@"; fi; }
+# low priority, CPU and disk: a scan walks every repository and must never crowd a busy machine.
+# `ionice` is Linux-only, so it is used only where it exists: on a seat without it (macOS) the round still runs
+# (RULES/05: a GNU-only caller may fall, never rise). The seat's own build-nice.sh is preferred, because it also
+# knows the darwin road.
+low() {
+  if [ -x "$ROOT/bin/agents/build-nice.sh" ]; then "$ROOT/bin/agents/build-nice.sh" -- "$@"
+  elif command -v ionice >/dev/null 2>&1; then nice -n 19 ionice -c3 "$@"
+  else nice -n 19 "$@"; fi
+}
 low timeout 3600 bash "$P" scan || { printf 'project-ledger: the scan failed\n' >&2; exit 1; }
 # shellcheck source=/dev/null
 . "$ROOT/bin/vault/hoard-lib.sh"

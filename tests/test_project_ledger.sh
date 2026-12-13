@@ -194,5 +194,93 @@ doc = yaml.safe_load(open(sys.argv[2]))
 jsonschema.validate(doc, {"$ref": "#/$defs/copies_ledger", "$defs": s["$defs"]})
 E
 
+# ── the judge's rework items (PR 1148, round 2) ─────────────────────────────────────────────────
+# item 5: `ionice` is Linux-only, so both places that lower the scan's priority must guard it.
+python3 - "$ROOT/bin/records/project_copies.py" <<'P'; ok "REMOTE_CMD guards ionice and prefers the seat's build-nice.sh" $?
+import importlib.util, re, sys
+spec = importlib.util.spec_from_file_location("pc", sys.argv[1]); pc = importlib.util.module_from_spec(spec); spec.loader.exec_module(pc)
+c = pc.REMOTE_CMD
+assert "build-nice.sh" in c, c
+assert c.count("ionice") == 2, c                                   # the guard, and the one call it guards
+assert re.search(r"command -v ionice[^;]*; then exec nice -n 19 ionice -c3", c), c
+assert "else exec nice -n 19" in c, c                              # a road that needs no ionice at all
+P
+# a PATH with bash/grep/nice and NO ionice is the macOS seat: the remote scan must still answer
+mkdir -p "$T/nopath" "$T/seat/ymir/bin/records"
+for t in bash sh grep nice cat; do ln -sf "$(command -v "$t")" "$T/nopath/$t"; done
+cat >"$T/seat/ymir/bin/records/projects.sh" <<'E'
+#!/usr/bin/env bash
+# project_copies   (the fleet scan looks for this word in the seat's door)
+printf '%s' '{"seat": "no-ionice"}'
+E
+chmod +x "$T/seat/ymir/bin/records/projects.sh"
+cmd="$(python3 - "$ROOT/bin/records/project_copies.py" <<'P'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("pc", sys.argv[1]); pc = importlib.util.module_from_spec(spec); spec.loader.exec_module(pc)
+print(pc.REMOTE_CMD.replace("{extra}", ""))
+P
+)"
+out="$(env -i HOME="$T/seat" PATH="$T/nopath" "$(command -v bash)" -lc "$cmd" 2>/dev/null)"
+[ "$out" = '{"seat": "no-ionice"}' ]; ok "the remote scan still answers on a seat with no ionice" $?
+lowfn="$(sed -n '/^low() {/,/^}/p' "$ROOT/bin/time/nornir-job-project-ledger.sh")"
+[ -n "$lowfn" ]; ok "the daily round's low() is found" $?
+out="$(env -i ROOT="$T/seat" PATH="$T/nopath" "$(command -v bash)" -c "$lowfn; low bash -c 'echo ran-low'" 2>/dev/null)"
+[ "$out" = "ran-low" ]; ok "the daily round's low() runs where ionice is absent" $?
+
+# item 1: a copy with a `fork` remote that sorts BEFORE `origin` — the rescue must still go to origin
+# (the registered remote), never to the alphabetically first name `git remote` prints.
+git init -q --bare "$T/fork.git"
+git clone -q "$T/origin.git" "$HOME/work/tworemote" 2>/dev/null
+git -C "$HOME/work/tworemote" remote add aaa "$T/fork.git"
+echo t >"$HOME/work/tworemote/t.txt"; git -C "$HOME/work/tworemote" add t.txt
+git -C "$HOME/work/tworemote" commit -qm two-remote; old "$HOME/work/tworemote"
+python3 - "$ROOT/bin/records/project_copies.py" "$HOME/work/tworemote" "$T/origin.git" <<'P'; ok "the rescue's remote is the registered one, not the first listed" $?
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("pc", sys.argv[1]); pc = importlib.util.module_from_spec(spec); spec.loader.exec_module(pc)
+reg = {"id": "alpha", "remote": sys.argv[3], "git": {"host": "example.invalid", "owner": "x", "repo": "alpha"}}
+name, url = pc.push_remote(sys.argv[2], reg)
+assert name == "origin" and url.endswith("origin.git"), (name, url)
+name, url = pc.push_remote(sys.argv[2], {"id": "other", "git": {"host": "example.invalid", "owner": "y", "repo": "other"}})
+assert name == "", (name, url)                                   # no registered match: no push at all
+P
+
+# item 3: a COMMITTED .env holding a GitHub token — the rescue must refuse to push it.
+git clone -q "$T/origin.git" "$HOME/work/leaky" 2>/dev/null
+printf 'TOKEN=%s\n' 'ghp_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' >"$HOME/work/leaky/.env"
+git -C "$HOME/work/leaky" add -f .env; git -C "$HOME/work/leaky" commit -qm leaky; old "$HOME/work/leaky"
+
+# item 2: a repository whose linked worktree lives OUTSIDE it, holding a detached commit nobody pushed
+git init -q --bare "$T/two.git"
+git clone -q "$T/two.git" "$HOME/work/host2" 2>/dev/null
+git -C "$HOME/work/host2" commit -q --allow-empty -m base; git -C "$HOME/work/host2" push -q origin main
+git -C "$HOME/work/host2" remote set-head origin main >/dev/null 2>&1
+git -C "$HOME/work/host2" worktree add -q --detach "$T/outside-wt" HEAD
+echo d >"$T/outside-wt/det.txt"; git -C "$T/outside-wt" add det.txt
+git -C "$T/outside-wt" commit -qm detached-work; old "$HOME/work/host2"
+
+bash "$P" scan >/dev/null 2>&1
+py "r=R['$(real "$HOME/work/host2")']; assert r['unpushed']>=1 and '$T/outside-wt' in (r.get('worktrees') or []) and r['state']!='safe-to-delete', r"; ok "a linked worktree's detached commit counts as the repository's unpushed work" $?
+python3 - "$ROOT/bin/records/project_copies.py" "$HOME/work/host2" "$T/outside-wt" <<'P'; ok "a repository with a linked worktree is never rmtree'd" $?
+import importlib.util, os, sys
+spec = importlib.util.spec_from_file_location("pc", sys.argv[1]); pc = importlib.util.module_from_spec(spec); spec.loader.exec_module(pc)
+out = []
+assert pc.remove_copy({"path": sys.argv[2], "kind": "primary"}, out) is False, out
+assert "linked worktree" in " ".join(out), out
+assert os.path.isdir(sys.argv[2]) and os.path.isfile(os.path.join(sys.argv[3], "det.txt")), out
+P
+
+# one clean --apply proves all three end to end: origin gets the branch, the fork gets nothing,
+# the committed secret is refused, and the repository holding the outside worktree survives.
+bash "$P" clean --apply >"$T/apply2" 2>&1; ok "clean --apply over the new fixtures" $?
+git --git-dir="$T/fork.git" for-each-ref --format='%(refname)' refs/heads | grep -q .; [ $? = 1 ]; ok "nothing was pushed to the fork" $?
+git --git-dir="$T/origin.git" for-each-ref --format='%(refname)' 'refs/heads/cleanup/*' | while read -r ref; do
+  git --git-dir="$T/origin.git" ls-tree -r --name-only "$ref"; done | grep -qx "t.txt"; ok "the rescue landed on the registered remote" $?
+grep -q "REFUSED to push committed work" "$T/apply2" && grep -q "secret-shaped name" "$T/apply2"; ok "a committed secret is refused, not pushed" $?
+git --git-dir="$T/origin.git" grep -q 'ghp_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' \
+  $(git --git-dir="$T/origin.git" for-each-ref --format='%(refname)' 'refs/heads/cleanup/*') 2>/dev/null
+[ $? = 1 ]; ok "no committed token reached the remote" $?
+[ -f "$HOME/work/leaky/.env" ] && [ -d "$T/outside-wt" ]; ok "the refused and the kept copies are still on disk" $?
+[ "$(git -C "$T/outside-wt" log -1 --format=%s)" = detached-work ]; ok "the outside worktree's detached commit survived the clean" $?
+
 echo "project ledger: $pass passed, $fail failed"
 [ "$fail" = 0 ]
