@@ -2,6 +2,7 @@
 // Drives the vendored session-scan library over many files in one process and keeps only what the
 // scanner stores. stdin: a JSON array of session files. stdout: NDJSON, each line tagged with the
 // file's index; every file ends with {i, done} or {i, error}. usage: read.mjs <unpacked package dir>
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -33,6 +34,9 @@ function codexResult(content) {
   return { failed, text };
 }
 
+// The call's arguments as a short hash: the breaker asks only whether two calls are the same one.
+const sig = (value) => createHash("sha1").update(JSON.stringify(value) ?? "").digest("hex");
+
 function slim(e) {
   if (e.type === "session_start") return { type: e.type, id: e.id, timestamp: e.timestamp, cwd: e.cwd, model: e.model };
   if (e.type === "assistant_message") {
@@ -40,10 +44,10 @@ function slim(e) {
       const a = c.arguments ?? {};
       const command = a.command ?? a.cmd;
       const inside = c.name === "exec" ? codexCommands(a.raw) : [];
-      if (inside.length) return { id: c.id, name: "shell", command: inside.join("\n") };
-      return { id: c.id, name: c.name, command: Array.isArray(command) ? command.join(" ") : command };
+      if (inside.length) return { id: c.id, name: "shell", command: inside.join("\n"), sig: sig(a) };
+      return { id: c.id, name: c.name, command: Array.isArray(command) ? command.join(" ") : command, sig: sig(a) };
     });
-    return calls.length ? { type: e.type, model: e.model, toolCalls: calls } : null;
+    return calls.length || e.usage ? { type: e.type, model: e.model, usage: e.usage, toolCalls: calls } : null;
   }
   if (e.type === "tool_result") {
     const codex = codexResult(String(e.content ?? ""));

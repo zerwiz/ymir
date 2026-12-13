@@ -340,7 +340,8 @@ class StoreTest(unittest.TestCase):
             cls.addClassCleanup(subprocess.run, [binary / "pg_ctl", "-D", tmp / "d", "-m", "immediate", "stop"],
                                 capture_output=True)
             url = f"postgresql://t@/postgres?host={tmp}"
-        cls.env = {"PATH": os.environ["PATH"], "YMIR_SESSIONS_PG_URL": url}
+        cls.env = {"PATH": os.environ["PATH"], "YMIR_SESSIONS_PG_URL": url,
+                   "YMIR_BREAKER_DIR": tempfile.mkdtemp(prefix="breaker-")}
 
     def setUp(self) -> None:
         self.db = store.Store(self.env)
