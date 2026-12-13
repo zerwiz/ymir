@@ -185,8 +185,7 @@ open(path, "w", encoding="utf-8").write("\n".join(out))
   done
 }
 
-if ! want pi; then :
-elif command -v pi >/dev/null 2>&1; then
+if command -v pi >/dev/null 2>&1 && want pi; then
   state="current"; detail=""
   if [ "$mode" = "check" ]; then
     if grep -qF "\"$ROOT/.pi/extensions\"" "$HOME/.pi/agent/settings.json" 2>/dev/null; then
@@ -242,7 +241,7 @@ elif command -v pi >/dev/null 2>&1; then
     esac
   fi
   { [ "$state" = current ] && no_skill pi; } || say "  \"pi\",\"$state\",\"$detail\""
-else
+elif want pi; then
   say "  \"pi\",\"absent\",\"no pi on this host\""; absent=$((absent+1))
 fi
 
