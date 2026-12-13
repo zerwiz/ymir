@@ -369,6 +369,16 @@ units:
   # reaches its doors on loopback and never seats it, so it is owed off the heart only. Unregistered, Eir's
   # runtimepin read it as a stray after Gróa's update of 2026-11-25.
   - { name: heart-doors,       mode: adopt, kind: service, roles: [forge, dev, hand] }
+  # the three below ran unregistered until 2026-12-13, so Eir's runtimepin was red on every pass and no mend
+  # could clear it: a writer cannot register a unit. Each keeps its own writer.
+  # the token ward on the record doors (plan 194), seated by bin/fleet/fleet-ensure.sh from tools/mill/systemd
+  - { name: door-ward,         mode: adopt, kind: service, roles: [heart, forge, dev] }
+  # the home's hourly pull-then-push, service and timer written by bin/vault/home-sync-clock.sh --install-timer
+  - { name: home-sync-clock,   mode: adopt, kind: timer, roles: all, restart: false }
+  # this seat's runner for the plane on the heart, written by the plane app's own installer. It runs from the
+  # app's home and reads its token through the pin's door ward. restart: false — an update must not cut the
+  # work the runner is holding
+  - { name: ymir-plane-runner, mode: adopt, kind: service, roles: all, restart: false }
   - { name: smidja,            mode: adopt, kind: service, roles: [heart, dev] }
   - { name: snotra-detect,     mode: adopt, kind: service, roles: all, restart: false }
   - { name: snotra-ear,        mode: adopt, kind: service, roles: all, restart: false }

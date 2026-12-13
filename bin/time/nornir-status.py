@@ -98,8 +98,12 @@ def fetch_seat(name, spec, me, root, state, ssh):
     cf = os.path.join(cache, name + ".txt")
     out = None
     if name == me:
-        r = subprocess.run(["bash", os.path.join(root, "bin/time/nornir-cron-start.sh"), "--last"], capture_output=True, text=True)
-        out = r.stdout
+        try:
+            r = subprocess.run(["bash", os.path.join(root, "bin/time/nornir-cron-start.sh"), "--last"],
+                               capture_output=True, text=True, timeout=30)
+            out = r.stdout
+        except subprocess.TimeoutExpired:
+            out = None
     elif os.path.exists(cf) and time.time() - os.path.getmtime(cf) < 60:
         out = open(cf).read()
     elif ssh:
@@ -113,8 +117,10 @@ def fetch_seat(name, spec, me, root, state, ssh):
             out = r.stdout if r.returncode == 0 else None
         except Exception:
             out = None
-        if out:
-            open(cf, "w").write(out)
+        # a seat that did not answer is remembered for the same 60 s (an empty file): Eir reads this twice in one
+        # pass (the verdict, then the row's words), and an off machine was waited for each time
+        with open(cf, "w") as fh:
+            fh.write(out or "")
     seat = {"reachable": bool(out), "old": bool(out) and "#state" not in out, "running": False, "jobs": {}, "done_rc": {}, "now": 0, "tz": 0, "log": ""}
     for ln in (out or "").splitlines():
         f = ln.split("\t")
@@ -315,9 +321,13 @@ def main():
             if hs in ("RAN", "IDLE"):
                 st, detail, nxt = "MOVED", f"{owner} dark → ran on {heart} {hd.split(' ')[1]} ✓", ""
                 row["ran_on"] = heart
+            elif hs == "DUE":
+                # the fallback has not reached its hour: nothing is late yet. Read as DARK, this row was red from
+                # midnight to the fallback's time, which is when the nightly Gróa and Eir look.
+                st, detail, nxt = "DUE", f"{owner} dark → {heart} runs it: {hd}", ""
             else:
                 detail = f"{detail}; fallback on {heart}: {hd}"
-                nxt = nxt if hs == "DUE" else hn
+                nxt = hn
         elif st == "RAN" and owner != me:
             st, detail = "ELSEWHERE", f"runs on {job['gate']} ({owner}) · {detail.split(' on ')[0]} ✓"
         row.update(status=st, detail=detail, next=nxt)

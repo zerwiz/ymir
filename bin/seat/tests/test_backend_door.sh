@@ -50,6 +50,7 @@ case "${1:-}" in
   sessions)
     case "${2:-}" in
       list)
+        printf 'list\n' >>"$STUB_DIR/lists"
         printf 'Title                        Workspace          Last Active   ID\n'
         printf '──────────────────────────────────────────────────────────────────\n'
         printf 'A paused session             example-org        just now      local-aa11bb22cc33dd44ee55ff66aa77bb88cc99dd00ee11ff22aa33bb44cc55dd66\n'
@@ -122,7 +123,10 @@ grep -q "^discard" "$tmp/stub/wakes" && ok "recover --yes discards the lost turn
 printf '%s' "$out" | grep -q "the turn that was lost" && ok "the input is shown even when discarding" || bad "discard hid the input"
 
 # 7 · list names both backends, in one vocabulary
+: >"$tmp/stub/lists"
 out="$("$door" list 2>&1)"
+n="$(wc -l <"$tmp/stub/lists" | tr -d ' ')"
+[ "$n" = 1 ] && ok "list reads the Hermes session list once, not once per session" || bad "hermes sessions list ran $n times"
 printf '%s' "$out" | grep -q '"herdr:w1:p1"\|w1:p1' && ok "list carries a herdr pane" || bad "list: $out"
 printf '%s' "$out" | grep -q 'herems\|hermes' && ok "list carries a Hermes session" || bad "list has no hermes row: $out"
 

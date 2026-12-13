@@ -3,6 +3,8 @@
 #
 #   bin/seat/harness-extensions-install.sh            sync every harness present on this host
 #   bin/seat/harness-extensions-install.sh --check     report per harness: current · stale · absent · skip
+#   … [--check] --only claude   judge or sync the Claude section alone (Eir's claudehooks surface: the other
+#                               harnesses, their package installs and their own doors are not waited on)
 #
 # WHY (RULES/13, 2026-11-02; his word: *"all extentons and packets to all harnesses must come on uptaaes"*).
 # Measured that day: the extensions lived only in the checkout, so an agent booted anywhere else had none;
@@ -41,13 +43,19 @@ if [ -n "$_pin" ] && [ -d "$_pin/.git" ]; then
 fi
 unset _pin
 
-mode="install"
-case "${1:-}" in
-  -h|--help) awk 'NR>1 && /^#/{sub(/^# ?/,""); print; next} NR>1{exit}' "$0"; exit 0 ;;
-  --check|check) mode="check" ;;
-  ""|install|--install) ;;
-  *) printf 'error: unknown action %s\nhelp: harness-extensions-install.sh [--check]\n' "$1" >&2; exit 2 ;;
-esac
+mode="install"; ONLY=""
+usage_line='help: harness-extensions-install.sh [--check] [--only claude]'
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -h|--help) awk 'NR>1 && /^#/{sub(/^# ?/,""); print; next} NR>1{exit}' "$0"; exit 0 ;;
+    --check|check) mode="check" ;;
+    ""|install|--install) ;;
+    --only) [ "${2:-}" = claude ] || { printf 'error: --only takes claude\n%s\n' "$usage_line" >&2; exit 2; }; ONLY="$2"; shift ;;
+    *) printf 'error: unknown action %s\n%s\n' "$1" "$usage_line" >&2; exit 2 ;;
+  esac
+  shift
+done
+want() { [ -z "$ONLY" ] || [ "$ONLY" = "$1" ]; }  # <section> -> 0 when this run owes it
 mode_is_check=0; [ "$mode" = check ] && mode_is_check=1
 
 say() { printf '%s\n' "$*"; }
@@ -177,7 +185,7 @@ open(path, "w", encoding="utf-8").write("\n".join(out))
   done
 }
 
-if command -v pi >/dev/null 2>&1; then
+if command -v pi >/dev/null 2>&1 && want pi; then
   state="current"; detail=""
   if [ "$mode" = "check" ]; then
     if grep -qF "\"$ROOT/.pi/extensions\"" "$HOME/.pi/agent/settings.json" 2>/dev/null; then
@@ -233,7 +241,7 @@ if command -v pi >/dev/null 2>&1; then
     esac
   fi
   { [ "$state" = current ] && no_skill pi; } || say "  \"pi\",\"$state\",\"$detail\""
-else
+elif want pi; then
   say "  \"pi\",\"absent\",\"no pi on this host\""; absent=$((absent+1))
 fi
 
@@ -246,7 +254,8 @@ fi
 # V2 plugins import `@opencode/plugin` (and ymir-tools imports `effect`), so the
 # deployed home must be able to resolve them. A missing node_modules is a plugin
 # that cannot load at all; install it once, here, rather than failing per file.
-if command -v opencode >/dev/null 2>&1; then
+if ! want opencode; then :
+elif command -v opencode >/dev/null 2>&1; then
   if [ "$mode" = check ]; then no_skill opencode || say "  \"opencode\",\"current\",\"the ymir skill is seated\""; fi
   if [ -d "$ROOT/.agents/harness/opencode/plugins" ]; then
     copy_tree "$ROOT/.agents/harness/opencode/plugins" "$HOME/.config/opencode/plugins" "opencode" || true
@@ -522,7 +531,8 @@ fi
 # The descriptor `.agents/harnesses/hermes.yaml` names the seat door; install and Gróa's update run it,
 # `--check` compares VALUES through it. The seat's own last line is the row's detail, and a failure is
 # printed in the seat's own words — never "not installed" for a seat that broke.
-if command -v hermes >/dev/null 2>&1; then
+if ! want hermes; then :
+elif command -v hermes >/dev/null 2>&1; then
   _hs_door="$ROOT/bin/seat/hermes-seat.sh"
   if [ ! -x "$_hs_door" ]; then
     say "  \"hermes\",\"stale\",\"no seat door at $_hs_door\""; stale=$((stale+1))
@@ -547,7 +557,8 @@ else
 fi
 
 # ── codex: hooks.json and the skills links ───────────────────────────────────
-if command -v codex >/dev/null 2>&1; then
+if ! want codex; then :
+elif command -v codex >/dev/null 2>&1; then
   if { [ ! -f "$ROOT/.codex/hooks.json" ] || cmp -s "$ROOT/.codex/hooks.json" "$HOME/.codex/hooks.json" 2>/dev/null; } && no_skill codex; then
     :
   elif [ -f "$ROOT/.codex/hooks.json" ]; then
@@ -568,7 +579,8 @@ else
 fi
 
 # ── zed: skills natively, AGENTS.md natively, context servers by a NAMED merge ─
-if command -v zed >/dev/null 2>&1 || [ -d "$HOME/.config/zed" ]; then
+if ! want zed; then :
+elif command -v zed >/dev/null 2>&1 || [ -d "$HOME/.config/zed" ]; then
   # .agents/skills is Zed's own shelf too, so nothing is copied for skills — it reads the same tree.
   if [ -d "$ROOT/.agents/skills" ]; then
     say "  \"zed\",\"current\",\".agents/skills is Zed's native shelf — nothing to copy\""
@@ -588,7 +600,8 @@ else
 fi
 
 # ── cursor: the rules ────────────────────────────────────────────────────────
-if command -v cursor-agent >/dev/null 2>&1 || command -v cursor >/dev/null 2>&1; then
+if ! want cursor; then :
+elif command -v cursor-agent >/dev/null 2>&1 || command -v cursor >/dev/null 2>&1; then
   copy_tree "$ROOT/.cursor/rules" "$HOME/.cursor/rules" "cursor-rules" || true
 else
   say "  \"cursor\",\"absent\",\"no cursor on this host\""; absent=$((absent+1))
@@ -600,7 +613,8 @@ fi
 # skill on every shelf, by path into ~/.local/share/ymir/skills — a store no harness
 # scans, so the per-turn cost is one description, not two hundred (RULES/51).
 SKIDX="$ROOT/bin/agents/skill-index.sh"
-if [ -f "$SKIDX" ] && grep -q -- '--root-check' "$SKIDX" 2>/dev/null; then
+if ! want ymir-skill; then :
+elif [ -f "$SKIDX" ] && grep -q -- '--root-check' "$SKIDX" 2>/dev/null; then
   if [ "$mode" = "check" ]; then
     if _ro="$(bash "$SKIDX" --root-check 2>&1)"; then
       say "  \"ymir-skill\",\"current\",\"$(printf '%s' "$_ro" | tail -1 | tr '"' "'")\""
