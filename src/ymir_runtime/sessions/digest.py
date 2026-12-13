@@ -1,7 +1,8 @@
 """`digest` — nightly: the worst cause classes become one skuld ticket each, and a lesson goes to the well.
 
 No model writes here: the text is built from the counts. A class gets one ticket (found again by its
-`[sessions:<class>]` mark) and at most one lesson a week.
+`[sessions:<class>]` mark). A later night that finds the class among the worst again adds that night's
+counts to the same ticket as one comment a day. A lesson is written at most once a week.
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ def digest(db: Store, env: Mapping[str, str] | None = None, tool: Callable[[str,
     namespace = env.get("YMIR_SESSIONS_NAMESPACE") or "ymir"
     tool = tool or (lambda door, name, args: mcp.call(mcp.door(door, env), name, args))
     classes = worst(db, days, minimum, top)
-    tickets, lessons = [], []
+    tickets, updated, lessons = [], [], []
     for row in classes:
         cause = row["cause_class"]
         mark = f"[sessions:{cause}]"
@@ -42,7 +43,14 @@ def digest(db: Store, env: Mapping[str, str] | None = None, tool: Callable[[str,
         if dry_run:
             tickets.append({"cause_class": cause, "would": fact})
             continue
-        if not db.query("SELECT 1 FROM agent_sessions.class_ticket WHERE cause_class = :'c'", {"c": cause}):
+        known = db.query("SELECT ticket_id, noted >= current_date AS today FROM agent_sessions.class_ticket "
+                         "WHERE cause_class = :'c'", {"c": cause})
+        if known and not known[0]["today"]:
+            tool("skuld", "comments_post", {"id": int(known[0]["ticket_id"]), "body": fact})
+            db.run("UPDATE agent_sessions.class_ticket SET noted = current_date WHERE cause_class = :'c';",
+                   {"c": cause})
+            updated.append({"cause_class": cause, "ticket_id": known[0]["ticket_id"]})
+        elif not known:
             listed = tool("skuld", "tickets_list", {"namespace": namespace})
             found = next((line.split("|")[0] for line in listed.splitlines() if mark in line), "")
             if not found:
@@ -67,4 +75,4 @@ def digest(db: Store, env: Mapping[str, str] | None = None, tool: Callable[[str,
             db.run("INSERT INTO agent_sessions.lesson (cause_class, content) VALUES (:'c', :'t') "
                    "ON CONFLICT DO NOTHING;", {"c": cause, "t": lesson})
             lessons.append(cause)
-    return {"classes": len(classes), "tickets": tickets, "lessons": lessons}
+    return {"classes": len(classes), "tickets": tickets, "updated": updated, "lessons": lessons}

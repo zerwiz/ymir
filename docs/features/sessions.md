@@ -42,7 +42,7 @@ You need Node 22.18 or newer on each machine. The reader is
 | `ymir sessions ship` | any machine | Sends new lines to the heart. With no heart it says so and keeps them. |
 | `ymir sessions sync` | every machine, hourly | `collect` then `ship`. |
 | `ymir sessions score` | where julia is reachable, with the database | julia gives each failure a cause class and a risk. |
-| `ymir sessions nightly` | the heart, daily | `score`, then the digest: the three largest causes become one skuld ticket each and a lesson in the well. `--dry-run` writes neither. |
+| `ymir sessions nightly` | the heart, daily | `score`, then the digest: the three largest causes become one skuld ticket each and a lesson in the well. A cause that already has its ticket gets that night's counts as one comment a day. `--dry-run` writes neither. |
 | `ymir sessions serve` | the heart | The read-only JSON API below. |
 
 ### Set it up on a fleet
@@ -52,8 +52,9 @@ You need Node 22.18 or newer on each machine. The reader is
    Run `ymir sessions migrate`; it creates the `agent_sessions` tables and is safe to repeat.
 2. Every other machine needs only its row in the fleet registry and ssh to the heart: `ship` sends the lines to the
    heart's pinned runtime. The database never leaves loopback and no other machine holds its password.
-3. For scoring, set `JEV_LOCAL_URL` (`http://<rail>/v1/systemone`) and `JEV_LOCAL_API_KEY` to a rail that serves
-   `julia-1`. The default is this machine's own rail.
+3. For scoring, the default is this machine's own rail. A heart with no `julia-1` of its own names another
+   machine's in its `secrets/platform.env`: `JEV_LOCAL_URL=http://<rail>/v1/systemone`. The key is
+   `JEV_LOCAL_API_KEY`, or the rail's `LLAMA_SWAP_API_KEY` when that is unset.
 4. Add the two schedule rows from `config/cron.yaml.example` to your own `config/cron.yaml`.
 
 ### How much to trust julia
@@ -116,3 +117,5 @@ that recurs in three or more sessions, or a session that ended on an error, beco
 - 2026-12-10 — the fleet scanner: `collect`, `ship`, `report`, `score`, `nightly`, `serve` (plan 368, "The build").
 - 2026-12-10 — the API's default port is `27431`, a random five-digit number in `10000–32767` (RULES/07 C), not a
   four-digit default.
+- 2026-12-13 — Eindri (sindri-plan-368), plan 368: a later night comments on the class's ticket; the scorer's door and
+  key are also read from the hoard, with `LLAMA_SWAP_API_KEY` as the key's fallback. Source: the errand brief.

@@ -389,6 +389,13 @@ class StoreTest(unittest.TestCase):
         digest.digest(self.db, tool=tool, days=36500, minimum=1)
         digest.digest(self.db, tool=tool, days=36500, minimum=1)
         self.assertEqual([n for n, _ in calls].count("tickets_create"), 1, "one ticket per class, ever")
+        self.assertEqual([n for n, _ in calls].count("comments_post"), 0, "nothing twice on one day")
+        self.db.run("UPDATE agent_sessions.class_ticket SET noted = current_date - 1;")
+        self.assertEqual(digest.digest(self.db, tool=tool, days=36500, minimum=1)["updated"],
+                         [{"cause_class": "timeout", "ticket_id": "41"}])
+        digest.digest(self.db, tool=tool, days=36500, minimum=1)
+        self.assertEqual([a["id"] for n, a in calls if n == "comments_post"], [41], "one comment a day")
+        self.assertEqual([n for n, _ in calls].count("tickets_create"), 1)
         self.assertEqual([n for n, _ in calls].count("remember"), 1)
 
         summary = api.route(self.db, "/sessions/summary", {"days": "3650"})
@@ -432,6 +439,28 @@ class ApiTest(unittest.TestCase):
                 urllib.request.urlopen(base + path, data=data)
             self.assertEqual(caught.exception.code, want)
             caught.exception.close()
+
+
+class ScorerDoorTest(unittest.TestCase):
+    """A machine with no rail of its own names another's in the hoard (the heart's nightly)."""
+
+    def test_the_door_and_the_rail_key_come_from_the_hoard(self) -> None:
+        hoard = {"JEV_LOCAL_URL": "http://rail.test/v1/systemone", "LLAMA_SWAP_API_KEY": "rail-key"}
+        seen: dict = {}
+
+        def run(command, **kwargs):
+            seen.update(kwargs["env"])
+            return SimpleNamespace(returncode=1, stdout="",
+                                   stderr='x.ts:3\n  throw new Error(`HTTP`);\nError: local HTTP 401.\n  at x\n')
+
+        with mock.patch.object(score, "secret", lambda env, name: env.get(name) or hoard.get(name, "")), \
+                mock.patch.object(score, "typescript_runtime", lambda env: "node"), \
+                mock.patch.object(score.subprocess, "run", run), \
+                self.assertRaises(ScanError) as caught:
+            score.jev_scorer({})([{"key": "k"}])
+        self.assertEqual((seen["JEV_LOCAL_URL"], seen["JEV_LOCAL_API_KEY"]),
+                         ("http://rail.test/v1/systemone", "rail-key"))
+        self.assertIn("julia did not answer: Error: local HTTP 401.", str(caught.exception))
 
 
 @unittest.skipUnless(NODE, "node is not installed")
