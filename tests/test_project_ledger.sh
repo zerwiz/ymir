@@ -13,7 +13,7 @@ export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$T/gitconfig"
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 printf '[user]\n\tname = Test\n\temail = test@example.invalid\n[init]\n\tdefaultBranch = main\n' >"$GIT_CONFIG_GLOBAL"
 mkdir -p "$HOME/CodeP" "$HOME/work" "$YMIR_HOME/hodd/identity" "$YMIR_HOME/hodd/data" "$T/drive"
-export COPIES_ROOTS="$HOME/CodeP:5,$HOME/work:4,$T/drive:3"
+export COPIES_ROOTS="$HOME/CodeP:5,$HOME/work:4,$HOME/.cache:3,$T/drive:3"
 pass=0; fail=0
 ok()  { if [ "$2" = 0 ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL: $1"; fi; }
 py()  { python3 -c "import yaml,sys;d=yaml.safe_load(open('$YMIR_HOME/hodd/identity/project-copies/seat-a.yaml'));R={r['path']:r for r in d['copies']};$1"; }
@@ -43,6 +43,9 @@ printf '#!/usr/bin/env bash\necho "{\\"thread\\":{\\"id\\":\\"$3\\",\\"archivedA
 export COPIES_ROOM_CLI="$T/room-cli"
 # a pushed, clean scratch clone, untouched for 40 days
 git clone -q "$T/origin.git" "$HOME/work/old-scratch" 2>/dev/null; old "$HOME/work/old-scratch"
+# a tool's cache clone of a remote no project names (an AUR-style build clone), pushed, idle and dirty
+git init -q --bare "$T/aur.git"; git clone -q "$T/origin.git" "$T/seed" 2>/dev/null; git -C "$T/seed" push -q "$T/aur.git" main
+mkdir -p "$HOME/.cache/yay"; git clone -q "$T/aur.git" "$HOME/.cache/yay/pkg" 2>/dev/null; echo b >"$HOME/.cache/yay/pkg/build.log"; old "$HOME/.cache/yay/pkg"
 # a confidential project and a repository of no known company
 git clone -q "$T/origin.git" "$HOME/CodeP/secretproj" 2>/dev/null
 git -C "$HOME/CodeP/secretproj" remote set-url origin https://github.com/acme/secretproj.git; old "$HOME/CodeP/secretproj"
@@ -116,6 +119,15 @@ bash "$P" clean >"$T/dry" 2>&1; ok "clean dry run" $?
 grep -q "would delete worktree $(real "$HOME/work/merged-wt")" "$T/dry"; ok "dry run names the merged worktree" $?
 grep -q "would rescue.*dirty-wt" "$T/dry" && grep -q "held back: .env" "$T/dry"; ok "dry run plans the rescue and holds back .env" $?
 grep -q "claimed-wt" "$T/dry"; [ $? = 1 ]; ok "a claimed copy is not in the plan" $?
+grep -q "keep .*yay/pkg — unregistered" "$T/dry" && ! grep -q "would rescue.*yay/pkg" "$T/dry"; ok "an unregistered cache clone is never rescued or pushed" $?
+python3 - "$ROOT/bin/records/project_copies.py" <<'P'; ok "a fresh landed worktree waits a quiet day" $?
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("pc", sys.argv[1]); pc = importlib.util.module_from_spec(spec); spec.loader.exec_module(pc)
+pol = dict(pc.DEFAULT_POLICY, rescue_quiet_hours=24)
+r = {"kind": "worktree", "landed": True, "last_touch": pc.iso(pc.now()), "company": "x", "project": "p"}
+pc.judge(r, pol); assert r["state"] == "active", r
+r["last_touch"] = "2020-01-01T00:00:00Z"; pc.judge(r, pol); assert r["state"] == "safe-to-delete", r
+P
 grep -q "keep .*thr_open1234/proj — its Cloudroom thread thr_open1234 is open" "$T/dry"; ok "an open Cloudroom thread's worktree is kept" $?
 grep -q "keep .*secretproj — confidential" "$T/dry" && ! grep -q "would archive.*secretproj" "$T/dry"; ok "confidential is never archived to an unapproved drive" $?
 
@@ -132,9 +144,15 @@ git --git-dir="$T/origin.git" rev-parse -q --verify "refs/heads/cleanup/$(date -
 git --git-dir="$T/origin.git" for-each-ref --format='%(refname)' 'refs/heads/cleanup/*' | while read -r ref; do
   git --git-dir="$T/origin.git" ls-tree -r --name-only "$ref"; done | grep -qx ".env"; [ $? = 1 ]; ok "no .env pushed" $?
 [ -f "$HOME/work/dirty-wt/.env" ]; ok ".env left on disk" $?
+[ "$(git -C "$HOME/work/dirty-wt" branch --show-current)" = dirtyb ] && [ -f "$HOME/work/dirty-wt/d.txt" ] \
+  && GIT_OPTIONAL_LOCKS=0 git -C "$HOME/work/dirty-wt" status --porcelain | grep -q "d.txt"; ok "the rescued copy is untouched: same branch, same uncommitted files" $?
+py "r=R['$(real "$HOME/work/dirty-wt")']; assert r['rescued']['branch'].startswith('cleanup/') and r['rescued']['sha']"; ok "the rescue is recorded" $?
+bash "$P" clean >"$T/again"; grep -q "keep .*dirty-wt — its work was rescued" "$T/again"; ok "a rescued copy is not rescued twice" $?
 [ ! -d "$A/target" ]; ok "idle build output cleared" $?
 [ ! -d "$HOME/CodeP/idle" ] && [ -d "$T/drive/seat-a/CodeP/idle/.git" ]; ok "idle primary archived to the drive, verified" $?
 [ -d "$HOME/CodeP/secretproj" ]; ok "confidential project not moved" $?
+[ -f "$HOME/.cache/yay/pkg/build.log" ]; ok "the cache clone is untouched" $?
+git --git-dir="$T/aur.git" for-each-ref 'refs/heads/cleanup/*' | grep -q .; [ $? = 1 ]; ok "nothing was pushed to a foreign remote" $?
 py "assert any(h['event']=='archived' for h in d['history']) and any(h['event']=='deleted' for h in d['history'])"; ok "history records the acts" $?
 py "r=R['$(real "$T/drive/seat-a/CodeP/idle")']; assert r['kind']=='archive'"; ok "archive path recorded" $?
 

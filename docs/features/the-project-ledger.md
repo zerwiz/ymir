@@ -77,14 +77,20 @@ under `roots:` in `project-copies.yaml`.
 
 In this order, and only with `--apply`:
 
-1. **Rescue.** A copy nobody claims, untouched for a day, with unpushed commits or uncommitted files: its work is
-   committed on `cleanup/<date>-<machine>` (named files only; files with secret-shaped names or contents, and files
-   over 5 MB, are held back and left on disk), pushed, and a pull request is opened. Other local branches with
+1. **Rescue.** A copy of a **registered** project that nobody claims, untouched for a day, with unpushed commits or
+   uncommitted files: its work is committed on `cleanup/<date>-<machine>` without touching the copy (a temporary
+   index and `git commit-tree`, so its working tree, index and current branch stay as they were), named files only
+   (files with secret-shaped names or contents, and files over 5 MB, are held back and left on disk); the commit is
+   pushed (the repository's own push wards still judge it, and a refusal is named, never bypassed) and a pull
+   request is opened. A copy whose work was rescued is not rescued again until it changes. Other local branches with
    unpushed commits are pushed as `cleanup/<date>-<machine>-<branch>`, never onto their own names. Merging follows
-   the project's `delivery:` rule; clean never merges.
+   the project's `delivery:` rule; clean never merges. A copy of no registered project (a tool's cache clone, say)
+   is never pushed anywhere: it is named and kept.
 2. **Delete** what is `safe-to-delete`, checked again just before: a worktree through `git worktree remove` and
    `git branch -d` (never `-D`), a scratch clone by removal. A copy that holds a claimed or unpushed copy inside it,
-   the folder you stand in, the runtime, the home, and a worktree whose Cloudroom thread is still open are kept.
+   the folder you stand in, the runtime, the home, a worktree whose Cloudroom thread is still open, Cloudroom's own
+   checkouts, and a scratch clone of no registered project outside `/tmp` are kept. A landed copy waits one quiet
+   day (`rescue_quiet_hours`), so a worktree made a minute ago at the tip of main is not taken.
 3. **Clear build output** (`target/`, `_build/`, `node_modules/`, only when git ignores them) in copies untouched
    for 7 days.
 4. **Archive** primary clones untouched for 21 days, clean and pushed, to the machine's external drive: copied with

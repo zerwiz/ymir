@@ -97,17 +97,18 @@ def days_since(s) -> float | None:
     return None if d is None else (now() - d).total_seconds() / 86400
 
 
-def run(args: list[str], cwd: str | None = None, timeout: int = 60, inp: str | None = None) -> tuple[int, str]:
+def run(args: list[str], cwd: str | None = None, timeout: int = 60, inp: str | None = None,
+        env: dict | None = None, stderr: bool = False) -> tuple[int, str]:
     try:
-        env = dict(os.environ, GIT_OPTIONAL_LOCKS="0")   # a scan never refreshes an index: it only reads
-        r = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout, input=inp, env=env)
-        return r.returncode, r.stdout
+        e = dict(os.environ, GIT_OPTIONAL_LOCKS="0", **(env or {}))   # a scan never refreshes an index: it only reads
+        r = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout, input=inp, env=e)
+        return r.returncode, (r.stderr if stderr else r.stdout)
     except (OSError, subprocess.TimeoutExpired):
         return 127, ""
 
 
-def git(path: str, *args: str, timeout: int = 60) -> tuple[int, str]:
-    return run(["git", "-C", path, *args], timeout=timeout)
+def git(path: str, *args: str, timeout: int = 60, env: dict | None = None) -> tuple[int, str]:
+    return run(["git", "-C", path, *args], timeout=timeout, env=env)
 
 
 def die(msg: str, hint: str = "", code: int = 1):
@@ -386,7 +387,7 @@ def made_by(path: str, branch: str, kind: str) -> str:
     m = re.search(r"/\.yggdrasil/([^/]+)", path)
     if m:
         return f"eindri:{m.group(1)}"
-    if branch.startswith("eindri/"):
+    if branch.startswith("eindri/") and kind != "primary":
         return f"eindri:{branch[7:]}"
     if kind == "primary":
         try:
@@ -420,7 +421,7 @@ def kind_of(path: str, gitpath: str, machine: str, pol: dict, reg: Registry, pro
         parts = rel.split(os.sep)
         if len(parts) == 1 and not parts[0].startswith("."):
             return "primary"
-        if parts[0] == "CodeP" and len(parts) <= 3:
+        if parts[0] == "CodeP":
             return "primary"
     return "scratch"
 
@@ -505,7 +506,7 @@ def inspect(path: str, machine: str, pol: dict, reg: Registry, prev: dict | None
         "last_commit": last_commit, "last_touch": touch, "made_by": made_by(path, branch, kind),
     }
     if prev:
-        for k in ("claim", "archived_from", "archived_at", "imported_from"):
+        for k in ("claim", "archived_from", "archived_at", "imported_from", "rescued"):
             if prev.get(k):
                 row[k] = prev[k]
         if (prev.get("claim") or {}).get("by"):
@@ -533,8 +534,9 @@ def judge(row: dict, pol: dict) -> None:
         state = "unpushed"
     elif (row.get("dirty") or 0) > 0 or (row.get("stashes") or 0) > 0:
         state = "dirty"
-    elif kind in ("worktree", "scratch") and (row.get("landed") or
-                                               (not row.get("no_remote") and idle is not None and idle >= pol["idle_days"])):
+    elif kind in ("worktree", "scratch") and idle is not None and (
+            (row.get("landed") and idle >= float(pol.get("rescue_quiet_hours", 24)) / 24)
+            or (not row.get("no_remote") and idle >= pol["idle_days"])):
         state = "safe-to-delete"
         row["why"] = "landed on the default branch" if row.get("landed") else f"pushed, untouched {int(idle)} days"
     elif kind == "primary" and idle is not None and idle >= pol["idle_days"]:
@@ -951,7 +953,7 @@ def cmd_digest(a) -> int:
         if d["free_gb"] < law:
             lines.append(f"ledger: {m} {d['mount']} has {d['free_gb']} GB free — under the disk law ({law:g} GB): projects.sh clean")
     unp = [r for r in doc["copies"] if r.get("state") in ("unpushed", "dirty") and not (r.get("claim") or {}).get("by")
-           and (r.get("idle_days") or 0) >= 1]
+           and (r.get("idle_days") or 0) >= 1 and (r.get("rescued") or {}).get("at", "") < (r.get("last_touch") or "~")]
     if unp:
         ex = ", ".join(r["path"] for r in sorted(unp, key=lambda r: -(r.get("idle_days") or 0))[:3])
         lines.append(f"ledger: {len(unp)} unclaimed cop{'y' if len(unp) == 1 else 'ies'} on {m} hold unpushed or uncommitted work "
@@ -1140,11 +1142,10 @@ def gh_slug(remote: str | None) -> str:
 
 
 def rescue(r: dict, machine: str, reg: Registry, apply: bool, out: list[str]) -> bool:
+    """Commit a copy's work onto a cleanup branch WITHOUT touching it: a temporary index, `commit-tree`, and a push of
+    that commit. The copy's working tree, index and current branch stay exactly as they were."""
     path = r["path"]
     date = now().strftime("%Y-%m-%d")
-    branch = f"cleanup/{date}-{machine}"
-    if git(path, "rev-parse", "--verify", "-q", f"refs/heads/{branch}", timeout=10)[0] == 0:
-        branch = f"{branch}-{os.path.basename(path)}"
     take, skip = rescue_files(path) if (r.get("dirty") or 0) else ([], [])
     proj = reg.by_id.get(r.get("project") or "")
     rule = str((proj or {}).get("delivery") or "operator-merges")
@@ -1154,49 +1155,73 @@ def rescue(r: dict, machine: str, reg: Registry, apply: bool, out: list[str]) ->
         return False
     if (r.get("stashes") or 0):
         out.append(f"note    {path} — {r['stashes']} stash(es) are not pushed by the rescue; it stays kept")
-    plan = f"rescue  {path} → {branch}: {len(take)} file(s) to commit, {r.get('unpushed') or 0} unpushed commit(s), PR (merge: {rule})"
+    branch = f"cleanup/{date}-{machine}"
+    plan = f"rescue  {path} → {branch}[-<name>]: {len(take)} file(s), {r.get('unpushed') or 0} unpushed commit(s), PR (merge: {rule})"
     if skip:
         plan += f"; held back: {', '.join(skip[:5])}{' …' if len(skip) > 5 else ''}"
     out.append(plan if apply else "would " + plan)
     if not apply:
         return True
-    cur = r.get("branch") or "detached"
-    if git(path, "checkout", "-q", "-b", branch, timeout=30)[0] != 0:
-        out.append(f"  FAILED to make the branch {branch} in {path}")
-        return False
+    taken = set(git(path, "ls-remote", "--heads", remote_name, f"refs/heads/{branch}*", timeout=60)[1].split()[1::2])
+    taken |= {f"refs/heads/{b}" for b in git(path, "for-each-ref", "--format=%(refname:short)", "refs/heads/cleanup", timeout=10)[1].split()}
+    if f"refs/heads/{branch}" in taken:
+        base_name = f"{branch}-{re.sub(r'[^A-Za-z0-9._-]', '-', os.path.basename(path))}"
+        branch, n = base_name, 2
+        while f"refs/heads/{branch}" in taken:
+            branch, n = f"{base_name}-{n}", n + 1
+    head = git(path, "rev-parse", "HEAD", timeout=10)[1].strip()
+    sha = head
     if take:
-        if git(path, "add", "--", *take, timeout=120)[0] != 0 or \
-                git(path, "commit", "-q", "-m", f"cleanup: rescue uncommitted work from {machine} ({date})", timeout=300)[0] != 0:
-            git(path, "reset", "-q", timeout=30)                       # unstage; the files stay as they were
-            if cur != "detached":
-                git(path, "checkout", "-q", cur, timeout=30)
-            git(path, "branch", "-D", branch, timeout=30)               # the branch was made a moment ago and holds nothing new
-            out.append(f"  FAILED to commit in {path} (a hook or git refused); nothing changed, it is kept")
+        import tempfile
+        fd, idx = tempfile.mkstemp(prefix="ledger-rescue-index.")
+        os.close(fd)
+        os.unlink(idx)
+        env = {"GIT_INDEX_FILE": idx}
+        try:
+            ok = (not head or git(path, "read-tree", head, env=env)[0] == 0) and \
+                 git(path, "add", "-A", "--", *take, env=env, timeout=300)[0] == 0
+            tree = git(path, "write-tree", env=env)[1].strip() if ok else ""
+            args = ["commit-tree", tree, "-m", f"cleanup: rescue uncommitted work from {machine} ({date})"]
+            if head:
+                args[2:2] = ["-p", head]
+            sha = git(path, *args, timeout=60)[1].strip() if tree else ""
+        finally:
+            if os.path.exists(idx):
+                os.unlink(idx)
+        if not sha:
+            out.append(f"  FAILED to build the rescue commit in {path}; nothing changed, it is kept")
             return False
-    rc, _ = git(path, "push", "-q", "-u", remote_name, f"HEAD:refs/heads/{branch}", timeout=300)
+    rc, err = run(["git", "-C", path, "push", "-q", remote_name, f"{sha}:refs/heads/{branch}"], timeout=300, stderr=True)
     if rc != 0:
-        out.append(f"  FAILED to push {branch} from {path}; nothing was deleted")
+        out.append(f"  PUSH REFUSED for {path} → {branch}: {(err.strip().splitlines() or ['?'])[-1][:200]}; nothing was deleted")
         return False
+    out.append(f"  pushed {sha[:12]} → {branch}")
     # other local branches with commits on no remote: pushed under cleanup/, never onto their own names
-    rc, brs = git(path, "for-each-ref", "--format=%(refname:short)", "refs/heads", timeout=10)
-    for b in brs.split():
-        if b in (branch, cur):
-            continue
-        n = git(path, "rev-list", "--count", b, "--not", "--remotes", timeout=30)[1].strip()
-        if n and int(n) > 0:
-            tgt = f"{branch}-{re.sub(r'[^A-Za-z0-9._-]', '-', b)}"
-            ok = git(path, "push", "-q", remote_name, f"refs/heads/{b}:refs/heads/{tgt}", timeout=300)[0] == 0
-            out.append(f"  {'pushed' if ok else 'FAILED to push'} {b} → {tgt}")
-    slug = gh_slug(r.get("remote")) if not r.get("confidential") else gh_slug(norm_remote(git(path, "remote", "get-url", remote_name)[1]))
+    cur = git(path, "symbolic-ref", "-q", "--short", "HEAD", timeout=10)[1].strip()
+    if r.get("kind") != "worktree":
+        for b in git(path, "for-each-ref", "--format=%(refname:short)", "refs/heads", timeout=10)[1].split():
+            if b == cur or b.startswith("cleanup/"):
+                continue
+            n = git(path, "rev-list", "--count", b, "--not", "--remotes", timeout=30)[1].strip()
+            if n and int(n) > 0:
+                tgt = f"{branch}-{re.sub(r'[^A-Za-z0-9._-]', '-', b)}"
+                ok = run(["git", "-C", path, "push", "-q", remote_name, f"refs/heads/{b}:refs/heads/{tgt}"], timeout=300)[0] == 0
+                out.append(f"  {'pushed' if ok else 'FAILED to push'} {b} → {tgt}")
+    rem = norm_remote(git(path, "remote", "get-url", remote_name, timeout=10)[1])
+    slug = gh_slug(rem)
+    pr = ""
     if slug:
         base = ((proj or {}).get("git") or {}).get("default_branch") or "main"
         body = (f"Work found on {machine} by the fleet's project ledger clean-up (`projects.sh clean`), committed and pushed "
-                f"so it is not lost. Unpushed commits: {r.get('unpushed') or 0}; files committed: {len(take)}; held back: "
-                f"{len(skip)} (secret-shaped or over 5 MB, left on disk). The merge follows this project's delivery rule: {rule}.")
+                f"so it is not lost. The copy on disk was not changed. Unpushed commits: {r.get('unpushed') or 0}; files "
+                f"committed: {len(take)}; held back: {len(skip)} (secret-shaped or over 5 MB, left on disk). The merge "
+                f"follows this project's delivery rule: {rule}.")
         gh = os.environ.get("COPIES_GH", "gh")
         rc, url = run([gh, "pr", "create", "--repo", slug, "--head", branch, "--base", base,
                        "--title", f"cleanup: rescued work from {machine} ({date})", "--body", body], timeout=120)
-        out.append(f"  PR {url.strip() or '(gh did not open one: ' + slug + ')'}")
+        pr = url.strip().splitlines()[-1] if url.strip() else ""
+        out.append(f"  PR {pr or '(gh did not open one for ' + slug + ')'}")
+    r["rescued"] = {"branch": branch, "sha": sha[:12], "at": iso(now())} | ({"pr": pr} if pr else {})
     return True
 
 
@@ -1252,6 +1277,10 @@ def blocker(r: dict, rows: list[dict]) -> str:
         if (x.get("claim") or {}).get("by") or x.get("state") in ("claimed", "unpushed", "dirty"):
             return f"holds {x['path']} ({x.get('state')})"
     m = re.match(r"cloudroom:(thr_[a-z0-9]+)", r.get("made_by") or "")
+    if not m and "/.cloudroom" in path:
+        return "Cloudroom's own checkout (no thread names it)"
+    if r.get("kind") == "scratch" and not r.get("project") and not path.startswith("/tmp/"):
+        return "unregistered scratch outside /tmp (a tool's cache, perhaps); a person must say"
     if m:
         rc, out = run([os.environ.get("COPIES_ROOM_CLI", "room-cli"), "thread", "show", m.group(1), "--json"], timeout=60)
         try:
@@ -1284,11 +1313,21 @@ def cmd_clean(a) -> int:
         if (r.get("idle_days") or 0) < quiet:
             out.append(f"keep    {r['path']} — work touched within {pol.get('rescue_quiet_hours', 24)}h; its maker may be at it")
             continue
+        if (r.get("rescued") or {}).get("at", "") >= (r.get("last_touch") or "~"):
+            out.append(f"keep    {r['path']} — its work was rescued to {r['rescued']['branch']} and nothing moved since")
+            continue
+        if not r.get("project"):
+            out.append(f"keep    {r['path']} — unregistered: the rescue pushes only to a registered project's remote")
+            continue
+        if "/.cloudroom" in r["path"] and not str(r.get("made_by") or "").startswith("cloudroom:"):
+            out.append(f"keep    {r['path']} — Cloudroom's own checkout")
+            continue
         if (r.get("dirty") or 0) == 0 and (r.get("unpushed") or 0) == 0:
             out.append(f"keep    {r['path']} — only stashes; a person must look")
             continue
         rescue(r, machine, reg, a.apply, out)
     if a.apply:
+        save_ledger(machine, doc)                         # keep the rescue marks, then judge again on what is true now
         doc = scan_local(machine, False)
     # 2. delete copies the ledger judges safe (landed or pushed-and-idle worktrees and scratch clones)
     for r in doc["copies"]:
