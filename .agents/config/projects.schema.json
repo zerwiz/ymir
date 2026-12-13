@@ -854,6 +854,13 @@
                   "number",
                   "null"
                 ]
+              },
+              "role": {
+                "enum": [
+                  "home",
+                  "tmp",
+                  "archive"
+                ]
               }
             }
           }

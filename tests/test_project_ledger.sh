@@ -36,7 +36,7 @@ mkdir -p "$A/target/debug"; head -c 200000 /dev/zero >"$A/target/debug/blob"; to
 # a scratch clone with unpushed commits, under a Cloudroom-style thread folder
 mkdir -p "$HOME/work/thr_abc12345"; git clone -q "$T/origin.git" "$HOME/work/thr_abc12345/alpha" 2>/dev/null
 echo s >"$HOME/work/thr_abc12345/alpha/s.txt"; git -C "$HOME/work/thr_abc12345/alpha" add s.txt
-git -C "$HOME/work/thr_abc12345/alpha" commit -qm scratch
+git -C "$HOME/work/thr_abc12345/alpha" commit -qm scratch; old "$HOME/work/thr_abc12345/alpha"
 # a landed worktree made by an OPEN Cloudroom thread (the fake room-cli says it is not archived)
 git -C "$A" branch roomb; git -C "$A" worktree add -q "$HOME/work/thr_open1234/proj" roomb
 printf '#!/usr/bin/env bash\necho "{\\"thread\\":{\\"id\\":\\"$3\\",\\"archivedAt\\":null}}"\n' >"$T/room-cli"; chmod +x "$T/room-cli"
@@ -110,7 +110,8 @@ bash "$P" copies --company acme-co | grep -q "stray"; [ $? = 1 ]; ok "company fi
 bash "$P" disk | grep -q "by company:"; ok "disk per machine and company" $?
 bash "$P" page >/dev/null && grep -q "## unknown" "$YMIR_HOME/hodd/identity/project-copies/LEDGER.md" \
   && ! grep -q "secretproj.git" "$YMIR_HOME/hodd/identity/project-copies/LEDGER.md"; ok "page: per company, nothing confidential" $?
-bash "$P" digest >/dev/null; [ $? = 3 ]; ok "digest speaks when work is unpushed" $?
+bash "$P" digest >"$T/digest"; [ $? = 3 ] && grep -q "unclaimed cop.* of registered projects" "$T/digest"; ok "digest speaks when work is unpushed" $?
+grep -q "/tmp has" "$T/digest"; [ $? = 1 ]; ok "the disk law never judges /tmp" $?
 
 # clean: dry run touches nothing
 before="$(find "$HOME" | wc -l)"

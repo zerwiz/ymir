@@ -560,9 +560,9 @@ def mark_nested(rows: list[dict]) -> None:
             r.pop("nested_in", None)
 
 
-def disk_of(paths: list[str]) -> list[dict]:
+def disk_of(paths: list[str], roles: list[str] | None = None) -> list[dict]:
     seen, out = set(), []
-    for p in paths:
+    for i, p in enumerate(paths):
         if not os.path.isdir(p):
             continue
         rc, o = run(["df", "-BM", "--output=target,avail,size", p], timeout=10)
@@ -575,7 +575,8 @@ def disk_of(paths: list[str]) -> list[dict]:
         seen.add(mnt)
         a, s = int(avail.rstrip("M")) / 1024, int(size.rstrip("M")) / 1024
         out.append({"mount": mnt, "free_gb": round(a, 1), "size_gb": round(s, 1),
-                    "used_pct": round(100 * (1 - a / s), 1) if s else None})
+                    "used_pct": round(100 * (1 - a / s), 1) if s else None}
+                   | ({"role": roles[i]} if roles and i < len(roles) else {}))
     return out
 
 
@@ -615,7 +616,8 @@ def scan_local(machine: str, sizes: bool, only: list[str] | None = None) -> dict
     doc["copies"] = sorted(rows, key=lambda r: r["path"])
     doc["scanned_at"] = iso(now())
     doc["roots"] = [f"{p}:{d}" for p, d in roots if d > 0]
-    doc["disk"] = disk_of([str(Path.home()), "/tmp"] + ([os.path.expanduser(drv)] if drive_up else []))
+    doc["disk"] = disk_of([str(Path.home()), "/tmp"] + ([os.path.expanduser(drv)] if drive_up else []),
+                          ["home", "tmp", "archive"])
     doc["min_free_gb"] = pol["min_free_gb"]
     return doc
 
@@ -701,7 +703,7 @@ def summary_line(machine: str, doc: dict) -> str:
     for r in rows:
         c[r["state"]] = c.get(r["state"], 0) + 1
     top = sum((r.get("size_mb") or 0) for r in rows if not r.get("nested_in") and r.get("kind") != "archive") / 1024
-    free = min((d["free_gb"] for d in doc.get("disk") or [] if d["mount"] in ("/", "/home")), default=None)
+    free = min((d["free_gb"] for d in doc.get("disk") or [] if d.get("role") == "home" or d["mount"] in ("/", "/home")), default=None)
     unk = sum(1 for r in rows if "company-unknown" in (r.get("flags") or []))
     states = " ".join(f"{k}={v}" for k, v in sorted(c.items()))
     return (f"{machine}: {len(rows)} copies · {top:.1f} GB · free {free if free is not None else '?'} GB · {states}"
@@ -888,7 +890,8 @@ def cmd_disk(a) -> int:
         build = sum(r.get("build_mb") or 0 for r in top) / 1024
         law = doc.get("min_free_gb", DEFAULT_POLICY["min_free_gb"])
         disks = ", ".join(f"{d['mount']} {d['free_gb']} GB free of {d['size_gb']} ({d['used_pct']}% used)"
-                          + (" UNDER THE DISK LAW" if d["free_gb"] < law else "") for d in doc.get("disk") or [])
+                          + (" UNDER THE DISK LAW" if d["free_gb"] < law and d.get("role") != "tmp" and d["mount"] != "/tmp" else "")
+                          for d in doc.get("disk") or [])
         print(f"{m} · scanned {doc.get('scanned_at')} · copies {total:.1f} GB (build outputs {build:.1f} GB) · {disks}")
         comp = {}
         for r in top:
@@ -950,13 +953,14 @@ def cmd_digest(a) -> int:
     lines = []
     law = doc.get("min_free_gb", DEFAULT_POLICY["min_free_gb"])
     for d in doc.get("disk") or []:
-        if d["free_gb"] < law:
+        if d.get("role") != "tmp" and d["mount"] != "/tmp" and d["free_gb"] < law:
             lines.append(f"ledger: {m} {d['mount']} has {d['free_gb']} GB free — under the disk law ({law:g} GB): projects.sh clean")
     unp = [r for r in doc["copies"] if r.get("state") in ("unpushed", "dirty") and not (r.get("claim") or {}).get("by")
-           and (r.get("idle_days") or 0) >= 1 and (r.get("rescued") or {}).get("at", "") < (r.get("last_touch") or "~")]
+           and (r.get("idle_days") or 0) >= 1 and (r.get("rescued") or {}).get("at", "") < (r.get("last_touch") or "~")
+           and r.get("project") and r.get("kind") not in ("archive", "submodule")]
     if unp:
         ex = ", ".join(r["path"] for r in sorted(unp, key=lambda r: -(r.get("idle_days") or 0))[:3])
-        lines.append(f"ledger: {len(unp)} unclaimed cop{'y' if len(unp) == 1 else 'ies'} on {m} hold unpushed or uncommitted work "
+        lines.append(f"ledger: {len(unp)} unclaimed cop{'y' if len(unp) == 1 else 'ies'} of registered projects on {m} hold unpushed or uncommitted work "
                      f"(oldest: {ex}) — projects.sh clean shows the rescue")
     unk = sum(1 for r in doc["copies"] if "company-unknown" in (r.get("flags") or []))
     if unk and lines:
