@@ -93,7 +93,9 @@ else bad "panel: $out"; fi
 
 # 3b · a CLOSED, unmerged PR is not a settlement when work still owes a landing (judge of #1138, DATA-LOSS):
 # the old sweep settled it and the report never reached cmd_answer, where owed_row writes the landing duty.
-mkdir -p "$T/eindri-reports"
+mkdir -p "$T/eindri-reports" $T/closed-repo
+# a real repository dir with a GitHub remote, so that asking owed_row would reach `gh pr list --head` too
+if git init -q "$T/closed-repo" 2>/dev/null; then git -C "$T/closed-repo" remote add origin git@github.com:acme/widget.git; fi
 cat >"$T/eindri-reports/closed-work.md" <<EOF
 # closed-work
 
@@ -101,7 +103,7 @@ cat >"$T/eindri-reports/closed-work.md" <<EOF
 
 - commit: 1234567
 - branch: eindri/closed-work
-- repo: $T/gone
+- repo: $T/closed-repo
 - machine: t
 - where: local only
 EOF
@@ -118,6 +120,16 @@ VEIL_RECEIPT_S=0 VEIL_RED_S=99999 "$V" sweep >/dev/null 2>&1
 grep "\"$c1\"" "$VEIL_STATE/ledger.jsonl" | grep -q '"event": "settled"' \
   && bad "a settled event was written for work a CLOSED PR does not land" \
   || ok "no settled event is written for a closed, unlanded report"
+# the duty of a closed, unlanded report is kept with the state: a second sweep inside the window asks GitHub nothing
+asked_n="$(grep -c 'pull/2\|pr list' "$T/gh.log")"
+[ "$asked_n" -gt 0 ] && ok "the first sweep does ask GitHub about the closed, unlanded report ($asked_n line(s))" \
+  || bad "the first sweep asked GitHub nothing, so the check below proves nothing"
+VEIL_RECEIPT_S=0 VEIL_RED_S=99999 "$V" sweep >/dev/null 2>&1
+[ "$(grep -c 'pull/2\|pr list' "$T/gh.log")" = "$asked_n" ] \
+  && ok "a closed, unlanded report asks GitHub nothing again inside VEIL_SETTLE_EVERY_S" \
+  || bad "the sweep asked GitHub again: $(grep 'pull/2\|pr list' "$T/gh.log" | tail -3)"
+"$V" status "$c1" | grep -q '"UNRECEIVED"' && ok "the closed, unlanded report is still owed after the second sweep" \
+  || bad "c1 after the second sweep: $("$V" status "$c1")"
 
 # 4 · the drain: collapsed errand reports still name the ids the holder must answer
 TREE="$T/tree"; S="$T/dstate"; M="$T/machine"

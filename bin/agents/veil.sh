@@ -40,7 +40,9 @@
 # (`bin/forge/landing_owed.py` finds nothing to land: a scout/review errand, or a branch another OPEN or MERGED PR
 # carries); otherwise the report stays UNRECEIVED and keeps waiting for a receipt. Only a PR URL in the text or a
 # review errand's own name (`agent pr-<owner>--<repo>-<n>-review`) counts; an OPEN or unread PR is live work and
-# stays owed. VEIL_SETTLE=off turns it off; VEIL_SETTLE_EVERY_S (600) is how often one PR is asked again.
+# stays owed. VEIL_SETTLE=off turns it off. ONE GITHUB QUESTION PER PR PER VEIL_SETTLE_EVERY_S (600): the state
+# is kept in <state>/settle-asked.json beside the landing decision it produced, so a closed, unlanded report that
+# stays pending costs GitHub nothing on the sweeps that follow — asking again on every sweep was the finding.
 #
 # THE ROADS. `send` hands the line to the arm (bin/voice/rodd-arm.sh tell, class report). When the arm
 # refuses (no arm is held) the line goes at once to the holder's herdr pane (bin/agents/eindri-notify.sh,
@@ -73,7 +75,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 case "${1:-}" in
   -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  -h|--help|'') sed -n '2,59p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help|'') sed -n '2,61p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   --self-test|self-test) exec bash "$ROOT/bin/agents/tests/test_veil.sh" ;;
 esac
 if [ -z "${VEIL_STATE:-}" ]; then

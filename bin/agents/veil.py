@@ -394,18 +394,22 @@ PR_URL = re.compile(r"https://github\.com/([\w.-]+)/([\w.-]+)/pull/(\d+)")
 PR_ERRAND = re.compile(r"^agent pr-([\w.]+(?:-[\w.]+)*?)--([\w.-]+)-(\d+)-[a-z]+$")
 
 
-def asked_state(value) -> tuple[int, str]:
-    """(when GitHub was last asked, what it said) for one PR: `{"ts": …, "st": …}`; a bare int is an older
-    cache written before the state was kept, and it throttles without answering."""
+def asked_state(value) -> tuple[int, str, dict]:
+    """(when GitHub was last asked, what it said, the landing duties already decided) for one PR:
+    `{"ts": …, "st": …, "owed": {"agent <errand>": owes}}`. A bare int, or a dict written before the owed
+    decision was kept, is an older cache: it still throttles, and the duty is decided once more when the window
+    has run out."""
     if isinstance(value, dict):
         try:
-            return int(value.get("ts", 0) or 0), str(value.get("st") or "")
+            ts = int(value.get("ts", 0) or 0)
         except (TypeError, ValueError):
-            return 0, ""
+            ts = 0
+        owed = value.get("owed")
+        return ts, str(value.get("st") or ""), (owed if isinstance(owed, dict) else {})
     try:
-        return int(value or 0), ""
+        return int(value or 0), "", {}
     except (TypeError, ValueError):
-        return 0, ""
+        return 0, "", {}
 
 
 def prs_of(it: dict) -> list[str]:
@@ -423,36 +427,51 @@ def settled_by(it: dict, now: int, asked: dict, seen: dict | None = None) -> tup
     not settle on its own (2026-12-13, judge of #1138): a closed, unmerged PR lands nothing, so it settles only when
     no landing duty stands behind the report (owed_row is None: a scout/review errand, or a branch another
     OPEN/MERGED PR carries); otherwise the report stays owed and keeps its receipt. An OPEN or unread PR is live work
-    the holder still owes a receipt. One GitHub question per PR per VEIL_SETTLE_EVERY_S (asked: url -> last ts);
-    `seen` (url -> state) carries an answer already given in this sweep to the next report about the same PR."""
+    the holder still owes a receipt.
+
+    ONE GITHUB QUESTION PER PR PER VEIL_SETTLE_EVERY_S, AND ONE LANDING DECISION PER REPORT (2026-12-13, the judge's
+    second finding on #1138). A CLOSED, unlanded report stays UNRECEIVED by design, so asking owed_row again on every
+    sweep — and owed_row asks `gh pr view` per URL and `gh pr list` per branch — turned the sweep into a GitHub
+    hammer on a cron beat. The answer is kept beside the state (`owed`: sender -> owes), and inside the window the
+    sweep reads it instead of asking. `seen` (url -> cache entry) carries this sweep's answers between reports."""
     prs = prs_of(it)
     if not prs or not LANDING:
         return None
     seen = seen if seen is not None else {}
+    frm = it.get("from", "")
     states, closed = [], False
     for url in prs:
-        st = seen.get(url) or ""
-        if not st:
-            ts, cached = asked_state(asked.get(url))
+        ent = seen.get(url)
+        if not isinstance(ent, dict):
+            ts, cached, duties = asked_state(asked.get(url))
             if ts and now - ts < SETTLE_EVERY_S:
-                st = cached or "unread"   # already answered inside the window: never asked twice for nothing
+                ent = {"ts": ts, "st": cached, "owed": duties}   # already answered inside the window
             else:
-                st = LANDING.pr_state(url) or "unread"
-                asked[url] = {"ts": now, "st": st}
-            seen[url] = st
+                ent = {"ts": now, "st": LANDING.pr_state(url) or "", "owed": {}}
+            asked[url] = ent
+            seen[url] = ent
+        st = str(ent.get("st") or "")
         if st not in ("MERGED", "CLOSED"):
             return None
         closed = closed or st == "CLOSED"
         states.append(f"{url} is {st}")
-    if closed and owed_row(it, check=True) is not None:
+    why = "; ".join(states)
+    if not closed:
+        return prs[0], "settled by the sweep: " + why + " — no live work stands behind this report"
+    # a closed, unmerged PR lands nothing: settle only when no landing duty stands behind THIS report
+    duties = [seen[url].setdefault("owed", {}) for url in prs]
+    if all(frm in d for d in duties):
+        owes = any(bool(d[frm]) for d in duties)
+    else:
+        owes = owed_row(it, check=True) is not None
+        for d in duties:
+            d[frm] = owes
+    if owes:
         # DATA-LOSS (2026-12-13): a CLOSED, unmerged PR used to settle here, and the report never reached
         # cmd_answer, where owed_row writes the landing duty. Closed work that no PR carries stays UNRECEIVED.
         return None
-    why = "; ".join(states)
-    if closed:
-        return prs[0], ("settled by the sweep: " + why + " — the closed PR lands no work, and no landing duty "
-                        "stands behind this report")
-    return prs[0], "settled by the sweep: " + why + " — no live work stands behind this report"
+    return prs[0], ("settled by the sweep: " + why + " — the closed PR lands no work, and no landing duty "
+                    "stands behind this report")
 
 
 def asked_cache() -> tuple[Path, dict]:
