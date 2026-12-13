@@ -15,7 +15,9 @@ main or the base, and a line starting `control:`. Three escapes let a head failu
 The scan now fails closed on all three. The heading must **begin** with `On main`, `On the base` or
 `Control`; a control heading or `control:` line that also names the head is scanned; the closing fence
 clears its heading; and an unclosed fence hands its held lines back to the scan, because a missing
-closing fence proves nothing. What the door cannot recognise as a control it reads as a head result.
+closing fence proves nothing. The scanner fails closed as well: if python exits non-zero the raw report
+is scanned, never an empty string. What the door cannot recognise as a control it reads as a head
+result.
 
 The record for the change itself is
 `docs/fixes/forge/unversioned-a-failure-measured-against-main-is-a-control-not-a-red.md`, which now
@@ -30,9 +32,9 @@ describes the shipped scanner rather than the refused first draft.
 
 - `bin/forge/tests/test_judge_merge.sh` (group `6c-bis`) gains one case per escape, each asserting the
   void fires and nothing merges: an unclosed control fence, a second block after a closed one,
-  `## Main findings`, `## Head vs base` and `# Review of #7 against main`. The four cases of the first
-  shape still pass.
-- `bash bin/forge/tests/test_judge_merge.sh` → **113 passed, 0 failed**.
+  `## Main findings`, `## Head vs base`, `# Review of #7 against main`, a control heading naming the
+  head, and a `control:` line naming the head. The four cases of the first shape still pass.
+- `bash bin/forge/tests/test_judge_merge.sh` → **115 passed, 0 failed**.
 - `bash bin/gates/guards.sh --base origin/main` → every changed-path ward PASS; the one finding is
   inherited from main and names no file this push touched.
 

@@ -356,7 +356,9 @@ verdict_void() {  # <report> <task> <repo> <n>
   # that also names the head is scanned ("## On main vs head" is a head claim), a closing fence clears
   # its heading so the next block is not spared by it, and an unclosed fence is not a control — what it
   # held is scanned. The brief asks the judge for the same shape.
-  scan="$(python3 - "$report" <<'PYSCAN'
+  # THE SCANNER MUST NOT FAIL OPEN either: if it cannot run or exits non-zero, the RAW report is
+  # scanned instead, so a broken filter refuses an approval rather than passing it.
+  if ! scan="$(python3 - "$report" <<'PYSCAN'
 import re, sys
 HEADING = re.compile(r"^#{1,6}\s+(?:on\s+(?:the\s+)?(?:origin/)?(?:main|base)|control)\b", re.I)
 CONTROL = re.compile(r"^\s*control\s*:", re.I)
@@ -394,7 +396,9 @@ if skipping:
     out.extend(spared)                # an unclosed control fence is no control: scan what it held
 print("\n".join(out))
 PYSCAN
-)"
+  )"; then
+    scan="$(cat "$report" 2>/dev/null)"
+  fi
   hit="$(printf '%s\n' "$scan" | grep -nE '^\s*(FAIL|not ok)\b|✖|\b(failed|fail|failures|errors)[=: ]+[1-9][0-9]*\b|\b[1-9][0-9]* (failed|failing)\b|result: (FAIL|RED)\b' 2>/dev/null | head -2 | tr '\n' ' ')"
   if [ -n "$hit" ]; then
     VOID_WHY="the judge's own run output shows a failure (${hit:0:160}) — raw output beats the verdict"

@@ -417,6 +417,18 @@ out="$("$JM" act pr-7-review 2>&1)"
 [ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'raw output beats the verdict' \
   && ok "a review title naming main does not spare its block" || bad "a title spared a failure" "$out"
 
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+printf '\n## On main vs the head\n\n```\ntest_hinge.sh: 8 failed\n```\n' >>"$T/home/state/eindri-reports/pr-7-review.md"
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'raw output beats the verdict' \
+  && ok "a control heading that also names the head is a head claim" || bad "a head-naming control heading spared a failure" "$out"
+
+fresh "$APPROVE"; pr_json "$HEAD_A" green
+printf '\ncontrol: at the judged head 2 failed\n' >>"$T/home/state/eindri-reports/pr-7-review.md"
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q 'raw output beats the verdict' \
+  && ok "a control: line that names the head is a head claim" || bad "a head-naming control: line spared a failure" "$out"
+
 
 # 6d · the operator's merge rule (plan 394): click and never hold an approval; keeper and no file merge
 if ! python3 -c 'import jsonschema' 2>/dev/null; then
