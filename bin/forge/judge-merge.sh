@@ -344,7 +344,26 @@ verdict_void() {  # <report> <task> <repo> <n>
   # THE RAW OUTPUT BEATS THE VERDICT (plan 387, phase 3): an APPROVE whose own report carries a failed run — a test
   # runner's FAIL line, a failure count above zero, a red marker — is void. The judge may add reasons to block; it can
   # never talk one away.
-  hit="$(grep -nE '^\s*(FAIL|not ok)\b|✖|\b(failed|fail|failures|errors)[=: ]+[1-9][0-9]*\b|\b[1-9][0-9]* (failed|failing)\b|result: (FAIL|RED)\b' "$report" 2>/dev/null | head -2 | tr '\n' ' ')"
+  # A NEGATIVE CONTROL IS NOT A RED (2026-12-13). A judge proves its test bites by running it against
+  # the base and reporting the failures THERE ("against main's code: 5 passed, 8 failed"). That line
+  # names the base, not the judged head, so it is dropped before the scan; a line that also names the
+  # head is kept and still voids. Two approvals were lost to this (#1118, #1138) while #1134's void was
+  # right — its failures were at the head too — so the rule stays sharp and only the control is spared.
+  scan="$(python3 - "$report" <<'PYSCAN'
+import re, sys
+base = re.compile(r"\b(on|against|with|from)\s+(the\s+)?(main|origin/main|base)\b", re.I)
+head = re.compile(r"\b(at|on|for)\s+(the\s+)?(head|judged head|this head|this branch)\b", re.I)
+try:
+    lines = open(sys.argv[1], errors="replace").read().splitlines()
+except OSError:
+    lines = []
+for line in lines:
+    if base.search(line) and not head.search(line):
+        continue  # a control run against the base: not a failure at the head
+    print(line)
+PYSCAN
+)"
+  hit="$(printf '%s\n' "$scan" | grep -nE '^\s*(FAIL|not ok)\b|✖|\b(failed|fail|failures|errors)[=: ]+[1-9][0-9]*\b|\b[1-9][0-9]* (failed|failing)\b|result: (FAIL|RED)\b' 2>/dev/null | head -2 | tr '\n' ' ')"
   if [ -n "$hit" ]; then
     VOID_WHY="the judge's own run output shows a failure (${hit:0:160}) — raw output beats the verdict"
     return 0
