@@ -108,13 +108,16 @@ except ValueError:
 # a lone report is shown whole: a collapsed row of one hides more than it saves
 if sum(1 for l in groups["report"] if report_id(l)) < at:
     full = True
-ids, loose = [], []
+ids, loose, veils = [], [], []
+VEIL = re.compile(r"\[veil (veil-\d+-[0-9a-f]+)")
 for l in groups["report"]:
     rid = "" if full else report_id(l)
     if rid:
         if re.search(r"FAILED|\bfailed\b|DEAD", body_of(l)):
             rid += "(failed)"
         ids.append(rid)
+        # a collapsed line still owes its Veil receipt: the id the holder answers rides the row, or it is never seen
+        veils.extend(v for v in VEIL.findall(l) if v not in veils)
     else:
         loose.append(l)
 if ids:
@@ -122,7 +125,8 @@ if ids:
     for i in ids:
         seen[i] = seen.get(i, 0) + 1
     names = ", ".join(k if v == 1 else "%s×%d" % (k, v) for k, v in seen.items())
-    print("R\t%d errand report line(s), collapsed — %s · each stays queued until acked; read one: state/eindri-reports/<id>.md · every line: saga-wake-drain.sh drain --full" % (len(ids), names))
+    owed = (" · RECEIVED owed for %d: run bin/agents/veil.sh received <id> for each of %s" % (len(veils), ", ".join(veils))) if veils else ""
+    print("R\t%d errand report line(s), collapsed — %s%s · each stays queued until acked; read one: state/eindri-reports/<id>.md · every line: saga-wake-drain.sh drain --full" % (len(ids), names, owed))
 for l in loose:
     print("W\t" + l)
 '

@@ -17,8 +17,10 @@
 #   veil.sh status <id>              one row: the item and where it stands
 #   veil.sh wait <id> [--timeout S]  block until RECEIVED (exit 0) or the timeout (exit 4)
 #   veil.sh pending [--json]         every item not yet RECEIVED, oldest first, with its age
-#   veil.sh sweep [--dry-run]        resend unreceived items into the holder's pane after VEIL_RECEIPT_S,
-#                                    and mark the ones past VEIL_RED_S red (the trouble panel's `receipts`)
+#   veil.sh sweep [--dry-run]        resend unreceived items into the holder's pane after VEIL_RECEIPT_S (into the
+#                                    arm's own queue when the pane does not take it), settle the ones whose PR is
+#                                    already merged (or closed with no landing duty left), and mark the ones past
+#                                    VEIL_RED_S red (the trouble panel's `receipts`)
 #   veil.sh owed [--check|--read-only] [--json]
 #                                    every receipted report whose work no pull request carries yet (plan 410 A1):
 #                                    a RECEIVED is not landed. --check asks GitHub again and closes the landed ones
@@ -32,6 +34,16 @@
 # first. The reading is bin/forge/landing_owed.py; VEIL_REPORT_STATE names the reports' state dir (default: the
 # dir above the ledger).
 #
+# SETTLED IS NOT RECEIVED (2026-12-13). A report about a pull request that is already MERGED asks nothing of the
+# holder: the sweep closes it with a `settled` event naming the PR and its state, and the stage reads SETTLED, never
+# RECEIVED. A CLOSED, unmerged PR lands nothing, so it settles only when no landing duty stands behind the report
+# (`bin/forge/landing_owed.py` finds nothing to land: a scout/review errand, or a branch another OPEN or MERGED PR
+# carries); otherwise the report stays UNRECEIVED and keeps waiting for a receipt. Only a PR URL in the text or a
+# review errand's own name (`agent pr-<owner>--<repo>-<n>-review`) counts; an OPEN or unread PR is live work and
+# stays owed. VEIL_SETTLE=off turns it off. ONE GITHUB QUESTION PER PR PER VEIL_SETTLE_EVERY_S (600): the state
+# is kept in <state>/settle-asked.json beside the landing decision it produced, so a closed, unlanded report that
+# stays pending costs GitHub nothing on the sweeps that follow — asking again on every sweep was the finding.
+#
 # THE ROADS. `send` hands the line to the arm (bin/voice/rodd-arm.sh tell, class report). When the arm
 # refuses (no arm is held) the line goes at once to the holder's herdr pane (bin/agents/eindri-notify.sh,
 # the house's pane road to the lock owner). `--queued` records the id only: the caller has already
@@ -44,7 +56,7 @@
 # THE LEDGER is <state>/veil/ledger.jsonl, one JSON event per line, appended under a lock and never
 # rewritten (RULES/06). An item's state is the fold of its events.
 #
-# Env: VEIL_RECEIPT_S (120) · VEIL_RED_S (600) · VEIL_STATE (default <state>/veil) ·
+# Env: VEIL_RECEIPT_S (120) · VEIL_RED_S (600) · VEIL_SETTLE (on) · VEIL_STATE (default <state>/veil) ·
 #      VEIL_TELL_DOOR · VEIL_PANE_DOOR · VEIL_REPLY_DOOR (the three roads; tests point them elsewhere).
 # Exit: 0 ok · 1 the road failed · 2 usage · 3 no such item (owed: something is owed) · 4 wait timed out.
 
@@ -63,7 +75,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 case "${1:-}" in
   -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  -h|--help|'') sed -n '2,49p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help|'') sed -n '2,61p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   --self-test|self-test) exec bash "$ROOT/bin/agents/tests/test_veil.sh" ;;
 esac
 if [ -z "${VEIL_STATE:-}" ]; then

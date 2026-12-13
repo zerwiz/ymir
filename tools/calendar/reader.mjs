@@ -49,6 +49,13 @@ import { readFile, writeFile, mkdir, rename } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
+import net from "node:net";
+
+// Node gives every address but the last 250 ms to connect, then drops it. On a
+// slow or lossy line that throws away the address that works and moves to one
+// that may be unreachable (IPv6 with no route): "fetch failed" on a live vendor.
+const ADDRESS_ATTEMPT_MS = 5000;
+net.setDefaultAutoSelectFamilyAttemptTimeout?.(ADDRESS_ATTEMPT_MS);
 
 
 function conferenceUrl(raw) {
@@ -313,7 +320,30 @@ export function busyInWindow(events, startMs, endMs) {
   return events.some((e) => e.busy && e.start_ms < endMs && e.end_ms > startMs);
 }
 
-// --- the grant, the fetch (network; never entered by a test) ----------------
+// --- the grant, the fetch (network; tests pass their own fetch) -------------
+// A connection that was never made is safe to try again: nothing was sent.
+const CONNECT_FAILURES = new Set(["UND_ERR_CONNECT_TIMEOUT", "ETIMEDOUT", "ECONNREFUSED", "ENETUNREACH", "EHOSTUNREACH", "EAI_AGAIN"]);
+const CONNECT_TRIES = 3;
+
+// The cause's code, never its message: the message carries addresses.
+function failureCode(e) {
+  const cause = e && e.cause;
+  return (cause && (cause.code || (cause.errors && cause.errors.map((x) => x.code).join("+")))) || "";
+}
+
+export async function reach(fetchImpl, url, init, tries = CONNECT_TRIES) {
+  for (let n = 1; ; n++) {
+    try {
+      return await fetchImpl(url, init);
+    } catch (e) {
+      const code = failureCode(e);
+      if (n < tries && code.split("+").some((c) => CONNECT_FAILURES.has(c))) continue;
+      const host = new URL(url).host;
+      throw new Error(`could not reach ${host} (${code || (e && e.message) || "no cause given"}, ${n} ${n === 1 ? "try" : "tries"})`, { cause: e });
+    }
+  }
+}
+
 export async function refreshGrant(cfg, fetchImpl = fetch) {
   const body = new URLSearchParams({
     client_id: cfg.clientId,
@@ -321,7 +351,7 @@ export async function refreshGrant(cfg, fetchImpl = fetch) {
     refresh_token: cfg.refreshToken,
     grant_type: "refresh_token"
   });
-  const res = await fetchImpl(cfg.tokenUri, {
+  const res = await reach(fetchImpl, cfg.tokenUri, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body
@@ -340,7 +370,7 @@ export async function fetchEvents(cfg, accessToken, window, fetchImpl = fetch) {
   url.searchParams.set("orderBy", "startTime");
   url.searchParams.set("showDeleted", "true");
   url.searchParams.set("maxResults", "2500");
-  const res = await fetchImpl(url, { headers: { authorization: `Bearer ${accessToken}` } });
+  const res = await reach(fetchImpl, url, { headers: { authorization: `Bearer ${accessToken}` } });
   if (!res.ok) throw new Error(`calendar api refused (HTTP ${res.status})`);
   return await res.json();
 }
