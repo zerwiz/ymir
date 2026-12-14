@@ -36,9 +36,9 @@ bin/ward/freshness.sh cron --apply     # write them into one marked block of the
 |---|---|
 | `fresh` | the stamp is inside the interval (with a small grace, a tenth of the interval, at least 2 minutes) |
 | `STALE` | the stamp is older than the interval. The line names the age, the interval and the door |
-| `NEVER` | the duty has a stamp declared, and nothing is there |
+| `NEVER` | the duty has a stamp declared, and nothing is there (a timer that never fired is NEVER) |
 | `UNKNOWN` | the interval or the stamp is not declared. This is a question for the duty's owner, never a guess |
-| `SKIP` | the duty is another role's, or its timer is not installed or not active on this machine |
+| `SKIP` | the duty is another role's, or its timer is not installed on this machine. A timer that is installed but switched off is not SKIP: its last trigger is judged against the interval (STALE or NEVER), and the line names `systemctl --user enable --now <timer>` |
 
 ## How it fits
 
@@ -52,3 +52,4 @@ bin/ward/freshness.sh cron --apply     # write them into one marked block of the
 ## CHANGE LOG
 
 - **2026-12-14** — first page, with the ward (plan 426, errand plan426-freshness).
+- **2026-12-14** — the SKIP row: a timer installed but switched off is judged STALE or NEVER, never SKIP (judge item on PR #1184, errand rework-1184-62d7947).

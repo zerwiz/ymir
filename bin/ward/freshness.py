@@ -325,10 +325,13 @@ def stamp_of(c: Ctx, duty: dict) -> tuple[str, float | None, str]:
         props = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
         if props.get("LoadState") != "loaded":
             return "skip", None, f"{unit} is not installed here"
-        if unit.endswith(".timer") and props.get("ActiveState") not in (None, "active"):
-            return "skip", None, f"{unit} is installed but not active here (systemctl --user enable --now {unit})"
         raw = props.get("LastTriggerUSec") if unit.endswith(".timer") else props.get("ExecMainStartTimestamp")
         last = float(raw[1:]) if raw and raw.startswith("@") and raw[1:].replace(".", "").isdigit() else None
+        # An installed timer that was switched off is this machine's duty all the same: its last trigger is judged
+        # against the interval (STALE or NEVER), never SKIP. SKIP stays only for a unit not installed here.
+        if unit.endswith(".timer") and props.get("ActiveState") not in (None, "active"):
+            return "unit", (last or None), (f"{unit} is installed but not active here "
+                                            f"(systemctl --user enable --now {unit})")
         return "unit", (last or None), unit
     return "none", None, f"unknown stamp kind `{kind}`"
 
@@ -361,7 +364,8 @@ def judge(c: Ctx, duty: dict, scheduled: set[str]) -> dict:
     out.update(age=span(age), last=int(last))
     if age > interval + grace:
         return {**out, "state": "STALE", "note": f"last ran {span(age)} ago, its interval is {span(interval)} — run: {door}"
-                + ("; it has no Nornir row" if unscheduled else "")}
+                + ("; it has no Nornir row" if unscheduled else "")
+                + (f"; {note}" if kind == "unit" and "not active" in note else "")}
     return {**out, "state": "fresh", "note": note}
 
 

@@ -3,6 +3,7 @@
 #
 # Asserted: a stamp past its interval reads STALE and the check exits 1; a duty with no stamp reads NEVER; a stamp
 # inside its interval is quiet (exit 0); an unknown interval reads UNKNOWN and never fails; another role's duty is SKIP;
+# an installed timer that is switched off reads STALE or NEVER by its last trigger, and only a unit not installed is SKIP;
 # a timer's last trigger and an ISO time in a JSON stamp are read; `cron --apply` writes the safe duty's row into one
 # marked block, keeps a row already on the schedule, and stays one block when run again; removing that row names the
 # duty as unscheduled at once and reads STALE within one interval; `--derive` keeps a declared mend, adds a new door
@@ -22,11 +23,14 @@ iso() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ; }
 export YMIR_HOME="$H" YMIR_STATE_DIR="$S" FRESHNESS_NOW="$now" FRESHNESS_ROLES="dev" FRESHNESS_HOST="seat1" \
        FRESHNESS_UNIT_DIR="$T/units" PATH="$T/bin:$PATH"
 
-# a stand-in systemctl: one active timer that fired 3 minutes ago, one not installed
+# a stand-in systemctl: one active timer that fired 3 minutes ago; two installed but switched off (one fired a day
+# ago, one never fired); every other unit is not installed
 cat > "$T/bin/systemctl" <<X
 #!/usr/bin/env bash
 case "\$*" in
   *tick.timer*) printf 'LoadState=loaded\nActiveState=active\nLastTriggerUSec=@%s\n' "$((now - 180))" ;;
+  *off.timer*) printf 'LoadState=loaded\nActiveState=inactive\nLastTriggerUSec=@%s\n' "$((now - 86400))" ;;
+  *offnever.timer*) printf 'LoadState=loaded\nActiveState=inactive\nLastTriggerUSec=n/a\n' ;;
   *) printf 'LoadState=not-found\nActiveState=inactive\n' ;;
 esac
 X
@@ -75,6 +79,25 @@ has "$out" "STALE: old — last ran 2h ago, its interval is 15m — run: bin/war
 [ "$(state_of "$out" theirs)" = SKIP ] && ok "another role's duty is SKIP" || no "theirs: $(state_of "$out" theirs)"
 [ "$(state_of "$out" tick)" = fresh ] && ok "a timer's last trigger is its stamp" || no "tick: $(state_of "$out" tick)"
 [ "$(state_of "$out" contracts)" = fresh ] && ok "the clock's log is a cron duty's stamp" || no "contracts: $(state_of "$out" contracts)"
+
+# ── 1b. a timer switched off is judged, never SKIP; only a unit not installed here is SKIP ─────────
+cp "$H/hodd/config/duties.yaml" "$T/before-1b.yaml"
+cat > "$H/hodd/config/duties.yaml" <<'X'
+version: 1
+duties:
+  - { name: switched, door: systemctl --user start off.service, interval: 5m, stamp: "unit:off.timer", mend: safe }
+  - { name: offnever, door: systemctl --user start offnever.service, interval: 5m, stamp: "unit:offnever.timer", mend: safe }
+  - { name: absent,   door: systemctl --user start absent.service, interval: 5m, stamp: "unit:absent.timer", mend: safe }
+X
+out="$(bash "$FRESH" check 2>&1)"; rc=$?
+[ "$(state_of "$out" switched)" = STALE ] && [ "$rc" = 1 ] \
+  && ok "an installed timer switched off, last fired a day ago, reads STALE and exits 1" || no "switched rc=$rc: $out"
+has "$out" "off.timer is installed but not active here (systemctl --user enable --now off.timer)" \
+  && ok "the stale line names the switched-off timer and how to switch it on" || no "off note: $out"
+[ "$(state_of "$out" offnever)" = NEVER ] && ok "an installed timer switched off that never fired reads NEVER" \
+  || no "offnever: $(state_of "$out" offnever)"
+[ "$(state_of "$out" absent)" = SKIP ] && ok "a timer not installed here stays SKIP" || no "absent: $(state_of "$out" absent)"
+cp "$T/before-1b.yaml" "$H/hodd/config/duties.yaml"
 
 # ── 2. quiet when every duty is inside its interval ──────────────────────────────────────────────
 cp "$H/hodd/config/duties.yaml" "$T/full.yaml"
