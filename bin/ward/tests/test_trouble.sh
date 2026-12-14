@@ -113,6 +113,14 @@ trouble() {  # [VAR=value …] -- <verb and flags…> → $out, $rc
 }
 
 # 1 · every planted fault is red, and the reading says why
+# the unit's run (P-0126, P-0129): finding trouble is not a failed unit; a run that cannot read still is
+trouble TROUBLE_DISK_PCT=0 -- check --report --only disk
+[ "$rc" = 0 ] && ok "check --report exits 0 when the reading found trouble" || no "check --report exits 0 on red (rc=$rc: $out)"
+trouble TROUBLE_DISK_PCT=0 -- check --report --only nonsense
+[ "$rc" = 2 ] && ok "check --report still fails a run that reads nothing" || no "a bad run exits non-zero (rc=$rc)"
+grep -qF 'bin/ward/trouble.sh check --notify --report' "$(dirname "$TROUBLE")/../../.agents/config/units.yaml" \
+  && ok "the trouble-panel unit runs it that way" || no "the unit does not pass --report"
+
 trouble TROUBLE_DISK_PCT=0 -- read --json
 [ "$rc" = 1 ] && ok "a red reading exits 1" || no "a red reading exits 1 (rc=$rc: $out)"
 for sig in disk guardian questions tells errands loops hyprland unpushed; do
