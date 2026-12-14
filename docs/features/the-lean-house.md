@@ -37,8 +37,9 @@ for them. Their size is a matter for the machine's lanes, not a leak in our code
 
 A program inside a unit that is red for the same signal is the same finding, so it is said once, by the unit.
 
-**Your switch is the truth (plan 404).** A name in `BOX_OFF`, or a service the desk reports as off in
-`<home>/state/desk-switches.json`, is shown as `off` and never rings. A unit that is switched off but still running is
+**Your switch is the truth (plan 404).** A name in `BOX_OFF`, or a service you switched off at the desk (with its
+units and containers), is shown as `off` and never rings. The security audit reads the same switch: a public address
+you switched off is no longer called "not answering". A unit that is switched off but still running is
 its own finding, said once: something keeps starting it.
 
 Each signal rings **once**, through the same road as the rest of the box watch (`bin/notify/send.sh`, HIGH). It rings
