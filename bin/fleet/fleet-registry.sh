@@ -174,7 +174,8 @@ for name, h in hosts.items():
     if probed or name == me:
         road_why, road_at = None, iso(int(time.time()))
     elif s.get("tried"):  # asked just now over its road, and it did not answer: that is the road's state now
-        road_kind, road_why, road_at = "none", why, iso(int(time.time()))
+        road_kind = "asleep" if h.get("intermittent") is True else "none"
+        road_why, road_at = why, iso(int(time.time()))
     # pin: the seat's own word when it answered now, else the record
     pin_sha, pin_age = "", ""
     if probed and s.get("pin") and s["pin"][0].strip():
