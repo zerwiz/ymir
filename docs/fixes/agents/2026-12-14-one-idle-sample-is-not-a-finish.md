@@ -11,7 +11,7 @@ task. The tab reaper then counted that stub as the worker's report and closed li
 - The silent-finish stub is filed only when the pane has stayed idle for `EINDRI_SILENT_GRACE` (default 1800 s) and
   the errand's status record has not changed in that time either.
 - A pane that is gone, or that reads `done`, is handled as before.
-- The stub, and the review seat's "no verdict" file, now carry a `stub:` line. The audit never counts a stub as the
+- The stub, and the review seat's "no verdict" file, now carry a `swept:` line. The audit never counts a stub as the
   worker's report.
 - A stub's wake tells the helm that the worker went silent and that its seat is left open. So a worker silent for
   hours is handed to the helm and is not closed.

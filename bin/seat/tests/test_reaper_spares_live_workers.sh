@@ -16,6 +16,8 @@
 #   audit   · a worker that acclaimed done, with its own report, is still closable
 #   reap    · the reaper closes the finished one and only that one
 set -u
+# hermetic: a seat's own home and state must not leak in (the helm state would resolve to the live one)
+unset YMIR_HOME BROKK_HOME BROKK_ROOT_OVERRIDE BROKK_STATE_OVERRIDE BROKK_CONFIG_OVERRIDE
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$here/../../.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
@@ -83,11 +85,11 @@ sed -i 's/"agent_status":"working","pane_id":"w9:p1"/"agent_status":"idle","pane
 
 # idle for hours, the record quiet for hours: the stub is filed and the helm is woken
 mkdir -p "$H/.handoff-idle"; echo $(( $(date +%s) - 7200 )) >"$H/.handoff-idle/fresh"
-touch -d '3 hours ago' "$S/fresh.status"
+touch -d '3 hours ago' "$S/fresh.status" "$S/fresh.meta"  # the seat itself is older than its idle stamp (a stamp older than the meta is reset)
 handoff
 if [ -f "$H/eindri-reports/fresh.md" ]; then
   ok "idle past the grace: the stub is filed"
-  grep -q '^stub: ' "$H/eindri-reports/fresh.md" && ok "the stub carries the stub: mark" || bad "the stub is unmarked"
+  grep -q '^swept: ' "$H/eindri-reports/fresh.md" && ok "the stub carries the swept: mark" || bad "the stub is unmarked"
 else
   bad "idle past the grace: no stub was filed"
 fi
@@ -96,7 +98,7 @@ grep -rqs 'fresh went silent' "$H"/.wake-queue* && ok "the helm is woken: the wo
 
 # ── 2. the audit: stubs, open errands and the grace ──────────────────────────
 cp "$H/eindri-reports/fresh.md" "$S/eindri-reports/fresh.md" 2>/dev/null
-[ -f "$S/eindri-reports/fresh.md" ] || printf '# fresh — finished without a terminal word\n\nstub: eindri-handoff sweep\n' >"$S/eindri-reports/fresh.md"
+[ -f "$S/eindri-reports/fresh.md" ] || printf '# fresh — finished without a terminal word\n\nswept: eindri-handoff sweep\n' >"$S/eindri-reports/fresh.md"
 printf '# silent\n\nhalf the findings\n' >"$S/eindri-reports/silent.md"
 printf 'working: launched\n' >"$S/silent.status"
 printf '# talking\n\nsome findings\n' >"$S/eindri-reports/talking.md"

@@ -184,9 +184,9 @@ deliver() {  # <kind> <name> <path>
     QUESTION) wake_kind=question; wclass=ask
               line="eindri $name QUESTION: $path — answer with bin/agents/eindri-answer.sh $name \"…\" (handoff failsafe)" ;;
     *)        wake_kind=report
-              if grep -q '^stub: ' "$path" 2>/dev/null; then
+              if grep -q '^swept: ' "$path" 2>/dev/null; then
                 # the sweep's own guess: the worker said nothing. The helm is woken to look; the seat stays open.
-                line="eindri $name went silent: no terminal word, idle past the grace — stub at $path; the seat is left open, look at it (handoff failsafe)"
+                line="eindri $name went silent: no terminal word, idle past the grace — the sweep's note at $path; the seat is left open, look at it (handoff failsafe)"
               else
                 line="eindri $name reported: report filed at $path (handoff failsafe)"
               fi ;;
@@ -249,7 +249,7 @@ case "$ACTION" in
             else
               {
                 printf '# %s — REVIEW ENDED WITHOUT A VERDICT\n\n' "$sid"
-                printf 'stub: eindri-handoff sweep — not the worker'"'"'s report\n\n'
+                printf 'swept: eindri-handoff sweep — not the worker'"'"'s report\n\n'
                 printf 'no verdict: the review seat went idle and left neither a verdict line nor a REVIEW.md / REPORT.md.\n\n'
                 printf -- '- pane: %s (agent status: %s)\n' "$spane" "$sstate"
                 printf -- '- commits ahead of origin/main: %s (a reviewer commits nothing; this is not the cause)\n' "$scommits"
@@ -267,8 +267,8 @@ case "$ACTION" in
         {
           printf '# %s — finished without a terminal word\n\n' "$sid"
           # The mark the audit reads: this file is the SWEEP's guess, never the worker's report, and a seat is
-          # never closed on it (bin/seat/seat-audit.sh report_for skips a `stub:` file).
-          printf 'stub: eindri-handoff sweep — not the worker'"'"'s report\n\n'
+          # never closed on it (bin/seat/seat-audit.sh report_for skips a `swept:` file).
+          printf 'swept: eindri-handoff sweep — not the worker'"'"'s report\n\n'
           printf -- '- pane: %s (agent status: %s)\n' "$spane" "$sstate"
           printf -- '- commits ahead of origin/main: %s\n' "$scommits"
           printf -- '- detected by: eindri-handoff.sh sweep (the arm cycle)\n'

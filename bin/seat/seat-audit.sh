@@ -87,7 +87,7 @@ state_dirs() {
 # done. A file the sweep wrote (`stub:` in its head, or one of the sweep's two titles, for stubs filed before
 # the mark) is skipped: only a word the worker left counts.
 is_stub_report() {  # <file> -> 0 when the file is the handoff sweep's guess, not a worker's report
-  head -n 5 "$1" 2>/dev/null | grep -qE '^stub: | — finished without a terminal word$| — REVIEW ENDED WITHOUT A VERDICT$'
+  head -n 5 "$1" 2>/dev/null | grep -qE '^swept: | — finished without a terminal word$| — REVIEW ENDED WITHOUT A VERDICT$'
 }
 report_for() {
   local id=$1 d

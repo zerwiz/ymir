@@ -55,7 +55,7 @@ skipped[2]{pane,why}:
 | Verdict | What it means | May the pane close? |
 |---|---|---|
 | `landed` | `HEAD` is in `origin/main`, or the PR is `MERGED` | yes |
-| `recon-with-report` | no commit of its own, and its OWN report is filed (a sweep stub marked `stub:` is not a report) | yes |
+| `recon-with-report` | no commit of its own, and its OWN report is filed (a sweep stub marked `swept:` is not a report) | yes |
 | `recon-no-report` | no commit of its own and nothing filed | no — there is nothing to show |
 | `working` | an agent is working here | never |
 | `errand-open` | the errand record's last line is not a terminal word (`working` or none) | never — the worker has not finished |

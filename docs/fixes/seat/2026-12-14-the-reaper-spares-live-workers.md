@@ -12,7 +12,7 @@ minutes after they were seated (problem P-0034). The chain:
 4. `bin/seat/seat-reap.sh` closes every `recon-with-report` pane, so it closed the worker's tab.
 
 ### What changed
-- `seat-audit.sh` skips a stub when it looks for a report. A stub is a file with `stub:` in its head, or one of the
+- `seat-audit.sh` skips a stub when it looks for a report. A stub is a file with `swept:` in its head, or one of the
   sweep's two titles (for stubs filed before the mark).
 - A pane that would read `landed` or `recon-with-report` reads `errand-open` instead when its errand record's last
   word is not terminal (`done`, `failed`, `accepted`, `returned`, `closed`).
