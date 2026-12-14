@@ -20,6 +20,10 @@ from datetime import datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "voice"))  # python runs -I: the voice proof is read from the tree, by path
+import voice_word  # noqa: E402
+
+CLASS_TAIL = re.compile(r"\s*class=(voice|ask|report)\s*$")
 ROOT = HERE.parent.parent
 CAP = 1500  # one line typed into a terminal; the whole answer is kept in a file past this
 
@@ -402,6 +406,7 @@ def turn_end(doc: dict) -> int:
     messages = doc.get("messages") or []
     his = his_turn(messages)
     wakes = owed_wakes(float(doc.get("answered_at") or time.time()))
+    his = his or any(w.get("his") for w in wakes)  # a proven line of Rödd's in the drain is him in the turn
     for n, msg in enumerate([*messages, *wakes]):
         text = str(msg.get("text") or "")
         kind, origin = parse(text)
@@ -451,7 +456,10 @@ def owe_wakes(lines: list[str], pane: str) -> None:
         except FileExistsError:
             continue
         box.mkdir(parents=True, exist_ok=True)
+        his = r["road"] == "rodd" and voice_word.proven(os.environ.get("WAKE_STATE", ""), CLASS_TAIL.sub("", text))
         (box / key).write_text(f"[from {origin}] {text}\n", encoding="utf-8")
+        if his:
+            (box / f"{key}.his").touch()
 
 
 def owed_wakes(answered_at: float) -> list[dict]:
@@ -460,9 +468,14 @@ def owed_wakes(answered_at: float) -> list[dict]:
     box = state() / "owed" / pane if pane else None
     out = []
     for f in sorted(box.glob("*")) if box and box.is_dir() else []:
+        if f.suffix == ".his":
+            continue
         seen = f.stat().st_mtime
         if seen <= answered_at:
-            out.append({"id": f"wake:{f.name}", "text": f.read_text(encoding="utf-8"), "since": seen})
+            mark = f.with_name(f"{f.name}.his")
+            out.append({"id": f"wake:{f.name}", "text": f.read_text(encoding="utf-8"), "since": seen,
+                        "his": mark.exists()})
+            mark.unlink(missing_ok=True)
             f.unlink(missing_ok=True)
     return out
 

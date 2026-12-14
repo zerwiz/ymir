@@ -107,15 +107,48 @@ def _log(event: str, **fields) -> None:
         pass  # a log that cannot be written must never break the voice
 
 
-def _run(argv: list[str], timeout: int = TIMEOUT_S) -> tuple[int, str]:
+def _run(argv: list[str], timeout: int = TIMEOUT_S, env: dict | None = None) -> tuple[int, str]:
     try:
-        p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, cwd=str(ROOT))
+        p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, cwd=str(ROOT),
+                           env={**os.environ, **env} if env else None)
     except FileNotFoundError:
         return 127, f"missing door: {argv[0]}"
     except subprocess.TimeoutExpired:
         return 124, f"timed out after {timeout}s"
     out = (p.stdout or "") + (p.stderr or "")
     return p.returncode, out.strip()
+
+
+# ── Rödd is his voice ───────────────────────────────────────────────────────
+# A stamp is only text, so every line she speaks into an agent carries her seat's signature
+# (bin/voice/voice_word.py): the arm and the panes take it as his own word only when it verifies.
+def _voice_proof(line: str) -> str:
+    import sys
+    if str(ROOT / "bin" / "voice") not in sys.path:
+        sys.path.insert(0, str(ROOT / "bin" / "voice"))
+    import voice_word
+    if not voice_word.key_path().is_file():
+        # the first line this seat speaks for him makes it a voice seat: one key, its public half in the home
+        try:
+            with contextlib.redirect_stdout(sys.stderr):
+                voice_word.enroll()
+        except (OSError, subprocess.SubprocessError) as exc:
+            _log("voice.enroll_failed", error=str(exc)[:200])
+    proof = voice_word.sign(line)
+    if not proof:
+        _log("voice.unproven", why="this seat could not sign: run bin/voice/voice_word.py enroll")
+    return proof
+
+
+def _speak_pane(target: str, line: str, timeout: int) -> tuple[int, str]:
+    proof = _voice_proof(line)
+    return _run([_door("agents/eindri-send.sh"), "--from", "the Allfather, by voice through Rödd", target, line],
+                timeout=timeout, env={"YMIR_VOICE_PROOF": proof} if proof else None)
+
+
+def _speak_arm(host, text: str, timeout: int) -> tuple[int, str]:
+    proof = _voice_proof(text)
+    return _arm_run(host, "tell", *(["--proof", proof] if proof else []), text, timeout=timeout)
 
 
 def _detach(argv: list[str], log_name: str) -> str:
@@ -1390,7 +1423,7 @@ async def _execute(name, arguments):
         line = str(args.get("line", "")).strip()
         if not target or not line:
             raise ValueError("steer_worker needs a target and a line")
-        code, out = _run([_door("agents/eindri-send.sh"), "--from", "the Allfather, by voice through Rödd", target, line], timeout=30)
+        code, out = _speak_pane(target, line, 30)
         return ToolResult(
             f"{'sent' if code == 0 else 'failed'}: {line!r} → {target}. {_clean(out, 160)}",
             create_response=False,
@@ -2367,7 +2400,7 @@ async def _tool_steer_worker(args):
         pane = _pane_for(target)
         if pane:
             target = pane
-    code, out = _run([_door("agents/eindri-send.sh"), "--from", "the Allfather, by voice through Rödd", target, line], timeout=30)
+    code, out = _speak_pane(target, line, 30)
     return ToolResult(f"{'sent' if code == 0 else 'failed'}: {line!r} → {target}. {_clean(out, 160)}",
                       create_response=False)
 
@@ -2758,7 +2791,7 @@ async def _tool_talk_to_arm(args):
     text = str(args.get("text") or "").strip()
     if not text:
         raise ValueError("talk_to_arm needs text")
-    code, out = _arm_run(args.get("host"), "tell", text, timeout=40)
+    code, out = _speak_arm(args.get("host"), text, 40)
     if code == 0:
         _note_asked(args.get("host"), out)
         return ToolResult(
@@ -2933,7 +2966,7 @@ async def _tool_eindri_send(args):
     line = str(args.get("line") or "").strip()
     if not (target and line):
         raise ValueError("eindri_send needs a target (a pane id from eindri_list) and a line")
-    code, out = _run([_door("agents/eindri-send.sh"), "--from", "the Allfather, by voice through Rödd", target, line], timeout=40)
+    code, out = _speak_pane(target, line, 40)
     said = _clean(out, 300)
     if code == 0 and '"sent"' in said:
         return ToolResult(
@@ -3410,7 +3443,7 @@ async def _tool_arm_tell(args):
     text = str(args.get("text") or "").strip()
     if not text:
         raise ValueError("arm_tell needs the line to hand over")
-    code, out = _arm_run(args.get("host"), "tell", text, timeout=25)
+    code, out = _speak_arm(args.get("host"), text, 25)
     if code == 0:
         _note_asked(args.get("host"), out)
         return ToolResult(f"Handed to the session holding the arm: {text!r}. {_clean(out, 160)}")
@@ -3434,7 +3467,7 @@ async def _tool_eindri_send(args):
     line = str(args.get("line") or "").strip()
     if not target or not line:
         raise ValueError("eindri_send needs a target and a line")
-    code, out = _run([_door("agents/eindri-send.sh"), "--from", "the Allfather, by voice through Rödd", target, line], timeout=40)
+    code, out = _speak_pane(target, line, 40)
     if code != 0:
         return ToolResult(f"herdr did not take the line for {target}: {_clean(out, 240)}. "
                           "Call eindri_list to see which panes actually hold a worker.")
