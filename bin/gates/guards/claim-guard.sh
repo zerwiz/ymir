@@ -28,8 +28,8 @@ fi
 
 remote="${1:-origin}"; url="${2:-}"
 [ -n "$url" ] || url="$(git remote get-url "$remote" 2>/dev/null || true)"
-slug="$(printf '%s' "$url" | sed -nE 's#^(https://|git@|ssh://git@)?github\.com[:/]([^/]+/[^/.]+)(\.git)?/?$#\2#p')"
-if [ -z "$slug" ]; then cat >/dev/null; exit 0; fi   # not a GitHub remote: no key to ask about
+slug="$(printf '%s' "$url" | sed -nE 's#^([a-z+]+://([^@/]+@)?[^/]+/|([^@/]+@)?[^/:]{2,}:)([^/]+/[^/]+)/?$#\4#p' | sed 's#\.git$##')"
+if [ -z "$slug" ]; then cat >/dev/null; exit 0; fi   # no forge remote (a local path): no key to ask about
 
 ZERO=0000000000000000000000000000000000000000
 refused=0
