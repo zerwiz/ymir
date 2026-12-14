@@ -1,7 +1,7 @@
 # Fleet control and the board — no machine is killed by too many workers
 
 Every machine in the fleet says how much room it has. A machine that is overloaded holds new workers and heavy jobs
-and names a machine with room. Every agent claims its task before it starts and reports on it while it works, so
+and names a machine with room, and pauses heavy work on a machine past its heat, load or memory line. Every agent claims its task before it starts and reports on it while it works, so
 nobody takes the same task twice. And one line reaches every agent at once: stop, pause, resume or report.
 
 Bilskirnir's **Fleet board** page shows all of it, on a desktop and on a phone.
@@ -14,7 +14,7 @@ full, and two workers took the same task. Nothing counted Cloudroom threads, and
 ## What you need
 
 - the home on the machine (`$YMIR_HOME`), with the fleet registry `hodd/data/fleet.json`;
-- for each machine on the board: a builder budget (`hosts.<host>.builders`) and a road (`user` and `tailnet`, or `ssh`);
+- for each machine on the board: a builder budget (`hosts.<host>.builders`, which puts it in the fleet and is shown, never a limit) and a road (`user` and `tailnet`, or `ssh`);
 - ssh from the machine that reads the fleet to each other machine (the same road `arm-send.sh` uses).
 
 ## The commands
@@ -30,26 +30,46 @@ full, and two workers took the same task. Nothing counted Cloudroom threads, and
 | `bin/agents/claim.sh report task:<slug> --pr <url> --done` | close a `task:` or `job:` key with its PR (a `pr:` key is judged again, so it stays open) |
 | `bin/fleet/tell-all.sh --machine <host> pause` | pause every agent on one machine |
 | `bin/fleet/tell-all.sh --dry-run report` | list every agent a line would reach, and send nothing |
-| `bin/fleet/governor.sh log` | the governor's last holds on this machine |
+| `bin/fleet/governor.sh chill` | one pass on running work: pause or resume a heavy worker (the timer runs it each minute) |
+| `bin/fleet/governor.sh chill thaw` | resume everything the governor paused |
+| `bin/fleet/governor.sh log` | the governor's last holds and pauses on this machine |
 
 ## When a machine holds new work
 
-The governor holds new workers when any one of these is true:
+The verdict is measured headroom. How many workers run is shown on the board and never holds a machine.
+The governor holds new work when any one of these is true:
 
-| Limit | Workers | Heavy jobs |
+| Reading | Light worker | Heavy job |
 |---|---|---|
-| 5-minute load per core | 1.25 | 1.00 |
-| hottest CPU sensor | 90 °C | 88 °C |
+| free cores (cores minus the 5-minute load) | under 1 | under a quarter of the cores, at least 2 |
+| hottest CPU sensor | 90 °C | 85 °C |
+| hottest GPU | 87 °C | 83 °C |
 | memory free | under 10 % | under 15 % |
-| swap in use | 60 % | 75 % |
-| workers (Cloudroom threads and Ymir workers) | the budget | not judged |
+| swap in use | 60 % | 60 % |
+| freest GPU's memory | not judged | under 10 % free |
 
-Set a machine's own limits in its registry row: `"governor": {"temp_c": 85, "load_per_core_heavy": 0.8}`.
+A heavy job is a build, a test suite or a model load: `governor.sh check --heavy` or `start --heavy`.
+Set a machine's own limits in its registry row: `"governor": {"temp_c": 85, "free_cores_heavy": 6}`.
 
 - `eindri-start.sh` refuses to seat a worker on a holding machine (exit 3) and names a machine with room.
 - `heavy-slot.sh` makes a heavy job wait for the machine to cool. After 15 minutes it runs anyway and says so.
 - A Cloudroom thread runs `governor.sh start` itself; the fixed core every worker reads tells it to.
 - `YMIR_GOVERNOR=off` skips the check for one command. The skip is printed and logged.
+
+## When a machine is strained, running work is paused
+
+Every minute the `governor-chill` timer looks at the machine. It acts past any of these: CPU 90 °C, GPU 87 °C,
+load 1.25 per core (5-minute and 1-minute both), under 10 % memory free, or swap 60 % full with under 15 % free.
+
+- It pauses the youngest worker that is doing heavy work, one per pass. Heavy means a build-nice step, half a core
+  or more, or 2 GB or more. The worker's own harness keeps running; everything below it is stopped (`SIGSTOP`).
+- It resumes one worker per pass once the readings have fallen back by a margin, or after 15 minutes if heat and
+  load are fine, even while memory stays low (memory is not freed by pausing); that worker is then left running for
+  another 15 minutes unless heat or load return.
+- It never pauses the arm holder's session, a person's own session, or anything it did not count as a worker.
+  During a desk call it pauses nothing.
+- A worker it cannot pause is named on the board as the one to hand over, and you are told.
+- Every act is in `governor.sh log`, on the board (`paused,` and `hand-over,` lines) and in a notice to you.
 
 ## The board in Bilskirnir
 
@@ -65,9 +85,14 @@ machine. You see who it will reach first, and nothing is sent until the second t
 ## Limits
 
 - The budgets recorded on 2026-12-13 are provisional (8, 4 and 4 on three machines). The Allfather sets the real ones.
+- The Bilskirnir page does not draw the paused list yet; `room.sh board` and its JSON carry it.
+- Stopped work in a container daemon (`docker build`) keeps running; only the worker's own processes stop.
 - An agent is a running harness process. A Cloudroom thread whose process has stopped is not counted.
 - Telling a Cloudroom thread needs `room-cli` on the machine that sends.
 
 ## CHANGE LOG
 
 - **2026-12-13** — written with plan 419 parts 7 and 8, at the Allfather's word.
+- **2026-12-14** — kvasir (errand governor-adaptive-419), for the operator: the verdict is measured headroom and
+  the worker count no longer holds; a heavy lane needs more; the governor now pauses and resumes running work. Source:
+  the errand's brief and plan 419 part 7.

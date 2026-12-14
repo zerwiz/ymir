@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
 # governor.sh — the fleet's governor: no machine is killed by too many workers (plan 419 part 7).
 #
-# Before a worker or a heavy job starts, it reads this machine's room (bin/fleet/room.sh) and, when a task is
-# named, the claims ledger (bin/agents/claim.sh). A machine past its builder budget, its load, its heat, its memory
-# or its swap HOLDS new work and names a machine that has room. Every agent counts: Ymir's herdr workers,
-# Cloudroom threads and every other harness on the box.
+# Before a worker or a heavy job (--heavy: a build, a test suite, a model load) starts, it reads this machine's room (bin/fleet/room.sh) and, when a task is
+# named, the claims ledger (bin/agents/claim.sh). A machine without the measured headroom (free cores, CPU and GPU
+# heat, memory, swap, GPU memory) HOLDS new work and names a machine that has room. The number of workers is shown
+# and never holds a machine.
 #
 #   bin/fleet/governor.sh check [--heavy] [--json]            may a worker (or a heavy job) start here?
 #   bin/fleet/governor.sh start <task key> [--task "<words>"] [--project <id>] [--repo <owner/repo>]
 #                                          [--branch <name>] [--heavy]
 #       the one command a Cloudroom thread (or any agent) runs before it takes work: the room check, then
 #       `claim.sh take` of the task (task:<slug>, pr:…, plan:…, branch:…). A task another agent holds is refused.
-#   bin/fleet/governor.sh log [--n 20]                        the governor's last verdicts on this machine
+#   bin/fleet/governor.sh chill [thaw]                        one pass on RUNNING work: pause the youngest heavy
+#       worker of a strained machine, resume it when it cools (bin/fleet/chill.py; the governor-chill timer)
+#   bin/fleet/governor.sh log [--n 20]                        the governor's last verdicts and acts on this machine
 #
 # The limits and the verdict are written once, in bin/fleet/room.py. YMIR_GOVERNOR=off skips the check for one
 # command (the skip is printed and logged, never silent).
@@ -22,7 +24,7 @@
 # card:
 #   id: fleet-governor
 #   name: Vörðr of the room
-#   does: hold new workers and heavy jobs on a machine past its budget, load, heat, memory or swap, and name one with room
+#   does: hold new work on a machine without measured headroom, name one with room, and pause heavy workers on a strained one
 #   when: before a worker starts; may I start an agent here; machine overloaded; chill the machine down; fleet control; Cloudroom thread start check
 #   run: bin/fleet/governor.sh start task:<slug> --task "<words>"
 #   effect: read, write, network
@@ -59,8 +61,9 @@ check() {  # [--heavy] [--json] → prints the verdict, returns room.py's exit
 
 verb="${1:-}"; shift || true
 case "$verb" in
-  -h|--help|"") sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; [ -n "$verb" ] && exit 0; exit 2 ;;
+  -h|--help|"") sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; [ -n "$verb" ] && exit 0; exit 2 ;;
   check) check "$@"; exit $? ;;
+  chill) exec python3 -I "$ROOT/bin/fleet/chill.py" "$HOME_DIR" "$STATE" "$@" ;;
   log)
     n=20; [ "${1:-}" = --n ] && n="${2:-20}"
     [ -f "$LOG" ] || { echo "governor: no verdict logged on this machine yet"; exit 0; }
@@ -85,5 +88,5 @@ case "$verb" in
     bash "$ROOT/bin/agents/claim.sh" take "$key" "${fields[@]}"; crc=$?
     [ "$crc" = 1 ] && echo "governor: REFUSED — another agent holds $key; do not start a second one" >&2
     exit "$crc" ;;
-  *) echo "governor: unknown verb $verb (check | start | log)" >&2; exit 2 ;;
+  *) echo "governor: unknown verb $verb (check | start | chill | log)" >&2; exit 2 ;;
 esac
