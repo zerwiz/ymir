@@ -78,18 +78,24 @@ under `roots:` in `project-copies.yaml`.
 In this order, and only with `--apply`:
 
 1. **Rescue.** A copy of a **registered** project that nobody claims, untouched for a day, with unpushed commits or
-   uncommitted files: its work is committed on `cleanup/<date>-<machine>` without touching the copy (a temporary
-   index and `git commit-tree`, so its working tree, index and current branch stay as they were), named files only
-   (files with secret-shaped names or contents, and files over 5 MB, are held back and left on disk); the commit is
-   pushed (the repository's own push wards still judge it, and a refusal is named, never bypassed) and a pull
-   request is opened. A copy whose work was rescued is not rescued again until it changes. Other local branches with
-   unpushed commits are pushed as `cleanup/<date>-<machine>-<branch>`, never onto their own names. Merging follows
-   the project's `delivery:` rule; clean never merges. A copy of no registered project (a tool's cache clone, say)
-   is never pushed anywhere: it is named and kept. A **confidential** project's copy is never rescued: its work stays
-   on disk and the plan says so (RULES/15). When the project's remote is not measured **private**
-   (`handling.visibility` is `public`, unmeasured or absent), the branch is `cleanup/<date>` and the commit, the
-   title and the body say "a fleet machine", never the machine's name. Only changes to files git already tracks are
-   carried; untracked files are held back and left on disk.
+   uncommitted files: its work is committed without touching the copy (a temporary index and `git commit-tree`, so its
+   working tree, index and current branch stay as they were), pushed as a `cleanup/` branch, and a pull request is
+   asked for. What is carried, and what the branch is called, follows the project's remote:
+
+   | The project's remote | Its branch | What is carried |
+   |---|---|---|
+   | measured **private** (`private` or `internal`) | `cleanup/<date>-<machine>` | tracked and untracked files |
+   | **not known private** (`public`, unmeasured, absent) | `cleanup/<date>` | only changes to files git already tracks; an untracked file stays on disk. The commit, the pull request's title and its body say "a fleet machine", never the machine's name (RULES/04) |
+   | **confidential** (`secrecy:`) | none | nothing: it is never committed or pushed, and the plan says so (RULES/15) |
+
+   In every case, files with secret-shaped names or contents and files over 5 MB are held back and left on disk, and
+   the files left on disk are recorded on the copy as `held_back`. A copy that **carries nothing** — every file held
+   back, every commit already on a remote — is not pushed at all: no cleanup branch, no pull request, and no
+   `rescued` mark, so its work stays named in `digest` and in the next `clean` plan until a person moves it. A copy
+   whose work was rescued is not rescued again until it changes. Other local branches with unpushed commits are
+   pushed under the same `cleanup/` prefix, never onto their own names. Merging follows the project's `delivery:`
+   rule; clean never merges. A copy of no registered project (a tool's cache clone, say) is never pushed anywhere: it
+   is named and kept.
 2. **Delete** what is `safe-to-delete`, checked again just before: a worktree through `git worktree remove` and
    `git branch -d` (never `-D`), a scratch clone by removal. A copy that holds a claimed or unpushed copy inside it,
    the folder you stand in, the runtime, the home, a worktree whose Cloudroom thread is still open, Cloudroom's own
@@ -127,3 +133,6 @@ In this order, and only with `--apply`:
 - **2026-12-13** — the project-ledger worker, for the operator: written with the ledger ("a registry that all
   workers use and keep updated").
 - **2026-12-14** — the heart's PR loop (judge of #1157): a confidential project's copy is never rescued, and a remote not known private gets no machine name and no untracked file.
+- **2026-12-14** — the rework of #1148 (judge of #1148): a rescue that carries nothing pushes no cleanup branch and
+  marks no rescue; the files it leaves on disk are recorded as `held_back`, and the copy keeps being named by
+  `digest` and the next `clean` plan. The three remote kinds are now stated as a table.

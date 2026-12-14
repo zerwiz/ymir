@@ -562,11 +562,13 @@ def inspect(path: str, machine: str, pol: dict, reg: Registry, prev: dict | None
     if linked:
         row["worktrees"] = [w["path"] for w in linked]
     if prev:
-        for k in ("claim", "archived_from", "archived_at", "imported_from", "rescued"):
+        for k in ("claim", "archived_from", "archived_at", "imported_from", "rescued", "held_back"):
             if prev.get(k):
                 row[k] = prev[k]
         if (prev.get("claim") or {}).get("by"):
             row["made_by"] = prev.get("made_by") or row["made_by"]
+        if prev.get("held_back") and not (row.get("dirty") or 0):
+            row.pop("held_back", None)          # nothing is held back any more: the mark goes with the work
     judge(row, pol)
     return row
 
@@ -1343,9 +1345,23 @@ def push_scan(path: str, refs: list[str], out: list[str]) -> bool:
     return True
 
 
+def commits_on_no_remote(path: str, ref: str) -> int:
+    """How many commits `ref` carries that no remote already holds. Zero means a push of it would only mint a branch
+    equal to what the remote has: a rescue that carries nothing (judge of #1148)."""
+    rc, n = git(path, "rev-list", "--count", ref, "--not", "--remotes", timeout=300)
+    try:
+        return int(n.strip()) if rc == 0 else 0
+    except ValueError:
+        return 0
+
+
 def rescue(r: dict, machine: str, reg: Registry, apply: bool, out: list[str]) -> bool:
     """Commit a copy's work onto a cleanup branch WITHOUT touching it: a temporary index, `commit-tree`, and a push of
-    that commit. The copy's working tree, index and current branch stay exactly as they were."""
+    that commit. The copy's working tree, index and current branch stay exactly as they were.
+
+    A copy that carries nothing — every file held back, every commit already on a remote — is not pushed at all: no
+    cleanup branch equal to the remote's own tip, no pull request asked for, and no rescued mark. The work then stays
+    named in the digest and in the next clean's plan, because it lives only on disk (judge of #1148)."""
     path = r["path"]
     date = now().strftime("%Y-%m-%d")
     proj = reg.by_id.get(r.get("project") or "")
@@ -1363,8 +1379,25 @@ def rescue(r: dict, machine: str, reg: Registry, apply: bool, out: list[str]) ->
         return False
     if (r.get("stashes") or 0):
         out.append(f"note    {path} — {r['stashes']} stash(es) are not pushed by the rescue; it stays kept")
+    head = git(path, "rev-parse", "HEAD", timeout=10)[1].strip()
+    # What a push would really carry: the files it may commit, the commits of HEAD no remote holds, and — for a
+    # repository, not a worktree — the other local branches with commits on no remote.
+    ahead = commits_on_no_remote(path, head) if head else 0
+    cur = git(path, "symbolic-ref", "-q", "--short", "HEAD", timeout=10)[1].strip()
+    others = [] if r.get("kind") == "worktree" else [
+        b for b in git(path, "for-each-ref", "--format=%(refname:short)", "refs/heads", timeout=10)[1].split()
+        if b != cur and not b.startswith("cleanup/") and commits_on_no_remote(path, b) > 0]
+    if not take and not ahead and not others:
+        held = ", ".join(skip[:5]) + (" …" if len(skip) > 5 else "")
+        out.append(f"keep    {path} — nothing to carry"
+                   + (f": {held} stays on disk" if skip else " (no uncommitted file, no unpushed commit)")
+                   + "; nothing was pushed and no rescue is recorded, so the digest keeps naming it")
+        if skip:
+            r["held_back"] = {"at": iso(now()), "count": len(skip), "files": skip[:5]}
+        return False
     branch = f"cleanup/{date}-{machine}" if private else f"cleanup/{date}"
-    plan = f"rescue  {path} → {branch}[-<name>]: {len(take)} file(s), {r.get('unpushed') or 0} unpushed commit(s), PR (merge: {rule})"
+    plan = (f"rescue  {path} → {branch}[-<name>]: {len(take)} file(s), {ahead} unpushed commit(s)"
+            + (f" and {len(others)} other branch(es)" if others else "") + f", PR (merge: {rule})")
     if skip:
         plan += f"; held back: {', '.join(skip[:5])}{' …' if len(skip) > 5 else ''}"
     out.append(plan if apply else "would " + plan)
@@ -1377,9 +1410,8 @@ def rescue(r: dict, machine: str, reg: Registry, apply: bool, out: list[str]) ->
         branch, n = base_name, 2
         while f"refs/heads/{branch}" in taken:
             branch, n = f"{base_name}-{n}", n + 1
-    head = git(path, "rev-parse", "HEAD", timeout=10)[1].strip()
-    sha = head
-    if take:
+    sha, rescued_sha, pushed = head, "", []
+    if take or ahead:
         import tempfile
         fd, idx = tempfile.mkstemp(prefix="ledger-rescue-index.")
         os.close(fd)
@@ -1399,31 +1431,29 @@ def rescue(r: dict, machine: str, reg: Registry, apply: bool, out: list[str]) ->
         if not sha:
             out.append(f"  FAILED to build the rescue commit in {path}; nothing changed, it is kept")
             return False
-    if not push_scan(path, [sha], out):
-        return False
-    rc, err = run(["git", "-C", path, "push", "-q", remote_name, f"{sha}:refs/heads/{branch}"], timeout=300, stderr=True)
-    if rc != 0:
-        out.append(f"  PUSH REFUSED for {path} → {branch}: {(err.strip().splitlines() or ['?'])[-1][:200]}; nothing was deleted")
-        return False
-    out.append(f"  pushed {sha[:12]} → {branch}")
+        if not push_scan(path, [sha], out):
+            return False
+        rc, err = run(["git", "-C", path, "push", "-q", remote_name, f"{sha}:refs/heads/{branch}"], timeout=300,
+                      stderr=True)
+        if rc != 0:
+            out.append(f"  PUSH REFUSED for {path} → {branch}: {(err.strip().splitlines() or ['?'])[-1][:200]}; nothing was deleted")
+            return False
+        out.append(f"  pushed {sha[:12]} → {branch}")
+        rescued_sha, pushed = sha, [branch]
     # other local branches with commits on no remote: pushed under cleanup/, never onto their own names
-    cur = git(path, "symbolic-ref", "-q", "--short", "HEAD", timeout=10)[1].strip()
-    if r.get("kind") != "worktree":
-        for b in git(path, "for-each-ref", "--format=%(refname:short)", "refs/heads", timeout=10)[1].split():
-            if b == cur or b.startswith("cleanup/"):
-                continue
-            n = git(path, "rev-list", "--count", b, "--not", "--remotes", timeout=30)[1].strip()
-            if n and int(n) > 0:
-                tgt = f"{branch}-{re.sub(r'[^A-Za-z0-9._-]', '-', b)}"
-                if not push_scan(path, [f"refs/heads/{b}"], out):
-                    out.append(f"  NOT pushed {b} → {tgt}")
-                    continue
-                ok = run(["git", "-C", path, "push", "-q", remote_name, f"refs/heads/{b}:refs/heads/{tgt}"], timeout=300)[0] == 0
-                out.append(f"  {'pushed' if ok else 'FAILED to push'} {b} → {tgt}")
+    for b in others:
+        tgt = f"{branch}-{re.sub(r'[^A-Za-z0-9._-]', '-', b)}"
+        if not push_scan(path, [f"refs/heads/{b}"], out):
+            out.append(f"  NOT pushed {b} → {tgt}")
+            continue
+        ok = run(["git", "-C", path, "push", "-q", remote_name, f"refs/heads/{b}:refs/heads/{tgt}"], timeout=300)[0] == 0
+        out.append(f"  {'pushed' if ok else 'FAILED to push'} {b} → {tgt}")
+        if ok:
+            pushed.append(tgt)
     rem = norm_remote(remote_url)
     slug = gh_slug(rem)
     pr = ""
-    if slug:
+    if slug and rescued_sha:
         base = ((proj or {}).get("git") or {}).get("default_branch") or "main"
         body = (f"Work found on {where} by the fleet's project ledger clean-up (`projects.sh clean`), committed and pushed "
                 f"so it is not lost. The copy on disk was not changed. Unpushed commits: {r.get('unpushed') or 0}; files "
@@ -1434,7 +1464,12 @@ def rescue(r: dict, machine: str, reg: Registry, apply: bool, out: list[str]) ->
                        "--title", f"cleanup: rescued work from {where} ({date})", "--body", body], timeout=120)
         pr = url.strip().splitlines()[-1] if url.strip() else ""
         out.append(f"  PR {pr or '(gh did not open one for ' + slug + ')'}")
-    r["rescued"] = {"branch": branch, "sha": sha[:12], "at": iso(now())} | ({"pr": pr} if pr else {})
+    # The rescued mark says this copy's own work is on a remote. Other branches carried alone leave the copy's work on
+    # disk, so they are named and the copy keeps appearing in the digest and the next clean's plan.
+    if rescued_sha:
+        r["rescued"] = {"branch": branch, "sha": rescued_sha[:12], "at": iso(now())} | ({"pr": pr} if pr else {})
+    if skip:
+        r["held_back"] = {"at": iso(now()), "count": len(skip), "files": skip[:5]}
     return True
 
 
@@ -1545,7 +1580,10 @@ def cmd_clean(a) -> int:
             out.append(f"keep    {r['path']} — work touched within {pol.get('rescue_quiet_hours', 24)}h; its maker may be at it")
             continue
         if (r.get("rescued") or {}).get("at", "") >= (r.get("last_touch") or "~"):
-            out.append(f"keep    {r['path']} — its work was rescued to {r['rescued']['branch']} and nothing moved since")
+            held = (r.get("held_back") or {}).get("count") or 0
+            out.append(f"keep    {r['path']} — its work was rescued to {r['rescued']['branch']}"
+                       + (f", {held} file(s) held back on disk" if held else "")
+                       + " and nothing moved since")
             continue
         if not r.get("project"):
             out.append(f"keep    {r['path']} — unregistered: the rescue pushes only to a registered project's remote")

@@ -18,7 +18,7 @@ pass=0; fail=0
 ok()  { if [ "$2" = 0 ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL: $1"; fi; }
 py()  { python3 -c "import yaml,sys;d=yaml.safe_load(open('$YMIR_HOME/hodd/identity/project-copies/seat-a.yaml'));R={r['path']:r for r in d['copies']};$1"; }
 real() { realpath "$1"; }
-old()  { find "$1" -maxdepth 1 -exec touch -h -d '40 days ago' {} +; touch -d '40 days ago' "$1"/.git/index "$1"/.git/HEAD "$1"/.git/logs/HEAD 2>/dev/null; }
+old()  { find "$1" -maxdepth 1 -exec touch -h -d "${2:-40} days ago" {} +; touch -d "${2:-40} days ago" "$1"/.git/index "$1"/.git/HEAD "$1"/.git/logs/HEAD 2>/dev/null; }
 
 # a bare origin with main, and the primary clone of "alpha"
 git init -q --bare "$T/origin.git"
@@ -56,6 +56,11 @@ git init -q --bare "$T/pub.git"; git -C "$T/seed" push -q "$T/pub.git" main
 git clone -q "$T/pub.git" "$HOME/work/pubcopy" 2>/dev/null
 f1="$(git -C "$HOME/work/pubcopy" ls-files | head -n1)"; echo changed >>"$HOME/work/pubcopy/$f1"; echo mine >"$HOME/work/pubcopy/untracked.txt"
 old "$HOME/work/pubcopy"; old "$HOME/CodeP/secretproj"
+# the judge of #1148: a copy of a public project whose ONLY work is one untracked file. The rescue may carry nothing,
+# so it must push no cleanup branch, ask for no pull request, and mark no rescue — and the copy must stay named.
+git init -q --bare "$T/pubonly.git"; git -C "$T/seed" push -q "$T/pubonly.git" main
+git clone -q "$T/pubonly.git" "$HOME/work/pubonly" 2>/dev/null
+echo held >"$HOME/work/pubonly/untracked.txt"; old "$HOME/work/pubonly" 400
 # an idle primary (pushed, clean, 40 days untouched) for the archive drive
 git clone -q "$T/origin.git" "$HOME/CodeP/idle" 2>/dev/null; old "$HOME/CodeP/idle"
 # a copy already on the drive
@@ -87,6 +92,14 @@ projects:
   company: acme-co
   secrecy: nda-vault
   git: {host: github.com, owner: acme, repo: secretproj, default_branch: main}
+- id: pubonly
+  name: PubOnly
+  realm: work
+  company: acme-co
+  delivery: operator-merges
+  git: {host: example.invalid, owner: x, repo: pubonly, default_branch: main}
+  remote: $T/pubonly.git
+  handling: {visibility: {value: public, source: test}}
 E
 printf 'companies:\n- id: acme-co\n  name: Acme\n' >"$YMIR_HOME/hodd/identity/companies.yaml"
 printf 'idle_days: 21\nbuild_idle_days: 0\nrescue_quiet_hours: 0\narchive:\n  seat-a:\n    path: %s\n    min_free_gb: 0\n' "$T/drive" \
@@ -147,6 +160,8 @@ P
 grep -q "keep .*thr_open1234/proj — its Cloudroom thread thr_open1234 is open" "$T/dry"; ok "an open Cloudroom thread's worktree is kept" $?
 grep -q "keep .*secretproj — confidential (RULES/15)" "$T/dry" && ! grep -q "would rescue.*secretproj" "$T/dry"; ok "a confidential project's work is never rescued (judge of #1157)" $?
 grep -q "would rescue.*pubcopy.*untracked.txt (untracked; the remote is not known private)" "$T/dry"; ok "a public remote gets no untracked file (judge of #1157)" $?
+grep -q "keep .*pubonly — nothing to carry: untracked.txt (untracked; the remote is not known private) stays on disk" "$T/dry" \
+  && ! grep -q "would rescue.*pubonly" "$T/dry"; ok "a rescue that would carry nothing is planned as nothing (judge of #1148)" $?
 grep -q "keep .*secretproj — confidential" "$T/dry" && ! grep -q "would archive.*secretproj" "$T/dry"; ok "confidential is never archived to an unapproved drive" $?
 
 # clean --apply (a fake gh records the PR it was asked for)
@@ -173,6 +188,11 @@ git --git-dir="$T/pub.git" ls-tree -r --name-only "$pref" | grep -qx "untracked.
 git --git-dir="$T/pub.git" diff --quiet main "$pref" -- "$f1"; [ $? = 1 ]; ok "the tracked change still reaches the public remote" $?
 [ -f "$HOME/work/pubcopy/untracked.txt" ] && [ -f "$HOME/CodeP/secretproj/notes.txt" ]; ok "held-back and confidential work stays on disk" $?
 bash "$P" clean >"$T/again"; grep -q "keep .*dirty-wt — its work was rescued" "$T/again"; ok "a rescued copy is not rescued twice" $?
+git --git-dir="$T/pubonly.git" for-each-ref 'refs/heads/cleanup/*' | grep -q .; [ $? = 1 ] \
+  && [ -z "$(git --git-dir="$T/pubonly.git" for-each-ref --format='%(refname)' refs/heads/cleanup)" ]; ok "a rescue that carried nothing pushed no cleanup branch (judge of #1148)" $?
+py "r=R['$(real "$HOME/work/pubonly")']; assert 'rescued' not in r and r['held_back']['count']==1 and 'untracked.txt' in r['held_back']['files'][0], r"; ok "a rescue that carried nothing marks no rescue and records what it held back (judge of #1148)" $?
+grep -q "keep .*pubonly — nothing to carry" "$T/again"; ok "the next clean's plan still names the copy whose work is only on disk (judge of #1148)" $?
+bash "$P" digest >"$T/digest2"; [ $? = 3 ] && grep -q "pubonly" "$T/digest2"; ok "the digest still names the copy whose work is only on disk (judge of #1148)" $?
 [ ! -d "$A/target" ]; ok "idle build output cleared" $?
 [ ! -d "$HOME/CodeP/idle" ] && [ -d "$T/drive/seat-a/CodeP/idle/.git" ]; ok "idle primary archived to the drive, verified" $?
 [ -d "$HOME/CodeP/secretproj" ]; ok "confidential project not moved" $?

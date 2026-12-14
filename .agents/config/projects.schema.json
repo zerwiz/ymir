@@ -837,6 +837,24 @@
               "type": "string"
             }
           }
+        },
+        "held_back": {
+          "type": "object",
+          "description": "the files a rescue left on disk: secret-shaped, over 5 MB, or untracked on a remote not known to be private. A copy that carries nothing carries this mark instead of `rescued`, so the digest keeps naming it",
+          "properties": {
+            "at": {
+              "type": "string"
+            },
+            "count": {
+              "type": "integer"
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
         }
       }
     },
