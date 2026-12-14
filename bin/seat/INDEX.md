@@ -84,7 +84,7 @@ bin[104]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "runtime-roots.py","defaults-guard: prose-only — $YMIR_HOME appears here only in help, messages or fixtures; nothing here resolves the home","tool","wired","keep",4,300,"unproven","own"
   "sdk-tui-launcher.sh","sdk-tui-launcher.sh — the ONE launch door for the `sdk-tui` adapter, as opencode-launcher.sh is OpenCode's.","tool","wired","keep",5,240,"unproven","own"
   "seat-adopt.sh","seat-adopt.sh — a late boot is still a seat.","tool","wired","keep",2,142,"unproven","own"
-  "seat-audit.sh","seat-audit.sh — one line per agent pane: is its work safe, landed, and correct?","tool","wired","keep",4,416,"unproven","own"
+  "seat-audit.sh","seat-audit.sh — one line per agent pane: is its work safe, landed, and correct?","tool","wired","keep",4,417,"unproven","own"
   "seat-find.sh","seat-find.sh — find the agent by its WORK, not by its tab title.","tool","wired","keep",1,130,"unproven","own"
   "seat-prove.sh","seat-prove.sh — a spawn is not a seat until the agent list shows it.","tool","tested","keep",5,110,"tested","own"
   "seat-reap.sh","seat-reap.sh — the hand that closes a finished seat.","tool","tested","keep",23,1217,"tested","own"
