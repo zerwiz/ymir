@@ -32,7 +32,7 @@ export BROKK_CONFIG_OVERRIDE="$TMP/home/config"
 unset YMIR_STATE_DIR FORCE_RELAUNCH
 WT="$TMP/wt"
 mkdir -p "$YMIR_SETTINGS_DIR" "$BROKK_STATE_OVERRIDE" "$BROKK_DATA_OVERRIDE/$ID" "$WT" "$TMP/bin"
-printf 'version: 1\nallow: [claude/claude-opus-5-5, claude/claude-sonnet-5-5]\ndefaults: {claude: claude-opus-5-5}\ngrants: []\n' \
+printf 'version: 1\nallow: [claude/claude-opus-5-5]\ndefaults: {claude: claude-opus-5-5}\ngrants: []\n' \
   >"$YMIR_SETTINGS_DIR/models-allowed.yaml"
 printf '# Task\n\nPrint seated.\n\nIsolation: herdr — the test raises nothing\n' >"$BROKK_DATA_OVERRIDE/$ID/brief.md"
 printf 'id=%s\nkind=scout\nharness=claude\nraw_launch=\nmodel=claude-opus-5-5\nworktree=%s\nproject=%s\n' \
