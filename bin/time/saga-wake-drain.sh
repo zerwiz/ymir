@@ -441,7 +441,7 @@ esac
 # the classes can be counted and named BEFORE a single line is read (plan 328 step 4).
 resolved=0
 _kept=""
-# A MISSING QUEUE IS NOT AN EMPTY ONE (plan 425). Measured on nidavellir: the queue file was absent for a week while
+# A MISSING QUEUE IS NOT AN EMPTY ONE (plan 425). Measured on one seat: the queue file was absent for a week while
 # this drain said "0 pending" — the watcher wrote nowhere this drain could see. Say so, every time.
 QUEUE_MISSING=0
 [ -e "$QUEUE" ] || QUEUE_MISSING=1

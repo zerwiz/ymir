@@ -56,3 +56,7 @@ bin/records/problem.sh check ymir
 - `check` reports faults that a hand edit left behind. It does not repair them, because that would rewrite a record.
 - Each write runs one home-door window (`begin`, then `ship`). On a seat behind the heart's door, the ship is queued
   until the heart answers.
+
+## CHANGE LOG
+
+- **2026-12-14** — errand plans-424-425-c: page written with the door `bin/records/problem.sh` (plan 424).
