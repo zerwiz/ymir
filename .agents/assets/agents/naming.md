@@ -8,7 +8,7 @@ the claims in `docs/lore-claims.tsv`, and `bin/agents/name-registry.sh` reads th
 `"subsystem","norse","role"` shape: a script parses them). Aligned on 2026-11-25 by plan 374, *one name everywhere*.
 
 ```
-platform[89]{subsystem,norse,role}:
+platform[90]{subsystem,norse,role}:
   "Master platform root","Ymir","base host OS, master daemon"
   "The counsellor (a role)","Brokk","the counsellor's ROLE, never an agent's name (RULES/44): plans, steers, reviews, dispatches; each seat names its own counsellor"
   "Sub-agent worker","Eindri","isolated sandboxed workers; started only by bin/agents/einherjar-spawn.sh (MCP ymir_errand)"
@@ -81,6 +81,7 @@ platform[89]{subsystem,norse,role}:
   "Every app in its own home","Élivágar","the rivers that flow from the one spring: each app installs, updates and rolls back from its own repository (bin/apps/apps.sh, config/app-repos.yaml) (plan 374 D1)"
   "The voice window","Rödd","the voice, as an app: the window, the desk shell, the voice in and out (zerwiz/rodd; bin/voice/; kokoro, whisper, the desk wards)"
   "The one who answers in Rödd","Nanna","the assistant inside Rödd, a she, and never Skírnir"
+  "Rödd's voice","Vár","the name the spoken voice answers to (YMIR_VOICE_NAME), after the goddess who hears every vow spoken"
   "The assistant","Skírnir","answers people while the operator is away, takes a message, and says honestly when it does not know (systems/skirnir)"
   "The design smithy","Hnoss","prototypes, pages, dashboards, decks, images and motion, made on the operator's own machine (the hnoss MCP; MCP ymir_studio)"
   "The council of models","Lögrétta","several models answer one question and an arbiter merges them, keeping the disagreements visible"
@@ -175,3 +176,4 @@ season a line; it must never name a subsystem or leak into docs.
   ear and the documenter's craft is Bragi's; Skuld keeps what shall be; Hvergelmir is the news app. Gungnir, Gunnlöð
   and Kádlín are marked planned; Himinbjörg, Vörðr and Gladsheim built. The Hófvarpnir row's missing closing quote is
   fixed. A table names the owner of every MCP tool, unit and container. The rows removed are in this file's git log.
+- **2026-12-14** — kvasir (errand rodd-is-his-voice): added the row naming Rödd's voice Vár, at the Allfather's word through Rödd.

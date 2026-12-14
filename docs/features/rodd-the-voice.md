@@ -1,6 +1,6 @@
 # Rödd — the voice: talk to Ymir, and have it hand the work over
 
-> **Rödd** is the house's voice. **Skírnir** is the name it answers to. The meeting ear is
+> **Rödd** is the house's voice. **Vár**, who hears every vow spoken, is the name it answers to. The meeting ear is
 > Snotra's; the mouth is Kokoro; the head is a model on the seat's own rail; the hands are
 > `bin/voice/voice_tools.py`.
 
@@ -191,7 +191,7 @@ in the window after a page load, with no other wiring.
 ## The knobs you are likely to change
 
 ```sh
-YMIR_VOICE_NAME=Skirnir             # what it answers to
+YMIR_VOICE_NAME=Vár                 # what it answers to
 YMIR_VOICE_OPERATOR=<name>          # whose voice it is, as the prompt says it
 YMIR_VOICE_HEAD_MODEL=<id>          # REQUIRED: a model the seat's own catalog lists
 YMIR_VOICE_STT_MODEL=small          # the multilingual ear; large-v3 on a seat whose card pays for it
@@ -531,3 +531,4 @@ or `ask` when it carries a question. On pi, a waiting voice or ask is delivered 
 end. Fix notes: `docs/fixes/agents/unversioned-a-wake-is-classed-on-write-voice-ask-or-report.md`
 and its two siblings of the same day.
 - **2026-12-14** — kvasir (errand rodd-is-his-voice): the yes-gate's limits, one yes per errand, and what `hear_from_arm` reads; from the reviews of #1204 and #1231.
+- **2026-12-14** — kvasir (errand rodd-is-his-voice): the voice answers to Vár, the Allfather's naming; the house's words are heard and spoken right (`bin/voice/house-names.tsv`).

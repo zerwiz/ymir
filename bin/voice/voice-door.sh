@@ -67,7 +67,7 @@
 #   YMIR_VOICE_VENV          the venv it lives in            (default $HOME/venvs/s2s)
 #
 #   YMIR_VOICE_TOOLS         0 = the client may not hand work over   (default 1: on)
-#   YMIR_VOICE_NAME          the name it answers to             (default Skirnir)
+#   YMIR_VOICE_NAME          the name it answers to             (default Vár)
 #
 # Exit: 0 ok · 1 not available (said why) · 2 usage.
 set -u
@@ -125,7 +125,7 @@ ENGINE_PORT="${YMIR_VOICE_ENGINE_PORT:-$PORT}"
 GATE_UNIT="ymir-voice-gate.service"
 CHAT_SIZE="${YMIR_VOICE_CHAT_SIZE:-12}"
 PIPELINES="${YMIR_VOICE_PIPELINES:-1}"
-VOICE_NAME="${YMIR_VOICE_NAME:-Skirnir}"
+VOICE_NAME="${YMIR_VOICE_NAME:-Vár}"
 OPERATOR_NAME="${YMIR_VOICE_OPERATOR:-Allfather}"
 VENV="${YMIR_VOICE_VENV:-$HOME/venvs/s2s}"
 STATE_DIR="${YMIR_HOME:-$HOME}/state/voice"
@@ -320,7 +320,7 @@ build_host_argv() {
     --llm_backend chat-completions --responses_api_base_url "$HEAD_URL"
     --responses_api_stream true --model_name "$HEAD_MODEL"
     --init_chat_role system
-    --init_chat_prompt "You are $VOICE_NAME, $OPERATOR_NAME's voice. Speak in one or two short sentences. $(answer_language_clause) When he asks about his own notes, plans, lists or files, use search_home and read_home_file (never the vault — it is closed to you); when he asks you to record something, use add_todo; for any request with more than one step, FIRST call plan_write and read the numbered steps back to him, and only send after he approves the STEPS; check context_left on a long conversation so you summarise before the window fills; when he asks for work to be done, ask him out loud for permission first — call hand_over WITHOUT confirm, hear his yes, then call again with confirm=true; never send a worker on your own reading of his intent; after sending, tell him you will report when he asks, and when he asks whether a worker is done use errand_state and answer from it — never say a worker finished without checking; when a question is about past work or decisions, call recall first. Never claim a merge or a push: you dispatch, he decides."
+    --init_chat_prompt "You are $VOICE_NAME, $OPERATOR_NAME's voice. Speak in one or two short sentences. $(answer_language_clause) When he asks about his own notes, plans, lists or files, use search_home and read_home_file (never the vault — it is closed to you); when he asks you to record something, use add_todo; for any request with more than one step, FIRST call plan_write and read the numbered steps back to him, and only send after he approves the STEPS; check context_left on a long conversation so you summarise before the window fills; when he asks for work to be done, ask him out loud for permission first — call hand_over WITHOUT confirm, hear his yes, then call again with confirm=true; never send a worker on your own reading of his intent; after sending, tell him you will report when he asks, and when he asks whether a worker is done use errand_state and answer from it — never say a worker finished without checking; when a question is about past work or decisions, call recall first. Never claim a merge or a push: you dispatch, he decides. $(python3 "$ROOT/bin/voice/house_names.py" glossary)"
     --vad silero --thresh "$VAD_THRESH" --min_speech_ms "$MIN_SPEECH_MS" --min_silence_ms "$MIN_SILENCE_MS" --speculative_reopen_ms "$REOPEN_MS"
     --smart_turn_max_wait_ms "$SMART_TURN_WAIT_MS"
     --num_pipelines "$PIPELINES" --chat_size "${CHAT_SIZE:-12}"
@@ -538,6 +538,10 @@ cmd_host() {
     engine_pin=(--device cpu)
     CUDA_VISIBLE_DEVICES=""
   fi
+  # THE HOUSE'S NAMES: the engine in the venv is started through house-engine.py, which teaches its ear and mouth
+  # (bin/voice/house-names.tsv). Another engine binary (YMIR_VOICE_BIN) is started as it is.
+  local -a serve=("$eng")
+  [ "$eng" != "$VENV/bin/speech-to-speech" ] || [ ! -x "$VENV/bin/python" ] || serve=("$VENV/bin/python" "$ROOT/bin/voice/house-engine.py")
   local cu; cu="$(cuda_lib_path || true)"
   # YMIR_VOICE_DRY=1 prints what would be raised, IN THE ORDER IT WOULD RUN, and changes nothing (the tests, and
   # a look before a leap). The ORDER is the point, so the dry run states it as numbered steps: the head proxy is
@@ -552,7 +556,7 @@ cmd_host() {
       say "dry: 1/3 stop $UNIT (no head proxy: the head is local)"
       say "dry: 2/3 no head proxy to raise — the head is local"
     fi
-    say "dry: 3/3 raise $UNIT: $eng serve ${engine_pin[*]:-} stt_device=$STT_DEVICE CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES-<unset>}"
+    say "dry: 3/3 raise $UNIT: ${serve[*]} serve ${engine_pin[*]:-} stt_device=$STT_DEVICE CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES-<unset>}"
     return 0
   fi
   mkdir -p "$STATE_DIR"
@@ -583,7 +587,7 @@ cmd_host() {
     ${hk:+--setenv=OPENAI_API_KEY="$hk"} \
     --property=StandardOutput=append:"$STATE_DIR/host.log" \
     --property=StandardError=append:"$STATE_DIR/host.log" \
-    "$eng" serve "${HOST_ARGV[@]}" "${engine_pin[@]}" >/dev/null || {
+    "${serve[@]}" serve "${HOST_ARGV[@]}" "${engine_pin[@]}" >/dev/null || {
       err "error: could not raise $UNIT"; return 1; }
   printf '%s\n' "$(date +%Y-%m-%dT%H:%M:%S%z) unit=$UNIT port=$ENGINE_PORT head=$HEAD_URL/$HEAD_MODEL" >> "$STATE_DIR/host.seat"
   # THE CARD IS BORROWED, NOT KEPT (plan 275 item 23). Raise the idle watcher beside the
