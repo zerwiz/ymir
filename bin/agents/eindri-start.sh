@@ -246,6 +246,13 @@ if [ -x "$SCRIPT_DIR/project-target.sh" ]; then
 fi
 [ -n "$PROJECT_PATH" ] || PROJECT_PATH="$PWD"
 
+# 2c-bis. THE OPERATOR'S OWN PERMISSIONS (plan 394): the stop switch, and a project set read-only. Asked before any
+#     worktree or pane is made. No file allows everything, as before.
+if [ -f "$SCRIPT_DIR/../records/permissions.sh" ]; then
+  bash "$SCRIPT_DIR/../records/permissions.sh" gate spawn --project "$PROJECT_ID" --work "${WORK_MODE:-build}" \
+    || { printf 'error: no worker is seated\nhelp: bin/records/permissions.sh explain eindri\n' >&2; exit 1; }
+fi
+
 # 2d. THE FOLDER THE WORKER SITS IN. In this tree the engine (or herdr-run) makes the worktree as it
 #     always has; in another project's repository this door makes it, in that repository, and the
 #     pane opens there. `--main` then tells herdr-run not to nest a second worktree inside it.

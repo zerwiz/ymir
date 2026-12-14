@@ -434,6 +434,8 @@ for p in att:
     m.add_attachment(data, maintype=maintype, subtype=subtype, filename=os.path.basename(p))
 open(out,"wb").write(bytes(m))
 PY
+  # THE OPERATOR'S OUTBOUND RULES (plan 394): `never`, and the never-say list, asked before a draft is made.
+  bash "$ROOT/bin/records/permissions.sh" gate send < "$eml" || { rm -f "$eml"; die "refused by your permissions file: nothing was drafted"; }
   if [ "$dry" = 1 ]; then printf 'eml\t%s\n' "$eml"; return 0; fi
   local raw; raw="$(python3 - "$eml" <<'PY'
 import base64,sys
@@ -472,6 +474,11 @@ send(){
   # than sent bare.
   local mark; mark="$(raw "$id" 2>/dev/null | sed -n 's/^X-Ymir-Letter: //p' | head -1)"
   [ -n "$mark" ] || die "send refused for draft $id — it carries no X-Ymir-Letter line, so nobody can say it was dressed (plan 322); discard it and let the door draft it"
+  # Asked again on the bytes that leave (plan 394): a draft may have been edited in the mailbox after the door made it.
+  local bytes; bytes="$(mktemp)"
+  { raw "$id" > "$bytes" && bash "$ROOT/bin/records/permissions.sh" gate send < "$bytes"; } \
+    || { rm -f "$bytes"; die "send refused for draft $id by your permissions file; nothing was sent"; }
+  rm -f "$bytes"
   local out code body sent_id=""; out="$(gmail POST "/users/me/drafts/send" "{\"id\":\"$id\"}")"; code="${out##*$'\n'}"; body="${out%$'\n'*}"
   case "$code" in 200|201) sent_id="$(python3 - "$body" <<'PY'
 import json,sys
