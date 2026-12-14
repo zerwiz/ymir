@@ -155,6 +155,8 @@ print(d.get("from","")); print(d.get("sender","")); print(",".join(d.get("tried"
   while IFS= read -r -d '' a; do args+=("$a"); done < <(python3 -I -c 'import json,sys
 for a in json.load(open(sys.argv[1])).get("args") or []: sys.stdout.write(a + "\0")' "$f")
   local request; request="$(python3 -I -c 'import json,sys; sys.stdout.write(json.load(open(sys.argv[1]))["request"])' "$f")"
+  # a brief that opens with "-" (front matter, a list) would read as a flag
+  case "$request" in -*) request=$'\n'"$request" ;; esac
   case ",$tried," in *",$ME,"*) ;; *) tried="${tried:+$tried,}$ME" ;; esac
   local out rc=0
   out="$(YMIR_PLACE_TRIED="$tried" YMIR_PLACED_FROM="$from" bash "$START" "$request" "${args[@]}" ${sender:+--sender "$sender"} </dev/null 2>&1)" || rc=$?

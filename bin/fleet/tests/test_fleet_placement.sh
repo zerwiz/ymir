@@ -233,5 +233,40 @@ out="$(cd "$proj" && YMIR_STATE_DIR="$TMP/state" YMIR_ROOM_FIXTURE="$TMP/allhot.
 [ "$rc" = 3 ] && [ ! -e "$TMP/arm.log" ] && [ "$(printf '%s\n' "$out" | grep -c 'waits')" = 1 ] \
   && ok "eindri-start with the whole fleet held: exit 3, one waiting line, nothing handed" || bad "eindri-start all held" "$rc $(printf '%s' "$out" | tail -4)"
 
+# ── 9. a request that is a file ships its text ───────────────────────────────
+reset
+printf -- '---\nkind: scout\n---\n# Task\nread the gate and report\n' >"$TMP/brief.md"
+out="$(cd "$proj" && YMIR_STATE_DIR="$TMP/state" YMIR_ROOM_FIXTURE="$TMP/one.json" YMIR_CLAIMS=off YMIR_ENGINE=off \
+       timeout 120 bash "$ROOT/bin/agents/eindri-start.sh" "$TMP/brief.md" --kind pi --pane \
+       --sender "agent tester · herdr pane w1:p1" 2>&1)"; rc=$?
+b="$(ls "$TMP/far/gamma/eindri-placed/"*.json 2>/dev/null | head -1)"
+[ "$rc" = 0 ] && python3 - "$b" "$TMP/brief.md" <<'PY' 2>/dev/null && ok "a path request is shipped as the brief's text, not the path" || bad "path request" "$rc $(cat "$b" 2>&1)"
+import json, sys
+assert json.load(open(sys.argv[1]))["request"] == open(sys.argv[2]).read().rstrip("\n")
+PY
+e="$(basename "$b" .json)"
+out="$(YMIR_ROOM_HOST=gamma YMIR_STATE_DIR="$TMP/far/gamma" bash "$PLACE" take "$e" 2>&1)"; rc=$?
+[ "$rc" = 0 ] && [ "$(sed -n '3,4p' "$TMP/start.log" | paste -sd'|' -)" = 'arg=|---' ] \
+  && ok "a brief that opens with a dash reaches the far eindri-start as a request, not a flag" || bad "dash brief" "$rc $(head -5 "$TMP/start.log" 2>&1)"
+
+# ── 10. dispatch's scout road says placed, not seated ────────────────────────
+reset; mkdir -p "$TMP/data"
+out="$(cd "$proj" && BROKK_DATA_OVERRIDE="$TMP/data" BROKK_STATE_OVERRIDE="$TMP/state" YMIR_STATE_DIR="$TMP/state" \
+       YMIR_ROOM_FIXTURE="$TMP/one.json" YMIR_CLAIMS=off YMIR_ENGINE=off YMIR_REPLY_TO_OPTIONAL=1 \
+       timeout 120 bash "$ROOT/bin/agents/eindri-dispatch.sh" new scout-far "$proj" --scout --title "read the gate" \
+       --done "a report" --no-seat --no-skill 2>&1)"; rc=$?
+: >"$TMP/state/scout-far.review"   # the arm dispatch started retires on a verdict
+p="$(sed -n 's/^pid=//p' "$TMP/state/scout-far.arm" 2>/dev/null)"; [ -z "$p" ] || kill "$p" 2>/dev/null
+case "$out" in *"seated scout-far"*) bad "dispatch placed" "says seated: $out" ;;
+  *"placed scout-far on gamma"*) ok "dispatch --scout on a held machine says placed on gamma, not seated" ;;
+  *) bad "dispatch placed" "$rc $out" ;; esac
+b="$(ls "$TMP/far/gamma/eindri-placed/"*.json 2>/dev/null | head -1)"
+python3 - "$b" <<'PY' 2>/dev/null && ok "dispatch's brief travels as text, with its mission and its plan" || bad "dispatch brief" "$(cat "$b" 2>&1)"
+import json, sys
+r = json.load(open(sys.argv[1]))["request"]
+assert "read the gate" in r and not r.rstrip().endswith("brief.md")
+assert "# Plan — errand scout-far" in r and "placed from another" in r
+PY
+
 printf '\nfleet placement: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]

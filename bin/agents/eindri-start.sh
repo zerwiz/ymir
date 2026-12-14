@@ -288,12 +288,15 @@ if [ "$DRY" = 0 ] && [ -x "$SCRIPT_DIR/../fleet/governor.sh" ]; then
         for _k in "${CLAIM_KEYS[@]:-}"; do [ -z "$_k" ] || _fwd+=(--claim "$_k"); done
         [ -z "$SEAT" ] || _fwd+=("$SEAT")
         [ -z "$MAIN" ] || _fwd+=("$MAIN")
+        # A request that is a file here (dispatch's brief.md) does not exist on the far machine: ship its text.
+        _req="$RAW_REQ"
+        if [ -f "$RAW_REQ" ] && [ -r "$RAW_REQ" ]; then _req="$(cat -- "$RAW_REQ")"; fi
         # the sender must name its machine, or the far side would answer its own: "arm <here>" when nobody is named
-        _ps="$("$SCRIPT_DIR/sender.sh" origin ${SENDER_ARG:+--sender "$SENDER_ARG"} --request "$RAW_REQ" 2>/dev/null)" || _ps=""
+        _ps="$("$SCRIPT_DIR/sender.sh" origin ${SENDER_ARG:+--sender "$SENDER_ARG"} --request "$_req" 2>/dev/null)" || _ps=""
         _ps="${_ps:-arm ${YMIR_ROOM_HOST:-$(hostname -s 2>/dev/null | tr 'A-Z' 'a-z')}}"
         _pm="$(bash "$SCRIPT_DIR/reply.sh" --parse "[from $_ps] x" 2>/dev/null | sed -n '2p' | awk -F'"' '{print $6}')"
         case "$_ps" in "arm "*|*" · $_pm") ;; *) [ -z "$_pm" ] || _ps="$_ps · $_pm" ;; esac
-        _place="$(printf '%s' "$RAW_REQ" | bash "$SCRIPT_DIR/eindri-place.sh" place "${TASK_ID_ARG:-$LABEL}" --sender "$_ps" \
+        _place="$(printf '%s' "$_req" | bash "$SCRIPT_DIR/eindri-place.sh" place "${TASK_ID_ARG:-$LABEL}" --sender "$_ps" \
                   ${PLACE_TRIED:+--tried "$PLACE_TRIED"} -- "${_fwd[@]}" 2>&1)"; _prc=$?
         printf '%s\n' "$_place"
         case "$_prc" in
@@ -304,7 +307,7 @@ if [ "$DRY" = 0 ] && [ -x "$SCRIPT_DIR/../fleet/governor.sh" ]; then
              exit 3 ;;
         esac
         printf 'eindri-start: the placement door failed (exit %s) — refusing as before\n' "$_prc" >&2
-        unset _fwd _k _ps _pm _place _prc _host
+        unset _fwd _k _req _ps _pm _place _prc _host
       fi
     fi
     printf 'error: this machine holds new workers (the governor, plan 419) — no errand was seated\n' >&2
