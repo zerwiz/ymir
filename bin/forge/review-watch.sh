@@ -378,22 +378,24 @@ PY
   spine_skip() {  # → why the last spine run seated nobody, or nothing
     sed -n 's/^  "[^"]*","[^"]*","skipped","\(.*\)"$/\1/p' "$SPINE_OUT" 2>/dev/null | head -1
   }
-  # A SEAT FAULT drops the slot and the seat for that repository. A refusal about ONE PR keeps both, so the next PR
-  # gets them: PR #1 is asked first on every pass, and one held claim would otherwise stop all behind it.
+  # A SEAT FAULT marks the seat bad for THAT repository only; its slot stays in the plan for the next repository. A
+  # refusal about ONE PR keeps both, so the next PR gets them: PR #1 is asked first on every pass, and one held claim
+  # would otherwise stop all behind it. (Measured on the heart 2026-12-15: a repository no seat had a clone of was
+  # listed first, and dropping the slot with the seat burned all eight slots on its first PR — 112 heads waited.)
   place() {  # <repo> <n> <head> <url> → 0 a judge sits · 1 none does (the PR waits)
-    local repo="$1" num="$2" head="$3" url="$4" h rc why
-    while [ "${#PLAN[@]}" -gt 0 ]; do
-      h="${PLAN[0]}"
-      [ -z "${BAD_SEAT[$h/$repo]+x}" ] || { PLAN=("${PLAN[@]:1}"); continue; }
+    local repo="$1" num="$2" head="$3" url="$4" h rc why i
+    for i in "${!PLAN[@]}"; do
+      h="${PLAN[$i]}"
+      [ -z "${BAD_SEAT[$h/$repo]+x}" ] || continue
       if [ "$h" = "$ME" ]; then
         clone_of "$repo"
-        [ -n "$CLONE_OF" ] || { BAD_SEAT[$h/$repo]=1; PLAN=("${PLAN[@]:1}"); continue; }
+        [ -n "$CLONE_OF" ] || { BAD_SEAT[$h/$repo]=1; continue; }
         if [ "$DRY" != 1 ]; then
           "$SPINE" --pr "$url" --project "$CLONE_OF" 8>&- >"$SPINE_OUT" 2>/dev/null; rc=$?
           why="$(spine_skip)"
           if [ "$rc" != 0 ] || [[ "$why" == YMIR_AUTO_REVIEW* ]]; then
             printf 'review-watch: the judge could not be seated here for %s#%s\n' "$repo" "$num" >&2
-            BAD_SEAT[$h/$repo]=1; PLAN=("${PLAN[@]:1}"); continue
+            BAD_SEAT[$h/$repo]=1; continue
           fi
           if [ -n "$why" ]; then
             printf '  "%s#%s","%s","no judge seated: %s"\n' "$repo" "$num" "${head:0:12}" "$why"
@@ -403,9 +405,9 @@ PY
       elif [ "$DRY" != 1 ]; then
         python3 "$PLACER" seat --me "$ME" --host "$h" --url "$url" --head "$head" 8>&-; rc=$?
         [ "$rc" != 3 ] || return 1
-        [ "$rc" = 0 ] || { BAD_SEAT[$h/$repo]=1; PLAN=("${PLAN[@]:1}"); continue; }
+        [ "$rc" = 0 ] || { BAD_SEAT[$h/$repo]=1; continue; }
       fi
-      PLAN=("${PLAN[@]:1}")
+      unset 'PLAN[i]'; PLAN=("${PLAN[@]}")
       if [ "$DRY" = 1 ]; then
         printf '  "%s#%s","%s","would seat the judge on %s"\n' "$repo" "$num" "${head:0:12}" "$h"
       else
@@ -422,7 +424,7 @@ PY
     "$([ "$seat_here" = 1 ] && echo "yes ($judge_h)" || echo "no — no $judge_h CLI here")" "${dev_hosts[*]:-none}"
   for repo in "${REPOS[@]}"; do
     [ -n "$repo" ] || continue
-    prs="$(gh pr list -R "$repo" --state open --limit 100 --json number,headRefOid,isDraft,url 2>/dev/null)" \
+    prs="$(gh pr list -R "$repo" --state open --limit 100 --json number,headRefOid,isDraft,labels,url 2>/dev/null)" \
       || { printf 'review-watch: gh pr list failed for %s — skipped this pass, not called empty\n' "$repo" >&2; continue; }
     while IFS=$'\t' read -r num head url; do
       [ -n "$num" ] || continue
@@ -565,7 +567,8 @@ import json, sys
 try: prs = json.load(sys.stdin)
 except Exception: prs = []
 for p in sorted(prs, key=lambda p: p.get("number") or 0):
-    if p.get("isDraft"): continue
+    # a draft or a `hold` PR is never merged (pr-seal.sh refuses both), so it takes no judge either
+    if p.get("isDraft") or "hold" in [l.get("name") for l in (p.get("labels") or [])]: continue
     print("\t".join([str(p.get("number")), p.get("headRefOid") or "", p.get("url") or ""]))
 ')
   done
