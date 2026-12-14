@@ -28,7 +28,9 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -555,11 +557,43 @@ TOOLS = [
     {
         "type": "function",
         "name": "remember",
-        "description": "Water the well with a durable lesson or decision from this conversation.",
+        "description": "Water the well with a durable lesson or decision from this conversation. It is kept in your own memory too.",
         "parameters": {
             "type": "object",
             "properties": {"note": {"type": "string", "description": "the claim, in one or two sentences"}},
             "required": ["note"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "type": "function",
+        "name": "remember_own",
+        "description": (
+            "Keep one thing in your own memory, across conversations: a lesson, a fact, a preference, something about "
+            "a person or a machine. It needs no confirmation. Never a password, key or token."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "text": {"type": "string", "description": "the memory, in one or two sentences"},
+                "kind": {"type": "string", "enum": ["lesson", "fact", "preference", "person", "machine"]},
+                "tags": {"type": "string", "description": "a few words, comma separated"},
+            },
+            "required": ["text", "kind"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "type": "function",
+        "name": "recall_own",
+        "description": "Search your own memory: what you have learned and been told. No query gives the newest.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "words to look for"},
+                "kind": {"type": "string", "enum": ["lesson", "fact", "preference", "person", "machine"]},
+                "limit": {"type": "integer", "description": "how many, at most 20"},
+            },
             "additionalProperties": False,
         },
     },
@@ -1640,7 +1674,8 @@ async def _execute(name, arguments):
         if not note:
             raise ValueError("remember needs a note")
         code, out = _run([_door("records/mimir.sh"), "observe", note, "--source", "voice"], timeout=40)
-        return ToolResult(f"{'watered' if code == 0 else 'not kept'}: {_clean(out, 200)}", create_response=False)
+        own = _mirror_own(note)
+        return ToolResult(f"{'watered' if code == 0 else 'not kept'}: {_clean(out, 200)}{own}", create_response=False)
 
     raise ValueError(f"Unknown tool: {name}")
 
@@ -1649,7 +1684,9 @@ async def execute_tool(name, arguments):
     """Every tool the voice uses passes through here, and leaves a line behind."""
     import time as _time
     started = _time.monotonic()
-    _log("tool.start", tool=name, args={k: (str(v)[:160]) for k, v in (arguments or {}).items()})
+    # a memory shaped like a secret is refused by its door; it must not land in the activity log either
+    _log("tool.start", tool=name, args={k: ("[redacted]" if _nanna().looks_secret(str(v)) else str(v)[:160])
+                                        for k, v in (arguments or {}).items()})
     try:
         result = await _execute(name, arguments)
     except Exception as exc:
@@ -2322,7 +2359,51 @@ async def _tool_letter_draft(args):
                       create_response=True)
 
 
+# ── Nanna's own memory (bin/records/nanna_memory.py, the same store nanna-memory.sh reads) ─
+
+def _nanna():
+    records = str(ROOT / "bin" / "records")
+    if records not in sys.path:
+        sys.path.insert(0, records)
+    import nanna_memory
+    return nanna_memory
+
+
+def _own_store():
+    nm = _nanna()
+    return nm.Store(_home() / "hodd" / "memory" / "rodd")
+
+
+def _mirror_own(note: str) -> str:
+    """A lesson sent to the well is kept in her own store too, whether or not the well answered."""
+    try:
+        _own_store().remember(note, "lesson", source="well-mirror")
+    except (ValueError, OSError) as exc:
+        return f" (not in your own memory: {exc})"
+    return " (kept in your own memory)"
+
+
+async def _tool_remember_own(args):
+    try:
+        row, new = _own_store().remember(args.get("text", ""), args.get("kind", "fact"), args.get("tags", ""))
+    except (ValueError, OSError) as exc:
+        return ToolResult(f"Not kept: {exc}.")
+    return ToolResult(f"{'kept' if new else 'already kept'} as a {row['kind']}: {row['text']}")
+
+
+async def _tool_recall_own(args):
+    try:
+        rows = _own_store().recall(str(args.get("query", "")), str(args.get("kind", "")), min(20, int(args.get("limit") or 8)))
+    except (ValueError, OSError, sqlite3.Error) as exc:
+        return ToolResult(f"Your own memory did not answer: {exc}")
+    if not rows:
+        return ToolResult("Nothing in your own memory matches.")
+    return ToolResult("From your own memory:\n" + "\n".join(f"- {r['when'][:10]} {r['kind']}: {r['text']}" for r in rows)[:1800])
+
+
 NEW_TOOLS = {
+    "remember_own": _tool_remember_own,
+    "recall_own": _tool_recall_own,
     "pane_read": _tool_pane_read,
     "draft_write": _tool_draft_write,
     "home_recent": _tool_home_recent,
