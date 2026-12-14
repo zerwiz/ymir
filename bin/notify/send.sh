@@ -230,13 +230,16 @@ case "$MODE" in
     [ -n "$MODE_ARG" ] || { printf 'error: --silence needs the group the alert named\n' >&2; exit 2; }
     case "$HOURS" in ''|*[!0-9]*) printf 'error: --hours takes a whole number\n' >&2; exit 2 ;; esac
     GROUP="$MODE_ARG" HOURS="$HOURS" STATE_FILE="$STATE_FILE" python3 - <<'PY'
-import json, os, time
+import fcntl, json, os, time
 p = os.environ["STATE_FILE"]
+# one writer at a time, and the file replaced whole: a reader of a half-written file saw {} and wrote it back (P-0069)
+lock = open(p + ".lock", "w"); fcntl.flock(lock, fcntl.LOCK_EX)
 try: s = json.load(open(p))
 except Exception: s = {}
 until = time.time() + int(os.environ["HOURS"]) * 3600
 s.setdefault("silenced", {})[os.environ["GROUP"]] = until
-json.dump(s, open(p, "w"))
+with open(p + ".tmp", "w") as out: json.dump(s, out)
+os.replace(p + ".tmp", p)
 print("silenced\t%s\tuntil %s" % (os.environ["GROUP"], time.strftime("%Y-%m-%d %H:%M", time.localtime(until))))
 PY
     bash "$ROOT/bin/records/runes-append.sh" notify notify --message "silenced for ${HOURS}h: $MODE_ARG" >/dev/null 2>&1 || true
@@ -307,6 +310,8 @@ IFS=$'\t' read -r DECISION GROUP REPEATS < <(SEVERITY="$SEVERITY" SOURCE="$SOURC
   HOST_TAG="$HOST_TAG" STATE_FILE="$STATE_FILE" DRY="$DRY" python3 - <<'PY'
 import hashlib, json, os, re, time
 state_file = os.environ["STATE_FILE"]
+import fcntl  # the same lock the silence verb holds: read, decide and replace as one step (P-0069)
+lock = open(state_file + ".lock", "w"); fcntl.flock(lock, fcntl.LOCK_EX)
 now = time.time()
 try:
     state = json.load(open(state_file))
@@ -365,7 +370,9 @@ if os.environ.get("DRY") != "1":
         repeats[group] = 0
         counts.setdefault(source, []).append(now)
     state.update(seen=seen, counts=counts, repeats=repeats, silenced=silenced)
-    json.dump(state, open(state_file, "w"))
+    with open(state_file + ".tmp", "w") as out:
+        json.dump(state, out)
+    os.replace(state_file + ".tmp", state_file)
 print(f"{verdict}\t{group}\t{n}")
 PY
 )
