@@ -26,4 +26,8 @@ printf 'Source Output #8\n\tSource: 3\n\tProperties:\n\t\tapplication.name = "pe
 "$G" check >/dev/null 2>&1 && ok "a monitor tap is not a call" || no "a monitor tap is not a call"
 printf 'Source Output #9\n\tSource: 1\n\tProperties:\n\t\tapplication.name = "@zerwiz/rodd"\n' > "$T/outs"
 "$G" check >/dev/null 2>&1 && ok "Rödd's own window is not a call" || no "Rödd's own window is not a call"
+printf 'Source Output #10\n\tSource: 1\n\tProperties:\n\t\tapplication.name = "ymir-rodd"\n' > "$T/outs"
+"$G" check >/dev/null 2>&1 && ok "the installed Rödd window (ymir-rodd) is not a call" || no "the installed Rödd window (ymir-rodd) is not a call"
+printf 'Source Output #11\n\tSource: 1\n\tProperties:\n\t\tapplication.name = "ymir-roddish-meet"\n' > "$T/outs"
+"$G" check >/dev/null 2>&1; [ $? = 3 ] && ok "a name that only starts with ymir-rodd is still a call" || no "a name that only starts with ymir-rodd is still a call"
 exit $fail
