@@ -55,6 +55,30 @@ errand_worktree() {  # <errand-id> -> path, or nothing
   return 0
 }
 
+# The pane an exit must close. The close door (`ymir_errand close`) hands an errand id, and herdr knows only
+# pane ids: `pane close <errand-id>` failed unseen and the pane stayed open (P-0138). The id is turned into the
+# pane its meta records, and that pane is named only while it still stands in the errand's worktree: herdr may
+# have given the id of a closed pane to another seat.
+errand_pane() {  # <errand-id> -> pane id, or nothing
+  local id=$1 d pane="" wt cwd
+  case "$id" in ""|*/*|.*) return 0 ;; esac
+  while IFS= read -r d; do
+    [ -n "$d" ] && [ -r "$d/$id.meta" ] || continue
+    pane="$(sed -n 's/^seat_pane=//p' "$d/$id.meta" | tail -1)"
+    [ -n "$pane" ] && break
+  done < <(errand_state_dirs "$id")
+  [ -n "$pane" ] || return 0
+  wt="$(errand_worktree "$id")"
+  if [ -n "$wt" ]; then
+    cwd="$(herdr pane list 2>/dev/null | python3 -c 'import json,sys
+for p in json.load(sys.stdin)["result"]["panes"]:
+    if p.get("pane_id") == sys.argv[1]:
+        print(p.get("cwd") or "")' "$pane" 2>/dev/null)"
+    case "$cwd" in "$wt"|"$wt"/*) ;; *) return 0 ;; esac
+  fi
+  printf '%s' "$pane"
+}
+
 # Remove the errand's worktree when nothing is owed; otherwise keep it and say what is.
 retire_worktree() {  # <errand-id> -> one clause for the exit line, or nothing
   local wt main branch sha dirty why="" p c
@@ -107,8 +131,9 @@ case "$VERB" in
     # seat whose work had stopped cleanly).
     # A pane that closes while its worker lives on is the fault of 2026-10-24: a seat was
     # closed and a process waiting on the model lock survived, to be killed by hand.
-    herdr pane close "$TARGET" >/dev/null 2>&1 || true
-    herdr agent release-agent "$TARGET" >/dev/null 2>&1 || true
+    _pane="$(errand_pane "$TARGET")"
+    herdr pane close "${_pane:-$TARGET}" >/dev/null 2>&1 || true
+    herdr agent release-agent "${_pane:-$TARGET}" >/dev/null 2>&1 || true
     _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
     if [ -x "$_sd/seat-stop.sh" ]; then
       "$_sd/seat-stop.sh" "$TARGET" >/dev/null 2>&1 || \
