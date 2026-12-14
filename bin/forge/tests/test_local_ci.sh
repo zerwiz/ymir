@@ -17,6 +17,7 @@
 # repository in the temp dir (LOCAL_CI_GIT_BASE), so nothing reaches the network. HOME, the home, the
 # state, the cache and the heavy-slot lock are all fenced.
 set -u
+export YMIR_GOVERNOR=off   # the machine's strain is the governor's own test (bin/fleet/tests/test_room_governor.sh)
 unset YMIR_HOARD_LIB_LOADED YMIR_HEAVY_SLOT_HELD YMIR_STATE_DIR YMIR_SETTINGS_DIR LOCAL_CI_CONFIG LOCAL_CI_TIMEOUT
 HERE="${BASH_SOURCE[0]%/*}"
 ROOT="$(realpath "$HERE/../../..")"
