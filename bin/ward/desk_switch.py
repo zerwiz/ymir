@@ -8,6 +8,8 @@ GIMLE_SERVICES_FILE) says which units, containers and address each name stands f
 
   desk_switch.py hosts     one address per line that is switched off (for shell wards)
   desk_switch.py names     every switched-off name, unit and container
+
+The home is YMIR_HOME, as the caller resolved it (bin/vault/hoard-lib.sh); without it no service list is read.
 """
 # card:
 #   id: desk-switch
@@ -95,10 +97,13 @@ def switched_off(home: str, state_dir: str = "") -> tuple[set[str], set[str]]:
 
 
 def main(argv: list[str]) -> int:
+    if argv[:1] in (["-h"], ["--help"]):
+        print(__doc__.strip())
+        return 0
     if len(argv) != 1 or argv[0] not in ("hosts", "names"):
         print("usage: desk_switch.py hosts|names", file=sys.stderr)
         return 2
-    names, hosts = switched_off(os.environ.get("YMIR_HOME", "") or os.path.expanduser("~/Documents/ymirhome"))
+    names, hosts = switched_off(os.environ.get("YMIR_HOME", ""))
     for item in sorted(hosts if argv[0] == "hosts" else names):
         print(item)
     return 0
