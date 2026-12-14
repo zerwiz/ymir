@@ -189,6 +189,9 @@ def evict(pid: str, apply: bool) -> None:
 
 
 def main(argv: list[str]) -> None:
+    if argv[:1] in (["-h"], ["--help"]):
+        print(__doc__)
+        return
     if len(argv) < 2 or argv[0] not in ("clone", "evict"):
         die("usage: projects.sh clone <id> [--shallow] [--sparse <dir>]... | evict <id> [--apply]", "", 2)
     verb, pid, rest = argv[0], argv[1], argv[2:]
