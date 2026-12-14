@@ -410,6 +410,10 @@ LAST_RUN_NAME = "gna-mail-last-run.json"
 DEFAULT_RUN_INTERVAL_HOURS = 24.0
 FIRST_READ_DAYS = 7
 GMAIL_PAGE = 100
+# THE MARK ALONE IS NOT PROOF OF WHAT IS HELD (2026-12-14): rows that never reached the store, or were lost from it,
+# sit behind the mark and were never asked for again. So a mark read also lists this many days back and fetches only
+# the ids the store does not hold — one listing request, no body re-read.
+OVERLAP_DAYS = 14
 
 
 def watermark_path() -> Path:
@@ -440,7 +444,8 @@ def watermark_for(account: str) -> dict:
     return dict(watermarks().get(account) or {})
 
 
-def note_seen(account: str, records: list[dict], now: datetime | None = None) -> dict:
+def note_seen(account: str, records: list[dict], now: datetime | None = None,
+              held: list[dict] | None = None) -> dict:
     """Advance one account's mark: the newest message READ, and the moment the desk looked.
 
     NEVER BACKWARDS. `newest` only moves forward, so re-reading an overlap (a backfill, or
@@ -452,7 +457,7 @@ def note_seen(account: str, records: list[dict], now: datetime | None = None) ->
     mark = dict(marks.get(account) or {})
     newest = str(mark.get("newest") or "")
     newest_id = str(mark.get("newest_id") or "")
-    for record in records:
+    for record in [*records, *(held or [])]:     # held: listed, already stored, so the mark may pass it
         stamp = str(record.get("received_at") or "")
         if stamp and stamp > newest:
             newest, newest_id = stamp, str(record.get("id") or "")
@@ -593,6 +598,10 @@ def record_run(gap: dict, rc: int, accounts: int, days: int | None = None,
     ONE OWNER OF THE SHAPE. The clock (bin/time/nornir-job-gna-mail.sh) passes the numbers
     and the gap it measured before reading; the file is written here, so a reader — the desk's
     /health, the notice, the next gap report — parses one shape and not a bash printf."""
+    # A GAP NOBODY HAS BEEN TOLD OF OUTLIVES THE RUNS AFTER IT: the next quiet run must not write it away.
+    owed = unspoken_gap()
+    if owed and not (gap or {}).get("exceeded"):
+        gap = owed
     record = {
         "at": (now or datetime.now(timezone.utc)).isoformat(timespec="seconds"),
         "window": "days" if days else "mark",
@@ -610,7 +619,9 @@ def collect_imap(account: str, row: dict, window: dict, max_messages: int, to_ad
     # IMAP SINCE is day-granular, and date-shaped on purpose: the day the mark falls on is
     # re-read whole, and the store drops whatever it already holds. Narrower than the mark is
     # not possible on this protocol; wider is how mail is lost.
-    since = datetime.fromtimestamp(int(window["epoch"]), timezone.utc).strftime("%d-%b-%Y")
+    marked = window.get("source") == "mark"
+    asked = overlap_epoch(window) if marked else int(window["epoch"])
+    since = datetime.fromtimestamp(asked, timezone.utc).strftime("%d-%b-%Y")
     criteria: list[str] = ["SINCE", since]
     if to_address:
         criteria += ["TO", to_address]
@@ -621,7 +632,22 @@ def collect_imap(account: str, row: dict, window: dict, max_messages: int, to_ad
         if status != "OK":
             raise SystemExit(f"gna: the IMAP store refused the search on {account}: {status}")
         uids = (data[0] or b"").split() if data else []
-        wanted = uids[-max(1, max_messages):]
+        if marked:
+            held, unheld, passed = held_ids(account), [], []
+            for uid in uids:     # one header per message says whether the store has it; no held body is read again
+                name = _imap_id(conn, account, uid)
+                if name in held:
+                    passed.append({"id": name, "received_at": held[name]})
+                else:
+                    unheld.append(uid)
+            window["held"] = passed
+            window["truncated"] = len(unheld) > max(1, max_messages)
+            if window["truncated"]:
+                print(f"gna: WARN TRUNCATED {account} — more than {max_messages} unread by the store; "
+                      "the mark stays where it was and the next run reads on", file=sys.stderr)
+            wanted = unheld[:max(1, max_messages)]           # uids ascend: the oldest first
+        else:
+            wanted = uids[-max(1, max_messages):]
         raws: list[tuple[bytes, str]] = []
         for uid in reversed(wanted):  # newest first, as the Gmail path returns them
             status, payload = conn.uid("fetch", uid, "(RFC822)")
@@ -637,6 +663,16 @@ def collect_imap(account: str, row: dict, window: dict, max_messages: int, to_ad
         except Exception:  # a socket already gone is not a read failure
             pass
     return _imap_records(account, raws)
+
+
+def _imap_id(conn, account: str, uid) -> str:
+    """The id `_imap_records` would give this message, from its header alone."""
+    label = uid.decode() if isinstance(uid, (bytes, bytearray)) else str(uid)
+    status, payload = conn.uid("fetch", uid, "(BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])")
+    raw = _fetched_bytes(payload or []) if status == "OK" else b""
+    message = email.message_from_bytes(raw, policy=email.policy.default)
+    name = rfc_identity(lambda header_name: _hdr(message, header_name))["message_id"].strip("<>")
+    return name or f"imap:{account}:{label}"
 
 
 def _fetched_bytes(payload: list) -> bytes:
@@ -685,6 +721,15 @@ def transport_of(row: dict) -> str:
     raise SystemExit(
         f"gna: account {row.get('id')} declares transport {transport!r}; only google and imap are reads this file has"
     )
+
+
+def overlap_epoch(window: dict) -> int:
+    return min(int(window["epoch"]), int(time.time()) - OVERLAP_DAYS * 86400)
+
+
+def held_ids(account: str) -> dict[str, str]:
+    """Every message id the store already holds for this account, with when it arrived."""
+    return {str(row.get("id")): str(row.get("received_at") or "") for row in gna_store.latest(account)}
 
 
 def collect(account: str, days: int | None = None, max_messages: int = 200, to_address: str = "",
@@ -740,11 +785,23 @@ def collect_google(account: str, row: dict, window: dict, max_messages: int,
         query = f"after:{int(window['epoch'])} -in:chats"
     if to_address:
         query += f" to:{to_address}"
-    ids, truncated = _list_ids(token, query, max_messages)
+    if window.get("source") == "mark":
+        query = f"after:{overlap_epoch(window)} -in:chats" + (f" to:{to_address}" if to_address else "")
+        # THE WHOLE LISTING, never capped: ids are cheap, Gmail answers newest first, and a cut would drop the oldest
+        # for good. `--max` bounds only what is fetched.
+        ids, _ = _list_ids(token, query, sys.maxsize)
+        held = held_ids(account)
+        window["held"] = [{"id": mid, "received_at": held[mid]} for mid in ids if mid in held]
+        ids = [mid for mid in ids if mid not in held]
+        truncated = len(ids) > max_messages
+        # The oldest unheld first (the listing is newest first): what is left is taken by the next run.
+        ids = ids[-max_messages:]
+    else:
+        ids, truncated = _list_ids(token, query, max_messages)
+    window["truncated"] = truncated
     if truncated:
         print(f"gna: WARN TRUNCATED {account} — the window holds more than {max_messages} messages; "
-              f"raise --max (currently {max_messages}) and read the rest, the mark advanced only past what was read",
-              file=sys.stderr)
+              f"the mark stays where it was and the next run reads on", file=sys.stderr)
     by_email, by_id = people_book()
     out: list[dict] = []
     for mid in ids:
@@ -1065,8 +1122,6 @@ def main() -> int:
     window = window_start(args.days, mark_before)
     records = collect(account, args.days, args.max, window=window)
     mark_after = mark_before
-    if not args.dry_run:
-        mark_after = note_seen(account, records)
 
     classes: dict[str, int] = {}
     columns = {"needs_you": 0, "unsure": 0, "waiting": 0, "done": 0}
@@ -1085,6 +1140,10 @@ def main() -> int:
     written = {"written": 0, "skipped": 0}
     if not args.dry_run:
         written = gna_store.append(records)
+        # AFTER the write, never before: a run that dies between the two asks for the same mail again.
+        # A truncated read leaves the newest where it was, so what was not read is still asked for.
+        whole = not window.get("truncated")
+        mark_after = note_seen(account, records if whole else [], held=window.get("held") if whole else None)
 
     summary = {
         "account": account,

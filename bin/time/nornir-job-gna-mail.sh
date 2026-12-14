@@ -2,6 +2,8 @@
 # nornir-job-gna-mail.sh — the desk's own clock: import, then prove the desk answers.
 #
 #   nornir-job-gna-mail.sh [import]      the scheduled act (default)
+#   nornir-job-gna-mail.sh poll          the fast look (row: @heart @every:1): import only what is new, quiet when
+#                                        nothing is; no read sync, address check or Rune unless mail arrived
 #   nornir-job-gna-mail.sh --check       health only, no import (for a gate or a hand)
 #   nornir-job-gna-mail.sh --dry-run     read the mailbox, write nothing, print the counts
 #
@@ -50,7 +52,7 @@ fi
 # plan 290 §3 — the mail door is OUTWARD: this machine must name it (config/machines/<machine>/
 # wardens.yaml), and a job whose clock reached the wrong box refuses instead of acting. `--check`
 # and `--dry-run` only read, so they answer without the gate.
-if [ "$MODE" = "import" ]; then
+if [ "$MODE" = "import" ] || [ "$MODE" = "poll" ]; then
   . "$ROOT/bin/forge/warden-lib.sh"
   warden_begin gna-mail || { say "FAIL this machine cannot be named from the fleet registry"; exit 1; }
   warden_require_door || exit "${WARDEN_RC_NOT_HERE:-78}"
@@ -125,6 +127,37 @@ fi
 
 DRY=""
 [ "$MODE" = "--dry-run" ] && DRY="--dry-run"
+
+# ONE READER AT A TIME: the clock, the fast poll and "Check mail now" must not append the same letter twice. A poll that
+# finds a reader at work leaves; the others wait for it.
+if command -v flock >/dev/null 2>&1; then
+  mkdir -p "$STATE"
+  exec 9>"$STATE/gna-mail.lock"
+  if [ "$MODE" = "poll" ]; then flock -n 9 || exit 0; else flock -w 240 9 || { say "FAIL another mail read holds the lock"; exit 1; }; fi
+fi
+
+store_size() { wc -c 2>/dev/null < "$MAIL_DIR/messages.jsonl" || echo 0; }
+
+if [ "$MODE" = "poll" ]; then
+  rc_total=0 n=0
+  before="$(store_size)"
+  # Measured BEFORE the read, as the full run does: the poll is the first job after an outage.
+  gap_json="$(python3 "$IMPORTER" --gap-report --interval-hours "$INTERVAL_HOURS" 2>/dev/null)"
+  case "$gap_json" in \{*) : ;; *) gap_json="" ;; esac
+  while IFS= read -r account; do
+    [ -n "$account" ] || continue
+    n=$((n + 1))
+    out="$(python3 "$IMPORTER" --account "$account" 2>&1)" || { rc_total=$?; printf '%s\n' "$out"; say "FAIL import failed for one account"; }
+  done <<< "$ACCOUNTS"
+  python3 "$IMPORTER" --record-run --rc "$rc_total" --accounts "$n" --gap "$gap_json" >/dev/null 2>&1 || say "WARN the last-run record could not be written"
+  if [ "$rc_total" -ne 0 ]; then
+    mkdir -p "$STATE"
+    printf '%s gna-mail FAIL poll rc=%s\n' "$(date -Is)" "$rc_total" >> "$STATE/gna-mail.log"
+  elif [ "$(store_size)" != "$before" ] && [ -x "$ROOT/bin/mail/gna_notify.py" ]; then
+    "$ROOT/bin/mail/gna_notify.py" --nudge 2>&1 | sed 's/^/gna-mail[notify] /' || say "WARN the arm could not be told about new mail"
+  fi
+  exit "$rc_total"
+fi
 
 # THE GAP IS MEASURED BEFORE THE IMPORT. It is the span this run is about to read — how long
 # the desk was blind — not the span after it has been closed. It is printed now, so the run
