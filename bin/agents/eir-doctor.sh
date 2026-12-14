@@ -1267,6 +1267,7 @@ ok_text() {
 broken=0
 unconfigured=0
 OWED=""   # surface<TAB>risk, one per line: broken, and not mended by this run
+MENDED=""; FAILED=""   # for the ledger (plan 356): what this run mended and what it could not
 if [ "$ACTION" = "fix" ]; then
   for s in "${SURFACES[@]}"; do
     if [ -n "$FIX_ONLY" ]; then case " $FIX_ONLY " in *" $s "*) ;; *) continue ;; esac; fi
@@ -1282,10 +1283,12 @@ if [ "$ACTION" = "fix" ]; then
     fi
     if declare -F "f_$s" >/dev/null && "f_$s" >/dev/null 2>&1 && "s_$s" >/dev/null 2>&1; then
       printf 'eir: mended %s\n' "$s"
+      MENDED="$MENDED $s"
       # Every mend is a Runes entry (operational law 3); the line carries the surface and the class.
       [ "${YMIR_EIR_TEST:-}" = 1 ] || { [ -x "$SCRIPT_DIR/../records/runes-append.sh" ] && \
         "$SCRIPT_DIR/../records/runes-append.sh" eir mend --message "eir mended surface $s (risk $risk)" >/dev/null 2>&1; } || true
     else
+      FAILED="$FAILED $s"
       printf 'eir: could not mend %s (%s) — bin/agents/eir-doctor.sh fix %s, then read its row\n' "$s" "$risk" "$s" >&2
     fi
   done
@@ -1332,6 +1335,18 @@ for s in "${SURFACES[@]}"; do
   rows="${rows}  \"${s}\",\"${state}\",\"${d}\"\n"
   count=$((count+1))
 done
+
+# THE LEDGER (plan 356, Part 3): every surface of every run, appended in the home; a surface that breaks on a second
+# day in a week goes to the arm holder once. A test run writes it only when it asks (YMIR_EIR_LEDGER=1).
+if [ -n "${YMIR_HOME:-}" ] && { [ "${YMIR_EIR_TEST:-}" != 1 ] || [ "${YMIR_EIR_LEDGER:-}" = 1 ]; }; then
+  repeats="$(printf '%b' "$rows" | python3 "$SCRIPT_DIR/eir_ledger.py" record --mended "$MENDED" --failed "$FAILED" 2>/dev/null || true)"
+  if [ -n "$repeats" ]; then
+    printf '%s\n' "$repeats" >&2
+    [ "${YMIR_EIR_TEST:-}" = 1 ] || while IFS= read -r line; do
+      bash "$SCRIPT_DIR/../voice/rodd-arm.sh" tell --from "script eir" "$line" >/dev/null 2>&1 || true
+    done <<<"$repeats"
+  fi
+fi
 
 printf 'eir[1]{action,root,broken}:\n  "%s","%s",%s\n' "$ACTION" "$ROOT" "$broken"
 printf 'health[%d]{surface,state,detail}:\n' "$count"
