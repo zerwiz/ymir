@@ -72,7 +72,7 @@ case "$ACTION" in
 esac
 shift || true
 
-INVENTORY="$INVENTORY" HERDR_BIN="${HERDR_BIN:-}" AGENTS_JSON="${YMIR_DESK_AGENTS_JSON:-}" \
+INVENTORY="$INVENTORY" STATE_DIR="$YMIR_STATE_DIR" HERDR_BIN="${HERDR_BIN:-}" AGENTS_JSON="${YMIR_DESK_AGENTS_JSON:-}" \
 PYTHONPATH="$ROOT/src${PYTHONPATH:+:$PYTHONPATH}" \
 python3 - "$ACTION" "$@" <<'PY'
 import json
@@ -237,11 +237,22 @@ def check() -> int:
     return 0 if live else 1
 
 
+def finished(cwd: str) -> bool:
+    """True when the errand whose worktree this is has filed its report: the hand left, it was not lost (P-0082)."""
+    parts = Path(cwd).parts
+    if ".yggdrasil" not in parts[:-1]:
+        return False
+    errand = parts[parts.index(".yggdrasil") + 1]
+    return (Path(os.environ["STATE_DIR"]) / "eindri-reports" / f"{errand}.md").is_file()
+
+
 def lost() -> int:
     saved = load_inventory()
     rows = {r["pane"]: r for r in rows_with_verdict(fetch_agents())}
     gone = []
     for row in saved.get("panes", []):
+        if finished(row.get("cwd") or ""):
+            continue
         now = rows.get(row["pane"])
         if now is None:
             gone.append({**row, "why": "the pane is gone"})
