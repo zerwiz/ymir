@@ -88,10 +88,13 @@ wait
 
 git -C "$ROOT" rev-parse origin/main > "$TMP/main" 2>/dev/null || true
 KIND="$(road_kind)" MODE="$MODE" ME="$me" REG="$REG" RECORD="$RECORD" TMPD="$TMP" ROOTD="$ROOT" python3 - <<'PY'
-import json, os, re, subprocess, time
+import json, os, re, subprocess, sys, time
 
 U = "unmeasured"
 me, tmp, root = os.environ["ME"], os.environ["TMPD"], os.environ["ROOTD"]
+sys.path.insert(0, os.path.join(root, "bin", "fleet"))
+sys.dont_write_bytecode = True
+from roads_record import why_of  # one owner for how a sleeping seat is worded
 hosts = (json.load(open(os.environ["REG"])).get("hosts")) or {}
 try:
     record = json.load(open(os.environ["RECORD"]))
@@ -176,6 +179,9 @@ for name, h in hosts.items():
     elif s.get("tried"):  # asked just now over its road, and it did not answer: that is the road's state now
         road_kind = "asleep" if h.get("intermittent") is True else "none"
         road_why, road_at = why, iso(int(time.time()))
+    seen = rec.get("last_seen")
+    if road_kind == "asleep":
+        road_why = why_of({"road": "asleep", "last_seen": seen})
     # pin: the seat's own word when it answered now, else the record
     pin_sha, pin_age = "", ""
     if probed and s.get("pin") and s["pin"][0].strip():
@@ -232,7 +238,8 @@ for name, h in hosts.items():
         "declared": bool(h.get("tailnet")),
         "probed": probed,
         "why": why or (rec.get("why") or None),
-        "road": {"kind": road_kind, "why": road_why, "measured_at": road_at},
+        "road": {"kind": road_kind, "why": road_why, "measured_at": road_at,
+                 "last_seen": iso(seen) if road_kind == "asleep" else None},
         "record_measured_at": iso(rec_at) if rec else None,
         "arm": arm,
         "pin": {"commit": pin_sha[:9] or U, "age": pin_age or None, "kind": rec.get("pin") or None,

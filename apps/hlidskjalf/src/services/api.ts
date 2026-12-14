@@ -339,7 +339,7 @@ export interface SeatRow {
   declared: boolean;
   probed: boolean;
   why: string | null;
-  road: { kind: string; why: string | null; measured_at: string | null };
+  road: { kind: string; why: string | null; measured_at: string | null; last_seen: string | null };
   record_measured_at: string | null;
   arm: { state: 'held' | 'vacant'; holder: string | null; role: string | null } | Unmeasured;
   pin: { commit: string; age: string | null; kind: string | null; behind: number | Unmeasured; behind_of: string };

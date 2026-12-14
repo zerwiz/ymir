@@ -87,6 +87,28 @@ for x in d["seats"]:
 # without --probe only this seat is asked
 out2="$(YMIR_HOME="$T/home" YMIR_STATE_DIR="$T/home/state" YMIR_HOST=alpha YMIR_FLEET_REGISTRY_PROBES="$T/probes" timeout 60 bash "$R" --toon)"
 printf '%s' "$out2" | grep -q '^seats\[4\]' && printf '%s' "$out2" | grep -q '"alpha","local","Seat One"' && ok "--toon: one line per seat" || bad "--toon" "$out2"
+# a seat that sleeps: asleep with when it was last seen (asked now, or read from the record), never counted as no road
+python3 - "$T" <<'PY'
+import json, sys, time
+t = sys.argv[1]
+reg = json.load(open(t + "/home/hodd/data/fleet.json"))
+for n in ("beta", "gamma"):
+    reg["hosts"][n]["intermittent"] = True
+json.dump(reg, open(t + "/home/hodd/data/fleet.json", "w"))
+rec = json.load(open(t + "/home/state/fleet-roads.json"))
+for r in rec["fleet"]:
+    if r["host"] in ("beta", "gamma"):
+        r["last_seen"] = int(time.time()) - 7200
+    if r["host"] == "beta":
+        r["road"], r["why"] = "asleep", "no answer over ssh in 8s"
+json.dump(rec, open(t + "/home/state/fleet-roads.json", "w"))
+PY
+out="$(YMIR_HOME="$T/home" YMIR_STATE_DIR="$T/home/state" YMIR_HOST=alpha YMIR_FLEET_REGISTRY_PROBES="$T/probes" timeout 60 bash "$R" --probe)"
+r=$(check 'g=s["gamma"]["road"]; assert g["kind"]=="asleep" and g["why"]=="asleep — last seen 2h ago" and g["last_seen"].endswith("Z"), g') \
+  && ok "a sleeping seat asked now: asleep, with when it was last seen" || bad "asleep probed" "$r"
+r=$(check 'b=s["beta"]["road"]; assert b["kind"]=="asleep" and b["why"]=="asleep — last seen 2h ago" and b["last_seen"], b') \
+  && ok "a sleeping seat read from the record says the same" || bad "asleep record" "$r"
+r=$(check 'assert d["counts"]["no_road"]==0, d["counts"]') && ok "a sleeping seat is not counted as no road" || bad "asleep counts" "$r"
 bash "$R" --help | grep -q "one row per seat" && ok "--help answers before anything runs" || bad "--help"
 
 printf 'test_fleet_registry: %s passed, %s failed\n' "$pass" "$fail"
