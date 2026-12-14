@@ -1,10 +1,11 @@
 ---
 section: agents-work-collaboration
 ---
-| Records | **The to-do board** (`bin/records/todo.sh`, MCP `ymir_todo_board`) | The operator's to-do as cards on his private board, through one door: add · list · move · flush · migrate; lanes Inbox · Today · This week · Waiting · Someday · Done (a lane with no state rides on a label); a dark board queues, a rate limit waits, the same item twice is one card; the voice writes through it; `bin/boards/arm-members.sh plan` names each arm holder's board member | [how-to](docs/features/the-todo-board.md) |
+| Records | **The to-do** (`bin/records/todo.sh`, MCP `ymir_todo_board`) | The operator's to-do file through one door: add · list · move · remove · flush · status; lanes Inbox · Today · This week · Waiting · Someday · Done; the same open words are one item; Nanna's voice tools write through it | [how-to](docs/features/the-todo-board.md) |
 
 See docs/features/the-todo-board.md
 
 ## CHANGE LOG
 
 - **2026-11-20** — written with the change it describes.
+- **2026-12-14** — rodd-todo: the board is retired; the entry names the file door.
