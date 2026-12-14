@@ -77,6 +77,17 @@ ok "the transcription image is built under our tag with both labels" \
   'grep "^build .*Dockerfile.transcription-ymir" "$T/docker.log" | grep -q -- "--label ymir.owner=seat1 --label ymir.service=vexa -t vexaai/v012-transcription-cpu:v012-ymir"'
 ok "compose runs that tag" 'grep -qx "    image: vexaai/v012-transcription-cpu:v012-ymir" "$C/docker-compose.ymir.yml"'
 
+install_at "$T/sso"; SC="$T/sso/deploy/compose"
+printf 'services:\n  terminal:\n    image: t\n' > "$SC/docker-compose.yml"
+sso() { VEXA_LOCAL_OIDC_SECRET=sso-secret-789 base render "$T/sso" --model m1 --owner seat1 "$@"; }
+out="$(sso --sign-in https://issuer.example/dex --sign-in-name House)"
+ok "sign-in gives the web page its own image and issuer" \
+  'grep -qx "    image: vexaai/v012-terminal:v012-ymir" "$SC/docker-compose.ymir.yml" && grep -qx "OIDC_ISSUER=https://issuer.example/dex" "$SC/.env"'
+ok "the sign-in secret is never printed" '! grep -q sso-secret-789 <<<"$out"'
+sso >/dev/null
+ok "a later render keeps the sign-in" 'grep -q "OIDC_ISSUER" "$SC/docker-compose.ymir.yml"'
+ok "a plain-http issuer is refused" '! sso --sign-in issuer.example >/dev/null'
+
 install_at "$T/broken"; rm "$T/broken/core/meetings/services/transcription/Dockerfile.cpu"
 out="$(base render "$T/broken" --model m1 --owner seat1)"
 ok "a failed step says where it stopped" 'grep -q "vexa-local: stopped at line" <<<"$out"'
