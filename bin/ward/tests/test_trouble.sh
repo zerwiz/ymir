@@ -134,6 +134,8 @@ case "$(note_of "$out" errands)" in *"ghost dead"*) ok "an errand whose pane hol
 case "$(note_of "$out" errands)" in *"sleepy stalled"*) ok "an idle agent silent past the line is stalled" ;; *) no "stalled named ($(note_of "$out" errands))" ;; esac
 case "$(note_of "$out" errands)" in *busy*) no "a working agent is neither dead nor stalled" ;; *) ok "a working agent is neither dead nor stalled" ;; esac
 case "$(note_of "$out" errands)" in *unitname*) no "a unit's own table is not read as an errand ($(note_of "$out" errands))" ;; *) ok "a unit's own table is not read as an errand" ;; esac
+trouble TROUBLE_DISK_PCT=0 -- check --dry-run --as-unit --only disk
+[ "$rc" = 0 ] && ok "the timer's pass (--as-unit) exits 0 on a red reading" || no "--as-unit exits 0 on red (rc=$rc: $out)"
 
 # 1b · the pin: behind past its line for longer than its hours is red; inside the hours it is not
 mkdir -p "$S/trouble"; printf '{"pin": %s}' "$((now - 3 * 3600))" > "$S/trouble/testhost.since.json"

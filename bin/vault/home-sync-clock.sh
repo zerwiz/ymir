@@ -130,11 +130,20 @@ if [ "${behind:-0}" -gt 0 ]; then
   done
   unlock_clock
 fi
-dirty=$(git status --porcelain | grep -vc '^??')
+# A record the house writes while the pass runs (the runes, a message log) is the next pass's commit, never a hold
+# (2026-12-14: the heart's unit sat `failed` on two such files). A mail log with no redaction filter still holds.
+dirty_paths() {
+  if git config --get filter.gna-redact.clean >/dev/null 2>&1; then
+    git status --porcelain | grep -v '^??' | awk '{print $2}' | grep -vE "$RECORDS"
+  else
+    git status --porcelain | grep -v '^??' | awk '{print $2}'
+  fi
+}
+dirty=$(dirty_paths | grep -c .)
 ahead=$(git rev-list --count origin/main..HEAD 2>/dev/null)
 if [ "${dirty:-0}" -gt 0 ]; then
   printf 'held,%s dirty file(s) and %s local commit(s) — the clock never commits a scratch file: %s\n' "$dirty" "$ahead" \
-    "$(git status --porcelain | grep -v '^??' | awk '{print $2}' | head -3 | tr '\n' ' ')"
+    "$(dirty_paths | head -3 | tr '\n' ' ')"
   exit 3
 fi
 if [ "${ahead:-0}" -gt 0 ]; then

@@ -212,7 +212,7 @@ units:
     roles: all
     description: "trouble-panel — disk, guardian, pin, unpushed work, questions, errands, Hyprland, tells, commit loops"
     workdir: "."
-    exec: "/usr/bin/env bash bin/ward/trouble.sh check --notify"
+    exec: "/usr/bin/env bash bin/ward/trouble.sh check --notify --as-unit"
     timer: { description: "trouble-panel — every 5 minutes", boot: 4min, every: 5min, accuracy: 30s }
 
   # 2026-12-03: the machine says it is drowning before it is asked — fork rate, load, swap, a process hot for
@@ -232,6 +232,8 @@ units:
     kind: timer
     roles: [heart, forge, dev]
     description: "review-seat keeper — ensure the reviewer's herdr seat exists (idempotent)"
+    # the judge's own clone is named on purpose (`--clone`), so `check` never reads it as a unit off the pin
+    own_tree: CLONE
     workdir: "${CLONE}"
     exec: "/usr/bin/env bash bin/forge/review-seat.sh ensure --clone ${CLONE}${PRIMARY}"
     extra: ["SuccessExitStatus=78", "SuccessExitStatus=75"]   # 78 = the door is not seated on this machine (warden-lib): a clean answer, not a crash · 75 = GitHub did not answer after the retries (github-reach-lib): the pass is skipped, not failed
@@ -370,7 +372,9 @@ units:
   - { name: skirnir-telegram,  mode: adopt, kind: service, roles: all }
   - { name: skirnir-timer,     mode: adopt, kind: service, roles: all }
   - { name: ymir-syn-watch,    mode: adopt, kind: service, roles: all, budget: { memory_mb: 64, idle_cpu_pct: 2 } }
-  - { name: gimle-project,     mode: adopt, kind: service, roles: all, restart: false }
+  # retired: `write` turns off what an old install left and `check` asks nothing of it. The unit file is kept.
+  # gimle-project ran bin/gimle/project-and-publish.sh, which left this tree with the board engine (plan 335)
+  - { name: gimle-project,     mode: retired, kind: timer, roles: all, restart: false, why: "the board engine moved to Gimlé (plan 335); Ymir ships no projector" }
   - { name: stt-shim,          mode: adopt, kind: service, roles: all, restart: false }
   # the terminal voice client (speech-to-speech talk → Rödd's engine), started on demand; registered 2026-11-12 so Eir
   # knows it as a feature, not a stray (plan 275 — "we should not take away any features")
@@ -391,6 +395,10 @@ units:
   # app's home and reads its token through the pin's door ward. restart: false — an update must not cut the
   # work the runner is holding
   - { name: ymir-plane-runner, mode: adopt, kind: service, roles: all, restart: false }
+  # the two below ran unregistered, so `runtimepin` was owed every night (2026-12-14). Each keeps its own writer:
+  # the home's one writer on the heart (tools/mill/systemd/home-door.service) and the voice gate (bin/voice/voice-door.sh)
+  - { name: home-door,         mode: adopt, kind: service, roles: all }
+  - { name: ymir-voice-gate,   mode: adopt, kind: service, roles: all, restart: false }
   - { name: smidja,            mode: adopt, kind: service, roles: [heart, dev] }
   - { name: snotra-detect,     mode: adopt, kind: service, roles: all, restart: false }
   - { name: snotra-ear,        mode: adopt, kind: service, roles: all, restart: false }
