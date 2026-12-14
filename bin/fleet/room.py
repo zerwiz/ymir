@@ -336,10 +336,22 @@ def fleet(home, fresh=False):
     return doc
 
 
+def measured(c):
+    """A row the adaptive governor wrote: it carries free_cores. A row from an older release does not, and its
+    'room' was a fixed worker count, not a measurement, so it is never picked."""
+    return "free_cores" in c
+
+
+def unmeasured_hosts(doc, me):
+    """Hosts whose row comes from an older release: unknown, named, never counted as room."""
+    return [c.get("host") for c in doc.get("machines", []) if c.get("host") != me and not measured(c)]
+
+
 def best_elsewhere(doc, me, heavy=False):
     key = "heavy_state" if heavy else "state"
-    pick = [c for c in doc["machines"] if c["host"] != me and c[key] == "room"]
-    pick.sort(key=lambda c: -((c["free_cores"] or 0) / (c.get("cores") or 1)))
+    pick = [c for c in doc["machines"]
+            if c.get("host") != me and measured(c) and c.get(key, c.get("state")) == "room"]
+    pick.sort(key=lambda c: -((c.get("free_cores") or 0) / (c.get("cores") or 1)))
     return pick[0] if pick else None
 
 
@@ -419,13 +431,16 @@ def toon_machines(cards):
         if not c["reachable"]:
             print(f"  {q(c['host'])},\"unknown\",,,,,,,,,{q(c['budget'])},")
             continue
+        if not measured(c):
+            print(f"  {q(c.get('host'))},\"unknown (an older release: not measured)\",,,,,,,,,{q(c.get('budget'))},")
+            continue
         g = c.get("gpus") or []
         gpu = "; ".join(f"{x.get('use_pct')}% {gb(x.get('mem_used_mb'))}/{gb(x.get('mem_total_mb'))} GB"
                         + (f" {x['temp_c']:.0f}°C" if x.get("temp_c") is not None else "") for x in g) or "none"
         k = (c.get("agents") or {}).get("by_kind") or {}
         ag = f"{c['workers']} workers ({k.get('cloudroom', 0)} cloudroom, {k.get('ymir', 0)} ymir) + {k.get('other', 0)} other"
         print("  " + ",".join(q(x) for x in (
-            c["host"], c["state"], c["cores"], c["free_cores"], (c.get("load") or {}).get("5m"), c.get("temp_c"),
+            c.get("host"), c.get("state"), c.get("cores"), c.get("free_cores"), (c.get("load") or {}).get("5m"), c.get("temp_c"),
             gb((c.get("memory") or {}).get("available_mb")), (c.get("swap") or {}).get("used_pct"), gpu, ag,
             c["budget"] if c["budget"] else "unset", c["slots_left"] if c["slots_left"] is not None else "-")))
     for c in cards:
@@ -495,10 +510,12 @@ def main(argv):
         result = {"host": me, "kind": what, "state": state, "reasons": reasons, "unmeasured": unmeasured,
                   "budget": budget_of(row), "agents": ((m or {}).get("agents") or {}).get("total"), "workers": workers_of(m)}
         if state == "hold":
-            alt = best_elsewhere(fleet(home), me, heavy)
+            fdoc = fleet(home)
+            alt = best_elsewhere(fdoc, me, heavy)
+            result["unmeasured_hosts"] = unmeasured_hosts(fdoc, me)
             result["elsewhere"] = alt["host"] if alt else None
-            result["elsewhere_slots"] = alt["slots_left"] if alt else None
-            result["elsewhere_free_cores"] = (alt["free_cores"] or 0) if alt else None
+            result["elsewhere_slots"] = alt.get("slots_left") if alt else None
+            result["elsewhere_free_cores"] = (alt.get("free_cores") or 0) if alt else None
         if js:
             print(json.dumps(result))
         else:
@@ -511,7 +528,9 @@ def main(argv):
                 if result.get("elsewhere"):
                     print(f"elsewhere,{result['elsewhere']},has room ({result['elsewhere_free_cores']:.0f} free cores)")
                 else:
-                    print("elsewhere,none,no fleet machine has room now; wait for one to cool")
+                    um = result.get("unmeasured_hosts") or []
+                    tail = f"; unknown (an older release, not counted): {' '.join(str(h) for h in um)}" if um else ""
+                    print(f"elsewhere,none,no fleet machine has room now; wait for one to cool{tail}")
             if unmeasured and state != "unknown":
                 print(f"detail,not measured here: {', '.join(unmeasured)}")
             if state == "unknown":
