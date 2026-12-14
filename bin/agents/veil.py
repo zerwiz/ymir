@@ -21,6 +21,7 @@ STATE = Path(os.environ["VEIL_STATE"])
 LEDGER = STATE / "ledger.jsonl"
 RECEIPT_S = int(os.environ.get("VEIL_RECEIPT_S", "120") or 120)
 RED_S = int(os.environ.get("VEIL_RED_S", "600") or 600)
+GIVE_UP_S = int(os.environ.get("VEIL_GIVE_UP_S", "86400") or 86400)
 PANE_TRIES = int(os.environ.get("VEIL_PANE_TRIES", "3") or 3)
 SETTLE = os.environ.get("VEIL_SETTLE", "on") != "off"
 SETTLE_EVERY_S = int(os.environ.get("VEIL_SETTLE_EVERY_S", "600") or 600)
@@ -29,6 +30,8 @@ PANE = os.environ.get("VEIL_PANE_DOOR", "")
 REPLY = os.environ.get("VEIL_REPLY_DOOR", "")
 HERMES = os.environ.get("VEIL_HERMES_CLI", "hermes")
 ANSWERS = {"received": "RECEIVED", "accepted": "ACCEPTED", "rework": "REWORK"}
+# what a road says when the one it was to reach no longer exists: trying again cannot change the answer
+GONE = re.compile(r"no herdr pane is named or numbered|no agent answers to")
 # the errand reports live beside the ledger's own dir (<state>/veil → <state>/eindri-reports)
 REPORT_STATE = Path(os.environ.get("VEIL_REPORT_STATE", "") or STATE.parent)
 try:
@@ -88,12 +91,17 @@ def items() -> dict[str, dict]:
         elif kind == "landed":
             it["landed"] = ev.get("ts", 0)
             it["landed_pr"] = ev.get("pr", "")
+        elif kind == "undeliverable":
+            it["undeliverable"] = ev.get("ts", 0)
+            it["undeliverable_why"] = ev.get("why", "")
         elif kind == "settled":
             it["settled"] = ev.get("ts", 0)
             it["settled_why"] = ev.get("why", "")
             it["settled_pr"] = ev.get("pr", "")
         elif kind in ("delivered", "resent", "alarmed", "undelivered"):
             it[kind] = ev.get("ts", 0)
+            if kind == "undelivered":
+                it["undelivered_why"] = ev.get("why", "")
             if kind == "undelivered" and ev.get("road") == "pane":
                 it["pane_tries"] = it.get("pane_tries", 0) + 1
             it[kind + "_road"] = ev.get("road", "")
@@ -111,6 +119,9 @@ def stage(it: dict) -> str:
     # about was already merged or closed, so no work stands behind it; the reason is in the ledger.
     if it.get("settled"):
         return "SETTLED"
+    # no road could carry it and none will: it ends here, with its reason, and is not sent again
+    if it.get("undeliverable"):
+        return "UNDELIVERABLE"
     return "UNRECEIVED"
 
 
@@ -235,13 +246,44 @@ def cmd_answer(event: str, args: list[str]) -> int:
         append({"id": iid, "event": "answered-sender", "road": it["reply_to"], "ok": sent_ok, "why": road})
     print("veil-answer[1]{id,answer,by,sender}:")
     print(f"  {q(iid)},{q(ANSWERS[event])},{q(flat(by))},{q(back)}")
-    if event in ("received", "accepted") and not it.get("owed"):
-        row = owed_row(it)
+    if event in ("received", "accepted"):
+        row = keep_duty(it)
         if row:
-            append({"id": iid, "event": "owed", **{k: row.get(k, "") for k in ("errand", "branch", "repo", "why", "action")}})
             print(f"veil: OWED: PUSH — {row['errand']} ({row.get('branch') or 'no branch named'}): {row['why']}. "
                   f"The receipt does not close it: it stays open until a pull request exists. Land it: {row['action']}")
     return 0
+
+
+def keep_duty(it: dict) -> dict | None:
+    """Record the landing duty of a report, once; None when nothing is owed or it is already recorded."""
+    if it.get("owed"):
+        return None
+    row = owed_row(it)
+    if row:
+        append({"id": it["id"], "event": "owed", **{k: row.get(k, "") for k in ("errand", "branch", "repo", "why", "action")}})
+    return row
+
+
+def cmd_drained(args: list[str]) -> int:
+    """`drained <id>…`: the arm holder's drain acknowledged wakes carrying these ids (plan 410). The wake reached the
+    helm's turn, so each is RECEIVED, never ACCEPTED. The landing duty is written BEFORE the receipt, so a run cut
+    short leaves the item unreceived and re-sent, never receipted with its duty lost. No pane is typed into."""
+    done = 0
+    for iid in dict.fromkeys(args):
+        it = items().get(iid)
+        if not it or not it.get("sent") or stage(it) not in ("UNRECEIVED", "UNDELIVERABLE"):
+            continue
+        keep_duty(it)
+        append({"id": iid, "event": "received", "by": "the arm holder",
+                "note": "drained: the wake reached the helm's turn"})
+        done += 1
+    print(f"veil-drained[1]{{received}}:\n  {done}")
+    return 0
+
+
+def undeliverable(it: dict, why: str) -> None:
+    keep_duty(it)    # work on one disk stays owed, whatever became of the message about it
+    append({"id": it["id"], "event": "undeliverable", "why": flat(why)[:300]})
 
 
 def owed_row(it: dict, check: bool = True) -> dict | None:
@@ -330,6 +372,8 @@ def cmd_steer(args: list[str]) -> int:
            f"(from the Ymir runtime), and report back with `bin/agents/veil.sh send`")
     ok, road = to_target(to, flat(frm), msg)
     append({"id": iid, "event": "delivered" if ok else "undelivered", "road": to + ":" + road})
+    if not ok and GONE.search(road):
+        undeliverable(items()[iid], road)
     print("veil-steer[1]{id,to,road,delivered}:")
     print(f"  {q(iid)},{q(to)},{q(road[:80])},{q('yes' if ok else 'no')}")
     return 0 if ok else 1
@@ -348,6 +392,8 @@ def cmd_status(args: list[str]) -> int:
         die(f"no item {args[0]}", 3)
     print("veil-status[1]{id,stage,kind,from,age_s,resent,text}:")
     print(row(it, int(time.time())))
+    if stage(it) == "UNDELIVERABLE":
+        print(f"veil: undeliverable — {it.get('undeliverable_why', '')}")
     return 0
 
 
@@ -362,6 +408,9 @@ def cmd_wait(args: list[str]) -> int:
         it = items().get(args[0])
         if not it:
             die(f"no item {args[0]}", 3)
+        if stage(it) == "UNDELIVERABLE":
+            print(f"veil: {args[0]} undeliverable — {it.get('undeliverable_why', '')}", file=sys.stderr)
+            return 4
         if stage(it) != "UNRECEIVED":
             print(f"veil: {args[0]} {stage(it)} by {it.get('received_by', '?')}")
             return 0
@@ -522,6 +571,16 @@ def cmd_sweep(args: list[str]) -> int:
                     if ok:
                         append({"id": it["id"], "event": "resent", "road": "arm", "why": why})
                 resent += ok
+        elif age >= RECEIPT_S and not it.get("resent") and not dry:
+            # the pane tries are spent. The arm's queue is still asked each sweep; when it refuses too and the item
+            # is VEIL_GIVE_UP_S old, it ends as undeliverable instead of ringing red for ever (P-0072)
+            ok, why = to_arm(it, f"no RECEIVED in {age}s — resent")
+            if ok:
+                append({"id": it["id"], "event": "resent", "road": "arm", "why": why})
+                resent += 1
+            elif age >= GIVE_UP_S:
+                undeliverable(it, f"pane: {it.get('undelivered_why', '')} · arm: {why}")
+                continue
         if age >= RED_S:
             red += 1
             if not it.get("alarmed") and not dry:
@@ -539,13 +598,13 @@ def cmd_sweep(args: list[str]) -> int:
 
 def main(argv: list[str]) -> int:
     if not argv:
-        die("a verb is owed: send · steer · received · accepted · rework · status · wait · pending · sweep · owed · landed")
+        die("a verb is owed: send · steer · received · accepted · rework · status · wait · pending · sweep · owed · landed · drained")
     verb, rest = argv[0], argv[1:]
     if verb == "send":
         return cmd_send(rest)
     if verb in ANSWERS:
         return cmd_answer(verb, rest)
-    table = {"owed": cmd_owed, "landed": cmd_landed, "steer": cmd_steer, "status": cmd_status, "wait": cmd_wait, "pending": cmd_pending, "sweep": cmd_sweep}
+    table = {"drained": cmd_drained, "owed": cmd_owed, "landed": cmd_landed, "steer": cmd_steer, "status": cmd_status, "wait": cmd_wait, "pending": cmd_pending, "sweep": cmd_sweep}
     if verb in table:
         return table[verb](rest)
     die(f"unknown verb {verb}")

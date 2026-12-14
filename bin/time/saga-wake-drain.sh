@@ -125,7 +125,7 @@ if ids:
     for i in ids:
         seen[i] = seen.get(i, 0) + 1
     names = ", ".join(k if v == 1 else "%s×%d" % (k, v) for k, v in seen.items())
-    owed = (" · RECEIVED owed for %d: run bin/agents/veil.sh received <id> for each of %s" % (len(veils), ", ".join(veils))) if veils else ""
+    owed = (" · the ack records RECEIVED for %d veil id(s) (by hand: bin/agents/veil.sh received <id>; accepted or rework is still yours): %s" % (len(veils), ", ".join(veils))) if veils else ""
     print("R\t%d errand report line(s), collapsed — %s%s · each stays queued until acked; read one: state/eindri-reports/<id>.md · every line: saga-wake-drain.sh drain --full" % (len(ids), names, owed))
 for l in loose:
     print("W\t" + l)
@@ -193,6 +193,27 @@ os.remove(aside)
 PY
 }
 
+# THE DRAIN IS THE RECEIPT (plan 410). A wake the arm holder acknowledges reached the helm's turn, so every
+# `[veil <id>]` in it is RECEIVED (never ACCEPTED; owed work stays owed). Only the ledger beside this queue is
+# written, so a worker seat draining its own queue receipts nothing, and neither does the YMIR_ACK_ANY override
+# from a session that is not the holder. It runs detached: the duty reading may ask GitHub, and the ack must not
+# wait. VEIL_DRAIN_SYNC=1 runs it in line (tests).
+drain_receipt() {
+  local door="$SCRIPT_DIR/../agents/veil.sh" ledger="${VEIL_STATE:-$STATE/veil}" ids
+  [ -r "$door" ] && [ -s "$ledger/ledger.jsonl" ] || return 0
+  ( YMIR_ACK_ANY=''; arm_is_anothers >/dev/null ) && return 0
+  ids="$(cat "$STATE/.wake-drained" "$STATE/.wake-fmq-drained" 2>/dev/null \
+        | grep -oE '\[veil veil-[0-9]+-[0-9a-f]+' | awk '{print $2}' | sort -u)"
+  [ -n "$ids" ] || return 0
+  if [ "${VEIL_DRAIN_SYNC:-0}" = 1 ]; then
+    # shellcheck disable=SC2086
+    VEIL_STATE="$ledger" bash "$door" drained $ids >/dev/null 2>&1 || return 0
+  else
+    # shellcheck disable=SC2086
+    VEIL_STATE="$ledger" nohup bash "$door" drained $ids </dev/null >/dev/null 2>&1 &
+  fi
+}
+
 case "${1:-drain}" in
   -h|--help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   ack|--ack)
@@ -206,6 +227,7 @@ case "${1:-drain}" in
     # Allfather saw. A multiset diff: handled lines leave, newer lines stay.
     consume_lines "$QUEUE" "$STATE/.wake-drained"
     consume_lines "$FMQ" "$STATE/.wake-fmq-drained"
+    drain_receipt
     rm -f "$STATE/.wake-drained" "$STATE/.wake-fmq-drained"
     # The flood-brake hash clears only when both doors are truly empty, so a
     # later terminal wake signals cleanly; preserved newer wakes keep it set.

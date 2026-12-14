@@ -101,6 +101,33 @@ for _ in 1 2 3 4 5; do VEIL_PANE_DOOR="$T/doors/pane-lies" VEIL_RECEIPT_S=0 VEIL
 [ "$(grep -c "$id4" "$T/lies.log")" = 3 ] && ok "a failed resend is retried, three times at most" || bad "tries: $(grep -c "$id4" "$T/lies.log")"
 rm -f "$T/arm.refuse"
 
+# P-0072: an item no road can carry ends UNDELIVERABLE with its reason, is not sent again and is not red
+keep="$VEIL_STATE"; export VEIL_STATE="$T/veil-gone"
+touch "$T/arm.refuse"
+out="$("$V" send --from "agent g" --queued "fifth" 2>&1)"
+id5="$(printf '%s\n' "$out" | sed -n '2s/^  "\([^"]*\)".*/\1/p')"
+g() { VEIL_PANE_DOOR="$T/doors/pane-lies" VEIL_RECEIPT_S=0 VEIL_RED_S=0 "$V" sweep >/dev/null 2>&1; }
+for _ in 1 2 3 4; do g; done
+"$V" status "$id5" | grep -q '"UNRECEIVED"' && ok "spent pane tries alone do not give an item up" || bad "given up early: $("$V" status "$id5")"
+VEIL_GIVE_UP_S=0 g; rc=$?
+"$V" status "$id5" | grep -q '"UNDELIVERABLE"' && [ "$rc" = 0 ] && ok "no road left and old: UNDELIVERABLE, the sweep not red" || bad "rc=$rc $("$V" status "$id5")"
+"$V" status "$id5" | grep -q 'undeliverable — pane: .*did not happen' && ok "the reason is kept" || bad "reason: $("$V" status "$id5")"
+: >"$T/lies.log"; : >"$T/arm.log"; VEIL_GIVE_UP_S=0 g
+[ ! -s "$T/lies.log" ] && [ ! -s "$T/arm.log" ] && ok "an undeliverable item is not sent again" || bad "sent again"
+rm -f "$T/arm.refuse"
+# pane tries spent, but the arm answers again: the arm's queue takes it
+out="$("$V" send --from "agent h" --queued "sixth" 2>&1)"
+id6="$(printf '%s\n' "$out" | sed -n '2s/^  "\([^"]*\)".*/\1/p')"
+touch "$T/arm.refuse"; for _ in 1 2 3; do g; done; rm -f "$T/arm.refuse"; : >"$T/arm.log"; g
+grep -q "$id6" "$T/arm.log" && ok "spent pane tries still reach the arm's queue once it answers" || bad "arm: $(cat "$T/arm.log")"
+# a steer to a pane that is gone ends at once
+printf '#!/usr/bin/env bash\necho "tell: no herdr pane is named or numbered w4A:p1 (see --list)" >&2\nexit 2\n' >"$T/doors/reply-gone"
+chmod +x "$T/doors/reply-gone"
+out="$(VEIL_REPLY_DOOR="$T/doors/reply-gone" "$V" steer --to herdr:w4A:p1 "look" 2>&1)"
+gid="$(printf '%s\n' "$out" | sed -n '2s/^  "\([^"]*\)".*/\1/p')"
+"$V" status "$gid" | grep -q '"UNDELIVERABLE"' && ok "a steer to a gone pane ends UNDELIVERABLE" || bad "gone steer: $("$V" status "$gid")"
+export VEIL_STATE="$keep"
+
 # a worker seat's private state is not where the arm reads: the ledger follows the helm's state
 mkdir -p "$T/seat" "$T/helm"
 ( unset VEIL_STATE
