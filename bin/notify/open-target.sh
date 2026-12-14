@@ -10,6 +10,8 @@
 #   open-target.sh toast --title T [--body B] [--target <kind>:<value>] [--urgency low|normal|critical]
 #                        [--glyph G] [--app NAME] [--exec "…/approve.sh <id>"] [--expire <ms>] [--dry-run]
 #   open-target.sh resolve <kind> <value>         say whether it exists; change nothing
+#   open-target.sh vet <kind>:<value>             may a notification carry this target? (0 · 4 refused, why)
+#   open-target.sh app-target <app>               the target a toast from <app> opens when it names none
 #   open-target.sh --check                        what this seat can open and show with
 #   open-target.sh --guard                        may this caller reach the operator? (0 yes · 4 no, said why)
 #
@@ -20,11 +22,19 @@
 #   yl:<route>           a Hlidskjalf route → http://127.0.0.1:<port>/#/<route> when the gate is up,
 #                        else the same route on Gimlé
 #   gimle:<route>        a page on Gimlé, the fleet's online front (plan 285). A toast with no target
-#                        of its own opens Gimlé's front when a base is configured.
+#                        of its own opens its app's page (below), and Gimlé's front for a house toast.
 #
-# A MESSAGE THAT CAN OPEN NOTHING SAYS SO IN ITS TITLE: `(no link)`. A message whose target has
-# vanished says `(target missing)` and files one finding with the hotline, so a dead target is fixed
-# rather than clicked again.
+# EVERY NOTIFICATION OPENS THE APP IT CAME FROM. A toast that names no target opens its own app:
+# an --app that is a hall route (Snotra → yl:snotra) opens that page, Gimlé opens Gimlé, and any
+# other app opens Gimlé's front, else the local seat (yl:fleet). A toast that still has no working
+# target is REFUSED at send time (exit 4, the reason named, nothing shown): its dry run says
+# `(no link)`, or `(target missing)` when the target has vanished, which also files one finding with
+# the hotline, so a dead target is fixed rather than clicked again. A seat whose notifier cannot carry
+# a click back still shows a good target's toast, titled `(no link)`.
+#
+# A PLACEHOLDER IS NEVER AN ADDRESS: a target, a Gimlé base or a click on a reserved example host
+# (example.org · example.com · example.net and any name under them, RFC 2606) is refused, and a
+# config file that still holds the template's placeholder is named, so it is set and not clicked.
 #
 # A CLICK ONLY OPENS, IT NEVER STARTS: it opens a target, or the house's own question dialog
 # (--exec takes bin/notify/approve.sh <id> and nothing else). The title ends with what it opens.
@@ -46,7 +56,7 @@
 #   YMIR_NOTIFY_WAIT_S    3600        how long a toast's waiter listens for the click, then lets go (plan 409)
 set -u
 
-VERSION="1.1.0"
+VERSION="1.2.0"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 GATE_PORT="${YMIR_HLIDSKJALF_PORT:-3888}"
@@ -74,16 +84,35 @@ opener() {
   return 1
 }
 
+# A reserved example host (RFC 2606) is a template's placeholder, never a place a click can land.
+# The names are assembled, so this door holds no address of its own (RULES/39).
+placeholder_url() {  # <url-or-text> → 0 when its host is example.org/.com/.net or a name under one
+  local h="${1#*://}" ex="example"
+  h="${h%%[/:?#]*}"; h="$(printf '%s' "$h" | tr 'A-Z' 'a-z')"; h="${h%.}"
+  case "$h" in
+    "$ex".org|"$ex".com|"$ex".net|*."$ex".org|*."$ex".com|*."$ex".net) return 0 ;;
+  esac
+  return 1
+}
+
 # Gimlé's base URL is configuration, never code (Rule 07): the environment, else the home's file.
-# A variable that is set and empty means this seat has none.
+# A variable that is set and empty means this seat has none. A placeholder copied from the template
+# is not an address: it is named on stderr and the seat has no Gimlé until the real one is set.
 gimle_base() {
-  local u="" web="http" f="${HOME_R:-}/config/gimle.env"
+  local u="" web="http" f="${HOME_R:-}/config/gimle.env" src="YMIR_GIMLE_URL"
   if [ -n "${YMIR_GIMLE_URL+set}" ]; then u="$YMIR_GIMLE_URL"
   elif [ -r "$f" ]; then
+    src="$f"
     u="$(sed -n 's/^[[:space:]]*\(export[[:space:]]\{1,\}\)\{0,1\}YMIR_GIMLE_URL=//p' "$f" | tail -1)"
     u="${u%\"}"; u="${u#\"}"; u="${u%\'}"; u="${u#\'}"
   fi
-  case "$u" in https://*|"$web"://*) printf '%s' "${u%/}" ;; *) return 1 ;; esac
+  case "$u" in https://*|"$web"://*) ;; *) return 1 ;; esac
+  if placeholder_url "$u"; then
+    printf 'open-target: refused — the Gimlé address in %s is the template placeholder (%s); set the real one\n' \
+      "$src" "$u" >&2
+    return 1
+  fi
+  printf '%s' "${u%/}"
 }
 
 # ── the guard: a test or a worktree never reaches the operator ──────────────────────────────
@@ -196,7 +225,12 @@ resolve_target() {
       # address this door carries (RULES/39), and a door that OPENS a link does not hold one
       local web="http"
       case "$value" in
-        https://*|"$web"://*) printf '%s' "$value"; return 0 ;;
+        https://*|"$web"://*)
+          if placeholder_url "$value"; then
+            printf 'open-target: refused — %s is a placeholder address, not a page\n' "$value" >&2
+            return 4
+          fi
+          printf '%s' "$value"; return 0 ;;
       esac
       printf 'open-target: target missing — a pull request is a url, got %s\n' "$value" >&2
       return 3 ;;
@@ -389,6 +423,47 @@ is_question() {  # <cmd>
   return 0
 }
 
+# app_target <app> → the target a toast from this app opens when it names none: every notification
+# opens the application it came from. Prints nothing and returns 1 when this seat has none to open.
+app_target() {
+  local a realms="$ROOT/apps/hlidskjalf/src/data/realms.ts"
+  a="$(printf '%s' "${1-}" | tr 'A-Z' 'a-z')"
+  case "$a" in
+    gimle|gimlé|gimle-*|gimlé-*) gimle_base >/dev/null && { printf 'gimle:/'; return 0; } ;;
+  esac
+  case "$a" in
+    ""|*[!a-z0-9-]*) ;;
+    *) if [ -r "$realms" ] && grep -qE "id: '$a'" "$realms"; then printf 'yl:%s' "$a"; return 0; fi ;;
+  esac
+  gimle_base >/dev/null && { printf 'gimle:/'; return 0; }
+  if curl -s -m 2 -o /dev/null "http://127.0.0.1:$GATE_PORT/" 2>/dev/null; then
+    printf 'yl:fleet'; return 0
+  fi
+  return 1
+}
+
+# vet <kind>:<value> → may a notification carry this target at all? A placeholder address, an
+# unknown kind or an empty value never can (exit 4, said why). Whether it opens NOW is resolve's job.
+verb_vet() {
+  local t="${1-}" kind value
+  [ -n "$t" ] || { printf 'open-target: refused — an empty target\n' >&2; return 4; }
+  kind="${t%%:*}"; value="${t#*:}"
+  [ "$kind" = "$t" ] && { kind="file"; value="$t"; }
+  if placeholder_url "$value" || placeholder_url "$t"; then
+    printf 'open-target: refused — %s is a placeholder address; a notification opens a real one\n' "$t" >&2
+    return 4
+  fi
+  case "$kind" in
+    file|plan|pr|yl|route|gimle) ;;
+    *) printf 'open-target: refused — unknown target kind %s (file · plan · pr · yl · gimle)\n' "$kind" >&2
+       return 4 ;;
+  esac
+  case "$kind" in file|plan|pr)
+    [ -n "$value" ] || { printf 'open-target: refused — %s: has no value\n' "$kind" >&2; return 4; } ;;
+  esac
+  return 0
+}
+
 # ── the verbs ───────────────────────────────────────────────────────────────────────────────
 verb_toast() {
   local title="" body="" target="" urgency="normal" glyph="•" app="$APP_NAME" exec_cmd="" dry=0 expire=""
@@ -405,18 +480,21 @@ verb_toast() {
     *) printf 'open-target: toast: unknown option %s\n' "$1" >&2; exit 2 ;; esac; done
   [ -n "$title" ] || { printf 'open-target: toast needs --title\n' >&2; exit 2; }
 
-  # what the click will run: the named command, else the target, else Gimlé's front, else nothing
-  # (and the title says so). A click is offered only when the target can really open.
-  local click="" note="" what=""
+  # what the click will run: the named command, else the target, else the app's own page (app_target),
+  # else the toast is refused. A click is offered only when the target can really open.
+  local click="" note="" what="" why=""
   if [ -n "$exec_cmd" ] && is_question "$exec_cmd"; then
     click="$exec_cmd"; what="the question"
   else
     [ -n "$exec_cmd" ] && printf 'open-target: a click only opens — the command is not run: %s\n' "$exec_cmd" >&2
-    [ -n "$target" ] || { gimle_base >/dev/null && target="gimle:/"; }
-    if [ -n "$target" ]; then
-      local kind="${target%%:*}" value="${target#*:}" rc=0
+    [ -n "$target" ] || target="$(app_target "$app")"
+    if [ -n "$target" ] && ! verb_vet "$target"; then
+      note=" (no link)"; why="its target $target can never open"
+    elif [ -n "$target" ]; then
+      local kind="${target%%:*}" value="${target#*:}" rc=0 url=""
       [ "$kind" = "$target" ] && { kind="file"; value="$target"; }
-      ( resolve_target "$kind" "$value" ) >/dev/null 2>&1 || rc=$?
+      url="$( resolve_target "$kind" "$value" 2>/dev/null )" || rc=$?
+      if [ "$rc" = 0 ] && placeholder_url "$url"; then rc=4; why="it would open a placeholder address ($url)"; fi
       if [ "$rc" = 3 ]; then
         note=" (target missing)"
         [ "$dry" = 1 ] || file_finding "a message pointed at a target that is not there: $target"
@@ -432,6 +510,15 @@ verb_toast() {
   fi
   local shown="$title$note"
   [ -n "$click" ] && shown="$title — opens $what"
+  # THE LAW (every notification opens its app): a toast with no working target is refused here, at
+  # send time, never drawn as a dead end. The question dialog is a click of its own.
+  if [ -z "$click" ]; then
+    [ -n "$why" ] || why="$( [ "$note" = " (target missing)" ] && echo "its target $target is missing" \
+      || echo "it names no target and $app has nothing on this seat to open" )"
+    [ "$dry" = 1 ] && printf 'toast: %s | %s | target=%s | click=none | refused\n' "$shown" "$body" "${target:-none}"
+    printf 'open-target: refused — a notification must open the app it came from, and %s\n' "$why" >&2
+    return 4
+  fi
   [ "$dry" = 1 ] && { printf 'toast: %s | %s | target=%s | click=%s\n' "$shown" "$body" "${target:-none}" "${click:-none}"; return 0; }
   verb_guard || return 4
   desktop_env
@@ -513,6 +600,8 @@ case "${1-}" in
   __wait) shift; verb_wait "$@" ;;
   toast) shift; verb_toast "$@" ;;
   resolve) shift; verb_resolve "${1:-file}" "${2-}" ;;
+  vet) shift; verb_vet "${1-}" ;;
+  app-target) shift; app_target "${1-}" || { printf 'open-target: %s has nothing on this seat to open\n' "${1:-the app}" >&2; exit 4; } ;;
   -*) printf 'open-target: unknown flag %s\n' "$1" >&2; usage >&2; exit 2 ;;
   *)
     kind="$1"; shift || true
