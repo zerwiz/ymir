@@ -220,6 +220,26 @@ out="$(YMIR_ROOM_FIXTURE="$TMP/none.json" bash "$GOV" check 2>&1)"; rc=$?
 out="$(YMIR_GOVERNOR=off YMIR_ROOM_FIXTURE="$TMP/hot.json" bash "$GOV" check 2>&1)"; rc=$?
 [ "$rc" = 0 ] && case "$out" in *skipped*) true ;; *) false ;; esac && ok "YMIR_GOVERNOR=off skips, and says so" || bad "off" "$out"
 
+# a row written by a seat on an older release (no free_cores, no heavy_state): never a crash, never picked
+out="$(YMIR_ROOM_FIXTURE="$TMP/hot.json" python3 -I - "$ROOT/bin/fleet" "$TMP/home" 2>&1 <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+import room
+old = {"host": "beta", "reachable": True, "state": "room", "cores": 8}
+new = {"host": "gamma", "reachable": True, "state": "room", "heavy_state": "room", "cores": 8, "free_cores": 2.0}
+room.fleet = lambda home, fresh=False: {"machines": [old, new]}
+print("rc", room.main([sys.argv[2], "check"]))
+room.fleet = lambda home, fresh=False: {"machines": [old]}
+print("rc", room.main([sys.argv[2], "check"]))
+room.main([sys.argv[2], "check", "--heavy"])
+room.toon_machines([old, {"host": "delta"}])
+PY
+)"
+case "$out" in *Traceback*) bad "an old-shaped row crashes the governor" "$out" ;;
+  *"elsewhere,gamma,has room (2 free cores)"*"headroom unknown, not offered: beta"*"elsewhere,none"*'"beta","unknown"'*)
+    ok "a row without measured headroom is unknown: named, never picked, never a crash" ;;
+  *) bad "old-shaped row" "$out" ;; esac
+
 # ── 3. the fleet room names a silent machine ─────────────────────────────────
 out="$(YMIR_ROOM_FIXTURE="$TMP/full.json" bash "$ROOM" --fleet 2>&1)"
 case "$out" in *"silent,gamma,no answer"*) ok "the fleet room names the machine that did not answer (gamma)" ;; *) bad "silent" "$out" ;; esac
