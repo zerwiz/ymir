@@ -56,30 +56,24 @@ BROKK_HOME="${BROKK_HOME:-${BROKK_ROOT_OVERRIDE:-$ROOT}}"
 # THE RECORDS ARE THE OPERATOR'S, NOT THE CODE TREE'S (2026-11-15). data/ lives in the home's hoard
 # (<home>/hodd/data), and a code root has none of its own — deriving it from BROKK_HOME is how the
 # heart came to read a repo's empty data/ while the rosters sat in the home. One resolver, as everywhere.
-DATA="${BROKK_DATA_OVERRIDE:-}"
-if [ -z "$DATA" ]; then
-  if ! declare -f hoard_data_dir >/dev/null 2>&1; then
-    for _hl in "$SCRIPT_DIR/../vault/hoard-lib.sh" "$ROOT/bin/vault/hoard-lib.sh"; do
-      [ -r "$_hl" ] && { . "$_hl"; break; }
-    done
-    unset _hl
-  fi
-  declare -f hoard_data_dir >/dev/null 2>&1 && hoard_data_dir DATA 2>/dev/null
-  [ -n "${DATA:-}" ] || DATA="$BROKK_HOME/data"
-fi
-STATE="${BROKK_STATE_OVERRIDE:-$BROKK_HOME/state}"
-PAUSED_VERB="${BROKK_PAUSED_VERB:-paused}"
-# Where the worker's terminal act lands: the home's state dir, the SAME one eindri-acclaim.sh, the
-# liveness sweep and the wake drain resolve through hoard-lib. The brief used to name <repo>/state, so
-# its completion check grepped a queue that never existed there (the queue lives in the home's state).
-# (STATE above stays the spawn's own record dir — the .meta it reads.)
-DONE_STATE=""
+# The resolver is sourced ONCE, before anything asks it a question: sourced only when
+# BROKK_DATA_OVERRIDE was unset, STATE fell back to the code tree while DONE_STATE was the home's.
 for _hl in "$SCRIPT_DIR/../vault/hoard-lib.sh" "$ROOT/bin/vault/hoard-lib.sh"; do
   [ -r "$_hl" ] && { . "$_hl" 2>/dev/null; break; }
 done
-command -v hoard_state_dir >/dev/null 2>&1 && hoard_state_dir DONE_STATE 2>/dev/null || true
-DONE_STATE="${BROKK_STATE_OVERRIDE:-${DONE_STATE:-$STATE}}"
 unset _hl
+DATA="${BROKK_DATA_OVERRIDE:-}"
+if [ -z "$DATA" ]; then
+  declare -f hoard_data_dir >/dev/null 2>&1 && hoard_data_dir DATA 2>/dev/null
+  [ -n "${DATA:-}" ] || DATA="$BROKK_HOME/data"
+fi
+# ONE STATE SHELF: the spawn's own record (<id>.meta) is read where the worker's terminal act lands —
+# the home's state dir, the SAME one eindri-acclaim.sh, the liveness sweep and the wake drain resolve.
+HOME_STATE=""
+command -v hoard_state_dir >/dev/null 2>&1 && hoard_state_dir HOME_STATE 2>/dev/null || HOME_STATE=""
+STATE="${BROKK_STATE_OVERRIDE:-${HOME_STATE:-$BROKK_HOME/state}}"
+DONE_STATE="$STATE"
+PAUSED_VERB="${BROKK_PAUSED_VERB:-paused}"
 
 KIND=ship
 SCOUT=0
