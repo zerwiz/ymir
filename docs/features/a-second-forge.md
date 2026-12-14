@@ -43,3 +43,7 @@ A broken `forges.yaml` stops the call. It never falls back to GitHub.
 | the morning reports, plan states and project status | still read GitHub only |
 
 A smith's refusals are judged before the forge is chosen. A smith cannot merge or close on either forge.
+
+## CHANGE LOG
+
+- **2026-12-14**, kvasir (errand forgejo-switch-prep): the page was written. Source: the errand brief.
