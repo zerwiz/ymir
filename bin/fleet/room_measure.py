@@ -32,6 +32,7 @@ if __name__ == "__main__" and sys.argv[1:2] in (["-h"], ["--help"]):
 PROC = os.environ.get("ROOM_PROC", "/proc")
 SYS = os.environ.get("ROOM_SYS", "/sys")
 HARNESS = {"claude", "codex", "pi", "opencode", "grok", "kimi", "hermes"}
+SAMPLE = float(os.environ.get("ROOM_SAMPLE_S", "0.5"))  # the CPU sample that says who is at heavy work
 CPU_CHIPS = ("k10temp", "coretemp", "zenpower", "cpu_thermal", "acpitz", "soc_thermal")
 
 
@@ -168,8 +169,8 @@ def disk():
     return out
 
 
-def agents():
-    """Every harness root process on the machine, sorted by kind."""
+def processes():
+    """→ {pid: {comm, ppid, ticks, start}} for every process /proc shows, or None."""
     procs = {}
     try:
         pids = [p for p in os.listdir(PROC) if p.isdigit()]
@@ -181,15 +182,66 @@ def agents():
             continue
         try:
             comm = stat[stat.index("(") + 1:stat.rindex(")")]
-            ppid = int(stat[stat.rindex(")") + 2:].split()[1])
+            f = stat[stat.rindex(")") + 2:].split()
+            row = {"comm": comm, "ppid": int(f[1]), "state": f[0], "ticks": 0, "start": 0}
         except (ValueError, IndexError):
             continue
-        procs[pid] = (comm, ppid)
+        try:
+            row["ticks"], row["start"] = int(f[11]) + int(f[12]), int(f[19])
+        except (ValueError, IndexError):
+            pass
+        procs[pid] = row
+    return procs
+
+
+def descendants(procs, root):
+    """Every pid below `root` (not `root` itself)."""
+    kids = {}
+    for pid, p in procs.items():
+        kids.setdefault(str(p["ppid"]), []).append(pid)
+    out, todo = [], [str(root)]
+    while todo:
+        for kid in kids.get(todo.pop(), []):
+            if kid not in out:
+                out.append(kid)
+                todo.append(kid)
+    return out
+
+
+def rss_mb(pid):
+    for line in (read(os.path.join(PROC, pid, "status"), "") or "").splitlines():
+        if line.startswith("VmRSS:"):
+            try:
+                return round(int(line.split()[1]) / 1024)
+            except (ValueError, IndexError):
+                return None
+    return None
+
+
+def heavy(procs, later, root):
+    """Is this agent at heavy work now: a build-nice step under it, half a core or more, or 2 GB or more."""
+    tree = [str(root)] + descendants(procs, root)
+    if any("/ymir-build-" in (read(os.path.join(PROC, p, "cgroup"), "") or "") for p in tree[1:]):
+        return True
+    ticks = sum(later[p]["ticks"] - procs[p]["ticks"] for p in tree if p in later and p in procs)
+    if SAMPLE > 0 and ticks / os.sysconf("SC_CLK_TCK") / SAMPLE >= 0.5:
+        return True
+    return sum(rss_mb(p) or 0 for p in tree) >= 2048
+
+
+def agents():
+    """Every harness root process on the machine, sorted by kind."""
+    procs = processes()
+    if procs is None:
+        return None
+    time.sleep(SAMPLE)
+    later = processes() or {}
     rows = []
-    for pid, (comm, ppid) in procs.items():
+    for pid, p in procs.items():
+        comm, ppid = p["comm"], p["ppid"]
         if comm not in HARNESS:
             continue
-        if procs.get(str(ppid), ("", 0))[0] in HARNESS:
+        if procs.get(str(ppid), {}).get("comm") in HARNESS:
             continue  # a harness's own child is not a second agent
         cmd = (read(os.path.join(PROC, pid, "cmdline"), "") or "").replace("\0", " ").strip()
         env = read(os.path.join(PROC, pid, "environ"), "") or ""
@@ -212,21 +264,23 @@ def agents():
             kind = "cloudroom"
         else:
             kind = "other"
-        rss = None
-        status = read(os.path.join(PROC, pid, "status"), "") or ""
-        for line in status.splitlines():
-            if line.startswith("VmRSS:"):
-                try:
-                    rss = round(int(line.split()[1]) / 1024)
-                except (ValueError, IndexError):
-                    pass
         rows.append({"pid": int(pid), "harness": comm, "kind": kind, "thread": thread or None,
-                     "cwd": os.path.basename(cwd.rstrip("/")) if cwd else None, "rss_mb": rss})
+                     "cwd": os.path.basename(cwd.rstrip("/")) if cwd else None, "rss_mb": rss_mb(pid),
+                     "start": p["start"], "heavy": heavy(procs, later, pid)})
     rows.sort(key=lambda r: (r["kind"], r["pid"]))
     count = {"cloudroom": 0, "ymir": 0, "other": 0}
     for r in rows:
         count[r["kind"]] += 1
     return {"total": len(rows), "by_kind": count, "list": rows}
+
+
+def chill():
+    """What the governor paused here (bin/fleet/chill.py writes it), so the board sees it over ssh too."""
+    base = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
+    try:
+        return json.loads(read(os.environ.get("YMIR_CHILL_STATE") or os.path.join(base, "ymir", "governor-chill.json")) or "")
+    except ValueError:
+        return None
 
 
 def main():
@@ -242,6 +296,7 @@ def main():
         "disk": disk(),
         "gpus": gpus(),
         "agents": agents(),
+        "chill": chill(),
     }
     json.dump(doc, sys.stdout, separators=(",", ":"))
     sys.stdout.write("\n")
