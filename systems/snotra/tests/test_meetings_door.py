@@ -29,6 +29,7 @@ class Engine(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         STATE["calls"].append(("POST", self.path))
+        STATE["sent"] = body
         self._say(201, {"platform": body["platform"], "native_meeting_id": body["native_meeting_id"], "id": 1})
 
     def do_DELETE(self):
@@ -73,7 +74,14 @@ class Door(unittest.TestCase):
         self.assertIn("ship it", done["transcript"])
         _, listed, _ = self.door("list", "--sync")
         self.assertTrue(listed["engine"]["ok"])
-        self.assertEqual([m["id"] for m in listed["meetings"]], [sent["id"]])
+        self.assertIn(sent["id"], [m["id"] for m in listed["meetings"]])
+
+    def test_a_jitsi_link_carries_its_own_address(self):
+        rc, sent, err = self.door("send", "https://meet.jit.si/SomeRoom", "--title", "Jitsi")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual((STATE["sent"]["platform"], STATE["sent"]["meeting_url"]), ("jitsi", "https://meet.jit.si/SomeRoom"))
+        self.door("stop", sent["id"])
+        STATE["status"] = "active"
 
     def test_refusals(self):
         for args in (["send", "file:///etc/passwd"], ["show", "../x"], ["stop", "nope"]):
