@@ -12,7 +12,11 @@
 # door, and got a 127 nobody read. The microphone was never opened, and every capture since the
 # move was a refusal reported as a door move. The preamble is gone; the door is the door.
 set -euo pipefail
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/bin/gates/loud-stop.sh" "snotra-capture.sh" snotra  # plan 389: a stop says where
+# plan 389: a stop says where. In the tree the helper is four levels up; in the flat install (~/.fleet) it sits beside
+_loud="$(dirname "${BASH_SOURCE[0]}")/loud-stop.sh"
+[ -r "$_loud" ] || _loud="$(dirname "${BASH_SOURCE[0]}")/../../../../bin/gates/loud-stop.sh"
+[ -r "$_loud" ] || _loud=/dev/null
+. "$_loud" "snotra-capture.sh" snotra  # loud-stop.sh
 # The repo root, found by walking up to the tree that carries RULES/ and .agents/ — never a
 # fixed number of `../`. In a flat fleet install (~/.fleet) there is no tree, and the hotline
 # is then simply absent rather than a wrong path (RULES/25: a clean skip is a pass).

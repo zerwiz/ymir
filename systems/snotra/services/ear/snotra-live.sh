@@ -10,7 +10,11 @@ case "${1-}" in
   -h|--help) sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
 esac
 set -euo pipefail
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/bin/gates/loud-stop.sh" "snotra-live.sh" snotra  # plan 389: a stop says where
+# plan 389: a stop says where. In the tree the helper is four levels up; in the flat install (~/.fleet) it sits beside
+_loud="$(dirname "${BASH_SOURCE[0]}")/loud-stop.sh"
+[ -r "$_loud" ] || _loud="$(dirname "${BASH_SOURCE[0]}")/../../../../bin/gates/loud-stop.sh"
+[ -r "$_loud" ] || _loud=/dev/null
+. "$_loud" "snotra-live.sh" snotra  # loud-stop.sh
 # the bash floor (RULES/05): macOS ships bash 3.2 — re-run under bash >= 4, or say how to get one
 [ "${BASH_VERSINFO[0]:-0}" -ge 4 ] || { . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../../bin/fleet/ymir-platform.sh" && ymir_bash_floor "$@"; }
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
