@@ -65,6 +65,7 @@
 | test_arm_autoboot.sh | test_arm_autoboot.sh — the heart's arm comes back by itself (plan 392  | tested | keep (a human or a cron row must run it) |
 | test_arm_pin.sh | test_arm_pin.sh — plan 257 H6: the helm runs the PINNED code, never a  | tested | keep (a human or a cron row must run it) |
 | test_arm_pin_board.sh | test_arm_pin_board.sh — plan 257 H8: the pin's age and reach as one fa | tested | keep (a human or a cron row must run it) |
+| test_arm_successor.sh | test_arm_successor.sh — a successor arm client that cannot take the he | tested | keep (a human or a cron row must run it) |
 | test_backend_door.sh | test_backend_door.sh — six verbs, one resolver, and a recovery that sh | tested+named | keep (a human or a cron row must run it) |
 | test_browser_door.sh | test_browser_door.sh — plan 373: the Playwright launcher, the seat wri | tested | keep (a human or a cron row must run it) |
 | test_claude_global_arm_opt_in.sh | test_claude_global_arm_opt_in.sh — the global Claude arm is seated onl | tested | keep (a human or a cron row must run it) |
@@ -75,6 +76,7 @@
 | test_everything_up.sh | Wards for the "everything-up" errand: a worker seat is never the helm (S | tested | keep (a human or a cron row must run it) |
 | test_harness_cli.sh | test_harness_cli.sh — bin/seat/harness-cli.sh against scratch descript | tested | keep (a human or a cron row must run it) |
 | test_herdr_editor.sh | test_herdr_editor.sh — the input-box reader, judged on the two shapes  | tested | keep (a human or a cron row must run it) |
+| test_herdr_outside_pane.sh | test_herdr_outside_pane.sh — a hall that runs as a service (never insi | tested | keep (a human or a cron row must run it) |
 | test_lock_ask.sh | The ward for bin/seat/lock-ask.sh — a read-only agent asks the lock ow | tested | keep (a human or a cron row must run it) |
 | test_pending_detail.sh | test_pending_detail.sh — pending.sh --json carries what a window needs | tested | keep (a human or a cron row must run it) |
 | test_pi_door.sh | The ward for bin/seat/pi-door.sh — one extension home for a seat start | tested | keep (a human or a cron row must run it) |

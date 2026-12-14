@@ -23,6 +23,19 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="${BROKK_ROOT_OVERRIDE:-$(CDPATH='' cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do [ "$PWD" = / ] && break; cd ..; done; pwd)}"
 BROKK_HOME="${BROKK_HOME:-$ROOT}"
 
+# THE HOME'S STATE IS A SHELF TOO (2026-12-14). Run from the pin, ROOT is the release, so
+# $BROKK_HOME/state and $ROOT/state are the release's frozen scratch (a heartbeat from 2026-11-25 read
+# as "the arm watcher DOWN" while the home's was fresh). The home's state dir is resolved by the one
+# resolver, bin/vault/hoard-lib.sh, never guessed.
+HOARD_STATE=""
+if ! declare -f hoard_state_dir >/dev/null 2>&1; then
+  for _hl in "$SCRIPT_DIR/../vault/hoard-lib.sh" "$ROOT/bin/vault/hoard-lib.sh"; do
+    [ -r "$_hl" ] && { . "$_hl" 2>/dev/null; break; }
+  done
+  unset _hl
+fi
+declare -f hoard_state_dir >/dev/null 2>&1 && { hoard_state_dir HOARD_STATE 2>/dev/null || HOARD_STATE=""; }
+
 if [ -z "${YMIR_HOARD_LIB_LOADED:-}" ]; then
   for _c in "$SCRIPT_DIR/../vault/hoard-lib.sh" "$SCRIPT_DIR/../../vault/hoard-lib.sh"; do
     [ -r "$_c" ] && { . "$_c"; YMIR_HOARD_LIB_LOADED=1; break; }
@@ -30,11 +43,11 @@ if [ -z "${YMIR_HOARD_LIB_LOADED:-}" ]; then
   unset _c
 fi
 
-# The same shelves the records are written to: BROKK_STATE_OVERRIDE, then the tree's
-# state (where einherjar-spawn and the engine write), then the hoard.
+# The same shelves the records are written to: BROKK_STATE_OVERRIDE, then the home's state
+# (bin/vault/hoard-lib.sh), then the tree's state (where older records lie).
 state_dirs() {
   local d seen=""
-  for d in "${BROKK_STATE_OVERRIDE:-}" "$BROKK_HOME/state" "$ROOT/state"; do
+  for d in "${BROKK_STATE_OVERRIDE:-}" "$HOARD_STATE" "$BROKK_HOME/state" "$ROOT/state"; do
     [ -n "$d" ] && [ -d "$d" ] || continue
     case " $seen " in *" $d "*) continue ;; esac
     seen="$seen $d"

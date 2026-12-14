@@ -17,6 +17,7 @@
 #   a stale report          → a report older than the judged record is never read as approval
 #   not the house's repo    → refused, no merge
 #   a void approval       → it read the worker's report, or the PR carries worker notes: no merge (plan 387)
+#   a planted worker file → in the judge's own tree: void (the tripwire, ymir/tripwire.py)
 #
 # Hermetic: the home, the state, the registry, gh and the ledger door are temp files this test writes.
 # Usage: test_judge_merge.sh        Exit: 0 all pass · 1 a failure.
@@ -24,7 +25,8 @@ set -u
 # The fix step (rework-spawn) seats a real worker; a unit test must never reach that road.
 export YMIR_AUTO_REWORK=off
 # A seat's shell may export these; the door must not read them, and neither may this test (judge of #998, round 5).
-unset BROKK_STATE_OVERRIDE BROKK_DATA_OVERRIDE YMIR_DATA_DIR
+# YMIR_BREAKER_DIR is the same: the keeper's breaker state belongs under this test's state dir, never the seat's.
+unset BROKK_STATE_OVERRIDE BROKK_DATA_OVERRIDE YMIR_DATA_DIR YMIR_BREAKER_DIR
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd -- "$HERE/../../.." && pwd)
 JM="$ROOT/bin/forge/judge-merge.sh"
@@ -103,7 +105,7 @@ cp "$T/bin/gh" "$T/gh.base"   # the first fake, kept for the sweep case at the f
 
 export PATH="$T/bin:$PATH" HOME="$T/user" YMIR_HOME="$T/home" YMIR_STATE_DIR="$T/home/state" \
   PROJECTS_YAML="$T/home/hodd/identity/projects.yaml" YMIR_RUNES_DOOR="$T/bin/runes" \
-  FIX="$T/fix" GHLOG="$T/gh.log" RUNELOG="$T/runes.log" WAKELOG="$T/wake" \
+  FIX="$T/fix" GHLOG="$T/gh.log" RUNELOG="$T/runes.log" WAKELOG="$T/wake" SPINELOG="$T/spine.log" SEAT7="$T/seat7" \
   YMIR_RODD_DOOR="$T/bin/rodd" YMIR_NOTIFY_DOOR="$T/bin/notify" YMIR_ARM_SEND_DOOR="$T/bin/armsend" \
   YMIR_FLEET_REGISTRY="$T/no-fleet.json" YMIR_OPERATOR_GITHUB=acme YMIR_NO_INJECT=1 \
   YMIR_WORK_CONFIG="$T/work-config.json" YMIR_SEAL_RETRY_DOOR="$T/bin/retrystub" RETRYLOG="$T/retry.log" \
@@ -453,6 +455,49 @@ out="$("$JM" act pr-7-review 2>&1)"
   && [ ! -e "$T/home/state/.reviewed/pr-7-review.$HEAD_A.held" ] \
   && ok "a tier door that crashes holds the approval (and is asked again next pass)" || bad "a failed tier holds" "$out"
 
+# 6g · the tripwire (plan 387, build queue 1.11): a worker file PLANTED in the judge's own tree voids the approval.
+# The tree carries a tracked REPORT.md from main, as the real repository does: that one is the repository's, not a plant.
+JT="$T/judge-tree"
+JG() { git -C "$JT" -c user.name=t -c user.email=t@example.org -c commit.gpgsign=false "$@" >/dev/null 2>&1; }
+mkdir -p "$JT"; JG init -q -b main
+printf 'an old report main carries\n' >"$JT/REPORT.md"; printf 'node_modules/\n.eindri/\n' >"$JT/.gitignore"
+JG add -A; JG commit -qm base; JG update-ref refs/remotes/origin/main HEAD; JG checkout -q --detach
+seat_tree() {  # [tree] — the judge's seat record names its tree, as einherjar-spawn writes it
+  fresh "$APPROVE"; pr_json "$HEAD_A" green
+  printf 'kind=scout\nworktree=%s\n' "${1:-$JT}" >"$T/home/state/pr-7-review.meta"
+}
+reset_tree() { JG reset -q --hard origin/main; JG clean -qfdx; }
+voided() {  # <label> — nothing merged, settled as void, and the PR was told which file
+  out="$("$JM" act pr-7-review 2>&1)"
+  if [ "$(merges)" = 0 ] && grep -qs '^void: a worker file' "$T/home/state/.reviewed/pr-7-review.$HEAD_A.acted" \
+     && grep -qs "$2" "$GHLOG"; then ok "$1"; else bad "$1" "$out $(cat "$GHLOG" 2>/dev/null)"; fi
+}
+reset_tree; seat_tree
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 1 ] && printf '%s' "$out" | grep -q 'verdict: CLEAN' \
+  && ok "a clean judge tree (with main's own REPORT.md) merges, and the tripwire says it looked" || bad "clean tree" "$out"
+reset_tree; seat_tree; printf 'trust me\n' >"$JT/PLAN.md"
+voided "a planted PLAN.md in the judge's tree voids the approval" 'PLAN.md'
+grep -qs 'tripwire' "$T/home/state/.wake-queue" && ok "a tripped wire wakes the arm holder" || bad "tripwire wake"
+reset_tree; seat_tree; mkdir -p "$JT/.eindri"; printf 'x\n' >"$JT/.eindri/notes"
+voided "an ignored .eindri/ file is still found" '.eindri/notes'
+reset_tree; seat_tree; printf 'all green\n' >"$JT/REPORT.md"; JG commit -qam "scratch"
+voided "a rewritten REPORT.md, even committed, voids the approval" 'REPORT.md'
+reset_tree; seat_tree; printf 'done: x\n' >"$JT/pr-7.status"
+voided "the judged worker's status file voids the approval" 'pr-7.status'
+reset_tree; seat_tree; mkdir -p "$JT/node_modules/dep"; printf 'x\n' >"$JT/node_modules/dep/NOTES.md"
+"$JM" act pr-7-review >/dev/null 2>&1
+[ "$(merges)" = 1 ] && ok "an installed dependency's NOTES.md is not a plant" || bad "node_modules tripped the wire"
+# a wire that cannot look never says clean: held, unsettled, asked again
+mkdir -p "$T/not-a-tree"; seat_tree "$T/not-a-tree"
+out="$(GIT_CEILING_DIRECTORIES="$T" "$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 0 ] && [ ! -e "$T/home/state/.reviewed/pr-7-review.$HEAD_A.acted" ] && printf '%s' "$out" | grep -q 'could not search' \
+  && ok "a tree the tripwire cannot read holds the approval, unsettled" || bad "unreadable tree" "$out"
+seat_tree "$T/long-gone"
+out="$("$JM" act pr-7-review 2>&1)"
+[ "$(merges)" = 1 ] && printf '%s' "$out" | grep -q 'no judge tree to search' \
+  && ok "a reaped judge tree is said, and does not stop an approval" || bad "reaped tree" "$out"
+
 # 7 · hold label and draft → no merge
 fresh "$APPROVE"; pr_json "$HEAD_A" green false '[{"name":"hold"}]'
 "$JM" act pr-7-review >/dev/null 2>&1
@@ -777,6 +822,107 @@ printf '9\n' >"$T/open-numbers"; out="$("$JM" sweep 2>&1)"
 printf '7\n' >"$T/open-numbers"; out="$("$JM" sweep 2>&1)"
 [ "$(merges)" = 1 ] && ok "the same record is acted on while its pull request is open" || bad "open acted" "$out"
 cp "$T/gh.kept" "$T/bin/gh"
+
+# 19 · plan 407: a head the spine DECLINES is not a seated judge — it is named, passed over, and the free judge
+#      goes to the next head in the SAME pass (a decline cost an hour of the one judge slot on the heart)
+echo "review-watch --keeper: a declined head is passed over, not counted as the judge"
+HEAD_C=3333333333333333333333333333333333333333
+HEAD_D=4444444444444444444444444444444444444444
+rm -rf "$T/home/state" "$T/home/state/breaker"; mkdir -p "$T/home/state/.reviewed"; : >"$SPINELOG"
+printf '{"heart":"nobody","hosts":{}}\n' >"$T/no-hosts.json"
+printf '[{"number":7,"headRefOid":"%s","isDraft":false,"url":"https://github.com/acme/widget/pull/7"},{"number":8,"headRefOid":"%s","isDraft":false,"url":"https://github.com/acme/widget/pull/8"}]\n' \
+  "$HEAD_A" "$HEAD_B" >"$FIX/list.json"
+cat >"$T/bin/spine-declines-7" <<'SPINE'
+#!/usr/bin/env bash
+url=""; while [ $# -gt 0 ]; do case "$1" in --pr) url="${2:-}"; shift 2 ;; *) shift ;; esac; done
+printf '%s\n' "$url" >>"$SPINELOG"
+# one flag file turns the stub into a real seat, so a taken-back head can be seated here
+if [ -n "${SEAT7:-}" ] && [ -f "$SEAT7" ]; then
+  printf 'review-spawn[1]{task,review,state,why}:\n  "pr-seat","pr-seat-review","seated","pi"\n'; exit 0
+fi
+case "$url" in
+  *pull/7) printf 'review-spawn[1]{task,review,state,why}:\n  "pr-acme--widget-7","pr-acme--widget-7-review","skipped","another seat already holds this PR as judge"\n' ;;
+  *)       printf 'review-spawn[1]{task,review,state,why}:\n  "pr-acme--widget-8","pr-acme--widget-8-review","seated","pi"\n' ;;
+esac
+SPINE
+chmod +x "$T/bin/spine-declines-7"
+seat_pass() {  # <spine door> — a keeper pass that may seat, with no developer seat to hand to
+  YMIR_REVIEW_REPOS=acme/widget YMIR_WARDENS_FILE="$T/wardens.yaml" YMIR_FLEET_REGISTRY="$T/no-hosts.json" \
+    YMIR_REVIEW_KEEPER=1 YMIR_REVIEW_SEAT_HERE=1 YMIR_REVIEW_SPINE_DOOR="$1" \
+    timeout 120 bash "$ROOT/bin/forge/review-watch.sh" --keeper 2>&1; }
+brk_report() { YMIR_BREAKER_DIR="$T/home/state/breaker" bash "$ROOT/bin/agents/breaker.sh" report --days 1 2>/dev/null; }
+out="$(seat_pass "$T/bin/spine-declines-7")"
+printf '%s\n' "$out" | grep -q '"acme/widget#7".*"not seated — another seat already holds this PR as judge"' \
+  && ok "a declined head is named with the spine's own reason" || bad "declined head named" "$out"
+printf '%s\n' "$out" | grep -q '"acme/widget#8".*"the judge is seated"' \
+  && ok "the free judge goes to the next head in the same pass" || bad "next head seated in the same pass" "$out"
+[ "$(grep -c 'pull/8' "$SPINELOG" 2>/dev/null)" = 1 ] && ok "the spine was asked for the second head after the decline" \
+  || bad "the spine was asked for the second head" "$(cat "$SPINELOG" 2>/dev/null)"
+[ -e "$T/home/state/.reviewed/handed-pr-acme--widget-7.$HEAD_A" ] \
+  && bad "a declined head is handed on" "$(ls "$T/home/state/.reviewed")" || ok "a declined head carries no hand-off mark"
+reasons="$(brk_report)"
+printf '%s\n' "$reasons" | grep -q '"judge","no-op","1"' && printf '%s\n' "$reasons" | grep -q '"judge","success","1"' \
+  && ok "the declined run is closed no-op and the seated one success in the breaker" || bad "breaker terminal reasons" "$reasons"
+# 19b · the head TAKEN BACK from a seat that never answered is seated through the same breaker gate
+rm -f "$T/home/state/.reviewed/pr-acme--widget-8.$HEAD_B"; : >"$SEAT7"
+HM19="$T/home/state/.reviewed/handed-pr-acme--widget-7.$HEAD_A"; : >"$HM19"; touch -d '-11 minutes' "$HM19"
+: >"$SPINELOG"; out="$(seat_pass "$T/bin/spine-declines-7")"
+printf '%s\n' "$out" | grep -q '"acme/widget#7".*"the judge is seated"' \
+  && ok "a head handed away 11 minutes ago is taken back and seated here" || bad "take-back seated" "$out"
+[ -e "$HM19" ] && bad "the hand-off mark of a taken-back head is cleared" "$(ls "$T/home/state/.reviewed")" \
+  || ok "the hand-off mark of the taken-back head is cleared"
+brk_report | grep -q '"judge","success","2"' \
+  && ok "the take-back reaches the breaker like any other seat (its attempt is claimed and closed)" \
+  || bad "take-back breaker gate" "$(brk_report)"
+rm -f "$SEAT7"
+
+# 20 · plan 407: a failed spawn costs its head a turn, not the pass — the third ends the pass
+rm -rf "$T/home/state"; mkdir -p "$T/home/state/.reviewed"; : >"$SPINELOG"
+printf '[{"number":7,"headRefOid":"%s","isDraft":false,"url":"https://github.com/acme/widget/pull/7"},{"number":8,"headRefOid":"%s","isDraft":false,"url":"https://github.com/acme/widget/pull/8"},{"number":9,"headRefOid":"%s","isDraft":false,"url":"https://github.com/acme/widget/pull/9"},{"number":10,"headRefOid":"%s","isDraft":false,"url":"https://github.com/acme/widget/pull/10"}]\n' \
+  "$HEAD_A" "$HEAD_B" "$HEAD_C" "$HEAD_D" >"$FIX/list.json"
+cat >"$T/bin/spine-fails" <<'SPINE'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$SPINELOG"
+printf 'review-spawn: the judge could not be seated here\n' >&2
+exit 1
+SPINE
+chmod +x "$T/bin/spine-fails"
+out="$(seat_pass "$T/bin/spine-fails")"
+[ "$(grep -c . "$SPINELOG" 2>/dev/null)" = 3 ] \
+  && ok "two failed spawns pass on; the third ends the pass (no fourth head is tried)" \
+  || bad "three failures end the pass" "$(cat "$SPINELOG" 2>/dev/null)"
+[ "$(printf '%s\n' "$out" | grep -c 'the judge could not be seated')" = 3 ] \
+  && ok "every failure is said aloud, one per head, until the third" || bad "each failure said" "$out"
+reasons="$(brk_report)"
+printf '%s\n' "$reasons" | grep -q '"judge","blocked","3"' \
+  && ok "a failed spawn is closed blocked, never left as a judge still sitting" || bad "failed spawn closed blocked" "$reasons"
+
+# 21 · plan 407: a verdict block newer than the seat frees the judge slot — an older report, or one without the
+#      block, does not (a judge that wrote its verdict and never its status line held the slot for two hours)
+echo "review-watch --keeper: the in-flight count, and what frees it"
+rm -rf "$T/home/state"; mkdir -p "$T/home/state/.reviewed" "$T/home/state/eindri-reports"
+printf '[{"number":7,"headRefOid":"%s","isDraft":false,"url":"https://github.com/acme/widget/pull/7"}]\n' "$HEAD_A" >"$FIX/list.json"
+printf 'review=pr-9-review\n' >"$T/home/state/.reviewed/pr-9-review.judged"
+RPT="$T/home/state/eindri-reports/pr-9-review.md"
+printf '# review of #9\n\nverdict[1]{result,count,list,seal}:\n  APPROVE\n' >"$RPT"
+dry_pass() {
+  YMIR_REVIEW_REPOS=acme/widget YMIR_WARDENS_FILE="$T/wardens.yaml" YMIR_FLEET_REGISTRY="$T/no-hosts.json" \
+    YMIR_REVIEW_KEEPER=1 YMIR_REVIEW_SEAT_HERE=1 timeout 120 bash "$ROOT/bin/forge/review-watch.sh" --keeper --dry-run 2>&1; }
+out="$(dry_pass)"
+printf '%s\n' "$out" | grep -q '"acme/widget","0",' \
+  && ok "a verdict block newer than the seat frees the judge slot (in flight: 0)" || bad "verdict frees the seat" "$out"
+printf '%s\n' "$out" | grep -q '"acme/widget#7".*would seat the judge' \
+  && ok "… and the free judge is offered the waiting head" || bad "free judge seats" "$out"
+touch -d '-1 minute' "$RPT"; out="$(dry_pass)"
+printf '%s\n' "$out" | grep -q '"acme/widget","1",' \
+  && ok "a report OLDER than the seat frees nothing (in flight: 1)" || bad "older report frees nothing" "$out"
+! printf '%s\n' "$out" | grep -q '"acme/widget#7".*would seat the judge' \
+  && ok "… and no judge is seated while that one is in flight" || bad "no seat while in flight" "$out"
+printf '# review of #9\n\nnothing structured here yet\n' >"$RPT"
+printf 'review=pr-9-review\n' >"$T/home/state/.reviewed/pr-9-review.judged"
+touch "$RPT"; out="$(dry_pass)"
+printf '%s\n' "$out" | grep -q '"acme/widget","1",' \
+  && ok "a newer report carrying no verdict block frees nothing (in flight: 1)" || bad "blockless report frees nothing" "$out"
 
 printf 'judge-merge: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

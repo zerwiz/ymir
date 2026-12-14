@@ -63,7 +63,7 @@ kprobe:cgroup_kill_write
 {
   $of = (struct kernfs_open_file *)arg0;
   printf("%s CGKILL from=%s(%d) unit=%s\n", strftime("%H:%M:%S", nsecs), comm, pid,
-    str($of->kn->parent->name));
+    str($of->kn->__parent->name));
 }
 
 /* the OOM killer sends SIGKILL from the kernel with no sender at all */
@@ -71,4 +71,16 @@ kprobe:oom_kill_process
 {
   printf("%s OOMKILL victim=%s(%d)\n", strftime("%H:%M:%S", nsecs),
     str(((struct oom_control *)arg0)->chosen->comm), ((struct oom_control *)arg0)->chosen->pid);
+}
+
+/* 2026-11-13 00:50 — the self-kill. The Omarchy shell (quickshell) died four times on 2026-11-12/13
+   (22:16:07, 22:21:24, 00:03:51, 00:28:20) by a SIGKILL its OWN thread sent — twice its render
+   thread — with no OOM, no GPU reset, no crash report and nothing in its log. A self-sent SIGKILL
+   is code inside the process (a library giving up) or the kernel acting in its context; the two
+   stacks below say which, and which library. Fires only when sender and target share a process. */
+kprobe:__send_signal_locked
+/arg0 == 9 && ((struct task_struct *)arg2)->tgid == pid/
+{
+  printf("%s SELFKILL %s pid=%d tid=%d\nkstack:%s\nustack:%s\n",
+    strftime("%H:%M:%S", nsecs), comm, pid, tid, kstack, ustack(perf, 40));
 }

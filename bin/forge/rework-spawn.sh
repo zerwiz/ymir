@@ -120,12 +120,17 @@ for i in range(len(lines) - 1, -1, -1):
 [ -n "$items" ] || items="$(awk '/^## Findings/{f=1;next} /^## /{f=0} f' "$REPORT" 2>/dev/null | sed '/^[[:space:]]*$/d' | head -60)"
 [ -n "$items" ] || items="$(grep -i -A12 'NEEDS-REWORK' "$REPORT" | sed '/^[[:space:]]*$/d' | head -40)"
 
+brk() { YMIR_BREAKER_DIR="${YMIR_BREAKER_DIR:-$STATE/breaker}" bash "$ROOT/bin/agents/breaker.sh" "$@"; }
+goal="${REPO:+$REPO}#$PR"
+
 # bounded per PULL REQUEST, across heads: a worker's push makes a new head, so a count per head never stops
 tried_dir="$STATE/.rework"; mkdir -p "$tried_dir" 2>/dev/null || true
 tried="$tried_dir/pr-$PR${REPO:+.$(printf '%s' "$REPO" | tr '/' '-')}"
 count=0; [ -f "$tried" ] && count="$(grep -c . "$tried" 2>/dev/null)"; count="${count:-0}"
 if [ "$count" -ge "$MAX" ] && [ "$FORCE" -ne 1 ]; then
   printf 'rework-spawn: %s has been sent to a worker %s time(s) — stopping rather than spinning; a person should read it\n' "$PR" "$count" >&2
+  [ "$DRY" -eq 1 ] || [ -e "$tried.escalated" ] || { brk end rework "$goal" escalated --wake \
+    --detail "sent to a worker $count time(s) and the judge still asks for rework" && : >"$tried.escalated"; }
   exit 1
 fi
 # ONE WORKER PER PULL REQUEST, whoever seated it (2026-12-10). The count above only knows this door's own seats;
@@ -287,13 +292,16 @@ if [ "$DRY" -eq 1 ]; then
   exit 0
 fi
 
+said="$(brk budget rework)" || { printf 'rework-spawn: %s — not seating %s\n' "$said" "$PR" >&2; exit 1; }
 [ -x "$SPAWN" ] || { printf 'rework-spawn: no spawn road at %s\n' "$SPAWN" >&2; exit 1; }
 out="$(cd "$PROJECT" && "$SPAWN" "$ID" "$PROJECT" --mode local-only --harness pi --effort high --reply-to "$REPLY_TO" 2>&1)"; rc=$?
 printf '%s\n' "$out" | tail -4
 if [ "$rc" -eq 0 ]; then
   printf '%s %s\n' "$(date -u +%FT%TZ)" "$HEAD" >>"$tried"
   printf 'rework-spawn: seated %s for %s at %s (attempt %s of %s)\n' "$ID" "$PR" "${HEAD:0:12}" "$((count + 1))" "$MAX"
+  brk end rework "$goal" success --detail "seated $ID" >/dev/null
 else
   printf 'rework-spawn: the spawn failed (exit %s); the item stays for a person\n' "$rc" >&2
+  brk end rework "$goal" blocked --detail "the spawn failed (exit $rc)" >/dev/null
 fi
 exit "$rc"

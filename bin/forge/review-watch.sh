@@ -58,7 +58,9 @@ STATE=""; hoard_state_dir STATE 2>/dev/null || true
 [ -n "$STATE" ] || { printf 'review-watch: the state dir is unresolved\n' >&2; exit 1; }
 
 LOCK_ASK="$ROOT/bin/seat/lock-ask.sh"
-SPINE="$ROOT/bin/agents/eindri-review-spawn.sh"
+# the review spine: the one door that seats a judge. Named here (Rule 07: configuration, one documented default) so
+# a test can prove the keeper's own decisions — a declined head, a failed spawn — without seating a live judge.
+SPINE="${YMIR_REVIEW_SPINE_DOOR:-$ROOT/bin/agents/eindri-review-spawn.sh}"
 # Rule 07: the repos are configuration with ONE documented default.
 DEFAULT_REPOS="${YMIR_REVIEW_REPOS:-zerwiz/ymir}"
 
@@ -215,6 +217,8 @@ if [ -n "$JUDGE" ]; then
 fi
 
 # ── the keeper's pass: a judge for every head, one at a time, and the verdicts carried out ─────
+brk() { YMIR_BREAKER_DIR="${YMIR_BREAKER_DIR:-$STATE/breaker}" bash "$ROOT/bin/agents/breaker.sh" "$@"; }
+
 if [ "$KEEPER" = 1 ]; then
   JM="$ROOT/bin/forge/judge-merge.sh"
   [ -x "$JM" ] && { "$JM" sweep $([ "$DRY" = 1 ] && echo --dry-run) || printf 'review-watch: the verdict sweep faulted — read judge-merge.sh sweep\n' >&2; }
@@ -385,6 +389,7 @@ PY
           if [ ! -e "$woke" ] && [ "$DRY" != 1 ]; then
             printf '%s\tclass=report\n' "$(sol_stamped "review-watch: $repo PR #$num head ${head:0:12} was handed $((rehands + 1)) times and no judge's verdict reached the PR — seat a judge for it by hand: bin/agents/eindri-review-spawn.sh --pr $url")" \
               >>"$STATE/.wake-queue" 2>/dev/null && : >"$woke"
+            brk end judge "$repo#$num@${head:0:12}" escalated --detail "handed on $((rehands + 1)) times, no verdict" >/dev/null
           fi
           printf '  "%s#%s","%s","handed %s times with no verdict on the PR — one wake raised for the helm, not handed again"\n' "$repo" "$num" "${head:0:12}" "$((rehands + 1))"
           continue
@@ -407,24 +412,36 @@ PY
             "$repo" "$num" "${head:0:12}" "$repo"
           waiting=$((waiting + 1)); continue
         fi
+        goal="$repo#$num@${head:0:12}"
         if [ "$DRY" = 1 ]; then
           printf '  "%s#%s","%s","would seat the judge: %s --pr %s --project %s"\n' "$repo" "$num" "${head:0:12}" "$SPINE" "$url" "$proj"
+        # THE BREAKER GATES THE SEAT (plan 304 phase 4, and plan 407). The budget and this head's own attempt are
+        # claimed before the spine is called, on whichever road seats the judge — a fresh head, or one taken back from
+        # a seat that never answered.
+        elif ! said="$(brk budget judge)" || ! said="$(brk attempt judge "$goal")"; then
+          printf '  "%s#%s","%s","%s"\n' "$repo" "$num" "${head:0:12}" "$said"
+          waiting=$((waiting + 1)); continue
         # A SKIP IS NOT A SEAT (plan 407, measured on the heart 2026-12-11). The spine exits 0 when it declines — a
         # stale judge claim held by another machine, most of all — and this pass counted it as its one judge: the
         # same head was "seated" fifteen times in an hour while every head after it waited. A head the spine declines
-        # is named and passed over, and the free judge goes to the next one.
+        # is named and passed over, and the free judge goes to the next one. Nothing was seated, so the attempt it
+        # just took is closed `no-op` here: a declined run is never left open as a judge still in flight.
         elif out="$("$SPINE" --pr "$url" --project "$proj" 2>/dev/null)"; then
           case "$out" in
             *'"skipped","'*)
               why="${out##*\"skipped\",\"}"; why="${why%%\"*}"
+              brk end judge "$goal" no-op --detail "declined: $why" >/dev/null
               printf '  "%s#%s","%s","not seated — %s"\n' "$repo" "$num" "${head:0:12}" "$why"
               waiting=$((waiting + 1)); continue ;;
           esac
+          brk end judge "$goal" success --detail "seated the judge" >/dev/null
           printf '  "%s#%s","%s","the judge is seated"\n' "$repo" "$num" "${head:0:12}"
           warden_runes judge "seated the judge for $repo PR #$num at $head" >/dev/null 2>&1 || true
           [ "$take_back" = 1 ] && rm -f "$handed_mark"
         else
-          # a spawn that fails costs this head its turn, not the pass; three failures say the road is down
+          # a spawn that fails costs this head its turn, not the pass; three failures say the road is down. Its
+          # attempt is closed `blocked`, so a failed spawn never reads as a judge still sitting either.
+          brk end judge "$goal" blocked --detail "the spawn failed" >/dev/null
           printf 'review-watch: the judge could not be seated for %s#%s — the next pass tries again\n' "$repo" "$num" >&2
           failed=$((failed + 1)); [ "$failed" -lt 3 ] || spawned=1
           waiting=$((waiting + 1)); continue

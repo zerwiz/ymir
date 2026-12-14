@@ -116,7 +116,7 @@ bin[125]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "new-module-test.sh","new-module-test.sh — a new module arrives with a test, or with a reason it does not need one.","tool","wired","keep",2,31,"unproven","-"
   "node.yaml","project.yaml — the one file every collaboration-kit tool reads (kit {{kit}}).","data","wired","keep",0,55,"-","-"
   "notices.md","---","data","wired","keep",1,52,"-","-"
-  "notify.sh","notify.sh — hand a gate's refusal to whoever should hear it, not only to the terminal that typed the command.","tool","tested","keep",34,38,"tested","-"
+  "notify.sh","notify.sh — hand a gate's refusal to whoever should hear it, not only to the terminal that typed the command.","tool","tested","keep",35,38,"tested","-"
   "plan.md","---","data","tested","keep",13,58,"-","-"
   "plan.md","---","data","tested","keep",13,58,"-","-"
   "platform.py","'''platform — the one place the kit asks the operating system to stop a process.","tool","wired","keep",1,33,"unproven","-"

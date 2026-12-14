@@ -56,7 +56,11 @@ if [ -z "$DATA" ]; then
   declare -f hoard_data_dir >/dev/null 2>&1 && hoard_data_dir DATA 2>/dev/null
   [ -n "${DATA:-}" ] || DATA="$BROKK_HOME/data"
 fi
-STATE="${BROKK_STATE_OVERRIDE:-$BROKK_HOME/state}"
+STATE="${BROKK_STATE_OVERRIDE:-}"
+# The errands' STATE is the home's too (2026-12-14), as einherjar-spawn.sh writes it: run from the pin, BROKK_HOME is
+# the release and its state/ a frozen scratch. Override → the home's state (bin/vault/hoard-lib.sh) → the tree's.
+if [ -z "$STATE" ] && declare -f hoard_state_dir >/dev/null 2>&1; then hoard_state_dir STATE 2>/dev/null || STATE=""; fi
+STATE="${STATE:-$BROKK_HOME/state}"
 WAVES="${BROKK_WAVES_OVERRIDE:-$DATA/waves.yaml}"
 BACKLOG="$DATA/backlog.md"
 # THE LOCK IS RUNTIME, NOT RECORD (plan 331, 2026-11-21): it lived beside the backlog in hodd/data, and Eir's hoard

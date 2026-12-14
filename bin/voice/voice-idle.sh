@@ -18,7 +18,11 @@
 #   voice-idle.sh reap         one pass of the same judgement (what `watch` does each tick)
 #   voice-idle.sh --version
 #
+# THE RAIL WINS (plan 423): a card engine also lets go the moment the model rail starts loading, without waiting
+# for the window (voice-card.py yield). A held call moves on only when the loading model cannot fit beside it.
+#
 # Env:
+#   YMIR_VOICE_ON_CARD       1 = the engine is on the card, so watch the rail (default 0)
 #   YMIR_VOICE_PORT          the engine's port                (default 8890)
 #   YMIR_VOICE_IDLE_SECONDS  a quiet window before it stops   (default 300; 0 disables)
 #   YMIR_VOICE_HOST_UNIT     the unit to lower                 (default ymir-voice-host.service)
@@ -106,6 +110,20 @@ case "$CMD" in
   *) printf 'error: unknown command %s\nhelp: bin/voice/voice-idle.sh [status|check|watch|reap]\n' "$CMD" >&2; exit 2 ;;
 esac
 
+# the rail is loading and needs the room: stop at once (a slow shutdown would lose the race to its allocation)
+yield_to_rail() {
+  [ "${YMIR_VOICE_ON_CARD:-0}" = 1 ] || return 1
+  local why held=""
+  judge && held=--held
+  why="$(python3 "$ROOT/bin/voice/voice-card.py" yield $held)" || return 1
+  # say why FIRST: this watcher is bound to the engine's unit, and systemd ends it the moment the engine dies
+  say "voice: $why — let the card go"
+  log "yield: stopping $UNIT; $why"
+  systemctl --user kill --signal=SIGKILL "$UNIT" 2>/dev/null || true
+  systemctl --user stop "$UNIT" 2>/dev/null || true
+  return 0
+}
+
 reap_once() {
   local idle_for=0
   [ "${IDLE_SECONDS:-0}" -gt 0 ] 2>/dev/null || { say "voice: idle-out disabled (YMIR_VOICE_IDLE_SECONDS=$IDLE_SECONDS)"; return 1; }
@@ -114,7 +132,8 @@ reap_once() {
   # One quiet reading is not a quiet window: the engine is given the whole window before it
   # is stopped, and a session that arrives in that window resets it.
   while [ "$idle_for" -lt "$IDLE_SECONDS" ]; do
-    sleep 5; idle_for=$((idle_for+5))
+    for _ in 1 2 3 4 5; do sleep 1; yield_to_rail && return 0; done
+    idle_for=$((idle_for+5))
     judge && { say "voice: a call started — the card stays"; log "call started at ${idle_for}s; not stopping"; return 1; }
     unit_up || { return 1; }
   done
@@ -132,6 +151,7 @@ fi
 log "watch started (idle window ${IDLE_SECONDS}s, port $PORT)"
 while :; do
   if ! unit_up; then log "the host unit is down; the watcher exits"; exit 0; fi
+  if yield_to_rail; then exit 0; fi
   if reap_once; then exit 0; fi
-  sleep 5
+  for _ in 1 2 3 4 5; do sleep 1; yield_to_rail && exit 0; done
 done
