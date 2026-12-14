@@ -388,6 +388,17 @@ PY
     [ "$_n" -gt "${SAGA_DRAIN_SHOW:-8}" ] && printf '… and %s more, still queued — read them: saga-wake-drain.sh drain\n' "$((_n - ${SAGA_DRAIN_SHOW:-8}))"
     # shellcheck disable=SC2046
     _whole_ids="$(printf '%s\n' "$_shown" | sed -n 's/.* \[id \(w[0-9a-f]\{10\}\)\]$/\1/p' | sort -u | tr '\n' ' ')"
+    # THE RECORD IS WHAT START SHOWED (plan 425, judge on #1172). `drain --full` recorded every wake it printed,
+    # but start shows only the first SAGA_DRAIN_SHOW: left in the record, the unshown rest was eaten by the next
+    # bare ack or ack --all-read. Keep only the ids shown here; the fire-and-forget record was not shown at all.
+    if ! arm_is_anothers >/dev/null; then
+      if [ -s "$STATE/.wake-drained" ]; then
+        _rec_keep="$(mktemp "$STATE/.wake-rec.XXXXXX")"
+        wake_ids <"$STATE/.wake-drained" | awk -F'\t' -v ids=" $_whole_ids " 'index(ids, " " $1 " ") { sub(/^[^\t]*\t/, ""); print }' >"$_rec_keep"
+        if [ -s "$_rec_keep" ]; then mv "$_rec_keep" "$STATE/.wake-drained"; else rm -f "$_rec_keep" "$STATE/.wake-drained"; fi
+      fi
+      rm -f "$STATE/.wake-fmq-drained"
+    fi
     if [ -z "${_whole_ids// /}" ]; then
       printf 'drain: nothing shown whole here, so nothing acknowledged\n'
     elif _ack="$(bash "$0" ack $_whole_ids 2>&1)"; then

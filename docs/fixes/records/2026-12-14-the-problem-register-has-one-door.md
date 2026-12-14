@@ -38,6 +38,7 @@ when any of these happen:
 - an add rewrites or reorders an existing row, or N is wrong
 - a write skips `begin` and `ship`
 
-Against main, where there is no door, 12 cases fail. Against this door, all pass.
+Against main, where there is no door (`PROBLEM_DOOR=<a missing path>`), the check prints 12 cases and 11 fail. Against
+this door, all 12 pass.
 
 Source: plan 424 (the home's ymir ledger).

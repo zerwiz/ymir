@@ -6,6 +6,7 @@
 #   (a) one whole + one long wake, drain, ack --all-read: the long (truncated) wake is gone from the queue
 #   (b) an acked wake cannot be re-printed whole by drain --id <id> (the ledger did not keep it)
 #   (c) a missing queue file is read as "0 pending" instead of reported
+#   (d) start shows 8 of 31 wakes, and a bare ack or ack --all-read after it drops one it did not show
 #   and the plan's own tests: an unknown id is acked (2), --force writes no runes line (4), a batch of 50 loses a wake (5)
 #
 #   bin/gates/checks/wake-drain-check.sh                 # the drain in this tree
@@ -17,18 +18,18 @@ ROOT="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
 D="${WAKE_DRAIN:-$ROOT/bin/time/saga-wake-drain.sh}"
 T="$(mktemp -d "${TMPDIR:-/tmp}/wake-drain-check.XXXXXX")"
 trap 'rm -rf "$T"' EXIT
-S="$T/state"; M="$T/machine"; mkdir -p "$S" "$M" "$T/home/hodd/memory"
+H="$T/fixture-home"; S="$T/state"; M="$T/machine"; mkdir -p "$S" "$M" "$H/hodd/memory"
 Q="$S/.wake-queue"
 fail=0; ok() { printf 'ok   %s\n' "$1"; }; no() { printf 'FAIL %s\n' "$1"; fail=1; }
 drain() {
-  env -i PATH="$PATH" HOME="$T" XDG_STATE_HOME="$T/xdg" YMIR_HOME="$T/home" BROKK_STATE_OVERRIDE="$S" \
-    BROKK_MACHINE_STATE_DIR="$M" BROKK_RUNES_FILE="$T/home/hodd/memory/runes_audit.md" YMIR_SEAT=wake-drain-check \
+  env -i PATH="$PATH" HOME="$T" XDG_STATE_HOME="$T/xdg" YMIR_HOME="$H" BROKK_STATE_OVERRIDE="$S" \
+    BROKK_MACHINE_STATE_DIR="$M" BROKK_RUNES_FILE="$H/hodd/memory/runes_audit.md" YMIR_SEAT=wake-drain-check \
     SAGA_DRAIN_OWE=0 bash "$D" "$@" 2>&1
 }
 line() { printf '1700000000\t%s\tsignal\t%s\t%s\tclass=%s\n' "$1" "$2" "$3" "${4:-ask}"; }
 long_text="QUESTION from a worker: $(printf 'the part past the cut %.0s' $(seq 1 40)) — the end of the question is here"
 idof() { python3 -c 'import hashlib,sys; print("w"+hashlib.sha1(sys.argv[1].encode()).hexdigest()[:10])' "$1"; }
-reset() { rm -f "$S"/.wake-* "$S/wake-ledger.log" "$T/home/hodd/memory/runes_audit.md"; }
+reset() { rm -f "$S"/.wake-* "$S/wake-ledger.log" "$H/hodd/memory/runes_audit.md"; }
 
 # (a) a truncated wake survives ack --all-read
 reset
@@ -69,9 +70,9 @@ out="$(drain ack "$LID")"; rc=$?
 
 # plan test 4: --force drops it and writes one runes line naming the caller
 out="$(drain ack "$LID" --force)"; rc=$?
-n="$(grep -c 'wake.ack.force' "$T/home/hodd/memory/runes_audit.md" 2>/dev/null || true)"
+n="$(grep -c 'wake.ack.force' "$H/hodd/memory/runes_audit.md" 2>/dev/null || true)"
 [ "$rc" = 0 ] && ! grep -qF "the end of the question" "$Q" && [ "${n:-0}" = 1 ] \
-  && grep -q 'wake-drain-check' "$T/home/hodd/memory/runes_audit.md" \
+  && grep -q 'wake-drain-check' "$H/hodd/memory/runes_audit.md" \
   && ok "(4) --force drops a never-printed id and writes one runes line with the caller" || no "(4) --force: rc=$rc runes=$n — $out"
 
 # plan test 5: 50 wakes (some long, some collapsed reports) — ack --all-read drops only what was printed whole
@@ -95,6 +96,21 @@ done < "$T/all"
 hints=0; while IFS= read -r l; do wid="$(idof "$l")"; printf '%s' "$out" | grep -qF "$wid" && hints=$((hints + 1)); done < "$T/all"
 [ "$lost" = 0 ] && ok "(5) 50 wakes: none dropped without being printed whole" || no "(5) $lost of 50 wakes dropped unseen"
 [ "$hints" = 50 ] && ok "(5) every one of the 50 carries its own id" || no "(5) only $hints of 50 wakes carry their id"
+
+# (d) start shows only the first SAGA_DRAIN_SHOW wakes: the ones it did not show survive a bare ack and ack --all-read
+reset; : > "$Q"
+for i in $(seq 1 31); do line "$i" "s$i" "start wake number $i" report >> "$Q"; done
+drain start >/dev/null
+after_start="$(awk 'END{print NR}' "$Q" 2>/dev/null || echo 0)"
+drain ack >/dev/null
+after_ack="$(awk 'END{print NR}' "$Q" 2>/dev/null || echo 0)"
+drain ack --all-read >/dev/null
+after_all="$(awk 'END{print NR}' "$Q" 2>/dev/null || echo 0)"
+[ "$after_start" = 23 ] && ok "(d) start acks only the 8 it showed: 23 of 31 stay queued" \
+  || no "(d) start left $after_start of 31 queued (want 23)"
+[ "$after_ack" = 23 ] && [ "$after_all" = 23 ] \
+  && ok "(d) a bare ack and ack --all-read after start drop none of the 23 it did not show" \
+  || no "(d) after start, a bare ack left $after_ack and ack --all-read left $after_all of 23 unseen wakes"
 
 [ "$fail" = 0 ] && echo "wake-drain-check: PASS" || echo "wake-drain-check: FAIL"
 exit "$fail"
