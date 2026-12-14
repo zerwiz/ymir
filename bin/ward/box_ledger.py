@@ -530,6 +530,59 @@ def report(home: str, name: str = "") -> str:
     return "\n".join(out)
 
 
+# ── the weekly letter (plan 409 §4.5) ───────────────────────────────────────────────────────────
+def samples(home: str, since: float):
+    """Every ledger line no older than `since`: the live file and the weeks compressed beside it, streamed."""
+    d = ledger_dir(home)
+    paths = sorted(glob.glob(os.path.join(d, "mem-ledger-*.jsonl.gz"))) + [os.path.join(d, "mem-ledger.jsonl")]
+    for path in paths:
+        try:
+            with (gzip.open if path.endswith(".gz") else open)(path, "rt", encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    try:
+                        row = json.loads(line)
+                        when = datetime.datetime.strptime(row["t"], "%Y-%m-%dT%H:%M:%SZ")
+                        at_s = when.replace(tzinfo=datetime.timezone.utc).timestamp()
+                        if at_s >= since:
+                            yield at_s, row
+                    except (ValueError, KeyError, TypeError):
+                        continue
+        except (OSError, EOFError):
+            continue
+
+
+def letter(home: str, t: float, days: float = 7) -> str:
+    """The week in short prose: the top ten by memory and by CPU, what grew, and what is over its budget."""
+    who: dict[str, dict] = {}
+    for at_s, row in sorted(samples(home, t - days * 86400), key=lambda s: s[0]):
+        name = row.get("name")
+        if not name:
+            continue
+        now_mb = weight(row)
+        seen = who.setdefault(f"{row.get('kind')}:{name}", {"name": name, "first": now_mb, "peak": 0.0, "cpu": 0.0})
+        # CPU time is a counter from the program's start: a restart begins it again, so only a rise is counted
+        if "cpu_s" in row and seen.get("gen") == row.get("gen"):
+            seen["cpu"] += max(0.0, row["cpu_s"] - seen["cpu_s"])
+        seen.update(last=now_mb, peak=max(seen["peak"], now_mb), gen=row.get("gen"), cpu_s=row.get("cpu_s", 0.0))
+    if not who:
+        return f"The memory ledger holds no sample from the last {days:g} days on this seat."
+    rows = list(who.values())
+    out = [f"The last {days:g} days on this seat."]
+    top = sorted(rows, key=lambda r: -r["peak"])[:10]
+    out.append("Most memory: " + "; ".join(f"{r['name']}: {r['peak']:.0f} MB at its highest" for r in top) + ".")
+    busy = [r for r in sorted(rows, key=lambda r: -r["cpu"])[:10] if r["cpu"] >= 1]
+    out.append("Most CPU: " + ("; ".join(f"{r['name']}: {r['cpu']:.0f} CPU seconds" for r in busy)
+                               if busy else "nothing used a full second") + ".")
+    grown = sorted((r for r in rows if r["last"] - r["first"] >= 50), key=lambda r: r["first"] - r["last"])[:10]
+    out.append("What grew: " + ("; ".join(f"{r['name']}, from {r['first']:.0f} to {r['last']:.0f} MB"
+                                           for r in grown) if grown else "nothing by 50 MB or more") + ".")
+    budgets = declared_budgets()
+    over = [f"{r['name']} holds {r['last']:.0f} MB against a budget of {budgets[r['name']]['memory_mb']:.0f} MB"
+            for r in rows if r["name"] in budgets and r["last"] > budgets[r["name"]].get("memory_mb", float("inf"))]
+    out.append("Over budget: " + ("; ".join(over) if over else "nothing with a budget is over it") + ".")
+    return "\n\n".join(out)
+
+
 def usage() -> str:
     """The one answer to `--help`: what it is, how it is run, what it judges."""
     return "\n".join([
