@@ -131,10 +131,14 @@ case "$VERB" in
     # seat whose work had stopped cleanly).
     # A pane that closes while its worker lives on is the fault of 2026-10-24: a seat was
     # closed and a process waiting on the model lock survived, to be killed by hand.
+    # A closed errand leaves the governor's paused list BEFORE its pane closes (P-0179): a worker stopped with
+    # SIGSTOP outlived the close, and the next chill pass sent it SIGCONT and it ran again.
+    _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    bash "$_sd/../fleet/governor.sh" chill forget "$TARGET" "$(errand_worktree "$TARGET")" >/dev/null 2>&1 || \
+      printf 'eindri-control[1]{verb,target,warn}:\n  "exit","%s","the governor could not drop it from its paused list — run bin/fleet/governor.sh chill forget %s"\n' "$TARGET" "$TARGET" >&2
     _pane="$(errand_pane "$TARGET")"
     herdr pane close "${_pane:-$TARGET}" >/dev/null 2>&1 || true
     herdr agent release-agent "${_pane:-$TARGET}" >/dev/null 2>&1 || true
-    _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
     if [ -x "$_sd/seat-stop.sh" ]; then
       "$_sd/seat-stop.sh" "$TARGET" >/dev/null 2>&1 || \
         printf 'eindri-control[1]{verb,target,warn}:\n  "exit","%s","a process in its worktree survived the stop — run bin/agents/seat-stop.sh %s"\n' "$TARGET" "$TARGET" >&2
