@@ -34,3 +34,7 @@ machine whose limits drift from the home, and names the sudo command; she never 
 
 An AMD machine whose kernel exposes only an energy counter has nothing to set: the door says so and exits 0, and the
 governor still reports the temperature.
+
+## CHANGE LOG
+
+- **2026-12-14** — written with the door (Eindri `sindri-finish-the-governor-powe-44e56cf7`, for the helm on heimdall): status, apply, install, drift; the governor's heat note; Eir's `powercap` surface.
