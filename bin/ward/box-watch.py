@@ -28,7 +28,8 @@ every house program (matched by command line, config/house-programs.txt), unit a
 <home>/state/ward/mem-ledger.jsonl (rotated weekly), and four more signals, each rung once:
     leak      memory plus swap up BOX_LEAK_MB=50 over BOX_LEAK_HOURS=6, rising at BOX_LEAK_CHECKS=3 checks
     budget    over its declared budget (`budget:` in config/units.yaml or app.yaml) for BOX_BUDGET_MINUTES=15
-    idle-burn BOX_IDLE_CPU_PCT=2 of a core or more averaged over BOX_IDLE_HOURS=1 (BOX_IDLE_EXEMPT names exceptions)
+    idle-burn BOX_IDLE_CPU_PCT=2 of a core or more averaged over BOX_IDLE_HOURS=1 (BOX_IDLE_EXEMPT names exceptions);
+              HIGH only from BOX_IDLE_HIGH_PCT=5, under it MEDIUM (a record, no page)
     swap-held more in swap than in memory and at least BOX_SWAP_HELD_MB=200, for BOX_SWAP_HELD_MINUTES=60
 What the operator switched off (BOX_OFF, or <home>/state/desk-switches.json) is `off`, never red (plan 404).
 
@@ -334,16 +335,25 @@ def state_path() -> str:
     return os.environ.get("BOX_STATE") or os.path.join(home(), "state", "box-watch.json")
 
 
+def severity(signal: dict) -> str:
+    """An idle-burn under a few percent of a core is worth a record, not a page (BOX_IDLE_HIGH_PCT, 5)."""
+    pct = signal.get("pct")
+    if signal.get("signal") == "idle-burn" and pct is not None \
+            and pct < float(os.environ.get("BOX_IDLE_HIGH_PCT") or settings().get("BOX_IDLE_HIGH_PCT") or 5):
+        return "MEDIUM"
+    return "HIGH"
+
+
 def notify(signal: dict, dry: bool) -> None:
     host = os.uname().nodename
     message = f"box-watch {host}: {signal['line']}"
     key = f"box-watch:{host}:{signal['key']}"
     if dry:
-        print(f"would send: {message}")
+        print(f"would send: {severity(signal)} {message}" if severity(signal) != "HIGH" else f"would send: {message}")
         return
     cmd = os.environ.get("BOX_NOTIFY")
     argv = ([cmd] if cmd else ["bash", os.path.join(ROOT, "bin", "notify", "send.sh"), "--source", "ward",
-                               "--severity", "HIGH"]) + ["--key", key, "--message", message]
+                               "--severity", severity(signal)]) + ["--key", key, "--message", message]
     subprocess.run(argv, check=False, timeout=60, stdout=subprocess.DEVNULL)
 
 
