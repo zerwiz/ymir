@@ -1,4 +1,4 @@
-# shellcheck shell=bash
+#!/usr/bin/env bash
 # utgard-lib.sh — what `utgard run` and `utgard box` both ask: which isolation a caller named, and which runtime
 # gives it (plan 402 phase 1). Sourced, never run.
 # card:
