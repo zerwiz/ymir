@@ -14,13 +14,17 @@
 #   veil.sh received <id> [--by <who>] ["<note>"]     the holder: I have it (within 2 minutes)
 #   veil.sh accepted <id> [--by <who>] ["<note>"]     the holder: the build is right
 #   veil.sh rework   <id> [--by <who>] "<why>"        the holder: the build goes back
+#   veil.sh drained <id>…            what the holder's drain calls when it acks wakes carrying these ids: RECEIVED
+#                                    (never ACCEPTED), the landing duty kept, no pane typed into
 #   veil.sh status <id>              one row: the item and where it stands
 #   veil.sh wait <id> [--timeout S]  block until RECEIVED (exit 0) or the timeout (exit 4)
 #   veil.sh pending [--json]         every item not yet RECEIVED, oldest first, with its age
 #   veil.sh sweep [--dry-run]        resend unreceived items into the holder's pane after VEIL_RECEIPT_S (into the
 #                                    arm's own queue when the pane does not take it), settle the ones whose PR is
 #                                    already merged (or closed with no landing duty left), and mark the ones past
-#                                    VEIL_RED_S red (the trouble panel's `receipts`)
+#                                    VEIL_RED_S red (the trouble panel's `receipts`). An item no road could carry
+#                                    (pane tries spent, the arm still refusing, VEIL_GIVE_UP_S old) or a steer to a
+#                                    pane that is gone ends UNDELIVERABLE with its reason: not sent again, not red.
 #                                    A report older than VEIL_STALE_S (48h), or whose PRs are all merged or closed, is
 #                                    never resent or alarmed again; it stays pending. Exit 0 even with red items.
 #   veil.sh owed [--check|--read-only] [--json]
@@ -58,7 +62,7 @@
 # THE LEDGER is <state>/veil/ledger.jsonl, one JSON event per line, appended under a lock and never
 # rewritten (RULES/06). An item's state is the fold of its events.
 #
-# Env: VEIL_RECEIPT_S (120) · VEIL_RED_S (600) · VEIL_SETTLE (on) · VEIL_STATE (default <state>/veil) ·
+# Env: VEIL_RECEIPT_S (120) · VEIL_RED_S (600) · VEIL_GIVE_UP_S (86400) · VEIL_STALE_S (172800) · VEIL_SETTLE (on) · VEIL_STATE (default <state>/veil) ·
 #      VEIL_TELL_DOOR · VEIL_PANE_DOOR · VEIL_REPLY_DOOR (the three roads; tests point them elsewhere).
 # Exit: 0 ok · 1 the road failed · 2 usage · 3 no such item (owed: something is owed) · 4 wait timed out.
 
@@ -77,7 +81,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 case "${1:-}" in
   -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  -h|--help|'') sed -n '2,61p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help|'') sed -n '2,67p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   --self-test|self-test) exec bash "$ROOT/bin/agents/tests/test_veil.sh" ;;
 esac
 if [ -z "${VEIL_STATE:-}" ]; then
