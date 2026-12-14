@@ -7,6 +7,7 @@
 #     absent, or Gróa's unit not chained to it), or
 #   · the last night FAILED (a stage hung, a door was missing, Gróa failed outright), or
 #   · the last night is older than RENEWAL_MAX_AGE_H (36) hours — the timer stopped firing.
+# On a seat the fleet registry marks "intermittent" an old night is not red: the machine sleeps. A failed night is.
 # A night that ended `owed` is not red here: the owed surfaces are red in their own rows.
 # A platform with no user service manager is a clean skip, named (RULES/25).
 #
@@ -47,9 +48,12 @@ case "$platform" in
 esac
 
 [ -r "$LAST" ] || { say "seated; no night has run yet"; exit 0; }
-python3 - "$LAST" "${RENEWAL_MAX_AGE_H:-36}" "$DETAIL" <<'PY'
+# shellcheck disable=SC1091
+. "$(dirname "${BASH_SOURCE[0]}")/../../fleet/road-lib.sh" 2>/dev/null
+SLEEPS=0; road_intermittent 2>/dev/null && SLEEPS=1
+python3 - "$LAST" "${RENEWAL_MAX_AGE_H:-36}" "$DETAIL" "$SLEEPS" <<'PY'
 import json, sys, time
-path, max_h, detail = sys.argv[1], float(sys.argv[2]), sys.argv[3] == "1"
+path, max_h, detail, sleeps = sys.argv[1], float(sys.argv[2]), sys.argv[3] == "1", sys.argv[4] == "1"
 try:
     r = json.load(open(path))
 except Exception:
@@ -61,7 +65,7 @@ if r.get("result") == "failed":
     why = "; ".join(x for x in (r.get("hung") and "hung: " + r["hung"], r.get("failed")) if x)
     print(f"red: the night of {when} failed — {why}") if detail else None
     sys.exit(1)
-if age_h > max_h:
+if age_h > max_h and not sleeps:
     print(f"red: the last night ran {age_h:.0f} h ago ({when}) — the timer stopped firing") if detail else None
     sys.exit(1)
 print(f"the night of {when}: {r.get('result')} — Gróa rc {r.get('groa_rc')}, mended {' '.join(r.get('mended') or []) or 'nothing'}") if detail else None

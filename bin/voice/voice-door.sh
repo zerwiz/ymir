@@ -163,11 +163,19 @@ raise_head_proxy() {
   command -v systemd-run >/dev/null 2>&1 || return 0
   systemctl --user stop rodd-head-proxy.service 2>/dev/null || true
   mkdir -p "$STATE_DIR"
+  # a one-off head named in the environment must reach the proxy too (it resolves the head itself, and without these
+  # it exited "no online base url"). An ALLOW-LIST: a command line is readable by every user, so only addresses,
+  # model ids and key NAMES go there, never a value of a *_KEY or *_TOKEN.
+  local v; local -a penv=()
+  for v in RODD_HEAD_MODE RODD_HEAD_UPSTREAM_TIMEOUT RODD_HEAD_FALLBACK_LOCAL RODD_HEAD_FALLBACK_MODELS \
+           RODD_HEAD_{ONLINE,LOCAL}_{BASE_URL,MODEL,CLIENT,KEY_NAME}; do
+    [ -n "${!v:-}" ] && penv+=(--setenv="$v=${!v}")
+  done
   # plan 326.8: the proxy lives for the engine and no longer. PartOf binds a stop of the engine (its own idle stop, a
   # `host --stop`, Rödd's window closing) to the proxy, though the proxy is raised first — measured: it was still
   # running hours after the engine it served had been lowered.
   systemd-run --user --unit=rodd-head-proxy.service --collect \
-    --property=PartOf="$UNIT" \
+    --property=PartOf="$UNIT" "${penv[@]}" \
     --property=StandardOutput=append:"$STATE_DIR/head-proxy.log" \
     --property=StandardError=append:"$STATE_DIR/head-proxy.log" \
     python3 "$ROOT/bin/voice/head-proxy.py" --port "$PROXY_PORT" >/dev/null 2>&1 || return 1
@@ -337,6 +345,46 @@ on_card() {
 # THE RAIL WINS (plan 423): the engine never takes room a rail model needs; one line says why when it stays down
 card_fits() { YMIR_VOICE_PIPELINES="$PIPELINES" python3 "$ROOT/bin/voice/voice-card.py" fits; }
 
+# The compute type the card can really do (plan 423 point 9): a card older than Volta has no float16 in CTranslate2,
+# and the ear refused to load. Probed from the engine's own venv; float16 when the probe cannot be asked.
+card_compute_type() {
+  local out
+  out="$("$VENV/bin/python" -c 'import ctranslate2 as c; t=c.get_supported_compute_types("cuda"); print("float16" if "float16" in t else "int8_float32")' 2>/dev/null)"
+  printf '%s' "${out:-float16}"
+}
+
+# A card below compute capability 7.5 (Pascal and older) has no kernels in the default torch wheel, so the mouth
+# died with "no kernel image is available". Such a card gets the CUDA 12.6 build into the engine's own venv.
+fit_torch_to_card() {
+  have nvidia-smi || return 0
+  local cc
+  cc="$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2>/dev/null | head -1 | tr -d ' ')"
+  case "$cc" in [0-9]*.[0-9]*) ;; *) return 0 ;; esac
+  awk -v c="$cc" 'BEGIN { exit !(c + 0 < 7.5) }' || return 0
+  local v="${YMIR_VOICE_OLD_CARD_TORCH:-2.11.0+cu126}"
+  say "this card (compute capability $cc) needs torch $v"
+  UV_HTTP_TIMEOUT="${UV_HTTP_TIMEOUT:-600}" uv pip install --python "$VENV/bin/python" "torch==$v" "torchaudio==$v" \
+    --extra-index-url https://download.pytorch.org/whl/cu126 --index-strategy unsafe-best-match
+}
+
+# The engine starts with HF_HUB_OFFLINE=1, so the models are fetched at install time or it never starts. The G2P
+# model is installed with uv too: the mouth's own download road calls pip, which a uv venv does not have.
+fetch_voice_models() {
+  uv pip install --python "$VENV/bin/python" \
+    "en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" || return 1
+  "$VENV/bin/python" - "$STT_MODEL" "$TTS_VOICE" <<'PY'
+import sys
+from faster_whisper import download_model
+from huggingface_hub import snapshot_download
+download_model(sys.argv[1])
+snapshot_download("hexgrad/Kokoro-82M", allow_patterns=["config.json", "*.pth", "voices/%s.pt" % sys.argv[2]])
+snapshot_download("pipecat-ai/smart-turn-v3", allow_patterns=["*-cpu.onnx"])
+import nltk, torch
+nltk.download("punkt_tab"); nltk.download("averaged_perceptron_tagger_eng")
+torch.hub.load("snakers4/silero-vad:master", "silero_vad", trust_repo=True, skip_validation=True)
+PY
+}
+
 # --- commands ---------------------------------------------------------------
 
 # may the engine be raised here, now? The gate asks before it wakes anything: "ok card", "ok cpu", or "no <why>"
@@ -481,11 +529,11 @@ cmd_host() {
   local _vgpu="${YMIR_VOICE_GPU:-}"
   [ -n "$_vgpu" ] || _vgpu="$(sed -n 's/^[[:space:]]*YMIR_VOICE_GPU[[:space:]]*=[[:space:]]*//p' "${XDG_CONFIG_HOME:-$HOME/.config}/ymir/voice.env" 2>/dev/null | tail -1 | tr -d "\"'")"
   if [ "$_vgpu" = on ] && command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L >/dev/null 2>&1; then
-    STT_DEVICE=cuda; STT_COMPUTE=float16
+    STT_DEVICE=cuda; STT_COMPUTE="${YMIR_VOICE_STT_COMPUTE:-$(card_compute_type)}"
     engine_pin=(--device cuda)
     unset CUDA_VISIBLE_DEVICES
     say "voice on the GPU (YMIR_VOICE_GPU=on for this machine)"
-  elif [ "$desk_role" = dev ]; then
+  elif [ "$_vgpu" = off ] || [ "$desk_role" = dev ]; then
     STT_DEVICE=cpu; STT_COMPUTE=int8
     engine_pin=(--device cpu)
     CUDA_VISIBLE_DEVICES=""
@@ -611,7 +659,9 @@ cmd_client() {
 cmd_install() {
   [ "$DO_INSTALL" = 1 ] || { err "this installs software; re-run with --install to confirm"; return 2; }
   have uv || { err "error: uv is required (the engine lives in its own venv, never a system python)"; return 1; }
-  uv venv --python 3.12 "$VENV" && uv pip install --python "$VENV/bin/python" "speech-to-speech[faster-whisper,kokoro]" || return 1
+  { [ -x "$VENV/bin/python" ] || uv venv --python 3.12 "$VENV"; } && uv pip install --python "$VENV/bin/python" "speech-to-speech[faster-whisper,kokoro]" || return 1
+  fit_torch_to_card || { err "error: the torch build for this card did not install"; return 1; }
+  fetch_voice_models || { err "error: the voice models did not download"; return 1; }
   say "installed into $VENV — nothing was installed into a system python, a pi tool env, or kokoro-cli's env"
 }
 
