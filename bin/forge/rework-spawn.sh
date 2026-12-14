@@ -28,7 +28,7 @@
 #      with exit 2, so the spawn died before a worker was seated (measured 2026-12-04);
 #   5. records the attempt, so review-watch's next pass judges the new head and judge-merge merges it.
 #
-# Exit: 0 seated or nothing to do · 1 a fault or the bound reached · 2 usage · 3 held: a live rework errand holds the pull request, and this head's items are in its inbox.
+# Exit: 0 seated or nothing to do · 1 a fault or the bound reached · 2 usage · 3 held: a live rework errand holds the pull request, and this head's items are in its inbox · 4 waiting: every local rework slot is taken.
 set -uo pipefail
 VERSION="1.0.0"
 if [ "${1-}" = "--help" ] || [ "${1-}" = "-h" ]; then
@@ -193,6 +193,28 @@ fi
 if [ -f "$tried" ] && grep -q " $HEAD\$" "$tried" && [ "$FORCE" -ne 1 ]; then
   printf 'rework-spawn: a worker was already seated for %s at %s — waiting for its push\n' "$PR" "${HEAD:0:12}"
   exit 0
+fi
+
+# A CEILING ON LOCAL REWORK WORKERS (plan 338, 2026-12-10; built by plan 407). Six ran at once on the heart at load
+# 17.7, and every one of them, the judge and the gates slowed down together. At most YMIR_REWORK_MAX_LIVE (default 2)
+# run here; a further rework answers 4, is not counted as an attempt, and the next sweep asks again. 0 lifts it.
+CEILING="${YMIR_REWORK_MAX_LIVE:-2}"
+case "$CEILING" in ''|*[!0-9]*) CEILING=2 ;; esac
+if [ "$FORCE" -ne 1 ] && [ "$CEILING" -gt 0 ]; then
+  live=0; now="$(date +%s)"
+  for st in "$STATE"/rework-*.status; do
+    [ -f "$st" ] || continue
+    case "$st" in *-review.status) continue ;; esac
+    last="$(grep -v '^[[:space:]]*$' "$st" 2>/dev/null | tail -1)"
+    case "$last" in done:*|failed:*|unproven:*|needs-decision:*|"") continue ;; esac
+    [ $(( now - $(stat -c %Y "$st" 2>/dev/null || echo 0) )) -lt "${YMIR_REWORK_LIVE_SECONDS:-7200}" ] || continue
+    live=$((live + 1))
+  done
+  if [ "$live" -ge "$CEILING" ]; then
+    printf 'rework-spawn: %s rework worker(s) already run here (ceiling %s) — %s at %s waits for a free slot\n' \
+      "$live" "$CEILING" "$PR" "${HEAD:0:12}"
+    exit 4
+  fi
 fi
 
 # The return address, passed EXPLICITLY (plan 365 R1). judge-merge reaches this door from a clock or a sweep,

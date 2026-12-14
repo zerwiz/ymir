@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[91]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[93]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "agents-status.sh","agents-status.sh — which agents are running, where, on what work, and which are idle.","tool","wired","keep",1,50,"unproven","stamped"
   "audit-apply.sh","audit-apply.sh — turn an audit into work, in one door.","tool","wired","keep",0,98,"no-caller","stamped"
   "behind.sh","behind.sh — the arithmetic of being behind: opened/closed this week, net, stale-30d, unbuilt phases.","tool","wired","keep",0,48,"no-caller","stamped"
@@ -70,6 +70,8 @@ bin[91]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "plan.sh","plan.sh — the plan ledger: create the NEXT numbered plan and its index row.","tool","tested","keep",12,406,"tested","own"
   "plans-state.sh","plans-state.sh — the plans, as data: every shelf the registry names, read once (plan 298 §2.1).","tool","wired","keep",3,41,"unproven","forwards"
   "plans_state.py","'''plans_state.py — the plans, as data: every shelf the registry names, read once (plan 298 §2.1).","tool","wired","keep",2,848,"unproven","own"
+  "problem.sh","problem.sh — the one door that files a fault in a project's problem register (plan 424).","tool","wired","keep",2,89,"unproven","own"
+  "problem_register.py","'''problem_register.py — the one writer of a project's problem register (plan 424).","tool","wired","keep",1,312,"unproven","own"
   "project-brief.sh","project-brief.sh — 'this project', for any session in any harness (Claude Code, Pi, OpenCode, Hermes).","tool","wired","keep",1,21,"unproven","forwards"
   "project.sh","project.sh — how is this project handled?","tool","wired","keep",3,32,"unproven","forwards"
   "project_brief.py","'''project_brief — the 'this project' section of the session-start digest (see project-brief.sh).'''","tool","wired","keep",1,143,"unproven","stamped"
@@ -81,7 +83,7 @@ bin[91]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "registries-refresh.sh","registries-refresh.sh — write the four measured registries for this host into the home.","tool","wired","keep",1,35,"unproven","stamped"
   "registry-audit.sh","registry-audit.sh — does the registry answer for every service, and does every row tell the truth?","tool","wired","keep",1,400,"unproven","own"
   "reweave-owed.sh","reweave-owed.sh — weave, ONCE and from the merged tree, the registers a merge left owed.","tool","wired","keep",3,53,"unproven","own"
-  "runes-append.sh","runes-append.sh — the append-only Runes ledger, a THIN SHIM.","tool","tested","keep",45,117,"tested","own"
+  "runes-append.sh","runes-append.sh — the append-only Runes ledger, a THIN SHIM.","tool","tested","keep",46,117,"tested","own"
   "runes-project.sh","runes-project.sh — the DAG projector, regenerates runes_audit.md from events.","tool","wired","keep",0,67,"unproven","stamped"
   "running-inventory.sh","running-inventory.sh — what is actually running on this machine, generated rather than remembered, with the restart count of every containe…","tool","wired","keep",2,161,"unproven","stamped"
   "sessions.sh","sessions.sh — `ymir sessions`: every agent session on this machine, from every tool (plan 368).","tool","wired","keep",2,6,"unproven","forwards"
@@ -121,8 +123,8 @@ bin[91]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "wyrd-db.sh","wyrd-db.sh — the database layer (W0040).","tool","wired","keep",0,49,"unproven","own"
   "ymir-state.sh","ymir-state.sh — the DOOR to the engine's STATE module (`src/ymir_runtime/state/`).","tool","tested","keep",14,44,"tested","own"
 
-**Tally.** verdict: wired=78, tested=13
+**Tally.** verdict: wired=80, tested=13
 
-**Tally.** disposition: keep=90, migrate → src/ymir_runtime/library.py=1
+**Tally.** disposition: keep=92, migrate → src/ymir_runtime/library.py=1
 
-**Tally.** state: unproven=71, tested=13, no-caller=7
+**Tally.** state: unproven=73, tested=13, no-caller=7

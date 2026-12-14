@@ -173,6 +173,16 @@ ok "the brief tells the worker not to wait for CI" 'grep -q "Do not wait for CI"
 ok "the brief asks the class fixed, not the line" 'grep -q "Fix the class, not the line" "$T/data/rework-7-6666666/brief.md"'
 ok "the brief names the wards to run, as a command" 'grep -q "bash bin/gates/guards.sh --base origin/main" "$T/data/rework-7-6666666/brief.md"'
 
+# a ceiling on local rework workers (plan 407): with two live ones a third waits (4) and no attempt is counted
+rm -rf "$T/state/.rework" "$T/state"/rework-*.status; : >"$T/log"
+printf 'working: a\n' >"$T/state/rework-91.status"; printf 'working: b\n' >"$T/state/rework-92.status"
+printf '7777777%s' "${HEAD2:7}" >"$T/head"; verdict "$(cat "$T/head")"
+run 7; rc=$?
+ok "at the ceiling: exit 4" '[ $rc = 4 ]'
+ok "at the ceiling: nothing seated, no attempt counted" '[ ! -s "$T/log" ] && ! grep -rqs "$(cat "$T/head")" "$T/state/.rework"'
+YMIR_REWORK_MAX_LIVE=0 run 7; rc=$?
+ok "a ceiling of 0 lifts it" '[ $rc = 0 ] && [ "$(grep -c . "$T/log")" = 1 ]'
+
 # P-0119: the rework smith runs on the harness and model the home names for sindri, not a hard-coded pi
 fresh_case() { rm -rf "$T/state/.rework" "$T/state/breaker" "$T/state"/rework-* "$T/data"/rework-7-*; : >"$T/log"; rm -f "$T/state/eindri-reports"/*; printf '%s' "$HEAD1" >"$T/head"; }
 fresh_case; verdict "$HEAD1"
@@ -225,5 +235,6 @@ run 7; rc=$?; ok "an errand-named review is found by its judged head" '[ $rc = 0
 fresh_case
 YMIR_REWORK_ITEMS="1. fix the other repo" run 7; rc=$?
 ok "handed items seat a rework with no report" '[ $rc = 0 ] && grep -q "fix the other repo" "$T/data/rework-7-1111111/brief.md"'
+
 printf 'rework-spawn: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

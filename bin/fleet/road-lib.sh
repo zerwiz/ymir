@@ -13,6 +13,7 @@
 #   road_ssh_opts <array-name>  fill the array with the ssh options this machine needs
 #   road_self                   this machine's name in the registry (YMIR_HOST, else the short hostname)
 #   road_registry               the registry file (YMIR_FLEET_REGISTRY, else the home's)
+#   road_intermittent [name]    0 when the registry marks the seat (default: this one) "intermittent": it sleeps
 #   road_seats <role,...>       name, user, tailnet (separated by \x1f, so an empty field stays empty) for seats
 #                               holding a role, in the order the roles are given; this machine is left out
 #
@@ -63,6 +64,11 @@ road_registry() {
   ymir_home_root home 2>/dev/null || home="${YMIR_HOME:-}"
   [ -n "$home" ] || return 1
   printf '%s/hodd/data/fleet.json' "$home"
+}
+
+road_intermittent() {  # [name]
+  local reg; reg="$(road_registry)" || return 1
+  python3 "$ROAD_LIB_DIR/roads_record.py" intermittent "$reg" "${1:-$(road_self)}"
 }
 
 road_seats() {  # <role,...>

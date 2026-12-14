@@ -30,6 +30,9 @@ One reading per machine, of the nine things that failed silently on 2026-11-20 �
     github     no GitHub call from this machine has had an answer for TROUBLE_GITHUB_S (3600) seconds: every call
                since then failed on the network, after its retries (bin/forge/github-reach-lib.sh keeps
                <state>/github-reach.json). A single skipped pass is not trouble; an hour of them is
+    duties     a repeating duty that ran outside its declared interval, or never (plan 426): the freshness ward
+               (bin/ward/freshness.sh check) reads the home's hodd/config/duties.yaml and every stamp, and this row
+               carries its STALE and NEVER duties; a home with no register is SKIP
 
 Verbs (bin/ward/trouble.sh is the door; it resolves the home and passes it in):
 
@@ -63,7 +66,7 @@ from pathlib import Path
 
 GIB = 1024 ** 3
 SIGNALS = ("disk", "guardian", "pin", "unpushed", "questions", "errands", "hyprland", "tells", "loops", "receipts", "contracts",
-           "mail", "clock", "github")
+           "mail", "clock", "github", "duties")
 ENDED = ("done:", "resolved:", "failed:")
 # A CLAIM is `<word>: ...`, the state line a seat writes (the same words as bin/agents/eindri-liveness.sh). A record
 # whose last line claims nothing is not an errand's: a timer unit's own pass table (`merges<TAB>0`) once shared the
@@ -686,10 +689,37 @@ def sig_github(c: Ctx) -> dict:
                "check the router or the ISP", count=int(doc.get("fails") or 0))
 
 
+def sig_duties(c: Ctx) -> dict:
+    """Plan 426: the house measured state and never freshness. One row names every duty past its interval."""
+    door = Path(os.environ.get("TROUBLE_FRESHNESS", "") or Path(c.root) / "bin/ward/freshness.sh")  # a test seam
+    if not door.exists():
+        return row("duties", "SKIP", "the freshness ward is not in this tree")
+    done = run(["bash", str(door), "check", "--json"], timeout=60,
+               env={**os.environ, "YMIR_HOME": c.home, "YMIR_STATE_DIR": str(c.state)})
+    if done.returncode not in (0, 1):
+        return row("duties", "SKIP", ((done.stderr or "").strip().splitlines() or ["the freshness ward did not answer"])[0][:200])
+    try:
+        res = json.loads(done.stdout or "{}")
+    except ValueError:
+        return row("duties", "SKIP", "the freshness ward did not answer in JSON")
+    stale = res.get("stale") or []
+    k = res.get("counts") or {}
+    if not stale:
+        return row("duties", "ok", f"{k.get('fresh', 0)} duty(ies) fresh inside their interval"
+                   + (f", {k['UNKNOWN']} with no declared interval" if k.get("UNKNOWN") else ""))
+    def one(r: dict) -> str:
+        if r["state"] == "NEVER":
+            return f"{r['duty']} never ran (every {r['interval']}) — {r['door']}"
+        return f"{r['duty']} last ran {r['age']} ago (every {r['interval']}) — {r['door']}"
+    return row("duties", "RED", "; ".join(one(r) for r in stale[:3]) + (f" (+{len(stale) - 3} more)" if len(stale) > 3 else "")
+               + " — bin/ward/freshness.sh check", count=len(stale))
+
+
 PROBES = {"disk": sig_disk, "guardian": sig_guardian, "pin": sig_pin, "unpushed": sig_unpushed,
           "questions": sig_questions, "errands": sig_errands, "hyprland": sig_hyprland, "tells": sig_tells,
           "loops": sig_loops, "receipts": sig_receipts,
-          "contracts": sig_contracts, "mail": sig_mail, "clock": sig_clock, "github": sig_github}
+          "contracts": sig_contracts, "mail": sig_mail, "clock": sig_clock, "github": sig_github,
+          "duties": sig_duties}
 
 
 def reading(c: Ctx, only: list[str]) -> dict:
@@ -718,6 +748,7 @@ BUTTONS = {
     "mail": ["📧 Sign in to the mail again|On {host}, run bin/mail/connect.sh setup --check, then bin/mail/connect.sh setup to sign in once more, and show the mail line it ends with"],
     "clock": ["⏰ Show why the clock stops|On {host}, run bin/time/nornir-cron-start.sh --status, show the last cron retired and cron stop lines of the home's state/cron.log and the file state/.lock-path"],
     "github": ["🌐 Show which GitHub address fails|On {host}, resolve api.github.com and github.com, ping and curl each address they return, and name the one that does not answer"],
+    "duties": ["⏱️ Show the stale duties|On {host}, run bin/ward/freshness.sh check and, for each STALE or NEVER duty, show why its clock stopped and run its door if its mend is safe"],
     "loops": ["🐍 Show the looping branch|On {host}, run bin/gates/nidhogg.sh commits and show which writer repeats the commit, then stop that writer"],
 }
 
@@ -930,7 +961,8 @@ def main(argv: list[str]) -> int:
             if r["owed"]:
                 print(f"owed a notice: {', '.join(r['owed'])}" + (f" · turned red now: {', '.join(r['turned_red'])}" if r["turned_red"] else "")
                       + (f" · {'; '.join(r['notices'])}" if r["notices"] else " · (no notice: --notify not given)"))
-        return 1 if r["red"] else 0
+        # --report: the caller is the unit, and a reading that found trouble is a run that worked
+        return 1 if r["red"] and "--report" not in args else 0
     if verb == "fleet":
         rs = fleet(c)
         if as_json:

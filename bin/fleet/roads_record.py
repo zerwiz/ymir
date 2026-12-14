@@ -7,6 +7,10 @@ shelf with its time, and the session digest reads that record and shows a declar
     roads_record.py measured <probe-dir> <json 0|1> <this-machine> <record-file or empty>
     roads_record.py show <record-file> [host]     the last measurement and its age; probes nothing
     roads_record.py alarm <record-file>           one line when a declared seat has no road, else nothing
+    roads_record.py intermittent <registry> <host>  exit 0 when the registry marks the seat intermittent
+
+A seat the registry marks `"intermittent": true` sleeps most of the time (a handheld, a phone). When it does not
+answer, its road reads `asleep` with the time it last answered: never red, never an alarm.
 """
 from __future__ import annotations
 
@@ -22,7 +26,7 @@ def read_probes(tmp: str, me: str) -> list[dict]:
     rows = []
     with open(os.path.join(tmp, "hosts"), encoding="utf-8") as hosts:
         for line in hosts:
-            name, roles, _user, tail = (line.rstrip("\n").split("\x1f") + ["", "", ""])[:4]
+            name, roles, _user, tail, sleeps = (line.rstrip("\n").split("\x1f") + ["", "", "", ""])[:5]
             raw = ["none", "the probe left no answer"]
             path = os.path.join(tmp, name)
             if os.path.exists(path):
@@ -34,12 +38,37 @@ def read_probes(tmp: str, me: str) -> list[dict]:
             row = {"host": name, "role": roles, "road": raw[0], "why": raw[1] if len(raw) > 1 else "",
                    "declared": bool(tail), "this_machine": name == me}
             row.update({key: found[i] for i, key in enumerate(FIELDS)})
+            if sleeps == "1":
+                row["intermittent"] = True
+                if row["road"] == "none" and name != me:
+                    row["road"] = "asleep"
             rows.append(row)
     return rows
 
 
 def red(rows: list[dict]) -> list[dict]:
     return [r for r in rows if r.get("road") == "none" and r.get("declared") and not r.get("this_machine")]
+
+
+def mark_last_seen(rows: list[dict], record: str, now: int) -> None:
+    """A seat that answered was seen now; one that did not keeps the time the earlier record had."""
+    try:
+        with open(record, encoding="utf-8") as fh:
+            earlier = {r.get("host"): r.get("last_seen") for r in json.load(fh)["fleet"]}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        earlier = {}
+    for r in rows:
+        seen = earlier.get(r["host"]) if r["road"] in ("none", "asleep") else now
+        if seen:
+            r["last_seen"] = seen
+
+
+def why_of(r: dict) -> str:
+    if r.get("road") != "asleep":
+        return r.get("why") or "-"
+    if not r.get("last_seen"):
+        return "asleep — never seen by this record"
+    return f"asleep — last seen {age(time.time() - r['last_seen'])}"
 
 
 def age(seconds: float) -> str:
@@ -58,7 +87,7 @@ def table(rows: list[dict], measured: str) -> str:
     for r in rows:
         cells = [r["host"] + (" (this)" if r.get("this_machine") else ""), r["role"], r["road"],
                  r.get("ymir") or "-", r.get("pin") or "-", r.get("load") or "-", r.get("failed_units") or "-",
-                 r.get("voice") or "-", r.get("update") or "-", measured, r.get("why") or "-"]
+                 r.get("voice") or "-", r.get("update") or "-", measured, why_of(r)]
         out.append("  " + ",".join('"' + str(c).replace('"', "'") + '"' for c in cells))
     bad = red(rows)
     if bad:
@@ -72,6 +101,7 @@ def main(argv: list[str]) -> int:
         tmp, as_json, me, record = argv[1], argv[2] == "1", argv[3], argv[4]
         rows = read_probes(tmp, me)
         if record:
+            mark_last_seen(rows, record, int(time.time()))
             try:
                 os.makedirs(os.path.dirname(record) or ".", exist_ok=True)
                 part = f"{record}.{os.getpid()}.part"
@@ -82,6 +112,13 @@ def main(argv: list[str]) -> int:
                 print(f"fleet-status: the measurement was not recorded: {exc}", file=sys.stderr)
         print(json.dumps({"fleet": rows}, indent=1) if as_json else table(rows, "now"))
         return 0
+    if len(argv) == 3 and argv[0] == "intermittent":
+        try:
+            with open(argv[1], encoding="utf-8") as fh:
+                seat = (json.load(fh).get("hosts") or {}).get(argv[2]) or {}
+        except (OSError, ValueError, AttributeError):
+            return 1
+        return 0 if seat.get("intermittent") is True else 1
     if len(argv) >= 2 and argv[0] in ("show", "alarm"):
         try:
             with open(argv[1], encoding="utf-8") as fh:

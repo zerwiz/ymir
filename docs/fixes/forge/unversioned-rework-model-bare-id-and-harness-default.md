@@ -23,6 +23,10 @@ The third judge round on #1193 proved two configs that still handed pi a model i
 `bash bin/forge/tests/test_rework_spawn.sh`: 71 passed, 0 failed. Against the previous `agents-config.sh`, the two
 new cases fail (69 passed, 2 failed), so they test the fix itself.
 
+After merging `main` (which appended the plan-407 rework-ceiling cases to the same test file; both blocks are kept):
+`bash bin/forge/tests/test_rework_spawn.sh`: 74 passed, 0 failed. `bash bin/forge/tests/test_judge_merge.sh`:
+138 passed, 0 failed.
+
 ### Files
 
 - `bin/fleet/agents-config.sh`
