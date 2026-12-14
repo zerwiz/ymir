@@ -32,11 +32,15 @@ from __future__ import annotations
 if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
     print("voice_mcp.py — the voice's MCP adapter: every server this seat knows, as hands.")
     raise SystemExit(0)
+import atexit
 import json
 import os
+import queue
 import shutil
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 PROTOCOL_VERSION = "2025-06-18"
@@ -287,6 +291,94 @@ def _rpc_stdio(spec: dict, calls: list[dict], timeout: int) -> list[dict]:
     return out
 
 
+# ── a server that holds state is kept ────────────────────────────────────────
+# A browser server owns its browser: spawned per call, `navigate` opened a page that was gone before
+# `snapshot` or `click` could reach it. Such a server (the playwright door, or any declared with
+# `"keep": true`) stays up for the life of this process and is started again if it dies.
+_KEPT_NAMES = ("playwright",)
+_KEPT: dict[str, "_Kept"] = {}
+_KEPT_LOCK = threading.Lock()
+
+
+class _Kept:
+    def __init__(self, spec: dict, timeout: int) -> None:
+        cmd = [spec["command"], *(spec.get("args") or [])]
+        if shutil.which(cmd[0]) is None and not Path(cmd[0]).exists():
+            raise McpError(f"the {cmd[0]} binary is not on PATH")
+        env = dict(os.environ)
+        env.update({k: str(v) for k, v in (spec.get("env") or {}).items()})
+        # its own working directory: a browser server drops snapshots and downloads where it stands
+        cwd = spec.get("cwd") or Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "ymir/voice-mcp"
+        Path(cwd).mkdir(parents=True, exist_ok=True)
+        try:
+            self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                         stderr=subprocess.DEVNULL, text=True, bufsize=1, env=env, cwd=str(cwd))
+        except Exception as exc:
+            raise McpError(f"could not start {cmd[0]}: {exc}") from None
+        self.lines: queue.Queue = queue.Queue()
+        threading.Thread(target=self._pump, daemon=True).start()
+        self.ids = 0
+        self.request("initialize", {"protocolVersion": PROTOCOL_VERSION, "capabilities": {},
+                                    "clientInfo": {"name": "rodd", "version": "1.0"}}, timeout)
+        self.send({"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}})
+
+    def _pump(self) -> None:
+        for line in self.proc.stdout:
+            self.lines.put(line)
+        self.lines.put("")
+
+    def send(self, message: dict) -> None:
+        try:
+            self.proc.stdin.write(json.dumps(message) + "\n")
+            self.proc.stdin.flush()
+        except (OSError, ValueError):
+            raise McpError("the server's pipe is closed") from None
+
+    def request(self, method: str, params: dict, timeout: int) -> dict:
+        self.ids += 1
+        self.send({"jsonrpc": "2.0", "id": self.ids, "method": method, "params": params})
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                line = self.lines.get(timeout=max(0.0, deadline - time.monotonic()))
+            except queue.Empty:
+                self.close()      # a late answer would be read as the next call's: start over instead
+                raise McpError(f"no answer to {method} in {timeout}s") from None
+            if not line:
+                raise McpError("the server closed the pipe")
+            try:
+                reply = json.loads(line)
+            except ValueError:
+                continue
+            if reply.get("id") == self.ids and "method" not in reply:
+                return reply
+
+    def close(self) -> None:
+        try:
+            self.proc.stdin.close()
+        except Exception:
+            pass
+        try:
+            self.proc.wait(timeout=5)
+        except Exception:
+            self.proc.kill()
+
+
+def _kept_call(server: str, spec: dict, params: dict, timeout: int) -> list[dict]:
+    with _KEPT_LOCK:
+        held = _KEPT.get(server)
+        if held is None or held.proc.poll() is not None:
+            held = _KEPT[server] = _Kept(spec, timeout)
+        return [held.request("tools/call", params, timeout)]
+
+
+@atexit.register
+def close_kept() -> None:
+    for held in _KEPT.values():
+        held.close()
+    _KEPT.clear()
+
+
 def _session(spec: dict, timeout: int) -> list[dict]:
     """initialize → initialized → tools/list."""
     init = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
@@ -339,7 +431,9 @@ def call(server: str, tool: str, arguments: dict | None = None, timeout: int = D
     ready = {"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}}
     do = {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
           "params": {"name": tool, "arguments": arguments or {}}}
-    if _remote(spec):
+    if not _remote(spec) and spec.get("keep", server in _KEPT_NAMES):
+        replies = _kept_call(server, spec, do["params"], timeout)
+    elif _remote(spec):
         _rpc_http(spec, [init], timeout)
         _rpc_http(spec, [ready], timeout)
         replies = _rpc_http(spec, [do], timeout)
