@@ -10,6 +10,8 @@
 # One record: Snotra's (<home>/life/meetings/). The bot goes in through snotra-bot.sh.
 # This machine's engine: VEXA_API_URL and VEXA_API_KEY, else VEXA_API_URL and VEXA_KEY_NAME (the key's
 # NAME in the vault) from VEXA_MACHINE_ENV (default ${XDG_CONFIG_HOME:-~/.config}/ymir/vexa.env).
+# Engine on another machine: VEXA_MACHINE=<its fleet SSH name> there instead; the door then runs itself
+# on that machine over SSH (the engine stays on its loopback).
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 . "$ROOT/bin/gates/loud-stop.sh" meetings snotra
@@ -21,6 +23,15 @@ esac
 
 conf="${VEXA_MACHINE_ENV:-${XDG_CONFIG_HOME:-$HOME/.config}/ymir/vexa.env}"
 setting() { [ -r "$conf" ] && sed -n "s/^$1=//p" "$conf" | head -1 || true; }
+machine="${VEXA_MACHINE-$(setting VEXA_MACHINE)}"   # set but empty: run here
+if [ -n "$machine" ]; then
+  [[ "$machine" =~ ^[A-Za-z0-9_][A-Za-z0-9._@-]*$ ]] || { echo "meetings: VEXA_MACHINE is not a machine name" >&2; exit 2; }
+  rc=0
+  ssh -o BatchMode=yes -o ConnectTimeout=8 "$machine" \
+    "VEXA_MACHINE= bash \"\$HOME/ymir-runtime/systems/snotra/services/vexa/meetings.sh\" $(printf '%q ' "$@")" || rc=$?
+  [ "$rc" != 255 ] || { echo "meetings: the machine that runs the meeting engine does not answer" >&2; rc=1; }
+  exit "$rc"
+fi
 VEXA_API_URL="${VEXA_API_URL:-$(setting VEXA_API_URL)}"
 if [ -z "${VEXA_API_KEY:-}" ]; then
   key_name="${VEXA_KEY_NAME:-$(setting VEXA_KEY_NAME)}"

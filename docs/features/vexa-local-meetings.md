@@ -73,6 +73,9 @@ VEXA_API_URL=<the engine's local address>
 VEXA_KEY_NAME=<the key's name in the vault>
 ```
 
+On another machine (the one that serves your web pages, for example), put one line there instead:
+`VEXA_MACHINE=<the engine machine's fleet SSH name>`. The door then runs itself on that machine.
+
 ## Known traps
 
 - Raise the stack with `up` above. Vexa's own `make all` leaves out the added file.

@@ -81,6 +81,25 @@ class Door(unittest.TestCase):
             self.assertEqual((rc, out), (1, {}), args)
             self.assertIn("meetings:", err)
 
+    def test_an_engine_on_another_machine(self):
+        """The door passes its words over SSH unharmed. The stand-in ssh runs the far side here."""
+        tmp = Path(self.tmp.name)
+        far = tmp / "far/ymir-runtime/systems/snotra/services/vexa"
+        far.mkdir(parents=True, exist_ok=True)
+        (far / "meetings.sh").write_text('printf "%s\\n" "$VEXA_MACHINE|$*" | python3 -c '
+                                         "'import json,sys; print(json.dumps({\"got\": sys.stdin.read().strip()}))'\n")
+        (tmp / "bin").mkdir(exist_ok=True)
+        ssh = tmp / "bin/ssh"
+        ssh.write_text('#!/usr/bin/env bash\nwhile [ "$1" = -o ]; do shift 2; done\n'
+                       'shift; HOME="%s" bash -c "$1"\n' % (tmp / "far"))
+        ssh.chmod(0o755)
+        env = dict(self.env, VEXA_MACHINE="farhost", PATH=f"{tmp}/bin:{os.environ['PATH']}")
+        rc, out, err = self.door("send", "https://meet.example/a", "--title", "it's \"here\"; $(x)", env=env)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(out["got"], '|send https://meet.example/a --title it\'s "here"; $(x)')
+        rc, _, err = self.door("list", env=dict(env, VEXA_MACHINE="-oBad"))
+        self.assertEqual(rc, 2)
+
     def test_no_engine_still_lists(self):
         env = dict(self.env, VEXA_API_KEY="", VEXA_API_URL="")
         rc, out, _ = self.door("list", env=env)
