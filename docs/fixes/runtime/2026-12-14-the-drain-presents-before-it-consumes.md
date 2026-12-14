@@ -45,10 +45,15 @@ Two more faults were found while proving the guard red against the old code:
 - (a) after one whole and one long wake, a drain and `ack --all-read`, the long wake is gone.
 - (b) an acked wake cannot be re-printed by `drain --id`, or the ledger has no whole copy of it.
 - (c) a missing queue is read as "0 pending", or an ack removes the queue file.
+- (d) `start` shows 8 of 31 wakes, and a bare `ack` or `ack --all-read` after it drops one it did not show. `start`
+  runs `drain --full`, which records every wake it prints; `start` now cuts that record down to the ids it showed
+  before it acks, and drops the fire-and-forget record it never showed (the judge on #1172 measured 31 queued,
+  8 shown, a bare ack leaving 0).
 - Plan 425 tests 2, 4 and 5 fail: an unknown id is refused, `--force` writes one Runes line, and 50 mixed wakes lose
   none unseen.
 
-Against the old drain (`WAKE_DRAIN=<old copy>`), 10 of 11 cases fail. Against this one, all pass.
+Against main's drain (`WAKE_DRAIN=<a copy beside bin/time/sol-lib.sh>`), the check prints 12 cases and 11 fail;
+only "(a) the wake shown whole was acked" holds. Against this one, all 12 pass.
 `bin/time/tests/test_wake_seq.sh` and `bin/time/tests/test_ack_holder.sh` still pass.
 
 Source: plan 425 (the home's ymir ledger); register row P-0025.
