@@ -124,7 +124,7 @@ is_terminal_word() { case "$1" in done|failed|accepted|returned|closed) return 0
 last_output() {
   local f="${SESSION_OF[$1]:-}" m
   [ -n "$f" ] && [ -e "$f" ] || return 0
-  m="$(stat -c %Y "$f" 2>/dev/null || stat -f %m "$f" 2>/dev/null)"
+  m="$(ymir_stat mtime "$f" 2>/dev/null)"
   case "$m" in ''|*[!0-9]*) return 0 ;; esac
   printf '%s' "$m"
 }
@@ -156,6 +156,7 @@ skip_all() {  # <why> — nothing was measurable; the reason is the answer
 }
 [ "$HAVE_HERDR" = 1 ] || skip_all "no herdr on this host — no agent pane to audit (a clean skip)"
 
+. "$SCRIPT_DIR/../fleet/ymir-platform.sh"   # ymir_stat (RULES/05)
 AGENTS="$SCRIPT_DIR/herdr-agents.py"
 [ -x "$AGENTS" ] || skip_all "the one herdr reader is missing ($AGENTS)"
 

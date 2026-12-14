@@ -73,16 +73,18 @@ handoff() { env PATH="$T/bin:$PATH" YMIR_STATE_DIR="$S" BROKK_STATE_OVERRIDE="$S
 helm_state() { env YMIR_STATE_DIR="$S" bash -c '. "$1/bin/vault/hoard-lib.sh"; . "$1/bin/agents/eindri-wake-lib.sh"; eindri_helm_state X "$2"; printf %s "$X"' _ "$T/tree" "$S"; }
 H="$(helm_state)"; [ -n "$H" ] || H="$S"
 
+set_p1() { sed "s/\"agent_status\":\"$1\",\"pane_id\":\"w9:p1\"/\"agent_status\":\"$2\",\"pane_id\":\"w9:p1\"/" "$T/fx/agents.json" >"$T/fx/agents.new" && mv "$T/fx/agents.new" "$T/fx/agents.json"; }
+
 handoff
 [ -f "$H/eindri-reports/fresh.md" ] && bad "a just-seated idle worker got a stub on the first sweep" \
                                      || ok "a just-seated idle worker gets no stub on the first sweep"
 [ -f "$H/.fresh.handoff-idle" ] && ok "the first idle sample starts the grace" || bad "no idle stamp was written"
 grep -q '^seat_state=working$' "$S/fresh.meta" && ok "the seat is not marked done" || bad "the seat was marked done"
 
-sed -i 's/"agent_status":"idle","pane_id":"w9:p1"/"agent_status":"working","pane_id":"w9:p1"/' "$T/fx/agents.json"
+set_p1 idle working
 handoff
 [ -f "$H/.fresh.handoff-idle" ] && bad "a working sample left the grace running" || ok "a working sample resets the grace"
-sed -i 's/"agent_status":"working","pane_id":"w9:p1"/"agent_status":"idle","pane_id":"w9:p1"/' "$T/fx/agents.json"
+set_p1 working idle
 
 # idle for hours, the record quiet for hours: the stub is filed and the helm is woken
 echo $(( $(date +%s) - 7200 )) >"$H/.fresh.handoff-idle"

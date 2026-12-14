@@ -9,3 +9,4 @@ named the new reaper test.
 - A comment in `bin/seat/seat-audit.sh` named the former `stub:` mark; it now says `swept:`.
 - One idle gate stands: #1207's two-look wait (`state/.<id>.handoff-idle`, `EINDRI_HANDOFF_IDLE_SECS`, cleared by
   `seat-reap.sh` `clear_idle`). It won because it was already on main; the branch's own gate was removed.
+- The new `stat` and in-place `sed` callers went: the audit asks `ymir_stat` and the test rewrites through a temporary file (RULES/05).
