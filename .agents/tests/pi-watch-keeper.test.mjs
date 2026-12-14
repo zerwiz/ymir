@@ -53,6 +53,7 @@ lib("typebox", "export const Type = { Object: () => ({}) };\n");
 const arm = join(root, "bin", "pi", "syn-watch-arm.sh");
 writeFileSync(arm, `#!/usr/bin/env bash
 echo x >>"$KEEPER_TEST_STATE/starts"
+[ -n "\${BROKK_WATCH_PREDECESSOR_ARM_PID:-}" ] && echo "$BROKK_WATCH_PREDECESSOR_ARM_PID" >>"$KEEPER_TEST_STATE/successors"
 echo "watcher: started pid=$$ recovery-generation=t.$$"
 while :; do
   if [ -s "$KEEPER_TEST_STATE/.arm.event" ]; then
@@ -96,6 +97,7 @@ const until = async (cond, ms = 4000) => {
   }
   return cond();
 };
+const successors = () => (existsSync(join(state, "successors")) ? readFileSync(join(state, "successors"), "utf8").trim().split("\n").length : 0);
 const starts = () => (existsSync(join(state, "starts")) ? readFileSync(join(state, "starts"), "utf8").trim().split("\n").length : 0);
 
 const handlers = {};
@@ -146,6 +148,18 @@ try {
   writeFileSync(join(state, ".arm.event"), "signal: wake queue\n");
   check(await until(() => sent.some((m) => m.includes("BROKK WATCHER WAKE") && m.includes("signal: wake queue"))), "a raised wake reaches the pi session");
   check(await until(() => starts() >= 2), "a successor client stands after the wake");
+  check(await until(() => successors() >= 1), "an ordinary seat spawns its successor with the predecessor named");
+
+  // A seat armed by a systemd service: the lease says mode=systemd with a live pid, and this session
+  // owns the lock. The continuity path attaches to that arm and spawns no successor beside it.
+  const sysBefore = successors();
+  writeFileSync(join(state, ".arm.lease"), `pid=${other.pid} starttime=1 gen=1 mode=systemd role=counsellor state=${state}\n`);
+  writeFileSync(join(state, ".arm.event"), "signal: second wake\n");
+  check(await until(() => sent.some((m) => m.includes("second wake"))), "the wake is still delivered on a systemd-armed seat");
+  await new Promise((r) => setTimeout(r, 700));
+  check(successors() === sysBefore, "a systemd-armed seat that owns the lock spawns no successor");
+  check(!sent.some((m) => m.includes("could not verify a ready successor")), "and reports no successor failure");
+  rmSync(join(state, ".arm.lease"), { force: true });
 
   // The session is replaced (/new, reload): its client is gone, and another live session holds the
   // lock without an arm child. The keeper takes nothing from it.

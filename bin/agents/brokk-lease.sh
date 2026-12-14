@@ -40,7 +40,14 @@ set -eu
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BROKK_ROOT="${BROKK_ROOT_OVERRIDE:-${BROKK_ROOT:-$(CDPATH='' cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do [ "$PWD" = / ] && break; cd ..; done; pwd)}}"
 BROKK_HOME="${BROKK_HOME:-${BROKK_ROOT_OVERRIDE:-$BROKK_ROOT}}"
-STATE="${BROKK_STATE_OVERRIDE:-$BROKK_HOME/state}"
+STATE="${BROKK_STATE_OVERRIDE:-}"
+# The leases are the home's state (2026-12-14): run from the pin, BROKK_HOME is the release and its state/ a frozen
+# scratch. Override → the home's state (bin/vault/hoard-lib.sh) → the tree's.
+if [ -z "$STATE" ] && [ -r "$SCRIPT_DIR/../vault/hoard-lib.sh" ]; then
+  . "$SCRIPT_DIR/../vault/hoard-lib.sh" 2>/dev/null || true
+  declare -f hoard_state_dir >/dev/null 2>&1 && { hoard_state_dir STATE 2>/dev/null || STATE=""; }
+fi
+STATE="${STATE:-$BROKK_HOME/state}"
 # shellcheck source=bin/agents/brokk-lease-lib.sh
 . "$SCRIPT_DIR/brokk-lease-lib.sh"
 # shellcheck source=bin/time/brokk-wake-lib.sh

@@ -127,7 +127,8 @@ def record(text: str) -> dict:
         out["branch"] = out["branch"].split()[0].strip("`*,")
     if out.get("branch") in ("detached", "HEAD", ""):
         out.pop("branch", None)
-    out["has_commit"] = bool(out.get("commit")) and not out.get("commit", "").startswith("none")
+    # both of the house's words for an empty hand: `none …` and the core's own `nothing committed`
+    out["has_commit"] = bool(out.get("commit")) and not out.get("commit", "").lstrip("`*").startswith(("none", "nothing"))
     return out
 
 
@@ -164,6 +165,20 @@ def pr_for(repo: str, branch: str) -> tuple[str, str] | None:
 def pr_state(url: str) -> str | None:
     rc, out = run([GH, "pr", "view", url, "--json", "state", "-q", ".state"])
     return out.strip() if rc == 0 and out.strip() else None
+
+
+def on_default_branch(repo: str, branch: str, commit: str) -> bool:
+    """True when the record's branch is origin's default branch and origin already holds the record's commit: work
+    pushed straight there needs no pull request, and none can be opened for it."""
+    m = re.match(r"[`*]*([0-9a-f]{7,40})\b", commit)
+    if not m or not branch or not Path(repo or "/nonexistent").is_dir():
+        return False
+    rc, head = run(["git", "-C", repo, "symbolic-ref", "-q", "refs/remotes/origin/HEAD"], timeout=10)
+    default = head.rsplit("/", 1)[-1] if rc == 0 and head else ""
+    if branch not in ((default,) if default else ("main", "master")):
+        return False
+    return run(["git", "-C", repo, "merge-base", "--is-ancestor", m.group(1), f"refs/remotes/origin/{branch}"],
+               timeout=10)[0] == 0
 
 
 def refused_record(state: Path, errand: str) -> dict:
@@ -246,6 +261,8 @@ def owed_for(state: Path, errand: str, check: bool = True, hint: str = "") -> di
                 return None
     if not rec.get("has_commit") and not work and not refused and not said_refused:
         return None                                    # nothing was committed: a report, not work to land
+    if not refused and not said_refused and on_default_branch(repo, branch, rec.get("commit", "")):
+        return None                                    # already on origin's default branch: it is landed
     if check and branch and repo:
         found = pr_for(repo, branch)
         if found and found[0] in ("OPEN", "MERGED"):

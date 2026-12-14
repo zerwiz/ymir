@@ -58,6 +58,19 @@ printf '2026-12-11 — done: a report, no commit\n\n## Record\n\ncommit: none �
 python3 "$LAND" owed gamma --no-check >/dev/null; rc=$?
 [ "$rc" = 0 ] && ok "a report with nothing committed owes nothing" || bad "nothing committed (rc $rc)"
 
+printf '2026-12-11 — done: a report\n\n## Record\n\ncommit: nothing committed (%s is the base)\nwhere: local only\n' "${TIP:0:9}" >"$S/eindri-reports/delta.md"
+python3 "$LAND" owed delta --no-check >/dev/null; rc=$?
+[ "$rc" = 0 ] && ok "the core's own words 'nothing committed' owe nothing" || bad "'nothing committed' (rc $rc)"
+# pushed straight to origin's default branch: landed once origin holds the commit, owed while it does not
+M="$WORK/direct"; git init -q -b main "$M"; git -C "$M" -c user.email=t@t -c user.name=t commit -q --allow-empty -m base
+git -C "$M" update-ref refs/remotes/origin/main HEAD; git -C "$M" -c user.email=t@t -c user.name=t commit -q --allow-empty -m direct
+printf '## Record\n\ncommit: %s direct\nbranch: main\nrepo: %s\nwhere: pushed\n' "$(git -C "$M" rev-parse --short HEAD)" "$M" >"$S/eindri-reports/epsilon.md"
+python3 "$LAND" owed epsilon --no-check >/dev/null; rc=$?
+[ "$rc" = 3 ] && ok "a commit origin/main does not hold is still owed" || bad "unheld main commit (rc $rc)"
+git -C "$M" update-ref refs/remotes/origin/main HEAD
+python3 "$LAND" owed epsilon --no-check >/dev/null; rc=$?
+[ "$rc" = 0 ] && ok "a commit on origin's default branch is landed, no PR asked" || bad "direct push landed (rc $rc)"
+
 # ── 2. the Veil: a receipt is not landed ──────────────────────────────────────────────────────────────────────
 export VEIL_STATE="$S/veil" VEIL_TELL_DOOR=/bin/true VEIL_PANE_DOOR=/bin/true VEIL_REPLY_DOOR=/bin/true
 id="$(bash "$VEIL" send --queued --from "agent alpha" "DONE: built it" | sed -n '2s/^  "\([^"]*\)".*/\1/p')"
