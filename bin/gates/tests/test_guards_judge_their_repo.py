@@ -357,6 +357,14 @@ def _(r, planted):
     r.commit()
 
 
+@ward('new-door-guard.sh', 'check')
+def _(r, planted):
+    r.script('bin/born.sh', 'echo')
+    if not planted:
+        r.write('docs/how.md', 'bash bin/born.sh\n')
+    r.commit()
+
+
 @ward('pkill-guard.sh', '--scan')
 def _(r, planted):
     r.script('a.sh', ('pk' + 'ill -f thing') if planted else 'kill "$pid"')
