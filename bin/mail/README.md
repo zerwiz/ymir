@@ -54,6 +54,8 @@ bash bin/mail/install.sh                 # unit: gna-desk.service, enabled, /hea
 bash bin/time/nornir-job-gna-mail.sh --check     # is the desk answering?
 bash bin/time/nornir-job-gna-mail.sh --dry-run   # read the mailbox, write nothing
 bash bin/time/nornir-job-gna-mail.sh             # import, then prove the desk
+bash bin/time/nornir-job-gna-mail.sh poll        # the fast look: only what is new (schedule it @every:1)
+python3 bin/mail/tests/test_cursor.py            # the cursor: nothing hides behind the mark
 python3 bin/mail/gna_import.py --account <address> --backfill-headers   # the RFC headers on old rows
 python3 bin/mail/tests/test_gna.py               # the proofs
 python3 bin/mail/tests/test_threads.py           # the lanes
