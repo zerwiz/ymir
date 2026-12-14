@@ -32,7 +32,7 @@ bin[41]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "ear.sh","ear.sh — turn a recording into words, with whichever engine this machine has.","tool","wired","keep",2,89,"unproven","stamped"
   "echo-cancel.sh","echo-cancel.sh — Ymir's own microphone without the speakers in it (plan 275 S22).","tool","wired","keep",0,78,"no-caller","stamped"
   "head-proxy.py","'''head-proxy.py — a loopback OpenAI-compatible door in front of an online head.","tool","wired","keep",1,248,"unproven","own"
-  "hermes-arm-wake.sh","hermes-arm-wake.sh — wake a Hermes session that holds the Gná arm, and show it the wakes.","tool","wired","keep",3,50,"unproven","own"
+  "hermes-arm-wake.sh","hermes-arm-wake.sh — wake a Hermes session that holds the Gná arm, and show it the wakes.","tool","wired","keep",3,51,"unproven","own"
   "house.css","/* house.css — Rödd's face, in the Allfather's hall.","data","tested","keep",1,54,"-","-"
   "kokoro-lib.sh","kokoro-lib.sh — where the Kokoro speech engine listens: ONE value, read by the unit and every client","lib","wired","keep",4,93,"unproven","-"
   "kokoro-serve-start.sh","defaults-guard: prose-only — $YMIR_HOME appears here only in help, messages or fixtures; nothing here resolves the home","tool","wired","keep",1,45,"no-caller","stamped"
