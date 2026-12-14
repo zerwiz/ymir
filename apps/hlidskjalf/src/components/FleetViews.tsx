@@ -269,6 +269,21 @@ export function LoopsPanel() {
 }
 
 /* ---- 3. the fleet registry --------------------------------------------------------------------- */
+/** A seat's road. `asleep` (a seat that sleeps and did not answer) is muted: neither a fault nor a working road. */
+export function RoadCell({ road, declared }: { road: SeatRow['road']; declared: boolean }) {
+  return (
+    <>
+      <span style={{ whiteSpace: 'nowrap' }}>
+        {road.kind === 'asleep' ? <span className="muted">— asleep</span>
+          : road.kind === 'none'
+            ? (declared ? <><Mark mark="✕" tone="var(--ymir-danger)" /> none</> : '— none')
+            : <><Mark mark="✓" tone="var(--ymir-ok)" /> {road.kind}</>}
+      </span>
+      {(road.kind === 'none' || road.kind === 'asleep') && road.why ? <div className="muted" style={{ fontSize: 11 }}>{road.why}</div> : null}
+    </>
+  );
+}
+
 function Gauge({ g, why }: { g: SeatGauge | 'unmeasured'; why: string | null }) {
   if (g === UN) return <Unread why={why} />;
   const tone = g.tone === 'amber' ? 'var(--ymir-warn)' : 'inherit';
@@ -308,12 +323,7 @@ export function SeatsPanel() {
                 <div className="muted" style={{ fontSize: 11 }}>{s.roles.join(', ') || '—'}{s.state !== UN ? ` · ${s.state}` : ''}</div>
               </td>
               <td className="mono" title={s.road.why ?? ''} style={{ minWidth: 150, wordBreak: 'normal', overflowWrap: 'normal' }}>
-                <span style={{ whiteSpace: 'nowrap' }}>
-                  {s.road.kind === 'none'
-                    ? (s.declared ? <><Mark mark="✕" tone="var(--ymir-danger)" /> none</> : '— none')
-                    : <><Mark mark="✓" tone="var(--ymir-ok)" /> {s.road.kind}</>}
-                </span>
-                {s.road.kind === 'none' && s.road.why ? <div className="muted" style={{ fontSize: 11 }}>{s.road.why}</div> : null}
+                <RoadCell road={s.road} declared={s.declared} />
               </td>
               <td className="mono" style={{ whiteSpace: 'nowrap' }}>{s.arm === UN ? <Unread why={s.why} /> : s.arm.state === 'held' ? `${s.arm.holder}` : <span className="muted">vacant</span>}</td>
               <td className="mono" style={{ whiteSpace: 'nowrap' }} title={s.pin.behind_of}>
