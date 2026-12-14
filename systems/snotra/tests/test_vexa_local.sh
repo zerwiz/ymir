@@ -86,6 +86,12 @@ ok "sign-in gives the web page its own image and issuer" \
 ok "the sign-in secret is never printed" '! grep -q sso-secret-789 <<<"$out"'
 sso >/dev/null
 ok "a later render keeps the sign-in" 'grep -q "OIDC_ISSUER" "$SC/docker-compose.ymir.yml"'
+sso --sign-in-connector gate >/dev/null
+ok "a named connector reaches the web page" \
+  'grep -qx "OIDC_CONNECTOR=gate" "$SC/.env" && grep -q "OIDC_CONNECTOR=" "$SC/docker-compose.ymir.yml"'
+sso >/dev/null
+ok "a later render keeps the connector" 'grep -qx "OIDC_CONNECTOR=gate" "$SC/.env"'
+ok "a connector id with a quote is refused" '! sso --sign-in-connector "ga\"te" >/dev/null'
 ok "a plain-http issuer is refused" '! sso --sign-in issuer.example >/dev/null'
 
 install_at "$T/broken"; rm "$T/broken/core/meetings/services/transcription/Dockerfile.cpu"

@@ -62,6 +62,19 @@ its secret in the vault as `VEXA_OIDC_CLIENT_SECRET`. The issuer must send a ver
 This needs our small patch to Vexa's web page (`patches/terminal-oidc.patch`), which `up` applies and
 builds. Check it again when you upgrade Vexa. **The first person to sign in becomes the administrator.**
 
+### Use the sign-in gate you already have
+
+Vexa on loopback cannot read your gate's cookie. Your issuer can ask the gate for it instead. Give the
+issuer a connector that sits behind the gate (with Dex: an `authproxy` connector whose callback your
+proxy guards), and name it:
+
+```sh
+systems/snotra/services/vexa/vexa-local.sh render <vexa-checkout> --model <local-id> --owner <name> --sign-in <https issuer> --sign-in-name <label> --sign-in-connector <id>
+```
+
+The page then goes straight to that connector. There is no click and no chooser. An unsigned browser
+meets your gate's own sign-in, and a signed-in one comes straight back.
+
 ## One door for the house
 
 `systems/snotra/services/vexa/meetings.sh` lists meetings, reads one, sends a bot to a link, stops it
@@ -88,3 +101,4 @@ On another machine (the one that serves your web pages, for example), put one li
 - 2026-12-14 — errand vexa-whynot: first written, from the first install and its test (plan 427).
 - 2026-12-14 — errand vexa-whynot: owner and model checks added, after the review of PR 1264.
 - 2026-12-14 — errand vexa-whynot: the sign-in issuer and the meetings door added (plan 427).
+- 2026-12-14 — errand vexa-behind-gimle-gate: the sign-in can go through the gate you already have (the operator's word on the test install).

@@ -3,8 +3,8 @@
 #
 #   vexa-local.sh render <vexa-checkout> --model <local-id> --owner <name> [--online <opencode-go model>]
 #                        [--route auto|local] [--stt-model small]
-#                        [--sign-in <https issuer> [--sign-in-name <label>]]
-#   vexa-local.sh up     <vexa-checkout>                 build the labelled images and raise the stack
+#                        [--sign-in <https issuer> [--sign-in-name <label>] [--sign-in-connector <id>]]
+#   vexa-local.sh up    <vexa-checkout>                 build the labelled images and raise the stack
 #
 # render writes only inside <vexa-checkout>/deploy/compose (which Vexa's own installer made):
 #   docker-compose.ymir.yml        ymir.owner / ymir.service labels on every service, and the
@@ -22,6 +22,8 @@
 # --sign-in adds your own OpenID Connect issuer to Vexa's web page (patches/terminal-oidc.patch,
 # client id "vexa", secret in the vault as VEXA_OIDC_CLIENT_SECRET). Register the return address
 # <page>/api/auth/callback/oidc at the issuer. A later render keeps it.
+# --sign-in-connector names the issuer's one connector to use: the page then goes straight to it,
+# with no chooser and no click (a connector that sits behind your own sign-in gate, for example).
 # Online base: OPENCODE_GO_ANTHROPIC_URL, default the provider's Anthropic-compatible Go endpoint.
 # Seams for tests: VEXA_LOCAL_MODEL_KEY, VEXA_LOCAL_ONLINE_KEY, VEXA_LOCAL_ONLINE_PROBE,
 # VEXA_LOCAL_GATEWAY, YMIR_CATALOG_BIN, YMIR_RAIL_RESOLVE_BIN.
@@ -32,7 +34,7 @@ usage() { awk 'NR>1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "${BASH_SOURCE[
 case "${1-}" in -h|--help) usage; exit 0 ;; render|up) ;; *) usage >&2; exit 2 ;; esac
 
 VERB="$1"; DIR="${2-}"; shift; shift || true
-MODEL=""; ONLINE=""; ROUTE="auto"; OWNER="${YMIR_SEAT:-}"; STT="small"; SIGNIN=""; SIGNIN_NAME=""
+MODEL=""; ONLINE=""; ROUTE="auto"; OWNER="${YMIR_SEAT:-}"; STT="small"; SIGNIN=""; SIGNIN_NAME=""; SIGNIN_VIA=""
 while [ $# -gt 0 ]; do case "$1" in
   --model) MODEL="${2-}"; shift 2 ;;
   --online) ONLINE="${2-}"; shift 2 ;;
@@ -41,6 +43,7 @@ while [ $# -gt 0 ]; do case "$1" in
   --stt-model) STT="${2-}"; shift 2 ;;
   --sign-in) SIGNIN="${2-}"; shift 2 ;;
   --sign-in-name) SIGNIN_NAME="${2-}"; shift 2 ;;
+  --sign-in-connector) SIGNIN_VIA="${2-}"; shift 2 ;;
   *) echo "vexa-local: unknown argument $1" >&2; exit 2 ;;
 esac; done
 C="$DIR/deploy/compose"
@@ -68,7 +71,11 @@ if [ "$VERB" = up ]; then
     -t "vexaai/v012-transcription-cpu:$TAG-ymir" "$DIR" >/dev/null
   if grep -q '^OIDC_ISSUER=.' "$C/.env"; then   # the web page with the house's own sign-in
     P="$ROOT/systems/snotra/services/vexa/patches/terminal-oidc.patch"
-    git -C "$DIR" apply --reverse --check "$P" 2>/dev/null || git -C "$DIR" apply "$P"
+    if ! git -C "$DIR" apply --reverse --check "$P" 2>/dev/null; then
+      # an earlier version of this patch may be in place: those files are the patch's own, so start them clean
+      git -C "$DIR" apply --numstat "$P" | cut -f3 | while IFS= read -r f; do git -C "$DIR" checkout -q -- "$f"; done
+      git -C "$DIR" apply "$P"
+    fi
     docker build -q --label "ymir.owner=$WHO" --label ymir.service=vexa \
       -t "vexaai/v012-terminal:$TAG-ymir" "$DIR/clients/terminal" >/dev/null
   fi
@@ -108,7 +115,9 @@ GW="${VEXA_LOCAL_GATEWAY:-$(docker network inspect "${PROJECT}_vexa" --format '{
 
 saved() { sed -n "s/^$1=//p" "$C/.env" | head -1; }
 SIGNIN="${SIGNIN:-$(saved OIDC_ISSUER)}"; SIGNIN_NAME="${SIGNIN_NAME:-$(saved OIDC_NAME)}"; SIGNIN_SECRET=""
+SIGNIN_VIA="${SIGNIN_VIA:-$(saved OIDC_CONNECTOR)}"
 if [ -n "$SIGNIN" ]; then
+  [ -z "$SIGNIN_VIA" ] || allow --sign-in-connector "$SIGNIN_VIA" 'A-Za-z0-9_-'
   case "$SIGNIN" in https://*) ;; *) echo "vexa-local: --sign-in takes an https issuer" >&2; exit 2 ;; esac
   allow --sign-in "$SIGNIN" 'A-Za-z0-9._:/-'
   case "$SIGNIN_NAME" in *[$'\n\r"\'$`\\']*) echo "vexa-local: --sign-in-name has a character that is not allowed" >&2; exit 2 ;; esac
@@ -141,7 +150,7 @@ umask 077
 chmod 600 "$C/.env" "$C/.env.before-ymir"
 C="$C" MODEL="$MODEL" OWNER="$OWNER" STT="$STT" KEY="$KEY" GW="$GW" TAG="$TAG" \
 RAIL_PORT="$PORT" CHOSEN="$CHOSEN" ONLINE="$ONLINE" ONLINE_BASE="$ONLINE_BASE" \
-ONLINE_KEY="$ONLINE_KEY" SIGNIN="$SIGNIN" SIGNIN_NAME="$SIGNIN_NAME" SIGNIN_SECRET="$SIGNIN_SECRET" python3 -I - <<'PY'
+ONLINE_KEY="$ONLINE_KEY" SIGNIN="$SIGNIN" SIGNIN_NAME="$SIGNIN_NAME" SIGNIN_SECRET="$SIGNIN_SECRET" SIGNIN_VIA="$SIGNIN_VIA" python3 -I - <<'PY'
 import os, re, secrets
 e = os.environ
 c = e["C"]
@@ -160,7 +169,7 @@ out = "# Written by systems/snotra/services/vexa/vexa-local.sh. Raise with that 
 signin = ""
 if e["SIGNIN"]:
     signin = f"    image: vexaai/v012-terminal:{e['TAG']}-ymir\n    environment:\n" + "".join(
-        f"      - {k}=${{{k}}}\n" for k in ("OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_NAME", "NEXTAUTH_URL"))
+        f"      - {k}=${{{k}}}\n" for k in ("OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_NAME", "OIDC_CONNECTOR", "NEXTAUTH_URL"))
 out += "".join(f"  {s}:\n{label}" + (signin if s == "terminal" else "") for s in services)
 out += f"""  {STT_SERVICE}:
     image: vexaai/v012-transcription-cpu:{e['TAG']}-ymir
@@ -203,7 +212,7 @@ for k in ("ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_
     values[k] = e["MODEL"]
 if e["SIGNIN"]:
     values.update({"OIDC_ISSUER": e["SIGNIN"], "OIDC_CLIENT_ID": "vexa", "OIDC_CLIENT_SECRET": e["SIGNIN_SECRET"],
-                   "OIDC_NAME": e["SIGNIN_NAME"],
+                   "OIDC_NAME": e["SIGNIN_NAME"], "OIDC_CONNECTOR": e["SIGNIN_VIA"],
                    "NEXTAUTH_URL": get("NEXTAUTH_URL") or f"http://localhost:{get('TERMINAL_PORT') or '13000'}"})
 if e["CHOSEN"] == "online":
     for k in values:

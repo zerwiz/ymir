@@ -1,8 +1,8 @@
 diff --git a/clients/terminal/src/app/AuthGate.tsx b/clients/terminal/src/app/AuthGate.tsx
-index 912da80..a6df6dc 100644
+index 912da80..94e10c9 100644
 --- a/clients/terminal/src/app/AuthGate.tsx
 +++ b/clients/terminal/src/app/AuthGate.tsx
-@@ -14,11 +14,11 @@ import { useEffect, useState, type FormEvent } from "react";
+@@ -14,12 +14,13 @@ import { useEffect, useState, type FormEvent } from "react";
  import { signIn } from "next-auth/react";
  
  type Status = "checking" | "out" | "in";
@@ -14,9 +14,11 @@ index 912da80..a6df6dc 100644
 -  const [providers, setProviders] = useState<Providers>({ google: false, microsoft: false });
 +  const [providers, setProviders] = useState<Providers>({ google: false, microsoft: false, oidc: "" });
    const [adminExists, setAdminExists] = useState(true); // fail-safe: plain sign-in until told otherwise
++  const [direct, setDirect] = useState(false); // the house's sign-in is the only door: go straight to it
    const [showDebug, setShowDebug] = useState(false);
    const [email, setEmail] = useState("");
-@@ -34,7 +34,11 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
+   const [submitting, setSubmitting] = useState(false);
+@@ -34,16 +35,32 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
      fetch("/api/auth/providers", { cache: "no-store" })
        .then((r) => (r.ok ? r.json() : {}))
        .then((p: Record<string, unknown>) =>
@@ -29,7 +31,29 @@ index 912da80..a6df6dc 100644
        .catch(() => undefined);
      // First-run probe — {admin_exists:false} flips the card into the admin-claim variant.
      fetch("/api/auth/instance", { cache: "no-store" })
-@@ -69,7 +73,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
+       .then((r) => (r.ok ? r.json() : { admin_exists: true }))
+-      .then((d: { admin_exists?: boolean }) => active && setAdminExists(d.admin_exists !== false))
++      .then((d: { admin_exists?: boolean; direct?: boolean }) => {
++        if (!active) return;
++        setAdminExists(d.admin_exists !== false);
++        setDirect(d.direct === true);
++      })
+       .catch(() => undefined);
+     return () => { active = false; };
+   }, []);
+ 
++  useEffect(() => {
++    if (status !== "out" || !direct || !providers.oidc) return;
++    // once a minute per tab, so a sign-in that does not stick shows the card instead of looping
++    if (Date.now() - Number(sessionStorage.getItem("oidc-direct") || 0) < 60_000) return;
++    sessionStorage.setItem("oidc-direct", String(Date.now()));
++    signIn("oidc", { callbackUrl: window.location.pathname + window.location.search });
++  }, [status, direct, providers.oidc]);
++
+   const submit = async (e: FormEvent) => {
+     e.preventDefault();
+     const value = email.trim();
+@@ -69,7 +86,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
    if (status === "in") return <>{children}</>;
    if (status === "checking") return <div style={{ height: "100vh", background: "var(--bg)" }} />;
  
@@ -38,7 +62,7 @@ index 912da80..a6df6dc 100644
    const claiming = !adminExists; // fresh instance → this sign-in claims the admin role
  
    return (
-@@ -119,6 +123,11 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
+@@ -119,6 +136,11 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
            <div style={{ fontSize: 12, color: "var(--t3)", lineHeight: 1.5 }}>Sign in to continue.</div>
          )}
  
@@ -51,7 +75,7 @@ index 912da80..a6df6dc 100644
            <button onClick={() => signIn("google", { callbackUrl: window.location.pathname + window.location.search })} style={oauthBtn}>
              <GoogleMark /> Continue with Google
 diff --git a/clients/terminal/src/app/api/auth/[...nextauth]/authOptions.ts b/clients/terminal/src/app/api/auth/[...nextauth]/authOptions.ts
-index d90ab4c..bb1b6fd 100644
+index d90ab4c..39fa19c 100644
 --- a/clients/terminal/src/app/api/auth/[...nextauth]/authOptions.ts
 +++ b/clients/terminal/src/app/api/auth/[...nextauth]/authOptions.ts
 @@ -19,6 +19,10 @@ const isGoogleEnabled = () => !!(process.env.GOOGLE_CLIENT_ID && process.env.GOO
@@ -65,7 +89,7 @@ index d90ab4c..bb1b6fd 100644
  /** Secure cookies behind HTTPS, mirroring the login route's isSecureRequest(). */
  function isSecureRequest(): boolean {
    return (
-@@ -54,6 +58,24 @@ export const authOptions: AuthOptions = {
+@@ -54,6 +58,30 @@ export const authOptions: AuthOptions = {
            }),
          ]
        : []),
@@ -78,7 +102,13 @@ index d90ab4c..bb1b6fd 100644
 +            wellKnown: `${process.env.OIDC_ISSUER!.replace(/\/$/, "")}/.well-known/openid-configuration`,
 +            clientId: process.env.OIDC_CLIENT_ID!,
 +            clientSecret: process.env.OIDC_CLIENT_SECRET!,
-+            authorization: { params: { scope: "openid email profile" } },
++            // OIDC_CONNECTOR names the issuer's connector to use, so the issuer shows no chooser of its own.
++            authorization: {
++              params: {
++                scope: "openid email profile",
++                ...(process.env.OIDC_CONNECTOR ? { connector_id: process.env.OIDC_CONNECTOR } : {}),
++              },
++            },
 +            idToken: true,
 +            checks: ["pkce" as const, "state" as const],
 +            profile(p: { sub: string; name?: string; email?: string }) {
@@ -90,7 +120,7 @@ index d90ab4c..bb1b6fd 100644
    ],
    session: { strategy: "jwt" },
    secret: process.env.NEXTAUTH_SECRET,
-@@ -63,9 +85,11 @@ export const authOptions: AuthOptions = {
+@@ -63,9 +91,11 @@ export const authOptions: AuthOptions = {
    callbacks: {
      /** The load-bearing step: turn a verified OAuth identity into the terminal's `vexa-token` +
       *  `vexa-user-info` cookies, reusing the admin-api find-or-create+mint flow. Deny on any failure. */
@@ -104,3 +134,17 @@ index d90ab4c..bb1b6fd 100644
  
        const result = await findOrCreateUserToken(user.email.toLowerCase());
        if (!result.ok) {
+diff --git a/clients/terminal/src/app/api/auth/instance/route.ts b/clients/terminal/src/app/api/auth/instance/route.ts
+index f58c400..404bb1b 100644
+--- a/clients/terminal/src/app/api/auth/instance/route.ts
++++ b/clients/terminal/src/app/api/auth/instance/route.ts
+@@ -11,7 +11,8 @@ export const dynamic = "force-dynamic";
+ 
+ export async function GET() {
+   return NextResponse.json(
+-    { admin_exists: await instanceHasAdmin() },
++    // direct: the house names one connector (OIDC_CONNECTOR), so the sign-in starts without a click.
++    { admin_exists: await instanceHasAdmin(), direct: !!(process.env.OIDC_ISSUER && process.env.OIDC_CONNECTOR) },
+     { headers: { "Cache-Control": "no-store" } },
+   );
+ }
