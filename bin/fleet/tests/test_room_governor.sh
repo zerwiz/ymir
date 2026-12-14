@@ -315,5 +315,16 @@ if [ "$rc" = 3 ] && case "$out" in *"holds new workers"*"elsewhere,beta"*|*"else
   ok "eindri-start refuses to seat on a held machine and names one with room"
 else bad "eindri-start on a held machine" "$rc $(printf '%s' "$out" | tail -5)"; fi
 
+
+# ── 7. a machine row from an older release (no free_cores, no heavy_state) never crashes the pick ─────
+out="$(cd "$ROOT" && python3 -c '
+import importlib.util,sys
+spec=importlib.util.spec_from_file_location("room","bin/fleet/room.py"); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+doc={"machines":[{"host":"old","state":"room","cores":8},{"host":"new","state":"room","heavy_state":"room","cores":16,"free_cores":8}]}
+a=m.best_elsewhere(doc,"me"); b=m.best_elsewhere(doc,"me",heavy=True)
+print(a["host"], b["host"])' 2>&1)"; rc=$?
+if [ "$rc" = 0 ] && [ "$out" = "new new" ]; then ok "an older release's machine row (no free_cores) is read, never a KeyError"
+else bad "an older row crashes best_elsewhere" "$rc $out"; fi
+
 printf '\nroom and governor: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]
