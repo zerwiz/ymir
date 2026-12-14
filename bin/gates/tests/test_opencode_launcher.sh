@@ -113,7 +113,7 @@ esac
 exit 0
 EOF
   chmod +x "$TMP/bin/tmux"
-  (cd "$ROOT" && PATH="$TMP/bin:$PATH" YMIR_HERDR_PANES=0 BROKK_STATE_OVERRIDE="$TMP/state" \
+  (cd "$ROOT" && PATH="$TMP/bin:$PATH" YMIR_HERDR_PANES=0 YMIR_GOVERNOR=off BROKK_STATE_OVERRIDE="$TMP/state" \
      timeout 90 bin/agents/eindri-start.sh "write OK to a file and stop, then report done to the coordinator" \
      --role huginn --kind opencode --model "$MODEL" >/dev/null 2>&1)
   if [ -s "$TMP/tmux-window" ]; then

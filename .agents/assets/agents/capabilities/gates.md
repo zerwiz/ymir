@@ -43,7 +43,7 @@
 | fixes.sh | fixes.sh — the fix notes. ONE FILE PER FIX, and nothing to fold. | tested+named | keep (a human or a cron row must run it) |
 | gate-verdict.sh | gate-verdict.sh — record the verdict for one sha. The store is what me | tested | keep (a human or a cron row must run it) |
 | guards.sh | guards.sh — every TREE ward, in one command. | tested+named | keep (a human or a cron row must run it) |
-| app-folder-guard.sh | (no header line) | tested | keep (a human or a cron row must run it) |
+| app-folder-guard.sh | defaults-guard: prose-only — $YMIR_HOME appears here only in help, mes | tested | keep (a human or a cron row must run it) |
 | app-functional-guard.sh | app-functional-guard.sh — AN UPDATE THAT LEAVES AN APP UNRUNNABLE IS N | tested | keep (a human or a cron row must run it) |
 | areas-guard.sh | areas-guard (tree ward) — the canon and the copy that travels must not | tested+named | keep (a human or a cron row must run it) |
 | blocking-door-guard.sh | (no header line) | tested | keep (a human or a cron row must run it) |
@@ -55,7 +55,7 @@
 | cron-guard.sh | cron-guard.sh — the shipped tree must satisfy its own schedule. | tested | keep (a human or a cron row must run it) |
 | dead-code-guard.sh | dead-code-guard.sh — code that exists and is never reached is a claim  | tested | keep (a human or a cron row must run it) |
 | defaults-guard.sh | defaults-guard.sh — ONE PLACE KNOWS WHERE THINGS LIVE. | tested+named | keep (a human or a cron row must run it) |
-| desktop-main-guard.sh | (no header line) | tested | keep (a human or a cron row must run it) |
+| desktop-main-guard.sh | defaults-guard: prose-only — $YMIR_HOME appears here only in help, mes | tested | keep (a human or a cron row must run it) |
 | docs-claims-guard.sh | docs-claims-guard.sh — Rule 27: a user-facing document may not name a  | tested | keep (a human or a cron row must run it) |
 | docs-guard.sh | docs-guard.sh — docs/ is the PUBLIC, user-facing tree. Block operator- | tested | keep (a human or a cron row must run it) |
 | features-guard.sh | features-guard.sh — every feature page is catalogued (Rule 14). | tested | keep (a human or a cron row must run it) |
@@ -91,7 +91,7 @@
 | registers-guard.sh | registers-guard.sh — every generated register is current. | tested | keep (a human or a cron row must run it) |
 | retired-path-guard.sh | retired-path-guard.sh — a NEW file may not name a retired home path (p | tested | keep (a human or a cron row must run it) |
 | rules-compliance-guard.sh | rules-compliance-guard.sh — a push proves the house's own rules were f | tested | keep (a human or a cron row must run it) |
-| rules-number-guard.sh | (no header line) | tested | keep (a human or a cron row must run it) |
+| rules-number-guard.sh | defaults-guard: prose-only — $YMIR_HOME appears here only in help, mes | tested | keep (a human or a cron row must run it) |
 | runtime-guard.sh | (no header line) | tested | keep (a human or a cron row must run it) |
 | runtime-pinned-guard.sh | runtime-pinned-guard.sh — a unit that executes from a WORKING tree is  | tested+named | keep (a human or a cron row must run it) |
 | script-hardening-guard.sh | cache: tree | tested | keep (a human or a cron row must run it) |
@@ -148,7 +148,7 @@
 | test_hermes_seat.sh | test_hermes_seat.sh — the acceptance test for plan 177 H1/H2/H3: Herme | tested+named | keep (a human or a cron row must run it) |
 | test_home_sync_clock.sh | test_home_sync_clock.sh — the clock commits the records the house writ | tested | keep (a human or a cron row must run it) |
 | test_hypr_door_guard.sh | test_hypr_door_guard.sh — the ward that keeps every Hyprland act in di | tested | keep (a human or a cron row must run it) |
-| test_inventory_lean.sh | The inventory reads each text once and answers "who names this door" exa | uncalled | **decide** — unnamed and untested: move it to src/ or hodd/reference/ (Rule 11), never delete |
+| test_inventory_lean.sh | The inventory reads each text once and answers "who names this door" exa | tested | keep (a human or a cron row must run it) |
 | test_lessons_guard.sh | test_lessons_guard.sh — the judge's recurring items are caught before  | tested | keep (a human or a cron row must run it) |
 | test_main_red.sh | test_main_red.sh — the alarm BITES, and it stays quiet where it must. | tested | keep (a human or a cron row must run it) |
 | test_maker_names.sh | test_maker_names.sh — RULES/53: the maker ward refuses a model, a make | tested | keep (a human or a cron row must run it) |
@@ -175,7 +175,7 @@
 | test_regenerate_on_merge_cleanup.sh | test_regenerate_on_merge_cleanup.sh — the merge driver leaves no `.mer | tested | keep (a human or a cron row must run it) |
 | test_registers.sh | test_registers.sh — one door for every generated register. | tested | keep (a human or a cron row must run it) |
 | test_require_check_keeps_the_checks.sh | test_require_check_keeps_the_checks.sh — the door that writes main's p | tested | keep (a human or a cron row must run it) |
-| test_retired_path_guard.sh | retired-path-guard refuses a NEW file naming hodd/state/, hodd/life/ or  | tested | keep (a human or a cron row must run it) |
+| test_retired_path_guard.sh | defaults-guard: prose-only — $YMIR_HOME appears here only in help, mes | tested | keep (a human or a cron row must run it) |
 | test_review_mend.sh | dry-run on PR 624 (missing CHANGE LOG) -> rung per finding + next: | tested | keep (a human or a cron row must run it) |
 | test_review_seat_verdict.sh | test_review_seat_verdict.sh — plan 272 fault 6: a review seat ends in  | tested | keep (a human or a cron row must run it) |
 | test_review_seats.sh | test_review_seats.sh — proves the seats and their mouth, hermetically. | tested | keep (a human or a cron row must run it) |
