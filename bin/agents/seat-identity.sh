@@ -10,6 +10,7 @@
 # The roster lives in $YMIR_HOME/config/agents.yaml (single source of truth).
 # This door reads it; it does not hardcode a name (Rule 07).
 set -euo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/../gates/loud-stop.sh" seat-identity   # plan 389: a set -e stop is loud
 VERSION="1.0.0"
 case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
   -h|--help|"") sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac

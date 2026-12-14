@@ -11,6 +11,7 @@
 #
 # Exit: 0 ok · 1 absent/stale · 2 usage
 set -euo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/../gates/loud-stop.sh" profile   # plan 389: a set -e stop is loud
 VERSION="1.0.0"
 case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
   -h|--help|"") sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
