@@ -85,6 +85,20 @@ mark_seat_done() {  # <meta> — seat_state=done and state=done, added when the 
   done
 }
 
+# ONE LOOK IS NOT A FINISH (P-0034): a seat read idle seconds after seating, or between two turns, was filed as
+# finished and its pane reaped. A seat is judged only when it read idle before, at least this long ago.
+IDLE_SECS="${EINDRI_HANDOFF_IDLE_SECS:-180}"
+case "$IDLE_SECS" in ''|*[!0-9]*) IDLE_SECS=180 ;; esac
+idle_long_enough() {  # <id> — no fork: the clock and the stamp are read by the shell
+  local mark="$STATE/.$1.handoff-idle" since="" now
+  [ "$IDLE_SECS" -gt 0 ] || return 0
+  printf -v now '%(%s)T' -1
+  [ -r "$mark" ] && read -r since <"$mark"
+  case "$since" in ''|*[!0-9]*) printf '%s\n' "$now" >"$mark" 2>/dev/null; return 1 ;; esac
+  [ $((now - since)) -ge "$IDLE_SECS" ] || return 1
+  rm -f "$mark"
+}
+
 finished_silently() {  # prints "<id>	<commits>	<pane>" for each silent finish
   local st id meta wt pane commits panes=""
   command -v herdr >/dev/null 2>&1 || return 0
@@ -114,8 +128,9 @@ for a in (d.get("result") or {}).get("agents") or []:
     while IFS=$'\t' read -r _p _s; do [ "$_p" = "$pane" ] && { pane_status="$_s"; break; }; done <<<"$panes"
     case "$pane_status" in
       done|idle|"") ;;
-      *) continue ;;
+      *) [ ! -e "$STATE/.$id.handoff-idle" ] || rm -f "$STATE/.$id.handoff-idle"; continue ;;
     esac
+    idle_long_enough "$id" || continue
     commits="$(git -C "$wt" rev-list --count origin/main..HEAD 2>/dev/null || echo 0)"
     printf '%s\t%s\t%s\t%s\n' "$id" "$commits" "$pane" "$pane_status"
   done
