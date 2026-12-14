@@ -2,7 +2,7 @@
 # trouble.sh — the trouble panel: the house says it is in trouble before it is asked (plan 339.5).
 #
 #   bin/ward/trouble.sh [read] [--json] [--only disk,guardian,…]   this machine's reading
-#   bin/ward/trouble.sh check [--notify] [--dry-run] [--only …]   keep the reading; a notice per turn to red, retried until sent
+#   bin/ward/trouble.sh check [--notify] [--report] [--dry-run] [--only …]   keep the reading; a notice per turn to red, retried until sent
 #   bin/ward/trouble.sh fleet [--json]                             a row per machine in fleet.json (every role), each
 #                                                                  read on that machine over its fleet road
 #   bin/ward/trouble.sh --version
@@ -16,7 +16,7 @@
 # The notice road is bin/notify/send.sh (HIGH: the arm, the desk, Telegram with buttons). A signal that
 # stays red is not said twice; one that turns green and red again is news again.
 #
-# Exit: 0 no signal red · 1 a signal is red · 2 usage.
+# Exit: 0 no signal red · 1 a signal is red · 2 usage. With --report (the timer's own run) a red reading exits 0.
 set -u
 VERSION="1.0.0"
 SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"

@@ -930,7 +930,8 @@ def main(argv: list[str]) -> int:
             if r["owed"]:
                 print(f"owed a notice: {', '.join(r['owed'])}" + (f" · turned red now: {', '.join(r['turned_red'])}" if r["turned_red"] else "")
                       + (f" · {'; '.join(r['notices'])}" if r["notices"] else " · (no notice: --notify not given)"))
-        return 1 if r["red"] else 0
+        # --report: the caller is the unit, and a reading that found trouble is a run that worked
+        return 1 if r["red"] and "--report" not in args else 0
     if verb == "fleet":
         rs = fleet(c)
         if as_json:
