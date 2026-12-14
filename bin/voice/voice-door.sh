@@ -64,6 +64,8 @@
 #                            because there is no echo cancellation — an open mic
 #                            hears the assistant's own voice and answers it forever)
 #   YMIR_VOICE_BIN           the speech-to-speech binary     (default: probed)
+#   YMIR_VOICE_TORCH_THREADS PyTorch threads for the engine   (default: the engine's own)
+#   YMIR_VOICE_UV            the uv that installs the engine  (default: uv on PATH)
 #   YMIR_VOICE_VENV          the venv it lives in            (default $HOME/venvs/s2s)
 #
 #   YMIR_VOICE_TOOLS         0 = the client may not hand work over   (default 1: on)
@@ -187,7 +189,7 @@ raise_head_proxy() {
 }
 
 case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  -h|--help|"") sed -n '2,53p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'; exit 0 ;; esac
+  -h|--help|"") sed -n '2,55p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'; exit 0 ;; esac
 CMD="${1-}"; shift || true
 DO_STOP=0; DO_INSTALL=0; DO_NOW="${YMIR_DESK_NOW:-0}"
 case "$CMD" in status|which-host|host|can-host|gate|client|plan|--install|install|start|stop|log) ;; *) printf 'error: unknown command %s\nhelp: bin/voice/voice-door.sh [status|host|can-host|gate|client|plan|--install]\n' "$CMD" >&2; exit 2 ;; esac
@@ -326,6 +328,8 @@ build_host_argv() {
     --num_pipelines "$PIPELINES" --chat_size "${CHAT_SIZE:-12}"
     --log_transcripts --host 127.0.0.1 --port "$ENGINE_PORT" --log_level info
   )
+  # plan 400 G2: a seat whose CPU PyTorch speaks from one core names its thread count (voice.env), no wrapper script
+  case "${YMIR_VOICE_TORCH_THREADS:-}" in ''|*[!0-9]*) ;; *) HOST_ARGV+=(--torch_num_threads "$YMIR_VOICE_TORCH_THREADS") ;; esac
 }
 
 # the CUDA-12 wheels CTranslate2 needs when the ear runs on the card (RULES/07: probed, never assumed)
@@ -658,8 +662,10 @@ cmd_client() {
 
 cmd_install() {
   [ "$DO_INSTALL" = 1 ] || { err "this installs software; re-run with --install to confirm"; return 2; }
-  have uv || { err "error: uv is required (the engine lives in its own venv, never a system python)"; return 1; }
-  { [ -x "$VENV/bin/python" ] || uv venv --python 3.12 "$VENV"; } && uv pip install --python "$VENV/bin/python" "speech-to-speech[faster-whisper,kokoro]" || return 1
+  # plan 400 G2: the seat names its own uv; the first one on PATH may belong to another tool's install
+  local uv="${YMIR_VOICE_UV:-uv}"
+  have "$uv" || { err "error: uv is required (the engine lives in its own venv, never a system python); name one with YMIR_VOICE_UV"; return 1; }
+  { [ -x "$VENV/bin/python" ] || "$uv" venv --python 3.12 "$VENV"; } && "$uv" pip install --python "$VENV/bin/python" "speech-to-speech[faster-whisper,kokoro]" || return 1
   fit_torch_to_card || { err "error: the torch build for this card did not install"; return 1; }
   fetch_voice_models || { err "error: the voice models did not download"; return 1; }
   say "installed into $VENV — nothing was installed into a system python, a pi tool env, or kokoro-cli's env"

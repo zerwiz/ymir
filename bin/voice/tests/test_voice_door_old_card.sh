@@ -71,6 +71,16 @@ case "$rc:$out" in "1:"*"the voice models did not download"*) ok "a model failur
 : > "$TMP/uv.log"; fetch_voice_models
 [ "$(tr '\n' ' ' < "$TMP/py.argv")" = "- stt-x voice-y " ] && ok "the seat's ear and voice are the ones fetched" || bad "model args" "$(tr '\n' ' ' < "$TMP/py.argv")"
 
+# ── plan 400 G2: the threads and the installer are settings, not a wrapper script and whatever uv is first ──
+eval "$(fn build_host_argv)"; eval "$(fn answer_language_clause)"
+argv_with() { ( set +u; YMIR_VOICE_TORCH_THREADS="$1"; TTS=kokoro; ANSWER_LANGUAGE=auto; build_host_argv; printf '%s ' "${HOST_ARGV[@]}" ); }
+case "$(argv_with 4)" in *"--torch_num_threads 4 "*) ok "YMIR_VOICE_TORCH_THREADS reaches the engine" ;; *) bad "torch threads" ;; esac
+case "$(argv_with '')" in *torch_num_threads*) bad "unset threads must not be passed" ;; *) ok "unset, the engine keeps its own threads" ;; esac
+case "$(argv_with 'x;rm')" in *torch_num_threads*) bad "a thread count that is no number was passed" ;; *) ok "only a number is passed" ;; esac
+printf '#!/usr/bin/env bash\necho "$*" >> "%s/own-uv.log"\n' "$TMP" > "$TMP/own-uv"; chmod +x "$TMP/own-uv"
+: > "$TMP/uv.log"; YMIR_VOICE_UV="$TMP/own-uv" install_with 0 0 >/dev/null
+{ grep -q '^pip install ' "$TMP/own-uv.log" 2>/dev/null && [ ! -s "$TMP/uv.log" ]; } && ok "YMIR_VOICE_UV names the installer" || bad "own uv was not used"
+
 grep -rq 'test_voice_door_old_card.sh' "$ROOT/bin/gates/checks.d" && ok "the gate runs this test" || bad "not seated in bin/gates/checks.d"
 
 printf '#!/usr/bin/env bash\nexit 0\n' > "$TMP/engine"; chmod +x "$TMP/engine"
