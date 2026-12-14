@@ -667,6 +667,9 @@ PY
              # tries again (the inbox hand is one per head, so a sweep every three minutes does not repeat it).
              held=1
              say "judge-merge: $rid — a live rework errand holds $repo#$n; the items of ${head:0:12} were handed to it and the verdict is left UNSETTLED for the next pass" ;;
+          4) # NO FREE WORKER SLOT (plan 407, plan 338's ceiling): nobody was seated, so nothing is settled
+             held=1
+             say "judge-merge: $rid — every rework slot is taken; the verdict on $repo#$n at ${head:0:12} is left UNSETTLED for the next pass" ;;
           *) say "judge-merge: $rid — the fix step did not seat a worker (exit $_rrc); the items wait for a person" ;;
         esac
         unset _rw _rrc
@@ -678,6 +681,35 @@ PY
       say "judge-merge: $rid — no readable verdict in $report; nothing merges on silence"
       return 0 ;;
   esac
+}
+
+# THE SWEEP READS ONLY OPEN PULL REQUESTS (plan 407, measured on the heart 2026-12-11). A verdict held for a seal
+# (T2) is never settled, so every pass re-read pull requests merged days earlier, several GitHub calls each: a pass
+# took a median of 165 s, and every approval, judge and rework waited behind it. One list per repository now answers
+# which records can still change. Nothing is settled or forgotten here: a closed pull request that is reopened is back
+# in the list and is read again. A list that cannot be read, or that fills its limit, skips nothing.
+declare -A OPEN_PRS=()
+open_prs_of() {  # <owner/repo> → sets OPEN_PRS[repo] once: " 7 9 " or "unknown"
+  local repo="$1" out
+  [ -n "${OPEN_PRS[$repo]:-}" ] && return 0
+  out="$(gh pr list -R "$repo" --state open --limit 200 --json number -q '.[].number' 2>/dev/null)" || { OPEN_PRS[$repo]=unknown; return 0; }
+  if printf '%s\n' "$out" | grep -qvE '^[0-9]*$' || [ "$(printf '%s\n' "$out" | grep -c .)" -ge 200 ]; then
+    OPEN_PRS[$repo]=unknown
+  else
+    OPEN_PRS[$repo]=" $(printf '%s' "$out" | tr '\n' ' ') "
+  fi
+}
+past_acting() {  # <judged record> → 0 when nothing can come of reading it again
+  local side="$1" rid repo n head
+  rid="$(basename "$side" .judged)"; repo="$(meta "$side" repo)"; n="$(meta "$side" pr)"; head="$(meta "$side" head)"
+  [ -n "$repo" ] && [ -n "$n" ] && [ -n "$head" ] || return 1
+  # a verdict not yet logged is read once, open or not, so no round is lost from the record; a settled one is left
+  # to act(), which also knows when a re-seated judge reopens it
+  [ -e "$REVIEWED/$rid.$head.logged" ] && [ ! -e "$REVIEWED/$rid.$head.acted" ] || return 1
+  open_prs_of "$repo"
+  [ "${OPEN_PRS[$repo]}" != unknown ] || return 1
+  case "${OPEN_PRS[$repo]}" in *" $n "*) return 1 ;; esac
+  return 0
 }
 
 case "$ACTION" in
@@ -708,6 +740,7 @@ PY
     command -v gh >/dev/null 2>&1 || { printf 'judge-merge: gh is not on PATH — no verdict can be carried out here\n' >&2; exit 1; }
     for side in "$REVIEWED"/*.judged; do
       [ -r "$side" ] || continue
+      past_acting "$side" && continue
       act "$(basename "$side" .judged)"
     done ;;
   *) printf 'judge-merge: unknown action %s (act|sweep|verdict|lessons)\n' "$ACTION" >&2; exit 2 ;;
