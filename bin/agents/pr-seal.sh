@@ -85,6 +85,12 @@ hoard_state_dir YMIR_STATE_DIR
 # dir, where no `.seal-hold` could ever be found (and no wake ever drained).
 STATE="$YMIR_STATE_DIR"
 ROOT="${BROKK_ROOT_OVERRIDE:-$(CDPATH='' cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do [ "$PWD" = / ] && break; cd ..; done; pwd)}"
+# THE MERGE HELPER COMES FROM THIS SCRIPT'S OWN TREE (2026-12-14), never from $ROOT: $ROOT honours
+# BROKK_ROOT_OVERRIDE, and a stale override sourced an OLD merge-method.sh with no delete_branch_flag
+# ("command not found", the branch kept, and on the seat's road the merge itself skipped) and no MERGE_GH or
+# repo argument (the method read from the wrong repo). The helper ships beside this door: every merge reads
+# this one copy.
+MERGE_METHOD="$SCRIPT_DIR/../forge/merge-method.sh"
 HOLD="$STATE/.seal-hold"
 QUEUE="$STATE/.wake-queue"
 SEEN_DIR="$STATE/pr-seal-seen"
@@ -346,7 +352,7 @@ seal() {
   esac
 
   printf 'sealing[1]{pr,head,sha,checks}:\n  "#%s","%s","%s","%s"\n' "$n" "$head" "$sha" "${ci_v#green:}"
-  if ! (cd "$ROOT" && . "$ROOT/bin/forge/merge-method.sh"; _f="$(merge_flag_for_pr "$n")"; refuse_squash_of_gather "$n" "$_f" && _d="$(delete_branch_flag "$n")" && gh pr merge "$n" "$_f" ${_d:+"$_d"} >/dev/null 2>&1); then
+  if ! (cd "$ROOT" && . "$MERGE_METHOD"; _f="$(merge_flag_for_pr "$n")"; refuse_squash_of_gather "$n" "$_f" && _d="$(delete_branch_flag "$n")" && gh pr merge "$n" "$_f" ${_d:+"$_d"} >/dev/null 2>&1); then
     printf 'seal-failed[1]{pr,detail}:\n  "#%s","gh pr merge did not succeed — nothing was claimed; read the PR and retry by hand"\n' "$n" >&2
     return 1
   fi
@@ -523,8 +529,8 @@ PY
   # 5 · the method, and a written body: never GitHub's default squash text, whose trailers
   #     publish every co-author's mailbox
   local flag subject body
-  flag="$(. "$ROOT/bin/forge/merge-method.sh"; MERGE_GH="$GH" merge_flag_for_pr "$n" "$repo")"
-  if ! (. "$ROOT/bin/forge/merge-method.sh"; MERGE_GH="$GH" refuse_squash_of_gather "$n" "$flag" "$repo"); then
+  flag="$(. "$MERGE_METHOD"; MERGE_GH="$GH" merge_flag_for_pr "$n" "$repo")"
+  if ! (. "$MERGE_METHOD"; MERGE_GH="$GH" refuse_squash_of_gather "$n" "$flag" "$repo"); then
     judged_refuse "$n" "method" "a gathered batch would be squashed" 1; return
   fi
   if [ "$flag" = --merge ]; then subject="Merge pull request #$n from $branch"; else subject="$title (#$n)"; fi
@@ -542,11 +548,8 @@ PY
   # A PR STACKED ON THIS BRANCH IS MOVED FIRST (plan 410): GitHub closes every open PR whose base is deleted, so
   # each is retargeted to this PR's base before the merge deletes the branch; one that cannot be keeps the branch.
   local del
-  # THE HELPER COMES FROM THIS SCRIPT'S OWN TREE (2026-12-14). $ROOT honours BROKK_ROOT_OVERRIDE, and a seat
-  # whose environment carries a stale override sourced an OLD merge-method.sh that has no delete_branch_flag:
-  # "delete_branch_flag: command not found" after every judge-road merge, and the branch was silently kept.
-  # The helper ships beside this door, so it is taken from there.
-  del="$(. "$SCRIPT_DIR/../forge/merge-method.sh"; MERGE_GH="$GH" delete_branch_flag "$n" "$repo")"
+  # the helper is $MERGE_METHOD, from this script's own tree (see its definition at the top)
+  del="$(. "$MERGE_METHOD"; MERGE_GH="$GH" delete_branch_flag "$n" "$repo")"
   if ! "$GH" pr merge "$n" -R "$repo" "$flag" --subject "$subject" --body "$body" \
         --match-head-commit "$sha" ${del:+"$del"} >/dev/null 2>&1; then
     judged_refuse "$n" "merge failed" "gh pr merge did not succeed — nothing is claimed; the next pass re-checks" 4; return
