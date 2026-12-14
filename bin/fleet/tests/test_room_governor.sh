@@ -24,6 +24,7 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/ymir-room.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.org GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.org
 export HOME_SYNC_TRIES=2 XDG_RUNTIME_DIR="$TMP/run" YMIR_ROOM_HOST=alpha
+export XDG_STATE_HOME="$TMP/state" ROOM_HEAT_GAP_S=0
 unset ROOM_THREAD_ID HERDR_PANE_ID YMIR_GOVERNOR YMIR_SEAT
 mkdir -p "$XDG_RUNTIME_DIR"
 
@@ -374,7 +375,6 @@ if [ "$rc" = 3 ] && case "$out" in *"holds new workers"*"elsewhere,beta"*|*"else
   ok "eindri-start refuses to seat on a held machine and names one with room"
 else bad "eindri-start on a held machine" "$rc $(printf '%s' "$out" | tail -5)"; fi
 
-
 # ── 7. a machine row from an older release (no free_cores, no heavy_state) never crashes the pick ─────
 out="$(cd "$ROOT" && python3 -c '
 import importlib.util,sys
@@ -403,6 +403,17 @@ assert d["unmeasured"]==["heat"], d["unmeasured"]
 assert d["unmeasured_hosts"]==[], d["unmeasured_hosts"]'; then
   ok "a held check still names its own unmeasured limits, and lists older-release hosts apart"
 else bad "the host list overwrites the unmeasured limits" "$rc $out"; fi
+
+# ── 10. heat is judged on a window, never on one reading (P-0080) ─────────────
+mkdir -p "$TMP/sys/class/hwmon/hwmon0"; echo k10temp >"$TMP/sys/class/hwmon/hwmon0/name"
+hot_now() {  # <sensor °C> <earlier sample °C> → the temperature the governor judges
+  echo "$(($1 * 1000))" >"$TMP/sys/class/hwmon/hwmon0/temp1_input"
+  python3 -c 'import json,sys,time; json.dump([[time.time()-i*5, float(sys.argv[2])] for i in range(1, 9)], open(sys.argv[1], "w"))' "$TMP/heat.json" "$2"
+  ROOM_SYS="$TMP/sys" YMIR_HEAT_STATE="$TMP/heat.json" ROOM_SAMPLE_S=0 python3 -I "$ROOT/bin/fleet/room_measure.py" \
+    | python3 -c 'import json,sys; d=json.load(sys.stdin); print(int(d["temp_c"]), int(d["temp_now_c"]))'
+}
+out="$(hot_now 96 66)"; [ "$out" = "69 96" ] && ok "a spike among cool samples does not hold (judged 69, read 96)" || bad "spike" "$out"
+out="$(hot_now 96 95)"; [ "$out" = "95 96" ] && ok "a sustained hot window holds (judged 95)" || bad "sustained heat" "$out"
 
 printf '\nroom and governor: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]

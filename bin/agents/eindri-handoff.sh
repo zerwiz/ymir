@@ -74,14 +74,49 @@ meta_get() {  # <meta> <key>… — the first key that has a value (read by the 
   return 0
 }
 
+clear_idle_look() {  # <id> — a seat that ended, closed, or showed work is not between idle looks
+  [ ! -e "$STATE/.$1.handoff-idle" ] || rm -f "$STATE/.$1.handoff-idle" 2>/dev/null || true
+}
+
 mark_seat_done() {  # <meta> — seat_state=done and state=done, added when the line is missing
-  local meta=$1 k
+  local meta=$1 k id
   for k in seat_state state; do
     if grep -q "^$k=" "$meta" 2>/dev/null; then
       sed -i "s/^$k=.*/$k=done/" "$meta" 2>/dev/null || true
     else
       printf '%s=done\n' "$k" >>"$meta" 2>/dev/null || true
     fi
+  done
+  id="${meta##*/}"; clear_idle_look "${id%.meta}"
+}
+
+# ONE LOOK IS NOT A FINISH (P-0034): a seat read idle seconds after seating, or between two turns, was filed as
+# finished and its pane reaped. A seat is judged only when it read idle before, at least this long ago.
+IDLE_SECS="${EINDRI_HANDOFF_IDLE_SECS:-180}"
+case "$IDLE_SECS" in ''|*[!0-9]*) IDLE_SECS=180 ;; esac
+idle_long_enough() {  # <id> <meta> — no fork: the clock and the stamp are read by the shell
+  local mark="$STATE/.$1.handoff-idle" meta=$2 since="" now launched=""
+  [ "$IDLE_SECS" -gt 0 ] || return 0
+  printf -v now '%(%s)T' -1
+  [ -r "$mark" ] && read -r since <"$mark"
+  case "$since" in ''|*[!0-9]*) printf '%s\n' "$now" >"$mark" 2>/dev/null; return 1 ;; esac
+  # A marker left by an earlier seat of the same id is older than this seating: ignore it, start the wait again.
+  launched="$(meta_get "$meta" launched)"
+  case "$launched" in ''|*[!0-9]*) launched="" ;; esac
+  if [ -n "$launched" ] && [ "$since" -lt "$launched" ]; then
+    printf '%s\n' "$now" >"$mark" 2>/dev/null
+    return 1
+  fi
+  [ $((now - since)) -ge "$IDLE_SECS" ] || return 1
+  rm -f "$mark"
+}
+
+clear_orphan_idle_looks() {  # markers whose meta was deleted must not outlive it
+  local f id
+  for f in "$STATE"/.*.handoff-idle; do
+    [ -f "$f" ] || continue
+    id="${f##*/}"; id="${id#.}"; id="${id%.handoff-idle}"
+    [ -f "$STATE/$id.meta" ] || rm -f "$f" 2>/dev/null || true
   done
 }
 
@@ -94,11 +129,11 @@ finished_silently() {  # prints "<id>	<commits>	<pane>" for each silent finish
     # the meta carries `seat_state` (unknown|working|done|failed) and `window` (the pane),
     # NOT `state`/`pane` — a detector reading the wrong keys finds nothing and says nothing
     st="$(meta_get "$meta" seat_state)"
-    case "$st" in done|failed|needs-decision) continue ;; esac
+    case "$st" in done|failed|needs-decision) clear_idle_look "$id"; continue ;; esac
     wt="$(meta_get "$meta" worktree)"
-    [ -n "$wt" ] && [ -d "$wt" ] || continue
+    [ -n "$wt" ] && [ -d "$wt" ] || { clear_idle_look "$id"; continue; }
     pane="$(meta_get "$meta" window pane)"
-    [ -n "$pane" ] || continue
+    [ -n "$pane" ] || { clear_idle_look "$id"; continue; }
     # the pane's own word: an agent that is gone or done, not one still working. herdr is asked once per sweep.
     if [ -z "$panes" ]; then
       panes="$(herdr agent list 2>/dev/null | python3 -c '
@@ -114,8 +149,9 @@ for a in (d.get("result") or {}).get("agents") or []:
     while IFS=$'\t' read -r _p _s; do [ "$_p" = "$pane" ] && { pane_status="$_s"; break; }; done <<<"$panes"
     case "$pane_status" in
       done|idle|"") ;;
-      *) continue ;;
+      *) clear_idle_look "$id"; continue ;;
     esac
+    idle_long_enough "$id" "$meta" || continue
     commits="$(git -C "$wt" rev-list --count origin/main..HEAD 2>/dev/null || echo 0)"
     printf '%s\t%s\t%s\t%s\n' "$id" "$commits" "$pane" "$pane_status"
   done
@@ -177,6 +213,7 @@ case "$ACTION" in
     # so the sweep wakes the seat about the silence as well as about the news.
     # A seat that finished and never said so: file its report from the two facts that
     # are always true (the pane's status and its commits), then let the shelf deliver it.
+    clear_orphan_idle_looks
     while IFS=$'\t' read -r sid scommits spane sstate; do
       [ -n "$sid" ] || continue
       report="$STATE/eindri-reports/$sid.md"
