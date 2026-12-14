@@ -222,6 +222,13 @@ contract:
     door: bin/engine/home-seed.sh
     required: true
     why: "each agent's harness and model — the one file that decides what runs"
+  # The context gauge's budgets (plan 358): the shipped example is used when the home has none, so nothing is owed.
+  - path: config/context-budget.yaml
+    kind: seeded
+    template: .agents/config/context-budget.yaml.example
+    door: bin/engine/home-seed.sh
+    required: false
+    why: "how much each kind of agent may load before its task"
   # The smithy's provider → key-variable table (PR #1028). A STUB: no provider is a default, so the shape ships
   # empty and the factory says how to name one. Absent, no lane is handed a key and the run refuses rather than
   # inventing a provider (RULES/07-A).
