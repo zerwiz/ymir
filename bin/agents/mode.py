@@ -47,7 +47,7 @@ def facts(h: Path) -> dict[str, str]:
         if who.get("display") or who.get("name"):
             out["operator"] = str(who.get("display") or who.get("name"))
     except (OSError, ImportError):
-        pass  # no operator file: the placeholder stays and is reported
+        pass  # no operator file: the {token} stays in the copy and is reported
     try:
         heart = json.loads((h / "hodd" / "data" / "fleet.json").read_text(encoding="utf-8")).get("heart")
         if heart:
@@ -146,6 +146,9 @@ def check(mode: str, h: Path | None, rec: dict) -> list[str]:
 
 
 def main(argv: list[str]) -> None:
+    if argv[:1] in (["-h"], ["--help"]):
+        print(__doc__)
+        return
     verb = argv[0] if argv else "list"
     name = argv[1] if len(argv) > 1 else None
     if verb == "list":

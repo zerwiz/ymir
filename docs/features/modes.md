@@ -18,7 +18,7 @@ bin/agents/mode.sh check sweep          # prove it is whole
 |---|---|---|
 | the runbook | `hodd/docs/runbooks/<mode>.md` | renewed only if you have not edited it |
 | the config | `config/<file>` | never touched |
-| the record of what was installed | `config/modes.json` | updated |
+| the record of what was installed | `modes.json`, beside your config | updated |
 
 `update` runs as part of the nightly renewal, for installed modes only.
 
