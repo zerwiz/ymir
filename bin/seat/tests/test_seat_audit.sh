@@ -16,6 +16,8 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$here/../../.." && pwd)"
 
 T="$(mktemp -d)"
+# the door asks the home's state too (bin/vault/hoard-lib.sh): a throwaway home keeps the real one out
+export YMIR_HOME="$T/ymirhome"; unset YMIR_STATE_DIR
 trap 'rm -rf "$T"' EXIT
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 

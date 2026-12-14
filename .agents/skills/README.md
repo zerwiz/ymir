@@ -47,7 +47,7 @@ skills[36]{skill,does,owner}:
   "maestro-video","the video forge — Maestro over REST: t2v, i2v, music, voice, and the provision road for a seat","volundr"
   "veil-arm","the arm contract — report with an id, RECEIVED/ACCEPTED/REWORK back, steer any agent (Hermes too)","brokk"
   "andhrimnir-tokens","token optimisation and token audits — cost per task, the prefix each seat loads, cache hits, duplicate seats, model per task","andhrimnir"
-  "gna-arm-eindri-dispatch","the helm, the arm and Eindri — who holds the arm, what a non-holder may do, dispatch from Cloudroom and across machines, one dispatcher per errand","brokk"
+  "gna-arm-eindri-dispatch","the helm, the arm and Eindri — who holds the arm, what a non-holder may do, Cloudroom threads send Cloudroom children (never herdr), across machines, one dispatcher per errand","brokk"
 ```
 
 The control-plane UI guide is not a standalone skill: **hlidskjalf-ui** and its

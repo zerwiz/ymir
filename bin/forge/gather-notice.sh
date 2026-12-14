@@ -22,7 +22,8 @@
 #
 # Env (all optional):
 #   GATHER_NOTICE_STATE    the state dir (default: the home's state, via bin/vault/hoard-lib.sh)
-#   GATHER_NOTICE_REPO     the checkout whose branches are gathered (default: this tree's main checkout)
+#   GATHER_NOTICE_REPO     the checkout whose branches are gathered (default: this tree's main checkout;
+#                          from a release, the project clone — bin/forge/release-clone-lib.sh)
 #   GATHER_NOTICE_REMOTE   the remote (default origin)
 #   GATHER_NOTICE_BASE     the base branch (default main)
 #   GATHER_NOTICE_DRY     1 = print the notice, queue nothing (tests)
@@ -116,6 +117,20 @@ REMOTE="${GATHER_NOTICE_REMOTE:-origin}"
 BASE="${GATHER_NOTICE_BASE:-main}"
 COMMON="$(git -C "$HERE" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
 REPO="${GATHER_NOTICE_REPO:-$( [ -n "$COMMON" ] && dirname "$COMMON" || printf '%s' "$HERE" )}"
+# A release is not the project (2026-12-14, bin/forge/release-clone-lib.sh): run from the pin, this tree is a
+# clone made to RUN with no eindri/<id> branch, so no batch ever read as gatherable. Read the project clone, or
+# say which directory was refused (a notice is not an error: exit 0 either way).
+if [ -z "${GATHER_NOTICE_REPO:-}" ] && [ -r "$SCRIPT_DIR/release-clone-lib.sh" ]; then
+  . "$SCRIPT_DIR/release-clone-lib.sh"
+  if release_clone_is_release "$REPO"; then
+    _clone="$(release_clone_for "$REPO" "$HERE")" || _clone=""
+    if [ -z "$_clone" ]; then
+      [ "$CHECK" = 1 ] && printf 'gather-notice: %s is a release (the pin), not the project clone — set GATHER_NOTICE_REPO=<the clone>\n' "$REPO"
+      exit 0
+    fi
+    REPO="$_clone"; unset _clone
+  fi
+fi
 
 gatherable=""     # ids whose eindri/<id> branch exists here and is not yet on the base
 shipped=0

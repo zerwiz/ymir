@@ -204,6 +204,26 @@ class Lifecycle(unittest.TestCase):
             self.assertEqual(self.state("update")["state"], "updated")
         self.assertEqual(len(list((self.home / "toy" / "releases").iterdir())), 3)
 
+    def test_prune_spares_a_release_a_process_runs_from(self):
+        self.state("install")
+        rel = self.home / "toy" / "releases"
+        first = next(rel.iterdir())
+        live = subprocess.Popen(["sleep", "30"], cwd=first)
+        try:
+            self.assertIn(first.name, apps.releases_in_use(rel))
+            for v in range(2, 7):
+                (self.repo / "VERSION").write_text(f"{v}\n")
+                self.commit(f"v{v}")
+                self.assertEqual(self.state("update")["state"], "updated")
+            self.assertTrue(first.is_dir(), "a release a live process runs from was pruned")
+        finally:
+            live.kill()
+            live.wait()
+        (self.repo / "VERSION").write_text("7\n")
+        self.commit("v7")
+        self.state("update")
+        self.assertFalse(first.is_dir(), "once nothing runs from it, the old release is pruned")
+
     def test_state_survives_remove(self):
         self.state("install")
         state = Path(os.environ["XDG_STATE_HOME"]) / "toy" / "state.txt"

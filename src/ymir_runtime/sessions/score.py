@@ -1,12 +1,14 @@
 """`score` — julia, through the vendored jev client, gives every unscored failure a cause and a risk.
 
 julia is a local decision model on the CPU or GPU of the operator's own rail: one forward pass, no paid
-API. Its door is `JEV_LOCAL_URL` (…/v1/systemone), its key `JEV_LOCAL_API_KEY` (env, else hoard).
+API. Its door is `JEV_LOCAL_URL` (…/v1/systemone), its key `JEV_LOCAL_API_KEY`, else the rail's
+`LLAMA_SWAP_API_KEY`. All three: env, else hoard, so a machine without its own rail names another's once.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 from typing import Callable, Mapping
@@ -50,15 +52,22 @@ def jev_scorer(env: Mapping[str, str]) -> Callable[[list[dict]], list[dict]]:
         runtime = typescript_runtime(env)
         child = {**env, "JEV_BACKEND": env.get("JEV_BACKEND") or "local"}
         if child["JEV_BACKEND"] == "local":
-            key = secret(env, "JEV_LOCAL_API_KEY")
+            url = secret(env, "JEV_LOCAL_URL")
+            if url:
+                child["JEV_LOCAL_URL"] = url
+            key = secret(env, "JEV_LOCAL_API_KEY") or secret(env, "LLAMA_SWAP_API_KEY")
             if key:
                 child["JEV_LOCAL_API_KEY"] = key
         request = json.dumps({"causes": CAUSES, "risks": RISKS, "items": items})
-        done = subprocess.run([runtime, str(SCRIPT)], input=request, env=child, capture_output=True, text=True,
-                              timeout=1800, check=False)
+        try:
+            done = subprocess.run([runtime, str(SCRIPT)], input=request, env=child, capture_output=True,
+                                  text=True, timeout=1800, check=False)
+        except subprocess.TimeoutExpired as error:
+            raise ScanError(f"julia did not answer within {int(error.timeout)} seconds") from error
         verdicts = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
         if done.returncode != 0 and not verdicts:
-            errors = [line for line in done.stderr.splitlines() if "Error" in line]
+            # The thrown error's own line, not the source line the runtime prints above the stack.
+            errors = [line.strip() for line in done.stderr.splitlines() if re.match(r"\s*(\w*Error|error):", line)]
             raise ScanError(f"julia did not answer: {(errors or [done.stderr.strip()])[0][:300]}. "
                             "Set JEV_LOCAL_URL to a rail that serves julia-1.")
         return verdicts

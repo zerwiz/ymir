@@ -29,6 +29,9 @@ CREATE TABLE IF NOT EXISTS agent_sessions.class_ticket (
   cause_class text PRIMARY KEY, ticket_id text NOT NULL, created timestamptz NOT NULL DEFAULT now()
 );
 
+-- The last day the ticket was told the class's counts, so a re-run the same day says nothing twice.
+ALTER TABLE agent_sessions.class_ticket ADD COLUMN IF NOT EXISTS noted date NOT NULL DEFAULT current_date;
+
 CREATE TABLE IF NOT EXISTS agent_sessions.lesson (
   cause_class text NOT NULL, day date NOT NULL DEFAULT current_date, content text NOT NULL,
   PRIMARY KEY (cause_class, day)

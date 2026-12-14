@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[93]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[94]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "check-rollup.py","'''check-rollup.py — one row per check name: the newest, which is the row GitHub shows.","tool","wired","keep",6,179,"unproven","own"
   "conflict-errand.md","conflict-errand.md — the brief a SMITH is handed when a PR cannot merge (plan 203 + 206 §12).","data","wired","keep",1,56,"-","-"
   "delivery-queue.py","card:","tool","wired","keep",1,216,"unproven","own"
@@ -37,11 +37,11 @@ bin[93]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "exec-bits.sh","exec-bits.sh — a new door leaves the errand executable, or the errand says so before the push.","tool","wired","keep",2,62,"unproven","own"
   "finding-log.sh","--help is answered before anything runs (bin/gates/help-line.py)","tool","wired","keep",1,69,"unproven","stamped"
   "finding-tally.sh","--help is answered before anything runs (bin/gates/help-line.py)","tool","wired","keep",1,145,"unproven","stamped"
-  "gather-notice.sh","gather-notice.sh — when the LAST errand of a batch finishes, the helm is told to gather it.","tool","wired","keep",3,186,"unproven","own"
-  "gather.sh","gather.sh — gather a batch of errand branches into ONE push and ONE PR.","tool","tested","keep",20,394,"tested","own"
-  "gh","smith-gh — the `gh` a SMITH sees: everything reads, and nothing ships.","tool","tested","keep",826,183,"tested","forwards"
+  "gather-notice.sh","gather-notice.sh — when the LAST errand of a batch finishes, the helm is told to gather it.","tool","wired","keep",4,201,"unproven","own"
+  "gather.sh","gather.sh — gather a batch of errand branches into ONE push and ONE PR.","tool","tested","keep",21,417,"tested","own"
+  "gh","smith-gh — the `gh` a SMITH sees: everything reads, and nothing ships.","tool","tested","keep",827,183,"tested","forwards"
   "github-deploy.sh","github-deploy.sh — zero-trust deploys (W0035).","tool","wired","keep",0,96,"unproven","own"
-  "github-reach-lib.sh","github-reach-lib.sh — a GitHub call that rides out an address that does not answer (2026-12-13).","lib","wired","keep",6,106,"unproven","-"
+  "github-reach-lib.sh","github-reach-lib.sh — a GitHub call that rides out an address that does not answer (2026-12-13).","lib","tested","keep",6,106,"tested","-"
   "gjallarhorn-expose.sh","gjallarhorn-expose.sh — put EVERY app on its own public hostname (Gjallarhorn).","tool","wired","keep",0,152,"unproven","own"
   "gjallarhorn-notify.sh","gjallarhorn-notify.sh — the horn (W0036).","tool","wired","keep",1,73,"unproven","own"
   "gjallarhorn-publish.py","'''gjallarhorn-publish — put an app on a public name BEHIND the hall's login, by config alone.","tool","wired","keep",2,347,"unproven","own"
@@ -76,6 +76,7 @@ bin[93]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "pr-watch.sh","pr-watch.sh — TELL HIM a PR arrived.","tool","wired","keep",1,121,"unproven","stamped"
   "queue-warden.sh","queue-warden.sh — PR HYGIENE: five open at most, the stale ones named, a conflicting branch","tool","wired","keep",3,436,"unproven","own"
   "reap.sh","card:","tool","tested","keep",28,389,"tested","own"
+  "release-clone-lib.sh","release-clone-lib.sh — a RELEASE is not the project (2026-12-14).","lib","tested","keep",3,36,"tested","-"
   "release-npm.sh","release-npm.sh — `ymir release npm <version>`: the npm runbook as one door (plan 365 phase 5).","tool","wired","keep",1,89,"unproven","stamped"
   "repair-errand.md","repair-errand.md — the brief a SMITH is handed when a verdict refuses a PR (plan 206 §12.1).","data","wired","keep",2,73,"-","-"
   "review-mend.sh","review-mend.sh — the refusal becomes a router (plan 233 §13/13a/13b)","tool","wired","keep",1,200,"unproven","own"
@@ -93,7 +94,7 @@ bin[93]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "stranded.py","'''stranded.py — the delivery keeper's eye and hand on work that never reached a remote.","tool","wired","keep",2,299,"unproven","own"
   "test_check_rollup.sh","test_check_rollup.sh — the newest check row per (workflow, name) is the one judged (2026-12-12).","tool","wired","keep",1,86,"unproven","-"
   "test_delivery_queue.sh","test_delivery_queue.sh — the delivery keeper's read-only views (plan 391, phases 1 and 4).","tool","wired","keep",2,73,"unproven","-"
-  "test_gather_notice.sh","test_gather_notice.sh — the LAST errand of a batch calls the gather.","tool","wired","keep",1,136,"unproven","-"
+  "test_gather_notice.sh","test_gather_notice.sh — the LAST errand of a batch calls the gather.","tool","wired","keep",1,167,"unproven","-"
   "test_github_reach.sh","test_github_reach.sh — the house rides out a GitHub address that does not answer (2026-12-13).","tool","wired","keep",0,224,"unproven","-"
   "test_gjallarhorn_no_hall.sh","test_gjallarhorn_no_hall.sh — a tunnel never publishes a hall.","tool","wired","keep",1,80,"unproven","-"
   "test_gjallarhorn_publish.sh","test_gjallarhorn_publish.sh — an app is published only behind the hall's login.","tool","wired","keep",0,123,"unproven","-"
@@ -123,8 +124,8 @@ bin[93]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "worktree-reap.py","'''worktree-reap.py — the road that made a worktree is the road that reaps it (plan 339.4).","tool","wired","keep",7,621,"unproven","own"
   "yggdrasil.sh","yggdrasil.sh — the worktree manager (Yggdrasil, the world-tree).","tool","tested","keep",12,233,"tested","own"
 
-**Tally.** verdict: wired=85, tested=8
+**Tally.** verdict: wired=84, tested=10
 
-**Tally.** disposition: keep=91, migrate → src/ymir_runtime/landed.py=1, migrate → src/ymir_runtime/sessions/ship.py=1
+**Tally.** disposition: keep=92, migrate → src/ymir_runtime/landed.py=1, migrate → src/ymir_runtime/sessions/ship.py=1
 
-**Tally.** state: unproven=83, tested=8, -=2
+**Tally.** state: unproven=82, tested=10, -=2

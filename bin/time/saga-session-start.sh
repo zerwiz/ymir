@@ -533,9 +533,6 @@ if items:
   return 0
 }
 
-# `--print-arm` prints the arm line and nothing else: a door a test can call, so the dead-lease rule is proved where
-# it lives instead of being asserted against a whole session digest (measured 2026-12-10: the test could not reach
-# the line it guarded, and a test that cannot reach its subject is not a test).
 print_head() {
   printf 'Sága · the short head%s · %s · home=%s · realm=%s\n' \
     "$([ "${PAGE:-0}" = 1 ] && printf ' (read-only page)' || true)" "$(sol_now utc)" "$BROKK_HOME" "$REALM"
@@ -584,13 +581,11 @@ while [ $# -gt 0 ]; do
     --full|--all|full) MODE=full; shift ;;
     --list|list) MODE=list; shift ;;
     --check|check) MODE=check; shift ;;
-    --print-arm) MODE=printarm; shift ;;
     --section) SECTION="${2-}"; MODE=section; [ $# -ge 2 ] && shift 2 || shift ;;
     --section=*) SECTION="${1#--section=}"; MODE=section; shift ;;
     *) printf 'error: unknown argument %s\nhelp: saga-session-start.sh [--head|--page|--section <name>|--list|--check|--full]\n' "$1" >&2; exit 2 ;;
   esac
 done
-if [ "${MODE:-}" = printarm ]; then head_arm; exit 0; fi
 
 case "$MODE" in
   list)

@@ -52,3 +52,7 @@ in Cloudroom, fleet wide. Three faults were measured that day, and the skill had
 - The engine road (`--id`, `src/ymir_runtime/`) already gates on the server, not on `HERDR_ENV`.
 - The sender of a dispatch from a thread is whatever `sender.sh` proves. The skill tells the thread to pass
   `--sender`.
+
+## CHANGE LOG
+
+- **2026-12-14** — the heart's PR loop, landing this through #1169: the skill and its README row reached main first, through #1161 and #1167. Main's newer text is kept, which says a Cloudroom thread sends Cloudroom children. This branch now lands only the `eindri-start.sh` change for units and cron, and its test. The test sets `YMIR_GOVERNOR=off`, because main's governor (#1149) would otherwise refuse a held test machine.
