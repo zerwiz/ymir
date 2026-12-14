@@ -1412,22 +1412,26 @@ def rescue(r: dict, machine: str, reg: Registry, apply: bool, out: list[str]) ->
             branch, n = f"{base_name}-{n}", n + 1
     sha, rescued_sha, pushed = head, "", []
     if take or ahead:
-        import tempfile
-        fd, idx = tempfile.mkstemp(prefix="ledger-rescue-index.")
-        os.close(fd)
-        os.unlink(idx)
-        env = {"GIT_INDEX_FILE": idx}
-        try:
-            ok = (not head or git(path, "read-tree", head, env=env)[0] == 0) and \
-                 git(path, "add", "-A", "--", *take, env=env, timeout=300)[0] == 0
-            tree = git(path, "write-tree", env=env)[1].strip() if ok else ""
-            args = ["commit-tree", tree, "-m", f"cleanup: rescue uncommitted work from {where} ({date})"]
-            if head:
-                args[2:2] = ["-p", head]
-            sha = git(path, *args, timeout=60)[1].strip() if tree else ""
-        finally:
-            if os.path.exists(idx):
-                os.unlink(idx)
+        # A commit over a temporary index only when there are files to take: `git add -A --` with NO paths stages the
+        # whole working tree, held-back files included (judge of #1148, round 5). With only unpushed commits, HEAD is
+        # pushed as it is.
+        if take:
+            import tempfile
+            fd, idx = tempfile.mkstemp(prefix="ledger-rescue-index.")
+            os.close(fd)
+            os.unlink(idx)
+            env = {"GIT_INDEX_FILE": idx}
+            try:
+                ok = (not head or git(path, "read-tree", head, env=env)[0] == 0) and \
+                     git(path, "add", "-A", "--", *take, env=env, timeout=300)[0] == 0
+                tree = git(path, "write-tree", env=env)[1].strip() if ok else ""
+                args = ["commit-tree", tree, "-m", f"cleanup: rescue uncommitted work from {where} ({date})"]
+                if head:
+                    args[2:2] = ["-p", head]
+                sha = git(path, *args, timeout=60)[1].strip() if tree else ""
+            finally:
+                if os.path.exists(idx):
+                    os.unlink(idx)
         if not sha:
             out.append(f"  FAILED to build the rescue commit in {path}; nothing changed, it is kept")
             return False

@@ -56,6 +56,13 @@ git init -q --bare "$T/pub.git"; git -C "$T/seed" push -q "$T/pub.git" main
 git clone -q "$T/pub.git" "$HOME/work/pubcopy" 2>/dev/null
 f1="$(git -C "$HOME/work/pubcopy" ls-files | head -n1)"; echo changed >>"$HOME/work/pubcopy/$f1"; echo mine >"$HOME/work/pubcopy/untracked.txt"
 old "$HOME/work/pubcopy"; old "$HOME/CodeP/secretproj"
+# the judge of #1148 (round 5): only unpushed commits plus a held-back file — no temp-index commit may sweep it in
+git clone -q "$T/pub.git" "$HOME/work/pubahead" 2>/dev/null
+echo c >"$HOME/work/pubahead/committed-pub.txt"; git -C "$HOME/work/pubahead" add committed-pub.txt
+git -C "$HOME/work/pubahead" commit -q -m ahead; echo u >"$HOME/work/pubahead/untracked-pub.txt"; old "$HOME/work/pubahead"
+git clone -q "$T/origin.git" "$HOME/work/privahead" 2>/dev/null
+echo c >"$HOME/work/privahead/committed-priv.txt"; git -C "$HOME/work/privahead" add committed-priv.txt
+git -C "$HOME/work/privahead" commit -q -m ahead; echo 'TOKEN=x' >"$HOME/work/privahead/.env"; old "$HOME/work/privahead"
 # the judge of #1148: a copy of a public project whose ONLY work is one untracked file. The rescue may carry nothing,
 # so it must push no cleanup branch, ask for no pull request, and mark no rescue — and the copy must stay named.
 git init -q --bare "$T/pubonly.git"; git -C "$T/seed" push -q "$T/pubonly.git" main
@@ -181,12 +188,18 @@ git --git-dir="$T/origin.git" for-each-ref --format='%(refname)' 'refs/heads/cle
   && GIT_OPTIONAL_LOCKS=0 git -C "$HOME/work/dirty-wt" status --porcelain | grep -q "d.txt"; ok "the rescued copy is untouched: same branch, same uncommitted files" $?
 py "r=R['$(real "$HOME/work/dirty-wt")']; assert r['rescued']['branch'].startswith('cleanup/') and r['rescued']['sha']"; ok "the rescue is recorded" $?
 git --git-dir="$T/origin.git" for-each-ref --format='%(refname)' 'refs/heads/cleanup/*' | grep -q -- "-seat-a"; ok "a private remote's rescue branch names the machine" $?
-pref="$(git --git-dir="$T/pub.git" for-each-ref --format='%(refname)' 'refs/heads/cleanup/*' | head -n1)"
-[ "$pref" = "refs/heads/cleanup/$(date -u +%F)" ] || [ "$pref" = "refs/heads/cleanup/$(date +%F)" ]; ok "a public remote's rescue branch names no machine ($pref)" $?
+pref="refs/heads/$(py "print(R['$(real "$HOME/work/pubcopy")']['rescued']['branch'])")"
+case "$pref" in refs/heads/cleanup/*seat-a*) false ;; refs/heads/cleanup/2*) true ;; *) false ;; esac; ok "a public remote's rescue branch names no machine ($pref)" $?
 ! git --git-dir="$T/pub.git" log -1 --format=%B "$pref" | grep -q "seat-a"; ok "a public remote's rescue commit names no machine" $?
 git --git-dir="$T/pub.git" ls-tree -r --name-only "$pref" | grep -qx "untracked.txt"; [ $? = 1 ]; ok "no untracked file pushed to a public remote" $?
 git --git-dir="$T/pub.git" diff --quiet main "$pref" -- "$f1"; [ $? = 1 ]; ok "the tracked change still reaches the public remote" $?
 [ -f "$HOME/work/pubcopy/untracked.txt" ] && [ -f "$HOME/CodeP/secretproj/notes.txt" ]; ok "held-back and confidential work stays on disk" $?
+pubtree="$(git --git-dir="$T/pub.git" for-each-ref --format='%(refname)' 'refs/heads/cleanup/*' | while read -r ref; do git --git-dir="$T/pub.git" ls-tree -r --name-only "$ref"; done)"
+printf '%s\n' "$pubtree" | grep -qx committed-pub.txt && ! printf '%s\n' "$pubtree" | grep -qx untracked-pub.txt
+ok "public: the unpushed commit is rescued, the untracked file is not swept in (judge of #1148)" $?
+privtree="$(git --git-dir="$T/origin.git" for-each-ref --format='%(refname)' 'refs/heads/cleanup/*' | while read -r ref; do git --git-dir="$T/origin.git" ls-tree -r --name-only "$ref"; done)"
+printf '%s\n' "$privtree" | grep -qx committed-priv.txt && ! printf '%s\n' "$privtree" | grep -qx .env
+ok "private: the unpushed commit is rescued beside a held-back .env, and .env is not pushed (judge of #1148)" $?
 bash "$P" clean >"$T/again"; grep -q "keep .*dirty-wt — its work was rescued" "$T/again"; ok "a rescued copy is not rescued twice" $?
 git --git-dir="$T/pubonly.git" for-each-ref 'refs/heads/cleanup/*' | grep -q .; [ $? = 1 ] \
   && [ -z "$(git --git-dir="$T/pubonly.git" for-each-ref --format='%(refname)' refs/heads/cleanup)" ]; ok "a rescue that carried nothing pushed no cleanup branch (judge of #1148)" $?
