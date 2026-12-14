@@ -389,6 +389,17 @@ torch.hub.load("snakers4/silero-vad:master", "silero_vad", trust_repo=True, skip
 PY
 }
 
+# The engine starts with HF_HUB_OFFLINE=1, so an ear checkpoint this machine never fetched kills it at start
+# (2026-12-14: two seats installed with `small.en` met the default `small`). Look first; fetch it once if missing.
+ensure_stt_model() {
+  [ "$STT" = faster-whisper ] && [ -x "$VENV/bin/python" ] && [ ! -d "$STT_MODEL" ] || return 0
+  "$VENV/bin/python" -c 'import sys; from faster_whisper import download_model; download_model(sys.argv[1], local_files_only=True)' \
+    "$STT_MODEL" >/dev/null 2>&1 && return 0
+  say "fetching the ear model $STT_MODEL (once)"
+  "$VENV/bin/python" -c 'import sys; from faster_whisper import download_model; download_model(sys.argv[1])' "$STT_MODEL" >/dev/null 2>&1 \
+    || { err "error: the ear model $STT_MODEL is not on this machine and did not download"; return 1; }
+}
+
 # --- commands ---------------------------------------------------------------
 
 # may the engine be raised here, now? The gate asks before it wakes anything: "ok card", "ok cpu", or "no <why>"
@@ -466,7 +477,10 @@ cmd_status() {
   else printf '  "mouth","%s · %s · %s"\n' "$TTS" "$TTS_VOICE" "$mouth"; fi
   printf '  "gate","%s"\n' "$gate"
   printf '  "answers in","%s"\n' "$ANSWER_LANGUAGE"
-  printf '  "answers now","%s"\n' "$([ -n "$host" ] && host_answers_on "$host" && echo 'yes (on the host seat)' || echo no)"
+  local now=no
+  if [ -n "$host" ] && host_answers_on "$host"; then now='yes (on the host seat)'
+  elif [ "${gate%% *}" = up ]; then now='asleep — the gate wakes it on connect'; fi
+  printf '  "answers now","%s"\n' "$now"
   [ -n "${eng:-}" ] || return 1
   return 0
 }
@@ -564,6 +578,7 @@ cmd_host() {
     return 0
   fi
   mkdir -p "$STATE_DIR"
+  ensure_stt_model || return 1
   # STOP BEFORE RAISING (2026-12-05). The proxy is PartOf the engine, so stopping the engine stops the proxy. The
   # proxy used to be raised FIRST and then the old unit stopped — which killed the proxy that had just been raised,
   # and the engine's warm-up then met a closed door ("APIConnectionError: Connection error" at start-up).

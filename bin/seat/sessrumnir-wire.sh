@@ -1,27 +1,30 @@
 #!/usr/bin/env bash
 # sessrumnir-wire.sh — the seat wire: talk to a Sessrúmnir seat, and read its last answer.
 #
-# Sessrúmnir (apps/sessrumnir) is the desktop seat over the pi and omp agents. Its
-# headless shell already serves a bridge on one port, and a bridge call is
-# `POST /api/<channel>`. Until now no door spoke those channels, so a voice or an
-# agent could see a worker in herdr but had no way to reach a seat someone opened by
-# hand — the gap plan 231 names ("rödd have no tools to talk to eindris … why cant
-# rödd talk to … the eindris in herdr").
+# Sessrúmnir is the desktop seat over the pi and omp agents. The RUNNING app serves its
+# session door: a Unix socket in its own config folder, readable by its user alone, where a
+# line is posted into a named session and read back (plan 231: a voice or an agent reaches
+# a session someone opened by hand). With no socket, the headless web shell's bridge
+# (`POST /api/<channel>`) is tried as before.
 #
-#   sessrumnir-wire.sh seats                     every seat the shell holds, and its state
-#   sessrumnir-wire.sh send <seat|active> <line> one line into that seat's own session
-#   sessrumnir-wire.sh read [<seat|active>] [--chars N]  the last answer it gave
-#   sessrumnir-wire.sh status                    is the shell answering at all
-#   sessrumnir-wire.sh --self-test               prove all three verbs against a fixture
+#   sessrumnir-wire.sh seats                     every running session (with the bridge: every seat)
+#   sessrumnir-wire.sh send <session> [--from "<who>"] <line>   one stamped line into that session
+#   sessrumnir-wire.sh read [<session>] [--chars N]  the last answer it gave
+#   sessrumnir-wire.sh status                    is the app answering at all
+#   sessrumnir-wire.sh --self-test               prove the verbs against fixtures
 #
-# THE SHELL IS THE AUTHORITY, AND ITS SILENCE IS SAID PLAINLY. A seat only answers
-# while the app is running; when nothing answers this door refuses with the address it
-# tried and the one command that raises the shell. It never reports a line as sent when
-# nobody received it (the false green this house has paid for twice).
+# A session is named by its name, its id, or its workspace's name; `active` is the bridge's.
+# EVERY LINE IS STAMPED with who sent it (bin/agents/msg-origin.sh; --from or YMIR_MSG_FROM).
 #
-# Exit: 0 done · 3 the shell is not answering · 2 usage · 1 the door itself failed.
+# THE APP IS THE AUTHORITY, AND ITS SILENCE IS SAID PLAINLY. When nothing answers this door
+# refuses with the address it tried. It never reports a line as sent when nobody received it.
+#
+# Env: SESSRUMNIR_DOOR (the socket; default ~/.config/sessrumnir/session-door.sock) ·
+# SESSRUMNIR_BRIDGE / SESSRUMNIR_PORT (the web shell, default loopback 3890).
+#
+# Exit: 0 done · 3 nothing is answering · 2 usage · 1 the door itself failed.
 set -u
-VERSION="1.0.0"
+VERSION="1.1.0"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do
@@ -38,6 +41,61 @@ CHARS_DEFAULT="${SESSRUMNIR_WIRE_CHARS:-900}"
 
 EXIT_NO_SHELL=3
 EXIT_USAGE=2
+
+. "$ROOT/bin/agents/msg-origin.sh"
+
+# Rule 07 — one documented default: the app's own config folder. Read at call time.
+door_path() { printf '%s' "${SESSRUMNIR_DOOR:-${XDG_CONFIG_HOME:-$HOME/.config}/sessrumnir/session-door.sock}"; }
+door_open() { [ -S "$(door_path)" ]; }
+
+# _door <verb> [session] [from] [text-or-chars] → the reply rendered; exit 3 when nobody listens.
+_door() {
+  python3 - "$(door_path)" "$TIMEOUT" "$@" <<'PY'
+import json, socket, sys
+path, timeout, verb = sys.argv[1], float(sys.argv[2]), sys.argv[3]
+rest = sys.argv[4:] + ["", "", ""]
+request = {"verb": "sessions" if verb in ("seats", "status") else verb, "session": rest[0]}
+if verb == "send":
+    request.update({"from": rest[1], "text": rest[2]})
+if verb == "read":
+    request["chars"] = int(rest[1] or 0)
+try:
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(timeout)
+        s.connect(path)
+        s.sendall((json.dumps(request) + "\n").encode())
+        raw = b""
+        while not raw.endswith(b"\n"):
+            chunk = s.recv(65536)
+            if not chunk:
+                break
+            raw += chunk
+    d = json.loads(raw)
+except (OSError, ValueError) as error:
+    print(f'sessrumnir-wire[1]{{state,door,why}}:\n  "no app","{path}","nothing answered there: {error}"', file=sys.stderr)
+    raise SystemExit(3)
+q = lambda v: '"' + str(v if v is not None else "").replace('"', "'") + '"'
+if not d.get("ok"):
+    print(f'sessrumnir-wire[1]{{verb,failed}}:\n  {q(verb)},{q(d.get("error"))}', file=sys.stderr)
+    raise SystemExit(1)
+if verb == "status":
+    print(f'sessrumnir-wire[1]{{state,door,sessions}}:\n  "up",{q(path)},"{len(d["sessions"])}"')
+elif verb == "seats":
+    print(f'sessrumnir-wire[{len(d["sessions"])}]{{session,id,workspace,busy,active}}:')
+    for row in d["sessions"]:
+        print("  " + ",".join(q(v) for v in (row.get("name"), row.get("sessionId"), row.get("workspace"),
+                                                "yes" if row.get("busy") else "no", "yes" if row.get("active") else "no")))
+elif verb == "send":
+    print(f'sessrumnir-wire[1]{{session,state,line}}:\n  {q(d.get("session"))},{q(d.get("state"))},{q(d.get("line"))}')
+else:
+    text = (d.get("answer") or "").strip()
+    if not text:
+        print('sessrumnir-wire[1]{state,detail}:\n  "no answer","that session has no answer yet"')
+    else:
+        print(f'sessrumnir-wire[1]{{session,busy,asked}}:\n  {q(d.get("session"))},{q("yes" if d.get("busy") else "no")},{q(d.get("asked"))}')
+        print(text)
+PY
+}
 
 usage() { sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; }
 
@@ -75,6 +133,7 @@ _assert_ok() {  # <code> <body> <what>
 }
 
 verb_status() {
+  if door_open; then _door status; return; fi
   local out code
   out="$(_post 'workspace:get-active' '[]')"
   code="${out%%$'\n'*}"; out="${out#*$'\n'}"
@@ -89,6 +148,7 @@ print("active: %s" % (d.get("name") or d.get("id") or "none"))
 }
 
 verb_seats() {
+  if door_open; then _door seats; return; fi
   local out code
   out="$(_post 'seat:list' '[]')"
   code="${out%%$'\n'*}"; out="${out#*$'\n'}"
@@ -111,8 +171,12 @@ for s in seats:
 
 verb_send() {
   local seat="${1:-}"; shift || true
+  if [ "${1:-}" = --from ]; then local YMIR_MSG_FROM="${2:-}"; shift 2 || die "--from needs a sender"; fi
   local line="${*:-}"
-  [ -n "$seat" ] && [ -n "$line" ] || die "send needs a seat and one line"
+  [ -n "$seat" ] && [ -n "$line" ] || die "send needs a session and one line"
+  local from; from="$(msg_origin)"
+  if door_open; then _door send "$seat" "$from" "$line"; return; fi
+  line="[from $from] $line"
   local out code
   out="$(_post 'seat:prompt' "$(python3 -c 'import json,sys;print(json.dumps([sys.argv[1],sys.argv[2]]))' "$seat" "$line")")"
   code="${out%%$'\n'*}"; out="${out#*$'\n'}"
@@ -128,6 +192,7 @@ verb_read() {
       *) seat="${1:-active}"; shift ;;
     esac
   done
+  if door_open; then _door read "$seat" "$chars"; return; fi
   local out code
   out="$(_post 'seat:last-answer' "$(python3 -c 'import json,sys;print(json.dumps([sys.argv[1],int(sys.argv[2])]))' "$seat" "$chars")")"
   code="${out%%$'\n'*}"; out="${out#*$'\n'}"
@@ -191,6 +256,7 @@ PY
   done
 
   SESSRUMNIR_BRIDGE="http://127.0.0.1:$port"
+  local SESSRUMNIR_DOOR="$tmp/none.sock"
   local out
   out="$(verb_status 2>&1)" || rc=1
   case "$out" in *'"up"'*) printf '  ok   status answers the bridge\n' ;; *) printf '  not ok status answers the bridge: %s\n' "$out"; rc=1 ;; esac
@@ -207,7 +273,32 @@ PY
     || { printf '  not ok a silent shell is refused (got exit %s)\n' "$code"; rc=1; }
   case "$out" in *"nothing answered"*) printf '  ok   the refusal says the shell is not answering, and names the door\n' ;; *) printf '  not ok the refusal says why\n'; rc=1 ;; esac
 
-  SESSRUMNIR_BRIDGE="http://127.0.0.1:$port"
+  # the running app's socket: a stand-in that echoes what it was asked
+  cat > "$tmp/door.py" <<'PY'
+import json, socket, sys
+s = socket.socket(socket.AF_UNIX); s.bind(sys.argv[1]); s.listen()
+while True:
+    c, _ = s.accept()
+    d = json.loads(c.makefile().readline())
+    if d["verb"] == "send":
+        out = {"ok": True, "session": d["session"], "state": "read back", "line": "[from %s] %s" % (d["from"], d["text"])}
+    elif d["verb"] == "read":
+        out = {"ok": True, "session": d["session"], "busy": False, "asked": "q", "answer": "the app's answer"}
+    else:
+        out = {"ok": True, "sessions": [{"name": "ledger", "sessionId": "s1", "workspace": "proj", "active": True}]}
+    c.sendall((json.dumps(out) + "\n").encode()); c.close()
+PY
+  SESSRUMNIR_DOOR="$tmp/app.sock"
+  python3 "$tmp/door.py" "$SESSRUMNIR_DOOR" & local dpid=$!
+  i=0; while [ "$i" -lt 30 ] && ! door_open; do i=$((i+1)); sleep 0.1; done
+  out="$(verb_seats 2>&1)"; case "$out" in *'"ledger"'*) printf '  ok   the app door lists its sessions\n' ;; *) printf '  not ok app door sessions: %s\n' "$out"; rc=1 ;; esac
+  out="$(verb_send ledger --from 'agent tester' 'hello session' 2>&1)"
+  case "$out" in *'"read back"'*'[from agent tester'*'] hello session'*) printf '  ok   a sent line is stamped with its sender and read back\n' ;; *) printf '  not ok app door send: %s\n' "$out"; rc=1 ;; esac
+  out="$(verb_read ledger 2>&1)"; case "$out" in *"the app's answer"*) printf '  ok   read returns the session answer\n' ;; *) printf '  not ok app door read: %s\n' "$out"; rc=1 ;; esac
+  kill "$dpid" 2>/dev/null; wait "$dpid" 2>/dev/null
+  out="$(verb_send ledger 'into a dead socket' 2>&1)"; code=$?
+  [ "$code" -eq "$EXIT_NO_SHELL" ] && printf '  ok   a dead socket is refused, never faked as sent\n' || { printf '  not ok dead socket (exit %s): %s\n' "$code" "$out"; rc=1; }
+
   [ "$rc" -eq 0 ] && printf 'sessrumnir-wire self-test: all passed\n' || printf 'sessrumnir-wire self-test: FAILED\n'
   return "$rc"
 }
