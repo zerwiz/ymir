@@ -3,7 +3,9 @@
 # switched and edited ~/ymir instead of their own worktrees and nothing refused it.
 set -u
 ROOT="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
-T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+# never under the caller's TMPDIR: in a worker seat it lies under …/ymir/seats/, and then the plain-override case below
+# would itself be a seat path and be refused (the judge of #1210)
+T="$(mktemp -d /tmp/worker-main-checkout.XXXXXX)"; trap 'rm -rf "$T"' EXIT
 fail=0; ok() { printf 'ok   %s\n' "$1"; }; no() { printf 'FAIL %s\n' "$1"; fail=1; }
 G="$ROOT/bin/gates/guards/worker-checkout-guard.sh"
 g() { env -u GIT_DIR -u GIT_WORK_TREE git -c user.name=t -c user.email=t@example.invalid -c core.hooksPath=/dev/null "$@"; }
