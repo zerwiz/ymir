@@ -39,7 +39,7 @@ printf 'a placeholder Gimlé address is refused, and named\n'
 printf 'YMIR_GIMLE_URL="%s"\n' "$PLACEHOLDER" >"$TMP/home/config/gimle.env"
 out="$("$DOOR" resolve gimle desk 2>&1)"; rc=$?
 [ "$rc" = 4 ] && pass "a placeholder in config/gimle.env gives no Gimlé (exit 4)" || fail "the placeholder resolved, exit $rc" "$out"
-case "$out" in *"placeholder"*) pass "the refusal names the placeholder" ;; *) fail "the refusal is silent" "$out" ;; esac
+case "$out" in *"example address"*) pass "the refusal names the example address" ;; *) fail "the refusal is silent" "$out" ;; esac
 out="$(YMIR_GIMLE_URL="https://desk.$EX.com" "$DOOR" resolve gimle / 2>&1)"; rc=$?
 [ "$rc" = 4 ] && pass "a placeholder in YMIR_GIMLE_URL is refused too, under any example name" || fail "env placeholder resolved, exit $rc" "$out"
 out="$("$DOOR" toast --title "Digest" --dry-run 2>&1)"

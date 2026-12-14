@@ -59,3 +59,5 @@ never here.
 
 - **2026-12-14** — written with the change (an Eindri, errand gimle-notify-opens-its-app). Source: the
   operator's approved plan, steps 1-3.
+
+- **2026-12-14** — the judge's two items on #1269: the shipped refusals now say "example address" (the mocks scan reads the bare word as a stub), and ymir-say.sh and .agents/home-contract.yaml no longer promise a "(no link)" toast: an untargeted toast opens its app or is refused.

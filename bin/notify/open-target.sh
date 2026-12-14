@@ -34,7 +34,7 @@
 #
 # A PLACEHOLDER IS NEVER AN ADDRESS: a target, a Gimlé base or a click on a reserved example host
 # (example.org · example.com · example.net and any name under them, RFC 2606) is refused, and a
-# config file that still holds the template's placeholder is named, so it is set and not clicked.
+# config file that still holds the template's example address is named, so it is set and not clicked.
 #
 # A CLICK ONLY OPENS, IT NEVER STARTS: it opens a target, or the house's own question dialog
 # (--exec takes bin/notify/approve.sh <id> and nothing else). The title ends with what it opens.
@@ -84,9 +84,9 @@ opener() {
   return 1
 }
 
-# A reserved example host (RFC 2606) is a template's placeholder, never a place a click can land.
+# A reserved example host (RFC 2606) is a template's stand-in, never a place a click can land.
 # The names are assembled, so this door holds no address of its own (RULES/39).
-placeholder_url() {  # <url-or-text> → 0 when its host is example.org/.com/.net or a name under one
+example_host_url() {  # <url-or-text> → 0 when its host is example.org/.com/.net or a name under one
   local h="${1#*://}" ex="example"
   h="${h%%[/:?#]*}"; h="$(printf '%s' "$h" | tr 'A-Z' 'a-z')"; h="${h%.}"
   case "$h" in
@@ -96,7 +96,7 @@ placeholder_url() {  # <url-or-text> → 0 when its host is example.org/.com/.ne
 }
 
 # Gimlé's base URL is configuration, never code (Rule 07): the environment, else the home's file.
-# A variable that is set and empty means this seat has none. A placeholder copied from the template
+# A variable that is set and empty means this seat has none. An example address copied from the template
 # is not an address: it is named on stderr and the seat has no Gimlé until the real one is set.
 gimle_base() {
   local u="" web="http" f="${HOME_R:-}/config/gimle.env" src="YMIR_GIMLE_URL"
@@ -107,8 +107,8 @@ gimle_base() {
     u="${u%\"}"; u="${u#\"}"; u="${u%\'}"; u="${u#\'}"
   fi
   case "$u" in https://*|"$web"://*) ;; *) return 1 ;; esac
-  if placeholder_url "$u"; then
-    printf 'open-target: refused — the Gimlé address in %s is the template placeholder (%s); set the real one\n' \
+  if example_host_url "$u"; then
+    printf 'open-target: refused — the Gimlé address in %s is the template example address (%s); set the real one\n' \
       "$src" "$u" >&2
     return 1
   fi
@@ -226,8 +226,8 @@ resolve_target() {
       local web="http"
       case "$value" in
         https://*|"$web"://*)
-          if placeholder_url "$value"; then
-            printf 'open-target: refused — %s is a placeholder address, not a page\n' "$value" >&2
+          if example_host_url "$value"; then
+            printf 'open-target: refused — %s is an example address, not a page\n' "$value" >&2
             return 4
           fi
           printf '%s' "$value"; return 0 ;;
@@ -442,15 +442,15 @@ app_target() {
   return 1
 }
 
-# vet <kind>:<value> → may a notification carry this target at all? A placeholder address, an
+# vet <kind>:<value> → may a notification carry this target at all? An example address, an
 # unknown kind or an empty value never can (exit 4, said why). Whether it opens NOW is resolve's job.
 verb_vet() {
   local t="${1-}" kind value
   [ -n "$t" ] || { printf 'open-target: refused — an empty target\n' >&2; return 4; }
   kind="${t%%:*}"; value="${t#*:}"
   [ "$kind" = "$t" ] && { kind="file"; value="$t"; }
-  if placeholder_url "$value" || placeholder_url "$t"; then
-    printf 'open-target: refused — %s is a placeholder address; a notification opens a real one\n' "$t" >&2
+  if example_host_url "$value" || example_host_url "$t"; then
+    printf 'open-target: refused — %s is an example address; a notification opens a real one\n' "$t" >&2
     return 4
   fi
   case "$kind" in
@@ -494,7 +494,7 @@ verb_toast() {
       local kind="${target%%:*}" value="${target#*:}" rc=0 url=""
       [ "$kind" = "$target" ] && { kind="file"; value="$target"; }
       url="$( resolve_target "$kind" "$value" 2>/dev/null )" || rc=$?
-      if [ "$rc" = 0 ] && placeholder_url "$url"; then rc=4; why="it would open a placeholder address ($url)"; fi
+      if [ "$rc" = 0 ] && example_host_url "$url"; then rc=4; why="it would open an example address ($url)"; fi
       if [ "$rc" = 3 ]; then
         note=" (target missing)"
         [ "$dry" = 1 ] || file_finding "a message pointed at a target that is not there: $target"
