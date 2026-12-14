@@ -1,0 +1,198 @@
+#!/usr/bin/env bash
+# test_project_ledger.sh — the fleet's project ledger (projects.sh scan|claim|release|where|copies|disk|page|clean|
+# import|digest|held). Fixtures only: a throwaway home, a bare origin, and one copy of every kind — pushed, unpushed,
+# dirty, a merged worktree, a claimed worktree, a scratch clone, a confidential project, an unknown company and an
+# archive drive. HOME, YMIR_HOME and the roots are fenced into $T; nothing real is read or written.
+#   bash tests/test_project_ledger.sh
+set -u
+ROOT="$(realpath "$(dirname "${BASH_SOURCE[0]}")/..")"
+P="$ROOT/bin/records/projects.sh"
+T="$(mktemp -d "${TMPDIR:-/tmp}/ymir-ledger.XXXXXX")"; trap 'rm -rf "$T"' EXIT
+export HOME="$T/home" YMIR_HOME="$T/ymirhome" YMIR_SEAT=seat-a COPIES_NO_SHIP=1 USER=tester
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$T/gitconfig"
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+printf '[user]\n\tname = Test\n\temail = test@example.invalid\n[init]\n\tdefaultBranch = main\n' >"$GIT_CONFIG_GLOBAL"
+mkdir -p "$HOME/CodeP" "$HOME/work" "$YMIR_HOME/hodd/identity" "$YMIR_HOME/hodd/data" "$T/drive"
+export COPIES_ROOTS="$HOME/CodeP:5,$HOME/work:4,$HOME/.cache:3,$T/drive:3"
+pass=0; fail=0
+ok()  { if [ "$2" = 0 ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL: $1"; fi; }
+py()  { python3 -c "import yaml,sys;d=yaml.safe_load(open('$YMIR_HOME/hodd/identity/project-copies/seat-a.yaml'));R={r['path']:r for r in d['copies']};$1"; }
+real() { realpath "$1"; }
+old()  { find "$1" -maxdepth 1 -exec touch -h -d '40 days ago' {} +; touch -d '40 days ago' "$1"/.git/index "$1"/.git/HEAD "$1"/.git/logs/HEAD 2>/dev/null; }
+
+# a bare origin with main, and the primary clone of "alpha"
+git init -q --bare "$T/origin.git"
+git clone -q "$T/origin.git" "$HOME/CodeP/alpha" 2>/dev/null
+A="$HOME/CodeP/alpha"
+printf 'target/\n' >"$A/.gitignore"; echo one >"$A/a.txt"; git -C "$A" add .gitignore a.txt; git -C "$A" commit -qm first
+git -C "$A" push -q origin main; git -C "$A" remote set-head origin main >/dev/null 2>&1
+# a merged worktree (its branch is on main), a claimed worktree with unpushed work, a dirty worktree
+git -C "$A" branch merged; git -C "$A" worktree add -q "$HOME/work/merged-wt" merged
+git -C "$A" worktree add -q -b wip "$HOME/work/claimed-wt"; echo w >"$HOME/work/claimed-wt/w.txt"
+git -C "$HOME/work/claimed-wt" add w.txt; git -C "$HOME/work/claimed-wt" commit -qm wip
+git -C "$A" worktree add -q -b dirtyb "$HOME/work/dirty-wt"; echo d >"$HOME/work/dirty-wt/d.txt"; echo 'TOKEN=x' >"$HOME/work/dirty-wt/.env"
+# build output in the primary (ignored by git)
+mkdir -p "$A/target/debug"; head -c 200000 /dev/zero >"$A/target/debug/blob"; touch "$A/Cargo.toml"
+# a scratch clone with unpushed commits, under a Cloudroom-style thread folder
+mkdir -p "$HOME/work/thr_abc12345"; git clone -q "$T/origin.git" "$HOME/work/thr_abc12345/alpha" 2>/dev/null
+echo s >"$HOME/work/thr_abc12345/alpha/s.txt"; git -C "$HOME/work/thr_abc12345/alpha" add s.txt
+git -C "$HOME/work/thr_abc12345/alpha" commit -qm scratch; old "$HOME/work/thr_abc12345/alpha"
+# a landed worktree made by an OPEN Cloudroom thread (the fake room-cli says it is not archived)
+git -C "$A" branch roomb; git -C "$A" worktree add -q "$HOME/work/thr_open1234/proj" roomb
+printf '#!/usr/bin/env bash\necho "{\\"thread\\":{\\"id\\":\\"$3\\",\\"archivedAt\\":null}}"\n' >"$T/room-cli"; chmod +x "$T/room-cli"
+export COPIES_ROOM_CLI="$T/room-cli"
+# a pushed, clean scratch clone, untouched for 40 days
+git clone -q "$T/origin.git" "$HOME/work/old-scratch" 2>/dev/null; old "$HOME/work/old-scratch"
+# a tool's cache clone of a remote no project names (an AUR-style build clone), pushed, idle and dirty
+git init -q --bare "$T/aur.git"; git clone -q "$T/origin.git" "$T/seed" 2>/dev/null; git -C "$T/seed" push -q "$T/aur.git" main
+mkdir -p "$HOME/.cache/yay"; git clone -q "$T/aur.git" "$HOME/.cache/yay/pkg" 2>/dev/null; echo b >"$HOME/.cache/yay/pkg/build.log"; old "$HOME/.cache/yay/pkg"
+# a confidential project and a repository of no known company
+git clone -q "$T/origin.git" "$HOME/CodeP/secretproj" 2>/dev/null
+git -C "$HOME/CodeP/secretproj" remote set-url origin https://github.com/acme/secretproj.git; old "$HOME/CodeP/secretproj"
+git init -q "$HOME/CodeP/stray"; git -C "$HOME/CodeP/stray" commit -q --allow-empty -m s
+# an idle primary (pushed, clean, 40 days untouched) for the archive drive
+git clone -q "$T/origin.git" "$HOME/CodeP/idle" 2>/dev/null; old "$HOME/CodeP/idle"
+# a copy already on the drive
+git clone -q "$T/origin.git" "$T/drive/seat-a/CodeP/beta" 2>/dev/null
+
+cat >"$YMIR_HOME/hodd/identity/projects.yaml" <<E
+projects:
+- id: alpha
+  name: Alpha
+  realm: work
+  company: acme-co
+  delivery: operator-merges
+  repo: $A
+  clones: {seat-a: $A}
+  git: {host: example.invalid, owner: x, repo: alpha, default_branch: main}
+  remote: $T/origin.git
+- id: secretproj
+  name: Secret
+  realm: work
+  company: acme-co
+  secrecy: nda-vault
+  git: {host: github.com, owner: acme, repo: secretproj, default_branch: main}
+E
+printf 'companies:\n- id: acme-co\n  name: Acme\n' >"$YMIR_HOME/hodd/identity/companies.yaml"
+printf 'idle_days: 21\nbuild_idle_days: 0\nrescue_quiet_hours: 0\narchive:\n  seat-a:\n    path: %s\n    min_free_gb: 0\n' "$T/drive" \
+  >"$YMIR_HOME/hodd/identity/project-copies.yaml"
+
+out="$(bash "$P" scan 2>&1)"; ok "scan runs ($out)" $?
+F="$YMIR_HOME/hodd/identity/project-copies/seat-a.yaml"
+[ -f "$F" ]; ok "the ledger is YAML in the identity shelf" $?
+py "assert R['$(real "$A")']['kind']=='primary' and R['$(real "$A")']['project']=='alpha' and R['$(real "$A")']['company']=='acme-co'"; ok "primary clone: project and company" $?
+py "assert R['$(real "$A")']['build_mb'] is not None and any(b['path']=='target' for b in R['$(real "$A")']['builds'])"; ok "build output measured" $?
+py "r=R['$(real "$HOME/work/merged-wt")']; assert r['kind']=='worktree' and r['landed'] and r['state']=='safe-to-delete', r"; ok "merged worktree is safe to delete" $?
+py "r=R['$(real "$HOME/work/claimed-wt")']; assert r['state']=='unpushed' and r['unpushed']==1, r"; ok "unpushed worktree counted" $?
+py "r=R['$(real "$HOME/work/dirty-wt")']; assert r['state']=='dirty' and r['dirty']==2, r"; ok "dirty worktree counted" $?
+py "r=R['$(real "$HOME/work/thr_abc12345/alpha")']; assert r['kind']=='scratch' and r['made_by']=='cloudroom:thr_abc12345' and r['state']=='unpushed', r"; ok "scratch clone: Cloudroom maker, unpushed" $?
+py "r=R['$(real "$HOME/work/old-scratch")']; assert r['state']=='safe-to-delete', r"; ok "pushed idle scratch is safe to delete" $?
+py "r=R['$(real "$HOME/CodeP/secretproj")']; assert r['confidential'] and r['remote'] is None and r['branch'] is None, r"; ok "confidential: id and path only" $?
+py "r=R['$(real "$HOME/CodeP/stray")']; assert r['company']=='unknown' and 'company-unknown' in r['flags'], r"; ok "unknown company flagged, not guessed" $?
+py "r=R['$(real "$HOME/CodeP/idle")']; assert r['state']=='idle', r"; ok "idle primary found" $?
+py "r=R['$(real "$T/drive/seat-a/CodeP/beta")']; assert r['kind']=='archive' and r['state']=='archived', r"; ok "archive on the drive" $?
+
+# claim and release
+bash "$P" claim alpha --path "$HOME/work/claimed-wt" --by eindri:test-1 >/dev/null; ok "claim" $?
+py "r=R['$(real "$HOME/work/claimed-wt")']; assert r['claim']['by']=='eindri:test-1' and r['state']=='claimed'"; ok "claimed state recorded" $?
+bash "$P" claim alpha --path "$HOME/work/claimed-wt" --by someone-else >/dev/null 2>&1; [ $? = 1 ]; ok "a second holder is refused" $?
+bash "$P" held "$HOME/work/claimed-wt" | grep -q "claimed by eindri:test-1"; ok "held names the claim" $?
+bash "$P" scan >/dev/null; py "assert R['$(real "$HOME/work/claimed-wt")']['claim']['by']=='eindri:test-1'"; ok "a rescan keeps the claim" $?
+bash "$P" release --path "$HOME/work/claimed-wt" >/dev/null 2>&1; [ $? = 1 ]; ok "release refused while unpushed" $?
+git -C "$HOME/work/claimed-wt" push -q origin wip
+bash "$P" release --path "$HOME/work/claimed-wt" >/dev/null; ok "release once pushed" $?
+bash "$P" claim alpha --path "$HOME/work/claimed-wt" --by eindri:test-1 >/dev/null   # held again for the clean test
+
+# views
+bash "$P" where alpha | grep -q "claimed-wt"; ok "where lists every copy" $?
+bash "$P" copies --company acme-co | grep -q "^acme-co"; ok "copies per company" $?
+bash "$P" copies --company acme-co | grep -q "stray"; [ $? = 1 ]; ok "company filter leaves others out" $?
+bash "$P" disk | grep -q "by company:"; ok "disk per machine and company" $?
+bash "$P" page >/dev/null && grep -q "## unknown" "$YMIR_HOME/hodd/identity/project-copies/LEDGER.md" \
+  && ! grep -q "secretproj.git" "$YMIR_HOME/hodd/identity/project-copies/LEDGER.md"; ok "page: per company, nothing confidential" $?
+bash "$P" digest >"$T/digest"; [ $? = 3 ] && grep -q "unclaimed cop.* of registered projects" "$T/digest"; ok "digest speaks when work is unpushed" $?
+grep -q "/tmp has" "$T/digest"; [ $? = 1 ]; ok "the disk law never judges /tmp" $?
+
+# clean: dry run touches nothing
+before="$(find "$HOME" | wc -l)"
+bash "$P" clean >"$T/dry" 2>&1; ok "clean dry run" $?
+[ "$before" = "$(find "$HOME" | wc -l)" ]; ok "dry run deletes nothing" $?
+grep -q "would delete worktree $(real "$HOME/work/merged-wt")" "$T/dry"; ok "dry run names the merged worktree" $?
+grep -q "would rescue.*dirty-wt" "$T/dry" && grep -q "held back: .env" "$T/dry"; ok "dry run plans the rescue and holds back .env" $?
+grep -q "claimed-wt" "$T/dry"; [ $? = 1 ]; ok "a claimed copy is not in the plan" $?
+grep -q "keep .*yay/pkg — unregistered" "$T/dry" && ! grep -q "would rescue.*yay/pkg" "$T/dry"; ok "an unregistered cache clone is never rescued or pushed" $?
+python3 - "$ROOT/bin/records/project_copies.py" <<'P'; ok "a fresh landed worktree waits a quiet day" $?
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("pc", sys.argv[1]); pc = importlib.util.module_from_spec(spec); spec.loader.exec_module(pc)
+pol = dict(pc.DEFAULT_POLICY, rescue_quiet_hours=24)
+r = {"kind": "worktree", "landed": True, "last_touch": pc.iso(pc.now()), "company": "x", "project": "p"}
+pc.judge(r, pol); assert r["state"] == "active", r
+r["last_touch"] = "2020-01-01T00:00:00Z"; pc.judge(r, pol); assert r["state"] == "safe-to-delete", r
+P
+grep -q "keep .*thr_open1234/proj — its Cloudroom thread thr_open1234 is open" "$T/dry"; ok "an open Cloudroom thread's worktree is kept" $?
+grep -q "keep .*secretproj — confidential" "$T/dry" && ! grep -q "would archive.*secretproj" "$T/dry"; ok "confidential is never archived to an unapproved drive" $?
+
+# clean --apply (a fake gh records the PR it was asked for)
+printf '#!/usr/bin/env bash\necho "$@" >>"%s/gh.log"; echo https://example.invalid/pr/1\n' "$T" >"$T/gh"; chmod +x "$T/gh"
+export COPIES_GH="$T/gh"
+bash "$P" clean --apply >"$T/apply" 2>&1; ok "clean --apply" $?
+[ ! -d "$HOME/work/merged-wt" ]; ok "merged worktree removed" $?
+[ ! -d "$HOME/work/old-scratch" ]; ok "pushed idle scratch removed" $?
+[ -d "$HOME/work/claimed-wt" ]; ok "claimed worktree kept" $?
+[ -d "$HOME/work/thr_open1234/proj" ]; ok "open thread's worktree kept on --apply" $?
+git --git-dir="$T/origin.git" rev-parse -q --verify "refs/heads/cleanup/$(date -u +%F)-seat-a" >/dev/null \
+  || git --git-dir="$T/origin.git" for-each-ref 'refs/heads/cleanup/*' | grep -q cleanup; ok "rescued work pushed to a cleanup branch" $?
+git --git-dir="$T/origin.git" for-each-ref --format='%(refname)' 'refs/heads/cleanup/*' | while read -r ref; do
+  git --git-dir="$T/origin.git" ls-tree -r --name-only "$ref"; done | grep -qx ".env"; [ $? = 1 ]; ok "no .env pushed" $?
+[ -f "$HOME/work/dirty-wt/.env" ]; ok ".env left on disk" $?
+[ "$(git -C "$HOME/work/dirty-wt" branch --show-current)" = dirtyb ] && [ -f "$HOME/work/dirty-wt/d.txt" ] \
+  && GIT_OPTIONAL_LOCKS=0 git -C "$HOME/work/dirty-wt" status --porcelain | grep -q "d.txt"; ok "the rescued copy is untouched: same branch, same uncommitted files" $?
+py "r=R['$(real "$HOME/work/dirty-wt")']; assert r['rescued']['branch'].startswith('cleanup/') and r['rescued']['sha']"; ok "the rescue is recorded" $?
+bash "$P" clean >"$T/again"; grep -q "keep .*dirty-wt — its work was rescued" "$T/again"; ok "a rescued copy is not rescued twice" $?
+[ ! -d "$A/target" ]; ok "idle build output cleared" $?
+[ ! -d "$HOME/CodeP/idle" ] && [ -d "$T/drive/seat-a/CodeP/idle/.git" ]; ok "idle primary archived to the drive, verified" $?
+[ -d "$HOME/CodeP/secretproj" ]; ok "confidential project not moved" $?
+[ -f "$HOME/.cache/yay/pkg/build.log" ]; ok "the cache clone is untouched" $?
+git --git-dir="$T/aur.git" for-each-ref 'refs/heads/cleanup/*' | grep -q .; [ $? = 1 ]; ok "nothing was pushed to a foreign remote" $?
+py "assert any(h['event']=='archived' for h in d['history']) and any(h['event']=='deleted' for h in d['history'])"; ok "history records the acts" $?
+py "r=R['$(real "$T/drive/seat-a/CodeP/idle")']; assert r['kind']=='archive'"; ok "archive path recorded" $?
+
+# import a clean-up manifest and a rescue log
+mkdir -p "$T/m"
+printf 'moved_at\tname\tsize\tlast_commit\tbranch\tremote\tpushed\tdirty_files\tpr\tmerged\twent_to\tverified\n2026-12-13T10:00:00Z\tgamma\t1.5G\t2026-11-01\tmain\tgit@github.com:acme/secretproj.git\tno(2 unpushed)\t0\t-\t-\t%s/m/gamma\trsync-c\n2026-12-13T10:01:00Z\tPlain Folder\t10M\tno-git\t-\tnone\tno-git\t-\t-\t-\t%s/m/Plain Folder\trsync-c\n' "$T" "$T" >"$T/m/MANIFEST.tsv"
+printf 'when\taction\tpath\tsize\trepo\tbranch\treason\n2026-12-13T09:00Z\tremoved\t/x/wt\t2G\tacme/secretproj\tfeat/secret-name\tmerged\n2026-12-13T09:05Z\tmoved\t/x/work/foo\t1G\tz/foo\tmain\tidle\n\t-> /d/rescue/foo\n' >"$T/m/log.tsv"
+bash "$P" import "$T/m/MANIFEST.tsv" "$T/m/log.tsv" >/dev/null; ok "import manifests" $?
+py "r=R['$T/m/gamma']; assert r['kind']=='archive' and r['unpushed']==2 and r['project']=='secretproj' and r['remote'] is None"; ok "manifest row: archive, unpushed, confidential kept by id" $?
+py "assert '/d/rescue/foo/tree' in R"; ok "moved tree recorded" $?
+py "r=R['$T/m/Plain Folder']; assert r['no_git'] and r['last_commit'] is None and 'pr' not in r"; ok "a non-git folder from the manifest is recorded as such" $?
+py "assert not any(h.get('branch')=='feat/secret-name' for h in d['history'])"; ok "confidential history carries no branch" $?
+bash "$P" import "$T/m/MANIFEST.tsv" >/dev/null; py "assert sum(1 for p in R if p.endswith('/gamma'))==1"; ok "import is idempotent" $?
+# the final shapes: a row deleted because GitHub holds it, a row from another machine, a log with the destination inline
+printf 'moved_at\tname\tsize\tlast_commit\tbranch\tremote\tpushed\tdirty_files\tpr\tmerged\twent_to\tverified\n2026-12-13T11:00:00Z\tdelta\t1M\t2026-11-01\tmain\thttps://github.com/acme/secretproj.git\tyes\t0\t-\t-\tdeleted (fully on GitHub)\t-\n2026-12-13T11:01:00Z\tseat-b:eps\t2M\t2026-11-01\tmain\tnone\tno-remote\t0\t-\t-\t%s/m/_seat-b/eps\trsync-c\n' "$T" >"$T/m/M2.tsv"
+printf 'when\taction\tpath\tsize\trepo\tbranch\treason\n2026-12-13T12:00Z\tmoved\tseat-b:~/work/x\t1M\t-\t-\tscratch -> %s/m/seat-b-work_x (rsync -c verified)\n' "$T" >"$T/m/log-b.tsv"
+bash "$P" import "$T/m/M2.tsv" >/dev/null; ok "import the final manifest" $?
+py "assert not any(p.endswith('/delta') for p in R) and any(h.get('event')=='deleted' and h.get('path')=='~/CodeP/delta' for h in d['history'])"; ok "a row deleted for GitHub is history, not a copy" $?
+py "r=R['$T/m/_seat-b/eps']; assert r['archived_from']=='seat-b:~/CodeP/eps'"; ok "a row from another machine keeps its origin" $?
+bash "$P" import "$T/m/log-b.tsv" --machine seat-b --archive-on seat-a >/dev/null; ok "import a log for another machine" $?
+py "assert '$T/m/seat-b-work_x' in R"; ok "its moved copy is filed on the drive's machine" $?
+python3 -c "import yaml;d=yaml.safe_load(open('$YMIR_HOME/hodd/identity/project-copies/seat-b.yaml'));assert any(h.get('dest')=='$T/m/seat-b-work_x' for h in d['history'])"; ok "its event is in the other machine's history" $?
+
+# reap honours the ledger
+git -C "$A" worktree add -q "$HOME/work/held-merged" merged 2>/dev/null || git -C "$A" worktree add -q -b merged2 "$HOME/work/held-merged" main
+bash "$P" claim alpha --path "$HOME/work/held-merged" --by person:t >/dev/null
+bash "$P" reap alpha | grep -q "keep  $(real "$HOME/work/held-merged") — claimed by person:t"; ok "reap keeps a ledger claim" $?
+
+# the schema covers the ledger
+python3 - "$ROOT/config/projects.schema.json" "$F" <<'E'; ok "the ledger validates against the schema" $?
+import json, sys, yaml
+try:
+    import jsonschema
+except ImportError:
+    sys.exit(0)
+s = json.load(open(sys.argv[1]))
+doc = yaml.safe_load(open(sys.argv[2]))
+jsonschema.validate(doc, {"$ref": "#/$defs/copies_ledger", "$defs": s["$defs"]})
+E
+
+echo "project ledger: $pass passed, $fail failed"
+[ "$fail" = 0 ]
