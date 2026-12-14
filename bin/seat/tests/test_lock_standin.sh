@@ -25,6 +25,62 @@ acquire_as "$STANDIN" && no "the stand-in took the lock back from a live session
 hold_by "$STANDIN"; echo "$SHELLPID" >"$LOCK.child"
 acquire_as "$SESSION" && no "a stand-in with a live arm child was taken over" || ok "a stand-in with a live arm child is kept"
 
+# ── the door: `rodd-arm.sh hold` takes the helm from the stand-in (P-0103) ───────────────────────
+# The lock module's rule is one thing; the DOOR that hands a session the helm is another, and until
+# 2026-12-14 it refused whenever ANY live pid owned the lock — the stand-in read as another primary,
+# so a real session could not take the helm at all. Both cases below run the real verb, from a
+# process whose comm is `pi`, as a harness runs it (BROKK_SESSION_PID names that session). YMIR_ROLE
+# stands in for the fleet registry, so the holder gate resolves on a machine that carries no home.
+mkdir -p "$T/home"
+hold_verb() {  # <root> — that tree's rodd-arm.sh hold, run as the pi-named session
+  env -u BROKK_MACHINE_STATE_DIR -u BROKK_HOME -u BROKK_ROOT_OVERRIDE -u BROKK_HOME_KIND \
+    XDG_STATE_HOME="$T/xdg" BROKK_STATE_OVERRIDE="$T/state" YMIR_STATE_DIR="$T/state" \
+    YMIR_HOME="$T/home" YMIR_ROLE=dev YMIR_TELEGRAM_STATE="$T/tg.json" BROKK_SESSION_PID="$SESSION" \
+    "$T/pi" -c "bash $(printf '%q' "$1")/bin/voice/rodd-arm.sh hold" 2>&1
+}
+
+hold_by "$STANDIN"
+out="$(hold_verb "$ROOT")"; rc=$?
+[ "$rc" -eq 0 ] && [ "$(cat "$LOCK")" = "$SESSION" ] \
+  && ok "hold gives the helm to the pi-named session the stand-in held" \
+  || no "hold refused the session: rc=$rc, owner $(cat "$LOCK") — $out"
+
+hold_by "$STANDIN"; echo "$SHELLPID" >"$LOCK.child"
+out="$(hold_verb "$ROOT")"; rc=$?
+[ "$rc" -ne 0 ] && [ "$(cat "$LOCK")" = "$STANDIN" ] \
+  && ok "hold still refuses a stand-in that has a live arm child" \
+  || no "hold took a stand-in with a live arm child: rc=$rc, owner $(cat "$LOCK") — $out"
+rm -f "$LOCK.child"
+
+# The other half of the guard: a `<lock>.child` that is only a dead pid is no arm behind the stand-in, so the
+# session still takes the helm (a stand-in that restarted once leaves exactly that record).
+sleep 0.1 & GONE=$!; wait "$GONE" 2>/dev/null
+hold_by "$STANDIN"; echo "$GONE" >"$LOCK.child"
+out="$(hold_verb "$ROOT")"; rc=$?
+[ "$rc" -eq 0 ] && [ "$(cat "$LOCK")" = "$SESSION" ] \
+  && ok "hold takes the helm past a dead arm-child record" \
+  || no "hold refused past a dead child pid $GONE: rc=$rc, owner $(cat "$LOCK") — $out"
+rm -f "$LOCK.child"
+# THE CONTROL: the same takeover, run from origin/main's own rodd-arm.sh, is REFUSED — the fault this
+# change removes is shown, not claimed. The control retires itself once origin/main carries the guard
+# (or when this clone has no base branch to read), so it can never become a red on a merged tree.
+MAIN="$T/main"; CONTROL="$T/rodd-arm.main.sh"
+if ! git -C "$ROOT" show origin/main:bin/voice/rodd-arm.sh >"$CONTROL" 2>/dev/null; then
+  printf 'skip control: no origin/main to read here (a shallow clone without the base branch)\n'
+elif grep -q 'lock standin' "$CONTROL"; then
+  printf 'skip control: origin/main already carries the stand-in guard\n'
+else
+  mkdir -p "$MAIN/bin/voice"
+  for d in engine records vault seat time notify; do ln -sfn "$ROOT/bin/$d" "$MAIN/bin/$d"; done
+  ln -sfn "$ROOT/src" "$MAIN/src"; ln -sfn "$ROOT/.pi" "$MAIN/.pi"; ln -sfn "$ROOT/RULES" "$MAIN/RULES"
+  mv "$CONTROL" "$MAIN/bin/voice/rodd-arm.sh"; chmod +x "$MAIN/bin/voice/rodd-arm.sh"
+  hold_by "$STANDIN"
+  out="$(hold_verb "$MAIN")"; rc=$?
+  [ "$rc" -ne 0 ] && [ "$(cat "$LOCK")" = "$STANDIN" ] \
+    && ok "control: on origin/main the same takeover is refused — $out" \
+    || no "control: origin/main gave the helm to the session (rc=$rc) — the fault was never there"
+fi
+
 # the drain's ack is not refused to the session that may take the lock
 hold_by "$STANDIN"
 printf 'state=%s \n' "$T/state" >"$T/state/.arm.lease"
