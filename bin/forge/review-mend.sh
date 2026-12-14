@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # review-mend.sh — the refusal becomes a router (plan 233 §13/13a/13b)
 set -u
+# the PR road speaks to the forge that holds the repository (Forgejo or GitHub)
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/forge-lib.sh" 2>/dev/null || true
 VERSION="1.0.0"
 case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;; -h|--help|"") printf 'usage: review-mend.sh <pr> [--dry-run] [--only mechanical|route|all] [--report]\n'; exit 0 ;; esac
 

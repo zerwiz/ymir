@@ -30,6 +30,8 @@
 #
 # Exit: 0 seated or nothing to do · 1 a fault or the bound reached · 2 usage · 3 held: a live rework errand holds the pull request, and this head's items are in its inbox.
 set -uo pipefail
+# the PR road speaks to the forge that holds the repository (Forgejo or GitHub)
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/forge-lib.sh" 2>/dev/null || true
 VERSION="1.0.0"
 if [ "${1-}" = "--help" ] || [ "${1-}" = "-h" ]; then
   sed -n '2,/^# Exit:/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
@@ -206,13 +208,13 @@ case "$REPLY_TO" in
 esac
 
 # The project must be a clone of THIS pull request's repository, checked before any brief is written.
-WANT="$(printf '%s' "${REPO:-$(printf '%s' "$URL" | sed -nE 's#^https?://github\.com/([^/]+/[^/]+)/pull/.*#\1#p')}" | tr 'A-Z' 'a-z')"
+WANT="$(printf '%s' "${REPO:-$(printf '%s' "$URL" | sed -nE 's#^https?://[^/]+/([^/]+/[^/]+)/pulls?/.*#\1#p')}" | tr 'A-Z' 'a-z')"
 [ -n "$WANT" ] || { printf 'rework-spawn: the repository of %s is unknown — pass --repo owner/name\n' "$PR" >&2; exit 1; }
 [ -n "$PROJECT" ] || {
   printf 'rework-spawn: no local clone of %s is named — set local_clone: in the registry or YMIR_REWORK_PROJECT\n' "$WANT" >&2; exit 1; }
 git -C "$PROJECT" rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
   printf 'rework-spawn: %s is not a git working tree — set YMIR_REWORK_PROJECT to the repository clone\n' "$PROJECT" >&2; exit 1; }
-HAVE="$(git -C "$PROJECT" remote get-url origin 2>/dev/null | sed -E 's#\.git$##; s#^.*github\.com[:/]##' | tr 'A-Z' 'a-z')"
+HAVE="$(git -C "$PROJECT" remote get-url origin 2>/dev/null | sed -E 's#\.git$##; s#^([a-z+]+://)?([^@/]*@)?[^/:]+(:[0-9]+/|[:/])##' | tr 'A-Z' 'a-z')"
 [ "$HAVE" = "$WANT" ] || {
   printf 'rework-spawn: no local clone of %s is named — %s is a clone of %s; set local_clone: in the registry or YMIR_REWORK_PROJECT\n' \
     "$WANT" "$PROJECT" "${HAVE:-nothing}" >&2; exit 1; }

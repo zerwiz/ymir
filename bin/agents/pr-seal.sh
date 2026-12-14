@@ -70,6 +70,8 @@
 # wake is idempotent per (PR, head sha) — the flood brake this house already paid
 # for — so a second `watch` in the same minute raises nothing new.
 set -u
+# the PR road speaks to the forge that holds the repository (Forgejo or GitHub)
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../forge/forge-lib.sh" 2>/dev/null || true
 VERSION="1.0.0"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -406,6 +408,8 @@ seal_judged() {
   [ -n "$repo" ] || { printf 'error: the judge'"'"'s road needs --repo <owner/repo>\n' >&2; return 2; }
   case "$want" in ''|*[!0-9a-f]*) printf 'error: the judge'"'"'s road needs --head <the approved sha>\n' >&2; return 2 ;; esac
   local GH
+  # a call that names no repository (`api user`) still asks the forge that holds this one
+  export YMIR_FORGE_REPO="$repo"
   GH="$(door_gh)" || { judged_refuse "$n" "no gh" "gh is not installed (past the smith shim) — nothing can be read or merged" 4; return; }
 
   if hold="$(hold_reason)"; then
@@ -424,7 +428,7 @@ seal_judged() {
   # 2 · the hand is the operator's: gh must act as one of the operator's own logins, read from the
   #     home (warden-policy.py operator-logins). Never the repo slug's owner — an organisation owns
   #     its repositories, and the operator merges there under his own login (review of #863).
-  owner="${YMIR_MERGE_IDENTITY:-$(python3 "$WARDEN_POLICY" operator-logins 2>/dev/null | tr '\n' ' ')}"
+  owner="${YMIR_MERGE_IDENTITY:-$(python3 "$WARDEN_POLICY" operator-logins "$repo" 2>/dev/null | tr '\n' ' ')}"
   login="$("$GH" api user --jq .login 2>/dev/null | tr -d '[:space:]')"
   local _lc_login _match=0 _o
   _lc_login="$(printf '%s' "$login" | tr 'A-Z' 'a-z')"

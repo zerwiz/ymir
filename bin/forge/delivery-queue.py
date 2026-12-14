@@ -70,7 +70,7 @@ def repos() -> list[tuple[str, str]]:
     login = operator_login().lower()
     for p in registry():
         g = p.get("git") or {}
-        if (g.get("host") or "github.com") != "github.com" or not g.get("owner") or not g.get("repo"):
+        if not g.get("owner") or not g.get("repo"):
             continue
         if str(g.get("owner")).lower() != login and g.get("keep") is not True:
             continue

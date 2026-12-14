@@ -75,6 +75,8 @@ set -u
 VERSION="1.0.0"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+# the PR road speaks to the forge that holds the repository (Forgejo or GitHub)
+. "$SCRIPT_DIR/../forge/forge-lib.sh" 2>/dev/null || true
 case "${1:-}" in
   -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
   -h|--help|'') sed -n '2,61p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;

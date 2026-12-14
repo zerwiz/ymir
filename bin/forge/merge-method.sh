@@ -118,6 +118,8 @@ delete_branch_flag() {
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  # the PR road speaks to the forge that holds the repository (Forgejo or GitHub)
+  . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/forge-lib.sh" 2>/dev/null || true
   [ $# -ge 1 ] || { echo "usage: merge-method.sh <pr> [repo]" >&2; exit 2; }
   merge_flag_for_pr "$@"
 fi

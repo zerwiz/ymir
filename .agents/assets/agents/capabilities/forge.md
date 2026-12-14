@@ -12,6 +12,7 @@
 | exec-bits.sh | exec-bits.sh — a new door leaves the errand executable, or the errand  | tested | keep (a human or a cron row must run it) |
 | finding-log.sh | --help is answered before anything runs (bin/gates/help-line.py) | tested | keep (a human or a cron row must run it) |
 | finding-tally.sh | --help is answered before anything runs (bin/gates/help-line.py) | tested | keep (a human or a cron row must run it) |
+| forge-lib.sh | forge-lib.sh — put the forge dispatcher on PATH, for a home that names | tested | keep (a human or a cron row must run it) |
 | gather-notice.sh | gather-notice.sh — when the LAST errand of a batch finishes, the helm  | tested+named | keep (a human or a cron row must run it) |
 | gather.sh | gather.sh — gather a batch of errand branches into ONE push and ONE PR | tested+named | keep (a human or a cron row must run it) |
 | github-deploy.sh | github-deploy.sh — zero-trust deploys (W0035). Sync secrets from the l | tested+named | keep (a human or a cron row must run it) |
@@ -59,6 +60,7 @@
 | smith-seat.sh | smith-seat.sh — seat ANY figure in its own herdr workspace, the same w | tested | keep (a human or a cron row must run it) |
 | test_check_rollup.sh | test_check_rollup.sh — the newest check row per (workflow, name) is th | tested | keep (a human or a cron row must run it) |
 | test_delivery_queue.sh | test_delivery_queue.sh — the delivery keeper's read-only views (plan 3 | tested | keep (a human or a cron row must run it) |
+| test_forge.sh | test_forge.sh — the PR road against a second forge: routing by remote, | tested | keep (a human or a cron row must run it) |
 | test_gather_notice.sh | test_gather_notice.sh — the LAST errand of a batch calls the gather. | tested+named | keep (a human or a cron row must run it) |
 | test_github_reach.sh | test_github_reach.sh — the house rides out a GitHub address that does  | tested | keep (a human or a cron row must run it) |
 | test_gjallarhorn_no_hall.sh | test_gjallarhorn_no_hall.sh — a tunnel never publishes a hall. | tested | keep (a human or a cron row must run it) |

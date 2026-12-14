@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# gh — the forge dispatcher. A call about a Forgejo repository is answered by bin/forge/forge.py; every
+# other call goes to the next gh AFTER this directory on PATH (the real gh, or a test's stub). It stands
+# behind the smith shim, never in front of it (bin/forge/forge-lib.sh), so the shim's refusals still hold.
+set -u
+SELF_REAL="$(readlink -f "${BASH_SOURCE[0]}")"
+SELF_DIR="$(dirname "$SELF_REAL")"
+
+next_gh() {
+  local d seen=0 first=""
+  local -a dirs
+  IFS=: read -ra dirs <<<"${PATH:-}"
+  for d in "${dirs[@]}"; do
+    [ -n "$d" ] && [ -x "$d/gh" ] || continue
+    case "$(readlink -f "$d/gh")" in
+      "$SELF_REAL"|*/bin/forge/forge-bin/gh) seen=1; continue ;;
+      */bin/forge/smith-gh|*/bin/forge/smith-bin/gh) continue ;;
+    esac
+    [ "$seen" = 1 ] && { printf '%s/gh' "$d"; return 0; }
+    [ -n "$first" ] || first="$d/gh"
+  done
+  [ "$seen" = 0 ] && [ -n "$first" ] && { printf '%s' "$first"; return 0; }
+  return 1
+}
+
+python3 "$SELF_DIR/../forge.py" route "$@" >/dev/null
+rc=$?
+case "$rc" in
+  0) exec python3 "$SELF_DIR/../forge.py" gh "$@" ;;
+  1) target="$(next_gh)" || { echo "error: no gh on PATH — install the GitHub CLI, then retry" >&2; exit 127; }
+     exec "$target" "$@" ;;
+  *) exit 1 ;;  # the forges file is broken: forge.py has said why; never guess GitHub
+esac

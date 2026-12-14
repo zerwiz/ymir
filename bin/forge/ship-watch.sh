@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # ship-watch.sh — the delivery loop: settle branches, then ship proved PRs.
 set -u
+# the PR road speaks to the forge that holds the repository (Forgejo or GitHub)
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/forge-lib.sh" 2>/dev/null || true
 # the bash floor (RULES/05): macOS ships bash 3.2 — re-run under bash >= 4, or say how to get one
 [ "${BASH_VERSINFO[0]:-0}" -ge 4 ] || { . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../fleet/ymir-platform.sh" && ymir_bash_floor "$@"; }
 VERSION="1.0.0"
@@ -97,7 +99,9 @@ done
 
 for repo in "${REPOS[@]}"; do
   [ -n "$repo" ] || continue
-  if [ "$searched" = 1 ] && ! printf '%s' "$OPEN_REPOS" | grep -qixF -- "$repo"; then continue; fi
+  # the search is GitHub's own: a repository on a second forge is never in it, so it is always asked
+  if [ "$searched" = 1 ] && ! printf '%s' "$OPEN_REPOS" | grep -qixF -- "$repo" \
+     && ! python3 "$(dirname "${BASH_SOURCE[0]}")/forge.py" host "$repo" >/dev/null 2>&1; then continue; fi
   warden_require_repos "$repo" || continue
   prs="$(gh pr list -R "$repo" --state open --limit 100 --json number,headRefOid,mergeable,isDraft,statusCheckRollup 2>/dev/null)" || continue
   [ -n "$prs" ] || prs="[]"

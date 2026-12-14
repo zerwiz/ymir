@@ -42,6 +42,8 @@
 #
 # Output: Galdr TOON.
 set -u
+# the PR road speaks to the forge that holds the repository (Forgejo or GitHub)
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../forge/forge-lib.sh" 2>/dev/null || true
 
 VERSION="1.0.0"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -265,13 +267,13 @@ if [ -z "$PR_URL" ]; then
   for _sf in "${BROKK_STATE_OVERRIDE:-}/$ID.status" "$TASK_STATE/$ID.status" "$SHARED_STATE/$ID.status"; do
     [ -n "$_sf" ] || continue
     [ -f "$_sf" ] || continue
-    _url=$(grep -oE 'https://github\.com/[^[:space:]]+/pull/[0-9]+' "$_sf" 2>/dev/null | tail -1 || true)
+    _url=$(grep -oE 'https://[^/[:space:]]+/[^/[:space:]]+/[^/[:space:]]+/pulls?/[0-9]+' "$_sf" 2>/dev/null | tail -1 || true)
     if [ -n "$_url" ]; then PR_URL="$_url"; break; fi
   done
   unset _sf _url
 fi
 [ -n "$PR_URL" ] || { release_claim; skip "no PR in state/$ID.status (a local-only tip never reviews)"; }
-PR_NUMBER="$(printf '%s' "$PR_URL" | grep -oE '/pull/[0-9]+' | grep -oE '[0-9]+' | tail -1 || true)"
+PR_NUMBER="$(printf '%s' "$PR_URL" | grep -oE '/pulls?/[0-9]+' | grep -oE '[0-9]+' | tail -1 || true)"
 [ -n "$PR_NUMBER" ] || PR_NUMBER="?"
 
 # pr_key <owner/repo> <n> → pr-<owner>--<repo>-<n>, lowercased: the one name a PR has in the
@@ -288,7 +290,7 @@ if [ "$PR_ONLY" = 1 ]; then
     printf 'error: gh is required to judge a PR by url, and it is not on PATH here\nhelp: a judge with no GitHub door cannot read the head it must review\n' >&2
     exit 1
   }
-  SLUG="$(printf '%s' "$PR_URL" | sed -nE 's#^https://github\.com/([^/]+/[^/]+)/pull/([0-9]+).*#\1#p')"
+  SLUG="$(printf '%s' "$PR_URL" | sed -nE 's#^https://[^/]+/([^/]+/[^/]+)/pulls?/([0-9]+).*#\1#p')"
   [ -n "$SLUG" ] || { printf 'error: cannot read owner/repo from the PR url %s\n' "$PR_URL" >&2; exit 1; }
   _pr_json="$(gh pr view "$PR_NUMBER" -R "$SLUG" --json headRefOid,headRefName,mergeable 2>/dev/null || true)"
   HEAD_SHA="$(printf '%s' "$_pr_json" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("headRefOid",""))' 2>/dev/null || true)"
@@ -324,7 +326,7 @@ fi
 [ -n "$BRANCH" ] || BRANCH="eindri/$ID"
 
 # ── the head the judge is seated for (task mode reads it now; PR-only mode already has it) ──
-_slug="$(printf '%s' "$PR_URL" | sed -nE 's#^https://github\.com/([^/]+/[^/]+)/pull/[0-9]+.*#\1#p')"
+_slug="$(printf '%s' "$PR_URL" | sed -nE 's#^https://[^/]+/([^/]+/[^/]+)/pulls?/[0-9]+.*#\1#p')"
 if [ -z "$HEAD_SHA" ] && [ -n "$_slug" ] && [ "$PR_NUMBER" != "?" ] && command -v gh >/dev/null 2>&1; then
   HEAD_SHA="$(gh pr view "$PR_NUMBER" -R "$_slug" --json headRefOid -q .headRefOid 2>/dev/null | tr -d '[:space:]' || true)"
 fi

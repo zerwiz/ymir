@@ -67,6 +67,8 @@
 # Exit: 0 done (a red verdict is a verdict, not a failure of this door) · 1 a pass could not do its
 # work · 2 usage.
 set -uo pipefail
+# the PR road speaks to the forge that holds the repository (Forgejo or GitHub)
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/forge-lib.sh" 2>/dev/null || true
 [ "${BASH_VERSINFO[0]:-0}" -ge 4 ] || { . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../fleet/ymir-platform.sh" && ymir_bash_floor "$@"; }
 
 VERSION="1.0.0"

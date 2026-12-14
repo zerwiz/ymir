@@ -54,6 +54,8 @@
 #
 # Exit: 0 acted or nothing to do · 1 a fault · 2 usage.
 set -u
+# the PR road speaks to the forge that holds the repository (Forgejo or GitHub)
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/forge-lib.sh" 2>/dev/null || true
 VERSION="1.0.0"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -218,7 +220,7 @@ except Exception: pass' 2>/dev/null)"
   # anyone may open a PR and write any body, so the line is believed ONLY when the PR's author is one
   # of the operator's own logins (warden-policy.py operator-logins, the rule pr-seal.sh uses); from
   # anyone else the rework goes to this machine's arm holder (review of #863, third rework).
-  ops=" $(python3 "$ROOT/bin/forge/warden-policy.py" operator-logins 2>/dev/null | tr 'A-Z' 'a-z' | tr '\n' ' ') "
+  ops=" $(python3 "$ROOT/bin/forge/warden-policy.py" operator-logins "$repo" 2>/dev/null | tr 'A-Z' 'a-z' | tr '\n' ' ') "
   host=""
   if [ -n "$author" ]; then
     case "$ops" in *" $author "*)
@@ -260,7 +262,7 @@ PY
 
 clone_of() {  # <owner/repo> → the local clone the registry names (this tree for its own origin)
   local r="$1" mine
-  mine="$(git -C "$ROOT" remote get-url origin 2>/dev/null | sed -E 's#\.git$##; s#^.*github\.com[:/]##' | tr 'A-Z' 'a-z')"
+  mine="$(git -C "$ROOT" remote get-url origin 2>/dev/null | sed -E 's#\.git$##; s#^([a-z+]+://)?([^@/]*@)?[^/:]+(:[0-9]+/|[:/])##' | tr 'A-Z' 'a-z')"
   if [ -n "$mine" ] && [ "$mine" = "$(printf '%s' "$r" | tr 'A-Z' 'a-z')" ]; then printf '%s\n' "$ROOT"; return; fi
   python3 - "${PROJECTS_YAML:-$FLEET_HOME/hodd/identity/projects.yaml}" "$r" "$FLEET_HOME" <<'PY' 2>/dev/null
 import os, sys, yaml

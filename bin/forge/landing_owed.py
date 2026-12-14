@@ -55,7 +55,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-PR_URL = re.compile(r"https://github\.com/[^\s)>\]\"']+/pull/\d+")
+PR_URL = re.compile(r"https://[\w.-]+/[^\s)>\]\"']+/pulls?/\d+")
 REFUSED = re.compile(r"push (was )?refused|PUSH REFUSED|refused (the|this) push", re.I)
 BRANCH_IN_TEXT = re.compile(r"\b((?:eindri|agent|claude|yggdrasil)/[A-Za-z0-9._/-]+)")
 GH = os.environ.get("LANDING_GH", "gh")

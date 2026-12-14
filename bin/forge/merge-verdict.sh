@@ -12,6 +12,8 @@
 # --help is answered before anything runs (bin/gates/help-line.py)
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'merge-verdict.sh — may this PR be merged right now?'; exit 0 ;; esac; fi
 set -uo pipefail
+# the PR road speaks to the forge that holds the repository (Forgejo or GitHub)
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/forge-lib.sh" 2>/dev/null || true
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 pr="${1:-}"
 [ -z "$pr" ] && { echo "usage: merge-verdict.sh <pr>" >&2; exit 2; }

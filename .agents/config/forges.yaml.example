@@ -1,0 +1,10 @@
+# forges.yaml — the second forge behind the pull request road. Copy to $YMIR_HOME/config/forges.yaml.
+# GitHub is the default and needs no row: a home with no such file behaves as before.
+forges:
+  - host: git.example.invalid                   # as the clone's origin URL spells it
+    api: https://git.example.invalid/api/v1     # optional; this is the default
+    login: your-login                           # the operator's login on this forge
+    token_file: hodd/secrets/forge.env          # relative to the home (or absolute); never in a repository
+    token_key: FORGE_TOKEN                      # KEY=value in that file; leave out when the file is the bare token
+    repos: []                                   # owner/name of repositories that live on this forge now
+    owners: []                                  # or every repository of these owners

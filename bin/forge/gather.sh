@@ -47,6 +47,8 @@
 #   test: .agents/tests/gather.test.sh
 # end card
 set -u
+# the PR road speaks to the forge that holds the repository (Forgejo or GitHub)
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/forge-lib.sh" 2>/dev/null || true
 # the bash floor (RULES/05): macOS ships bash 3.2 — re-run under bash >= 4, or say how to get one
 [ "${BASH_VERSINFO[0]:-0}" -ge 4 ] || { . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../fleet/ymir-platform.sh" && ymir_bash_floor "$@"; }
 
@@ -392,7 +394,7 @@ elif [ "$open_rc" != 0 ]; then
   err "the PR could not be opened (the branch is pushed)" "open it by hand from $WTP"
 fi
 case "$url" in
-  https://*/pull/[0-9]*) ;;
+  https://*/pull/[0-9]*|https://*/pulls/[0-9]*) ;;
   *) err "the PR opener printed no pull-request URL (got '${url:-nothing}') — nothing is marked shipped" "the branch is pushed; open the PR by hand from $WTP, then re-run" ;;
 esac
 printf 'pr=%s\n' "$url" >>"$MANIFEST"

@@ -110,6 +110,10 @@ if is_smith; then
   esac
 fi
 
+# A Forgejo repository (bin/forge/forge-lib.sh): the dispatcher stands behind this shim, so every
+# refusal above is judged first and the call then goes to the forge that holds the repository.
+if [ -r "$(dirname "$SELF_REAL")/forge-lib.sh" ]; then . "$(dirname "$SELF_REAL")/forge-lib.sh"; fi
+
 target="$(real_gh || true)"
 [ -n "$target" ] || { echo "error: no gh on PATH — install the GitHub CLI, then retry" >&2; exit 2; }
 exec "$target" "$@"

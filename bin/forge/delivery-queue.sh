@@ -10,4 +10,6 @@
 # end card
 #   delivery-queue.sh prs [--json] · branches [--repo <path>] [--days N] [--json] · --help
 set -u
+# the PR road speaks to the forge that holds the repository (Forgejo or GitHub)
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/forge-lib.sh" 2>/dev/null || true
 exec python3 "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/delivery-queue.py" "$@"

@@ -283,6 +283,18 @@ def _as_list(value) -> list[str]:
     return []
 
 
+def forge_logins(repo: str) -> list[str] | None:
+    """The operator's login on the forge that holds this repository; None when GitHub holds it."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import forge
+
+    try:
+        row = forge.forge_for_slug(repo)
+    except forge.ForgeError:
+        return []
+    return None if row is None else [str(row["login"]).lower()] if row.get("login") else []
+
+
 def operator_logins(home: Path) -> list[str]:
     """YMIR_OPERATOR_GITHUB, else operator.yaml `github` (or allfather.github), else its `aliases`."""
     env = os.environ.get("YMIR_OPERATOR_GITHUB", "").strip()
@@ -509,7 +521,8 @@ def main(argv: list[str]) -> int:
         return 0 if repos else 1
 
     if verb == "operator-logins":
-        names = operator_logins(home)
+        names = forge_logins(args[1]) if len(args) > 1 else None
+        names = operator_logins(home) if names is None else names
         for n in names:
             print(n)
         return 0 if names else 1

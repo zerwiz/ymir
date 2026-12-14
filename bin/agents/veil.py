@@ -294,7 +294,7 @@ def cmd_owed(args: list[str]) -> int:
 
 def cmd_landed(args: list[str]) -> int:
     """Close an owed item by hand, naming the pull request that carries it. GitHub must say OPEN or MERGED."""
-    if len(args) < 2 or not args[1].startswith("https://github.com/"):
+    if len(args) < 2 or not PR_URL.match(args[1]):
         die("landed needs an id and the pull request: veil.sh landed <id> https://github.com/<owner>/<repo>/pull/<n>")
     it = items().get(args[0])
     if not it or not it.get("owed"):
@@ -391,7 +391,7 @@ def cmd_pending(args: list[str]) -> int:
     return 0
 
 
-PR_URL = re.compile(r"https://github\.com/([\w.-]+)/([\w.-]+)/pull/(\d+)")
+PR_URL = re.compile(r"https://[\w.-]+/([\w.-]+)/([\w.-]+)/pulls?/(\d+)")
 PR_ERRAND = re.compile(r"^agent pr-([\w.]+(?:-[\w.]+)*?)--([\w.-]+)-(\d+)-[a-z]+$")
 
 
@@ -413,13 +413,25 @@ def asked_state(value) -> tuple[int, str, dict]:
         return 0, "", {}
 
 
+def pr_url(slug: str, n: str) -> str:
+    """The web address of a pull request on the forge that holds the repository."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "forge"))
+    import forge
+
+    try:
+        row = forge.forge_for_slug(slug)
+    except forge.ForgeError:
+        row = None
+    return f"https://{row['host']}/{slug}/pulls/{n}" if row else f"https://github.com/{slug}/pull/{n}"
+
+
 def prs_of(it: dict) -> list[str]:
     """The pull requests a report is about: every PR URL in its text, and the PR a review errand is named for
     (`agent pr-<owner>--<repo>-<n>-review`). A bare `PR #n` names no repository and is never guessed."""
-    found = [f"https://github.com/{o}/{r}/pull/{n}" for o, r, n in PR_URL.findall(it.get("text", ""))]
+    found = [m.group(0) for m in PR_URL.finditer(it.get("text", ""))]
     m = PR_ERRAND.match(it.get("from", ""))
     if m:
-        found.append(f"https://github.com/{m.group(1)}/{m.group(2)}/pull/{m.group(3)}")
+        found.append(pr_url(f"{m.group(1)}/{m.group(2)}", m.group(3)))
     return list(dict.fromkeys(found))
 
 
