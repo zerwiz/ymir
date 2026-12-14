@@ -475,3 +475,40 @@ def test_migration_sends_by_name_once_and_never_overwrites_the_heart(fleet):
     assert (seat.home / DOC).read_text() == "a's stale edit\n"
     assert git(seat.home, "for-each-ref", "refs/ymir/before-door"), "the unpushed commit keeps a ref"
     assert not (fleet.heart / "hodd/leak.md").exists()
+
+
+def test_a_refresh_over_hundreds_of_held_files_costs_a_fixed_number_of_git_calls(fleet):
+    """One git process per held file made a claim release take minutes on a seat holding thousands (P-0107)."""
+    a, b = fleet.seat("a"), fleet.seat("b")
+    names = [f"hodd/bulk/{n:03d} [x].md" for n in range(300)]
+    for rel in names:
+        write(a, rel, "from a\n")
+    a.ship("bulk", ["hodd/bulk"])
+    b.refresh()
+    assert (b.home / names[7]).read_text() == "from a\n"
+    for rel in names:
+        write(b, rel, "b's own\n")            # changed here, not shipped: held
+    write(a, DOC, "moved on\n")
+    a.ship("move", [DOC])
+    calls, real = [], b.repo.run
+    b.repo.run = lambda *args, **kwargs: (calls.append(args[0]), real(*args, **kwargs))[1]
+    for rel in names:
+        write(a, rel, "a again\n")
+    a.ship("again", ["hodd/bulk"])
+    assert len(b.refresh()["held"]) == 300
+    report = b.refresh()
+
+    # 45, not 40: the missing-file restore (P-0154) adds ONE fixed `ls-files -d` call per refresh, not one per file
+    assert len(report["held"]) == 300 and len(calls) < 45, (len(report["held"]), len(calls))
+    assert (b.home / names[0]).read_text() == "b's own\n" and (b.home / DOC).read_text() == "moved on\n"
+def test_a_tracked_file_missing_on_a_seat_comes_back(fleet):
+    seat = fleet.seat("a")
+    seat.begin() if hasattr(seat, "begin") else seat.sync()
+    (seat.home / DOC).rename(seat.home / "moved-away.md")          # a sweep or a migration moved it
+
+    report = seat.sync()
+
+    assert (seat.home / DOC).read_text() == "one\n"
+    assert (seat.home / "moved-away.md").is_file()                 # nothing is deleted
+    assert report["refreshed"]["restored"] == [DOC]
+    assert DOC in (seat.state / "restored.log").read_text()

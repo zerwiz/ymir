@@ -130,5 +130,19 @@ run "$door" worktree conventional other --dry-run
   || bad "--dry-run refused or made something: $out"
 [ ! -e "$conv/.yggdrasil/other" ] && ok "--dry-run created nothing" || bad "--dry-run created a worktree"
 
+# 9 · a row with a remote and no clone here is cloned when a worker is seated (plan 346.2); a dry run never writes
+git clone -q --bare "$plain" "$tmp/lazy.git"
+cat >>"$home/hodd/identity/projects.yaml" <<YAML
+  - id: lazy
+    name: Lazy
+    git:
+      url: file://$tmp/lazy.git
+YAML
+run env YMIR_PROJECTS_DIR="$tmp/code" PROJECTS_MIN_FREE_GB=0 "$door" worktree lazy probe --dry-run
+[ "$rc" != 0 ] && [ ! -e "$tmp/code/lazy" ] && ok "a dry run clones nothing" || bad "a dry run cloned: $out"
+run env YMIR_PROJECTS_DIR="$tmp/code" PROJECTS_MIN_FREE_GB=0 "$door" worktree lazy probe
+[ "$rc" = 0 ] && [ "$(field worktree)" = "$(realpath "$tmp")/code/lazy/.yggdrasil/probe" ] \
+  && ok "a missing clone is raised and the worker sits in it" || bad "no clone on demand: $out"
+
 printf 'test_project_target: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" = 0 ] || exit 1

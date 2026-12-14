@@ -79,14 +79,16 @@ out="$(YMIR_HLIDSKJALF_PORT=9 "$DOOR" resolve yl fleet 2>&1)"; rc=$?
 
 printf 'the title tells the truth\n'
 out="$("$DOOR" toast --title "Meeting digest" --body "3 rows" --dry-run 2>&1)"
-case "$out" in *"(no link)"*) pass "a message with no target says (no link)" ;; *) fail "no (no link)" "$out" ;; esac
+case "$out" in *"target=yl:fleet"*"click=$DOOR yl fleet"*) pass "a message with no target opens its app: the local seat, when there is no Gimlé" ;; *) fail "no app click" "$out" ;; esac
+out="$(YMIR_HLIDSKJALF_PORT=9 "$DOOR" toast --title "Meeting digest" --body "3 rows" --dry-run 2>&1)"; rc=$?
+case "$rc:$out" in "4:"*"(no link)"*"refused"*) pass "with nothing to open it says (no link) and is refused" ;; *) fail "a dead toast was sent" "$rc $out" ;; esac
 out="$("$DOOR" toast --title "Digest" --body x --target "file:$TMP/gone.md" --dry-run 2>&1)"
 case "$out" in *"(target missing)"*) pass "a message with a dead target says (target missing)" ;; *) fail "no (target missing)" "$out" ;; esac
 out="$("$DOOR" toast --title "Digest" --body x --target "file:$TMP/note.md" --dry-run 2>&1)"
 case "$out" in *"click=$DOOR"*) pass "a good target carries the click" ;; *) fail "no click" "$out" ;; esac
 
 printf 'a Gimlé surface — the online front (plan 285)\n'
-G="https://gimle.example.org"
+G="https://gimle.test"
 out="$(YMIR_GIMLE_URL="$G/" "$DOOR" resolve gimle desk 2>&1)"; rc=$?
 [ "$rc" = 0 ] && pass "gimle: resolves when a base is configured" || fail "gimle: exited $rc" "$out"
 case "$out" in *"\"$G/desk\""*) pass "the route rides the base" ;; *) fail "wrong url" "$out" ;; esac
@@ -122,9 +124,9 @@ case "$out" in *"opens pull request #7"*) pass "a pull request is named" ;; *) f
 
 printf 'a click opens, it never starts\n'
 out="$("$DOOR" toast --title "t" --exec "touch $TMP/started" --dry-run 2>&1)"
-case "$out" in *"click=touch"*) fail "a click would run a command" "$out" ;; *"(no link)"*) pass "a command is not a click" ;; *) fail "unexpected" "$out" ;; esac
+case "$out" in *"click=touch"*) fail "a click would run a command" "$out" ;; *"click=$DOOR "*) pass "a command is not a click; the toast opens its app instead" ;; *) fail "unexpected" "$out" ;; esac
 out="$("$DOOR" toast --title "t" --exec "$ROOT/bin/notify/approve.sh abc123; touch $TMP/started" --dry-run 2>&1)"
-case "$out" in *"click=none"*) pass "nothing rides behind the question dialog" ;; *) fail "a chained command was taken" "$out" ;; esac
+case "$out" in *"click=$ROOT/bin/notify/approve.sh"*|*"touch"*"click="*"touch"*) fail "a chained command was taken" "$out" ;; *) pass "nothing rides behind the question dialog" ;; esac
 out="$("$DOOR" toast --title "t" --exec "$ROOT/bin/notify/approve.sh abc123" --dry-run 2>&1)"
 case "$out" in *"opens the question"*"click=$ROOT/bin/notify/approve.sh abc123"*) pass "the question dialog still opens" ;; *) fail "the question is gone" "$out" ;; esac
 

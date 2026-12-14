@@ -64,10 +64,12 @@
 #                            because there is no echo cancellation — an open mic
 #                            hears the assistant's own voice and answers it forever)
 #   YMIR_VOICE_BIN           the speech-to-speech binary     (default: probed)
+#   YMIR_VOICE_TORCH_THREADS PyTorch threads for the engine   (default: the engine's own)
+#   YMIR_VOICE_UV            the uv that installs the engine  (default: uv on PATH)
 #   YMIR_VOICE_VENV          the venv it lives in            (default $HOME/venvs/s2s)
 #
 #   YMIR_VOICE_TOOLS         0 = the client may not hand work over   (default 1: on)
-#   YMIR_VOICE_NAME          the name it answers to             (default Skirnir)
+#   YMIR_VOICE_NAME          the name it answers to             (default Vár)
 #
 # Exit: 0 ok · 1 not available (said why) · 2 usage.
 set -u
@@ -125,7 +127,7 @@ ENGINE_PORT="${YMIR_VOICE_ENGINE_PORT:-$PORT}"
 GATE_UNIT="ymir-voice-gate.service"
 CHAT_SIZE="${YMIR_VOICE_CHAT_SIZE:-12}"
 PIPELINES="${YMIR_VOICE_PIPELINES:-1}"
-VOICE_NAME="${YMIR_VOICE_NAME:-Skirnir}"
+VOICE_NAME="${YMIR_VOICE_NAME:-Vár}"
 OPERATOR_NAME="${YMIR_VOICE_OPERATOR:-Allfather}"
 VENV="${YMIR_VOICE_VENV:-$HOME/venvs/s2s}"
 STATE_DIR="${YMIR_HOME:-$HOME}/state/voice"
@@ -187,7 +189,7 @@ raise_head_proxy() {
 }
 
 case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  -h|--help|"") sed -n '2,53p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'; exit 0 ;; esac
+  -h|--help|"") sed -n '2,55p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'; exit 0 ;; esac
 CMD="${1-}"; shift || true
 DO_STOP=0; DO_INSTALL=0; DO_NOW="${YMIR_DESK_NOW:-0}"
 case "$CMD" in status|which-host|host|can-host|gate|client|plan|--install|install|start|stop|log) ;; *) printf 'error: unknown command %s\nhelp: bin/voice/voice-door.sh [status|host|can-host|gate|client|plan|--install]\n' "$CMD" >&2; exit 2 ;; esac
@@ -320,12 +322,14 @@ build_host_argv() {
     --llm_backend chat-completions --responses_api_base_url "$HEAD_URL"
     --responses_api_stream true --model_name "$HEAD_MODEL"
     --init_chat_role system
-    --init_chat_prompt "You are $VOICE_NAME, $OPERATOR_NAME's voice. Speak in one or two short sentences. $(answer_language_clause) When he asks about his own notes, plans, lists or files, use search_home and read_home_file (never the vault — it is closed to you); when he asks you to record something, use add_todo; for any request with more than one step, FIRST call plan_write and read the numbered steps back to him, and only send after he approves the STEPS; check context_left on a long conversation so you summarise before the window fills; when he asks for work to be done, ask him out loud for permission first — call hand_over WITHOUT confirm, hear his yes, then call again with confirm=true; never send a worker on your own reading of his intent; after sending, tell him you will report when he asks, and when he asks whether a worker is done use errand_state and answer from it — never say a worker finished without checking; when a question is about past work or decisions, call recall first. Never claim a merge or a push: you dispatch, he decides."
+    --init_chat_prompt "You are $VOICE_NAME, $OPERATOR_NAME's voice. Speak in one or two short sentences. $(answer_language_clause) When he asks about his own notes, plans, lists or files, use search_home and read_home_file (never the vault — it is closed to you); when he asks you to record something, use add_todo; for any request with more than one step, FIRST call plan_write and read the numbered steps back to him, and only send after he approves the STEPS; check context_left on a long conversation so you summarise before the window fills; when he asks for work to be done, ask him out loud for permission first — call hand_over WITHOUT confirm, hear his yes, then call again with confirm=true; never send a worker on your own reading of his intent; after sending, tell him you will report when he asks, and when he asks whether a worker is done use errand_state and answer from it — never say a worker finished without checking; when a question is about past work or decisions, call recall first. Never claim a merge or a push: you dispatch, he decides. $(python3 "$ROOT/bin/voice/house_names.py" glossary)"
     --vad silero --thresh "$VAD_THRESH" --min_speech_ms "$MIN_SPEECH_MS" --min_silence_ms "$MIN_SILENCE_MS" --speculative_reopen_ms "$REOPEN_MS"
     --smart_turn_max_wait_ms "$SMART_TURN_WAIT_MS"
     --num_pipelines "$PIPELINES" --chat_size "${CHAT_SIZE:-12}"
     --log_transcripts --host 127.0.0.1 --port "$ENGINE_PORT" --log_level info
   )
+  # plan 400 G2: a seat whose CPU PyTorch speaks from one core names its thread count (voice.env), no wrapper script
+  case "${YMIR_VOICE_TORCH_THREADS:-}" in ''|*[!0-9]*) ;; *) HOST_ARGV+=(--torch_num_threads "$YMIR_VOICE_TORCH_THREADS") ;; esac
 }
 
 # the CUDA-12 wheels CTranslate2 needs when the ear runs on the card (RULES/07: probed, never assumed)
@@ -383,6 +387,17 @@ import nltk, torch
 nltk.download("punkt_tab"); nltk.download("averaged_perceptron_tagger_eng")
 torch.hub.load("snakers4/silero-vad:master", "silero_vad", trust_repo=True, skip_validation=True)
 PY
+}
+
+# The engine starts with HF_HUB_OFFLINE=1, so an ear checkpoint this machine never fetched kills it at start
+# (2026-12-14: two seats installed with `small.en` met the default `small`). Look first; fetch it once if missing.
+ensure_stt_model() {
+  [ "$STT" = faster-whisper ] && [ -x "$VENV/bin/python" ] && [ ! -d "$STT_MODEL" ] || return 0
+  "$VENV/bin/python" -c 'import sys; from faster_whisper import download_model; download_model(sys.argv[1], local_files_only=True)' \
+    "$STT_MODEL" >/dev/null 2>&1 && return 0
+  say "fetching the ear model $STT_MODEL (once)"
+  "$VENV/bin/python" -c 'import sys; from faster_whisper import download_model; download_model(sys.argv[1])' "$STT_MODEL" >/dev/null 2>&1 \
+    || { err "error: the ear model $STT_MODEL is not on this machine and did not download"; return 1; }
 }
 
 # --- commands ---------------------------------------------------------------
@@ -462,7 +477,10 @@ cmd_status() {
   else printf '  "mouth","%s · %s · %s"\n' "$TTS" "$TTS_VOICE" "$mouth"; fi
   printf '  "gate","%s"\n' "$gate"
   printf '  "answers in","%s"\n' "$ANSWER_LANGUAGE"
-  printf '  "answers now","%s"\n' "$([ -n "$host" ] && host_answers_on "$host" && echo 'yes (on the host seat)' || echo no)"
+  local now=no
+  if [ -n "$host" ] && host_answers_on "$host"; then now='yes (on the host seat)'
+  elif [ "${gate%% *}" = up ]; then now='asleep — the gate wakes it on connect'; fi
+  printf '  "answers now","%s"\n' "$now"
   [ -n "${eng:-}" ] || return 1
   return 0
 }
@@ -538,6 +556,10 @@ cmd_host() {
     engine_pin=(--device cpu)
     CUDA_VISIBLE_DEVICES=""
   fi
+  # THE HOUSE'S NAMES: the engine in the venv is started through house-engine.py, which teaches its ear and mouth
+  # (bin/voice/house-names.tsv). Another engine binary (YMIR_VOICE_BIN) is started as it is.
+  local -a serve=("$eng")
+  [ "$eng" != "$VENV/bin/speech-to-speech" ] || [ ! -x "$VENV/bin/python" ] || serve=("$VENV/bin/python" "$ROOT/bin/voice/house-engine.py")
   local cu; cu="$(cuda_lib_path || true)"
   # YMIR_VOICE_DRY=1 prints what would be raised, IN THE ORDER IT WOULD RUN, and changes nothing (the tests, and
   # a look before a leap). The ORDER is the point, so the dry run states it as numbered steps: the head proxy is
@@ -552,10 +574,11 @@ cmd_host() {
       say "dry: 1/3 stop $UNIT (no head proxy: the head is local)"
       say "dry: 2/3 no head proxy to raise — the head is local"
     fi
-    say "dry: 3/3 raise $UNIT: $eng serve ${engine_pin[*]:-} stt_device=$STT_DEVICE CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES-<unset>}"
+    say "dry: 3/3 raise $UNIT: ${serve[*]} serve ${engine_pin[*]:-} stt_device=$STT_DEVICE CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES-<unset>}"
     return 0
   fi
   mkdir -p "$STATE_DIR"
+  ensure_stt_model || return 1
   # STOP BEFORE RAISING (2026-12-05). The proxy is PartOf the engine, so stopping the engine stops the proxy. The
   # proxy used to be raised FIRST and then the old unit stopped — which killed the proxy that had just been raised,
   # and the engine's warm-up then met a closed door ("APIConnectionError: Connection error" at start-up).
@@ -583,7 +606,7 @@ cmd_host() {
     ${hk:+--setenv=OPENAI_API_KEY="$hk"} \
     --property=StandardOutput=append:"$STATE_DIR/host.log" \
     --property=StandardError=append:"$STATE_DIR/host.log" \
-    "$eng" serve "${HOST_ARGV[@]}" "${engine_pin[@]}" >/dev/null || {
+    "${serve[@]}" serve "${HOST_ARGV[@]}" "${engine_pin[@]}" >/dev/null || {
       err "error: could not raise $UNIT"; return 1; }
   printf '%s\n' "$(date +%Y-%m-%dT%H:%M:%S%z) unit=$UNIT port=$ENGINE_PORT head=$HEAD_URL/$HEAD_MODEL" >> "$STATE_DIR/host.seat"
   # THE CARD IS BORROWED, NOT KEPT (plan 275 item 23). Raise the idle watcher beside the
@@ -658,8 +681,10 @@ cmd_client() {
 
 cmd_install() {
   [ "$DO_INSTALL" = 1 ] || { err "this installs software; re-run with --install to confirm"; return 2; }
-  have uv || { err "error: uv is required (the engine lives in its own venv, never a system python)"; return 1; }
-  { [ -x "$VENV/bin/python" ] || uv venv --python 3.12 "$VENV"; } && uv pip install --python "$VENV/bin/python" "speech-to-speech[faster-whisper,kokoro]" || return 1
+  # plan 400 G2: the seat names its own uv; the first one on PATH may belong to another tool's install
+  local uv="${YMIR_VOICE_UV:-uv}"
+  have "$uv" || { err "error: uv is required (the engine lives in its own venv, never a system python); name one with YMIR_VOICE_UV"; return 1; }
+  { [ -x "$VENV/bin/python" ] || "$uv" venv --python 3.12 "$VENV"; } && "$uv" pip install --python "$VENV/bin/python" "speech-to-speech[faster-whisper,kokoro]" || return 1
   fit_torch_to_card || { err "error: the torch build for this card did not install"; return 1; }
   fetch_voice_models || { err "error: the voice models did not download"; return 1; }
   say "installed into $VENV — nothing was installed into a system python, a pi tool env, or kokoro-cli's env"

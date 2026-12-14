@@ -32,17 +32,118 @@ def _paths(cfg: dict) -> tuple[str, str, str]:
             os.path.join(state, "judged.jsonl"))
 
 
-def _load_offset(path: str) -> int:
+def _load_offset(path: str) -> tuple[int | None, int]:
+    """(inode, offset) of the last pass. A bare integer is the old format: inode unknown."""
     try:
-        return int(open(path).read().strip() or 0)
+        with open(path) as handle:
+            text = handle.read().strip()
     except Exception:
-        return 0
+        return None, 0
+    if not text:
+        return None, 0
+    if text.startswith("{"):
+        try:
+            data = json.loads(text)
+            ino = data.get("inode")
+            return (int(ino) if ino is not None else None), int(data.get("offset", 0) or 0)
+        except (ValueError, TypeError, AttributeError):
+            return None, 0
+    try:
+        return None, int(text)
+    except ValueError:
+        return None, 0
 
 
-def _save_offset(path: str, value: int) -> None:
+def _save_offset(path: str, value: int, inode: int | None = None) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as handle:
-        handle.write(str(value))
+    tmp = path + ".tmp"
+    with open(tmp, "w") as handle:
+        handle.write(json.dumps({"inode": inode, "offset": int(value)}))
+    os.replace(tmp, path)
+
+
+def _rotated_with_inode(path: str, inode: int) -> str | None:
+    """The rotated sibling that still carries `inode` (common.rotate MOVES, so the inode survives)."""
+    directory = os.path.dirname(path) or "."
+    stem = os.path.basename(path)
+    prefix = stem[:-6] if stem.endswith(".jsonl") else stem
+    try:
+        names = os.listdir(directory)
+    except OSError:
+        return None
+    for name in names:
+        if name == stem or not name.startswith(prefix):
+            continue
+        full = os.path.join(directory, name)
+        try:
+            if os.stat(full).st_ino == inode:
+                return full
+        except OSError:
+            continue
+    return None
+
+
+def _read_lines(path: str, start: int, limit: int) -> tuple[list[dict], int, int]:
+    """Complete lines from `start`, at most `limit` of them (0 = no cap).
+
+    Returns (rows, the offset after the last COMPLETE line consumed, lines consumed). A line the
+    hound is still writing (no newline yet) is left for the next pass, never half-judged."""
+    rows: list[dict] = []
+    consumed = 0
+    with open(path, "rb") as handle:
+        handle.seek(start)
+        end = start
+        for raw in handle:
+            if not raw.endswith(b"\n"):
+                break
+            if limit and consumed >= limit:
+                break
+            end += len(raw)
+            consumed += 1
+            line = raw.strip()
+            if not line:
+                continue
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                continue
+    return rows, end, consumed
+
+
+def read_new(source: str, offset_path: str, limit: int = 0) -> tuple[list[dict], int, int]:
+    """Every finding written since the last pass, across a rotation.
+
+    The fault this answers (plan 98, measured 2026-12-14): the offset was a bare byte count into
+    `findings.jsonl`. When the hound rotated the file at `max_bytes` (common.rotate moves it aside
+    and starts a new one), the saved offset pointed past the end of the NEW, smaller file; the
+    brain seeked there, read nothing, saved the same offset, and judged nothing again — and since
+    the new file is itself rotated at the same cap, it never grew past the offset. Every HIGH
+    finding after the first rotation went unsaid.
+
+    Now the offset carries the file's inode. A different inode means the file was rotated: the
+    rest of the old file (found by its inode among the rotated siblings) is read first, then the
+    new file from byte 0. An offset past the end of the file (the old bare-integer format, or a
+    file replaced in place) starts the live file again from 0.
+
+    Returns (rows, inode, offset) — what to save once the rows are judged."""
+    st = os.stat(source)
+    inode, offset = _load_offset(offset_path)
+    rows: list[dict] = []
+    if inode is not None and inode != st.st_ino:
+        old = _rotated_with_inode(source, inode)
+        if old:
+            tail, end, consumed = _read_lines(old, offset, limit)
+            rows.extend(tail)
+            if limit and consumed >= limit:
+                return rows, inode, end  # a bounded pass: finish the old file next time
+            if limit:
+                limit -= consumed
+        offset = 0
+    elif offset > st.st_size:
+        offset = 0
+    fresh, end, _ = _read_lines(source, offset, limit)
+    rows.extend(fresh)
+    return rows, st.st_ino, end
 
 
 def _door(line: str, severity: str, source: str = "garmr", key: str = "") -> dict | None:
@@ -193,6 +294,8 @@ def main() -> int:
     parser.add_argument("--no-escalate", action="store_true", help="rules only, no model")
     parser.add_argument("--max-escalations", type=int, default=1,
                         help="how many findings may be reasoned about in one pass (default 1)")
+    parser.add_argument("--max-lines", type=int, default=0,
+                        help="lines judged in one pass (default hound.judge_batch, 2000; the rest waits)")
     args = parser.parse_args()
 
     cfg = common.load_config()
@@ -201,23 +304,24 @@ def main() -> int:
         return 0
     findings, offset_path, judged_path = _paths(cfg)
     source = args.file or findings
-    if not os.path.exists(source):
+    try:
+        os.stat(source)
+    except PermissionError:
+        # Not "no findings": the judge runs as the operator, and a root-only directory hides the
+        # trace from it. Say the true thing, so a blind judge is never read as a quiet one.
+        print(f"garmr: cannot read {source} — permission denied for uid {os.getuid()}; "
+              f"the judge is blind until the operator may read the findings", file=sys.stderr)
+        return 1
+    except FileNotFoundError:
         print(f"garmr: no findings yet at {source} — the hound has not written any")
         return 0
 
-    start = 0 if args.file else _load_offset(offset_path)
-    with open(source) as handle:
-        handle.seek(start)
-        rows = []
-        for line in handle:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                rows.append(json.loads(line))
-            except ValueError:
-                continue
-        end = handle.tell()
+    inode = None
+    if args.file:
+        rows, _, end = _read_lines(source, 0, 0)
+    else:
+        batch = int((cfg.get("hound", {}) or {}).get("judge_batch", 2000) or 0)
+        rows, inode, end = read_new(source, offset_path, limit=max(0, args.max_lines or batch))
     judged = judge(rows, cfg, args.dry_run,
                    max_escalations=max(0, args.max_escalations),
                    escalate_ok=not args.no_escalate)
@@ -228,7 +332,7 @@ def main() -> int:
             for row in judged:
                 handle.write(common.emit(row) + "\n")
         if not args.file:
-            _save_offset(offset_path, end)
+            _save_offset(offset_path, end, inode)
 
     counts: dict[str, int] = {}
     for row in judged:

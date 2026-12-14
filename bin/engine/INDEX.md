@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[48]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[49]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "autoboot-lib.sh","autoboot-lib.sh — the boot policy: fleet roles → the Ymir programs they owe.","lib","wired","keep",4,288,"unproven","-"
   "elixir_ensure.py","card:","tool","wired","keep",3,121,"unproven","own"
   "gitleaks_ensure.py","card:","tool","wired","keep",5,113,"unproven","own"
@@ -37,16 +37,17 @@ bin[48]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "launchd-ensure.sh","launchd-ensure.sh — seat the macOS service layer: `systemctl --user` answered by launchd.","tool","wired","keep",3,69,"unproven","own"
   "launchd-user.py","'''launchd-user.py — `systemctl --user` on a Mac: Ymir's systemd user units, run by launchd.","tool","wired","keep",7,653,"unproven","stamped"
   "pin-refresh.sh","pin-refresh.sh — bring the PINNED runtime to main, from a tree that is NOT the pin.","tool","wired","keep",9,227,"unproven","own"
-  "prereq-ensure.sh","prereq-ensure.sh — self-healing prerequisite engine for Ymir.","tool","tested","keep",15,359,"tested","own"
+  "prereq-ensure.sh","prereq-ensure.sh — self-healing prerequisite engine for Ymir.","tool","tested","keep",16,362,"tested","own"
   "prove-install.sh","prove-install.sh — THE INSTALL CLAUSE, proven or NAMED as a gap.","tool","wired","keep",0,166,"unproven","own"
   "release-build.sh","release-build.sh — forge an IMMUTABLE release from one commit (plan 221, P0).","tool","wired","keep",6,334,"unproven","own"
   "release-flip.sh","release-flip.sh — make one release live, in ONE rename, health first (plan 221, P1)","tool","wired","keep",6,209,"unproven","own"
   "release-health.sh","release-health.sh — can THIS directory serve the apps?","tool","wired","keep",4,330,"unproven","own"
   "release-lib.sh","release-lib.sh — the ONE place that knows where a release lives and how a flip happens.","lib","wired","keep",6,290,"unproven","-"
-  "release-services.sh","release-services.sh — which long-running services run from a RELEASE, and whether that release is the pin.","tool","wired","keep",1,169,"unproven","own"
-  "release.sh","release.sh — Ymir runs from a RELEASE: a complete, built, proved copy behind one link (plan 275 S9; plans 80 and 226).","tool","tested","keep",16,421,"tested","stamped"
+  "release-services.sh","release-services.sh — which long-running services run from a RELEASE, and whether that release is the pin.","tool","wired","keep",2,169,"unproven","own"
+  "release.sh","release.sh — Ymir runs from a RELEASE: a complete, built, proved copy behind one link (plan 275 S9; plans 80 and 226).","tool","tested","keep",17,430,"tested","stamped"
   "runtime-deploy.sh","runtime-deploy.sh — move the PINNED runtime checkout to the merged tree, and prove what is running.","tool","wired","keep",13,231,"unproven","own"
   "runtime-seat.sh","runtime-seat.sh — SEAT the pinned runtime: the checkout every Ymir service and app runs from (plan 269).","tool","wired","keep",9,88,"unproven","own"
+  "tea_ensure.py","card:","tool","wired","keep",3,96,"unproven","own"
   "test_arm_where_helm.py","'''test_arm_where_helm.py — every seat that hosts a helm owes the arm unit, whatever its role.","tool","wired","keep",0,64,"unproven","-"
   "test_background_units_yield.sh","test_background_units_yield.sh — the minute failsafe and the update loop's proof run yield and are capped (2026-12-06).","tool","wired","keep",0,20,"unproven","-"
   "test_gitleaks_ensure.py","'''test_gitleaks_ensure.py — the secret scanner is pinned, verified, and found without a PATH.","tool","wired","keep",0,83,"unproven","-"
@@ -71,15 +72,15 @@ bin[48]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "ymir-edit.sh","ymir-edit.sh — open a file in the Allfather's editor, on its own desktop.","tool","tested","keep",0,170,"tested","own"
   "ymir-engine-ensure.sh","ymir-engine-ensure.sh — materialize the engine's private python home.","tool","tested","keep",2,74,"tested","own"
   "ymir-engine.sh","ymir-engine.sh — the DOOR to the engine (`src/ymir_runtime/`).","tool","wired","keep",8,64,"unproven","own"
-  "ymir-install.sh","ymir-install.sh — THE FIRST SETUP.","tool","tested","keep",43,2100,"tested","own"
+  "ymir-install.sh","ymir-install.sh — THE FIRST SETUP.","tool","tested","keep",45,2102,"tested","own"
   "ymir-isolation.sh","ymir-isolation.sh — capability-probed confinement for a single agent command.","tool","wired","keep",0,89,"unproven","own"
   "ymir-migrate.sh","ymir-migrate.sh — versioned STRUCTURE migrations for existing Ymir homes.","tool","tested","keep",9,99,"tested","own"
   "ymir-release.sh","ymir-release.sh — `ymir release`: npm is the T2 door (plan 365); every other verb is the release engine.","tool","wired","keep",1,12,"unproven","stamped"
   "ymir-validate.sh","ymir-validate.sh — verify the installation actually works.","tool","wired","keep",4,332,"unproven","own"
-  "ymir.js","/**","tool","wired","keep",4,286,"-","own"
+  "ymir.js","/**","tool","wired","keep",4,300,"-","own"
 
-**Tally.** verdict: wired=41, tested=7
+**Tally.** verdict: wired=42, tested=7
 
-**Tally.** disposition: keep=48
+**Tally.** disposition: keep=49
 
-**Tally.** state: unproven=40, tested=7, -=1
+**Tally.** state: unproven=41, tested=7, -=1

@@ -17,7 +17,7 @@ Interrupt and stop a worker through `bin/agents/eindri-control.sh <interrupt|exi
 which verifies each action and never tears down or discards anything.
 
 **There is no relaunch verb here (measured 2026-10-01).** This playbook used to name
-`bin/brokk-control.sh <id> relaunch`; that script does not exist on this house, and the door that
+`bin/backend/fm-control.sh <id> relaunch`; that script does not exist on this house, and the door that
 does (`bin/agents/eindri-control.sh`) offers only `interrupt | exit | read`. The real relaunch road is
 **`bin/agents/einherjar-spawn.sh <id> --relaunch`**, and it needs its brief in place first:
 

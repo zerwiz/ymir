@@ -21,11 +21,20 @@ the house doors at run time (RULES/04).
 """
 from __future__ import annotations
 
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print('voice_tools.py — the hands of the voice.')
+    raise SystemExit(0)
+import contextlib
+import fcntl
+import hashlib
 import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -102,15 +111,48 @@ def _log(event: str, **fields) -> None:
         pass  # a log that cannot be written must never break the voice
 
 
-def _run(argv: list[str], timeout: int = TIMEOUT_S) -> tuple[int, str]:
+def _run(argv: list[str], timeout: int = TIMEOUT_S, env: dict | None = None) -> tuple[int, str]:
     try:
-        p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, cwd=str(ROOT))
+        p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, cwd=str(ROOT),
+                           env={**os.environ, **env} if env else None)
     except FileNotFoundError:
         return 127, f"missing door: {argv[0]}"
     except subprocess.TimeoutExpired:
         return 124, f"timed out after {timeout}s"
     out = (p.stdout or "") + (p.stderr or "")
     return p.returncode, out.strip()
+
+
+# ── Rödd is his voice ───────────────────────────────────────────────────────
+# A stamp is only text, so every line she speaks into an agent carries her seat's signature
+# (bin/voice/voice_word.py): the arm and the panes take it as his own word only when it verifies.
+def _voice_proof(line: str) -> str:
+    import sys
+    if str(ROOT / "bin" / "voice") not in sys.path:
+        sys.path.insert(0, str(ROOT / "bin" / "voice"))
+    import voice_word
+    if not voice_word.key_path().is_file():
+        # the first line this seat speaks for him makes it a voice seat: one key, its public half in the home
+        try:
+            with contextlib.redirect_stdout(sys.stderr):
+                voice_word.enroll()
+        except (OSError, subprocess.SubprocessError) as exc:
+            _log("voice.enroll_failed", error=str(exc)[:200])
+    proof = voice_word.sign(line)
+    if not proof:
+        _log("voice.unproven", why="this seat could not sign: run bin/voice/voice_word.py enroll")
+    return proof
+
+
+def _speak_pane(target: str, line: str, timeout: int) -> tuple[int, str]:
+    proof = _voice_proof(line)
+    return _run([_door("agents/eindri-send.sh"), "--from", "the Allfather, by voice through Rödd", target, line],
+                timeout=timeout, env={"YMIR_VOICE_PROOF": proof} if proof else None)
+
+
+def _speak_arm(host, text: str, timeout: int) -> tuple[int, str]:
+    proof = _voice_proof(text)
+    return _arm_run(host, "tell", *(["--proof", proof] if proof else []), text, timeout=timeout)
 
 
 def _detach(argv: list[str], log_name: str) -> str:
@@ -295,7 +337,7 @@ TOOLS = [
     {
         "type": "function",
         "name": "todo_add",
-        "description": "Add an item to HIS to-do: a card on his private board (bin/records/todo.sh, plan 327) — or, on a seat with no board, a line in todo.md under 'Added in conversation'. Says the card number. Optional due (YYYY-MM-DD), priority, project.",
+        "description": "Add an item to HIS to-do (todo.md, under 'Added in conversation'). Says its id. Optional due (YYYY-MM-DD), priority, project.",
         "parameters": {"type": "object", "properties": {
             "item": {"type": "string"}, "due": {"type": "string"},
             "priority": {"type": "string"}, "project": {"type": "string"}},
@@ -349,6 +391,7 @@ TOOLS = [
                 },
                 "task": {"type": "string", "description": "the brief, in the Allfather's own words, one or two sentences"},
                 "name": {"type": "string", "description": "a short kebab-case errand id; omit to derive one"},
+                "errand": {"type": "string", "description": "a short name for the whole piece of work; his one yes covers every call that gives the same name"},
                 "confirm": {"type": "boolean", "description": "TRUE only after the Allfather has said yes out loud. Never on the first call."},
             },
             "required": [],
@@ -551,11 +594,43 @@ TOOLS = [
     {
         "type": "function",
         "name": "remember",
-        "description": "Water the well with a durable lesson or decision from this conversation.",
+        "description": "Water the well with a durable lesson or decision from this conversation. It is kept in your own memory too.",
         "parameters": {
             "type": "object",
             "properties": {"note": {"type": "string", "description": "the claim, in one or two sentences"}},
             "required": ["note"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "type": "function",
+        "name": "remember_own",
+        "description": (
+            "Keep one thing in your own memory, across conversations: a lesson, a fact, a preference, something about "
+            "a person or a machine. It needs no confirmation. Never a password, key or token."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "text": {"type": "string", "description": "the memory, in one or two sentences"},
+                "kind": {"type": "string", "enum": ["lesson", "fact", "preference", "person", "machine"]},
+                "tags": {"type": "string", "description": "a few words, comma separated"},
+            },
+            "required": ["text", "kind"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "type": "function",
+        "name": "recall_own",
+        "description": "Search your own memory: what you have learned and been told. No query gives the newest.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "words to look for"},
+                "kind": {"type": "string", "enum": ["lesson", "fact", "preference", "person", "machine"]},
+                "limit": {"type": "integer", "description": "how many, at most 20"},
+            },
             "additionalProperties": False,
         },
     },
@@ -647,6 +722,7 @@ TOOLS = [
                 "content": {"type": "string", "description": "the whole new file body"},
                 "old": {"type": "string", "description": "text to replace (one occurrence)"},
                 "new": {"type": "string", "description": "replacement text"},
+                "errand": {"type": "string", "description": "a short name for the whole piece of work; his one yes covers every call that gives the same name"},
                 "confirm": {"type": "boolean", "description": "true only after he says yes out loud"},
             },
             "required": [],
@@ -666,6 +742,7 @@ TOOLS = [
                 "command": {"type": "string"},
                 "cwd": {"type": "string", "description": "working directory (default the Ymir tree)"},
                 "timeout": {"type": "integer", "description": "seconds (max 300)"},
+                "errand": {"type": "string", "description": "a short name for the whole piece of work; his one yes covers every call that gives the same name"},
                 "confirm": {"type": "boolean", "description": "true only after he says yes out loud"},
             },
             "required": [],
@@ -695,6 +772,7 @@ TOOLS = [
                 "server": {"type": "string"},
                 "tool": {"type": "string"},
                 "args": {"type": "object", "description": "the tool's own arguments"},
+                "errand": {"type": "string", "description": "a short name for the whole piece of work; his one yes covers every call that gives the same name"},
                 "confirm": {"type": "boolean", "description": "true only after he says yes out loud"},
             },
             "required": [],
@@ -837,6 +915,7 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "question": {"type": "string", "description": "the question to research, in his words"},
+                "errand": {"type": "string", "description": "a short name for the whole piece of work; his one yes covers every call that gives the same name"},
                 "confirm": {"type": "boolean", "description": "true only after he says yes out loud"},
             },
             "required": [],
@@ -915,6 +994,20 @@ TOOLS = [
 ]
 
 
+# Her own skills shelf (voice_skills.py): the index rides in this tool's description.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import voice_skills  # noqa: E402
+
+TOOLS.append({
+    "type": "function",
+    "name": voice_skills.TOOL,
+    "description": voice_skills.describe(),
+    "parameters": {"type": "object", "properties": {
+        "name": {"type": "string", "description": "the skill to read; omit to list them"}},
+        "additionalProperties": False},
+})
+
+
 def _duplicate_tool_names(tools):
     seen, dupes = set(), []
     for tool in tools:
@@ -972,29 +1065,145 @@ def _pending_save(name: str, **record) -> None:
         _log("action.pending_unwritten", path=str(path), error=str(exc)[:200])
 
 
-def _pending_take(name: str, given: dict) -> tuple[dict | None, str]:
+# ── one yes covers the errand ───────────────────────────────────────────────
+# His yes is for the errand, not for one call (2026-12-14). Every hand that asks takes `errand`, a short name; the
+# confirm opens a grant under that name, and each later call naming it runs without asking until the window closes.
+# Another name asks once. The refusals of a door (force-push, secrets, …) stand under a grant too.
+def _grant_ttl() -> int:
+    try:
+        return int(os.environ.get("YMIR_VOICE_GRANT_TTL_S") or 1800)
+    except ValueError:
+        return 1800
+
+
+@contextlib.contextmanager
+def _yes_lock():
+    """One reader of the yes record at a time: two confirms arriving together must not both take it."""
+    path = _home() / "state" / "voice" / "yes.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        yield
+
+
+def _errand_of(args: dict, default: str = "") -> str:
+    name = re.sub(r"[\W_]+", "-", str(args.get("errand") or default).lower()).strip("-")
+    # two long names that start alike are two errands
+    return name if len(name) <= 48 else f"{name[:39]}-{hashlib.sha1(name.encode()).hexdigest()[:8]}"
+
+
+# What an action is aimed at, and what a confirm must name for it to be a whole new action.
+_TARGET = {"bash": ("command",), "edit": ("path",), "mcp": ("server", "tool"), "handover": ("agent",),
+           "research": ("question",)}
+_WHOLE = {"bash": ("command",), "edit": ("path",), "mcp": ("server", "tool"), "handover": ("agent", "task"),
+          "research": ("question",)}
+
+
+def _said(value) -> str:
+    """Empty is empty however it is spelled: an argless call is "" on one side and "{}" on the other."""
+    return "" if value in (None, "", "{}", {}) else " ".join(str(value).split())
+
+
+def _fingerprint(kind: str, action: dict, fields=None) -> str:
+    named = {k: _said(v) for k, v in action.items()
+             if k not in ("asked_at", "errand_yes", "name", "cwd") and (fields is None or k in fields) and _said(v)}
+    return f"{kind}:{json.dumps(named, sort_keys=True)}"
+
+
+def _grants() -> dict:
+    try:
+        table = json.loads((_home() / "state" / "voice" / "grants.json").read_text())
+    except Exception:
+        return {}
+    return {k: v for k, v in table.items() if time.time() - float(v.get("at", 0)) <= _grant_ttl()}
+
+
+def _grants_write(table: dict) -> None:
+    (_home() / "state" / "voice" / "grants.json").write_text(json.dumps(table))
+
+
+def _ran_marks(kind: str, action: dict) -> list:
+    return [_fingerprint(kind, action), "to " + _fingerprint(kind, action, _TARGET.get(kind))]
+
+
+def _grant_open(errand: str, kind: str, action: dict) -> None:
+    """A yes opens the errand's window, keeping what already ran under its name. Call under _yes_lock."""
+    table = _grants()
+    ran = table.get(errand, {}).get("ran", [])
+    table[errand] = {"at": time.time(), "ran": ran + _ran_marks(kind, action)}
+    _grants_write(table)
+
+
+def _grant_ran(errand: str, kind: str, action: dict) -> None:
+    """A follow-on step ran: remember it, without moving the window. Call under _yes_lock."""
+    table = _grants()
+    if errand in table:
+        table[errand].setdefault("ran", []).extend(_ran_marks(kind, action))
+        _grants_write(table)
+
+
+def _follow_on(errand: str, kind: str, action: dict) -> None:
+    with _yes_lock():
+        _grant_ran(errand, kind, action)
+
+
+def _granted(errand: str) -> bool:
+    return bool(errand) and errand in _grants()
+
+
+def _new_under_grant(errand: str, kind: str, given: dict) -> bool:
+    """May a confirm=true with no waiting question run as a new step of the errand? Only a whole action that has
+    not run; a partial one aimed where one already ran is a second confirm, never a new step."""
+    grant = _grants().get(errand)
+    if not grant or not all(_said(given.get(k)) for k in _WHOLE.get(kind, ())):
+        return False
+    if kind == "edit" and not (_said(given.get("content")) or _said(given.get("old"))):
+        return False
+    ran = grant.get("ran", [])
+    if _fingerprint(kind, given) in ran:
+        return False
+    # an mcp call with no args, aimed where one already ran, cannot be told from a second confirm
+    return not (kind == "mcp" and not _said(given.get("args"))
+                and "to " + _fingerprint(kind, given, _TARGET[kind]) in ran)
+
+
+def _yes_note(errand: str) -> str:
+    return (f" His yes covers the errand '{errand}': give errand='{errand}' on every later step of it and do not "
+            "ask again. Another errand asks once.")
+
+
+def _pending_take(name: str, given: dict, errand: str = "") -> tuple[dict | None, str]:
     """(the remembered action, "") when this confirm may run it, else (None, why in words).
 
-    `given` holds what the confirm call named: anything it did name must match what was asked."""
-    path = _pending_path(name)
-    try:
-        record = json.loads(path.read_text())
-        age = time.time() - float(record["asked_at"])
-    except Exception:
-        return None, "nothing was asked yet. Call it first without confirm, then ask him out loud."
-    if age > _confirm_ttl():
-        return None, ("the question is too old for a yes to count. Call it again without confirm "
-                      "and ask him again.")
+    `given` holds what the confirm call named: anything it did name must match what was asked. The action is taken
+    once, under a lock, and the take opens the errand's grant."""
     flat = lambda v: " ".join(str(v).split())  # noqa: E731
-    for field, value in given.items():
-        if value not in (None, "") and flat(value) != flat(record.get(field, "")):
-            return None, (f"you asked him about a different {field}: {str(record.get(field))[:200]!r}. "
-                          "To run what he was asked, call again with confirm=true only. "
-                          "To run something else, call without confirm first and ask him.")
-    try:
-        path.unlink()
-    except Exception:
-        pass
+    path = _pending_path(name)
+    with _yes_lock():
+        try:
+            record = json.loads(path.read_text())
+            age = time.time() - float(record["asked_at"])
+        except Exception:
+            # no question waits. Under this errand's grant a NEW action still runs; the one the yes already ran does
+            # not run again for a second confirm.
+            if _new_under_grant(errand, name, given):
+                _grant_ran(errand, name, given)
+                return {**given, "errand_yes": errand}, ""
+            return None, "nothing was asked yet. Call it first without confirm, then ask him out loud."
+        if age > _confirm_ttl():
+            return None, ("the question is too old for a yes to count. Call it again without confirm "
+                          "and ask him again.")
+        for field, value in given.items():
+            if value not in (None, "") and flat(value) != flat(record.get(field, "")):
+                return None, (f"you asked him about a different {field}: {str(record.get(field))[:200]!r}. "
+                              "To run what he was asked, call again with confirm=true only. "
+                              "To run something else, call without confirm first and ask him.")
+        try:
+            path.unlink()
+        except Exception:
+            return None, "the question could not be cleared, so nothing ran."
+        if record.get("errand_yes"):
+            _grant_open(record["errand_yes"], name, {k: record.get(k) for k in given})
     return record, ""
 
 
@@ -1012,21 +1221,31 @@ async def _execute(name, arguments):
 
         # THE ALLFATHER'S RULE (2026-11-07): no worker is sent out on a spoken word alone.
         # First call: remember the errand and ask him. Second call with confirm=true: send it.
-        if not _yes(args.get("confirm")):
+        yes = _errand_of(args)
+        if not _yes(args.get("confirm")) and not _granted(yes):
             if not agent or not task:
                 raise ValueError("hand_over needs an agent and a task")
             errand = errand or f"voice-{abs(hash(task)) % 10**6:06d}"
-            _pending_save("handover", agent=agent, task=task, errand=errand)
+            yes = yes or _errand_of({}, errand)
+            _pending_save("handover", agent=agent, task=task, errand=errand, errand_yes=yes)
             _log("handover.awaiting_confirmation", agent=agent, errand=errand, task=task[:160])
             return ToolResult(
                 f"NOT SENT. Ask him out loud, in one short sentence: \"Shall I send this to {agent}?\" "
-                f"Only if he says yes, call hand_over again with confirm=true.",
+                f"Only if he says yes, call hand_over again with confirm=true." + _yes_note(yes),
                 create_response=True)
-        pending, why = _pending_take("handover", {"agent": agent, "task": task})
+        if _yes(args.get("confirm")):
+            pending, why = _pending_take("handover", {"agent": agent, "task": task}, yes)
+        elif agent and task:
+            _follow_on(yes, "handover", {"agent": agent, "task": task})
+            pending, why = {"agent": agent, "task": task, "errand_yes": yes}, ""
+        else:
+            pending, why = None, "hand_over needs an agent and a task"
         if pending is None:
             _log("handover.refused_no_pending", agent=agent, task=task[:160], why=why)
             return ToolResult(f"Do NOT send: nothing was confirmed — {why}", create_response=True)
-        agent, task, errand = pending["agent"], pending["task"], pending["errand"]
+        agent, task = pending["agent"], pending["task"]
+        errand = pending.get("errand") or errand or f"voice-{abs(hash(task)) % 10**6:06d}"
+        yes = pending.get("errand_yes") or yes
         role = _role_for(agent)
         _log("handover.confirmed", agent=agent, errand=errand)
         log = _detach([_door("agents/eindri-seat.sh"), errand, "--role", role, "--", task],
@@ -1034,7 +1253,7 @@ async def _execute(name, arguments):
         # the hand-over runs in its own session; the voice says the id aloud and keeps the chat
         return ToolResult(
             f"Sent to {agent} as errand {errand}. Its seat and log: {log}. "
-            "Say that out loud in one short sentence.",
+            "Say that out loud in one short sentence." + _yes_note(yes),
             create_response=True,
         )
 
@@ -1222,7 +1441,7 @@ async def _execute(name, arguments):
         line = str(args.get("line", "")).strip()
         if not target or not line:
             raise ValueError("steer_worker needs a target and a line")
-        code, out = _run([_door("agents/eindri-send.sh"), "--from", "the Allfather, by voice through Rödd", target, line], timeout=30)
+        code, out = _speak_pane(target, line, 30)
         return ToolResult(
             f"{'sent' if code == 0 else 'failed'}: {line!r} → {target}. {_clean(out, 160)}",
             create_response=False,
@@ -1506,7 +1725,8 @@ async def _execute(name, arguments):
         if not note:
             raise ValueError("remember needs a note")
         code, out = _run([_door("records/mimir.sh"), "observe", note, "--source", "voice"], timeout=40)
-        return ToolResult(f"{'watered' if code == 0 else 'not kept'}: {_clean(out, 200)}", create_response=False)
+        own = _mirror_own(note)
+        return ToolResult(f"{'watered' if code == 0 else 'not kept'}: {_clean(out, 200)}{own}", create_response=False)
 
     raise ValueError(f"Unknown tool: {name}")
 
@@ -1515,7 +1735,9 @@ async def execute_tool(name, arguments):
     """Every tool the voice uses passes through here, and leaves a line behind."""
     import time as _time
     started = _time.monotonic()
-    _log("tool.start", tool=name, args={k: (str(v)[:160]) for k, v in (arguments or {}).items()})
+    # a memory shaped like a secret is refused by its door; it must not land in the activity log either
+    _log("tool.start", tool=name, args={k: ("[redacted]" if _nanna().looks_secret(str(v)) else str(v)[:160])
+                                        for k, v in (arguments or {}).items()})
     try:
         result = await _execute(name, arguments)
     except Exception as exc:
@@ -1835,185 +2057,52 @@ def _todo_append(ev):
 # under "## Added in conversation" in his half, dated; a tick, a reopen or new wording changes that line in place.
 # The file is written whole and renamed into place, so a reader never sees half of it. The old ledger is left as it was.
 
+def _todo_door():
+    """bin/records/todo_file.py — the ONE door to his to-do (the same one `todo.sh` runs)."""
+    import sys as _sys
+    _sys.path.insert(0, str(ROOT / "bin" / "records"))
+    import todo_file  # noqa: PLC0415
+    return todo_file
+
+
 def _todo_file():
-    return _shelf("life") / "personal" / "me" / "todo.md"
-
-
-# The file states its own halves as top-level headings, and a reader must name them apart: his
-# half is his judgement, the derived half is what the house measured, the house-kept half is what
-# his messages moved. Counting all three as one number is how the session digest came to print
-# "0 open" while his list held 57 (2026-11-16).
-_TODO_HALF_HEADS = (("His half", "his"), ("The derived half", "derived"), ("The house-kept half", "kept"))
-
-
-def _todo_half(heading):
-    for prefix, name in _TODO_HALF_HEADS:
-        if (heading or "").startswith(prefix):
-            return name
-    return "other"
+    return _todo_door().todo_path()
 
 
 def _todo_items():
-    import hashlib as _h
-    import re as _re
-    path = _todo_file()
-    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
-    items, section, half = [], "", "other"
-    for n, line in enumerate(lines):
-        if line.startswith("# ") or line.startswith("## "):
-            section = line.lstrip("# ").strip()
-            if line.startswith("# "):
-                half = _todo_half(section)
-            continue
-        m = _re.match(r"^- \[( |x|X)\] (.*)$", line)
-        if not m:
-            continue
-        text = m.group(2)
-        # the item's words: its continuation lines belong to it
-        k = n + 1
-        while k < len(lines) and lines[k].startswith("      ") and not lines[k].lstrip().startswith("- ["):
-            text += " " + lines[k].strip()
-            k += 1
-        plain = _re.sub(r"[*`_]", "", text)
-        tid = "t" + _h.sha1(m.group(2).encode()).hexdigest()[:5]
-        items.append({"id": tid, "line": n, "end": k - 1, "status": "done" if m.group(1) in "xX" else "open",
-                      "item": plain, "section": section, "half": half})
-    return lines, items
+    return _todo_door().items()
 
 
 def _todo_write(lines):
-    # Each write owns its temp file (2026-11-19). One shared `todo.md.tmp` let two writers — Rödd's window
-    # and another seat of the voice — race: the first renamed it away and the second's rename failed with
-    # Errno 2, so his line never landed. The pid and a random part keep two writers apart; the rename is
-    # still one atomic step, so a reader never sees half a list.
-    path = _todo_file()
-    tmp = path.with_name(f"{path.name}.{os.getpid()}.{os.urandom(4).hex()}.tmp")
-    try:
-        tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        tmp.replace(path)
-    finally:
-        try:
-            tmp.unlink()
-        except OSError:
-            pass
+    _todo_door().write(lines)
 
 
 def _todo_find(needle):
-    needle = (needle or "").strip().lower()
-    lines, items = _todo_items()
-    for t in items:
-        if t["id"] == needle:
-            return lines, t
-    for t in items:
-        if needle and needle in t["item"].lower():
-            return lines, t
-    return lines, None
+    return _todo_door().find(needle)
 
 
 def _stamp():
-    import datetime as _dt
-    return _dt.datetime.now().strftime("%Y-%m-%d %H:%M")
-
-
-def _todo_board_add(item, args):
-    """The board first (plan 327): a spoken to-do becomes a card on his private board through the one door,
-    bin/records/todo.sh. Returns the sentence to speak, or None when this seat has no board (a clean skip), so the
-    old road (the file) still serves a house that never configured one. A board that is dark QUEUES the card —
-    it is not lost and it is not written into the file twice."""
-    lane = "Today" if str(args.get("due") or "").strip() == _dt_today() else "Inbox"
-    argv = [_door("records/todo.sh"), "add", item, "--lane", lane, "--json",
-            "--source", f"spoken to the voice, {_stamp()}"]
-    for k in ("due", "priority"):
-        v = str(args.get(k) or "").strip()
-        if v:
-            argv += [f"--{k}", v]
-    if str(args.get("project") or "").strip():
-        argv += ["--note", f"project {str(args.get('project')).strip()}"]
-    code, out = _run(argv, timeout=30)
-    try:   # stderr rides along in `out`; the verdict is the JSON object the door printed on stdout
-        res = json.loads(out[out.find("{"):]) if "{" in out else {}
-    except ValueError:
-        res = {}
-    v = res.get("verdict")
-    if v in ("filed", "exists"):
-        return f"On his board as card {res.get('card')} ({res.get('lane') or lane}): {item}."
-    if v == "queued":
-        return (f"His board did not answer, so the card is queued and will be filed when it does: {item}. "
-                f"({_clean(res.get('why', ''), 120)})")
-    if v == "skip":
-        return None
-    # the door refused: say so plainly, and do not pretend the item landed anywhere
-    return f"The board refused the card ({_clean(out, 160)}); nothing was added. Say it again or add it by hand."
-
-
-def _dt_today():
-    import datetime as _dt
-    return _dt.date.today().isoformat()
-
-
-def _todo_board_ready():
-    """True when this seat writes the to-do to a board (plan 327); the file verbs then stand aside."""
-    code, out = _run([_door("records/todo.sh"), "status"], timeout=15)
-    try:
-        return bool(json.loads(out[out.find("{"):]).get("ready"))
-    except ValueError:
-        return False
-
-
-def _todo_board_verb(argv, said_ok):
-    code, out = _run([_door("records/todo.sh")] + argv, timeout=40)
-    if code == 0:
-        return ToolResult(said_ok(out), create_response=True)
-    return ToolResult(f"His board refused that ({_clean(out, 160)}). Nothing changed.")
+    return _todo_door().now()
 
 
 async def _tool_todo_add(args):
     item = str(args.get("item") or "").strip()
     if not item:
         raise ValueError("todo_add needs an item")
-    said = _todo_board_add(item, args)
-    if said is not None:
-        return ToolResult(said, create_response=True)
-    lines, _ = _todo_items()
-    notes = [f"added by Nanna, {_stamp()}"]
-    for k in ("due", "priority", "project"):
-        v = str(args.get(k) or "").strip()
-        if v:
-            notes.append(f"{k} {v}")
-    entry = f"- [ ] **{item}** *({'; '.join(notes)})*"
-    head = "## Added in conversation"
-    if head in lines:
-        at = lines.index(head) + 1
-        while at < len(lines) and lines[at].strip() == "":
-            at += 1
-        lines.insert(at, entry)
-    else:
-        # in his half, before "Held, deliberately" (or before the derived half)
-        at = next((n for n, l in enumerate(lines) if l.startswith("## Held")), None)
-        if at is None:
-            at = next((n for n, l in enumerate(lines) if l.startswith("# The derived half")), len(lines))
-        lines[at:at] = [head, "", entry, ""]
-    _todo_write(lines)
-    _, items = _todo_items()
-    tid = next((t["id"] for t in items if item in t["item"]), "?")
-    return ToolResult(f"Added to his to-do (todo.md, under 'Added in conversation') as {tid}: {item}.", create_response=True)
+    door = _todo_door()
+    due, priority, project = (str(args.get(k) or "").strip() for k in ("due", "priority", "project"))
+    import datetime as _dt
+    door.flush()
+    res = door.add(item, "Today" if due == _dt.date.today().isoformat() else "Inbox", due=due, priority=priority,
+                   project=project, source="spoken to Nanna")
+    said = "Already on his to-do" if res["verdict"] == "exists" else "Added to his to-do"
+    return ToolResult(f"{said} as {res['card']}: {res['title']}.", create_response=True)
 
 
 async def _tool_todo_list(args):
     status = str(args.get("status") or "open").lower()
-    if _todo_board_ready():
-        lane = "Done" if status == "done" else ""
-        code, out = _run([_door("records/todo.sh"), "list"] + (["--lane", lane] if lane else []), timeout=40)
-        want = str(args.get("project") or "").strip().lower()
-        rows = [l for l in out.splitlines() if l.startswith("#") and (status == "done" or " Done " not in l)
-                and (not want or want in l.lower())]
-        if code != 0:
-            return ToolResult(f"His board did not answer ({_clean(out, 120)}).")
-        if not rows:
-            return ToolResult(f"Nothing {status} on his board" + (f" about {want}" if want else "") + ".")
-        more = f"\n(and {len(rows) - 20} more)" if len(rows) > 20 else ""
-        return ToolResult(f"His board: {len(rows)} {status} (card · state · due · title):\n" + "\n".join(rows[:20]) + more)
     want = str(args.get("project") or "").strip().lower()
+    _todo_door().flush()
     _, items = _todo_items()
     if want:
         items = [t for t in items if want in t["section"].lower() or want in t["item"].lower()]
@@ -2026,29 +2115,19 @@ async def _tool_todo_list(args):
     return ToolResult(f"His to-do (todo.md): {len(items)} {status}:\n" + "\n".join(rows) + more)
 
 
-def _todo_mark(args, to_done: bool, verb: str):
-    import re as _re
-    lines, t = _todo_find(str(args.get("id") or ""))
-    if not t:
+def _todo_mark(args, lane: str, verb: str):
+    res = _todo_door().move(str(args.get("id") or ""), lane)
+    if not res:
         return ToolResult(f"No item in his to-do matches {args.get('id')!r}; list the open ones and ask which.")
-    lines[t["line"]] = _re.sub(r"^- \[( |x|X)\]", "- [x]" if to_done else "- [ ]", lines[t["line"]], count=1)
-    lines[t["end"]] = lines[t["end"]] + f" *({verb} by Nanna, {_stamp()})*"   # the note at the item's end
-    _todo_write(lines)
-    return ToolResult(f"{verb.capitalize()} in his to-do: {t['item'][:90]}.", create_response=True)
+    return ToolResult(f"{verb} in his to-do: {res['title'][:90]}.", create_response=True)
 
 
 async def _tool_todo_done(args):
-    if _todo_board_ready():   # the card number, or words from its title
-        ref = str(args.get("id") or "").lstrip("#")
-        return _todo_board_verb(["move", ref, "Done"], lambda out: f"Done on his board: {_clean(out, 140)}")
-    return _todo_mark(args, True, "ticked")
+    return _todo_mark(args, "Done", "Ticked")
 
 
 async def _tool_todo_reopen(args):
-    if _todo_board_ready():
-        ref = str(args.get("id") or "").lstrip("#")
-        return _todo_board_verb(["move", ref, "Inbox"], lambda out: f"Reopened on his board: {_clean(out, 140)}")
-    return _todo_mark(args, False, "reopened")
+    return _todo_mark(args, "Inbox", "Reopened")
 
 
 async def _tool_todo_update(args):
@@ -2188,7 +2267,51 @@ async def _tool_letter_draft(args):
                       create_response=True)
 
 
+# ── Nanna's own memory (bin/records/nanna_memory.py, the same store nanna-memory.sh reads) ─
+
+def _nanna():
+    records = str(ROOT / "bin" / "records")
+    if records not in sys.path:
+        sys.path.insert(0, records)
+    import nanna_memory
+    return nanna_memory
+
+
+def _own_store():
+    nm = _nanna()
+    return nm.Store(_home() / "hodd" / "memory" / "rodd")
+
+
+def _mirror_own(note: str) -> str:
+    """A lesson sent to the well is kept in her own store too, whether or not the well answered."""
+    try:
+        _own_store().remember(note, "lesson", source="well-mirror")
+    except (ValueError, OSError) as exc:
+        return f" (not in your own memory: {exc})"
+    return " (kept in your own memory)"
+
+
+async def _tool_remember_own(args):
+    try:
+        row, new = _own_store().remember(args.get("text", ""), args.get("kind", "fact"), args.get("tags", ""))
+    except (ValueError, OSError) as exc:
+        return ToolResult(f"Not kept: {exc}.")
+    return ToolResult(f"{'kept' if new else 'already kept'} as a {row['kind']}: {row['text']}")
+
+
+async def _tool_recall_own(args):
+    try:
+        rows = _own_store().recall(str(args.get("query", "")), str(args.get("kind", "")), min(20, int(args.get("limit") or 8)))
+    except (ValueError, OSError, sqlite3.Error) as exc:
+        return ToolResult(f"Your own memory did not answer: {exc}")
+    if not rows:
+        return ToolResult("Nothing in your own memory matches.")
+    return ToolResult("From your own memory:\n" + "\n".join(f"- {r['when'][:10]} {r['kind']}: {r['text']}" for r in rows)[:1800])
+
+
 NEW_TOOLS = {
+    "remember_own": _tool_remember_own,
+    "recall_own": _tool_recall_own,
     "pane_read": _tool_pane_read,
     "draft_write": _tool_draft_write,
     "home_recent": _tool_home_recent,
@@ -2295,7 +2418,7 @@ async def _tool_steer_worker(args):
         pane = _pane_for(target)
         if pane:
             target = pane
-    code, out = _run([_door("agents/eindri-send.sh"), "--from", "the Allfather, by voice through Rödd", target, line], timeout=30)
+    code, out = _speak_pane(target, line, 30)
     return ToolResult(f"{'sent' if code == 0 else 'failed'}: {line!r} → {target}. {_clean(out, 160)}",
                       create_response=False)
 
@@ -2557,20 +2680,29 @@ async def _tool_research(args):
     the same two-phase gate hand_over carries, because it still seats a worker."""
     question = str(args.get("question") or "").strip()
     role = _role_for("huginn") or "researcher"
-    if not _yes(args.get("confirm")):
+    yes = _errand_of(args)
+    if not _yes(args.get("confirm")) and not _granted(yes):
         if not question:
             raise ValueError("research needs a question")
-        _pending_save("research", question=question)
+        yes = yes or f"research-{abs(hash(question)) % 10**6:06d}"
+        _pending_save("research", question=question, errand_yes=yes)
         _log("research.awaiting_confirmation", question=question[:160])
         return ToolResult(
             "NOT SENT. Ask him out loud in one short sentence: \"Shall I send Huginn to research "
-            f"{question[:80]}\". Only if he says yes, call research again with confirm=true.",
+            f"{question[:80]}\". Only if he says yes, call research again with confirm=true." + _yes_note(yes),
             create_response=True)
-    pending, why = _pending_take("research", {"question": question})
+    if _yes(args.get("confirm")):
+        pending, why = _pending_take("research", {"question": question}, yes)
+    elif question:
+        _follow_on(yes, "research", {"question": question})
+        pending, why = {"question": question, "errand_yes": yes}, ""
+    else:
+        pending, why = None, "research needs a question"
     if pending is None:
         _log("research.refused_no_pending", question=question[:160], why=why)
         return ToolResult(f"Do NOT send: nothing was confirmed — {why}")
     question = pending["question"]
+    yes = pending.get("errand_yes") or yes
     errand = f"research-{abs(hash(question)) % 10**6:06d}"
     task = ("Research this for the Allfather and answer it plainly, with sources: "
             f"{question}\n\nWrite the findings to a dated markdown file on the home's research "
@@ -2580,7 +2712,7 @@ async def _tool_research(args):
                   f"research-{errand}")
     return ToolResult(
         f"Sent to Huginn as errand {errand}. Its log: {log}. Tell him in one short sentence that "
-        "the raven is out and that you will read its report when he asks.", create_response=True)
+        "the raven is out and that you will read its report when he asks." + _yes_note(yes), create_response=True)
 
 
 # ── the arm, fleet-wide (plan 275, 2026-11-12) ──────────────────────────────────────────────────────────────────
@@ -2616,6 +2748,26 @@ def _asked() -> dict:
         return {}
 
 
+def _unheard_path() -> Path:
+    return _home() / "state" / "voice" / "unheard.json"
+
+
+def _unheard() -> dict:
+    """Per machine, when the earliest question still waiting for an answer was asked."""
+    try:
+        return json.loads(_unheard_path().read_text())
+    except Exception:
+        return {}
+
+
+def _unheard_write(table: dict) -> None:
+    try:
+        _unheard_path().parent.mkdir(parents=True, exist_ok=True)
+        _unheard_path().write_text(json.dumps(table))
+    except Exception as exc:
+        _log("arm.unheard_unwritten", error=str(exc)[:200])
+
+
 def _note_asked(host, out: str) -> None:
     m = re.search(r'"tell","yes",(?:"[^"]*",){3}"(\d+)"', out or "")
     record = {**_asked(), _arm_host(host): int(m.group(1)) if m else int(time.time())}
@@ -2624,6 +2776,9 @@ def _note_asked(host, out: str) -> None:
         _asked_path().write_text(json.dumps(record))
     except Exception as exc:
         _log("arm.asked_unwritten", error=str(exc)[:200])
+    table, name = _unheard(), _arm_host(host)
+    if time.time() - table.get(name, 0) > 86400:  # an earlier question still waiting keeps its place
+        _unheard_write({**table, name: record[name]})
 
 
 def _arm_run(host, verb, *rest, timeout=40):
@@ -2654,7 +2809,7 @@ async def _tool_talk_to_arm(args):
     text = str(args.get("text") or "").strip()
     if not text:
         raise ValueError("talk_to_arm needs text")
-    code, out = _arm_run(args.get("host"), "tell", text, timeout=40)
+    code, out = _speak_arm(args.get("host"), text, 40)
     if code == 0:
         _note_asked(args.get("host"), out)
         return ToolResult(
@@ -2678,33 +2833,38 @@ def _reply_epoch(at: str) -> float | None:
     return when.timestamp() if when.tzinfo else None
 
 
-def _hear_one(host, asked_at) -> tuple[list[tuple[str, str, str]], str]:
-    """(answers from that machine's room, "") or ([], why it could not be read).
+def _hear_one(host, asked_at, count: int) -> tuple[list[tuple[str, str, str]], str, bool]:
+    """(answers from that machine's room, why it could not be read, whether more is still unread).
 
-    Everything unread is read, so the newest answer is never stuck behind old notes. The handover
-    notices are bookkeeping, not answers, and a line written before the question cannot answer it."""
-    code, out = _arm_run(host, "hear", "all", timeout=40)
-    if code == 3:
-        return [], "no arm is held there"
-    if code != 0:
-        return [], "the arm door failed: " + _clean(out, 200)
+    The door's limited read consumes only what it shows, so at most `count` lines are taken at a time and every
+    answer taken is spoken. What is dropped can be no answer: a handover notice, or a line written before the
+    earliest question still waiting."""
     replies = []
-    for line in out.splitlines():
-        line = line.strip()
-        if not line.startswith('"'):
-            continue
-        fields = re.findall(r'"((?:[^"\\]|\\.)*)"', line)
-        if len(fields) != 3 or line.count(",") < 2:
-            continue
-        at, sender, text = (json.loads('"' + f + '"') for f in fields)
-        if sender == "Nanna" and text.startswith(("hold:", "release:")):
-            continue
-        when = _reply_epoch(at)
-        # the room's time is shown to the minute, so the question's own minute counts
-        if asked_at and when is not None and when < asked_at - asked_at % 60:
-            continue
-        replies.append((at, sender, text))
-    return replies, ""
+    while True:
+        code, out = _arm_run(host, "hear", str(count), timeout=40)
+        if code == 3:
+            return replies, "no arm is held there", False
+        if code != 0:
+            return replies, "the arm door failed: " + _clean(out, 200), False
+        for line in out.splitlines():
+            line = line.strip()
+            if not line.startswith('"'):
+                continue
+            fields = re.findall(r'"((?:[^"\\]|\\.)*)"', line)
+            if len(fields) != 3 or line.count(",") < 2:
+                continue
+            at, sender, text = (json.loads('"' + f + '"') for f in fields)
+            if sender == "Nanna" and text.startswith(("hold:", "release:")):
+                continue
+            when = _reply_epoch(at)
+            # the room's time is shown to the minute, so the question's own minute counts
+            if asked_at and when is not None and when < asked_at - asked_at % 60:
+                continue
+            replies.append((at, sender, text))
+        row = re.search(r'"hear","[^"]*","[^"]*","(\d+)","(\d+)"', out)
+        more = bool(row) and int(row.group(1)) > int(row.group(2))
+        if replies or not more:
+            return replies, "", more
 
 
 async def _tool_hear_from_arm(args):
@@ -2721,19 +2881,25 @@ async def _tool_hear_from_arm(args):
     asked = _asked()
     host = str(args.get("host") or "").strip().lower()
     hosts = [host] if host else [h for h, at in asked.items() if time.time() - at < 86400] or [""]
+    unheard = _unheard()
     said, silent = [], []
     for h in hosts:
         name = _arm_host(h)
-        replies, why = _hear_one(h, asked.get(name))
+        replies, why, more = _hear_one(h, unheard.get(name), count)
+        if replies and not more:
+            unheard.pop(name, None)
+            _unheard_write(unheard)
         if not replies:
             silent.append(f"{name} ({why or 'no answer yet'})")
             continue
         said += [f"{sender} at {at}: {text}" if at else f"{sender}: {text}"
-                 for at, sender, text in replies[-count:]]
+                 for at, sender, text in replies]
     if not said:
         return ToolResult(
             "No answer yet from " + ", ".join(silent) + ". Say exactly that — the arm has not written "
             "back. Do not guess, and do not say the work is done; it is still with the arm.")
+    if any(_unheard().get(_arm_host(h)) and unheard.get(_arm_host(h)) for h in hosts) and len(said) >= count:
+        said.append("there may be more: call hear_from_arm again")
     return ToolResult("The arm answered: " + " · ".join(said)
                       + (" — still silent: " + ", ".join(silent) if silent else ""))
 
@@ -2818,7 +2984,7 @@ async def _tool_eindri_send(args):
     line = str(args.get("line") or "").strip()
     if not (target and line):
         raise ValueError("eindri_send needs a target (a pane id from eindri_list) and a line")
-    code, out = _run([_door("agents/eindri-send.sh"), "--from", "the Allfather, by voice through Rödd", target, line], timeout=40)
+    code, out = _speak_pane(target, line, 40)
     said = _clean(out, 300)
     if code == 0 and '"sent"' in said:
         return ToolResult(
@@ -2933,22 +3099,28 @@ def _under(value: str) -> Path:
     return resolved
 
 
+# The browser's hands that only look. They run without a yes, or the assistant could not see the page
+# before asking to click it. With a `filename` they write a file, and ask like any other write.
+_BROWSER_LOOKS = ("browser_snapshot", "browser_find", "browser_network_requests", "browser_network_request")
+
+
 def _looks_read_only(tool: str) -> bool:
     low = (tool or "").lower()
     return any(low.startswith(p) or f"_{p}" in low for p in _READ_LIKE)
 
 
-def _ask_first(kind: str, ask: str, action: dict) -> str:
+def _ask_first(kind: str, ask: str, action: dict, errand: str = "") -> str:
     """Phase one: remember the action and give the words to ask him with."""
-    _pending_save(kind, **action)
+    errand = errand or f"{kind}-{abs(hash(json.dumps(action, sort_keys=True))) % 10**6:06d}"
+    _pending_save(kind, **action, errand_yes=errand)
     _log("action.awaiting_confirmation", kind=kind, key=json.dumps(action)[:200])
     return ("NOT DONE. Say this to him in one short sentence and wait for a spoken yes: "
-            f"\"{ask}\" Then call {kind} again with confirm=true and change nothing else.")
+            f"\"{ask}\" Then call {kind} again with confirm=true and change nothing else." + _yes_note(errand))
 
 
-def _confirmed(kind: str, given: dict) -> tuple[dict | None, str]:
+def _confirmed(kind: str, given: dict, errand: str = "") -> tuple[dict | None, str]:
     """Phase two: the action he said yes to, or the refusal to say instead."""
-    action, why = _pending_take(kind, given)
+    action, why = _pending_take(kind, given, errand)
     if action is None:
         _log("action.refused_no_pending", kind=kind, key=json.dumps(given)[:200], why=why)
         return None, f"Do NOT do that: nothing was confirmed — {why}"
@@ -3015,11 +3187,16 @@ async def _tool_edit(args):
     old = args.get("old")
     new = args.get("new")
     content = args.get("content")
+    yes = _errand_of(args)
     if _yes(args.get("confirm")):
-        action, refused = _confirmed("edit", {"path": raw, "old": old, "new": new, "content": content})
+        action, refused = _confirmed("edit", {"path": raw, "old": old, "new": new, "content": content}, yes)
         if action is None:
             return ToolResult(refused)
         raw, old, new, content = action["path"], action["old"], action["new"], action["content"]
+        yes = action.get("errand_yes") or yes
+        p = _under(raw)
+    elif _granted(yes) and raw:
+        _follow_on(yes, "edit", {"path": raw, "old": old, "new": new, "content": content})
         p = _under(raw)
     else:
         if not raw:
@@ -3029,19 +3206,21 @@ async def _tool_edit(args):
             return ToolResult(f"{raw} does not exist; to create it, give content=… (nothing was written).")
         return ToolResult(_ask_first("edit", f"Shall I write {raw}?" if content is not None
                                      else f"Shall I change {raw}?",
-                                     {"path": raw, "old": old, "new": new, "content": content}))
+                                     {"path": raw, "old": old, "new": new, "content": content}, yes))
+    if p.parent == (_home() / "state" / "voice").resolve():
+        return ToolResult("Refused: the voice does not write its own yes record.")
     try:
         if content is not None:
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(str(content))
-            return ToolResult(f"Wrote {len(str(content))} characters to {raw}.")
+            return ToolResult(f"Wrote {len(str(content))} characters to {raw}." + _yes_note(yes))
         if old is None:
             raise ValueError("edit needs content, or old+new")
         current = p.read_text(errors="ignore")
         if str(old) not in current:
             return ToolResult(f"{raw} does not contain that text; nothing was changed (read it first).")
         p.write_text(current.replace(str(old), str(new or ""), 1))
-        return ToolResult(f"Changed one occurrence in {raw}.")
+        return ToolResult(f"Changed one occurrence in {raw}." + _yes_note(yes))
     except Exception as exc:
         return ToolResult(f"The edit failed: {exc}")
 
@@ -3052,16 +3231,25 @@ async def _tool_bash(args):
     if why:
         _log("bash.refused", command=cmd[:200], why=why)
         return ToolResult(f"Refused: {why}. That door is closed to the voice — say so to him plainly.")
+    yes = _errand_of(args)
     if _yes(args.get("confirm")):
-        action, refused = _confirmed("bash", {"command": cmd, "cwd": args.get("cwd")})
+        action, refused = _confirmed("bash", {"command": cmd, "cwd": args.get("cwd")}, yes)
         if action is None:
             return ToolResult(refused)
-        cmd, cwd = action["command"], action["cwd"]
+        cmd, cwd = action["command"], str(action.get("cwd") or ROOT)
+        yes = action.get("errand_yes") or yes
+    elif _granted(yes) and cmd:
+        _follow_on(yes, "bash", {"command": cmd})
+        cwd = str(args.get("cwd") or ROOT)
     else:
         if not cmd:
             raise ValueError("bash needs a command")
         cwd = str(args.get("cwd") or ROOT)
-        return ToolResult(_ask_first("bash", f"Shall I run: {cmd[:120]}", {"command": cmd, "cwd": cwd}))
+        return ToolResult(_ask_first("bash", f"Shall I run: {cmd[:120]}", {"command": cmd, "cwd": cwd}, yes))
+    why = _bash_refusal(cmd)
+    if why:
+        _log("bash.refused", command=cmd[:200], why=why)
+        return ToolResult(f"Refused: {why}. That door is closed to the voice — say so to him plainly.")
     timeout = min(int(args.get("timeout") or 60), 300)
     try:
         proc = subprocess.run(["bash", "-lc", cmd], capture_output=True, text=True,
@@ -3070,7 +3258,7 @@ async def _tool_bash(args):
         return ToolResult(f"`{cmd[:80]}` did not finish in {timeout}s; it was stopped.")
     out = ((proc.stdout or "") + (proc.stderr or "")).strip()
     body = out[:2200] + ("\n… (truncated)" if len(out) > 2200 else "")
-    return ToolResult(f"`{cmd[:100]}` exited {proc.returncode}:\n{body or '(no output)'}")
+    return ToolResult(f"`{cmd[:100]}` exited {proc.returncode}:\n{body or '(no output)'}\n{_yes_note(yes).strip()}")
 
 
 async def _tool_mcp_tools(args):
@@ -3099,18 +3287,23 @@ async def _tool_mcp(args):
         except Exception:
             raise ValueError("args must be a JSON object")
     confirm = _yes(args.get("confirm"))
-    if confirm and (not tool or not _looks_read_only(tool)):
+    yes = _errand_of(args)
+    looks = _looks_read_only(tool) or (tool in _BROWSER_LOOKS and "filename" not in payload)
+    if confirm and (not tool or not looks):
         action, refused = _confirmed("mcp", {"server": server, "tool": tool,
-                                             "args": json.dumps(payload, sort_keys=True) if payload else ""})
+                                             "args": json.dumps(payload, sort_keys=True) if payload else ""}, yes)
         if action is None:
             return ToolResult(refused)
-        server, tool, payload = action["server"], action["tool"], json.loads(action["args"])
+        server, tool, payload = action["server"], action["tool"], json.loads(action.get("args") or "{}")
     elif not server or not tool:
         raise ValueError("mcp needs a server and a tool (mcp_tools lists them)")
-    elif not _looks_read_only(tool):
+    elif not looks and not _granted(yes):
         return ToolResult(_ask_first("mcp", f"Shall I call {tool} on {server} — it can change things?",
                                      {"server": server, "tool": tool,
-                                      "args": json.dumps(payload, sort_keys=True)}))
+                                      "args": json.dumps(payload, sort_keys=True)}, yes))
+    if not confirm and _granted(yes) and not looks:
+        _follow_on(yes, "mcp", {"server": server, "tool": tool,
+                                "args": json.dumps(payload, sort_keys=True) if payload else ""})
     try:
         out = voice_mcp.call(server, tool, payload)
     except voice_mcp.McpError as exc:
@@ -3119,6 +3312,17 @@ async def _tool_mcp(args):
     return ToolResult(out[:3500])
 
 
+async def _tool_skills(args):
+    name = str(args.get("name") or "").strip()
+    if not name:
+        return ToolResult(voice_skills.index_text() or "Your skills shelf is empty.")
+    text = voice_skills.read(name)
+    if text is None:
+        return ToolResult(f"No skill named {name}. Your skills:\n{voice_skills.index_text()}")
+    return ToolResult(text[:6000])
+
+
+NEW_TOOLS["skills"] = _tool_skills
 NEW_TOOLS["ls"] = _tool_ls
 NEW_TOOLS["read"] = _tool_read
 NEW_TOOLS["edit"] = _tool_edit
@@ -3274,7 +3478,7 @@ async def _tool_arm_tell(args):
     text = str(args.get("text") or "").strip()
     if not text:
         raise ValueError("arm_tell needs the line to hand over")
-    code, out = _arm_run(args.get("host"), "tell", text, timeout=25)
+    code, out = _speak_arm(args.get("host"), text, 25)
     if code == 0:
         _note_asked(args.get("host"), out)
         return ToolResult(f"Handed to the session holding the arm: {text!r}. {_clean(out, 160)}")
@@ -3298,7 +3502,7 @@ async def _tool_eindri_send(args):
     line = str(args.get("line") or "").strip()
     if not target or not line:
         raise ValueError("eindri_send needs a target and a line")
-    code, out = _run([_door("agents/eindri-send.sh"), "--from", "the Allfather, by voice through Rödd", target, line], timeout=40)
+    code, out = _speak_pane(target, line, 40)
     if code != 0:
         return ToolResult(f"herdr did not take the line for {target}: {_clean(out, 240)}. "
                           "Call eindri_list to see which panes actually hold a worker.")
@@ -3327,7 +3531,7 @@ async def _tool_seat_wire(args):
         line = str(args.get("line") or "").strip()
         if not line:
             raise ValueError("seat_wire send needs a line")
-        code, out = _run([door, "send", seat, line], timeout=60)
+        code, out = _run([door, "send", seat, "--from", "the Allfather, by voice through Rödd", line], timeout=60)
     elif action == "read":
         argv = [door, "read", str(args.get("seat") or "active").strip()]
         if args.get("chars"):

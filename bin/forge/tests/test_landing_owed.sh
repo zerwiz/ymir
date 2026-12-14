@@ -136,11 +136,17 @@ touch -d '30 hours ago' "$S/eindri-reports/omega.md"
 touch -d '2 hours ago' "$S/eindri-reports/alpha.md"
 python3 "$LAND" clock --dry-run | grep -q '"omega"' && ok "the clock names an errand finished 30 h ago with no PR" || bad "clock names omega"
 [ -s "$S/.wake-queue" ] && bad "a dry run wakes nobody" || ok "a dry run wakes nobody"
-python3 "$LAND" clock | grep -q '"alpha"' && bad "an errand younger than 24 h is not named" || ok "an errand younger than 24 h is not named"
+out="$(python3 "$LAND" clock)"; rc=$?
+[ "$rc" = 0 ] && ok "owed work is a state: the clock that raises a wake exits 0" || bad "clock rc=$rc on owed work"
+printf '%s' "$out" | grep -q '"alpha"' && bad "an errand younger than 24 h is not named" || ok "an errand younger than 24 h is not named"
 [ "$(grep -c '^.*LANDING: ' "$S/.wake-queue")" = 1 ] && grep -q 'omega (eindri/omega' "$S/.wake-queue" \
   && grep -q 'bin/forge/gather.sh omega' "$S/.wake-queue" && ok "one wake names the errand, its branch and the command" || bad "clock wake: $(cat "$S/.wake-queue")"
 python3 "$LAND" clock >/dev/null; rc=$?
 [ "$rc" = 0 ] && [ "$(grep -c 'LANDING: ' "$S/.wake-queue")" = 1 ] && ok "a second run does not ring again (plan 404)" || bad "clock rang twice (rc $rc)"
+printf '## Record\n\ncommit: %s work\nbranch: eindri/omega\nrepo: %s\nwhere: local only\n' "${TIP:0:9}" "$R" >"$S/eindri-reports/omega-again.md"
+printf 'done: built it\n' >"$S/omega-again.status"; touch -d '30 hours ago' "$S/eindri-reports/omega-again.md"
+python3 "$LAND" clock >/dev/null
+[ "$(grep -c 'LANDING: ' "$S/.wake-queue")" = 1 ] && ok "a second errand on a named branch does not ring that branch again" || bad "branch rang twice: $(cat "$S/.wake-queue")"
 report sigma pushed; touch -d '30 hours ago' "$S/eindri-reports/sigma.md"
 GH_DOWN=1 python3 "$LAND" clock 2>/dev/null | grep -q sigma && bad "an unread PR state is never named" || ok "an unread PR state is asked again, never named"
 bash "$ROOT/bin/time/saga-land-warnings.sh" --clock --dry-run | grep -q '^landing-clock\[' && ok "the clock runs from the landing check (--clock)" || bad "--clock door"
@@ -200,6 +206,11 @@ touch -d '25 hours ago' "$S/eindri-reports/mu.md" "$S/eindri-reports/nu.md"
 out="$(GH_PRS="eindri/mu MERGED https://github.com/owner/repo/pull/12" python3 "$LAND" clock --dry-run 2>/dev/null)"
 printf '%s' "$out" | grep -q '"mu"' && bad "a merged PR behind a removed worktree rings: $out" || ok "a removed worktree does not hide the merged PR"
 printf '%s' "$out" | grep -q '"nu","eindri/nu"' && ok "a record with no repo line is still named" || bad "no repo line: $out"
+
+# a clone whose origin is another forge names its repository too
+F="$WORK/forge-clone"; git init -q "$F"; git -C "$F" remote add origin git@forge.example.invalid:acme/widget.git
+got="$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import landing_owed; print(landing_owed.slug_of(sys.argv[2]))' "$ROOT/bin/forge" "$F")"
+[ "$got" = acme/widget ] && ok "a remote on another forge names its repository" || bad "forge remote: '$got'"
 
 printf '%s tests, %s\n' "$n""$([ "$fail" = 0 ] && echo 'all passed' || echo 'FAILURES above')"
 exit "$fail"

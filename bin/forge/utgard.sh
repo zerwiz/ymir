@@ -8,7 +8,7 @@
 # Usage:
 #   utgard.sh build [--tag <name>]
 #   utgard.sh status
-#   utgard.sh run <worktree> -- <command...> [--network none|on] [--cpus N] [--memory M] [--timeout S]
+#   utgard.sh run <worktree> [--isolation container|microvm] -- <command...> [--network none|on] [--cpus N] [--memory M] [--timeout S]
 #   utgard.sh box <new|list|status|enter|url|seal|pull|stop|start|rm|gc|probe|estate|factory|run|revoke> …
 #       a WHOLE COMPUTER for one run (the workshop), where `run` is a thirty-second
 #       sealed command (the locker). See bin/forge/utgard-box.sh.
@@ -85,10 +85,11 @@ case "$CMD" in
     ;;
 
   run)
-    WT=""
+    WT=""; ISOLATION=container
     while [ $# -gt 0 ]; do
       case "$1" in
         --) shift; break ;;
+        --isolation) ISOLATION=${2-}; shift 2 ;;
         --network) NET=${2-none}; shift 2 ;;
         --cpus) CPUS=${2-1.0}; shift 2 ;;
         --memory) MEM=${2-512m}; shift 2 ;;
@@ -108,6 +109,12 @@ case "$CMD" in
     ARGS=(run --rm --network "$NET" --cpus "$CPUS" -m "$MEM"
           --security-opt no-new-privileges
           --read-only --tmpfs /tmp:rw,size=64m)
+    case "$ISOLATION" in
+      container) ;;
+      microvm) . "$SCRIPT_DIR/utgard-lib.sh"; RUNTIME="$(utgard_microvm_runtime "$ENGINE")" || exit 3
+               ARGS+=(--runtime "$RUNTIME") ;;
+      *) printf 'error: --isolation must be container or microvm\n' >&2; exit 2 ;;
+    esac
     if ymir_rootless_podman; then
       ARGS+=(--userns=keep-id)
     else

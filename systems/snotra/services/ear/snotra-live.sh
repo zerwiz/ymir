@@ -10,7 +10,23 @@ case "${1-}" in
   -h|--help) sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
 esac
 set -euo pipefail
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/bin/gates/loud-stop.sh" "snotra-live.sh" snotra  # plan 389: a stop says where
+# plan 389: a stop says where. In the tree the helper is four levels up; in the flat install (~/.fleet) it sits beside
+_loud="$(dirname "${BASH_SOURCE[0]}")/loud-stop.sh"
+[ -r "$_loud" ] || _loud="$(dirname "${BASH_SOURCE[0]}")/../../../../bin/gates/loud-stop.sh"
+[ -r "$_loud" ] || _loud=/dev/null
+. "$_loud" "snotra-live.sh" snotra  # loud-stop.sh
+# plan 389: a stop says where. Beside this file in the flat ~/.fleet copy, under bin/gates/ in the tree.
+_ls="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+[ -r "$_ls/loud-stop.sh" ] || _ls="$_ls/../../../../bin/gates"
+if [ -r "$_ls/loud-stop.sh" ]; then
+  . "$_ls/loud-stop.sh" "snotra-live.sh" snotra
+fi
+# plan 389: a stop says where. fleet-ensure.sh copies this door into ~/.fleet, where the walk up reaches /, so the
+# copy finds loud-stop through the doors dir its unit names (SNOTRA_DOORS_DIR) or the runtime (2026-12-14).
+_loud="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." 2>/dev/null && pwd)/bin/gates/loud-stop.sh"
+[ -r "$_loud" ] || _loud="${SNOTRA_DOORS_DIR:-${YMIR_ROOT_DIR:-$HOME/ymir-runtime}/bin}/gates/loud-stop.sh"
+if [ -r "$_loud" ]; then . "$_loud" "snotra-live.sh" snotra; fi
+unset _loud
 # the bash floor (RULES/05): macOS ships bash 3.2 — re-run under bash >= 4, or say how to get one
 [ "${BASH_VERSINFO[0]:-0}" -ge 4 ] || { . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../../bin/fleet/ymir-platform.sh" && ymir_bash_floor "$@"; }
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

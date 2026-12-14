@@ -47,11 +47,11 @@
 #     beside it is still caught (the probe proves it).
 #   · `bin/records/comms.py` — the operator's todo ledger. `--todo`, `todo-matches`, `todo-apply` and the
 #     `todo` tag are the feature's NAME, the same class as Pi's own tool names in the mcp doors.
-#   · `bin/records/todo_board.py` — the operator's to-do BOARD door (`todo.sh`), the ledger's successor
-#     (gimle plan 328). `todo` is the feature's NAME there, the same class as `comms.py` above.
+#   · `bin/records/todo_file.py` — the operator's to-do door (`todo.sh`). `todo` is the feature's NAME
+#     there, the same class as `comms.py` above.
 #   · `todo-board.yaml` — the board's config FILENAME in the home, wherever a door names it (the same
 #     class as `todo.md`): matched on the filename only, so a stub on that line's neighbours is caught.
-#     The board's door FILENAMES, `todo.sh` and `todo_board.py`, are the same class wherever a generated index
+#     The board's door FILENAMES, `todo.sh` and `todo_file.py`, are the same class wherever a generated index
 #     names them (bin/records/INDEX.md).
 #   · the board door's CALLERS — any line that names `todo.sh` by its filename (`bin/records/todo.sh`,
 #     `todo.sh list --json`, `todo.sh move <card> Done`). The night report (`bin/day/night_report.py`) and
@@ -62,6 +62,10 @@
 #   · `bin/gates/inventory.sh` lines that name the register's STATE words (`forwarding stub`, `a stub to the
 #     new home`) — the bin index's own vocabulary for a forwarding file, matched on those phrases only. The
 #     page it writes, `bin/README.md`, carries the same legend and is excused on that phrase alone.
+#   · `bin/records/problem_register.py`'s `EMPTY = {…}` line — the problem register's set of words that
+#     count as NO owner (`todo`, `tbd`, `unknown`, …), so a row that names one is refused as unowned
+#     (plan 424). The word is the data the door refuses, not a stub. Matched on that one assignment only,
+#     so a stub elsewhere in the file is caught.
 #   · `bin/voice/voice_tools.py` — the voice fills the operator's letter templates (`placeholder` is the
 #     template's own word) and calls the ledger's verbs.
 #
@@ -88,9 +92,11 @@ hits="$(grep -rnE '\b(mock|stub|placeholder|todo)\b' "$ROOT/bin" 2>/dev/null \
   | grep -vE '^[^:]*/tests?/[^:]+:[0-9]+:' \
   | grep -vE '^[^:]*bin/records/comms\.py:[0-9]+:' \
   | grep -vE '^[^:]*bin/voice/voice_tools\.py:[0-9]+:' \
+  | grep -vE '^[^:]*bin/records/problem_register\.py:[0-9]+:EMPTY = \{' \
   | grep -vE '^[^:]*bin/records/todo_board\.py:[0-9]+:' \
+  | grep -vE '^[^:]*bin/records/todo_file\.py:[0-9]+:' \
   | grep -vE 'todo-board\.yaml' \
-  | grep -vE '\btodo\.sh\b|todo_board\.py' \
+  | grep -vE '\btodo\.sh\b|todo_file\.py' \
   | grep -vE '^[^:]*bin/business/desk\.py:[0-9]+:.*"todo"' \
   | grep -vE '^[^:]*bin/gates/inventory\.sh:[0-9]+:.*(forwarding stub|a stub to the new home)' \
   | grep -vE '^[^:]*bin/README\.md:[0-9]+:.*a stub to the new home' || true)"

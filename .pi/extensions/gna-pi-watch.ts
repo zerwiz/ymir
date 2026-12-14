@@ -157,6 +157,10 @@ const armReadyTimeoutMs = positiveInteger(
   process.platform === "win32" ? 35000 : 12000,
 );
 const armRetireTimeoutMs = positiveInteger("BROKK_WATCH_ARM_RETIRE_TIMEOUT_MS", 1000);
+// A successor past the ready window but still running is slow, not failed: it has this long in all.
+const armSlowTimeoutMs = positiveInteger("BROKK_PI_ARM_SLOW_TIMEOUT_MS", 120000);
+// How long a dead client's pipes are read before they are dropped.
+const armDrainMs = 200;
 // The keeper: how often a helm session that has no arm child gets one back, and how long it waits
 // after the retries were spent before it tries again.
 const armKeepMs = positiveInteger("BROKK_PI_ARM_KEEP_MS", 5000);
@@ -641,26 +645,31 @@ export default function (pi: ExtensionAPI) {
     // delivered as a `steer` — after the current tool calls, not after the whole turn — and
     // the window is told at once. Reports alone still wait for the turn boundary.
     const people = peopleWaiting();
-    const urgent = people.voice > 0 || people.ask > 0;
-    const shape = `voice ${people.voice} · ask ${people.ask} · report ${people.report}`;
+    // PLAN 344: a CRITICAL alarm steers too. Its class stays `report`; only the delivery changes.
+    const person = people.voice > 0 || people.ask > 0;
+    const urgent = person || people.critical > 0;
+    const shape =
+      `voice ${people.voice} · ask ${people.ask} · report ${people.report}` +
+      (people.critical > 0 ? ` · critical ${people.critical}` : "");
     if (urgent) {
       try {
-        lastUi?.notify?.(`Gná: ${shape} — a person is waiting in the wake queue`, "warning");
+        const why = person ? "a person is waiting in the wake queue" : "a CRITICAL alarm is in the wake queue";
+        lastUi?.notify?.(`Gná: ${shape} — ${why}`, "warning");
       } catch {
         // a notification is a courtesy; the steer below is the delivery
       }
     }
     const content = encodeRoddOperationalInput(
       "watcher",
-      `BROKK WATCHER WAKE${urgent ? ` (people first — ${shape})` : ""}: ${message}\n\nRun bin/time/saga-wake-drain.sh first and handle the queued wake. Watcher continuity is extension-owned.`,
+      `BROKK WATCHER WAKE${urgent ? ` (${person ? "people first" : "critical"} — ${shape})` : ""}: ${message}\n\nRun bin/time/saga-wake-drain.sh first and handle the queued wake. Watcher continuity is extension-owned.`,
     );
     await pi.sendUserMessage(content, { deliverAs: urgent ? "steer" : "followUp" });
   }
 
   // The drain's own read-only verb names the classes, so the extension keeps no second
   // classifier (plan 328): `saga-wake-drain.sh classes` → `voice=N ask=N report=N`.
-  function peopleWaiting(): { voice: number; ask: number; report: number } {
-    const none = { voice: 0, ask: 0, report: 0 };
+  function peopleWaiting(): { voice: number; ask: number; report: number; critical: number } {
+    const none = { voice: 0, ask: 0, report: 0, critical: 0 };
     try {
       const result = spawnSync("bash", [join(fmRoot, "bin", "time", "saga-wake-drain.sh"), "classes"], {
         cwd: fmRoot,
@@ -674,7 +683,7 @@ export default function (pi: ExtensionAPI) {
         const m = new RegExp(`(?:^|\\s)${name}=(\\d+)`).exec(row);
         return m ? Number(m[1]) : 0;
       };
-      return { voice: count("voice"), ask: count("ask"), report: count("report") };
+      return { voice: count("voice"), ask: count("ask"), report: count("report"), critical: count("critical") };
     } catch {
       return none;
     }
@@ -816,6 +825,13 @@ export default function (pi: ExtensionAPI) {
     armChild.kill("SIGTERM");
     const closed = armClose.get(armChild);
     if (!closed) return false;
+    if (await closedWithin(closed)) return true;
+    // It ignored SIGTERM. Two arms must never stand, so it is not left to live.
+    armChild.kill("SIGKILL");
+    return closedWithin(closed);
+  }
+
+  function closedWithin(closed: Promise<void>): Promise<boolean> {
     return new Promise((resolveRetired) => {
       const timer = setTimeout(() => resolveRetired(false), armRetireTimeoutMs);
       timer.unref();
@@ -823,6 +839,37 @@ export default function (pi: ExtensionAPI) {
         clearTimeout(timer);
         resolveRetired(true);
       });
+    });
+  }
+
+  // A slow successor stays the one arm while the wake it was spawned after is delivered. Ready late: the
+  // handling is confirmed then. Still silent at the slow limit: that IS a failure — it is retired, named and
+  // replaced, and the replacement is watched the same way, `retryLimit` times at most.
+  function watchSlowArm(owner: SessionGeneration, armChild: ChildProcess, attempt = 0): void {
+    const timer = setTimeout(() => {
+      void (async () => {
+        if (!generationIsLive(owner) || owner.child !== armChild) return;
+        const wasRestoring = owner.restoring;
+        owner.restoring = true; // its close is ours to answer, not the close handler's
+        const retired = await retireArm(armChild);
+        owner.restoring = wasRestoring;
+        if (!generationIsLive(owner)) return;
+        const failure = "watcher: FAILED - Pi extension could not verify a ready successor watcher";
+        if (!retired) {
+          surfaceFailure(owner, `${failure}\nwatcher: FAILED - the unready successor arm did not exit`);
+          return;
+        }
+        surfaceFailure(owner, `${failure}\nwatcher: retired it after ${armSlowTimeoutMs}ms of silence`);
+        if (attempt >= retryLimit) return;
+        startArm(owner, String(armChild.pid ?? ""));
+        if (owner.child) watchSlowArm(owner, owner.child, attempt + 1);
+      })();
+    }, Math.max(0, armSlowTimeoutMs - armReadyTimeoutMs));
+    timer.unref();
+    void armReadiness.get(armChild)?.then((ready) => {
+      clearTimeout(timer);
+      const recovery = armRecovery.get(armChild);
+      if (ready && recovery && generationIsLive(owner)) confirmHandlingDelivery(recovery);
     });
   }
 
@@ -839,6 +886,11 @@ export default function (pi: ExtensionAPI) {
       const successorChild = owner.child;
       if (replacement.ok && successorChild && await waitForReadiness(successorChild)) {
         return { failure: "", recovery: armRecovery.get(successorChild) };
+      }
+      // Silent but still running: slow, not failed.
+      if (replacement.ok && successorChild && successorChild.exitCode === null && successorChild.signalCode === null) {
+        watchSlowArm(owner, successorChild);
+        return { failure: "" };
       }
       if (replacement.ok) {
         failure = "watcher: FAILED - Pi extension could not verify a ready successor watcher";
@@ -980,6 +1032,14 @@ export default function (pi: ExtensionAPI) {
     armChild.stderr.on("data", (chunk: Buffer) => {
       stderr += chunk.toString();
       observeEstablishedArm();
+    });
+    // `close` waits for every holder of the pipes, and a killed client can leave a `sleep` or a sweep holding
+    // them for seconds. The client's own exit is what ends it: drain briefly, then drop the pipes.
+    armChild.on("exit", () => {
+      setTimeout(() => {
+        armChild.stdout.destroy();
+        armChild.stderr.destroy();
+      }, armDrainMs).unref();
     });
     armChild.on("close", (code: number | null, signal: NodeJS.Signals | null) => {
       if (settled) return;

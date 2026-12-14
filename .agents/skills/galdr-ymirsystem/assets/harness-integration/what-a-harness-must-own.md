@@ -126,7 +126,7 @@ seats and the edge we must never pretend about.
 
 ```
 gaps[5]{harness,gap,the answer}:
-  "Muse","no hook at all","never a primary or an Eindri-home. It is verified for Eindri and scout work only; supervision for a Muse worker is EXTERNAL (its durable session event log, folded by bin/brokk-busy-lib.sh). hamr already refuses an unverified primary — keep it that way."
+  "Muse","no hook at all","never a primary or an Eindri-home. It is verified for Eindri and scout work only; supervision for a Muse worker is EXTERNAL (its durable session event log, folded by bin/backend/fm-busy-lib.sh). hamr already refuses an unverified primary — keep it that way."
   "Zed","an editor, no hook and no subagent","never a seat. It gets skills (native) and MCP (context_servers, a NAMED merge). Nothing else is promised."
   "Codex · Cursor","hooks exist; OUR set of events is unverified","verify on a live run before seating a Codex/Cursor primary: S = a session-start event, E = a stop event, B = a deny that actually blocks. Until verified, hamr's rule stands: an unverified adapter is not dispatched."
   "Kimi","hooks run on the LOCAL machine even in a remote session","never rely on a Kimi hook to judge the remote target's files; the seam observes this side only."

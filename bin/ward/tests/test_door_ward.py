@@ -339,6 +339,33 @@ class Warden(unittest.TestCase):
         self.assertNotIn("tailnet door", out)
         self.assertEqual(rc, 0, out)
 
+    def tunnel(self, code: str, switched_off: bool):
+        with tempfile.TemporaryDirectory() as d:
+            files = {"ss.out": "State Local Peer\n", "sshd-T.out": "passwordauthentication no\n",
+                     "authz.out": "ssh-ed25519 AAAA x\n", "watchers.out": "lynis\n",
+                     "cloudflared/config-board.yml": "ingress:\n  - hostname: board.example\n    service: http://localhost:9\n",
+                     "probe-board.example.out": code + "\n",
+                     "config/gimle/services.yaml": "services:\n  - { name: board, url: https://board.example }\n"}
+            if switched_off:
+                files[".local/state/gimle/switched-off/board"] = "2026-12-14T10:00:00+0100\n"
+            for name, text in files.items():
+                os.makedirs(os.path.dirname(os.path.join(d, name)), exist_ok=True)
+                with open(os.path.join(d, name), "w") as fh:
+                    fh.write(text)
+            env = {**os.environ, "YMIR_HOME": d, "HOME": d}
+            env.pop("GIMLE_SWITCH_DIR", None)
+            env.pop("GIMLE_SERVICES_FILE", None)
+            r = subprocess.run(["bash", AUDIT, "check", "--fixtures", d], capture_output=True, text=True, env=env,
+                               timeout=120)
+            return r.stdout
+
+    def test_a_surface_switched_off_at_the_desk_is_no_finding(self):
+        self.assertIn("a tunnel is configured but not answering", self.tunnel("530", switched_off=False))
+        self.assertNotIn("board.example", self.tunnel("530", switched_off=True))
+
+    def test_a_switched_off_surface_that_answers_without_a_login_is_still_critical(self):
+        self.assertIn("a PUBLIC tunnel answers without a login", self.tunnel("200", switched_off=True))
+
 
 if __name__ == "__main__":
     unittest.main()

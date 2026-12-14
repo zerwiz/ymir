@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CLAIM_WORDS = re.compile(r"\b(?:commit(?:s|ted)?|pushed|merged|landed|shipped)\b", re.I)
 # A bare hex word with a digit and a letter. A hex run inside a path, an id or a longer token is not a commit.
 SHA = re.compile(r"(?<![\w/.#-])(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}(?![\w/-]|\.\w)")
-PR = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+)/pull/([0-9]+)")
+PR = re.compile(r"https://[\w.:-]+/([\w.-]+/[\w.-]+)/pulls?/([0-9]+)")
 LIMIT = 6
 BAD = ("not-found", "local-only")
 

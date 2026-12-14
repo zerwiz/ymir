@@ -82,6 +82,11 @@
 # and ONE wake when any holds over 20 worktrees or 100 branches. REPORT ONLY — it never deletes.
 # Not role-gated: every machine counts its own checkouts.
 09:20 bin/time/nornir-job-reap-watch.sh
+# The fleet's project ledger: every copy of every project on this machine is scanned into
+# hodd/identity/project-copies/<machine>.yaml, a DRY-RUN clean writes its plan to the state shelf, and ONE wake
+# goes when a copy holds unpushed work nobody claims or a disk is under the law. Never deletes.
+# Not role-gated: every machine records its own copies.
+09:35 bin/time/nornir-job-project-ledger.sh
 # The daily landing clock (plan 410 A3): the landing check itself, with --clock. A finished errand with no pull
 # request after 24 hours raises ONE wake naming it and the command that lands it; each errand is named once.
 09:25 bin/time/saga-land-warnings.sh --clock
@@ -170,6 +175,11 @@
 # holds, never a running errand's folder); the helm is woken when inode use is still over 80% afterwards.
 @hourly:23 bin/time/nornir-job-tmp-sweep.sh
 
+# The house containers (plan 337): every 15 minutes an owned container that is unhealthy or DNS-broken is restarted
+# (once an hour); nightly the exited containers marked reapable and older than a day are removed. Never a volume.
+@every:15 bin/ward/house-mend.py mend
+03:40 bin/ward/house-mend.py reap
+
 # every N minutes, aligned to the hour — the finest cadence Nornir offers (2026-11-13)
 @heart @every:5 bin/time/nornir-job-snotra-autojoin.sh
 
@@ -232,6 +242,8 @@
 # Níðhöggr on the clock: one scan of the seated agents (a loop is broken at rung 1 and told through the Veil)
 # and one pass over the errand branches. His stamp (state/nidhogg/last-run.json) older than an hour is red.
 @heart,dev @every:15 bin/time/nornir-job-nidhogg.sh
+# A loud alarm nobody acknowledged or silenced in an hour becomes a problem-register row and wakes the arm. One seat.
+@heart @every:15 bin/time/nornir-job-alarm-route.sh
 # — THE SKILLS AND SYSTEMS STAY TRUE (plan 350 D, 2026-11-22) —
 #   06:20 daily   skill-find --check: a skill with no description, a duplicate, an unfindable skill
 #   Mon 09:40     the skill smoke: each skill's named doors and CLI verbs still exist; a gone one goes to the arm

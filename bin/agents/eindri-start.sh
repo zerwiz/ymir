@@ -58,6 +58,8 @@
 #   mcp: ymir_errand
 # end card
 set -u
+# the gh this door calls reaches whichever forge serves the repository (bin/forge/forge-lib.sh)
+_fl="$(dirname "${BASH_SOURCE[0]}")/../forge/forge-lib.sh"; [ -r "$_fl" ] && . "$_fl"
 
 # A CHILD DOES NOT INHERIT ITS PARENT'S PANE (2026-11-14, plan 275's stamp fault).
 # A worker started from the helm's shell carried HERDR_PANE_ID=w39:pT, so every message
@@ -74,6 +76,9 @@ set -u
 unset HERDR_PANE_ID HERDR_TAB_ID 2>/dev/null || true
 
 VERSION="1.0.0"
+# A shell that is not a login shell (ssh, cron) has no ~/.local/bin in PATH, where herdr and the harnesses live:
+# a helm seating a worker over ssh was told herdr was not installed (P-0092). Appended, so PATH order still wins.
+case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) [ -d "$HOME/.local/bin" ] && export PATH="$PATH:$HOME/.local/bin" ;; esac
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do
   [ "$PWD" = / ] && break; cd ..; done; pwd)"
@@ -463,10 +468,10 @@ claim_take() { # <key> — take it, or stop the errand with the holder's name
 if [ "$DRY" = 0 ] && [ -x "$CLAIM_SH" ] && [ "${YMIR_CLAIMS:-on}" != off ]; then
   trap claims_unwind EXIT
   slug_of() { git -C "${PROJECT_PATH:-$PWD}" remote get-url origin 2>/dev/null \
-      | sed -nE 's#^(https://|git@|ssh://git@)?github\.com[:/]([^/]+/[^/.]+)(\.git)?/?$#\2#p'; }
+      | sed -nE 's#^([a-z+]+://([^@/]+@)?[^/]+/|[^@/]+@[^:/]+:|github\.com[:/])([^/]+/[^/.]+)(\.git)?/?$#\3#p'; }
   if [ -n "$CLAIM_PR" ]; then
     case "$CLAIM_PR" in
-      http*://github.com/*/pull/*) _s="$(printf '%s' "$CLAIM_PR" | sed -nE 's#^https://github\.com/([^/]+/[^/]+)/pull/([0-9]+).*#\1#p')"; _n="$(printf '%s' "$CLAIM_PR" | sed -nE 's#.*/pull/([0-9]+).*#\1#p')" ;;
+      http*://*/*/*/pull/*|http*://*/*/*/pulls/*) _s="$(forge_slug "$CLAIM_PR")"; _n="$(printf '%s' "$CLAIM_PR" | sed -nE 's#.*/pulls?/([0-9]+).*#\1#p')" ;;
       */*#*) _s="${CLAIM_PR%%#*}"; _n="${CLAIM_PR##*#}" ;;
       *) _s="$(slug_of)"; _n="${CLAIM_PR#\#}" ;;
     esac

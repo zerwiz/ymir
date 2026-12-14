@@ -217,6 +217,16 @@ t "a second run types nothing and parks nothing" bash -c '! grep -qE "pane run|s
 OUT="$(YMIR_ARM_CHECKS=3 bash "$ARM" run 2>&1)"; t "run: a whole arm is watched quietly" [ $? -eq 0 ]
 rm -rf "$HOME/.pi/agent/tmp"
 OUT="$(YMIR_ARM_CHECKS=1 bash "$ARM" run 2>&1)"; has "channel connected" "run: a lost channel is connected again"
+# 2026-12-14: a channel lost UNDER the watch (another poller of the same bot, HTTP 409) is connected again in
+# place; the unit never ends on it, so its start limit is never spent
+YMIR_ARM_NAP=0.2 timeout 60 bash "$ARM" run >"$T/chan.log" 2>&1 & W=$!
+for _ in $(seq 40); do grep -q "watching pid" "$T/chan.log" 2>/dev/null && break; sleep 0.5; done
+: >"$T/calls"; rm -rf "$HOME/.pi/agent/tmp"
+for _ in $(seq 40); do grep -q "connecting again" "$T/chan.log" && [ -s "$HOME/.pi/agent/tmp/pi-telegram/state.json" ] && break; sleep 0.5; done
+OUT="$(cat "$T/chan.log")"
+has "connecting again" "run: a channel lost under the watch is connected again in place"
+t "run: the unit lives on through a lost channel" kill -0 "$W"
+kill "$W" 2>/dev/null; wait "$W" 2>/dev/null
 kill "$PI"; rm -f "$LOCK"
 # the watcher itself, on an arm that dies under it
 OUT="$(YMIR_ARM_CHECKS=1 bash "$ARM" run 2>&1)"; PI2="$(cat "$T/herdr/pi")"

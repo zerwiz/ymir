@@ -22,7 +22,7 @@ from pathlib import Path
 
 TERMINAL = ("done", "failed", "needs-decision", "blocked", "paused", "false-done")
 STATE_WORDS = TERMINAL + ("working", "resolved")
-PR_URL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+")
+PR_URL = re.compile(r"https://[\w.:-]+/[\w.-]+/[\w.-]+/pulls?/\d+")
 # the fenced result block the terminal act ends a report with (bin/agents/report_struct.py, plan 395 item 11);
 # read inline because this file travels alone over ssh to the other seats
 REPORT_BLOCK = re.compile(r"```json report\n(.*?)\n```", re.S)

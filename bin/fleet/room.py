@@ -22,10 +22,13 @@ heavy job — a build, a test suite, a model load — needs more headroom than a
 
   name              light     heavy            what it reads
   free_cores        1         a quarter (>=2)  cores minus the 5-minute load: fewer free cores than this holds
-  temp_c            90        85               the hottest CPU sensor
+  temp_c            90        85               the hottest CPU sensor, averaged over the last 60 s
   gpu_temp_c        87        83               the hottest GPU
   mem_avail_pct     10        15               memory available, as a share of all memory
-  swap_used_pct     60        60               swap in use, as a share of all swap
+  swap_used_pct     60        60               swap in use, as a share of all swap — holds ONLY with memory pressure:
+  swap_mem_avail_pct  15      15               ... memory available under this share,
+  swap_mem_avail_gb   4       4                ... or under this many GB,
+  swap_io_pages_s     256     256              ... or pages moving to and from swap (pswpin + pswpout, /proc/vmstat)
   gpu_mem_free_pct  -         10               the freest GPU's free memory (a heavy job may load a model)
 
 The number of workers is shown on the board and NEVER holds a machine: workers cost what they measure.
@@ -59,6 +62,9 @@ LIMITS = {  # name: (light, heavy); None = not judged for that lane
     "gpu_temp_c": (87.0, 83.0),
     "mem_avail_pct": (10.0, 15.0),
     "swap_used_pct": (60.0, 60.0),
+    "swap_mem_avail_pct": (15.0, 15.0),
+    "swap_mem_avail_gb": (4.0, 4.0),
+    "swap_io_pages_s": (256.0, 256.0),
     "gpu_mem_free_pct": (None, 10.0),
     "chill_load_per_core": (1.25, None),  # past this (1- and 5-minute) the governor pauses running work
 }
@@ -188,6 +194,26 @@ def gpu_reading(m):
     return (max(temps) if temps else None), (max(free) if free else None)
 
 
+def swap_pressure(m, row, heavy=False):
+    """→ (why, judged). Idle pages stay in swap long after their cause is gone, so a full swap alone says nothing:
+    it counts with low memory available, or with pages moving. `judged` is False when neither was measured."""
+    sw, mem = m.get("swap") or {}, m.get("memory") or {}
+    used = sw.get("used_pct")
+    if not sw.get("total_mb") or used is None or used < limit(row, "swap_used_pct", heavy):
+        return None, True
+    pct, mb = mem.get("available_pct"), mem.get("available_mb")
+    rates = [sw[k] for k in ("in_pages_s", "out_pages_s") if sw.get(k) is not None]
+    signs = []
+    if ((pct is not None and pct < limit(row, "swap_mem_avail_pct", heavy))
+            or (mb is not None and mb < limit(row, "swap_mem_avail_gb", heavy) * 1024)):
+        signs.append(f"memory {mb / 1024:.1f} GB free" if mb is not None else f"memory {pct:.0f} % free")
+    if rates and sum(rates) >= limit(row, "swap_io_pages_s", heavy):
+        signs.append(f"swapping {sum(rates):.0f} pages/s")
+    if signs:
+        return f"swap {used:.0f} % full and {', '.join(signs)}", True
+    return None, bool(rates) or pct is not None or mb is not None
+
+
 def judge(m, row, heavy=False):
     """→ (state, reasons, unmeasured). state: room | hold | unknown."""
     if not m:
@@ -216,11 +242,11 @@ def judge(m, row, heavy=False):
                            f"({mem['available_pct']:.0f} %, limit {lim:.0f} %)")
     else:
         unmeasured.append("memory")
-    sw = m.get("swap") or {}
-    if sw.get("used_pct") is not None:
-        lim = limit(row, "swap_used_pct", heavy)
-        if sw.get("total_mb") and sw["used_pct"] >= lim:
-            reasons.append(f"swap {sw['used_pct']:.0f} % full (limit {lim:.0f} %)")
+    why, judged = swap_pressure(m, row, heavy)
+    if why:
+        reasons.append(why)
+    elif not judged:
+        unmeasured.append("swap pressure")
     gtemp, gfree = gpu_reading(m)  # a machine with no GPU has nothing to judge here
     if gtemp is not None and gtemp >= limit(row, "gpu_temp_c", heavy):
         reasons.append(f"GPU at {gtemp:.0f} °C (limit {limit(row, 'gpu_temp_c', heavy):.0f} °C)")
@@ -255,12 +281,10 @@ def strain(m, row):
     if avail is not None:
         if avail < limit(row, "mem_avail_pct", False):
             why.append(f"memory {avail:.0f} % free")
-        low = avail < limit(row, "mem_avail_pct", True)
-        sw = m.get("swap") or {}
-        # swap alone stays full long after its cause is gone, and pausing frees none of it: it counts with low memory
-        if low and sw.get("total_mb") and (sw.get("used_pct") or 0) >= limit(row, "swap_used_pct", False):
-            why.append(f"swap {sw['used_pct']:.0f} % full")
-        clear = clear and not low
+        clear = clear and avail >= limit(row, "mem_avail_pct", True)
+    swapped, _ = swap_pressure(m, row)  # the same rule as the hold: a full but idle swap pauses nobody
+    if swapped:
+        why.append(swapped)
     return why, clear and not why
 
 
@@ -339,6 +363,17 @@ def fleet(home, fresh=False):
     return doc
 
 
+def measured(c):
+    """A row the adaptive governor wrote: it carries free_cores. A row from an older release does not, and its
+    'room' was a fixed worker count, not a measurement, so it is never picked."""
+    return "free_cores" in c
+
+
+def unmeasured_hosts(doc, me):
+    """Hosts whose row comes from an older release: unknown, named, never counted as room."""
+    return [c.get("host") for c in doc.get("machines", []) if c.get("host") != me and not measured(c)]
+
+
 def score(c, row=None, heavy=False):
     """How much room a machine has, as one number: its free cores, discounted by how little memory is left and by
     how close it runs to its heat line. A machine with many idle cores but 12 % memory, or one at 85 °C, ranks below
@@ -352,10 +387,12 @@ def score(c, row=None, heavy=False):
 
 
 def placements(doc, me, heavy=False, exclude=(), hosts=None):
-    """Every fleet machine with room but this one and those excluded, roomiest first (score())."""
+    """Every measured fleet machine with room but this one and those excluded, roomiest first (score()). A row from
+    an older release (measured() is false) is never a placement."""
     key = "heavy_state" if heavy else "state"
     hosts = hosts or {}
-    pick = [c for c in doc["machines"] if c["host"] != me and c["host"] not in exclude and c[key] == "room"]
+    pick = [c for c in doc["machines"] if c.get("host") != me and c.get("host") not in exclude and measured(c)
+            and c.get(key, c.get("state")) == "room"]
     for c in pick:
         c["score"] = score(c, hosts.get(c["host"]), heavy)
     pick.sort(key=lambda c: (-c["score"], c["host"]))
@@ -443,13 +480,16 @@ def toon_machines(cards):
         if not c["reachable"]:
             print(f"  {q(c['host'])},\"unknown\",,,,,,,,,{q(c['budget'])},")
             continue
+        if not measured(c):
+            print(f"  {q(c.get('host'))},\"unknown (an older release: not measured)\",,,,,,,,,{q(c.get('budget'))},")
+            continue
         g = c.get("gpus") or []
         gpu = "; ".join(f"{x.get('use_pct')}% {gb(x.get('mem_used_mb'))}/{gb(x.get('mem_total_mb'))} GB"
                         + (f" {x['temp_c']:.0f}°C" if x.get("temp_c") is not None else "") for x in g) or "none"
         k = (c.get("agents") or {}).get("by_kind") or {}
         ag = f"{c['workers']} workers ({k.get('cloudroom', 0)} cloudroom, {k.get('ymir', 0)} ymir) + {k.get('other', 0)} other"
         print("  " + ",".join(q(x) for x in (
-            c["host"], c["state"], c["cores"], c["free_cores"], (c.get("load") or {}).get("5m"), c.get("temp_c"),
+            c.get("host"), c.get("state"), c.get("cores"), c.get("free_cores"), (c.get("load") or {}).get("5m"), c.get("temp_c"),
             gb((c.get("memory") or {}).get("available_mb")), (c.get("swap") or {}).get("used_pct"), gpu, ag,
             c["budget"] if c["budget"] else "unset", c["slots_left"] if c["slots_left"] is not None else "-")))
     for c in cards:
@@ -519,10 +559,12 @@ def main(argv):
         result = {"host": me, "kind": what, "state": state, "reasons": reasons, "unmeasured": unmeasured,
                   "budget": budget_of(row), "agents": ((m or {}).get("agents") or {}).get("total"), "workers": workers_of(m)}
         if state == "hold":
-            alt = best_elsewhere(fleet(home), me, heavy, hosts)
+            fdoc = fleet(home)
+            alt = best_elsewhere(fdoc, me, heavy, hosts)
+            result["unmeasured_hosts"] = unmeasured_hosts(fdoc, me)
             result["elsewhere"] = alt["host"] if alt else None
-            result["elsewhere_slots"] = alt["slots_left"] if alt else None
-            result["elsewhere_free_cores"] = (alt["free_cores"] or 0) if alt else None
+            result["elsewhere_slots"] = alt.get("slots_left") if alt else None
+            result["elsewhere_free_cores"] = (alt.get("free_cores") or 0) if alt else None
         if js:
             print(json.dumps(result))
         else:
@@ -535,7 +577,9 @@ def main(argv):
                 if result.get("elsewhere"):
                     print(f"elsewhere,{result['elsewhere']},has room ({result['elsewhere_free_cores']:.0f} free cores)")
                 else:
-                    print("elsewhere,none,no fleet machine has room now; wait for one to cool")
+                    um = result.get("unmeasured_hosts") or []
+                    tail = f"; unknown (an older release, not counted): {' '.join(str(h) for h in um)}" if um else ""
+                    print(f"elsewhere,none,no fleet machine has room now; wait for one to cool{tail}")
             if unmeasured and state != "unknown":
                 print(f"detail,not measured here: {', '.join(unmeasured)}")
             if state == "unknown":

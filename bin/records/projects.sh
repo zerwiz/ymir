@@ -6,6 +6,17 @@
 #                                            # register it, clone it where this seat keeps clones, optionally seat the kit
 #   projects.sh kit update <id> [--report]   # refresh the collaboration kit in that project's clone
 #   projects.sh reap <id> [--apply]          # stale worktrees: branch merged or path gone. Dry run unless --apply
+#   projects.sh clone <id> [--shallow] [--sparse <dir>]   # this seat's clone, raised only when it is missing
+#   projects.sh evict <id> [--apply]         # drop an idle clone; refused while it holds anything not pushed
+#
+# The fleet's project ledger (every copy on every machine; YAML in hodd/identity/project-copies/; bin/records/project_copies.py):
+#   projects.sh scan [--fleet|--seat a,b] [--sizes]   # find every repository under the known roots and record it
+#   projects.sh claim <id|url> --path P --by <who>    # a worker made a clone or worktree: it is held, never swept
+#   projects.sh release --path P                      # done with it (refused while unpushed or uncommitted work exists)
+#   projects.sh where <id> · copies [--company C] [--state S] · disk [--company C] [--machine M] · page [--ship]
+#   projects.sh clean [--apply]                       # rescue work to cleanup/<date>-<host> PRs, delete what is safe,
+#                                                     #   clear idle build outputs, archive idle clones. Dry run unless --apply
+#   projects.sh import <manifest.tsv|seat:/path> [--machine M] · digest · held <path>
 #
 # The disk law: a clone is refused with less than PROJECTS_MIN_FREE_GB (40) free. Reap removes only worktrees whose
 # branch is merged, that are clean and unclaimed — never the primary checkout, never the one you stand in, never a
@@ -15,7 +26,7 @@
 set -uo pipefail
 ROOT="$(realpath "$(dirname "${BASH_SOURCE[0]}")/../..")"
 STATUS="$ROOT/bin/records/projects_status.py"
-usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; }
 die() { printf 'error: %s\n' "$1" >&2; [ -n "${2:-}" ] && printf 'help: %s\n' "$2" >&2; exit "${3:-1}"; }
 HOME_DIR=""; . "$ROOT/bin/vault/hoard-lib.sh" 2>/dev/null && ymir_home_root HOME_DIR
 [ -n "$HOME_DIR" ] || die "the home did not resolve" "set YMIR_HOME, or run bin/engine/ymir-install.sh"
@@ -37,6 +48,7 @@ cmd="${1:-list}"; [ $# -gt 0 ] && shift
 case "$cmd" in
   -h|--help|help) usage; exit 0 ;;
   list|status) exec python3 "$STATUS" "$@" ;;
+  scan|claim|release|held|where|copies|disk|page|digest|import|clean) exec python3 "$ROOT/bin/records/project_copies.py" "$cmd" "$@" ;;
   add)
     src=""; id=""; realm="work"; kit=0; report=0; noclone=0
     while [ $# -gt 0 ]; do case "$1" in
@@ -82,6 +94,8 @@ elif not text.endswith("\n"):
 open(reg, "w").write(text + row)
 PY
     printf 'added %s (%s) — clone %s\n' "$id" "$realm" "$clone"
+    python3 "$ROOT/bin/records/project_copies.py" scan --path "$clone" >/dev/null 2>&1 \
+      && echo "ledger: recorded $clone" || echo "ledger: not recorded — run projects.sh scan"
     if [ "$kit" = 1 ]; then
       flags=(); [ "$report" = 1 ] && flags+=(--report)
       bash "$ROOT/bin/collab/standardise.sh" --apply "$clone" "${flags[@]}" | tail -2
@@ -97,6 +111,8 @@ PY
     [ -n "$id" ] || die "kit update needs a project id" "projects.sh list" 2
     clone="$(resolve "$id")" || die "no clone of $id on this seat" "projects.sh add <url>"
     bash "$ROOT/bin/collab/standardise.sh" --apply "$clone" "$@" | tail -3 ;;
+  clone|evict)
+    exec python3 "$ROOT/bin/records/project_clone.py" "$cmd" "$@" ;;
   reap)
     id="${1:-}"; shift || true; apply=0; [ "${1:-}" = --apply ] && apply=1
     [ -n "$id" ] || die "reap needs a project id" "projects.sh reap <id> [--apply]" 2
@@ -104,6 +120,7 @@ PY
     here="$(pwd -P)"; n=0
     while IFS=$'\t' read -r path branch reason claimed; do
       [ "$claimed" = True ] && { echo "keep  $path — claimed"; continue; }
+      if held="$(python3 "$ROOT/bin/records/project_copies.py" held "$path" 2>/dev/null)"; then echo "keep  $path — $held (the ledger)"; continue; fi
       case "$here/" in "$path"/*) echo "keep  $path — you stand in it"; continue ;; esac
       if [ "$reason" = "branch merged" ] && [ -n "$(git -C "$path" status --porcelain 2>/dev/null)" ]; then
         echo "keep  $path — has uncommitted work"; continue; fi

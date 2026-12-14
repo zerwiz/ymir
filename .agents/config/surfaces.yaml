@@ -20,6 +20,7 @@ version: 1
 
 surfaces:
   - { name: floors,      risk: ask,   roles: all, why: "installs packages through the platform's package manager" }
+  - { name: tea,         risk: ask,   roles: all, why: "downloads the pinned Forgejo command line (no credentials)" }
   - { name: seatpaths,   risk: safe,  roles: all, why: "writes Ymir's own marked block into the login profile" }
   - { name: hooks,       risk: safe,  roles: all, why: "re-seats Ymir's own git hooks from their installers" }
   - { name: renewal,     risk: safe,  roles: all, why: "re-seats Ymir's own user units: Gróa's nightly timer and Eir after it; never root, never a download" }
@@ -61,8 +62,11 @@ surfaces:
   - { name: hoard,       risk: ask,   roles: all, why: "moves and removes directories in the home" }
   - { name: autoboot,    risk: ask,   roles: all, why: "re-materialises and re-enables the boot units of every program the role owes" }
   - { name: vault,       risk: ask,   roles: [heart, forge, dev], why: "installs disk-encryption tooling as root" }
+  - { name: containers,  risk: ask,   roles: all, why: "restarts an owned house container that is unhealthy or cannot resolve its siblings, once an hour" }
+  - { name: projects,    risk: never, roles: [heart, dev], why: "reports a project or repository with no row, or a row the forge disagrees with; the registry is the operator's to fill" }
   - { name: vaultkeys,   risk: never, roles: all, why: "reports whether this seat opens the secrets vault and whether its declared GitHub keys still match; a re-lock changes who may read the vault, so it is the operator's step (bin/vault/vault-relock.sh)" }
   - { name: ward,        risk: ask,   roles: all, why: "hardens the machine; may need root" }
   - { name: seats,       risk: safe,  roles: all, why: "applies the seat migration and seats the sweep hook" }
   - { name: seatreap,    risk: ask,   roles: all, why: "closes finished worker seats; a person may still be reading one" }
   - { name: models,      risk: never, roles: all, why: "the allow-list is the operator's word" }
+  - { name: headset,     risk: safe,  roles: all, why: "switches a headset stuck in headset mode back to music sound, only when no call holds the desk and nothing records" }

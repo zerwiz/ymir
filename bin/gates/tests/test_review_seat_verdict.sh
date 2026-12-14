@@ -24,7 +24,7 @@ mk r-none "$T/wt1" p1
 mk r-file "$T/wt2" p2; printf '# Review\n\nNEEDS-REWORK (3): the gate is red on the new test\n' >"$T/wt2/REVIEW.md"
 mk r-stat "$T/wt3" p3; printf 'done: APPROVED: PR #9 — clean\n' >>"$S/r-stat.status"
 
-env -i PATH="$T/stub:$PATH" HOME="$T" YMIR_HOME="$T/hm" BROKK_HOME="$T/repo" bash "$T/repo/bin/agents/eindri-handoff.sh" sweep >/dev/null 2>&1
+env -i PATH="$T/stub:$PATH" HOME="$T" YMIR_HOME="$T/hm" BROKK_HOME="$T/repo" EINDRI_HANDOFF_IDLE_SECS=0 bash "$T/repo/bin/agents/eindri-handoff.sh" sweep >/dev/null 2>&1
 
 grep -q 'REVIEW ENDED WITHOUT A VERDICT' "$S/eindri-reports/r-none.md" 2>/dev/null && ok "an idle review seat with nothing is filed as NO VERDICT, not as a generic silent finish" || bad "no-verdict report: $(cat "$S/eindri-reports/r-none.md" 2>&1 | head -3)"
 grep -q 'seat the review again' "$S/eindri-reports/r-none.md" 2>/dev/null && ok "the no-verdict report names the next act" || bad "no next act"
