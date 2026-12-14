@@ -117,7 +117,7 @@ bin[95]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "utgard-box-door.py","'''utgard-box-door.py — the one road out of a box.","tool","wired","keep",1,373,"unproven","stamped"
   "utgard-box.sh","utgard-box.sh — a whole computer for one run, outside the wall.","tool","wired","keep",2,1036,"unproven","own"
   "utgard-lane.sh","utgard-lane.sh — best of N: one brief, many boxes, one board.","tool","wired","keep",1,231,"unproven","own"
-  "utgard-lib.sh","shellcheck shell=bash","lib","wired","keep",2,29,"-","-"
+  "utgard-lib.sh","utgard-lib.sh — what `utgard run` and `utgard box` both ask: which isolation a caller named, and which runtime","lib","wired","keep",2,29,"unproven","-"
   "utgard.sh","utgard.sh — the sealed execution barrier (Utgard, the realm outside the wall).","tool","wired","keep",4,135,"unproven","own"
   "verdict-watch.sh","verdict-watch.sh — EVERY report is delivered, because the ARTEFACT is watched, not the agent.","tool","wired","keep",2,107,"unproven","stamped"
   "warden-lib.sh","warden-lib.sh — the shared law every outward warden keeps (plan 290 §3; the Allfather, 2026-11-14).","lib","tested","keep",16,266,"tested","-"
@@ -129,4 +129,4 @@ bin[95]{file,does,kind,verdict,disposition,callers,lines,state,help}:
 
 **Tally.** disposition: keep=93, migrate → src/ymir_runtime/landed.py=1, migrate → src/ymir_runtime/sessions/ship.py=1
 
-**Tally.** state: unproven=82, tested=10, -=3
+**Tally.** state: unproven=83, tested=10, -=2

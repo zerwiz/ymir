@@ -60,7 +60,7 @@ bin[56]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "role-lib.sh","bin/skuld/role-lib.sh -> bin/fleet/role-lib.sh — a forwarding stub, plan 374 (D3, 2026-11-25).","lib","tested","keep",2,124,"tested","-"
   "role.sh","role.sh — declare, read, and validate a machine's ROLE (plan 51, Phase 1).","tool","tested","keep",26,251,"tested","own"
   "room.py","'''room.py — the fleet's room, the governor's verdict and the status board (plan 419 parts 6, 7 and 8).","tool","wired","keep",3,527,"unproven","own"
-  "room.sh","room.sh — how much room each machine has: free cores, load, heat, memory, swap, GPU, agents (shown, never a","tool","wired","keep",19,35,"unproven","own"
+  "room.sh","room.sh — how much room each machine has: free cores, load, heat, memory, swap, GPU, agents (shown, never a","tool","wired","keep",20,35,"unproven","own"
   "room_measure.py","'''room_measure.py — how much room THIS machine has, measured, never assumed (plan 419 parts 6-8).","tool","wired","keep",3,307,"unproven","own"
   "tailscale-sync.sh","tailscale-sync.sh — sync the Allfather's pi data across his OWN machines over","tool","wired","keep",0,207,"unproven","own"
   "tell-all.sh","tell-all.sh — one line to every agent in the fleet, or to every agent on one machine (plan 419 part 7).","tool","wired","keep",2,32,"unproven","own"

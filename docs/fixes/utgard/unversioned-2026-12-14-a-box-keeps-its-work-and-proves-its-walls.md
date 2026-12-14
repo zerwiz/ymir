@@ -28,3 +28,5 @@
 
 The microVM spike itself (plan 402 phase 0) needs Kata or gVisor installed, which is the operator's call. Phases 3 to 5
 (an engine inside the box, a live allowlist, kits) wait for it.
+
+The generated registers were rewoven for the new door `bin/forge/utgard-lib.sh`.
