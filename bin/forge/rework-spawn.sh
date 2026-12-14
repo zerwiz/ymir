@@ -222,9 +222,12 @@ HAVE="$(git -C "$PROJECT" remote get-url origin 2>/dev/null | sed -E 's#\.git$##
 # The smith's harness and model are the home's word for sindri, never a constant here (P-0119).
 # Only the explicit sindri row counts: agents-config's derived defaults (default_model, the online/local
 # harness rule) must not be mistaken for the operator's choice. With none set, pi and no model as before.
-figure() { bash "$ROOT/bin/fleet/agents-config.sh" get sindri "$1" --explicit 2>/dev/null | sed -n '1p'; }
-HARNESS="$(figure harness)"; MODEL="$(figure model)"
+# The model is asked for AFTER the harness is settled, and formatted for that harness (--harness), so a
+# model-only row seated on pi carries pi's provider name, not opencode's.
+figure() { bash "$ROOT/bin/fleet/agents-config.sh" get sindri "$@" --explicit 2>/dev/null | sed -n '1p'; }
+HARNESS="$(figure harness)"
 case "$HARNESS" in ''|default) HARNESS=pi ;; esac
+MODEL="$(figure model --harness "$HARNESS")"
 case "$MODEL" in ''|default|/) MODEL="" ;; esac
 SMITH=(--harness "$HARNESS" ${MODEL:+--model "$MODEL"})
 

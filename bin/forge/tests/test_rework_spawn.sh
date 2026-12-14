@@ -194,6 +194,19 @@ fresh_case; verdict "$HEAD1"
 printf 'default_model: z-ai/glm-5\ndefault_harness: opencode\n' >"$YMIR_AGENTS_YAML"
 run 7
 ok "default_model alone does not choose the smith" 'grep -q -- "--harness pi" "$T/log" && ! grep -q -- "--model" "$T/log"'
+# A model-only row (no harness) is seated on pi, so its model carries pi's provider name, not opencode's.
+fresh_case; verdict "$HEAD1"
+printf 'harness:\n  providers:\n    openrouter: { pi: orouter }\nagents:\n  sindri: { model: openrouter/x-ai/grok }\n' >"$YMIR_AGENTS_YAML"
+run 7
+ok "a model-only row seats pi with the pi-form model" 'grep -q -- "--harness pi --model orouter/x-ai/grok" "$T/log"'
+fresh_case; verdict "$HEAD1"
+printf 'harness:\n  providers:\n    openrouter: { pi: orouter }\nagents:\n  sindri: openrouter/x-ai/grok\n' >"$YMIR_AGENTS_YAML"
+run 7
+ok "the string form seats pi with the pi-form model" 'grep -q -- "--harness pi --model orouter/x-ai/grok" "$T/log"'
+fresh_case; verdict "$HEAD1"
+printf 'harness:\n  providers:\n    openrouter: { pi: orouter }\nagents:\n  sindri: { model: openrouter/x-ai/grok, harness: opencode }\n' >"$YMIR_AGENTS_YAML"
+run 7
+ok "an opencode row keeps the provider's own name" 'grep -q -- "--harness opencode --model openrouter/x-ai/grok" "$T/log"'
 : >"$YMIR_AGENTS_YAML"
 # P-0108: a judge seated from an errand's own done files <errand>-review.md, not pr-<owner>--<repo>-<n>-review
 fresh_case; verdict "$HEAD1"; mv "$T/state/eindri-reports/pr-o--r-7-review.md" "$T/state/eindri-reports/plan9-freshness-review.md"

@@ -2,7 +2,8 @@
 # agents-config.sh — one YAML for the Allfather's agent/harness/model combination.
 #
 #   bin/fleet/agents-config.sh show                 # the current combination (TOON)
-#   bin/fleet/agents-config.sh get <agent> <key> [--explicit]  # key: harness | model; --explicit: the row only
+#   bin/fleet/agents-config.sh get <agent> <key> [--explicit [--harness <h>]]  # key: harness | model; --explicit: the row only;
+#                                                        # --harness: the harness the caller seats when the row names none
 #   bin/fleet/agents-config.sh default [--provider|--model|--harness]
 #   bin/fleet/agents-config.sh provider-url <provider>   # the provider's base_url
 #   bin/fleet/agents-config.sh resolve              # exact ids for local provider models
@@ -116,9 +117,9 @@ def is_local(a):
 def harness_of(a):
     return spec_of(a).get("harness") or (local_harness if is_local(a) else online_harness)
 
-def harness_model(a):
-    """The model string as the chosen harness expects it (provider renamed for pi)."""
-    h = harness_of(a)
+def harness_model(a, h=None):
+    """The model string as harness h expects it (provider renamed for pi); h defaults to the derived harness."""
+    h = h or harness_of(a)
     m = resolve_model(model_of(a))
     prov, _, short = m.partition("/")
     if h in ("pi", "hermes"):
@@ -238,10 +239,16 @@ if action == "get":
         # Only what the named row says: never fall back to default_model or a
         # derived harness. A caller that must tell an operator's choice from a
         # default reads this, not get's resolved value.
+        # The model is formatted for the harness the caller actually seats: the row's own
+        # harness, else the one named by --harness <h> (the caller's fallback), else the
+        # derived one. Formatting for the derived harness while the caller seats another
+        # gives the wrong provider name (pi renames providers; opencode does not).
         spec = spec_of(a)
         val = spec.get(key)
         if key == "model" and val:
-            val = harness_model(a)
+            rest = args[2:]
+            seat = rest[rest.index("--harness") + 1] if "--harness" in rest[:-1] else None
+            val = harness_model(a, spec.get("harness") or seat)
         print(val if val is not None else "")
         sys.exit(0)
     # The cache is derived, not authoritative: use it only when it is newer than
