@@ -27,7 +27,9 @@
 #
 # --target is plan 230: every message carries something to OPEN (file: · plan: · pr: · yl: · gimle:), and
 # the desktop leg hands it to bin/notify/open-target.sh, which owns both the toast and the click.
-# A message with no target opens Gimlé's front where one is configured, else says `(no link)` in its title.
+# A message with no target opens the app it came from (its hall page, else Gimlé's front, else the local
+# seat); a toast with no working target is refused, and a placeholder (*.example.org) target is refused
+# at send time with exit 2.
 #
 # Why one door (plan 100): every subsystem used to invent its own spout — a desktop popup,
 # a file, or nothing at all — and 16 of 20 events spoke to nobody. This is the one sentence
@@ -251,6 +253,22 @@ esac
 [ -n "$SOURCE" ] || { printf 'error: --source is required\nhelp: errand | garmr | snotra | cron | people | trello | ward | engine\n' >&2; exit 2; }
 [ -n "$MESSAGE" ] || { printf 'error: --message is required\n' >&2; exit 2; }
 case "$SEVERITY" in INFO|MEDIUM|HIGH|CRITICAL) ;; *) printf 'error: severity must be INFO|MEDIUM|HIGH|CRITICAL\n' >&2; exit 2 ;; esac
+# EVERY NOTIFICATION OPENS ITS APP: a target that can never open (a placeholder address, an unknown
+# kind, an empty value) is refused here, at send time, before a line is written anywhere. A line that
+# names none opens the app it came from when the source is a hall page of its own (snotra, mail, cron …);
+# otherwise the desktop door picks the app's page, and refuses the toast when this seat has none.
+if [ -r "$ROOT/bin/notify/open-target.sh" ]; then
+  if [ -n "$TARGET" ]; then
+    bash "$ROOT/bin/notify/open-target.sh" vet "$TARGET" || {
+      printf 'error: refused — a notification must open the app it came from; --target %s cannot\n' "$TARGET" >&2
+      exit 2; }
+  else
+    case "$SOURCE" in
+      ""|*[!a-z0-9-]*) ;;
+      *) grep -qE "id: '$SOURCE'" "$ROOT/apps/hlidskjalf/src/data/realms.ts" 2>/dev/null && TARGET="yl:$SOURCE" ;;
+    esac
+  fi
+fi
 
 # ── the controls, rendered by the one door that knows the grammar ──────────────
 # A button that cannot render must not be sent at all: the Bot API silently accepts a reply_markup it
