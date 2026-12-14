@@ -527,6 +527,11 @@ if items:
     [ -n "$newest_wake" ] && printf '  newest wake: %s\n' "$(printf '%s' "$newest_wake" | tr '\t' ' ' | cut -c1-150)"
     printf '  the arm drains and acks them: --section wake\n'
   fi
+  # plan 424: the problem register has a reader — one line per project: open rows, and those with no owner
+  [ -n "${YMIR_HOME:-}" ] && awk -F'","' 'FNR == 1 { n = FILENAME; sub(/.*\//, "", n); sub(/\.md$/, "", n) }
+      /^ *"P-/ && NF >= 9 && ($(NF-2) == "open" || $(NF-2) == "doing") { open[n]++; if ($(NF-3) == "" || $(NF-3) == "none") free[n]++ }
+      END { for (p in open) printf "  problems %s: %d open, %d with no owner\n", p, open[p], free[p] }' \
+    "$YMIR_HOME"/hodd/reports/problems/*.md 2>/dev/null
   # plan 388: an open decision is shown with its recommendation, not only as a count
   DECISION_STATE="$STATE" timeout 4 bash "$SCRIPT_DIR/../agents/decision.sh" head 3 2>/dev/null
   [ "$questions" -gt 0 ] 2>/dev/null && printf '  questions filed for the helm: %s — %s\n' "$questions" "$(ls "$STATE/eindri-questions" 2>/dev/null | head -3 | tr '\n' ' ')"
