@@ -50,3 +50,4 @@ tests `test_trouble.sh` and `test_trouble_veil.sh` still pass.
 ## CHANGE LOG
 
 - 2026-12-14 — written with the fix (plan 426 §3, errand plan426-freshness).
+- 2026-12-14 — the feature page is catalogued in docs/features/_catalogue/ (the features guard).
