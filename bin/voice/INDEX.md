@@ -70,15 +70,15 @@ bin[47]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "voice-idle.sh","voice-idle.sh — the voice engine lets the card go when nobody is on the line.","tool","wired","keep",4,158,"unproven","own"
   "voice-model-lib.sh","voice-model-lib.sh — WHERE THE VOICE'S MODEL WEIGHTS LIVE, and the one pinned upstream.","lib","wired","keep",3,72,"unproven","-"
   "voice-toolbox.py","'''voice-toolbox.py — the house's hands for a browser face.","tool","wired","keep",1,567,"unproven","own"
-  "voice_env.py","'''This machine's own ~/.config/ymir/voice.env, read the way voice-door.sh reads it: the environment wins.'''","data","orphan","retire",0,16,"-","-"
+  "voice_env.py","'''This machine's own ~/.config/ymir/voice.env, read the way voice-door.sh reads it: the environment wins.'''","data","wired","keep",0,16,"-","-"
   "voice_mcp.py","'''voice_mcp.py — the voice's MCP adapter: every server this seat knows, as hands.","tool","wired","keep",0,411,"unproven","stamped"
   "voice_tools.py","'''voice-tools.py — the hands of the voice.","tool","tested","keep",5,3338,"tested","-"
   "voices.py","'''voices.py — every Kokoro voice this machine holds, by id and by name (plan 326.1–326.5).","tool","wired","keep",1,371,"unproven","own"
   "voices.sh","voices.sh — the door to every Kokoro voice on this machine (plan 326.1–326.5).","tool","wired","keep",3,41,"unproven","own"
   "ymir-vad.py","'''","tool","wired","keep",3,187,"unproven","stamped"
 
-**Tally.** verdict: wired=42, tested=4, orphan=1
+**Tally.** verdict: wired=43, tested=4
 
-**Tally.** disposition: keep=46, retire=1
+**Tally.** disposition: keep=47
 
 **Tally.** state: unproven=40, tested=3, no-caller=2, -=2
