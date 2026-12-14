@@ -53,7 +53,7 @@ def facts(h: Path) -> dict[str, str]:
         if heart:
             out["heart"] = str(heart)
     except (OSError, ValueError):
-        pass  # no fleet registry: the placeholder stays and is reported
+        pass  # no fleet registry: the {token} stays in the copy and is reported
     return out
 
 
