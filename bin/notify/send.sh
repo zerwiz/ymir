@@ -84,13 +84,14 @@ ymir_home_root HOME_R 2>/dev/null || true
 
 SOURCE=""; SEVERITY="MEDIUM"; MESSAGE=""; KEY=""; RECORD=""; TARGET=""; ASK=0; DONE=0; DRY=0; NO_TG=0; PRINT_LINE=0
 BUTTONS_CML=""; BUTTON_SPECS=()
-MODE="send"; MODE_ARG=""; ON=""; HOURS=24
+MODE="send"; MODE_ARG=""; ON=""; HOURS=24; FAMILY=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --source) SOURCE="${2:-}"; shift 2 ;;
     --severity) SEVERITY="${2:-}"; shift 2 ;;
     --message) MESSAGE="${2:-}"; shift 2 ;;
     --key) KEY="${2:-}"; shift 2 ;;
+    --family) FAMILY="${2:-}"; shift 2 ;;
     --record) RECORD="${2:-}"; shift 2 ;;
     --target) TARGET="${2:-}"; shift 2 ;;
     --button) BUTTON_SPECS+=("${2:-}"); shift 2 ;;
@@ -304,7 +305,7 @@ if declare -f hoard_state_dir >/dev/null 2>&1; then hoard_state_dir _wq_sd && [ 
 # ── dedupe + collapse, decided once ────────────────────────────────────────────
 # Prints: verdict <TAB> group <TAB> repeats-since-the-last-line
 IFS=$'\t' read -r DECISION GROUP REPEATS < <(SEVERITY="$SEVERITY" SOURCE="$SOURCE" KEY="$KEY" MESSAGE="$MESSAGE" \
-  HOST_TAG="$HOST_TAG" STATE_FILE="$STATE_FILE" DRY="$DRY" python3 - <<'PY'
+  HOST_TAG="$HOST_TAG" STATE_FILE="$STATE_FILE" DRY="$DRY" FAMILY="$FAMILY" python3 - <<'PY'
 import hashlib, json, os, re, time
 state_file = os.environ["STATE_FILE"]
 now = time.time()
@@ -348,7 +349,10 @@ counts = {k: [t for t in v if now - float(t) < 3600] for k, v in (state.get("cou
 repeats = {k: int(v) for k, v in (state.get("repeats") or {}).items() if k in seen}
 silenced = {k: v for k, v in (state.get("silenced") or {}).items() if float(v) > now}
 verdict = "send"
-if group in silenced:
+# A FAMILY is silenced as one (P-0077): a watcher that keys each notice by what it is about would otherwise
+# start a new group with every notice, and silencing one would never stop the next.
+family = os.environ.get("FAMILY") or ""
+if group in silenced or (family and f"{host}/{family}" in silenced):
     verdict = "silenced"
 elif group in seen and now - float(seen[group]) < 3600:
     # One line per group per hour — CRITICAL included. The hound's CRITICAL used to skip this test
@@ -422,7 +426,7 @@ owner_road() {
   owner="$(owner_for)"
   [ "$owner" = off ] && return 1
   ALERT_ID="$(printf '%s|%s' "$GROUP" "$(date +%s%N)" | sha256sum | cut -c1-10)"
-  tail="look into it, then answer the Allfather in ONE telegram_message with what you found and three buttons — 🔎 look (show the evidence) · 🔧 fix (mend it) · 🔕 silence for a day (bin/notify/send.sh --silence '${GROUP}' --on ${HOST_TAG}); then close it: bin/notify/send.sh --answered ${ALERT_ID} --on ${HOST_TAG}. Unanswered in ${ANSWER_MIN} min, the raw line goes to the chat."
+  tail="look into it, then answer the Allfather in ONE telegram_message with what you found and three buttons — 🔎 look (show the evidence) · 🔧 fix (mend it) · 🔕 silence for a day (bin/notify/send.sh --silence '${FAMILY:+$HOST_TAG/}${FAMILY:-$GROUP}' --on ${HOST_TAG}); then close it: bin/notify/send.sh --answered ${ALERT_ID} --on ${HOST_TAG}. Unanswered in ${ANSWER_MIN} min, the raw line goes to the chat."
   text="ALERT ${ALERT_ID} ${LINE}${RECORD:+ · record $RECORD} — $tail"
   YMIR_NOTIFY_INNER=1 timeout "${YMIR_NOTIFY_ARM_TIMEOUT:-30}" bash "$arm_send" "$owner" "$text" >/dev/null 2>&1
   rc=$?
