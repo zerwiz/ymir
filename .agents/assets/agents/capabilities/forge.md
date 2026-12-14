@@ -80,6 +80,7 @@
 | test_yggdrasil_slim.sh | test_yggdrasil_slim.sh — the slimmer worktree is opt-in, and the defau | tested | keep (a human or a cron row must run it) |
 | utgard-box.sh | utgard-box.sh — a whole computer for one run, outside the wall. | tested+named | keep (a human or a cron row must run it) |
 | utgard-lane.sh | utgard-lane.sh — best of N: one brief, many boxes, one board. | tested+named | keep (a human or a cron row must run it) |
+| utgard-lib.sh | utgard-lib.sh — what `utgard run` and `utgard box` both ask: which iso | tested | keep (a human or a cron row must run it) |
 | utgard.sh | utgard.sh — the sealed execution barrier (Utgard, the realm outside th | tested+named | keep (a human or a cron row must run it) |
 | verdict-watch.sh | verdict-watch.sh — EVERY report is delivered, because the ARTEFACT is  | tested | keep (a human or a cron row must run it) |
 | warden-lib.sh | warden-lib.sh — the shared law every outward warden keeps (plan 290 § | tested+named | keep (a human or a cron row must run it) |
