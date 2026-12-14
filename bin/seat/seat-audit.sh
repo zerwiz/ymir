@@ -86,7 +86,7 @@ state_dirs() {
 # A STUB IS NOT A REPORT (2026-12-14, problem P-0034). The arm's handoff sweep files its own guess on the
 # report shelf when a pane reads idle: "# <id> — finished without a terminal word". Counted as the worker's
 # report, it turned a just-seated worker into `recon-with-report`, and the tab reaper closed it with nothing
-# done. A file the sweep wrote (`stub:` in its head, or one of the sweep's two titles, for stubs filed before
+# done. A file the sweep wrote (`swept:` in its head, or one of the sweep's two titles, for stubs filed before
 # the mark) is skipped: only a word the worker left counts.
 is_stub_report() {  # <file> -> 0 when the file is the handoff sweep's guess, not a worker's report
   head -n 5 "$1" 2>/dev/null | grep -qE '^swept: | — finished without a terminal word$| — REVIEW ENDED WITHOUT A VERDICT$'
