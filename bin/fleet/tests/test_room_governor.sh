@@ -310,11 +310,24 @@ out="$(TELL_ALL_PANES_FIXTURE="$TMP/panes.json" YMIR_ROOM_FIXTURE="$TMP/full.jso
 
 # ── 6. eindri-start refuses on a held machine ────────────────────────────────
 proj="$TMP/proj"; git init -q "$proj"; git -C "$proj" commit -q --allow-empty -m init
+# This case runs the REAL eindri-start. Stand-ins for the seat tools come first on PATH, so a governor that fails to
+# refuse can never seat a real worker (it did: three of them, on a machine at its limit; P-0114).
+mkdir -p "$TMP/noseat"
+for tool in herdr hdr tmux; do
+  printf '#!/bin/sh\necho "%s $*" >>"%s"\nexit 1\n' "$tool" "$TMP/seat-calls" >"$TMP/noseat/$tool"; chmod +x "$TMP/noseat/$tool"
+done
+PATH="$TMP/noseat:$PATH"; unset HDR
 out="$(cd "$proj" && YMIR_ROOM_FIXTURE="$TMP/hot.json" YMIR_CLAIMS=off YMIR_ENGINE=off timeout 60 \
        bash "$ROOT/bin/agents/eindri-start.sh" "write the file and stop" --kind pi --pane 2>&1)"; rc=$?
 if [ "$rc" = 3 ] && case "$out" in *"holds new workers"*"elsewhere,beta"*|*"elsewhere,beta"*"holds new workers"*) true ;; *) false ;; esac; then
   ok "eindri-start refuses to seat on a held machine and names one with room"
 else bad "eindri-start on a held machine" "$rc $(printf '%s' "$out" | tail -5)"; fi
+# with the governor off, the seat attempt must land on the stand-ins and nowhere else
+: >"$TMP/seat-calls"
+(cd "$proj" && YMIR_GOVERNOR=off YMIR_CLAIMS=off YMIR_ENGINE=off timeout 60 \
+  bash "$ROOT/bin/agents/eindri-start.sh" "write the file and stop" --kind pi --pane >/dev/null 2>&1)
+[ -s "$TMP/seat-calls" ] && ok "a governor that does not refuse reaches only stand-in seat tools" \
+  || bad "the seat attempt did not reach the stand-ins" "no call recorded"
 
 # ── 7. a machine row from an older release (no free_cores, no heavy_state) never crashes the pick ─────
 out="$(cd "$ROOT" && python3 -c '
