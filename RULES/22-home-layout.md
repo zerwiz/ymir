@@ -26,6 +26,8 @@ home_layout_law[6]{rule}:
 ```
 hodd/identity/projects.yaml          the ONE registry of projects (kind · company · realm · path · git)
 hodd/identity/                       the operator's own identity, and the registry — nothing company-shaped
+hodd/identity/companies.yaml         the houses the operator IS
+hodd/identity/clients.yaml           the companies a house SERVES — a client is never a house (door: bin/identity/clients.sh)
 svartalfaheim/<company>/             A COMPANY IS A REALM: its memory, its projects, its products, its marketing
 hodd/memory/                         the well, the daily logs, the append-only audit ledger
 hodd/plans/                          live personal working plans
@@ -104,3 +106,4 @@ does not resolve.
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-14** — Sindri (errand plans 126-150): the shelf map names `companies.yaml` and `clients.yaml` (plan 128, phase 6).
