@@ -21,3 +21,8 @@ files them as one row in the problem register and wakes the arm holder.
 The button itself lives in each app (`report-problem.js`) and posts to that app's own endpoint.
 
 Test: `bin/records/tests/test_report_problem.sh`.
+
+## CHANGE LOG
+
+- **2026-12-14** — written with the change it documents (PR #1183): the problem register's one door, its
+  wake and the app button that posts to it.
