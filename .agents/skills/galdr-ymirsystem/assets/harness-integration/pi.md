@@ -224,6 +224,8 @@ const armChild = spawn("bash", ["-lc", 'exec "$BROKK_WATCH_ARM_SCRIPT" --restart
 
 Continuity: `classifyClose` separates **actionable** (`signal:`/`stale:`/`check:`/`heartbeat:` line) from **failure**. Actionable → `restoreAfterActionableClose` (retries with backoff) then `deliverActionableWake` (encodes a `watcher` Rödd message and `pi.sendUserMessage(..., {deliverAs:"followUp"})`). Failure → `scheduleRetry`. Retry knobs: `BROKK_WATCH_REARM_RETRY_BASE_MS` (250), `..._MAX_MS` (4000), `..._LIMIT` (5); readiness `BROKK_PI_ARM_READY_TIMEOUT_MS` (12s, 35s on win32); retire `BROKK_WATCH_ARM_RETIRE_TIMEOUT_MS` (1000).
 
+A successor past the ready window but **still running** is slow, not failed: it is kept as the one arm, the wake is delivered, and `watchSlowArm` keeps watching it (ready late: the handling is confirmed then). Still silent at `BROKK_PI_ARM_SLOW_TIMEOUT_MS` (120000 ms, ready window included), it is retired, reported as a failure and replaced, at most `retryLimit` times. Retiring sends SIGTERM, then SIGKILL if the client has not closed within the retire window, so two arms never stand. After a client's `exit`, the extension drops its stdout and stderr pipes 200 ms later, because a leftover child holding them would delay `close`.
+
 On an actionable close, Gná calls `bin/pi/syn-watch-arm.sh --handling-delivered <generation> --watcher-pid <pid>` to acknowledge handling; the script prints `watcher: handling delivered ...` and exits 0 (`bin/pi/syn-watch-arm.sh:26-31`).
 
 Loaded markers written by the extensions (skipped while lock is `other`):
@@ -323,3 +325,4 @@ bin/pi/syn-watch-arm.sh --handling-delivered test-gen --watcher-pid 12345
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-14** — an Eindri (errand rework-1177-08ec079), PR #1177 rework item 2. *Continuity*: added the slow successor, `BROKK_PI_ARM_SLOW_TIMEOUT_MS`, the SIGKILL escalation and the 200 ms pipe drop. Source: PR #1177.

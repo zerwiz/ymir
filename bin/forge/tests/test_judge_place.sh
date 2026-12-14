@@ -262,5 +262,13 @@ out="$(YMIR_REVIEW_PLACE=off keeper)"
 ! grep -q 'widget#1",.*the judge is seated' <<<"$out" && grep -q '"operator/widget#2",.*"the judge is seated"' <<<"$out" \
   && ok "the one-judge road passes a skipped PR by and judges the next" || bad "the one-judge road on a skip" "$out"
 
+echo "a head taken back and placed is no longer handed to anyone"
+fresh_pass; room_doc 1 24000 8
+HM="$T/home/state/.reviewed/handed-pr-operator--widget-2.${HEADS[2]}"
+: >"$HM"; touch -d '-11 minutes' "$HM"
+out="$(keeper)"
+grep -q '"operator/widget#2",.*the judge is seated' <<<"$out" && [ ! -e "$HM" ] \
+  && ok "the placement road clears the hand-off mark of a head it took back" || bad "take-back on the placement road" "$out"
+
 printf '\njudge placement: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
