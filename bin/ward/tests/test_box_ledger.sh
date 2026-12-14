@@ -297,6 +297,13 @@ ok("ancient" not in out, "a sample older than the window is left out", out)
 reset()
 ok("no sample" in run(T0, "letter", **benv), "an empty ledger says so")
 
+# ── 12 · the shipped register: the budgets measured at rest are declared, and none is invalid ─────────────────────
+out = run(T0, "budgets", YMIR_APPS_HOME=os.path.join(tmp, "no-apps"), BOX_UNITS_YAML=os.path.join(root, "config", "units.yaml"))
+for who in ("gna-desk", "mcp-gateway", "ratatoskr-relay", "door-ward", "ymir-canary"):
+    ok(any(line.strip().startswith(f'"{who}","unit",') and '"budget"' in line for line in out.splitlines()),
+       f"{who} declares a budget in config/units.yaml")
+ok("invalid:" not in out, "no shipped budget line is invalid", out)
+
 print(f"box-ledger: {'FAILED' if fails else 'all passed'}")
 sys.exit(1 if fails else 0)
 PY
