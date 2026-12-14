@@ -29,11 +29,12 @@ if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]
     print("voice_skills.py — the voice assistant's own skills shelf: list | read <name>")
     raise SystemExit(0)
 
+import os
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import voice_mcp  # noqa: E402  (its _home() is the voice's one home resolver)
+import voice_mcp  # noqa: E402  (its _home() resolves the home when none is named)
 
 TOOL = "skills"
 _INDEX_LIMIT = 6000
@@ -48,7 +49,8 @@ BASE_DESCRIPTION = (
 def shelf() -> Path:
     global _HOME
     if _HOME is None:
-        _HOME = voice_mcp._home()
+        named = os.environ.get("YMIR_HOME")
+        _HOME = Path(named) if named else voice_mcp._home()
     return _HOME / "state" / "voice" / "skills"
 
 
