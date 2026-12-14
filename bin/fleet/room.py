@@ -512,7 +512,7 @@ def main(argv):
         if state == "hold":
             fdoc = fleet(home)
             alt = best_elsewhere(fdoc, me, heavy)
-            result["unmeasured"] = unmeasured_hosts(fdoc, me)
+            result["unmeasured_hosts"] = unmeasured_hosts(fdoc, me)
             result["elsewhere"] = alt["host"] if alt else None
             result["elsewhere_slots"] = alt.get("slots_left") if alt else None
             result["elsewhere_free_cores"] = (alt.get("free_cores") or 0) if alt else None
@@ -528,7 +528,7 @@ def main(argv):
                 if result.get("elsewhere"):
                     print(f"elsewhere,{result['elsewhere']},has room ({result['elsewhere_free_cores']:.0f} free cores)")
                 else:
-                    um = result.get("unmeasured") or []
+                    um = result.get("unmeasured_hosts") or []
                     tail = f"; unknown (an older release, not counted): {' '.join(str(h) for h in um)}" if um else ""
                     print(f"elsewhere,none,no fleet machine has room now; wait for one to cool{tail}")
             if unmeasured and state != "unknown":

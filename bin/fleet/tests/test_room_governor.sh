@@ -335,6 +335,15 @@ doc={"machines":[{"host":"old","state":"room","cores":8}]}
 print(m.best_elsewhere(doc,"me"), m.best_elsewhere(doc,"me",heavy=True), " ".join(m.unmeasured_hosts(doc,"me")))' 2>&1)"; rc=$?
 if [ "$rc" = 0 ] && [ "$out" = "None None old" ]; then ok "an older release's row alone is never picked as room, and is named unknown"
 else bad "an older row is picked as room" "$rc $out"; fi
+# ── 9. a held check keeps its own 'unmeasured' limits; the older-release hosts have their own key ───
+fixture "$TMP/noheat.json" "$(r alpha 16 30 'd["temp_c"]=None')" "$(m beta 8 1 55 60 0 1 1 0)"
+out="$(gov "$TMP/noheat.json" --json)"; rc=$?
+if [ "$rc" = 3 ] && printf '%s' "$out" | python3 -c '
+import json,sys; d=json.load(sys.stdin)
+assert d["unmeasured"]==["heat"], d["unmeasured"]
+assert d["unmeasured_hosts"]==[], d["unmeasured_hosts"]'; then
+  ok "a held check still names its own unmeasured limits, and lists older-release hosts apart"
+else bad "the host list overwrites the unmeasured limits" "$rc $out"; fi
 
 printf '\nroom and governor: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]
