@@ -144,7 +144,7 @@ deliver() {  # <kind> <name> <path>
   local wclass=report
   case "$kind" in
     QUESTION) wake_kind=question; wclass=ask
-              line="eindri $name QUESTION: $path — answer with bin/agents/eindri-send.sh $name \"…\" (handoff failsafe)" ;;
+              line="eindri $name QUESTION: $path — answer with bin/agents/eindri-answer.sh $name \"…\" (handoff failsafe)" ;;
     *)        wake_kind=report
               line="eindri $name reported: report filed at $path (handoff failsafe)" ;;
   esac

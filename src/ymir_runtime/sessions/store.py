@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Mapping
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from .common import ScanError, environment, secret
+from .common import NotSetUp, ScanError, environment, secret
 
 SCHEMA = Path(__file__).with_name("schema.sql")
 URL_NAME = "YMIR_SESSIONS_PG_URL"
@@ -50,7 +50,7 @@ class Store:
         env = environment(env)
         url = secret(env, URL_NAME)
         if not url:
-            raise ScanError(f"no database: set {URL_NAME} in the hoard's secrets/platform.env on the heart")
+            raise NotSetUp(f"no database: set {URL_NAME} in the hoard's secrets/platform.env on the heart")
         if not shutil.which("psql", path=env.get("PATH")):
             raise ScanError("psql is not on PATH; install the Postgres client")
         self.env = {**env, **connection(url)}

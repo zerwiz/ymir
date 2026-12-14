@@ -31,6 +31,15 @@ printf '%s' "$out" | grep -q 'turned red' && bad "a red that stays red was said 
 out="$(TROUBLE_HOST=host-a python3 "$root/bin/ward/trouble.py" "$root" "$T/home" "$T/state" read --only contracts 2>&1)"
 printf '%s' "$out" | grep -q 'RED' && printf '%s' "$out" | grep -q 'bad: broken' && ok "the trouble panel's contracts row carries the reds" || bad "panel: $out"
 
+# the nightly contract: an intermittent seat's old night is not red; an always-on seat's is
+mkdir -p "$T/bin" "$T/state/renewal"
+printf '#!/usr/bin/env bash\ncase "$*" in *is-failed*) exit 1 ;; esac\nexit 0\n' >"$T/bin/systemctl"; chmod +x "$T/bin/systemctl"
+printf '{"ts": %s, "result": "owed"}\n' "$(( $(date +%s) - 50 * 3600 ))" >"$T/state/renewal/last-night.json"
+printf '{"hosts":{"seat-nap":{"intermittent":true},"seat-on":{}}}' >"$T/fleet.json"
+N=(env PATH="$T/bin:$PATH" YMIR_STATE="$T/state" YMIR_ROOT="$root" YMIR_FLEET_REGISTRY="$T/fleet.json")
+"${N[@]}" YMIR_HOST=seat-nap bash "$root/bin/ward/contracts.d/10-nightly-renewal.sh" >/dev/null && ok "a sleeping seat's old night is not red" || bad "intermittent night"
+"${N[@]}" YMIR_HOST=seat-on bash "$root/bin/ward/contracts.d/10-nightly-renewal.sh" >/dev/null && bad "an always-on seat's old night was not red" || ok "an always-on seat's old night is red"
+
 # the review contract on tonight's evidence
 now="$(date +%s)"; iso="$(date -u +%Y-%m-%dT%H:%M:%S+00:00)"
 for i in 1 2 3 4; do printf '%s 7 report rv-%s judge: review o/r#5 head abcdef1234567890 handed by the review-watch\n' "$now" "$i"; done >"$T/state/.wake-queue"

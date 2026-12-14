@@ -18,4 +18,10 @@ if [ -z "${DECISION_STATE:-}" ] && [ -z "${YMIR_STATE_DIR:-}" ]; then
   . "$HERE/../vault/hoard-lib.sh" 2>/dev/null && hoard_state_dir YMIR_STATE_DIR 2>/dev/null
   export YMIR_STATE_DIR
 fi
-exec python3 "$HERE/decision.py" "$@"
+# The fleet registry and the real ledger's own place: what `--fleet` reads and what may message the operator.
+if [ -z "${DECISION_HOME:-}" ]; then
+  # shellcheck disable=SC1091
+  . "$HERE/../vault/hoard-lib.sh" 2>/dev/null && ymir_home_root DECISION_HOME 2>/dev/null
+  export DECISION_HOME DECISION_HOME_STATE="${DECISION_HOME:+$DECISION_HOME/state}"
+fi
+exec python3 -B "$HERE/decision.py" "$@"

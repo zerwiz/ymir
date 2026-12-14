@@ -293,8 +293,8 @@ the old two-ledger shape never re-fires news the operator already saw. The repor
 shelf is the ONE contract; `acclaim` heals it from a terminal status line when a
 worker wrote only the wrong shelf.
 
-**Catch-up on re-arm.** Recovery is not blind. `bin/pi/syn-watch-arm.sh` sweeps the
-handoff shelves into the durable queue *before* the session lock and the poll loop,
+**Catch-up on re-arm.** Recovery is not blind. An ordinary arm of `bin/pi/syn-watch-arm.sh`
+sweeps the handoff shelves into the durable queue *before* the session lock and the poll loop,
 and prints its own reconciliation:
 
 ```
@@ -303,8 +303,14 @@ watcher: catch-up sweep delivered=<n>
 
 The Pi extension (`gna-pi-watch.ts`, Gná) calls the same sweep the moment it
 re-arms — before the arm child is spawned — so a flap reconciles what the dead
-window missed even if the successor arm never becomes ready. The arm grammar the
-extension parses is **unchanged**: `watcher: started pid=<pid> …
+window missed even if the successor arm never becomes ready.
+
+A **successor** (`BROKK_WATCH_PREDECESSOR_ARM_PID` set) owes the extension its ready line
+first. It does not sweep before the lock and prints no catch-up line. It runs the handoff
+sweep and `seat-reap.sh --sweep` beside itself, off its own pipes, one at a time
+(`$STATE/.arm.sweep.pid`), and their output goes to `$STATE/.arm.sweep`.
+
+The arm grammar the extension parses is **unchanged**: `watcher: started pid=<pid> …
 recovery-generation=<gen>` and the `--handling-delivered <gen> --watcher-pid <pid>`
 verb are untouched; the catch-up line and the existing per-cycle sweep are purely
 additional.
@@ -1671,6 +1677,9 @@ cannot rewake a session N times. Proved by `bin/gates/tests/test_arm_client_helm
 ## CHANGE LOG
 
 - 2026-11-12 — review-mend: added missing heading for #673
+- **2026-12-14** — an Eindri (errand rework-1177-08ec079), PR #1177 rework item 2. *Catch-up on re-arm*: only an ordinary
+  arm sweeps before the lock and prints the catch-up line; a successor sweeps beside itself into `$STATE/.arm.sweep`. Was:
+  every arm swept first. Why: the sweeps made a successor miss the ready window. Source: PR #1177.
 
 ## 2026-11-14 — the gate list became a directory, and `ymir_gates` follows it
 

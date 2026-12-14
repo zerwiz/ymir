@@ -19,7 +19,7 @@ cat >"$T/bin/mimir" <<EOF
 printf '%s\n' "\$*" >>"$T/mimir.log"
 case "\$1" in
   recall) printf 'recall[2]{score,source,store,title}:\nretrieval: bridge\n  0.9,"well","episodic","the disk filled because the log rotated nowhere"\n  0.5,"brokk","procedural","rotate the log before raising the line"\n'; exit 0 ;;
-  observe) [ -e "$T/well.down" ] && exit 1; exit 0 ;;
+  observe) [ -e "$T/well.down" ] && exit 1; [ -e "$T/well.dup" ] && exit 3; exit 0 ;;
 esac
 EOF
 chmod +x "$T/bin/mimir"
@@ -47,7 +47,10 @@ out="$("$W" observe "the well was down for this one" --store procedural)"
 rm -f "$T/well.down"
 "$W" flush | grep -q '^  1,0$' && ok "a flush lands it when the well answers" || bad "flush up: $("$W" flush)"
 "$W" pending | grep -q '^  0$' && ok "nothing waits after the flush" || bad "pending after"
-[ "$(wc -l <"$T/ww/queue.jsonl")" = 1 ] && ok "the queue is never rewritten (the landed line stays, marked done elsewhere)" || bad "queue rewritten"
+touch "$T/well.down"; "$W" observe "the same lesson twice" >/dev/null; rm -f "$T/well.down"; touch "$T/well.dup"
+"$W" flush | grep -q '^  1,0$' && ok "a duplicate the gate refuses is settled, not retried for ever" || bad "duplicate stays queued"
+rm -f "$T/well.dup"
+[ "$(wc -l <"$T/ww/queue.jsonl")" = 2 ] && ok "the queue is never rewritten (the landed line stays, marked done elsewhere)" || bad "queue rewritten"
 "$W" observe "verdict once" --key v:1 >/dev/null; out="$("$W" observe "verdict once" --key v:1)"
 [ "$out" = "well-write: skipped (already written)" ] && ok "a keyed write is written once" || bad "key: $out"
 

@@ -41,15 +41,40 @@ except Exception:
 
 # 1b · open decisions, each with its recommendation (bin/agents/decision.sh, plan 388)
 try:
-    out = subprocess.run(["bash", os.path.join(root, "bin/agents/decision.sh"), "list", "--json"],
+    out = subprocess.run(["bash", os.path.join(root, "bin/agents/decision.sh"), "list", "--json", "--fleet"],
                          env={**os.environ, "DECISION_STATE": state},
                          capture_output=True, text=True, timeout=25).stdout
     for d in json.loads(out or "[]"):
-        add("decision", f'{d["id"]} {d["question"][:90]} → recommended: {d["recommend"][:60]}', "decision.sh show",
-            d.get("at", "")[:10], id=d["id"], question=d["question"], recommend=d.get("recommend", ""),
+        on = d.get("machine", "")
+        add("decision", f'{d["id"]}@{on} {d["question"][:90]} → recommended: {d["recommend"][:60]}', "decision.sh show",
+            d.get("at", "")[:10], id=d["id"], machine=on, question=d["question"], recommend=d.get("recommend", ""),
             why=d.get("why", ""), decision_kind=d.get("kind", ""))
 except Exception:
     pass
+
+# 1c · a worker's question nobody has answered (eindri-answer.sh moves it to answered/)
+for p in sorted(glob.glob(os.path.join(state, "eindri-questions", "*.md"))):
+    errand = os.path.basename(p)[:-3]
+    with open(p, errors="ignore") as fh:
+        first = next((l.strip().lstrip("# ") for l in fh if l.strip()), "")
+    if first:
+        import datetime
+        add("question", f"{errand}: {first[:140]}", "eindri-answer.sh",
+            datetime.date.fromtimestamp(os.path.getmtime(p)).isoformat(), errand=errand, question=first)
+
+# 1d · the problem register (plan 424): one line per project file, never a row each
+# columns end: …, owner, state, plan, guard
+for p in sorted(glob.glob(os.path.join(home, "hodd/reports/problems/*.md"))):
+    opened, ownerless = 0, 0
+    with open(p, errors="ignore") as fh:
+        for line in fh:
+            cells = line.strip().rstrip(",").strip('"').split('","')
+            if len(cells) >= 9 and cells[0].startswith("P-") and cells[-3] in ("open", "doing"):
+                opened += 1
+                ownerless += cells[-4] in ("", "none")
+    if opened:
+        add("problems", f"{os.path.basename(p)[:-3]}: {opened} open, {ownerless} with no owner",
+            os.path.relpath(p, home))
 
 # 2 · the wake queue — a line in it is a message the seat has not answered yet.
 # The age is the LINE'S OWN when it carries one (many do: `at=2026-11-06T…`, or a

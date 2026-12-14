@@ -22,6 +22,7 @@ LEDGER = STATE / "ledger.jsonl"
 RECEIPT_S = int(os.environ.get("VEIL_RECEIPT_S", "120") or 120)
 RED_S = int(os.environ.get("VEIL_RED_S", "600") or 600)
 PANE_TRIES = int(os.environ.get("VEIL_PANE_TRIES", "3") or 3)
+STALE_S = int(os.environ.get("VEIL_STALE_S", "172800") or 172800)  # older than this is history: never resent
 SETTLE = os.environ.get("VEIL_SETTLE", "on") != "off"
 SETTLE_EVERY_S = int(os.environ.get("VEIL_SETTLE_EVERY_S", "600") or 600)
 TELL = os.environ.get("VEIL_TELL_DOOR", "")
@@ -474,6 +475,12 @@ def settled_by(it: dict, now: int, asked: dict, seen: dict | None = None) -> tup
                     "stands behind this report")
 
 
+def finished(it: dict, seen: dict) -> bool:
+    """Every PR the report names is merged or closed, as this sweep's `settled_by` just read it."""
+    prs = prs_of(it)
+    return bool(prs) and all(str((seen.get(u) or {}).get("st")) in ("MERGED", "CLOSED") for u in prs)
+
+
 def asked_cache() -> tuple[Path, dict]:
     p = STATE / "settle-asked.json"
     try:
@@ -494,7 +501,7 @@ def to_arm(it: dict, why: str) -> tuple[bool, str]:
 def cmd_sweep(args: list[str]) -> int:
     dry = "--dry-run" in args
     now = int(time.time())
-    resent, red, settled = 0, 0, 0
+    resent, red, settled, quiet = 0, 0, 0, 0
     cache_path, asked = asked_cache()
     seen: dict[str, str] = {}
     for it in unreceived(now):
@@ -506,6 +513,11 @@ def cmd_sweep(args: list[str]) -> int:
                 if not dry:
                     append({"id": it["id"], "event": "settled", "pr": done[0], "why": done[1]})
                 continue
+        # AN OLD REPORT OR A FINISHED PR IS NOT WAKED AGAIN (2026-12-14): the first sweep after days off the clock
+        # re-delivered dozens of them. Nothing is dropped: they stay in `pending` until the holder answers.
+        if age >= STALE_S or (age >= RECEIPT_S and SETTLE and finished(it, seen)):
+            quiet += 1
+            continue
         # at least once: a pane resend that did not land is tried again on the next sweep, three times at most.
         # THE PANE IS NOT THE ONLY ROAD (2026-12-13): a pi arm has no pane the lock names, so on the heart every
         # pane resend failed ("no live pane for the lock owner", 45 of 45) and the id never reached the holder.
@@ -532,9 +544,9 @@ def cmd_sweep(args: list[str]) -> int:
             cache_path.write_text(json.dumps(asked), encoding="utf-8")
         except OSError:
             pass  # a lost throttle costs one more question to GitHub, never a receipt
-    print("veil-sweep[1]{resent,settled,red,receipt_s,red_s,dry}:")
-    print(f"  {resent},{settled},{red},{RECEIPT_S},{RED_S},{q('yes' if dry else 'no')}")
-    return 1 if red else 0
+    print("veil-sweep[1]{resent,settled,red,quiet,receipt_s,red_s,dry}:")
+    print(f"  {resent},{settled},{red},{quiet},{RECEIPT_S},{RED_S},{q('yes' if dry else 'no')}")
+    return 0  # red is a finding (the line above, the trouble panel), not a failed sweep
 
 
 def main(argv: list[str]) -> int:

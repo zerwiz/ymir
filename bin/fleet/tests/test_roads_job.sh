@@ -55,6 +55,26 @@ write_registry ''
 bash "$JOB" >/dev/null 2>&1
 [ ! -e "$WORK/shelf/fleet-roads.told" ] && ok "a cleared fault resets the memory" || bad "reset"
 
+# intermittent seats sleep: asleep, never red (and an always-on seat beside them still is)
+NAP=',"seat-nap":{"roles":["dev"],"user":"ada","tailnet":"seat-nap.example","intermittent":true},"seat-pocket":{"roles":["hand"],"tailnet":"seat-pocket.example","intermittent":true}'
+write_registry "$NAP"
+printf '{"measured_at":1,"from":"seat-here","fleet":[{"host":"seat-nap","road":"tailnet","last_seen":%s}]}' "$(($(date +%s)-7200))" > "$WORK/roads.json"
+: > "$TELL_LOG"; out="$(bash "$JOB" 2>&1)"; rc=$?
+[ "$rc" = 0 ] && ok "only sleeping seats are dark: exit 0, so cron raises nothing" || bad "asleep exit" "rc=$rc $out"
+[ ! -s "$TELL_LOG" ] && ok "the arm is not told about a sleeping seat" || bad "asleep told" "$(cat "$TELL_LOG")"
+out="$(bash "$ROOT/bin/fleet/fleet-status.sh")"
+has "the table says asleep and when last seen" "$out" "asleep — last seen 2h ago"
+has "a seat never seen says so, ssh user or not" "$out" "asleep — never seen by this record"
+hasnt "no red line for sleepers" "$out" "RED"
+bash "$ROOT/bin/fleet/fleet-status.sh" >/dev/null 2>&1
+has "last seen survives the next measurement" "$(bash "$ROOT/bin/fleet/fleet-status.sh" --last)" "last seen 2h ago"
+write_registry "$NAP"',"seat-dark":{"roles":["dev"],"user":"ada","tailnet":"seat-dark.example"}'
+: > "$TELL_LOG"; out="$(bash "$JOB" 2>&1)"; rc=$?
+[ "$rc" = 3 ] && ok "an always-on seat that loses its road is still red" || bad "always-on exit" "rc=$rc $out"
+has "the arm hears the always-on seat" "$(cat "$TELL_LOG")" "seat-dark"
+hasnt "and not the sleepers" "$(cat "$TELL_LOG")" "seat-nap"
+rm -f "$WORK/shelf/fleet-roads.told"
+
 # the live proof
 write_registry ',"seat-dark":{"roles":["dev"],"user":"ada","tailnet":"seat-dark.example"}'
 out="$(bash "$PROOF" 2>&1)"; rc=$?

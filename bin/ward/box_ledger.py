@@ -67,7 +67,7 @@ DEFAULTS = {
     "BOX_LEDGER": "on", "BOX_LEDGER_MINUTES": "5",
     "BOX_LEAK_MB": "50", "BOX_LEAK_HOURS": "6", "BOX_LEAK_CHECKS": "3",
     "BOX_BUDGET_MINUTES": "15",
-    "BOX_IDLE_CPU_PCT": "2", "BOX_IDLE_HOURS": "1", "BOX_IDLE_EXEMPT": "",
+    "BOX_IDLE_CPU_PCT": "2", "BOX_IDLE_HOURS": "1", "BOX_IDLE_EXEMPT": "", "BOX_IDLE_HIGH_PCT": "5",
     "BOX_SWAP_HELD_MB": "200", "BOX_SWAP_HELD_MINUTES": "60",
     "BOX_OFF": "",
 }
@@ -411,7 +411,7 @@ def judge(rows: list[dict], hist: dict, marks: dict, cfg: dict, budgets: dict, t
             span = h[-1][0] - first[0]
             pct = 100.0 * (h[-1][2] - first[2]) / span if span > 0 else 0.0
             if pct >= line_pct:
-                red.append({"key": f"idle-burn:{key}", "signal": "idle-burn", "row": row, "line":
+                red.append({"key": f"idle-burn:{key}", "signal": "idle-burn", "row": row, "pct": pct, "line":
                             f"idle-burn: {name} ({kind}) averaged {pct:.1f}% of a core over {human_h(span)} (line "
                             f"{line_pct:g}%); if nobody used it then, it burns idle; next: {next_cmd(row)}"})
         # swap-held
