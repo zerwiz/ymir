@@ -42,8 +42,9 @@ run() { PATH="$T/bin:$PATH" GH_HEAD_FILE="$T/head" SPAWN_LOG="$T/log" BROKK_STAT
   bash "$ROOT/bin/forge/rework-spawn.sh" "$@" --repo o/r >"$T/out" 2>&1; }
 HOST="$(hostname -s 2>/dev/null || uname -n)"
 
-# the seat's figures come from the home's agents.yaml; an empty one here keeps the live home out of the test
-export YMIR_AGENTS_YAML="$T/agents.yaml"; : >"$YMIR_AGENTS_YAML"
+# the seat's figures come from the home's agents.yaml; an empty one here keeps the live home out of the test.
+# Point agents-config's state root at the temp dir too, so its resolved cache can never come from the live home.
+export YMIR_AGENTS_YAML="$T/agents.yaml" YMIR_STATE_DIR="$T/state"; : >"$YMIR_AGENTS_YAML"
 # usage: a missing or non-numeric pull request is refused before anything is read
 run; ok "no PR is usage (2)" '[ $? = 2 ]'
 run "7;x"; ok "a non-numeric PR is usage (2)" '[ $? = 2 ]'
@@ -177,6 +178,22 @@ fresh_case() { rm -rf "$T/state/.rework" "$T/state/breaker" "$T/state"/rework-* 
 fresh_case; verdict "$HEAD1"
 printf 'agents:\n  sindri: { model: opus, harness: claude }\n' >"$YMIR_AGENTS_YAML"
 run 7; ok "the configured harness and model seat the rework" 'grep -q -- "--harness claude --model opus" "$T/log"'
+: >"$YMIR_AGENTS_YAML"
+# P-0119: with no explicit sindri row, the derived defaults (default_model, the online harness)
+# are not the operator's word for the smith: the rework falls back to --harness pi and no --model.
+fresh_case; verdict "$HEAD1"
+run 7; rc=$?
+ok "an empty agents.yaml still seats (exit 0)" '[ $rc = 0 ]'
+ok "an empty agents.yaml falls back to --harness pi" 'grep -q -- "--harness pi" "$T/log"'
+ok "an empty agents.yaml passes no --model" '! grep -q -- "--model" "$T/log"'
+fresh_case; verdict "$HEAD1"
+printf 'agents:\n  sindri: { harness: pi }\n' >"$YMIR_AGENTS_YAML"
+run 7
+ok "harness pi with no model passes no model (not '/')" 'grep -q -- "--harness pi" "$T/log" && ! grep -q -- "--model" "$T/log"'
+fresh_case; verdict "$HEAD1"
+printf 'default_model: z-ai/glm-5\ndefault_harness: opencode\n' >"$YMIR_AGENTS_YAML"
+run 7
+ok "default_model alone does not choose the smith" 'grep -q -- "--harness pi" "$T/log" && ! grep -q -- "--model" "$T/log"'
 : >"$YMIR_AGENTS_YAML"
 # P-0108: a judge seated from an errand's own done files <errand>-review.md, not pr-<owner>--<repo>-<n>-review
 fresh_case; verdict "$HEAD1"; mv "$T/state/eindri-reports/pr-o--r-7-review.md" "$T/state/eindri-reports/plan9-freshness-review.md"

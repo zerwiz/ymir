@@ -2,7 +2,7 @@
 # agents-config.sh — one YAML for the Allfather's agent/harness/model combination.
 #
 #   bin/fleet/agents-config.sh show                 # the current combination (TOON)
-#   bin/fleet/agents-config.sh get <agent> <key>    # key: harness | model
+#   bin/fleet/agents-config.sh get <agent> <key> [--explicit]  # key: harness | model; --explicit: the row only
 #   bin/fleet/agents-config.sh default [--provider|--model|--harness]
 #   bin/fleet/agents-config.sh provider-url <provider>   # the provider's base_url
 #   bin/fleet/agents-config.sh resolve              # exact ids for local provider models
@@ -234,6 +234,16 @@ if action == "get":
     if len(args) < 2:
         print('error: get needs <agent> <harness|model>'); sys.exit(2)
     a, key = args[0], args[1]
+    if "--explicit" in args[2:]:
+        # Only what the named row says: never fall back to default_model or a
+        # derived harness. A caller that must tell an operator's choice from a
+        # default reads this, not get's resolved value.
+        spec = spec_of(a)
+        val = spec.get(key)
+        if key == "model" and val:
+            val = harness_model(a)
+        print(val if val is not None else "")
+        sys.exit(0)
     # The cache is derived, not authoritative: use it only when it is newer than
     # the hoard YAML, else re-resolve live so a stale cache cannot serve an old model.
     fresh = os.path.exists(resolved_path) and (
