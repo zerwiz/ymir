@@ -4,6 +4,8 @@ when the readings fall back (plan 419 part 7). One pass; `governor.sh chill` and
 
   chill.py <home> <state dir>          one pass: pause one, resume one, or nothing
   chill.py <home> <state dir> thaw     resume everything this governor paused
+  chill.py <home> <state dir> forget <errand> [<worktree>]
+                                       the errand is closed: kill what was paused of it and drop it from the list
 
 WHAT IS PAUSED. The youngest worker at heavy work (a Cloudroom thread or a Ymir worker, never "other"). Its
 harness keeps running, so its pane and its road stay alive; every process BELOW it gets SIGSTOP, and SIGCONT when
@@ -112,6 +114,43 @@ def resume(entry):
                 pass
 
 
+def under(pid, worktree):
+    try:
+        cwd = os.readlink(os.path.join(measure.PROC, str(pid), "cwd"))
+    except OSError:
+        return False
+    return cwd == worktree or cwd.startswith(worktree + os.sep)
+
+
+def forget(state_dir, errand, worktree):
+    """A closed errand leaves the lists, and its stopped processes are KILLED: resumed, they would run again."""
+    old = load()
+    worktree = os.path.realpath(worktree) if worktree else ""
+
+    def its(e):
+        return e.get("name") == errand or bool(worktree) and any(
+            under(p, worktree) for p in [e["pid"]] + [pid for pid, _ in e.get("pids", [])])
+
+    paused, handed = old.get("paused") or [], old.get("hand_over") or []
+    gone = [e for e in paused if its(e)]
+    kept = [h for h in handed if not its(h)]
+    if not gone and len(kept) == len(handed):
+        return 0
+    paused, handed = [e for e in paused if e not in gone], kept
+    procs = measure.processes() or {}
+    for e in gone:
+        for pid, start in e.get("pids", []):
+            p = procs.get(str(pid))
+            if p and p["start"] == start:  # a reused pid is somebody else's
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except OSError:
+                    pass
+        log(state_dir, "closed", f"{e['name']}: its errand is closed; what was paused of it is killed")
+    save(dict(old, updated=stamp(), paused=paused, hand_over=handed))
+    return 0
+
+
 def log(state_dir, act, detail):
     line = f"{stamp()}\t{room.this_host()}\t{act}\tworker\t{detail}\n"
     try:
@@ -156,6 +195,8 @@ def main(argv):
         return 2
     home, state_dir = argv[0], argv[1]
     host = room.this_host()
+    if argv[2:3] == ["forget"] and argv[3:4]:
+        return forget(state_dir, argv[3], argv[4] if argv[4:5] else "")
     old = load()
     paused, handed = old.get("paused") or [], old.get("hand_over") or []
 
