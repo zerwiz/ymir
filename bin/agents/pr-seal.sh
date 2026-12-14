@@ -542,7 +542,11 @@ PY
   # A PR STACKED ON THIS BRANCH IS MOVED FIRST (plan 410): GitHub closes every open PR whose base is deleted, so
   # each is retargeted to this PR's base before the merge deletes the branch; one that cannot be keeps the branch.
   local del
-  del="$(. "$ROOT/bin/forge/merge-method.sh"; MERGE_GH="$GH" delete_branch_flag "$n" "$repo")"
+  # THE HELPER COMES FROM THIS SCRIPT'S OWN TREE (2026-12-14). $ROOT honours BROKK_ROOT_OVERRIDE, and a seat
+  # whose environment carries a stale override sourced an OLD merge-method.sh that has no delete_branch_flag:
+  # "delete_branch_flag: command not found" after every judge-road merge, and the branch was silently kept.
+  # The helper ships beside this door, so it is taken from there.
+  del="$(. "$SCRIPT_DIR/../forge/merge-method.sh"; MERGE_GH="$GH" delete_branch_flag "$n" "$repo")"
   if ! "$GH" pr merge "$n" -R "$repo" "$flag" --subject "$subject" --body "$body" \
         --match-head-commit "$sha" ${del:+"$del"} >/dev/null 2>&1; then
     judged_refuse "$n" "merge failed" "gh pr merge did not succeed — nothing is claimed; the next pass re-checks" 4; return
