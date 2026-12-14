@@ -142,5 +142,15 @@ cls="$(bash "$DOOR" classes 2>&1)"
 out="$(bash "$DOOR" drain 2>&1)"
 printf '%s\n' "$out" | grep -q '^WAKE .*solo reported' && ok "a lone report is shown whole" || bad "a lone report is shown whole" "$out"
 
+
+# ── plan 344 phase 1: a CRITICAL alarm is counted, so the watcher can steer it ──────────────────
+: >"$Q"
+printf '2026-11-21T01:00:00Z notify garmr CRITICAL a protected file was opened\n' >>"$Q"
+printf '2026-11-21T01:00:01Z notify nornir HIGH a cron job failed\n' >>"$Q"
+printf 'eindri r1 reported: the word CRITICAL sits in its summary\tclass=report\n' >>"$Q"
+cls="$(bash "$DOOR" classes 2>&1)"
+[ "$cls" = "voice=0 ask=0 report=3 critical=1" ] && ok "classes counts a CRITICAL notice, and no report that merely says the word" \
+  || bad "classes counts a CRITICAL notice" "$cls"
+
 printf 'saga-wake-drain-classes: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]
