@@ -1,12 +1,44 @@
 #!/usr/bin/env bash
-# smith-bin/tea — the `tea` a smith sees: it reads, and it never ships, the same law as smith-bin/gh.
+# smith-bin/tea — the `tea` a smith sees: it reads and opens, and it never ships, the same law as smith-bin/gh.
+# An ALLOW list: only a noun followed at once by a verb named below reaches the real tea. tea has many aliases
+# and takes flags before the verb, so whatever is not named here is refused.
 set -u
-words=()
-for a in "$@"; do case "$a" in -*) ;; *) words+=("$a") ;; esac; done
-case "${words[0]:-} ${words[1]:-}" in
-  "pr merge"|"pr m"|"pr close"|"pr reopen"|"pr approve"|"pulls merge"|"pulls m"|"pulls close"|"pulls reopen"|"pulls approve"|"pull merge"|"pull close"|"repo delete"|"repo rm"|"releases create"|"releases delete"|"login add"|"logins add"|"api "*)
-    echo "⛔ tea ${words[*]:0:2} is the reviewer's act, not a smith's: push your branch and open the PR with gh pr create." >&2
-    exit 1 ;;
+refuse() {
+  echo "⛔ tea $1 is not a smith's act: put the verb right after the noun (tea pr list --repo <owner>/<repo>)." >&2
+  echo "help: merging, verdicts, closing, deleting and releasing are the reviewer's; push your branch and open the PR with gh pr create." >&2
+  exit 1
+}
+noun="${1:-}" verb="${2:-}"
+case "$noun" in
+  ""|-h|--help|-v|--version|help|h|whoami|clone|C) ;;
+  *)
+    case "$verb" in
+      -h|--help) [ $# -eq 2 ] || refuse "$noun $verb" ;;
+      *)
+        case "$noun" in
+          pr|pull|pulls)
+            case "$verb" in
+              ""|list|ls|create|c|edit|e|checkout|co|review-comments|rc|reply) ;;
+              *[!0-9]*) refuse "$noun $verb" ;;
+              *)  # `tea pr 3` shows it: after the number only flags and their values
+                value=0
+                for a in "${@:3}"; do
+                  [ "$value" = 0 ] || { value=0; continue; }
+                  case "$a" in
+                    -r|--repo|-l|--login|-R|--remote|-o|--output|-f|--fields) value=1 ;;
+                    -*) ;;
+                    *) refuse "$noun $verb $a" ;;
+                  esac
+                done ;;
+            esac ;;
+          issues|issue|i) case "$verb" in ""|list|ls|create|c|edit|e) ;; *[!0-9]*) refuse "$noun $verb" ;; esac ;;
+          comments|comment|c) case "$verb" in ""|add|a|list|ls|edit|e) ;; *[!0-9]*) refuse "$noun $verb" ;; esac ;;
+          repos|repo) case "$verb" in ""|list|ls|search|s) ;; *) refuse "$noun $verb" ;; esac ;;
+          releases|release|r|labels|label|milestones|milestone|ms|branches|branch|b|logins|login|notifications|notification|n)
+            case "$verb" in ""|list|ls) ;; *) refuse "$noun $verb" ;; esac ;;
+          *) refuse "$noun $verb" ;;
+        esac ;;
+    esac ;;
 esac
 IFS=: read -ra dirs <<<"${PATH:-}"
 for d in "${dirs[@]}"; do

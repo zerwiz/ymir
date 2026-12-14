@@ -10,6 +10,7 @@ they do on GitHub. The repository's remote URL chooses the forge. GitHub stays t
 ## What you need
 
 - `tea` on the seat: `bin/engine/prereq-ensure.sh tea`.
+- `jq` on the seat: the road uses it for every `--jq` on the second forge.
 - The forge named in your home, `$YMIR_HOME/config/forges.yaml`:
 
 ```yaml
@@ -39,6 +40,7 @@ A plain `gh` typed in your own shell still speaks to GitHub only. A smith's `gh`
 ## What differs
 
 - A pull request's address ends in `/pulls/<n>`.
+- A smith's `tea` takes the verb right after the noun (`tea pr list --repo <owner>/<repo>`) and only reads or opens.
 - The seal needs a status check on the head. A forge with no CI runner has none, so the seal waits.
 - The judge's account on the forge must be named among the operator's logins (`operator.yaml`, `aliases`).
 

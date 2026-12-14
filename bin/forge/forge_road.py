@@ -254,8 +254,13 @@ def author(u) -> dict:
 
 def checks(f: Forge, sha: str) -> list:
     states = {"success": "SUCCESS", "failure": "FAILURE", "error": "ERROR", "pending": "PENDING", "warning": "FAILURE"}
+    # Forgejo lists every status ever set; gh's rollup holds one per context, the newest
+    newest = {}
+    for s in sorted(f.pages(f"{f.base}/statuses/{sha}") if sha else [],
+                    key=lambda s: (str(s.get("created_at") or ""), int(s.get("id") or 0))):
+        newest[s.get("context") or "?"] = s
     out = []
-    for s in f.pages(f"{f.base}/statuses/{sha}") if sha else []:
+    for s in newest.values():
         out.append({"__typename": "StatusContext", "context": s.get("context") or "?",
                     "state": states.get(str(s.get("status") or s.get("state") or "").lower(), "PENDING"),
                     "startedAt": s.get("created_at") or "", "targetUrl": s.get("target_url") or "",
@@ -433,11 +438,8 @@ def checks_table(rows: list) -> int:
         print("no checks reported", file=sys.stderr)
         return 1
     words = {"SUCCESS": "pass", "PENDING": "pending", "FAILURE": "fail", "ERROR": "fail"}
-    newest = {}
-    for c in sorted(rows, key=lambda c: c["startedAt"]):
-        newest[c["context"]] = c
     seen = set()
-    for c in newest.values():
+    for c in rows:
         seen.add(words[c["state"]])
         print(f"{c['context']}\t{words[c['state']]}\t0\t{c['targetUrl']}")
     return 1 if "fail" in seen else 8 if "pending" in seen else 0

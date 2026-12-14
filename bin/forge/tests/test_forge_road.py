@@ -196,10 +196,59 @@ class Road(unittest.TestCase):
         self.assertIn("password=stub-token", ask("forge.example.invalid"))
         self.assertEqual(ask("github.com"), "")
 
+    def tea(self, line):
+        """The smith's tea over a made-up real tea: (refused, what reached the real one)."""
+        real = Path(self.tmp.name) / "bin/tea"
+        real.write_text('#!/bin/sh\necho "real-tea $*"\n')
+        real.chmod(0o755)
+        r = subprocess.run([str(FORGE / "smith-bin/tea"), *line.split()], env=self.env, capture_output=True,
+                           text=True)
+        return r.returncode, r.stdout.strip()
+
     def test_a_smiths_tea_does_not_ship(self):
-        r = subprocess.run([str(FORGE / "smith-bin/tea"), "pr", "merge", "1"], env=self.env,
-                           capture_output=True, text=True)
-        self.assertEqual(r.returncode, 1)
+        # every name tea 0.16.0 prints for a ship act, and a flag put before the verb
+        acts = [f"{g} {v} 3" for g in ("pr", "pull", "pulls")
+                for v in ("merge", "m", "approve", "lgtm", "a", "close", "reopen", "open", "clean", "review", "reject")]
+        acts += [f"{g} {v} o/r" for g in ("repos", "repo") for v in ("delete", "rm")]
+        acts += [f"{g} {v} v1" for g in ("releases", "release", "r") for v in ("create", "c", "delete", "rm")]
+        acts += [f"{g} add" for g in ("logins", "login")]
+        acts += [f"issues {v} 3" for v in ("close", "reopen", "open")]
+        acts += ["pulls --repo o/r merge 3", "pr --login x m 3", "pr -r o/r lgtm 3", "--debug pr merge 3",
+                 "r --repo o/r delete v1", "pr 3 merge", "api repos/o/r", "admin users list", "ssh-keys add"]
+        for line in acts:
+            with self.subTest(line):
+                self.assertEqual(self.tea(line), (1, ""))
+
+    def test_a_smiths_tea_still_reads_and_opens(self):
+        for line in ("pr", "pr list --repo o/r", "pulls ls", "pr 3", "pr 3 --repo o/r -o json", "pr create -t x",
+                     "pull checkout 3", "issues list", "comment 3 looks-good", "releases ls", "login list",
+                     "whoami", "--help", "pr --help"):
+            with self.subTest(line):
+                self.assertEqual(self.tea(line), (0, f"real-tea {line}"))
+
+    def test_the_rollup_keeps_the_newest_status_of_each_context(self):
+        Stub.statuses = [{"id": 2, "context": "ci", "status": "success", "created_at": "2026-01-01T00:05:00Z"},
+                         {"id": 1, "context": "ci", "status": "pending", "created_at": "2026-01-01T00:00:00Z"}]
+        r = self.gh("pr", "view", "1", "--json", "statusCheckRollup", "-q", ".statusCheckRollup[].state")
+        self.assertEqual(r.stdout.split(), ["SUCCESS"], r.stderr)
+
+    def test_claim_guard_knows_a_repository_on_the_forge(self):
+        text = (ROOT / "bin/gates/guards/claim-guard.sh").read_text()
+        line = next(x for x in text.splitlines() if x.startswith("slug="))
+        for url in (f"git@forge.example.invalid:{SLUG}.git", f"https://forge.example.invalid/{SLUG}",
+                    f"https://github.com/{SLUG}.git", f"ssh://git@forge.example.invalid:22/{SLUG}.git"):
+            r = subprocess.run(["bash", "-c", line + '\nprintf %s "$slug"'], env={**self.env, "url": url},
+                               capture_output=True, text=True)
+            self.assertEqual(r.stdout, SLUG, url)
+
+    def test_the_identity_guard_names_the_owner_on_the_forge(self):
+        text = (ROOT / "bin/gates/guards/pr-identity-guard.sh").read_text()
+        line = next(x for x in text.splitlines() if x.startswith("owner="))
+        for url in (f"git@forge.example.invalid:{SLUG}.git", f"https://forge.example.invalid/{SLUG}.git"):
+            subprocess.run(["git", "-C", str(self.forge_repo), "remote", "set-url", "origin", url], check=True)
+            r = subprocess.run(["bash", "-c", line + '\nprintf %s "$owner"'], cwd=self.forge_repo, env=self.env,
+                               capture_output=True, text=True)
+            self.assertEqual(r.stdout, "acme", url)
 
     def test_a_missing_token_is_said_not_guessed(self):
         (Path(self.tmp.name) / "home/token").unlink()

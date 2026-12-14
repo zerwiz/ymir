@@ -298,7 +298,7 @@ def cmd_owed(args: list[str]) -> int:
 def cmd_landed(args: list[str]) -> int:
     """Close an owed item by hand, naming the pull request that carries it. GitHub must say OPEN or MERGED."""
     if len(args) < 2 or not PR_URL.match(args[1]):
-        die("landed needs an id and the pull request: veil.sh landed <id> https://github.com/<owner>/<repo>/pull/<n>")
+        die("landed needs an id and the pull request: veil.sh landed <id> <pull request URL>")
     it = items().get(args[0])
     if not it or not it.get("owed"):
         die(f"{args[0]} is not owed", 3)

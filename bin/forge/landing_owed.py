@@ -138,8 +138,9 @@ def slug_of(repo: str) -> str:
     rc, url = run(["git", "-C", repo, "remote", "get-url", "origin"], timeout=10)
     if rc != 0:
         return ""
-    m = re.search(r"github\.com[:/]([^/]+/[^/\s]+?)(?:\.git)?$", url)
-    return m.group(1) if m else ""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import forge_road
+    return forge_road.parse_url(url)[1]
 
 
 def pr_for(repo: str, branch: str) -> tuple[str, str] | None:

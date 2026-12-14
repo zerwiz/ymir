@@ -137,7 +137,7 @@ rm -f "$ttmp"
 # is the licence holder), the repository's own name, the branch's errand id, the author's handle,
 # and the commits the branch carries onto its base. Nothing is invented, and nothing is required.
 sig_field() { printf '%s\n' "$body" | grep -E "^$1:" | head -1 | sed "s/^$1:[[:space:]]*//"; }
-owner="$(git remote get-url origin 2>/dev/null | sed -n 's#.*github\.com[:/]\([^/]*\)/.*#\1#p' | head -1)"
+owner="$(git remote get-url origin 2>/dev/null | sed -nE 's#^([a-z+]+://([^@/]+@)?[^/]+/|([^@/]+@)?[^/:]{2,}:)([^/]+)/[^/]+/?$#\4#p' | head -1)"
 # the REPOSITORY, not the checkout: a worktree is named for its errand, and the fleet is the repo
 repo="$(git remote get-url origin 2>/dev/null | sed -e 's#/*$##' -e 's#\.git$##' | awk -F/ '{print $NF}' | head -1)"
 [ -n "$repo" ] || repo="$(basename "$(git rev-parse --git-common-dir 2>/dev/null | sed 's#/\.git$##; s#\.git$##')")"
