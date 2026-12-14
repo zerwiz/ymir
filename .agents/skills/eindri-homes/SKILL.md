@@ -34,7 +34,7 @@ Each registry entry stays concise and single-line: the summary is one sentence n
 Natural-language summary and `scope:` text may contain parentheses and semicolons; keep the generated `(home: ...; scope: ...; projects: ...; added ...)` suffix intact so operational consumers resolve its explicit field markers.
 The `home:` path points to the seeded home containing `data/charter.md`; no extra registry pointer field is needed.
 For a remote route, `host:` is an OpenSSH config alias and `root:` is that host's separate tracked Brokk code root.
-A remote Eindri-home agent always runs on the Herdr backend and every seed, launch, and liveness relaunch first gates its host on `bin/brokk-remote-doctor.sh` readiness, so an unready host refuses with that doctor's own gap text rather than half-creating a route; the workers that Eindri-home supervises keep the home's ordinary backend selection.
+A remote Eindri-home agent always runs on the Herdr backend and every seed, launch, and liveness relaunch first gates its host on `bin/backend/fm-remote-doctor.sh` readiness, so an unready host refuses with that doctor's own gap text rather than half-creating a route; the workers that Eindri-home supervises keep the home's ordinary backend selection.
 This release places whole Eindri-home homes remotely and never individual workers.
 [`docs/remote-eindri-homes.md`](../../../docs/remote-eindri-homes.md) owns current operator setup and transport behavior.
 The home-seeded `data/charter.md` is the sole owner of boilerplate idle-by-default behavior, the normal delegation lifecycle, and standard escalation contracts, so point to that charter rather than restating those contracts in the registry entry.
@@ -63,19 +63,19 @@ Preserve the generated charter sections unless the domain genuinely needs a hard
 Provision a local persistent home and registry entry after the charter is filled:
 
 ```sh
-bin/brokk-home-seed.sh <id> <home|-> {<project>...|--no-projects}
+bin/backend/fm-home-seed.sh <id> <home|-> {<project>...|--no-projects}
 ```
 
 Provision a whole remote home through its configured SSH host with:
 
 ```sh
-bin/brokk-remote-home-seed.sh <id> <ssh-alias> <remote-root> <remote-home> {<project>[=<origin-url>]...|--no-projects}
+bin/backend/fm-remote-home-seed.sh <id> <ssh-alias> <remote-root> <remote-home> {<project>[=<origin-url>]...|--no-projects}
 ```
 
 You resolve each project's origin yourself - from the Allfather, the project registry, a clone that exists elsewhere, `gh-axi`, or an explicit paste - and name it as `<project>=<origin-url>`; the seed validates and transports what you supply.
 A remote seed therefore creates nothing in this home beyond the route, the charter brief, and a launch record once it is launched: never clone a project into `projects/`, initialize no-mistakes here, or run a fleet sync just to seed a remote Eindri-home.
 A bare `<project>` remains a convenience for a project this home already has cloned, whose configured origin is read instead.
-[`docs/remote-eindri-homes.md`](../../../docs/remote-eindri-homes.md#provision-a-route) owns the rest of the operator contract, and [`bin/brokk-project-origin-lib.sh`](../../../bin/brokk-project-origin-lib.sh) owns the accepted origin forms.
+[`docs/remote-eindri-homes.md`](../../../docs/remote-eindri-homes.md#provision-a-route) owns the rest of the operator contract, and [`bin/backend/fm-project-origin-lib.sh`](../../../bin/backend/fm-project-origin-lib.sh) owns the accepted origin forms.
 Pass `--no-projects` in the project position to seed the project-less home described above; the same mutual-exclusion and fail-loud-on-omission rules apply.
 It may only seed a home with no project clones or project-registry entries, and refuses conversion of populated homes without changing them.
 `-` durably leases a fresh Brokk worktree via `Yggdrasil get --lease` under the Eindri-home id.
@@ -83,8 +83,8 @@ The lease survives with no live process and is never recycled by later `Yggdrasi
 The slot stays reserved across restarts until the lease is released.
 Release happens only on explicit retirement or seed rollback, never on routine restart or recovery.
 
-`bin/brokk-home-seed.sh` copies the charter into the Eindri-home home as `data/charter.md`.
-It also writes the gitignored `.brokk-Eindri-home-parent` durable binding before the required `.brokk-Eindri-home-home` identity marker; the parser header in [`bin/brokk-Eindri-home-parent-lib.sh`](../../../bin/brokk-Eindri-home-parent-lib.sh) owns the record contract, and both files must remain in place.
+`bin/backend/fm-home-seed.sh` copies the charter into the Eindri-home home as `data/charter.md`.
+It also writes the gitignored `.brokk-Eindri-home-parent` durable binding before the required `.brokk-Eindri-home-home` identity marker; the parser header in [`bin/backend/fm-secondmate-parent-lib.sh`](../../../bin/backend/fm-secondmate-parent-lib.sh) owns the record contract, and both files must remain in place.
 `bin/agents/einherjar-spawn.sh --Eindri-home` launches it through the Eindri-home harness path, resolving `config/Eindri-home-harness` -> `config/eindri-harness` -> the primary's own harness unless an explicit per-spawn harness override is passed.
 
 `config/Eindri-home-harness` may also pin a concrete model and effort for the Eindri-home agent, in the SAME file rather than a new one: the format is a single whitespace-separated line `<harness> [<model>] [<effort>]`, with only the first non-empty, non-comment line parsed.
@@ -125,7 +125,7 @@ Keep every `data/learnings.md` fully local by Allfather decision; route fleet-ge
 No AGENTS.md reread nudge is needed at spawn or respawn because the agent reads instructions fresh on launch; only the bootstrap sweep's running-home instruction-surface advance needs that AGENTS.md re-read.
 Bootstrap reports successful AGENTS.md re-read sends as `BOOTSTRAP_INFO:` and only emits `NUDGE_EINDRI_HOMES:` when that send fails and needs retry.
 A separate, literal-content config reread is required whenever inherited `config/*` material changes under an already-running Eindri-home.
-For a local home, after each successful allowlisted config write, both the locked bootstrap convergence path and mid-session `bin/brokk-config-push.sh` use the shared propagation report to build one per-home generation-specific private instruction file from the validated destination post-write bytes for only the allowlisted config items that actually changed for that home (`config/crew-dispatch.json`, `config/eindri-harness`, `config/backlog-backend`, `config/backend`, `config/herdr-presentation-spaces`, `config/startup-memory-budget`), in deterministic allowlist order.
+For a local home, after each successful allowlisted config write, both the locked bootstrap convergence path and mid-session `bin/backend/fm-config-push.sh` use the shared propagation report to build one per-home generation-specific private instruction file from the validated destination post-write bytes for only the allowlisted config items that actually changed for that home (`config/crew-dispatch.json`, `config/eindri-harness`, `config/backlog-backend`, `config/backend`, `config/herdr-presentation-spaces`, `config/startup-memory-budget`), in deterministic allowlist order.
 Each changed path is printed with clear begin/end delimiters and the destination file's full exact new bytes unparsed, or the explicit token `ABSENT` when propagation removed the destination copy.
 The instruction uses only minimal framing that these are defaults/rules and do not remove judgment; it never includes SHA values, selected profiles, parsed summaries, or any other generated interpretation.
 `data/Allfather-shared.md` is not a config file and is never inlined into this instruction file or message.
@@ -140,12 +140,12 @@ A remote home receives the same allowlisted bytes through `brokk-remote-inherit.
 The parent records that nudge before delivery, retains it after a failed send, and retries the exact same route during locked bootstrap convergence.
 It does not receive a pointer to a primary-local generation path that cannot exist on that host.
 These config values remain defaults and rules only; they must not harden `brokk-spawn` to reject a deliberate runtime choice that differs from the configured defaults.
-For already-live eindri-homes, use `bin/brokk-config-push.sh` to push a mid-session inherited local-material change without running the tracked-file fast-forward.
+For already-live eindri-homes, use `bin/backend/fm-config-push.sh` to push a mid-session inherited local-material change without running the tracked-file fast-forward.
 It uses the same live-home discovery and propagation helper as bootstrap, reports each item as `pushed`, `unchanged`, `skipped`, or `error`, and follows the config-reread contract above for changed or pending generations.
-`bin/brokk-home-seed.sh` refuses to copy a missing or placeholder charter.
+`bin/backend/fm-home-seed.sh` refuses to copy a missing or placeholder charter.
 
 Direct seed without a preexisting brief requires `BROKK_EINDRI_HOME_CHARTER`.
-Run `bin/brokk-home-seed.sh validate` when checking registry integrity; its header owns the complete validation and refusal mechanics.
+Run `bin/backend/fm-home-seed.sh validate` when checking registry integrity; its header owns the complete validation and refusal mechanics.
 
 Seeding is transactional.
 If validation, cloning, no-mistakes initialization, or registry update fails, generated briefs, new homes, new project clones, and registry edits are rolled back.
@@ -182,7 +182,7 @@ Scope-matching is Brokk's judgment against the Eindri-home's natural-language sc
 Read `data/backlog.md`, pick queued items that fit the new scope, and move them with:
 
 ```sh
-bin/brokk-backlog-handoff.sh <Eindri-home-id> <item-key>...
+bin/backend/fm-backlog-handoff.sh <Eindri-home-id> <item-key>...
 ```
 
 After seeding, run this handoff for the new Eindri-home's in-scope queued items.
@@ -219,8 +219,8 @@ For a remote route, the same command probes and relaunches only on the configure
 An SSH transport failure or unreadable remote endpoint remains unknown and must be reconciled on that host; never launch a local replacement.
 `stuck-Eindri-recovery`'s remote-Eindri-home note owns why the endpoint-dead and send-failed verdicts that seem to justify this are themselves unreliable.
 Respawn re-resolves the Eindri-home harness from current config, uses the same guarded pre-launch sync, and re-propagates inherited local material, so recovered eindri-homes converge inherited config items and shared Allfather preferences whenever their home validates; tracked-file sync remains guarded separately.
-If the Eindri-home is already running and only inherited local material changed, prefer `bin/brokk-config-push.sh` over respawning.
-To move a live LOCAL Eindri-home onto a newly pinned harness, model, or effort without a full recovery, set `config/Eindri-home-harness` and then relaunch it with `bin/brokk-control.sh <id> relaunch`, which re-resolves that pin, stops the agent, and launches the replacement in the same home ([`docs/agent-control.md`](../../../docs/agent-control.md)).
+If the Eindri-home is already running and only inherited local material changed, prefer `bin/backend/fm-config-push.sh` over respawning.
+To move a live LOCAL Eindri-home onto a newly pinned harness, model, or effort without a full recovery, set `config/Eindri-home-harness` and then relaunch it with `bin/backend/fm-control.sh <id> relaunch`, which re-resolves that pin, stops the agent, and launches the replacement in the same home ([`docs/agent-control.md`](../../../docs/agent-control.md)).
 That plane refuses a remotely placed Eindri-home by name, because its agent runs on another host where none of the plane's postconditions can be read; use the remote route's own relaunch path for those.
 
 Do not reconstruct a Eindri-home's whole tree from the main home.
@@ -233,7 +233,7 @@ It never initiates a survey or audit during recovery.
 
 A Eindri-home is persistent by default.
 An empty queue is healthy and does not trigger teardown.
-Run `bin/brokk-teardown.sh <id>` for `kind=Eindri-home` only when the Allfather or main Brokk explicitly decides to retire that persistent Eindri-home.
+Run `bin/backend/fm-teardown.sh <id>` for `kind=Eindri-home` only when the Allfather or main Brokk explicitly decides to retire that persistent Eindri-home.
 
 The safety check is the Eindri-home's own home.
 Teardown refuses while its `state/*.meta` contains in-flight work.
