@@ -6,9 +6,9 @@ The tool reference establishes either that identity's empirical path or its unsu
 ## Turn end
 
 `../../../docs/turnend-guard.md` owns the "no turn ends blind" contract, hook installation, per-surface blocking behavior, and tradeoffs when a hook cannot block.
-`../../../docs/supervision-protocols/` and `../../../bin/brokk-supervision-instructions.sh` own harness-specific wake protocols.
+`../../../docs/supervision-protocols/` and `../../../bin/backend/fm-supervision-instructions.sh` own harness-specific wake protocols.
 Never substitute another harness's wait shape.
-`../../../bin/brokk-busy-lib.sh` remains the semantic busy owner; a tool reference names only its source and evidence.
+`../../../bin/backend/fm-busy-lib.sh` remains the semantic busy owner; a tool reference names only its source and evidence.
 
 Validate any turn-end change against the real harness in a scratch project or throwaway home.
 Update its executable or hook owner, concise tool fact, and `../../../docs/verification/supervision.md` under "Turn-end guard".

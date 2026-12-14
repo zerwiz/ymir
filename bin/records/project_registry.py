@@ -10,6 +10,8 @@ audits every row, and renders the page a person reads.
     project_registry.py <id> --field f --json   the same, as JSON
     project_registry.py --list                  id · visibility · plans · road, one line each
     project_registry.py --audit [--quiet]       rows missing visibility / plans / delivery, and every schema finding
+    project_registry.py --github                the rows against the forge: a repo with no row, a visibility that
+                                                disagrees (exit 3 when the forge cannot be asked)
     project_registry.py --page                  the Markdown page for people (one table, a column per question)
 
 Every command takes `--registry PATH` (a fixture, or another home) and `--schema PATH`.
@@ -19,7 +21,9 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
+from datetime import datetime, timedelta, timezone
 
 try:
     import yaml
@@ -327,6 +331,57 @@ def cmd_page(rows: list[dict], registry: str) -> int:
     return 0
 
 
+def cmd_github(rows: list[dict]) -> int:
+    """Plan 345.4: the owners are those the rows already name; an archived repo asks for no row."""
+    known: dict[str, tuple[str, str]] = {}  # owner/repo (lower) -> (row id, the row's visibility)
+    for r in rows:
+        v = (r.get("handling") or {}).get("visibility")
+        if isinstance(v, dict) and "/" in str(v.get("remote", "")):
+            remote = str(v["remote"]).lower().removesuffix(".git")
+            slug = "/".join(remote.replace(":", "/").split("/")[-2:])
+            known[slug] = (str(r.get("id")), str(v.get("value", "")).lower())
+    gh = os.environ.get("YMIR_GH") or "gh"
+
+    def ask(*args: str) -> str:
+        return subprocess.run([gh, *args], capture_output=True, text=True, timeout=60, check=True).stdout
+
+    # only accounts the operator belongs to owe a row: an upstream we merely follow has thousands we never handle
+    try:
+        mine = {ask("api", "user", "--jq", ".login").strip().lower()}
+        mine |= {o.lower() for o in ask("api", "user/orgs", "--jq", ".[].login").split()}
+    except (OSError, subprocess.SubprocessError):
+        print("unmeasured: the forge did not say whose accounts these are")
+        return 3
+    findings, unasked, older = [], [], 0
+    since = (datetime.now(timezone.utc) - timedelta(days=int(os.environ.get("YMIR_PROJECTS_NEW_DAYS", "90")))).isoformat()
+    for owner in sorted({slug.split("/")[0] for slug in known} & mine):
+        try:
+            repos = json.loads(ask("repo", "list", owner, "--limit", "500",
+                                   "--json", "nameWithOwner,visibility,isArchived,createdAt"))
+        except (OSError, subprocess.SubprocessError, ValueError):
+            unasked.append(owner)
+            continue
+        for repo in repos:
+            slug, seen = repo["nameWithOwner"].lower(), repo["visibility"].lower()
+            if slug not in known:
+                if repo.get("isArchived"):
+                    continue
+                if str(repo.get("createdAt", "9999")) >= since[:19]:  # a new repository owes its row now
+                    findings.append(f"{repo['nameWithOwner']}: no row")
+                else:
+                    older += 1
+            elif known[slug][1] in ("public", "private") and known[slug][1] != ("public" if seen == "public" else "private"):
+                findings.append(f"{known[slug][0]}: the registry says {known[slug][1]}, the forge says {seen}")
+    print(f"findings against the forge: {len(findings)}")
+    for f in findings:
+        print(f"  - {f}")
+    if older:
+        print(f"{older} older repositories have no row")
+    if unasked:
+        print(f"unmeasured: the forge did not answer for {', '.join(unasked)}")
+    return 1 if findings else 3 if unasked else 0
+
+
 def main(argv: list[str]) -> int:
     here = os.path.dirname(os.path.abspath(__file__))
     root = os.path.abspath(os.path.join(here, "..", ".."))
@@ -356,7 +411,7 @@ def main(argv: list[str]) -> int:
             as_json = True
         elif x == "--quiet":
             quiet = True
-        elif x in ("--audit", "--list", "--page"):
+        elif x in ("--audit", "--list", "--page", "--github"):
             mode = x[2:]
         elif x.startswith("-"):
             die(f"unknown argument {x}")
@@ -367,6 +422,8 @@ def main(argv: list[str]) -> int:
     rows = load(registry)
     if mode == "audit":
         return cmd_audit(rows, schema, registry, quiet)
+    if mode == "github":
+        return cmd_github(rows)
     if mode == "list":
         return cmd_list(rows)
     if mode == "page":

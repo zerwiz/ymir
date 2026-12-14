@@ -21,6 +21,10 @@ the house doors at run time (RULES/04).
 """
 from __future__ import annotations
 
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print('voice_tools.py — the hands of the voice.')
+    raise SystemExit(0)
 import contextlib
 import fcntl
 import hashlib
@@ -28,7 +32,9 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -105,15 +111,48 @@ def _log(event: str, **fields) -> None:
         pass  # a log that cannot be written must never break the voice
 
 
-def _run(argv: list[str], timeout: int = TIMEOUT_S) -> tuple[int, str]:
+def _run(argv: list[str], timeout: int = TIMEOUT_S, env: dict | None = None) -> tuple[int, str]:
     try:
-        p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, cwd=str(ROOT))
+        p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, cwd=str(ROOT),
+                           env={**os.environ, **env} if env else None)
     except FileNotFoundError:
         return 127, f"missing door: {argv[0]}"
     except subprocess.TimeoutExpired:
         return 124, f"timed out after {timeout}s"
     out = (p.stdout or "") + (p.stderr or "")
     return p.returncode, out.strip()
+
+
+# ── Rödd is his voice ───────────────────────────────────────────────────────
+# A stamp is only text, so every line she speaks into an agent carries her seat's signature
+# (bin/voice/voice_word.py): the arm and the panes take it as his own word only when it verifies.
+def _voice_proof(line: str) -> str:
+    import sys
+    if str(ROOT / "bin" / "voice") not in sys.path:
+        sys.path.insert(0, str(ROOT / "bin" / "voice"))
+    import voice_word
+    if not voice_word.key_path().is_file():
+        # the first line this seat speaks for him makes it a voice seat: one key, its public half in the home
+        try:
+            with contextlib.redirect_stdout(sys.stderr):
+                voice_word.enroll()
+        except (OSError, subprocess.SubprocessError) as exc:
+            _log("voice.enroll_failed", error=str(exc)[:200])
+    proof = voice_word.sign(line)
+    if not proof:
+        _log("voice.unproven", why="this seat could not sign: run bin/voice/voice_word.py enroll")
+    return proof
+
+
+def _speak_pane(target: str, line: str, timeout: int) -> tuple[int, str]:
+    proof = _voice_proof(line)
+    return _run([_door("agents/eindri-send.sh"), "--from", "the Allfather, by voice through Rödd", target, line],
+                timeout=timeout, env={"YMIR_VOICE_PROOF": proof} if proof else None)
+
+
+def _speak_arm(host, text: str, timeout: int) -> tuple[int, str]:
+    proof = _voice_proof(text)
+    return _arm_run(host, "tell", *(["--proof", proof] if proof else []), text, timeout=timeout)
 
 
 def _detach(argv: list[str], log_name: str) -> str:
@@ -298,7 +337,7 @@ TOOLS = [
     {
         "type": "function",
         "name": "todo_add",
-        "description": "Add an item to HIS to-do: a card on his private board (bin/records/todo.sh, plan 327) — or, on a seat with no board, a line in todo.md under 'Added in conversation'. Says the card number. Optional due (YYYY-MM-DD), priority, project.",
+        "description": "Add an item to HIS to-do (todo.md, under 'Added in conversation'). Says its id. Optional due (YYYY-MM-DD), priority, project.",
         "parameters": {"type": "object", "properties": {
             "item": {"type": "string"}, "due": {"type": "string"},
             "priority": {"type": "string"}, "project": {"type": "string"}},
@@ -555,11 +594,43 @@ TOOLS = [
     {
         "type": "function",
         "name": "remember",
-        "description": "Water the well with a durable lesson or decision from this conversation.",
+        "description": "Water the well with a durable lesson or decision from this conversation. It is kept in your own memory too.",
         "parameters": {
             "type": "object",
             "properties": {"note": {"type": "string", "description": "the claim, in one or two sentences"}},
             "required": ["note"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "type": "function",
+        "name": "remember_own",
+        "description": (
+            "Keep one thing in your own memory, across conversations: a lesson, a fact, a preference, something about "
+            "a person or a machine. It needs no confirmation. Never a password, key or token."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "text": {"type": "string", "description": "the memory, in one or two sentences"},
+                "kind": {"type": "string", "enum": ["lesson", "fact", "preference", "person", "machine"]},
+                "tags": {"type": "string", "description": "a few words, comma separated"},
+            },
+            "required": ["text", "kind"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "type": "function",
+        "name": "recall_own",
+        "description": "Search your own memory: what you have learned and been told. No query gives the newest.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "words to look for"},
+                "kind": {"type": "string", "enum": ["lesson", "fact", "preference", "person", "machine"]},
+                "limit": {"type": "integer", "description": "how many, at most 20"},
+            },
             "additionalProperties": False,
         },
     },
@@ -921,6 +992,20 @@ TOOLS = [
         },
     },
 ]
+
+
+# Her own skills shelf (voice_skills.py): the index rides in this tool's description.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import voice_skills  # noqa: E402
+
+TOOLS.append({
+    "type": "function",
+    "name": voice_skills.TOOL,
+    "description": voice_skills.describe(),
+    "parameters": {"type": "object", "properties": {
+        "name": {"type": "string", "description": "the skill to read; omit to list them"}},
+        "additionalProperties": False},
+})
 
 
 def _duplicate_tool_names(tools):
@@ -1356,7 +1441,7 @@ async def _execute(name, arguments):
         line = str(args.get("line", "")).strip()
         if not target or not line:
             raise ValueError("steer_worker needs a target and a line")
-        code, out = _run([_door("agents/eindri-send.sh"), "--from", "the Allfather, by voice through Rödd", target, line], timeout=30)
+        code, out = _speak_pane(target, line, 30)
         return ToolResult(
             f"{'sent' if code == 0 else 'failed'}: {line!r} → {target}. {_clean(out, 160)}",
             create_response=False,
@@ -1640,7 +1725,8 @@ async def _execute(name, arguments):
         if not note:
             raise ValueError("remember needs a note")
         code, out = _run([_door("records/mimir.sh"), "observe", note, "--source", "voice"], timeout=40)
-        return ToolResult(f"{'watered' if code == 0 else 'not kept'}: {_clean(out, 200)}", create_response=False)
+        own = _mirror_own(note)
+        return ToolResult(f"{'watered' if code == 0 else 'not kept'}: {_clean(out, 200)}{own}", create_response=False)
 
     raise ValueError(f"Unknown tool: {name}")
 
@@ -1649,7 +1735,9 @@ async def execute_tool(name, arguments):
     """Every tool the voice uses passes through here, and leaves a line behind."""
     import time as _time
     started = _time.monotonic()
-    _log("tool.start", tool=name, args={k: (str(v)[:160]) for k, v in (arguments or {}).items()})
+    # a memory shaped like a secret is refused by its door; it must not land in the activity log either
+    _log("tool.start", tool=name, args={k: ("[redacted]" if _nanna().looks_secret(str(v)) else str(v)[:160])
+                                        for k, v in (arguments or {}).items()})
     try:
         result = await _execute(name, arguments)
     except Exception as exc:
@@ -1969,185 +2057,52 @@ def _todo_append(ev):
 # under "## Added in conversation" in his half, dated; a tick, a reopen or new wording changes that line in place.
 # The file is written whole and renamed into place, so a reader never sees half of it. The old ledger is left as it was.
 
+def _todo_door():
+    """bin/records/todo_file.py — the ONE door to his to-do (the same one `todo.sh` runs)."""
+    import sys as _sys
+    _sys.path.insert(0, str(ROOT / "bin" / "records"))
+    import todo_file  # noqa: PLC0415
+    return todo_file
+
+
 def _todo_file():
-    return _shelf("life") / "personal" / "me" / "todo.md"
-
-
-# The file states its own halves as top-level headings, and a reader must name them apart: his
-# half is his judgement, the derived half is what the house measured, the house-kept half is what
-# his messages moved. Counting all three as one number is how the session digest came to print
-# "0 open" while his list held 57 (2026-11-16).
-_TODO_HALF_HEADS = (("His half", "his"), ("The derived half", "derived"), ("The house-kept half", "kept"))
-
-
-def _todo_half(heading):
-    for prefix, name in _TODO_HALF_HEADS:
-        if (heading or "").startswith(prefix):
-            return name
-    return "other"
+    return _todo_door().todo_path()
 
 
 def _todo_items():
-    import hashlib as _h
-    import re as _re
-    path = _todo_file()
-    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
-    items, section, half = [], "", "other"
-    for n, line in enumerate(lines):
-        if line.startswith("# ") or line.startswith("## "):
-            section = line.lstrip("# ").strip()
-            if line.startswith("# "):
-                half = _todo_half(section)
-            continue
-        m = _re.match(r"^- \[( |x|X)\] (.*)$", line)
-        if not m:
-            continue
-        text = m.group(2)
-        # the item's words: its continuation lines belong to it
-        k = n + 1
-        while k < len(lines) and lines[k].startswith("      ") and not lines[k].lstrip().startswith("- ["):
-            text += " " + lines[k].strip()
-            k += 1
-        plain = _re.sub(r"[*`_]", "", text)
-        tid = "t" + _h.sha1(m.group(2).encode()).hexdigest()[:5]
-        items.append({"id": tid, "line": n, "end": k - 1, "status": "done" if m.group(1) in "xX" else "open",
-                      "item": plain, "section": section, "half": half})
-    return lines, items
+    return _todo_door().items()
 
 
 def _todo_write(lines):
-    # Each write owns its temp file (2026-11-19). One shared `todo.md.tmp` let two writers — Rödd's window
-    # and another seat of the voice — race: the first renamed it away and the second's rename failed with
-    # Errno 2, so his line never landed. The pid and a random part keep two writers apart; the rename is
-    # still one atomic step, so a reader never sees half a list.
-    path = _todo_file()
-    tmp = path.with_name(f"{path.name}.{os.getpid()}.{os.urandom(4).hex()}.tmp")
-    try:
-        tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        tmp.replace(path)
-    finally:
-        try:
-            tmp.unlink()
-        except OSError:
-            pass
+    _todo_door().write(lines)
 
 
 def _todo_find(needle):
-    needle = (needle or "").strip().lower()
-    lines, items = _todo_items()
-    for t in items:
-        if t["id"] == needle:
-            return lines, t
-    for t in items:
-        if needle and needle in t["item"].lower():
-            return lines, t
-    return lines, None
+    return _todo_door().find(needle)
 
 
 def _stamp():
-    import datetime as _dt
-    return _dt.datetime.now().strftime("%Y-%m-%d %H:%M")
-
-
-def _todo_board_add(item, args):
-    """The board first (plan 327): a spoken to-do becomes a card on his private board through the one door,
-    bin/records/todo.sh. Returns the sentence to speak, or None when this seat has no board (a clean skip), so the
-    old road (the file) still serves a house that never configured one. A board that is dark QUEUES the card —
-    it is not lost and it is not written into the file twice."""
-    lane = "Today" if str(args.get("due") or "").strip() == _dt_today() else "Inbox"
-    argv = [_door("records/todo.sh"), "add", item, "--lane", lane, "--json",
-            "--source", f"spoken to the voice, {_stamp()}"]
-    for k in ("due", "priority"):
-        v = str(args.get(k) or "").strip()
-        if v:
-            argv += [f"--{k}", v]
-    if str(args.get("project") or "").strip():
-        argv += ["--note", f"project {str(args.get('project')).strip()}"]
-    code, out = _run(argv, timeout=30)
-    try:   # stderr rides along in `out`; the verdict is the JSON object the door printed on stdout
-        res = json.loads(out[out.find("{"):]) if "{" in out else {}
-    except ValueError:
-        res = {}
-    v = res.get("verdict")
-    if v in ("filed", "exists"):
-        return f"On his board as card {res.get('card')} ({res.get('lane') or lane}): {item}."
-    if v == "queued":
-        return (f"His board did not answer, so the card is queued and will be filed when it does: {item}. "
-                f"({_clean(res.get('why', ''), 120)})")
-    if v == "skip":
-        return None
-    # the door refused: say so plainly, and do not pretend the item landed anywhere
-    return f"The board refused the card ({_clean(out, 160)}); nothing was added. Say it again or add it by hand."
-
-
-def _dt_today():
-    import datetime as _dt
-    return _dt.date.today().isoformat()
-
-
-def _todo_board_ready():
-    """True when this seat writes the to-do to a board (plan 327); the file verbs then stand aside."""
-    code, out = _run([_door("records/todo.sh"), "status"], timeout=15)
-    try:
-        return bool(json.loads(out[out.find("{"):]).get("ready"))
-    except ValueError:
-        return False
-
-
-def _todo_board_verb(argv, said_ok):
-    code, out = _run([_door("records/todo.sh")] + argv, timeout=40)
-    if code == 0:
-        return ToolResult(said_ok(out), create_response=True)
-    return ToolResult(f"His board refused that ({_clean(out, 160)}). Nothing changed.")
+    return _todo_door().now()
 
 
 async def _tool_todo_add(args):
     item = str(args.get("item") or "").strip()
     if not item:
         raise ValueError("todo_add needs an item")
-    said = _todo_board_add(item, args)
-    if said is not None:
-        return ToolResult(said, create_response=True)
-    lines, _ = _todo_items()
-    notes = [f"added by Nanna, {_stamp()}"]
-    for k in ("due", "priority", "project"):
-        v = str(args.get(k) or "").strip()
-        if v:
-            notes.append(f"{k} {v}")
-    entry = f"- [ ] **{item}** *({'; '.join(notes)})*"
-    head = "## Added in conversation"
-    if head in lines:
-        at = lines.index(head) + 1
-        while at < len(lines) and lines[at].strip() == "":
-            at += 1
-        lines.insert(at, entry)
-    else:
-        # in his half, before "Held, deliberately" (or before the derived half)
-        at = next((n for n, l in enumerate(lines) if l.startswith("## Held")), None)
-        if at is None:
-            at = next((n for n, l in enumerate(lines) if l.startswith("# The derived half")), len(lines))
-        lines[at:at] = [head, "", entry, ""]
-    _todo_write(lines)
-    _, items = _todo_items()
-    tid = next((t["id"] for t in items if item in t["item"]), "?")
-    return ToolResult(f"Added to his to-do (todo.md, under 'Added in conversation') as {tid}: {item}.", create_response=True)
+    door = _todo_door()
+    due, priority, project = (str(args.get(k) or "").strip() for k in ("due", "priority", "project"))
+    import datetime as _dt
+    door.flush()
+    res = door.add(item, "Today" if due == _dt.date.today().isoformat() else "Inbox", due=due, priority=priority,
+                   project=project, source="spoken to Nanna")
+    said = "Already on his to-do" if res["verdict"] == "exists" else "Added to his to-do"
+    return ToolResult(f"{said} as {res['card']}: {res['title']}.", create_response=True)
 
 
 async def _tool_todo_list(args):
     status = str(args.get("status") or "open").lower()
-    if _todo_board_ready():
-        lane = "Done" if status == "done" else ""
-        code, out = _run([_door("records/todo.sh"), "list"] + (["--lane", lane] if lane else []), timeout=40)
-        want = str(args.get("project") or "").strip().lower()
-        rows = [l for l in out.splitlines() if l.startswith("#") and (status == "done" or " Done " not in l)
-                and (not want or want in l.lower())]
-        if code != 0:
-            return ToolResult(f"His board did not answer ({_clean(out, 120)}).")
-        if not rows:
-            return ToolResult(f"Nothing {status} on his board" + (f" about {want}" if want else "") + ".")
-        more = f"\n(and {len(rows) - 20} more)" if len(rows) > 20 else ""
-        return ToolResult(f"His board: {len(rows)} {status} (card · state · due · title):\n" + "\n".join(rows[:20]) + more)
     want = str(args.get("project") or "").strip().lower()
+    _todo_door().flush()
     _, items = _todo_items()
     if want:
         items = [t for t in items if want in t["section"].lower() or want in t["item"].lower()]
@@ -2160,29 +2115,19 @@ async def _tool_todo_list(args):
     return ToolResult(f"His to-do (todo.md): {len(items)} {status}:\n" + "\n".join(rows) + more)
 
 
-def _todo_mark(args, to_done: bool, verb: str):
-    import re as _re
-    lines, t = _todo_find(str(args.get("id") or ""))
-    if not t:
+def _todo_mark(args, lane: str, verb: str):
+    res = _todo_door().move(str(args.get("id") or ""), lane)
+    if not res:
         return ToolResult(f"No item in his to-do matches {args.get('id')!r}; list the open ones and ask which.")
-    lines[t["line"]] = _re.sub(r"^- \[( |x|X)\]", "- [x]" if to_done else "- [ ]", lines[t["line"]], count=1)
-    lines[t["end"]] = lines[t["end"]] + f" *({verb} by Nanna, {_stamp()})*"   # the note at the item's end
-    _todo_write(lines)
-    return ToolResult(f"{verb.capitalize()} in his to-do: {t['item'][:90]}.", create_response=True)
+    return ToolResult(f"{verb} in his to-do: {res['title'][:90]}.", create_response=True)
 
 
 async def _tool_todo_done(args):
-    if _todo_board_ready():   # the card number, or words from its title
-        ref = str(args.get("id") or "").lstrip("#")
-        return _todo_board_verb(["move", ref, "Done"], lambda out: f"Done on his board: {_clean(out, 140)}")
-    return _todo_mark(args, True, "ticked")
+    return _todo_mark(args, "Done", "Ticked")
 
 
 async def _tool_todo_reopen(args):
-    if _todo_board_ready():
-        ref = str(args.get("id") or "").lstrip("#")
-        return _todo_board_verb(["move", ref, "Inbox"], lambda out: f"Reopened on his board: {_clean(out, 140)}")
-    return _todo_mark(args, False, "reopened")
+    return _todo_mark(args, "Inbox", "Reopened")
 
 
 async def _tool_todo_update(args):
@@ -2322,7 +2267,51 @@ async def _tool_letter_draft(args):
                       create_response=True)
 
 
+# ── Nanna's own memory (bin/records/nanna_memory.py, the same store nanna-memory.sh reads) ─
+
+def _nanna():
+    records = str(ROOT / "bin" / "records")
+    if records not in sys.path:
+        sys.path.insert(0, records)
+    import nanna_memory
+    return nanna_memory
+
+
+def _own_store():
+    nm = _nanna()
+    return nm.Store(_home() / "hodd" / "memory" / "rodd")
+
+
+def _mirror_own(note: str) -> str:
+    """A lesson sent to the well is kept in her own store too, whether or not the well answered."""
+    try:
+        _own_store().remember(note, "lesson", source="well-mirror")
+    except (ValueError, OSError) as exc:
+        return f" (not in your own memory: {exc})"
+    return " (kept in your own memory)"
+
+
+async def _tool_remember_own(args):
+    try:
+        row, new = _own_store().remember(args.get("text", ""), args.get("kind", "fact"), args.get("tags", ""))
+    except (ValueError, OSError) as exc:
+        return ToolResult(f"Not kept: {exc}.")
+    return ToolResult(f"{'kept' if new else 'already kept'} as a {row['kind']}: {row['text']}")
+
+
+async def _tool_recall_own(args):
+    try:
+        rows = _own_store().recall(str(args.get("query", "")), str(args.get("kind", "")), min(20, int(args.get("limit") or 8)))
+    except (ValueError, OSError, sqlite3.Error) as exc:
+        return ToolResult(f"Your own memory did not answer: {exc}")
+    if not rows:
+        return ToolResult("Nothing in your own memory matches.")
+    return ToolResult("From your own memory:\n" + "\n".join(f"- {r['when'][:10]} {r['kind']}: {r['text']}" for r in rows)[:1800])
+
+
 NEW_TOOLS = {
+    "remember_own": _tool_remember_own,
+    "recall_own": _tool_recall_own,
     "pane_read": _tool_pane_read,
     "draft_write": _tool_draft_write,
     "home_recent": _tool_home_recent,
@@ -2429,7 +2418,7 @@ async def _tool_steer_worker(args):
         pane = _pane_for(target)
         if pane:
             target = pane
-    code, out = _run([_door("agents/eindri-send.sh"), "--from", "the Allfather, by voice through Rödd", target, line], timeout=30)
+    code, out = _speak_pane(target, line, 30)
     return ToolResult(f"{'sent' if code == 0 else 'failed'}: {line!r} → {target}. {_clean(out, 160)}",
                       create_response=False)
 
@@ -2820,7 +2809,7 @@ async def _tool_talk_to_arm(args):
     text = str(args.get("text") or "").strip()
     if not text:
         raise ValueError("talk_to_arm needs text")
-    code, out = _arm_run(args.get("host"), "tell", text, timeout=40)
+    code, out = _speak_arm(args.get("host"), text, 40)
     if code == 0:
         _note_asked(args.get("host"), out)
         return ToolResult(
@@ -2995,7 +2984,7 @@ async def _tool_eindri_send(args):
     line = str(args.get("line") or "").strip()
     if not (target and line):
         raise ValueError("eindri_send needs a target (a pane id from eindri_list) and a line")
-    code, out = _run([_door("agents/eindri-send.sh"), "--from", "the Allfather, by voice through Rödd", target, line], timeout=40)
+    code, out = _speak_pane(target, line, 40)
     said = _clean(out, 300)
     if code == 0 and '"sent"' in said:
         return ToolResult(
@@ -3108,6 +3097,11 @@ def _under(value: str) -> Path:
         if forbidden in text:
             raise ValueError(f"{forbidden} is closed to the voice (RULES/04, RULES/15)")
     return resolved
+
+
+# The browser's hands that only look. They run without a yes, or the assistant could not see the page
+# before asking to click it. With a `filename` they write a file, and ask like any other write.
+_BROWSER_LOOKS = ("browser_snapshot", "browser_find", "browser_network_requests", "browser_network_request")
 
 
 def _looks_read_only(tool: str) -> bool:
@@ -3294,7 +3288,8 @@ async def _tool_mcp(args):
             raise ValueError("args must be a JSON object")
     confirm = _yes(args.get("confirm"))
     yes = _errand_of(args)
-    if confirm and (not tool or not _looks_read_only(tool)):
+    looks = _looks_read_only(tool) or (tool in _BROWSER_LOOKS and "filename" not in payload)
+    if confirm and (not tool or not looks):
         action, refused = _confirmed("mcp", {"server": server, "tool": tool,
                                              "args": json.dumps(payload, sort_keys=True) if payload else ""}, yes)
         if action is None:
@@ -3302,11 +3297,11 @@ async def _tool_mcp(args):
         server, tool, payload = action["server"], action["tool"], json.loads(action.get("args") or "{}")
     elif not server or not tool:
         raise ValueError("mcp needs a server and a tool (mcp_tools lists them)")
-    elif not _looks_read_only(tool) and not _granted(yes):
+    elif not looks and not _granted(yes):
         return ToolResult(_ask_first("mcp", f"Shall I call {tool} on {server} — it can change things?",
                                      {"server": server, "tool": tool,
                                       "args": json.dumps(payload, sort_keys=True)}, yes))
-    if not confirm and _granted(yes) and not _looks_read_only(tool):
+    if not confirm and _granted(yes) and not looks:
         _follow_on(yes, "mcp", {"server": server, "tool": tool,
                                 "args": json.dumps(payload, sort_keys=True) if payload else ""})
     try:
@@ -3317,6 +3312,17 @@ async def _tool_mcp(args):
     return ToolResult(out[:3500])
 
 
+async def _tool_skills(args):
+    name = str(args.get("name") or "").strip()
+    if not name:
+        return ToolResult(voice_skills.index_text() or "Your skills shelf is empty.")
+    text = voice_skills.read(name)
+    if text is None:
+        return ToolResult(f"No skill named {name}. Your skills:\n{voice_skills.index_text()}")
+    return ToolResult(text[:6000])
+
+
+NEW_TOOLS["skills"] = _tool_skills
 NEW_TOOLS["ls"] = _tool_ls
 NEW_TOOLS["read"] = _tool_read
 NEW_TOOLS["edit"] = _tool_edit
@@ -3472,7 +3478,7 @@ async def _tool_arm_tell(args):
     text = str(args.get("text") or "").strip()
     if not text:
         raise ValueError("arm_tell needs the line to hand over")
-    code, out = _arm_run(args.get("host"), "tell", text, timeout=25)
+    code, out = _speak_arm(args.get("host"), text, 25)
     if code == 0:
         _note_asked(args.get("host"), out)
         return ToolResult(f"Handed to the session holding the arm: {text!r}. {_clean(out, 160)}")
@@ -3496,7 +3502,7 @@ async def _tool_eindri_send(args):
     line = str(args.get("line") or "").strip()
     if not target or not line:
         raise ValueError("eindri_send needs a target and a line")
-    code, out = _run([_door("agents/eindri-send.sh"), "--from", "the Allfather, by voice through Rödd", target, line], timeout=40)
+    code, out = _speak_pane(target, line, 40)
     if code != 0:
         return ToolResult(f"herdr did not take the line for {target}: {_clean(out, 240)}. "
                           "Call eindri_list to see which panes actually hold a worker.")
@@ -3525,7 +3531,7 @@ async def _tool_seat_wire(args):
         line = str(args.get("line") or "").strip()
         if not line:
             raise ValueError("seat_wire send needs a line")
-        code, out = _run([door, "send", seat, line], timeout=60)
+        code, out = _run([door, "send", seat, "--from", "the Allfather, by voice through Rödd", line], timeout=60)
     elif action == "read":
         argv = [door, "read", str(args.get("seat") or "active").strip()]
         if args.get("chars"):

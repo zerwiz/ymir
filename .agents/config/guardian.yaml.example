@@ -68,6 +68,16 @@ escalate:                      # the severity ladder (plan 98 §'the severity la
     online_calls_per_day: 20
     online_usd_per_day: 5
 
+house:                         # the disk and the containers (plan 337, bin/ward/house_probe.py)
+  poll_seconds: 300            # how often the hound measures them
+  warn_free_gib: 100           # MEDIUM below this much free on /
+  stop_free_gib: 50            # HIGH below this
+  alloc_min_gib: 5             # btrfs unallocated below this is CRITICAL, whatever df says
+  metadata_max_pct: 90         # so is btrfs metadata fuller than this
+  dead_pile_max: 10            # stopped or dead containers before it is a finding
+  error_loop_min: 20           # the same error line this often in five minutes
+  reap_after_hours: 24         # a marked, exited container older than this is removed nightly
+
 integrity:
   nightly: true
   watch: [RULES/, bin/ward/, bin/gates/guards/, tools/mill/systemd/]

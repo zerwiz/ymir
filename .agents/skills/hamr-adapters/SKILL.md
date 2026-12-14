@@ -32,7 +32,7 @@ On `unknown`, ask the Allfather instead of guessing.
 A current Allfather override beats detection, while a per-task override governs only that dispatch.
 For recovery and control, use the exact `harness=` in `state/<id>.meta`; never infer it from a model or provider.
 
-Deliver lifecycle actions only through `../../../bin/brokk-control.sh <task-id> interrupt|exit|relaunch`.
+Deliver lifecycle actions only through `../../../bin/backend/fm-control.sh <task-id> interrupt|exit|relaunch`.
 Never type an interrupt key or exit command through `brokk-send`, where routing-marked lifecycle text becomes chat.
 Trust handling is complete only when inspection proves the target started processing its instructions; delivery success alone is not proof.
 Muse is verified only for Eindri and scout work, never a Eindri-home or primary.

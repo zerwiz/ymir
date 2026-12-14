@@ -312,7 +312,8 @@ def update(app: dict, check: bool = False, sweeping: bool = False) -> dict:
         raise Refusal(f"fetch of {app['id']} failed", out.stderr.strip()[-400:])
     sha = sh(["git", "-C", str(repo), "rev-parse", "--short=12", f"origin/{branch}"]).stdout.strip()
     if sha == current_sha(home):
-        return {"app": app["id"], "state": "current", "detail": sha}
+        step = sandbox_step(app)
+        return {"app": app["id"], "state": "current", "detail": sha + (f" · {step}" if step else "")}
     if check:
         return {"app": app["id"], "state": "behind", "detail": f"{current_sha(home) or 'none'} -> {sha}"}
     release = home / "releases" / sha
@@ -343,10 +344,12 @@ def update(app: dict, check: bool = False, sweeping: bool = False) -> dict:
     seated = seat_units(app, home)
     restarted = restart(app, home)
     gone = prune(home)
+    step = sandbox_step(app)
     return {"app": app["id"], "state": "updated", "detail": f"current {sha}" + (f" · {activated}" if activated else "")
             + (f" · units re-seated {seated}" if seated else "")
             + (f" · restarted {restarted}" if restarted else "")
-            + (f" · pruned {len(gone)}" if gone else "")}
+            + (f" · pruned {len(gone)}" if gone else "")
+            + (f" · {step}" if step else "")}
 
 
 def activate(app: dict, home: Path) -> str:
@@ -357,6 +360,28 @@ def activate(app: dict, home: Path) -> str:
         return ""
     out = sh(["bash", str(cur / "activate.sh")], cwd=cur, env=app_env(app, cur), timeout=600)
     return "activated" if out.returncode == 0 else f"activate.sh failed: {(out.stderr or out.stdout).strip()[-160:]}"
+
+
+def sandbox_step(app: dict) -> str:
+    """The one root step an Electron window needs where the system refuses it a user namespace (Ubuntu), or "".
+    One AppArmor profile covers every installed app and every release; the file is rendered here, a person installs it."""
+    knob = Path(os.environ.get("YMIR_USERNS_KNOB") or "/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
+    seat = Path(os.environ.get("YMIR_APPARMOR_DIR") or "/etc/apparmor.d") / "ymir-apps"
+    try:
+        refused = knob.read_text().strip() == "1"
+    except OSError:
+        return ""
+    if app.get("kind") != "electron" or not refused or seat.is_file():
+        return ""
+    conf = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "ymir"
+    conf.mkdir(parents=True, exist_ok=True)
+    out = conf / "apparmor-ymir-apps"
+    out.write_text(
+        "# Electron's sandbox needs a user namespace. This grants that one thing to the installed apps' own Electron.\n"
+        "abi <abi/4.0>,\ninclude <tunables/global>\n\n"
+        f"profile ymir-apps {apps_home()}/*/releases/*/{{,**/}}node_modules/electron/dist/electron flags=(unconfined) {{\n"
+        "  userns,\n}\n")
+    return f"its window cannot start until, once: sudo cp {out} {seat} && sudo apparmor_parser -r {seat}"
 
 
 def units_of(release: Path) -> list[str]:

@@ -36,6 +36,7 @@
 # --help is answered before anything runs (bin/gates/help-line.py)
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'brokk-lease.sh - claim, release, inspect, and sweep per-task supervision leases.'; exit 0 ;; esac; fi
 set -eu
+. "$(dirname "${BASH_SOURCE[0]}")/../gates/loud-stop.sh" brokk-lease   # plan 389: a set -e stop is loud
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BROKK_ROOT="${BROKK_ROOT_OVERRIDE:-${BROKK_ROOT:-$(CDPATH='' cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do [ "$PWD" = / ] && break; cd ..; done; pwd)}}"

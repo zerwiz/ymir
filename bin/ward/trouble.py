@@ -962,7 +962,9 @@ def main(argv: list[str]) -> int:
                 print(f"owed a notice: {', '.join(r['owed'])}" + (f" · turned red now: {', '.join(r['turned_red'])}" if r["turned_red"] else "")
                       + (f" · {'; '.join(r['notices'])}" if r["notices"] else " · (no notice: --notify not given)"))
         # --report: the caller is the unit, and a reading that found trouble is a run that worked
-        return 1 if r["red"] and "--report" not in args else 0
+        # --report (the timer's own run) and --as-unit (the timer's pass): a red reading is the reading, not a
+        # failure of the reader (2026-12-14: exit 1 left the panel's own unit failed, which house-units counted).
+        return 1 if r["red"] and "--report" not in args and "--as-unit" not in args else 0
     if verb == "fleet":
         rs = fleet(c)
         if as_json:

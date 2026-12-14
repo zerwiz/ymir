@@ -33,7 +33,6 @@ PROC = os.environ.get("ROOM_PROC", "/proc")
 SYS = os.environ.get("ROOM_SYS", "/sys")
 HARNESS = {"claude", "codex", "pi", "opencode", "grok", "kimi", "hermes"}
 SAMPLE = float(os.environ.get("ROOM_SAMPLE_S", "0.5"))  # the CPU sample that says who is at heavy work
-SWAP_WINDOW = float(os.environ.get("ROOM_SWAP_WINDOW_S", "1"))  # the least time the swap traffic is measured over
 CPU_CHIPS = ("k10temp", "coretemp", "zenpower", "cpu_thermal", "acpitz", "soc_thermal")
 # A turbo CPU swings 30 °C within seconds, so heat is judged on a short window of samples, never on one reading.
 HEAT_WINDOW_S = 60
@@ -86,6 +85,10 @@ def meminfo():
     elif swap["total_mb"] == 0:
         swap["used_pct"] = 0.0
     return mem, swap
+
+
+SWAP_WINDOW = float(os.environ.get("ROOM_SWAP_WINDOW_S", "1"))  # the least time the swap traffic is measured over
+CPU_CHIPS = ("k10temp", "coretemp", "zenpower", "cpu_thermal", "acpitz", "soc_thermal")
 
 
 def swap_counters():
@@ -341,6 +344,7 @@ def chill():
 
 def main():
     mem, swap = meminfo()
+    now_c = cpu_temp()
     before, start = swap_counters(), time.monotonic()
     who = agents()  # it samples the CPU over SAMPLE seconds: the swap window runs alongside
     time.sleep(max(0.0, SWAP_WINDOW - (time.monotonic() - start)))

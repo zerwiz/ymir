@@ -1,0 +1,3 @@
+# The arm holder's auto mode (plan 347). Yours to edit; a re-install never touches this file.
+auto: off          # on | off — act on wakes without asking, within the runbook's rules
+spend: low         # low | normal — how freely workers are sent

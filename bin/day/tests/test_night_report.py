@@ -198,7 +198,7 @@ class NightReport(unittest.TestCase):
         # a card proven done tonight is closed, so it no longer waits on him
         self.assertEqual(sorted(t["card"] for t, _ in data["ticks"]), [1, 5])
         self.assertFalse(any(t["text"].startswith(("Merge PR #41", "Finish paint-shed")) for t in data["his"]))
-        self.assertEqual(data["todo_source"], "the to-do board")
+        self.assertEqual(data["todo_source"], "your to-do")
 
     def test_proven_cards_close_through_the_door_and_the_file_is_never_written(self):
         self.night()
@@ -214,7 +214,7 @@ class NightReport(unittest.TestCase):
         self.assertEqual(before, (self.home / "life/personal/me/todo.md").read_text())  # retired: never written
         report = (self.home / "hodd/docs/status/2026-12-02-night-report.md").read_text()
         self.assertIn("## Closed on your to-do (2)", report)
-        self.assertIn("source: the to-do board, card #1", report)
+        self.assertIn("source: your to-do, item #1", report)
         self.assertRegex(report, r"done: 2026-12-02 06:30 — example/house#41 merged 2026-12-01; ticked by the night report")
         # a second run closes nothing again, and the report gains a section instead of being replaced
         self.assertEqual(self.run_main(), 0)
