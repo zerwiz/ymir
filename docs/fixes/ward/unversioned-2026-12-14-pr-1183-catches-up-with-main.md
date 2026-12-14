@@ -1,7 +1,7 @@
 ## ward · unversioned · 2026-12-14 — PR #1183 catches up with main
 
 ### Why
-PR #1183 was approved at `35fabfe29`, then turned CONFLICTING when #1148 and #1158 merged, so it could not be sealed.
+PR #1183 was approved at `35fabfe29`, then turned CONFLICTING when #1148 and #1158 merged, so it could not be sealed. Approved again at `349a59040`, it conflicted once more when #1163 merged.
 
 ### Files
 - the merge of `origin/main` into this branch
