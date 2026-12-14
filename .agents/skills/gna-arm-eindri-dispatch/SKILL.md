@@ -93,8 +93,10 @@ bin/agents/eindri-start.sh "<the brief>" --role <role> [--project <id|path>] [--
   another machine).
 - The engine refuses a seat when no arm is held ("no helm, no errand"). `YMIR_DISPATCH_NO_HELM=1` overrides it, and
   the override is recorded in the errand's meta. Use it only at the operator's word.
-- `eindri-start.sh` seats into herdr from a shell that is inside a herdr pane. Outside one it refuses with
-  `error: no herdr session — cannot seat an Eindri`. That refusal is correct: it is not a fault to work around.
+- `eindri-start.sh` seats into herdr from inside a herdr pane, and also from outside one whenever a herdr server
+  answers (`bin/seat/herdr-run.sh` `can_seat_eindri`, `YMIR_HERDR_OUTSIDE` default 1, since #1150). It refuses only
+  when no herdr server answers, herdr is absent, or `YMIR_HERDR_OUTSIDE=0` / `YMIR_HERDR_PANES=0` is set; that
+  refusal names its reason and is correct.
 - `bin/agents/eindri-start.sh "<brief>" --project <p> --dry-run` prints the seat plan and seats nothing.
 
 ## 5. Never dispatch twice
@@ -253,3 +255,4 @@ until they time out. Measured on 2026-12-13.
   (`room-cli thread spawn`); herdr and `eindri-start.sh` are Ymir's road only. Was: a section teaching Cloudroom
   threads to run `eindri-start.sh`, with a gate change to let them. That change was dropped. Added: what a thread does
   when room-cli cannot reach Cloudroom (say so; never fall back to herdr silently).
+- **2026-12-14** — Hávi (nidavellir), from the judge's item 2 on #1161: section 4 described the herdr gate as it stood before #1150 (a refusal outside a pane); it now states the gate on main — outside a pane it seats whenever a herdr server answers, and refuses only with a named reason. Fix note: `docs/fixes/agents/2026-12-14-the-gna-skill-states-the-herdr-gate-as-it-is.md`.
