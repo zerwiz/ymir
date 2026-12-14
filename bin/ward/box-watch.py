@@ -30,7 +30,7 @@ every house program (matched by command line, config/house-programs.txt), unit a
     budget    over its declared budget (`budget:` in config/units.yaml or app.yaml) for BOX_BUDGET_MINUTES=15
     idle-burn BOX_IDLE_CPU_PCT=2 of a core or more averaged over BOX_IDLE_HOURS=1 (BOX_IDLE_EXEMPT names exceptions)
     swap-held more in swap than in memory and at least BOX_SWAP_HELD_MB=200, for BOX_SWAP_HELD_MINUTES=60
-What the operator switched off (BOX_OFF, or <home>/state/desk-switches.json) is `off`, never red (plan 404).
+What the operator switched off (BOX_OFF, or the desk's own switch: desk_switch.py) is `off`, never red (plan 404).
 
 Why (2026-12-03, a dev box): two app launch loops and two self-matching helper shells made about 1,400
 processes a second for hours, load 16 to 20, 72 GB of swap, and nobody was told until the shell would not

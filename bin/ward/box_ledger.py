@@ -36,8 +36,8 @@ A unit's history restarts on its oldest process's start time alone: a unit that 
 the same unit, whose memory is the whole cgroup's. A program's history restarts on both, because its row is a SUM
 of its processes and a sum that grows only because one more process joined is no leak.
 
-The operator's switch is the truth (plan 404): a name in BOX_OFF, or a service <state>/desk-switches.json reports
-off, is shown as `off` and never rings. One that is off yet still running is said once, as its own finding.
+The operator's switch is the truth (plan 404): a name in BOX_OFF, or a service the desk switched off (read by
+desk_switch.py, with its units and containers), is shown as `off` and never rings. One that is off yet still running is said once, as its own finding.
 A red signal rings once: box-watch's own state keeps what was already said.
 """
 # card:
@@ -58,10 +58,13 @@ import json
 import os
 import re
 import shutil
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 MB = 1024 * 1024
+sys.path.insert(0, HERE)
+import desk_switch  # noqa: E402 — the desk's switch, read one way by every ward (plan 404)
 
 DEFAULTS = {
     "BOX_LEDGER": "on", "BOX_LEDGER_MINUTES": "5",
@@ -329,18 +332,8 @@ def budget_report() -> str:
 
 
 # ── the operator's switch (plan 404) ────────────────────────────────────────────────────────────
-def switched_off(cfg: dict, state_dir: str) -> set[str]:
-    off = set(cfg.get("BOX_OFF", "").split())
-    try:
-        doc = json.loads(read(os.path.join(state_dir, "desk-switches.json")) or "{}")
-    except ValueError:
-        doc = {}
-    rows = doc.get("services", doc) if isinstance(doc, dict) else doc
-    items = rows.items() if isinstance(rows, dict) else ((r.get("service"), r) for r in rows if isinstance(r, dict))
-    for name, row in items:
-        st = row.get("state") if isinstance(row, dict) else row
-        if name and str(st).lower() in ("off", "stopped", "disabled", "inactive"):
-            off.add(str(name))
+def switched_off(cfg: dict, home: str, state_dir: str) -> set[str]:
+    off = set(cfg.get("BOX_OFF", "").split()) | desk_switch.switched_off(home, state_dir)[0]
     return off | {n + ".service" for n in off if not n.endswith(".service")}
 
 
@@ -483,7 +476,7 @@ def tick(cfg: dict, home: str, t: float, host: str, write: bool = True) -> tuple
             for k in [k for k in m if k not in live]:
                 m.pop(k)
         red = judge(rows, hist, marks, cfg, declared_budgets(), t)
-        off = switched_off(cfg, os.path.join(home, "state") if home else d)
+        off = switched_off(cfg, home, os.path.join(home, "state") if home else d)
         said, quiet = [], []
         for r in red:
             (quiet if r["row"]["name"] in off else said).append(r)
