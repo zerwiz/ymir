@@ -88,6 +88,15 @@ SAID_N="$(grep -c '^issue #' /tmp/iw.out 2>/dev/null || true)"
 [ "${SAID_N:-0}" -gt 0 ] && warden_runes told "told the operator about ${SAID_N} issue(s) on $REPO" >/dev/null || true
 
 # ── the red-main issue: close it when the tree it names is green ─────────────────────────────────
+# one comment per (issue, commit, words): the key, not the clock, decides whether it is said again
+brk() { YMIR_BREAKER_DIR="${YMIR_BREAKER_DIR:-$STATE/breaker}" bash "$ROOT/bin/agents/breaker.sh" "$@"; }
+comment_once() {  # <issue> <body>
+  local key said
+  key="comment:$REPO#$1:$(git -C "$ROOT" rev-parse HEAD 2>/dev/null):$(printf '%s' "$2" | cksum | cut -d' ' -f1)"
+  said="$(brk key claim "$key")" || { printf 'issue-watch: %s\n' "$said"; return 1; }
+  if gh issue comment "$1" --repo "$REPO" --body "$2" >/dev/null 2>&1; then brk key done "$key" >/dev/null
+  else brk key release "$key" >/dev/null; return 1; fi
+}
 if printf '%s' "$issues" | grep -q 'main-red\|main is red'; then
   n=$(printf '%s' "$issues" | python3 -c '
 import json,sys
@@ -96,13 +105,14 @@ for i in json.load(sys.stdin):
         print(i["number"]); break')
   if [ -n "$n" ] && [ "$DRY" = 0 ]; then
     if timeout 900 bash "$ROOT/bin/gates/ci-verify.sh" >/tmp/iw-ci.log 2>&1; then
-      gh issue comment "$n" --repo "$REPO" --body "main is green again (\`bin/gates/ci-verify.sh\` PASS at $(git -C "$ROOT" rev-parse --short HEAD)). Closing, as this issue's own text asks." >/dev/null 2>&1
+      comment_once "$n" "main is green again (\`bin/gates/ci-verify.sh\` PASS at $(git -C "$ROOT" rev-parse --short HEAD)). Closing, as this issue's own text asks."
       gh issue close "$n" --repo "$REPO" >/dev/null 2>&1 && say "issue #$n closed: main is green again" "issue:$n"
       warden_runes closed "closed issue #$n on $REPO — bin/gates/ci-verify.sh answered green at $(git -C "$ROOT" rev-parse --short HEAD)" >/dev/null
     else
       first=$(grep -m1 '"FAIL"' /tmp/iw-ci.log | cut -c1-160)
-      gh issue comment "$n" --repo "$REPO" --body "Still red. First failing gate: ${first:-see the run}" >/dev/null 2>&1
-      warden_runes commented "commented on issue #$n on $REPO — main still red; first failing gate: ${first:-unknown}" >/dev/null
+      if comment_once "$n" "Still red. First failing gate: ${first:-see the run}"; then
+        warden_runes commented "commented on issue #$n on $REPO — main still red; first failing gate: ${first:-unknown}" >/dev/null
+      fi
     fi
   fi
 fi

@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 from typing import Callable, Mapping
 
+from .. import breaker
 from . import mcp
 from .common import ScanError, environment
 from .store import Store
@@ -40,6 +41,7 @@ def digest(db: Store, env: Mapping[str, str] | None = None, tool: Callable[[str,
     namespace = env.get("YMIR_SESSIONS_NAMESPACE") or "ymir"
     tool = tool or (lambda door, name, args: mcp.call(mcp.door(door, env), name, args))
     classes = worst(db, days, minimum, top, unscored)
+    brk = breaker.Breaker(env)
     tickets, updated, lessons = [], [], []
     for row in classes:
         cause = row["cause_class"]
@@ -60,23 +62,31 @@ def digest(db: Store, env: Mapping[str, str] | None = None, tool: Callable[[str,
                    {"c": cause})
             updated.append({"cause_class": cause, "ticket_id": known[0]["ticket_id"]})
         elif not known:
-            listed = tool("skuld", "tickets_list", {"namespace": namespace})
-            found = next((line.split("|")[0] for line in listed.splitlines() if mark in line), "")
-            if not found:
-                # Skuld blocks an agent that writes to an unknown namespace, so look first.
-                if namespace not in tool("skuld", "namespaces_list", {}):
-                    raise ScanError(f"skuld has no namespace '{namespace}'; set YMIR_SESSIONS_NAMESPACE")
-                made = tool("skuld", "tickets_create", {
-                    "namespace": namespace, "title": f"{mark} agent tool calls keep failing: {cause}",
-                    "description": f"{fact} Read them: GET /sessions/classes on the heart's sessions API.",
-                    "priority": "Medium", "labels": ["sessions"]})
-                number = re.search(r"\(?#(\d+)\)?", made)
-                if not number:
-                    raise ScanError(f"skuld gave no ticket id: {made[:200]}")
-                found = number.group(1)
-                tickets.append({"cause_class": cause, "ticket_id": found})
-            db.run("INSERT INTO agent_sessions.class_ticket (cause_class, ticket_id) VALUES (:'c', :'t') "
-                   "ON CONFLICT DO NOTHING;", {"c": cause, "t": found})
+            key = f"ticket:sessions:{cause}"
+            # two runs at once both saw no ticket: the key is claimed before the board is read
+            if brk.claim(key)[0] != breaker.BUSY:
+                try:
+                    listed = tool("skuld", "tickets_list", {"namespace": namespace})
+                    found = next((line.split("|")[0] for line in listed.splitlines() if mark in line), "")
+                    if not found:
+                        # Skuld blocks an agent that writes to an unknown namespace, so look first.
+                        if namespace not in tool("skuld", "namespaces_list", {}):
+                            raise ScanError(f"skuld has no namespace '{namespace}'; set YMIR_SESSIONS_NAMESPACE")
+                        made = tool("skuld", "tickets_create", {
+                            "namespace": namespace, "title": f"{mark} agent tool calls keep failing: {cause}",
+                            "description": f"{fact} Read them: GET /sessions/classes on the heart's sessions API.",
+                            "priority": "Medium", "labels": ["sessions"]})
+                        number = re.search(r"\(?#(\d+)\)?", made)
+                        if not number:
+                            raise ScanError(f"skuld gave no ticket id: {made[:200]}")
+                        found = number.group(1)
+                        tickets.append({"cause_class": cause, "ticket_id": found})
+                except Exception:
+                    brk.release(key)
+                    raise
+                db.run("INSERT INTO agent_sessions.class_ticket (cause_class, ticket_id) VALUES (:'c', :'t') "
+                       "ON CONFLICT DO NOTHING;", {"c": cause, "t": found})
+                brk.done(key, f"ticket {found}")
         if not raw and not db.query("SELECT 1 FROM agent_sessions.lesson WHERE cause_class = :'c' AND day > current_date - 7",
                         {"c": cause}):
             lesson = f"Session lesson: {fact}"
