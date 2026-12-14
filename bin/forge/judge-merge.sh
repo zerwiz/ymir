@@ -49,6 +49,7 @@
 # Usage:
 #   judge-merge.sh act <review-id> [--dry-run]    act on one finished review
 #   judge-merge.sh sweep [--dry-run]              act on every finished, unsettled review
+#   judge-merge.sh wire <review-id> [task]        search the tree of a judge seated here, for the heart (writes nothing)
 #   judge-merge.sh verdict <report-path>          print the parsed verdict (result<TAB>count<TAB>list)
 #   judge-merge.sh lessons                        which rules the judges keep citing (from state/verdicts.jsonl)
 #
@@ -399,23 +400,43 @@ PYSCAN
 # `worktree=` of the judge's own seat record). Returns 0 clean · 1 tripped (VOID_WHY) · 2 it could not search, which
 # is never read as clean. The verb is run from this door's own root: `python3 -m` puts the working directory first on
 # the import path, and this door is often called from inside the judge's tree.
-tripwire() {  # <review-id> <task>
-  local rid="$1" task="$2" tree out rc
+# A JUDGE ON ANOTHER SEAT (plan 407, `seat=` in the judged record): tree and seat record are there, so the wire runs
+# there over the road (`wire`, below). There, and for any such record, no tree to search is 2, never a pass.
+tripwire() {  # <review-id> <task> [strict]
+  local rid="$1" task="$2" strict="${3:-}" tree out rc seat
+  WIRE_SAID=""
+  seat="$(meta "$REVIEWED/$rid.judged" seat)"
+  [ -z "$seat" ] || { tripwire_far "$rid" "$task" "$seat"; return; }
   tree="$(meta "$STATE/$rid.meta" worktree)"
   if [ -z "$tree" ] || [ ! -d "$tree" ]; then
-    say "judge-merge: $rid — tripwire: no judge tree to search (${tree:-the seat record names none})"
+    WIRE_SAID="no judge tree to search (${tree:-the seat record names none})"
+    say "judge-merge: $rid — tripwire: $WIRE_SAID"
+    [ -z "$strict" ] || return 2
     return 0
   fi
   out="$(cd "$ROOT" && PYTHONPATH="$ROOT" python3 -m ymir tripwire "$tree" ${task:+--task "$task"} 2>&1)"; rc=$?
   if [ "$rc" = 0 ] && printf '%s\n' "$out" | grep -q '^verdict: CLEAN'; then
-    say "judge-merge: $rid — tripwire: $(printf '%s\n' "$out" | grep '^verdict: ')"
+    WIRE_SAID="$(printf '%s\n' "$out" | grep '^verdict: ' | head -1)"
+    say "judge-merge: $rid — tripwire: $WIRE_SAID"
     return 0
   fi
   if [ "$rc" = 1 ] && printf '%s\n' "$out" | grep -q '^verdict: TRIPPED'; then
     VOID_WHY="a worker file is planted in the judge's tree ($(printf '%s\n' "$out" | sed -n 's/^  "\(.*\)"$/\1/p' | head -3 | tr '\n' ' '))"
     return 1
   fi
-  say "judge-merge: $rid — tripwire: could not search $tree (exit $rc: $(printf '%s\n' "$out" | tail -1 | cut -c1-200)); nothing merges, asked again next pass"
+  WIRE_SAID="could not search $tree (exit $rc: $(printf '%s\n' "$out" | tail -1 | cut -c1-200))"
+  say "judge-merge: $rid — tripwire: $WIRE_SAID; nothing merges, asked again next pass"
+  return 2
+}
+tripwire_far() {  # <review-id> <task> <seat> — the same three answers, from the seat that holds the tree
+  local out rc why
+  out="$(python3 "$ROOT/bin/forge/judge_place.py" wire --host "$3" --review "$1" ${2:+--task "$2"} 2>&1)"; rc=$?
+  why="$(printf '%s\n' "$out" | sed -n "s/^JUDGE_WIRE $rc //p" | tail -1)"
+  case "$rc:$why" in
+    0:?*) say "judge-merge: $1 — tripwire: $why (searched on $3)"; return 0 ;;
+    1:?*) VOID_WHY="$why"; return 1 ;;
+  esac
+  say "judge-merge: $1 — tripwire: could not search the judge's tree on $3 (${why:-$(printf '%s\n' "$out" | tail -1 | cut -c1-200)}); nothing merges, asked again next pass"
   return 2
 }
 
@@ -680,6 +701,12 @@ PY
 
 case "$ACTION" in
   verdict) [ -n "${ARGS[0]:-}" ] || { printf 'usage: judge-merge.sh verdict <report>\n' >&2; exit 2; }; parse_verdict "${ARGS[0]}" | tr '\037' '\t' ;;
+  wire)    # the seat's side of the heart's tripwire: no tree to search is never a pass here
+    [ -n "${ARGS[0]:-}" ] || { printf 'usage: judge-merge.sh wire <review-id> [task]\n' >&2; exit 2; }
+    VOID_WHY=""; tripwire "${ARGS[0]}" "${ARGS[1]:-}" strict; rc=$?
+    [ "$rc" != 1 ] || WIRE_SAID="$VOID_WHY"
+    printf 'JUDGE_WIRE %s %s\n' "$rc" "$WIRE_SAID"
+    exit "$rc" ;;
   act)     [ -n "${ARGS[0]:-}" ] || { printf 'usage: judge-merge.sh act <review-id>\n' >&2; exit 2; }; act "${ARGS[0]}" ;;
   lessons)
     # which rules the judges keep citing: a rule that comes back is a ward not yet built (2026-12-10)
@@ -708,5 +735,5 @@ PY
       [ -r "$side" ] || continue
       act "$(basename "$side" .judged)"
     done ;;
-  *) printf 'judge-merge: unknown action %s (act|sweep|verdict|lessons)\n' "$ACTION" >&2; exit 2 ;;
+  *) printf 'judge-merge: unknown action %s (act|sweep|wire|verdict|lessons)\n' "$ACTION" >&2; exit 2 ;;
 esac
