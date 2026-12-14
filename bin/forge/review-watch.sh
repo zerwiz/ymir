@@ -373,7 +373,7 @@ PY
           printf 'review-watch: the judge could not be seated here for %s#%s\n' "$repo" "$num" >&2
           BAD_SEAT[$h/$repo]=1; continue
         fi
-      elif [ "$DRY" != 1 ] && ! python3 "$PLACER" seat --me "$ME" --host "$h" --url "$url" 8>&-; then
+      elif [ "$DRY" != 1 ] && ! python3 "$PLACER" seat --me "$ME" --host "$h" --url "$url" --head "$head" 8>&-; then
         BAD_SEAT[$h/$repo]=1; continue
       fi
       if [ "$DRY" = 1 ]; then

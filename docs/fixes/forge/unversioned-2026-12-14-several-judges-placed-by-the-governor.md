@@ -17,7 +17,13 @@ only typed into another machine's agent pane, and on the heart that hand-off was
 - A judge on another seat leaves no judged record there, so the merge door on that seat has nothing to act on. The
   heart holds the record. The merge door itself is unchanged.
 
-One judge per head is unchanged: the head marker on the heart and the judge claim in the shared ledger. No gate changed.
+One judge per head is unchanged: the head marker on the heart and the judge claim in the shared ledger. No merge gate or merge door changed; one new test
+gate, `judge-place`.
+
+**The remote answer is checked before it is recorded.** The judged record is `key=value` lines and the door reads the
+last one, so a line break in a seat's answer could retarget an approval. The heart now refuses the answer unless the
+head is a 40-character commit id equal to the one the keeper asked for, and every path is absolute, printable and free
+of `=`. Nothing is written for a refused answer.
 
 Test: `bin/forge/tests/test_judge_place.sh` (gate `judge-place`; it fails on the code before this change).
 `bin/forge/tests/test_judge_merge.sh` runs its keeper block with `YMIR_REVIEW_PLACE=off`, because it proves that road.

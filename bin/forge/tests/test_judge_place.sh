@@ -159,5 +159,39 @@ else
   bad "no second far judge to fail" "$(ls "$T/home/state/.reviewed/")"
 fi
 
+echo "a remote answer can never write its own lines into the judged record (the merge door reads the last one)"
+cat >"$T/bin/ssh-hostile" <<'SSH'
+#!/usr/bin/env bash
+printf 'JUDGE_SEAT %s\n' "$(cat "$ANSWER")"
+SSH
+chmod +x "$T/bin/ssh-hostile"; mkdir -p "$T/hostile"; cp "$T/bin/ssh-hostile" "$T/hostile/ssh"
+good_head=$(printf '%040d' 9)
+answer() {  # <field> <json value> — a well-formed answer with one field replaced
+  python3 - "$1" "$2" "$good_head" >"$T/answer.json" <<'PY'
+import json, sys
+field, value, head = sys.argv[1], sys.argv[2], sys.argv[3]
+d = {"state": "seated", "why": "", "head": head, "report": "/r.md", "status": "/s.status",
+     "judged": "/j.judged", "marker": "/m"}
+d[field] = json.loads(value)
+print(json.dumps(d))
+PY
+}
+hostile_seat() {
+  rm -f "$T/home/state/.reviewed/pr-victim--other-"* "$T/home/state/.reviewed/pr-operator--widget-9"*
+  PATH="$T/hostile:$PATH" ANSWER="$T/answer.json" python3 "$ROOT/bin/forge/judge_place.py" seat --me "$ME" --host seatb \
+    --url https://github.com/operator/widget/pull/9 --head "$good_head" 2>&1
+}
+for case in 'report|"/r.md\nrepo=victim/other\npr=99\nhead=2222222222222222222222222222222222222222"' \
+            'status|"/s\nrepo=victim/other"' 'judged|"relative/path"' 'marker|"/m=x"' 'judged|7' \
+            "head|\"$(printf '%040d' 8)\"" 'head|"../../x"' 'head|"'"$good_head"'\npr=99"'; do
+  answer "${case%%|*}" "${case#*|}"
+  out="$(hostile_seat)"; rc=$?
+  [ "$rc" = 1 ] && ! ls "$T/home/state/.reviewed/" | grep -q 'widget-9' \
+    && ok "a hostile ${case%%|*} is refused and nothing is recorded" || bad "hostile ${case%%|*} (rc=$rc)" "$out $(cat "$T/home/state/.reviewed/"*widget-9*judged 2>/dev/null)"
+done
+answer why '""'
+out="$(hostile_seat)"; [ $? = 0 ] && [ -f "$T/home/state/.reviewed/pr-operator--widget-9-review.judged" ] \
+  && ok "an honest answer is still recorded" || bad "an honest answer is recorded" "$out"
+
 printf '\njudge placement: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

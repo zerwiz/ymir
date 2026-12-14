@@ -16,7 +16,7 @@ Called by bin/forge/review-watch.sh (the keeper, on the heart).
   plan   --me H [--no-local]         one line per judge that may be seated NOW, in order: <host>. No static slot
                                      count: a seat gets another judge while the governor says it has room and its
                                      measured free cores and memory still carry one more.
-  seat   --me H --host S --url U     (the heart) seat the judge of U on seat S over its road and record it here
+  seat   --me H --host S --url U [--head SHA]   (the heart) seat the judge of U on seat S over its road and record it here
   pull   --me H                      (the heart) fetch the finished reports of judges seated on other seats
   remote-seat --url U --merger H     (the seat) seat the judge here; the heart H alone carries out its verdict
 
@@ -167,6 +167,21 @@ def road_for(home, host):
     return road
 
 
+def answer_fault(doc, planned):
+    """Why a seat's answer may not be recorded, or "". The record is key=value lines and the merge door reads the LAST
+    one, so a value holding a line break or a key would retarget the approval to another pull request."""
+    head = doc.get("head")
+    if not isinstance(head, str) or not re.fullmatch(r"[0-9a-f]{40}", head):
+        return "the head is not a commit id"
+    if planned and head != planned:
+        return "the head is not the one the judge was asked for"
+    for k in ("report", "status", "judged", "marker"):
+        v = doc.get(k)
+        if not isinstance(v, str) or not v.startswith("/") or not v.isprintable() or "=" in v:
+            return f"the {k} path is not a plain absolute path"
+    return ""
+
+
 def seat(args):
     home, state = resolve("home"), resolve("state")
     repo, n = parse_url(args.url)
@@ -177,9 +192,17 @@ def seat(args):
         why = (r.stderr.strip() or r.stdout.strip() or f"exit {r.returncode}").splitlines()[-1][:200]
         print(f"judge-place: {args.host} did not answer with a seat — {why}", file=sys.stderr)
         return 1
-    doc = json.loads(rows[-1])
-    if doc.get("state") != "seated" or not doc.get("head"):
-        print(f"judge-place: {args.host} seated no judge — {doc.get('why')}", file=sys.stderr)
+    try:
+        doc = json.loads(rows[-1])
+    except ValueError:
+        doc = None
+    if not isinstance(doc, dict) or doc.get("state") != "seated" or not doc.get("head"):
+        why = doc.get("why") if isinstance(doc, dict) else "its answer is not a record"
+        print(f"judge-place: {args.host} seated no judge — {str(why)[:200]!r}", file=sys.stderr)
+        return 1
+    fault = answer_fault(doc, args.head)
+    if fault:
+        print(f"judge-place: {args.host} seated no judge — its answer is refused: {fault}", file=sys.stderr)
         return 1
     reviewed = Path(state) / ".reviewed"
     reviewed.mkdir(parents=True, exist_ok=True)
@@ -324,6 +347,7 @@ def main(argv):
     ap.add_argument("--me", default=room.this_host())
     ap.add_argument("--host")
     ap.add_argument("--url")
+    ap.add_argument("--head", help="seat: the head the judge is asked for; another one is refused")
     ap.add_argument("--merger")
     ap.add_argument("--no-local", action="store_true")
     args = ap.parse_args(argv)
