@@ -71,7 +71,7 @@ bin[48]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "ymir-edit.sh","ymir-edit.sh — open a file in the Allfather's editor, on its own desktop.","tool","tested","keep",0,170,"tested","own"
   "ymir-engine-ensure.sh","ymir-engine-ensure.sh — materialize the engine's private python home.","tool","tested","keep",2,74,"tested","own"
   "ymir-engine.sh","ymir-engine.sh — the DOOR to the engine (`src/ymir_runtime/`).","tool","wired","keep",8,64,"unproven","own"
-  "ymir-install.sh","ymir-install.sh — THE FIRST SETUP.","tool","tested","keep",44,2100,"tested","own"
+  "ymir-install.sh","ymir-install.sh — THE FIRST SETUP.","tool","tested","keep",45,2100,"tested","own"
   "ymir-isolation.sh","ymir-isolation.sh — capability-probed confinement for a single agent command.","tool","wired","keep",0,89,"unproven","own"
   "ymir-migrate.sh","ymir-migrate.sh — versioned STRUCTURE migrations for existing Ymir homes.","tool","tested","keep",9,99,"tested","own"
   "ymir-release.sh","ymir-release.sh — `ymir release`: npm is the T2 door (plan 365); every other verb is the release engine.","tool","wired","keep",1,12,"unproven","stamped"
