@@ -95,12 +95,11 @@ units:
   - name: local-ci
     mode: render
     kind: timer
-    roles: [heart]
-    gate: heart
+    roles: [heart, forge, dev]
     description: "local-ci — run each private repo's own checks on its open PR heads and post the local-ci commit status"
     workdir: "."
     exec: "/usr/bin/env bash bin/forge/local-ci.sh run --once"
-    env: { PATH: "@HOME@/.local/bin:@HOME@/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
+    env: { PATH: "@HOME@/.local/bin:@HOME@/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin", LOCAL_CI_SCHEDULED: "1" }
     extra: ["Nice=10", "IOSchedulingClass=idle"]
     timer: { description: "local-ci — every 10 minutes", boot: 5min, every: 10min, accuracy: 30s }
 

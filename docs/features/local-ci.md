@@ -55,6 +55,9 @@ repos:
         timeout: 2400         # one command may carry its own
 ```
 
+A repo entry may name `host: <machine>` (`hostname -s`). It is then judged on that machine only, so a heavy
+repository is proved where its builds belong. An entry without `host` is the heart's.
+
 A home without the file is not a fault. The pass says "no config" and does nothing.
 
 ## Commands
@@ -71,8 +74,8 @@ is one row in `<home>/state/local-ci/ledger.tsv`.
 
 ## The timer
 
-The unit `local-ci` (in `config/units.yaml`) runs one pass every 10 minutes. It is rendered only on
-the heart. To seat it there:
+The unit `local-ci` (in `config/units.yaml`) runs one pass every 10 minutes. Off the heart, that pass judges
+only the repos whose `host` names the machine. To seat it:
 
 ```bash
 bin/engine/units.sh write local-ci
@@ -119,3 +122,4 @@ Test: `bin/forge/tests/test_local_ci.sh` and `bin/agents/tests/test_pr_seal_loca
   non-private repository is refused and a fork head skipped (the head's code runs on this host), that a
   stopped pass gives its lock back and leaves, and its command examples name gates that exist
   (`guards.sh --base origin/main`, `ci-verify.sh`) instead of names from another repository.
+- **2026-12-14** — Eindri plans-410-425: `host:` per repo, and the unit may be seated off the heart (plan 418).
