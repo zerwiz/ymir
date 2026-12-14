@@ -47,6 +47,8 @@
 # Env: BROKK_HOME / BROKK_STATE_OVERRIDE / BROKK_ROOT_OVERRIDE (as seat-reap.sh).
 # Exit: 0 measured (a refusal is a ROW, never a failed run), 2 usage.
 set -u
+# the gh this door calls reaches whichever forge serves the repository (bin/forge/forge-lib.sh)
+_fl="$(dirname "${BASH_SOURCE[0]}")/../forge/forge-lib.sh"; [ -r "$_fl" ] && . "$_fl"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="${BROKK_ROOT_OVERRIDE:-$(CDPATH='' cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do [ "$PWD" = / ] && break; cd ..; done; pwd)}"
@@ -232,13 +234,12 @@ unpushed_count() {  # <path> <branch> -> commits on no remote
   git -C "$p" rev-list --count HEAD --not --remotes 2>/dev/null || printf '%s' '-'
 }
 
-repo_slug() {  # <path> -> owner/repo for a GitHub remote, or - (never an empty field)
+repo_slug() {  # <path> -> owner/repo of a forge remote, or - (never an empty field)
   local url
   url="$(git -C "$1" remote get-url origin 2>/dev/null)" || { printf '%s' '-'; return 0; }
-  case "$url" in
-    *github.com*) printf '%s' "$(printf '%s' "$url" | sed -E 's#.*github\.com(:[0-9]+)?[:/]##; s#\.git$##')" ;;
-    *) printf '%s' '-' ;;
-  esac
+  url="$(printf '%s' "$url" | sed -nE 's#^([a-z+]+://([^@/]+@)?[^/]+/|([^@/]+@)?[^/:]{2,}:)([^/]+/[^/]+)/?$#\4#p')"
+  url="${url%.git}"
+  printf '%s' "${url:--}"
 }
 
 # ── the PR face: GitHub is asked, `git merge-tree` never is ───────────────────

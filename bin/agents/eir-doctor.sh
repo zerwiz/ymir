@@ -168,7 +168,7 @@ surface_detail_skip() {
 }
 
 # Each surface: `s_<name>` = healthy? (exit 0), `f_<name>` = the repair.
-SURFACES=(floors seatpaths hooks renewal packaging herdr a2abridge agentroad hermes snotra voice council sessrumnir bilskirnir apps hnoss shells graphics well memory mail unitdrift mcp browser huginn harness pidoor pirun claudehooks opencode arm armpin runtimepin roddhelm lock gates gatepack migrations hoard autoboot vault vaultkeys ward seats seatreap models nornir)
+SURFACES=(floors tea seatpaths hooks renewal packaging herdr a2abridge agentroad hermes snotra voice council sessrumnir bilskirnir apps hnoss shells graphics well memory mail unitdrift mcp browser huginn harness pidoor pirun claudehooks opencode arm armpin runtimepin roddhelm lock gates gatepack migrations hoard autoboot vault vaultkeys ward seats seatreap models nornir)
 
 # ── the register (plan 278): config/surfaces.yaml names the surfaces, their roles and their risk class ──
 # The array above is the FALLBACK, kept until every seat carries the register. Without the register every
@@ -311,6 +311,8 @@ s_packaging() { [ -x "$SCRIPT_DIR/../gates/guards/packaging-guard.sh" ] && "$SCR
 
 s_floors()    { [ -x "$SCRIPT_DIR/../engine/prereq-ensure.sh" ] && "$SCRIPT_DIR/../engine/prereq-ensure.sh" status >/dev/null 2>&1; }
 f_floors()    { "$SCRIPT_DIR/../engine/prereq-ensure.sh" ensure --install >/dev/null 2>&1; }
+s_tea()       { python3 -I "$SCRIPT_DIR/../engine/tea_ensure.py" status >/dev/null 2>&1; }
+f_tea()       { python3 -I "$SCRIPT_DIR/../engine/tea_ensure.py" ensure >/dev/null 2>&1; }
 s_herdr()     { [ -x "$SCRIPT_DIR/../seat/herdr-ensure.sh" ] && "$SCRIPT_DIR/../seat/herdr-ensure.sh" status >/dev/null 2>&1; }
 f_herdr()     { "$SCRIPT_DIR/../seat/herdr-ensure.sh" ensure --install >/dev/null 2>&1; }
 # a2abridge (plan 278, proved 2026-11-12): `a2abridge-ensure.sh status` always exits 0, so this surface was
@@ -1195,6 +1197,7 @@ f_hoard() {
 # the `arm` surface is the one the plan's proof asks to NAME the arm, 2026-09-27).
 detail() { # <name> -> the command that prints one short fact
   case "$1" in
+    tea)       printf '%s\n' "tea --version 2>/dev/null | head -1" ;;
     floors)    printf '%s\n' "[ -x $SCRIPT_DIR/../engine/prereq-ensure.sh ] && echo 'tool floors'" ;;
     herdr)     printf '%s\n' "have herdr && herdr --version 2>/dev/null | head -1 || { have tmux && tmux -V | sed 's/^/tmux fallback: /' || echo 'no pane backend'; }" ;;
     a2abridge) printf '%s\n' a2abridge_detail ;;
