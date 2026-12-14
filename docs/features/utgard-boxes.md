@@ -47,10 +47,21 @@ bin/forge/utgard.sh box rm myrun --keep-volume   # keep the work, drop the box
 bin/forge/utgard.sh box gc                       # reclaim every box past its TTL
 ```
 
-**Prove the three laws:**
+`rm` refuses while the box holds a commit nobody has pulled home, and `gc` keeps such a box and says so. Pull
+`/box/work` first, or add `--discard` to destroy it on purpose.
+
+**Prove the laws** (no host home, one road out, no credential, no SSH agent, no engine socket, no host path; exit 1
+when one is broken):
 
 ```bash
 bin/forge/utgard.sh box probe
+```
+
+**Ask for a kernel of its own.** A container shares the host's kernel. With `/dev/kvm` and Kata or gVisor registered
+in Docker, a box or a sealed run can have its own; without them it is refused, never quietly a container:
+
+```bash
+bin/forge/utgard.sh box new myrun --isolation microvm
 ```
 
 ## The three seals
@@ -89,6 +100,8 @@ bin/forge/utgard.sh box probe
 
 - **2026-11-06** — Carved. The box, the door, the three seals, and the one firewall rule that is owed before a box can
   reach the rail.
+- **2026-12-14** — plan 402: `rm` guards unpulled commits, the probe proves three more laws and exits 1 on a broken
+  one, and `--isolation microvm`.
 
 ## Added 2026-11-06 — the factory inside, the budget, and the estate
 
