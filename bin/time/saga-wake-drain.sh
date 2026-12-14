@@ -8,7 +8,8 @@
 # Usage: saga-wake-drain.sh [drain [--full]|ack|start|classes]
 #   start    the session start's drain: present, write the ledger, ack, report what was owed
 #   --full   every line, uncollapsed (still in class order) — how a collapsed report is opened
-#   classes  one machine row, `voice=N ask=N report=N`, read-only (the arm extension asks it)
+#   classes  one machine row, `voice=N ask=N report=N`, plus ` critical=N` when a CRITICAL notice waits
+#            (plan 344), read-only (the arm extension asks it)
 #
 # PEOPLE FIRST (plan 328). The queue is presented by CLASS, not by arrival: `voice` (Rödd,
 # the mail desk, Telegram, the operator), then `ask` (an errand's question), then `report`
@@ -94,8 +95,12 @@ for l in lines:
     groups[c].append(shown)
 mode = os.environ.get("WAKE_ORDER_MODE", "present")
 n = {c: len(v) for c, v in groups.items()}
+# PLAN 344: severity is not a class. A CRITICAL notice stays a report, but the watcher must not let it
+# wait for the turn boundary, so it is counted beside the classes (only when there is one).
+CRITICAL = re.compile(r"(?:^|\s)notify \S+ CRITICAL ")
 if mode == "classes":
-    print("voice=%d ask=%d report=%d" % (n["voice"], n["ask"], n["report"]))
+    critical = sum(1 for l in lines if CRITICAL.search(l))
+    print("voice=%d ask=%d report=%d" % (n["voice"], n["ask"], n["report"]) + (" critical=%d" % critical if critical else ""))
     raise SystemExit(0)
 print("S\tvoice %d · ask %d · report %d" % (n["voice"], n["ask"], n["report"]))
 for l in groups["voice"] + groups["ask"]:
