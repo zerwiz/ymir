@@ -61,7 +61,7 @@ ID_ARG="${2:-}"; DRY=0
 # `key<TAB>value` rows so nothing here has to parse YAML a second time.
 reg_rows() {  # <token> <mode:row|records|worktree-block>
   python3 - "$SELF" "$TOKEN" "$1" "$ROOT" <<'PY'
-import os, socket, sys
+import os, socket, subprocess, sys
 import yaml
 
 door_dir, token, mode, tree = sys.argv[1:5]
@@ -140,10 +140,18 @@ else:
             row = p
             how = "registry id"
             path = clone_of(p)
+            git = p.get("git") or {}
+            if not path and os.environ.get("PT_CLONE") == "1" and (git.get("url") or (git.get("owner") and git.get("repo"))):
+                # plan 346.2: a seat with no clone raises it, on demand, the moment a worker is sent
+                got = subprocess.run([sys.executable, os.path.join(tree, "bin/records/project_clone.py"),
+                                      "clone", str(p.get("id"))], capture_output=True, text=True)
+                sys.stderr.write(got.stderr)
+                path = os.path.realpath(got.stdout.strip().splitlines()[-1]) if got.returncode == 0 else ""
+                p.setdefault("clones", {})[host] = path
             if not path:
                 sys.stderr.write(
                     f'error: project {p.get("id")} is in the registry but has no clone on {host}\n'
-                    f'help: add clones.{host} to its row in {reg}, or pass the path directly\n')
+                    f'help: bin/records/projects.sh clone {p.get("id")} — or add clones.{host} to its row in {reg}\n')
                 raise SystemExit(1)
             break
     if row is None and os.path.isdir(os.path.expanduser(token)):
@@ -237,7 +245,10 @@ case "$ACTION" in
 
   worktree)
     [ -n "$ID_ARG" ] || { printf 'error: worktree needs an errand id\nhelp: project-target.sh worktree <project> <errand-id>\n' >&2; exit 2; }
+    # a real seating clones a project this seat lacks; a dry run never writes
+    [ "$DRY" = 1 ] || export PT_CLONE=1
     read_row row
+    unset PT_CLONE
     [ -n "${R[path]:-}" ] && [ -d "${R[path]:-}" ] || {
       printf 'error: %s does not resolve to a directory on this machine — nothing to make a worktree in\n' "$TOKEN" >&2
       exit 1; }
