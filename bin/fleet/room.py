@@ -338,8 +338,8 @@ def fleet(home, fresh=False):
 
 def best_elsewhere(doc, me, heavy=False):
     key = "heavy_state" if heavy else "state"
-    pick = [c for c in doc["machines"] if c["host"] != me and c[key] == "room"]
-    pick.sort(key=lambda c: -((c["free_cores"] or 0) / (c.get("cores") or 1)))
+    pick = [c for c in doc["machines"] if c.get("host") != me and c.get(key, c.get("state")) == "room"]
+    pick.sort(key=lambda c: -((c.get("free_cores") or 0) / (c.get("cores") or 1)))
     return pick[0] if pick else None
 
 
@@ -425,7 +425,7 @@ def toon_machines(cards):
         k = (c.get("agents") or {}).get("by_kind") or {}
         ag = f"{c['workers']} workers ({k.get('cloudroom', 0)} cloudroom, {k.get('ymir', 0)} ymir) + {k.get('other', 0)} other"
         print("  " + ",".join(q(x) for x in (
-            c["host"], c["state"], c["cores"], c["free_cores"], (c.get("load") or {}).get("5m"), c.get("temp_c"),
+            c.get("host"), c.get("state"), c.get("cores"), c.get("free_cores"), (c.get("load") or {}).get("5m"), c.get("temp_c"),
             gb((c.get("memory") or {}).get("available_mb")), (c.get("swap") or {}).get("used_pct"), gpu, ag,
             c["budget"] if c["budget"] else "unset", c["slots_left"] if c["slots_left"] is not None else "-")))
     for c in cards:
@@ -498,7 +498,7 @@ def main(argv):
             alt = best_elsewhere(fleet(home), me, heavy)
             result["elsewhere"] = alt["host"] if alt else None
             result["elsewhere_slots"] = alt["slots_left"] if alt else None
-            result["elsewhere_free_cores"] = (alt["free_cores"] or 0) if alt else None
+            result["elsewhere_free_cores"] = (alt.get("free_cores") or 0) if alt else None
         if js:
             print(json.dumps(result))
         else:
