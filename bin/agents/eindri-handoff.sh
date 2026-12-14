@@ -85,6 +85,35 @@ mark_seat_done() {  # <meta> — seat_state=done and state=done, added when the 
   done
 }
 
+# The idle grace of the silent-finish detector: a stamp per seat, written at the first idle sample and removed
+# by any working sample, so the grace is continuous, never one glance. The seat's own status record speaks too:
+# a record written inside the grace is a worker that is still talking.
+SILENT_GRACE="${EINDRI_SILENT_GRACE:-1800}"
+case "$SILENT_GRACE" in ''|*[!0-9]*) SILENT_GRACE=1800 ;; esac
+IDLE_DIR="$STATE/.handoff-idle"
+
+idle_age() {  # <id> -> 0 when the seat has been idle (and its record quiet) for the whole grace
+  local id=$1 now since="" st_m
+  now="$(date +%s)"
+  if [ -r "$IDLE_DIR/$id" ]; then read -r since <"$IDLE_DIR/$id" 2>/dev/null || since=""; fi
+  case "$since" in ''|*[!0-9]*)
+    mkdir -p "$IDLE_DIR" 2>/dev/null; printf '%s\n' "$now" >"$IDLE_DIR/$id" 2>/dev/null
+    return 1 ;;
+  esac
+  # A stamp older than the seat's own meta belongs to an EARLIER seat under the same id (review ids repeat per PR):
+  # a re-seated worker starts its grace afresh, never inherits the last one's idle time (#1274 judge, item 1).
+  if [ -f "$STATE/$id.meta" ]; then
+    local m_m; m_m="$(stat -c %Y "$STATE/$id.meta" 2>/dev/null || stat -f %m "$STATE/$id.meta" 2>/dev/null || echo 0)"
+    if [ "$since" -lt "$m_m" ]; then printf '%s\n' "$now" >"$IDLE_DIR/$id" 2>/dev/null; return 1; fi
+  fi
+  [ $(( now - since )) -ge "$SILENT_GRACE" ] || return 1
+  if [ -f "$STATE/$id.status" ]; then
+    st_m="$(stat -c %Y "$STATE/$id.status" 2>/dev/null || stat -f %m "$STATE/$id.status" 2>/dev/null || echo 0)"
+    [ $(( now - st_m )) -ge "$SILENT_GRACE" ] || return 1
+  fi
+  return 0
+}
+
 finished_silently() {  # prints "<id>	<commits>	<pane>" for each silent finish
   local st id meta wt pane commits panes=""
   command -v herdr >/dev/null 2>&1 || return 0
@@ -94,7 +123,7 @@ finished_silently() {  # prints "<id>	<commits>	<pane>" for each silent finish
     # the meta carries `seat_state` (unknown|working|done|failed) and `window` (the pane),
     # NOT `state`/`pane` — a detector reading the wrong keys finds nothing and says nothing
     st="$(meta_get "$meta" seat_state)"
-    case "$st" in done|failed|needs-decision) continue ;; esac
+    case "$st" in done|failed|needs-decision) rm -f "$IDLE_DIR/$id" 2>/dev/null; continue ;; esac   # a settled seat leaves no stamp
     wt="$(meta_get "$meta" worktree)"
     [ -n "$wt" ] && [ -d "$wt" ] || continue
     pane="$(meta_get "$meta" window pane)"
@@ -114,8 +143,17 @@ for a in (d.get("result") or {}).get("agents") or []:
     while IFS=$'\t' read -r _p _s; do [ "$_p" = "$pane" ] && { pane_status="$_s"; break; }; done <<<"$panes"
     case "$pane_status" in
       done|idle|"") ;;
-      *) continue ;;
+      *) [ -e "$IDLE_DIR/$id" ] && rm -f "$IDLE_DIR/$id" 2>/dev/null   # a working sample resets the grace
+         continue ;;
     esac
+    # ONE IDLE SAMPLE IS NOT A FINISH (2026-12-14, problem P-0034). Claude Code reads `idle` right after it is
+    # seated, between turns, while it waits on a background task or on the governor. The sweep filed every such
+    # sample as "finished without a terminal word", and the tab reaper then closed the seat on that stub: five
+    # live workers in a row on one machine. An idle pane now counts only after it has stayed idle, sample after
+    # sample, for the grace (EINDRI_SILENT_GRACE, default 1800 s), and its status record has not moved inside it.
+    if [ "$pane_status" = idle ] && [ "$SILENT_GRACE" -gt 0 ]; then
+      idle_age "$id" || continue
+    fi
     commits="$(git -C "$wt" rev-list --count origin/main..HEAD 2>/dev/null || echo 0)"
     printf '%s\t%s\t%s\t%s\n' "$id" "$commits" "$pane" "$pane_status"
   done
@@ -146,7 +184,12 @@ deliver() {  # <kind> <name> <path>
     QUESTION) wake_kind=question; wclass=ask
               line="eindri $name QUESTION: $path — answer with bin/agents/eindri-answer.sh $name \"…\" (handoff failsafe)" ;;
     *)        wake_kind=report
-              line="eindri $name reported: report filed at $path (handoff failsafe)" ;;
+              if grep -q '^stub: ' "$path" 2>/dev/null; then
+                # the sweep's own guess: the worker said nothing. The helm is woken to look; the seat stays open.
+                line="eindri $name went silent: no terminal word, idle past the grace — stub at $path; the seat is left open, look at it (handoff failsafe)"
+              else
+                line="eindri $name reported: report filed at $path (handoff failsafe)"
+              fi ;;
   esac
   eindri_queue_wake "$line" "$wclass"
   eindri_mark_delivered "$name" "$wake_kind"
@@ -206,6 +249,7 @@ case "$ACTION" in
             else
               {
                 printf '# %s — REVIEW ENDED WITHOUT A VERDICT\n\n' "$sid"
+                printf 'stub: eindri-handoff sweep — not the worker'"'"'s report\n\n'
                 printf 'no verdict: the review seat went idle and left neither a verdict line nor a REVIEW.md / REPORT.md.\n\n'
                 printf -- '- pane: %s (agent status: %s)\n' "$spane" "$sstate"
                 printf -- '- commits ahead of origin/main: %s (a reviewer commits nothing; this is not the cause)\n' "$scommits"
@@ -216,11 +260,15 @@ case "$ACTION" in
             fi
           fi
           mark_seat_done "$STATE/$sid.meta"
+          rm -f "$IDLE_DIR/$sid" 2>/dev/null   # a review settled with no verdict leaves no stamp for the next seat of this id
           continue ;;
       esac
       if [ ! -f "$report" ]; then
         {
           printf '# %s — finished without a terminal word\n\n' "$sid"
+          # The mark the audit reads: this file is the SWEEP's guess, never the worker's report, and a seat is
+          # never closed on it (bin/seat/seat-audit.sh report_for skips a `stub:` file).
+          printf 'stub: eindri-handoff sweep — not the worker'"'"'s report\n\n'
           printf -- '- pane: %s (agent status: %s)\n' "$spane" "$sstate"
           printf -- '- commits ahead of origin/main: %s\n' "$scommits"
           printf -- '- detected by: eindri-handoff.sh sweep (the arm cycle)\n'
@@ -228,6 +276,7 @@ case "$ACTION" in
         } >"$report" 2>/dev/null || continue
       fi
       mark_seat_done "$STATE/$sid.meta"
+      [ -e "$IDLE_DIR/$sid" ] && rm -f "$IDLE_DIR/$sid" 2>/dev/null
     done < <(finished_silently)
 
     # The SECOND and THIRD questions are slow (liveness reads every pane, the seal
