@@ -26,3 +26,7 @@ A worker says it is done and its seat is still open.
 
 - Work that is only local is not done: push it or say why not.
 - Keep the seat when in doubt.
+
+## CHANGE LOG
+
+- 2026-12-14 — written for plan 362 (errand plans-362-377).

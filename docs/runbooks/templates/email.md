@@ -26,3 +26,7 @@ Somebody outside the house must be mailed.
 
 - A dead grant: `bin/mail/connect.sh google --check`, then sign in again.
 - Refused by the gate: read its reason and fix the draft, never the gate.
+
+## CHANGE LOG
+
+- 2026-12-14 — written for plan 362 (errand plans-362-377).

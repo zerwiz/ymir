@@ -28,3 +28,7 @@ A version of the package must go out.
 
 - A published version is never reused. Fix forward with the next patch.
 - If the token was shown anywhere, rotate it.
+
+## CHANGE LOG
+
+- 2026-12-14 — written for plan 362 (errand plans-362-377).

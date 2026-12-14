@@ -28,3 +28,7 @@ A machine is lost, or its data is damaged.
 
 - Do not overwrite the only copy. Copy it aside first.
 - Tell the operator what is lost and since when.
+
+## CHANGE LOG
+
+- 2026-12-14 — written for plan 362 (errand plans-362-377).

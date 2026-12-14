@@ -27,3 +27,7 @@ Many pull requests wait and must reach main safely.
 
 - A red check is mended at most three times, then asked about.
 - Never merge past a red, held or draft pull request.
+
+## CHANGE LOG
+
+- 2026-12-14 — written for plan 362 (errand plans-362-377).

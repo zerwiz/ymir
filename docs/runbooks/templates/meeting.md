@@ -27,3 +27,7 @@ A meeting happened or is about to.
 
 - No transcript: write the record from notes and say that it is from notes.
 - An action with no owner goes to a list, not the register.
+
+## CHANGE LOG
+
+- 2026-12-14 — written for plan 362 (errand plans-362-377).

@@ -28,3 +28,7 @@ A merged change must reach a running system.
 
 - Switch back: `bin/engine/release.sh flip <last good sha>`.
 - Write what failed in a fix note before trying again.
+
+## CHANGE LOG
+
+- 2026-12-14 — written for plan 362 (errand plans-362-377).

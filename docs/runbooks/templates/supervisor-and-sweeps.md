@@ -25,3 +25,7 @@ The clocks that watch the fleet and the public repository need reading.
 ## If it fails
 
 - A finding is never silenced by editing the gate. Fix what it found.
+
+## CHANGE LOG
+
+- 2026-12-14 — written for plan 362 (errand plans-362-377).

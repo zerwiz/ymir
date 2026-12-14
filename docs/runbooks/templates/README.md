@@ -15,3 +15,7 @@ there: hosts, names and addresses never come back to this repository.
 | [Land every open pull request](pr-sweep.md) | Many pull requests wait to reach main. |
 | [Retire a finished agent](retiring-agents.md) | A worker says it is done and its seat is still open. |
 | [The supervisor and the sweeps](supervisor-and-sweeps.md) | The clocks that watch the fleet and the public repository. |
+
+## CHANGE LOG
+
+- 2026-12-14 — written for plan 362 (errand plans-362-377).

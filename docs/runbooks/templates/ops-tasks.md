@@ -25,3 +25,7 @@ The weekly and monthly care of a home.
 ## If it fails
 
 - A job failed: read its row in the clock's log, fix it, then run it once by hand.
+
+## CHANGE LOG
+
+- 2026-12-14 — written for plan 362 (errand plans-362-377).

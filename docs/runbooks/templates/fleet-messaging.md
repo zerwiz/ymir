@@ -25,3 +25,7 @@ An agent on one machine must reach an agent on another.
 
 - The machine is unreachable: say so, and do not retry in a loop.
 - Never type into another pane by hand.
+
+## CHANGE LOG
+
+- 2026-12-14 — written for plan 362 (errand plans-362-377).
