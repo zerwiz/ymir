@@ -238,6 +238,74 @@ def _who_from_letter(path: Path) -> str:
     return ""
 
 
+# ── closing an owed row ───────────────────────────────────────────────────────
+# A shelf file is never deleted or edited. What makes it stop counting is a row in the home's
+# comms/owed-closed.jsonl (append-only), which travels to every machine with the home.
+
+CLOSE_WHY = ("sent", "superseded", "not-a-letter", "test-fixture", "dropped")
+
+
+def closed_record() -> Path:
+    return comms_dir() / "owed-closed.jsonl"
+
+
+def closed_rows() -> dict[str, dict]:
+    """path → the standing closure; the newest row for a path wins, a reopen removes it."""
+    standing: dict[str, dict] = {}
+    try:
+        lines = closed_record().read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return standing
+    for line in lines:
+        try:
+            row = json.loads(line)
+            path = row["path"]
+        except (ValueError, KeyError, TypeError):
+            continue
+        if row.get("action") == "reopen":
+            standing.pop(path, None)
+        else:
+            standing[path] = row
+    return standing
+
+
+def _sha(path: Path) -> str:
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return ""
+
+
+def _is_closed(closed: dict, key: str, file: Path | None = None) -> bool:
+    """A closure names the bytes it closed: a letter rewritten since is owed again."""
+    row = closed.get(key)
+    if not row:
+        return False
+    return not (row.get("sha256") and file is not None and _sha(file) != row["sha256"])
+
+
+def mark_owed(path: str, action: str, why: str = "", evidence: str = "", sha256: str = "",
+              by: str = "house") -> dict:
+    """Append one close or reopen row. ValueError says what was refused."""
+    if not (path.startswith("gmail:") or any(path.startswith(rel + "/") for _, rel in OWED_SHELVES)):
+        raise ValueError("not an owed path: give the path column of `comms.sh owed`")
+    if path.startswith("state/notify/approvals/"):
+        raise ValueError("an approval is his decision, not a letter: it closes when he answers it")
+    if action == "close":
+        if why not in CLOSE_WHY:
+            raise ValueError("why must be one of: " + " · ".join(CLOSE_WHY))
+        if not evidence.strip():
+            raise ValueError("a closure names its evidence (--evidence)")
+    row = {"at": now().strftime("%Y-%m-%dT%H:%M:%SZ"), "path": path, "action": action, "by": by}
+    if action == "close":
+        row.update(why=why, evidence=" ".join(evidence.split())[:300],
+                   sha256=sha256 or ("" if path.startswith("gmail:") else _sha(home() / path)))
+    closed_record().parent.mkdir(parents=True, exist_ok=True)
+    with closed_record().open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+    return row
+
+
 def owed(live: bool = True) -> list[dict]:
     """Every thing waiting to be sent, wherever it sits. A letter whose recipient has since
     been sent a mail on the same subject is reported as `sent?` with that mail — the shelf is
@@ -245,6 +313,7 @@ def owed(live: bool = True) -> list[dict]:
     h = home()
     mails = mail_rows()
     idx = person_index(mails)
+    closed = closed_rows()
     out = []
     for shelf, rel in OWED_SHELVES:
         d = h / rel
@@ -266,6 +335,10 @@ def owed(live: bool = True) -> list[dict]:
                 continue
             if shelf == "letters" and f.suffix == ".html" and f.with_suffix(".txt").exists():
                 continue                      # one letter in two dresses is one thing owed
+            if f.name.endswith(".source.md") and (d / (f.name[:-len(".source.md")] + ".txt")).exists():
+                continue                      # …and the source it was rendered from is a third dress
+            if _is_closed(closed, f"{rel}/{f.name}", f):
+                continue
             who = _who_from_letter(f)
             since = dt.datetime.fromtimestamp(f.stat().st_mtime, dt.timezone.utc).strftime("%Y-%m-%d")
             state, evidence = "owed", ""
@@ -276,6 +349,8 @@ def owed(live: bool = True) -> list[dict]:
                         "what": f.stem, "since": since, "state": state, "evidence": evidence})
     if live:
         for d in gmail_drafts():
+            if _is_closed(closed, f"gmail:{d.get('id','')}"):
+                continue
             out.append({"shelf": "gmail-drafts", "path": f"gmail:{d.get('id','')}",
                         "for": d.get("to", "") or "unnamed", "what": (d.get("subject") or "")[:90],
                         "since": (d.get("date") or "")[:16], "state": "owed", "evidence": ""})
@@ -668,6 +743,25 @@ def _answered(mails, thread: str, sender: str, subject: str, at) -> dict | None:
     return None
 
 
+# How the desk closes a conversation that no letter answered: his Done mark, or named evidence.
+# `answered-elsewhere` is left out on purpose: the desk never counts it as a reply.
+DESK_CLOSED = ("done", "document", "meeting", "filing")
+
+
+def desk_closed() -> set[str]:
+    """Thread keys the mail desk holds closed by his mark or by evidence (bin/mail/threads.sh)."""
+    try:
+        out = subprocess.run(["bash", str(ROOT / "bin" / "mail" / "threads.sh"), "--json",
+                              "--store", str(mail_record())], capture_output=True, text=True, timeout=60,
+                             env={**os.environ, "YMIR_HOME": str(home())})
+        threads = json.loads(out.stdout)["threads"]
+        return {t["thread_key"] for t in threads
+                if t.get("lane") == "closed" and t.get("lane_reason") in DESK_CLOSED}
+    except Exception as exc:  # the desk is a second reading; without it the list is longer, never shorter
+        print(f"comms: the desk's closures could not be read ({exc.__class__.__name__})", file=sys.stderr)
+        return set()
+
+
 def owed_conversations(mails, days: float | None = None) -> list[dict]:
     """Every conversation where the last word is theirs, it asks him something, and he has not
     answered — newest first. The same rule the mail index shows as "you owe a reply"."""
@@ -676,7 +770,10 @@ def owed_conversations(mails, days: float | None = None) -> list[dict]:
     for r in mails:
         threads.setdefault(r["thread"] or r["ref"], []).append(r)
     out = []
+    closed = desk_closed()
     for key, rs in threads.items():
+        if key in closed:
+            continue
         real = sorted((r for r in rs if not _is_draft(r["_mail"])), key=lambda r: r["at"])
         if not real or real[-1]["direction"] != "in":
             continue
@@ -1096,6 +1193,16 @@ def main(argv=None) -> int:
     sm.add_argument("--hours", type=float, default=24)
     ow = sub.add_parser("owed")
     ow.add_argument("--offline", action="store_true")
+    ow.add_argument("--closed", action="store_true", help="list the standing closures instead")
+    oc = sub.add_parser("owed-close")
+    oc.add_argument("path")
+    oc.add_argument("--why", required=True, choices=CLOSE_WHY)
+    oc.add_argument("--evidence", required=True)
+    oc.add_argument("--sha256", default="", help="the file's hash, when it lies on another machine")
+    oc.add_argument("--by", default="house")
+    oo = sub.add_parser("owed-reopen")
+    oo.add_argument("path")
+    oo.add_argument("--by", default="house")
     tm = sub.add_parser("todo-matches")
     tm.add_argument("--todo")
     tm.add_argument("--days", type=float, default=14)
@@ -1132,8 +1239,24 @@ def main(argv=None) -> int:
         print(toon("comms_summary", ["channel", "in", "out", "owed"], summary(a.hours)))
         return 0
     if a.cmd == "owed":
-        print(toon("owed", ["shelf", "path", "for", "what", "since", "state", "evidence"],
-                   owed(live=not a.offline)))
+        if a.closed:
+            print(toon("owed_closed", ["path", "why", "at", "by", "evidence"], list(closed_rows().values())))
+            return 0
+        cols = ["shelf", "path", "for", "what", "since", "state", "evidence"]
+        rows = owed(live=not a.offline)
+        print(toon("owed", cols, [o for o in rows if o["state"] != "sent?"]))
+        sent = [o for o in rows if o["state"] == "sent?"]
+        if sent:                        # a letter the record shows as gone is not counted as owed
+            print(toon("likely_sent", cols, sent))
+        return 0
+    if a.cmd in ("owed-close", "owed-reopen"):
+        try:
+            row = (mark_owed(a.path, "close", a.why, a.evidence, a.sha256, a.by) if a.cmd == "owed-close"
+                   else mark_owed(a.path, "reopen", by=a.by))
+        except ValueError as exc:
+            print(f'comms[1]{{error}}:\n  "{exc}"', file=sys.stderr)
+            return 2
+        print(toon("owed_mark", ["path", "action", "at"], [row]))
         return 0
     if a.cmd == "todo-matches":
         tp = Path(a.todo) if a.todo else todo_path()
