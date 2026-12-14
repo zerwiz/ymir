@@ -9,7 +9,7 @@ This page says what stops an automated loop, and how to see why one ended.
 | No progress | A worker that makes the same tool call, with the same arguments, three times in a row is interrupted. Its status says `blocked: no progress` and the helm is woken once. The stall sweep checks this every ten minutes. |
 | Run cap | The judge is seated at most three times for one pull request head. Then the loop ends `escalated`. A fix worker is already limited to three per pull request. |
 | Daily cost cap | The `rework` and `judge` loops may each spend 25 USD a day. Over that, the running worker is interrupted, no new one is seated, and the loop ends `budget`. |
-| One side effect, once | A repeated answer comment, "still red" comment, ticket, release flip or waiting wake is skipped, and says so. |
+| One side effect, once | A repeated answer comment, "still red" comment, ticket, release flip or wake not yet shown is skipped, and says so. |
 
 The merge door (`pr-seal.sh`) and the judge's comment door (`judge-merge.sh`) are not wired to these keys yet.
 
@@ -36,3 +36,4 @@ bin/agents/breaker.sh reset <goal>
 ## CHANGE LOG
 
 - 2026-12-13 — Eindri sindri-plan-304-phase-4: new page, for the breaker of plan 304 phase 4.
+- 2026-12-14 — Eindri rework-1155-on-whynot: a wake is skipped only while no drain has shown it (PR #1155, judge item 1).

@@ -10,7 +10,6 @@ import re
 from typing import Callable, Mapping
 
 from .. import breaker
-from .. import breaker
 from . import mcp
 from .common import ScanError, environment
 from .store import Store

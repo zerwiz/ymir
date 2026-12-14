@@ -80,10 +80,13 @@ eindri_mark_delivered() {  # <id> <kind>
 eindri_queue_wake() {  # <line> [class]
   local line=$1 wclass=${2:-} d="$EINDRI_STATE"
   mkdir -p "$d" 2>/dev/null || true
-  # IDEMPOTENT WHILE IT WAITS (plan 304 phase 4): the same words still undrained are one wake, not two. The words are
-  # the key and the stamp is not; once the arm drains the queue the same fact may wake again.
+  # IDEMPOTENT WHILE IT WAITS (plan 304 phase 4): the same words not yet shown are one wake, not two. The words are
+  # the key and the stamp is not. A line the last drain presented (.wake-drained) does not count: the coming ack
+  # removes it, so a same-words wake filed between the drain and the ack must be queued or it is lost.
+  local shown="$d/.wake-drained"
+  [ -r "$shown" ] || shown=/dev/null
   if [ -r "$d/.wake-queue" ] && W="$line" awk -F'\t' '{ t=$1; sub(/^[0-9-]+ [0-9:]+( [A-Za-z0-9+-]+)? — /, "", t) }
-       t == ENVIRON["W"] { found=1 } END { exit !found }' "$d/.wake-queue"; then return 0; fi
+       t == ENVIRON["W"] { n += (FILENAME == ARGV[1]) ? 1 : -1 } END { exit !(n > 0) }' "$d/.wake-queue" "$shown"; then return 0; fi
   if command -v sol_stamped >/dev/null 2>&1; then line="$(sol_stamped "$line")"; fi
   case "$wclass" in voice|ask|report) line="$line"$'\t'"class=$wclass" ;; esac
   printf '%s\n' "$line" >>"$d/.wake-queue"
