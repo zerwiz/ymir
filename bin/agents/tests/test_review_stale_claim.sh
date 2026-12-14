@@ -133,6 +133,24 @@ out="$(spine seat-b judge-e h1 3)"
 adopted "a stale claim whose record is unfinished and whose seat is gone is adopted" "$out" 3
 case "$out" in *"no seat stands for it"*) ok "and the spine names the death it saw" ;; *) bad "and the spine names the death it saw" "$out" ;; esac
 
+# A JUDGE THAT NEVER SAT (P-0093, P-0106): this seat's claim, no record and no seat, older than the grace
+export CLAIM_STALE_SECONDS=7200; no_seat
+spine seat-a ghost-review h1 4 >/dev/null
+out="$(spine seat-a judge-f h1 4)"
+refused "an unseated judge's claim inside the grace is NOT released" "$out"
+printf '[]' >"$SEATS_FILE"; stands ghost-review working
+out="$(YMIR_JUDGE_CLAIM_GRACE=0 spine seat-a judge-f h1 4)"
+refused "a claim with no record whose seat stands is NOT released" "$out"
+no_seat
+out="$(YMIR_JUDGE_CLAIM_GRACE=0 spine seat-b judge-f h1 4)"
+refused "another seat's claim is never released here" "$out"
+out="$(YMIR_JUDGE_CLAIM_GRACE=0 spine seat-a judge-f h1 4)"
+adopted "a claim whose judge never seated is released and the judge seated" "$out" 4
+case "$out" in *"it never sat"*) ok "and the spine says why" ;; *) bad "and the spine says why" "$out" ;; esac
+printf 'working: launched\n' >"$STATE/judge-f.status"
+out="$(YMIR_JUDGE_CLAIM_GRACE=0 spine seat-a judge-g h1 4)"
+refused "a claim whose errand has a record is NOT released" "$out"
+
 # smoke only: the strings the spine is known by are still there
 grep -q "is STALE and offered" "$SPAWN" && grep -q -- "--adopt-stale" "$SPAWN" \
   && ok "smoke: the spine still names the stale offer and --adopt-stale" \
