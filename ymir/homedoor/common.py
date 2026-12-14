@@ -86,43 +86,79 @@ class Repo:
         file = self.path / rel
         return self.hash_bytes(rel, file.read_bytes()) if file.is_file() else ABSENT
 
-    # Batched forms of blob / file_hash / attr: one git process for any number of files. A seat holding
-    # thousands of files made ~30,000 git calls per refresh, so every claim took minutes.
-    def blobs(self, commit: str, rels) -> dict[str, str]:
+    # ── the same questions for many paths: one git process each, never one a file ──
+    def blobs(self, commit: str) -> dict[str, str]:
+        """path -> blob for every file of a commit."""
         listed = self.run("ls-tree", "-r", "-z", "--full-tree", commit).stdout.decode()
-        found = {}
-        for row in listed.split("\0"):
-            meta, tab, rel = row.partition("\t")
-            if tab:
-                found[rel] = meta.split()[2]
-        return {rel: found.get(rel, ABSENT) for rel in rels}
+        rows = (row.split("\t", 1) for row in listed.split("\0") if row)
+        return {rel: meta.split()[2] for meta, rel in rows}
 
-    def file_hashes(self, rels) -> dict[str, str]:
-        out = dict.fromkeys(rels, ABSENT)
-        files = [r for r in out if (self.path / r).is_file()]
-        # a name git would read as quoted, or split in two, goes one by one
-        odd = [r for r in files if "\n" in r or r.startswith('"')]
-        plain = [r for r in files if r not in set(odd)]
-        out.update({r: self.file_hash(r) for r in odd})
+    def file_hashes(self, rels: list[str]) -> dict[str, str]:
+        """file_hash for each path."""
+        out = {rel: ABSENT for rel in rels}
+        here = [rel for rel in out if (self.path / rel).is_file()]
+        # git reads one path a line and unquotes a leading quote: those two are asked alone
+        odd = {rel for rel in here if "\n" in rel or rel.startswith('"')}
+        plain = [rel for rel in here if rel not in odd]
         if plain:
-            done = self.run("hash-object", "-w", "--stdin-paths", input="".join(r + "\n" for r in plain).encode())
+            done = self.run("hash-object", "-w", "--stdin-paths", input="".join(f"{r}\n" for r in plain).encode())
             out.update(zip(plain, done.stdout.decode().split()))
+        out.update({rel: self.file_hash(rel) for rel in odd})
         return out
 
-    def attrs(self, name: str, rels) -> dict[str, str]:
-        rels = list(rels)
-        if not rels:
-            return {}
-        done = self.run("check-attr", "-z", "--stdin", name, input="".join(r + "\0" for r in rels).encode())
-        cells = done.stdout.decode().split("\0")
-        return {cells[i]: "" if cells[i + 2] in ("unspecified", "unset") else cells[i + 2]
-                for i in range(0, len(cells) - 2, 3)}
+    def contents(self, blobs: set[str]) -> dict[str, bytes]:
+        """content for each blob."""
+        out = {ABSENT: b""}
+        wanted = sorted(set(blobs) - {ABSENT})
+        if not wanted:
+            return out
+        data = self.run("cat-file", "--batch", input="".join(f"{b}\n" for b in wanted).encode()).stdout
+        at = 0
+        for blob in wanted:
+            end = data.index(b"\n", at)
+            head = data[at:end].split()
+            if len(head) != 3:
+                raise DoorError(f"git cat-file: {blob} is missing from this clone", 503)
+            size = int(head[2])
+            out[blob] = data[end + 1:end + 1 + size]
+            at = end + size + 2
+        return out
+
+    def attrs(self, rels: list[str]) -> dict[str, dict[str, str]]:
+        """The merge and filter attributes of each path, as attr() spells them."""
+        out: dict[str, dict[str, str]] = {rel: {"merge": "", "filter": ""} for rel in rels}
+        if not out:
+            return out
+        fields = self.run("check-attr", "-z", "--stdin", "merge", "filter",
+                          input="".join(f"{r}\0" for r in out).encode()).stdout.decode().split("\0")
+        for rel, name, value in zip(fields[0::3], fields[1::3], fields[2::3]):
+            out[rel][name] = "" if value in ("unspecified", "unset") else value
+        return out
+
+    def no_filter(self, name: str) -> str:
+        """Why this clone cannot run the named clean filter, or ''."""
+        if name and not self.run("config", "--get", f"filter.{name}.clean", check=False).stdout.strip():
+            return f"filter.{name}.clean is not configured"
+        return ""
+
+    def cleaned_all(self, rels: list[str], attrs: dict, hashes: dict[str, str]) -> dict[str, bytes]:
+        """cleaned for each path, from attrs() and file_hashes() of the same paths."""
+        why = {name: self.no_filter(name) for name in {attrs[rel]["filter"] for rel in rels}}
+        for rel in rels:
+            if why[attrs[rel]["filter"]]:
+                raise self.cannot_redact(rel, why[attrs[rel]["filter"]])
+        data = self.contents({hashes[rel] for rel in rels})
+        return {rel: data[hashes[rel]] for rel in rels}
+
+    @staticmethod
+    def cannot_redact(rel: str, why: str) -> DoorError:
+        return DoorError(f"{rel}: this clone cannot redact it ({why}) — run bin/vault/home-sync.sh setup", 503)
 
     def cleaned(self, rel: str) -> bytes:
         """The working file as git would commit it: a redacted path never leaves a seat raw."""
         missing = self.unfiltered(rel)
         if missing:
-            raise DoorError(f"{rel}: this clone cannot redact it ({missing}) — run bin/vault/home-sync.sh setup", 503)
+            raise self.cannot_redact(rel, missing)
         return self.content(self.file_hash(rel))
 
     def attr(self, name: str, rel: str) -> str:
@@ -130,12 +166,7 @@ class Repo:
         return "" if value in ("unspecified", "unset") else value
 
     def unfiltered(self, rel: str) -> str:
-        name = self.attr("filter", rel)
-        if not name:
-            return ""
-        if not self.run("config", "--get", f"filter.{name}.clean", check=False).stdout.strip():
-            return f"filter.{name}.clean is not configured"
-        return ""
+        return self.no_filter(self.attr("filter", rel))
 
     def tracked(self, rel: str) -> bool:
         return self.ok("ls-files", "--error-unmatch", "--", rel)
@@ -166,14 +197,10 @@ def plaintext_secret_path(rel: str) -> bool:
     return rel.startswith("hodd/secrets/") and not rel.endswith(".age")
 
 
-def is_append_only(repo: Repo, rel: str) -> bool:
-    return any(fnmatch.fnmatchcase(rel, p) for p in APPEND_PATTERNS) or repo.attr("merge", rel) == "union"
-
-
-def append_only(repo: Repo, rels) -> set[str]:
-    """is_append_only for many files at once."""
-    named = {r for r in rels if any(fnmatch.fnmatchcase(r, p) for p in APPEND_PATTERNS)}
-    return named | {r for r, v in repo.attrs("merge", [r for r in rels if r not in named]).items() if v == "union"}
+def is_append_only(repo: Repo, rel: str, merge: str | None = None) -> bool:
+    """merge: the path's merge attribute, when the caller already asked for many at once."""
+    return (any(fnmatch.fnmatchcase(rel, p) for p in APPEND_PATTERNS)
+            or (repo.attr("merge", rel) if merge is None else merge) == "union")
 
 
 def is_log(rel: str) -> bool:

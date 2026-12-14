@@ -155,8 +155,11 @@ mkdir -p "$STATE"
 # BEFORE the lock and the poll loop, so recovery is never blind and an arm that
 # is refused read-only has still reconciled. Idempotent via the shared ledger
 # (bin/agents/eindri-wake-lib.sh); the cycle sweep below is the steady-state form.
+# A SUCCESSOR owes the extension its ready line first. Both sweeps here took 9-26 s on a loaded box (measured
+# 2026-12-14), past the extension's window, so a successor runs them beside itself (see successor_sweeps).
+SUCCESSOR="${BROKK_WATCH_PREDECESSOR_ARM_PID:-}"
 CATCH_UP=0
-if [ -x "$SCRIPT_DIR/../agents/eindri-handoff.sh" ]; then
+if [ -z "$SUCCESSOR" ] && [ -x "$SCRIPT_DIR/../agents/eindri-handoff.sh" ]; then
   _handoff_out="$(BROKK_STATE_OVERRIDE="$STATE" "$SCRIPT_DIR/../agents/eindri-handoff.sh" sweep 2>/dev/null)" || true
   CATCH_UP="$(printf '%s\n' "$_handoff_out" | sed -n 's/.*"sweep",\([0-9][0-9]*\),.*/\1/p' | head -n1)"
   [ -n "$CATCH_UP" ] || CATCH_UP=0
@@ -171,11 +174,27 @@ fi
 # is exactly the moment the house is observed, and a dead `eindri-*` workspace is
 # something the next hand must not inherit. It is a statement, never a blocker:
 # one TOON row, and a door that cannot answer costs nothing.
-if [ -x "$SCRIPT_DIR/../seat/seat-reap.sh" ]; then
+if [ -z "$SUCCESSOR" ] && [ -x "$SCRIPT_DIR/../seat/seat-reap.sh" ]; then
   _sweep="$(BROKK_HOME="$BROKK_HOME" BROKK_STATE_OVERRIDE="$STATE" \
     bash "$SCRIPT_DIR/../seat/seat-reap.sh" --sweep 2>/dev/null | sed -n '1,3p' || true)"
   [ -n "$_sweep" ] && printf 'sweep: %s\n' "$(printf '%s' "$_sweep" | tr '\n' ' ')"
 fi
+
+# The successor's sweeps: off this client's pipes (a child holding them keeps the extension from seeing the
+# client close), one at a time, under their own name (a subshell would read as a second arm in `ps`), and
+# their words kept in $STATE/.arm.sweep.
+successor_sweeps() {
+  local holder=""
+  holder="$(cat "$STATE/.arm.sweep.pid" 2>/dev/null || true)"
+  case "$holder" in ''|*[!0-9]*) : ;; *) gleipnir_pid_alive "$holder" && return 0 ;; esac
+  # shellcheck disable=SC2016 # expanded by the child from its own arguments
+  bash -c '
+    [ -x "$2/../agents/eindri-handoff.sh" ] && BROKK_STATE_OVERRIDE="$1" "$2/../agents/eindri-handoff.sh" sweep
+    [ -x "$2/../seat/seat-reap.sh" ] && BROKK_HOME="$3" BROKK_STATE_OVERRIDE="$1" bash "$2/../seat/seat-reap.sh" --sweep
+  ' arm-sweeps "$STATE" "$SCRIPT_DIR" "$BROKK_HOME" </dev/null >"$STATE/.arm.sweep" 2>&1 &
+  printf '%s\n' "$!" >"$STATE/.arm.sweep.pid"
+}
+[ -n "$SUCCESSOR" ] && successor_sweeps
 
 # ── the helm ────────────────────────────────────────────────────────────────
 # A live-session contract: enter a VACANT helm (no owner, or an owner verifiably

@@ -18,7 +18,8 @@
 #   voice     whether Rödd's engine answers on :8890
 # A row a machine cannot answer is "none", never guessed. A seat with a tailnet name in the registry is a DECLARED
 # road: when it answers by none it is an alarm (plan 393 P1, RULES/25). A row with no tailnet name (a placeholder
-# such as "localhost" or "unknown") is "none", not probed, and no alarm. A full run writes the measurement to the
+# such as "localhost" or "unknown") is "none", not probed, and no alarm. A seat the registry marks "intermittent"
+# reads "asleep" (with when it was last seen) instead of "none", and is no alarm. A full run writes the measurement to the
 # state shelf (fleet-roads.json; YMIR_FLEET_ROADS_FILE), where the session digest reads it.
 set -u
 ROOT="$(CDPATH='' cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -57,11 +58,12 @@ import json, sys
 d = json.load(open(sys.argv[1])); only = sys.argv[2]
 for name, h in (d.get("hosts") or {}).items():
     if only and name != only: continue
-    print("\x1f".join([name, ",".join(h.get("roles") or []), h.get("user") or "", h.get("tailnet") or ""]))
+    print("\x1f".join([name, ",".join(h.get("roles") or []), h.get("user") or "", h.get("tailnet") or "",
+                    "1" if h.get("intermittent") is True else ""]))
 PY
 # the separator is \x1f, never a tab: read collapses consecutive tabs, so an EMPTY ssh user would shift the
 # tailnet name into its place.
-while IFS=$'\x1f' read -r name roles user tail; do
+while IFS=$'\x1f' read -r name roles user tail _sleeps; do
   (
     out="$TMP/$name"
     if [ "$name" = "$me" ]; then

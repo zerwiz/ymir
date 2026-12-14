@@ -47,7 +47,7 @@ bin[125]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "README.md","plans/tickets/ — the units of work under a validated plan","data","tested","keep",75,-,"-","-"
   "TEMPLATE.md","---","data","wired","keep",5,48,"-","-"
   "TEMPLATE.yaml","areas/TEMPLATE.yaml — what one area's declaration looks like.","data","wired","keep",2,44,"-","-"
-  "__init__.py","'''kitlib — the collaboration kit's modules, imported by scripts/kit.py.'''","tool","tested","migrate → src/ymir_runtime/tests/__init__.py",7,3,"tested","-"
+  "__init__.py","'''kitlib — the collaboration kit's modules, imported by scripts/kit.py.'''","tool","tested","migrate → src/ymir_runtime/dispatch/__init__.py",7,3,"tested","-"
   "a-company-suite.md","---","data","wired","keep",2,123,"-","-"
   "a2a-guard.sh","a2a-guard — a card in the constellation must stay true, and a changed one must still be valid.","tool","wired","keep",4,38,"unproven","-"
   "a2a.md","---","data","wired","keep",4,80,"-","-"
@@ -116,7 +116,7 @@ bin[125]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "new-module-test.sh","new-module-test.sh — a new module arrives with a test, or with a reason it does not need one.","tool","wired","keep",2,31,"unproven","-"
   "node.yaml","project.yaml — the one file every collaboration-kit tool reads (kit {{kit}}).","data","wired","keep",0,55,"-","-"
   "notices.md","---","data","wired","keep",1,52,"-","-"
-  "notify.sh","notify.sh — hand a gate's refusal to whoever should hear it, not only to the terminal that typed the command.","tool","tested","keep",34,38,"tested","-"
+  "notify.sh","notify.sh — hand a gate's refusal to whoever should hear it, not only to the terminal that typed the command.","tool","tested","keep",36,38,"tested","-"
   "plan.md","---","data","tested","keep",13,58,"-","-"
   "plan.md","---","data","tested","keep",13,58,"-","-"
   "platform.py","'''platform — the one place the kit asks the operating system to stop a process.","tool","wired","keep",1,33,"unproven","-"
@@ -143,7 +143,7 @@ bin[125]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "stack.sh","stack.sh — turn an app's development stack on and off; production pieces are never stopped.","tool","wired","keep",4,11,"unproven","-"
   "standardise.py","'''standardise.py — put the collaboration kit into a repository, upgrade an older one, or say what is missing.","tool","wired","keep",3,373,"unproven","own"
   "standardise.sh","standardise.sh — put the collaboration kit into a repository, upgrade an older one, or say what is missing.","tool","wired","keep",5,15,"unproven","forwards"
-  "status.py","'''status.py — the status of every plan, ticket and document in this repository, read from their headers.","tool","wired","migrate → src/ymir_runtime/status.py",10,316,"unproven","-"
+  "status.py","'''status.py — the status of every plan, ticket and document in this repository, read from their headers.","tool","wired","migrate → src/ymir_runtime/status.py",11,316,"unproven","-"
   "test_collab.sh","test_collab.sh — the proofs for bin/collab (Vingólf).","tool","wired","keep",0,150,"unproven","-"
   "test_kit.py","'''test_kit.py — the proofs for kit 2.0.0 (plan 267 K-1…K-13 and RULES/24).","tool","wired","keep",1,715,"unproven","-"
   "test_work.py","'''test_work.py — the proofs for work start/stop/sweep, the stack switch and the deploy door (kit 2.0.0).","tool","wired","keep",1,320,"unproven","-"
@@ -157,6 +157,6 @@ bin[125]{file,does,kind,verdict,disposition,callers,lines,state,help}:
 
 **Tally.** verdict: wired=111, tested=14
 
-**Tally.** disposition: keep=121, migrate → src/ymir_runtime/tests/__init__.py=1, migrate → src/ymir_runtime/status.py=1, migrate → src/ymir_runtime/worktree.py=1, migrate → src/ymir_runtime/sessions/ship.py=1
+**Tally.** disposition: keep=121, migrate → src/ymir_runtime/dispatch/__init__.py=1, migrate → src/ymir_runtime/status.py=1, migrate → src/ymir_runtime/worktree.py=1, migrate → src/ymir_runtime/sessions/ship.py=1
 
 **Tally.** state: -=65, unproven=50, tested=6, copy=2, no-caller=2

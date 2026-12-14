@@ -39,6 +39,13 @@ describe('the fleet views wear the house cloth', () => {
     }
   });
 
+  test('a sleeping seat is muted with its why, never drawn with the ok mark', () => {
+    const cell = SRC.split('function RoadCell')[1].split('\n}\n')[0];
+    expect(cell).toContain(`road.kind === 'asleep' ? <span className="muted">— asleep</span>`);
+    expect(cell).toContain(`road.kind === 'none' || road.kind === 'asleep') && road.why`);
+    expect(SRC).toContain('<RoadCell road={s.road} declared={s.declared} />');
+  });
+
   test('an unread value is drawn as unmeasured, never as 0', () => {
     expect(SRC).toContain("const UN = 'unmeasured'");
     expect(SRC.match(/(\?\?|\|\|)\s*0\b/g) ?? []).toEqual([]);
