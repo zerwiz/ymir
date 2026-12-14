@@ -12,6 +12,12 @@ _loud="$(dirname "${BASH_SOURCE[0]}")/loud-stop.sh"
 [ -r "$_loud" ] || _loud="$(dirname "${BASH_SOURCE[0]}")/../../../../bin/gates/loud-stop.sh"
 [ -r "$_loud" ] || _loud=/dev/null
 . "$_loud" "snotra-detect.sh" snotra  # loud-stop.sh
+# plan 389: a stop says where. Beside this file in the flat ~/.fleet copy, under bin/gates/ in the tree.
+_ls="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+[ -r "$_ls/loud-stop.sh" ] || _ls="$_ls/../../../../bin/gates"
+if [ -r "$_ls/loud-stop.sh" ]; then
+  . "$_ls/loud-stop.sh" "snotra-detect.sh" snotra
+fi
 # The 'RETIRED SHIM' guard that used to sit here computed its target as $_d/../../../
 # — three levels up from systems/snotra/services/ear, which is <repo>/systems, not the
 # repo root — so it always found nothing and exited 127. Copied here by the move from

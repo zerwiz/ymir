@@ -15,6 +15,12 @@ _loud="$(dirname "${BASH_SOURCE[0]}")/loud-stop.sh"
 [ -r "$_loud" ] || _loud="$(dirname "${BASH_SOURCE[0]}")/../../../../bin/gates/loud-stop.sh"
 [ -r "$_loud" ] || _loud=/dev/null
 . "$_loud" "snotra-live.sh" snotra  # loud-stop.sh
+# plan 389: a stop says where. Beside this file in the flat ~/.fleet copy, under bin/gates/ in the tree.
+_ls="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+[ -r "$_ls/loud-stop.sh" ] || _ls="$_ls/../../../../bin/gates"
+if [ -r "$_ls/loud-stop.sh" ]; then
+  . "$_ls/loud-stop.sh" "snotra-live.sh" snotra
+fi
 # the bash floor (RULES/05): macOS ships bash 3.2 — re-run under bash >= 4, or say how to get one
 [ "${BASH_VERSINFO[0]:-0}" -ge 4 ] || { . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../../bin/fleet/ymir-platform.sh" && ymir_bash_floor "$@"; }
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
