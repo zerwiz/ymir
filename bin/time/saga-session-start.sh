@@ -310,8 +310,12 @@ SEC_LANDING() {
   else
     printf 'landing: bin/time/saga-land-warnings.sh absent — branches with no PR and commits on no remote are unseen\n'
   fi
-  # The fleet's project ledger (hodd/identity/project-copies/): silent unless a copy here holds unpushed or
-  # uncommitted work nobody claims, or a disk is under the law. Reads the ledger only; the daily scan writes it.
+}
+
+# The fleet's project ledger (hodd/identity/project-copies/): silent unless a copy here holds unpushed or uncommitted
+# work nobody claims, or a disk is under the law. Reads the ledger only; the daily scan writes it. A section, not a
+# head line: the head has a budget (judge of #1157, 2026-12-14).
+SEC_COPIES() {
   if [ -f "$SCRIPT_DIR/../records/project_copies.py" ]; then
     timeout 10 python3 "$SCRIPT_DIR/../records/project_copies.py" digest 2>/dev/null || true
   fi
@@ -425,11 +429,11 @@ SEC_NEXT() {
   printf 'Ascend Hlidskjalf as Brokk. Address the Allfather. Read once; act.\n'
 }
 
-SECTIONS="lock bootstrap wake seats supervision todos agents update fleet landing context clock today recall skills models assets tools cron liveness next"
+SECTIONS="lock bootstrap wake seats supervision todos agents update fleet landing copies context clock today recall skills models assets tools cron liveness next"
 
 SEC_NAME() {  # <name> -> the function
   case "$1" in
-    lock) SEC_LOCK ;; bootstrap) SEC_BOOTSTRAP ;; wake) SEC_WAKE ;; seats) SEC_SEATS ;; landing) SEC_LANDING ;;
+    lock) SEC_LOCK ;; bootstrap) SEC_BOOTSTRAP ;; wake) SEC_WAKE ;; seats) SEC_SEATS ;; landing) SEC_LANDING ;; copies) SEC_COPIES ;;
     supervision) SEC_SUPERVISION ;; todos) SEC_TODOS ;; agents) SEC_AGENTS ;; update) SEC_UPDATE ;;
     fleet) SEC_FLEET ;; context) SEC_CONTEXT ;; clock) SEC_CLOCK ;; today) SEC_TODAY ;;
     recall) SEC_RECALL ;; skills) SEC_SKILLS ;; models) SEC_MODELS ;; assets) SEC_ASSETS ;;
@@ -449,6 +453,7 @@ SEC_DESCR() {  # <name> -> one line: what it answers
     agents)      printf 'every agent process on this machine, every herdr pane, every stale errand pane' ;;
     update)      printf 'whether a newer Ymir stands on npm (one cached lookup a day)' ;;
     fleet)       printf 'Eindri task records, open forge orders, fleet metadata' ;;
+    copies)      printf "the project ledger's digest: unclaimed unpushed or uncommitted copies here, a disk under the law" ;;
     context)     printf 'the operator contract, the project registry, the learnings, the HOOD map (the long read)' ;;
     clock)       printf 'now, in the house zone and UTC, with the stamp the logs use' ;;
     today)       printf "today's log — the work already forged this day" ;;

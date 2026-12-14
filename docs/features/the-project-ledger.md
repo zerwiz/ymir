@@ -85,7 +85,11 @@ In this order, and only with `--apply`:
    request is opened. A copy whose work was rescued is not rescued again until it changes. Other local branches with
    unpushed commits are pushed as `cleanup/<date>-<machine>-<branch>`, never onto their own names. Merging follows
    the project's `delivery:` rule; clean never merges. A copy of no registered project (a tool's cache clone, say)
-   is never pushed anywhere: it is named and kept.
+   is never pushed anywhere: it is named and kept. A **confidential** project's copy is never rescued: its work stays
+   on disk and the plan says so (RULES/15). When the project's remote is not measured **private**
+   (`handling.visibility` is `public`, unmeasured or absent), the branch is `cleanup/<date>` and the commit, the
+   title and the body say "a fleet machine", never the machine's name. Only changes to files git already tracks are
+   carried; untracked files are held back and left on disk.
 2. **Delete** what is `safe-to-delete`, checked again just before: a worktree through `git worktree remove` and
    `git branch -d` (never `-D`), a scratch clone by removal. A copy that holds a claimed or unpushed copy inside it,
    the folder you stand in, the runtime, the home, a worktree whose Cloudroom thread is still open, Cloudroom's own
@@ -122,3 +126,4 @@ In this order, and only with `--apply`:
 
 - **2026-12-13** — the project-ledger worker, for the operator: written with the ledger ("a registry that all
   workers use and keep updated").
+- **2026-12-14** — the heart's PR loop (judge of #1157): a confidential project's copy is never rescued, and a remote not known private gets no machine name and no untracked file.

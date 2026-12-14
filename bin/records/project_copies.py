@@ -274,6 +274,14 @@ class Registry:
         return c if c else "unknown"
 
     @staticmethod
+    def known_private(p: dict | None) -> bool:
+        """True only when the forge was measured to keep the project's remote private (`handling.visibility`). Public,
+        unmeasured or absent all read as NOT private: the rescue then names no machine and pushes no untracked file."""
+        vis = (((p or {}).get("handling") or {}).get("visibility") or {})
+        v = str(vis.get("value") if isinstance(vis, dict) else vis).strip().lower()
+        return v in ("private", "internal")
+
+    @staticmethod
     def confidential(p: dict | None) -> bool:
         if not p:
             return False
@@ -1211,8 +1219,9 @@ def secret_name(f: str) -> bool:
     return any(fnmatch.fnmatch(b.lower(), p) for p in SECRET_NAMES)
 
 
-def rescue_files(path: str) -> tuple[list[str], list[str]]:
-    """Files of the uncommitted work that may be committed, and those held back (secrets, big files)."""
+def rescue_files(path: str, untracked: bool = True) -> tuple[list[str], list[str]]:
+    """Files of the uncommitted work that may be committed, and those held back (secrets, big files, and untracked
+    files when `untracked` is False: a remote not known to be private gets only changes to files git already tracks)."""
     rc, out = git(path, "status", "--porcelain=v1", "-z", "-uall", timeout=120)
     take, skip = [], []
     ents = out.split("\0")
@@ -1228,6 +1237,9 @@ def rescue_files(path: str) -> tuple[list[str], list[str]]:
         full = os.path.join(path, f)
         if secret_name(f):
             skip.append(f"{f} (secret-shaped name)")
+            continue
+        if st == "??" and not untracked:
+            skip.append(f"{f} (untracked; the remote is not known private)")
             continue
         if os.path.isfile(full):
             try:
@@ -1336,8 +1348,12 @@ def rescue(r: dict, machine: str, reg: Registry, apply: bool, out: list[str]) ->
     that commit. The copy's working tree, index and current branch stay exactly as they were."""
     path = r["path"]
     date = now().strftime("%Y-%m-%d")
-    take, skip = rescue_files(path) if (r.get("dirty") or 0) else ([], [])
     proj = reg.by_id.get(r.get("project") or "")
+    # A remote not measured private may be public: the branch, the commit, the PR's title and body name no machine
+    # (RULES/04), and untracked files stay on disk; only changes to tracked files are carried (judge of #1157).
+    private = reg.known_private(proj)
+    where = machine if private else "a fleet machine"
+    take, skip = rescue_files(path, untracked=private) if (r.get("dirty") or 0) else ([], [])
     rule = str((proj or {}).get("delivery") or "operator-merges")
     remote_name, remote_url = push_remote(path, proj)
     if not remote_name:
@@ -1347,7 +1363,7 @@ def rescue(r: dict, machine: str, reg: Registry, apply: bool, out: list[str]) ->
         return False
     if (r.get("stashes") or 0):
         out.append(f"note    {path} — {r['stashes']} stash(es) are not pushed by the rescue; it stays kept")
-    branch = f"cleanup/{date}-{machine}"
+    branch = f"cleanup/{date}-{machine}" if private else f"cleanup/{date}"
     plan = f"rescue  {path} → {branch}[-<name>]: {len(take)} file(s), {r.get('unpushed') or 0} unpushed commit(s), PR (merge: {rule})"
     if skip:
         plan += f"; held back: {', '.join(skip[:5])}{' …' if len(skip) > 5 else ''}"
@@ -1373,7 +1389,7 @@ def rescue(r: dict, machine: str, reg: Registry, apply: bool, out: list[str]) ->
             ok = (not head or git(path, "read-tree", head, env=env)[0] == 0) and \
                  git(path, "add", "-A", "--", *take, env=env, timeout=300)[0] == 0
             tree = git(path, "write-tree", env=env)[1].strip() if ok else ""
-            args = ["commit-tree", tree, "-m", f"cleanup: rescue uncommitted work from {machine} ({date})"]
+            args = ["commit-tree", tree, "-m", f"cleanup: rescue uncommitted work from {where} ({date})"]
             if head:
                 args[2:2] = ["-p", head]
             sha = git(path, *args, timeout=60)[1].strip() if tree else ""
@@ -1409,13 +1425,13 @@ def rescue(r: dict, machine: str, reg: Registry, apply: bool, out: list[str]) ->
     pr = ""
     if slug:
         base = ((proj or {}).get("git") or {}).get("default_branch") or "main"
-        body = (f"Work found on {machine} by the fleet's project ledger clean-up (`projects.sh clean`), committed and pushed "
+        body = (f"Work found on {where} by the fleet's project ledger clean-up (`projects.sh clean`), committed and pushed "
                 f"so it is not lost. The copy on disk was not changed. Unpushed commits: {r.get('unpushed') or 0}; files "
                 f"committed: {len(take)}; held back: {len(skip)} (secret-shaped or over 5 MB, left on disk). The merge "
                 f"follows this project's delivery rule: {rule}.")
         gh = os.environ.get("COPIES_GH", "gh")
         rc, url = run([gh, "pr", "create", "--repo", slug, "--head", branch, "--base", base,
-                       "--title", f"cleanup: rescued work from {machine} ({date})", "--body", body], timeout=120)
+                       "--title", f"cleanup: rescued work from {where} ({date})", "--body", body], timeout=120)
         pr = url.strip().splitlines()[-1] if url.strip() else ""
         out.append(f"  PR {pr or '(gh did not open one for ' + slug + ')'}")
     r["rescued"] = {"branch": branch, "sha": sha[:12], "at": iso(now())} | ({"pr": pr} if pr else {})
@@ -1533,6 +1549,9 @@ def cmd_clean(a) -> int:
             continue
         if not r.get("project"):
             out.append(f"keep    {r['path']} — unregistered: the rescue pushes only to a registered project's remote")
+            continue
+        if r.get("confidential") or reg.confidential(reg.by_id.get(r.get("project") or "")):
+            out.append(f"keep    {r['path']} — confidential (RULES/15): its work is never committed or pushed by the clean-up")
             continue
         if "/.cloudroom" in r["path"] and not str(r.get("made_by") or "").startswith("cloudroom:"):
             out.append(f"keep    {r['path']} — Cloudroom's own checkout")

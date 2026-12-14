@@ -50,6 +50,12 @@ mkdir -p "$HOME/.cache/yay"; git clone -q "$T/aur.git" "$HOME/.cache/yay/pkg" 2>
 git clone -q "$T/origin.git" "$HOME/CodeP/secretproj" 2>/dev/null
 git -C "$HOME/CodeP/secretproj" remote set-url origin https://github.com/acme/secretproj.git; old "$HOME/CodeP/secretproj"
 git init -q "$HOME/CodeP/stray"; git -C "$HOME/CodeP/stray" commit -q --allow-empty -m s
+# the judge of #1157: a dirty copy of a confidential project, and a dirty copy of a project whose remote is public
+echo leak >"$HOME/CodeP/secretproj/notes.txt"
+git init -q --bare "$T/pub.git"; git -C "$T/seed" push -q "$T/pub.git" main
+git clone -q "$T/pub.git" "$HOME/work/pubcopy" 2>/dev/null
+f1="$(git -C "$HOME/work/pubcopy" ls-files | head -n1)"; echo changed >>"$HOME/work/pubcopy/$f1"; echo mine >"$HOME/work/pubcopy/untracked.txt"
+old "$HOME/work/pubcopy"; old "$HOME/CodeP/secretproj"
 # an idle primary (pushed, clean, 40 days untouched) for the archive drive
 git clone -q "$T/origin.git" "$HOME/CodeP/idle" 2>/dev/null; old "$HOME/CodeP/idle"
 # a copy already on the drive
@@ -66,6 +72,15 @@ projects:
   clones: {seat-a: $A}
   git: {host: example.invalid, owner: x, repo: alpha, default_branch: main}
   remote: $T/origin.git
+  handling: {visibility: {value: private, source: test}}
+- id: pubproj
+  name: Pub
+  realm: work
+  company: acme-co
+  delivery: operator-merges
+  git: {host: example.invalid, owner: x, repo: pubproj, default_branch: main}
+  remote: $T/pub.git
+  handling: {visibility: {value: public, source: test}}
 - id: secretproj
   name: Secret
   realm: work
@@ -130,6 +145,8 @@ pc.judge(r, pol); assert r["state"] == "active", r
 r["last_touch"] = "2020-01-01T00:00:00Z"; pc.judge(r, pol); assert r["state"] == "safe-to-delete", r
 P
 grep -q "keep .*thr_open1234/proj — its Cloudroom thread thr_open1234 is open" "$T/dry"; ok "an open Cloudroom thread's worktree is kept" $?
+grep -q "keep .*secretproj — confidential (RULES/15)" "$T/dry" && ! grep -q "would rescue.*secretproj" "$T/dry"; ok "a confidential project's work is never rescued (judge of #1157)" $?
+grep -q "would rescue.*pubcopy.*untracked.txt (untracked; the remote is not known private)" "$T/dry"; ok "a public remote gets no untracked file (judge of #1157)" $?
 grep -q "keep .*secretproj — confidential" "$T/dry" && ! grep -q "would archive.*secretproj" "$T/dry"; ok "confidential is never archived to an unapproved drive" $?
 
 # clean --apply (a fake gh records the PR it was asked for)
@@ -148,6 +165,13 @@ git --git-dir="$T/origin.git" for-each-ref --format='%(refname)' 'refs/heads/cle
 [ "$(git -C "$HOME/work/dirty-wt" branch --show-current)" = dirtyb ] && [ -f "$HOME/work/dirty-wt/d.txt" ] \
   && GIT_OPTIONAL_LOCKS=0 git -C "$HOME/work/dirty-wt" status --porcelain | grep -q "d.txt"; ok "the rescued copy is untouched: same branch, same uncommitted files" $?
 py "r=R['$(real "$HOME/work/dirty-wt")']; assert r['rescued']['branch'].startswith('cleanup/') and r['rescued']['sha']"; ok "the rescue is recorded" $?
+git --git-dir="$T/origin.git" for-each-ref --format='%(refname)' 'refs/heads/cleanup/*' | grep -q -- "-seat-a"; ok "a private remote's rescue branch names the machine" $?
+pref="$(git --git-dir="$T/pub.git" for-each-ref --format='%(refname)' 'refs/heads/cleanup/*' | head -n1)"
+[ "$pref" = "refs/heads/cleanup/$(date -u +%F)" ] || [ "$pref" = "refs/heads/cleanup/$(date +%F)" ]; ok "a public remote's rescue branch names no machine ($pref)" $?
+! git --git-dir="$T/pub.git" log -1 --format=%B "$pref" | grep -q "seat-a"; ok "a public remote's rescue commit names no machine" $?
+git --git-dir="$T/pub.git" ls-tree -r --name-only "$pref" | grep -qx "untracked.txt"; [ $? = 1 ]; ok "no untracked file pushed to a public remote" $?
+git --git-dir="$T/pub.git" diff --quiet main "$pref" -- "$f1"; [ $? = 1 ]; ok "the tracked change still reaches the public remote" $?
+[ -f "$HOME/work/pubcopy/untracked.txt" ] && [ -f "$HOME/CodeP/secretproj/notes.txt" ]; ok "held-back and confidential work stays on disk" $?
 bash "$P" clean >"$T/again"; grep -q "keep .*dirty-wt — its work was rescued" "$T/again"; ok "a rescued copy is not rescued twice" $?
 [ ! -d "$A/target" ]; ok "idle build output cleared" $?
 [ ! -d "$HOME/CodeP/idle" ] && [ -d "$T/drive/seat-a/CodeP/idle/.git" ]; ok "idle primary archived to the drive, verified" $?
