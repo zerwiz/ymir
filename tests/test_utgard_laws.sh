@@ -54,6 +54,7 @@ STUB
 chmod +x "$TMP/engine"
 export STUB_DIR="$TMP/s" YMIR_CONTAINER_ENGINE="$TMP/engine" UTGARD_BOX_KEY=testkey-not-a-real-secret
 export UTGARD_KVM_DEV="$TMP/kvm"
+export YMIR_UTGARD_BOX_MODEL=stub-model   # the probe names no model, and a bare checkout has no model list
 reset() { rm -rf "$STUB_DIR"; mkdir -p "$STUB_DIR"; echo ok > "$STUB_DIR/leaks"; echo true > "$STUB_DIR/running"
           echo 'volume:x ' > "$STUB_DIR/mounts"; : > "$TMP/kvm"; }
 calls() { cat "$STUB_DIR/calls" 2>/dev/null; }
