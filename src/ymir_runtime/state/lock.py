@@ -397,6 +397,20 @@ def reap(env: Mapping[str, str] | None = None) -> list[str]:
     return reaped
 
 
+def is_standin(pid: int | str, env: Mapping[str, str] | None = None) -> bool:
+    """The owner is only the placeholder (bin/seat/lock-hold.sh): it holds the lock while no session does, with no
+    live arm child (`<lock>.child`) behind it."""
+    if "seat/lock-hold.sh" not in _read(f"{PROC_ROOT}/{pid}/cmdline").replace("\0", " "):
+        return False
+    child = _read_pid(Path(str(lock_path(env)) + ".child"))
+    return not (child and pid_alive(child))
+
+
+def may_replace_standin(want: int | str, owner: int | str, env: Mapping[str, str] | None = None) -> bool:
+    """A live harness session takes the lock over from the stand-in; nothing else ever takes a held lock."""
+    return str(want).isdigit() and _comm(int(want)) in HARNESS_COMMS and is_standin(owner, env)
+
+
 def acquire(env: Mapping[str, str] | None = None, *, shell_pid: int | str | None = None) -> bool:
     state = state_dir(env)
     try:
@@ -408,7 +422,7 @@ def acquire(env: Mapping[str, str] | None = None, *, shell_pid: int | str | None
     want = session_pid(env, shell_pid=shell_pid)
     owner = lock_owner(env)
     expect = _read_pid(Path(str(lock) + ".starttime")) if owner else ""
-    if owner and owner != want and pid_alive(owner, expect):
+    if owner and owner != want and pid_alive(owner, expect) and not may_replace_standin(want, owner, env):
         return False
     if not _write(lock, f"{want}\n"):
         return False
