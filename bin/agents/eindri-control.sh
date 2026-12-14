@@ -19,18 +19,38 @@ command -v herdr >/dev/null 2>&1 || { printf 'error: herdr not on PATH\n' >&2; e
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../forge/landed-lib.sh" || {
   printf 'error: bin/forge/landed-lib.sh is missing — the exit cannot judge a worktree\n' >&2; exit 1; }
 
-# The worktree an errand made: what its meta records, else <this tree>/.yggdrasil/<id>.
-errand_worktree() {  # <errand-id> -> path, or nothing
-  local id=$1 root state="" d wt
-  case "$id" in */*|.*) return 0 ;; esac
+# Every shelf an errand's records may stand on: the caller's override, the home's state (resolved by
+# bin/vault/hoard-lib.sh, never guessed), the seat's own state, then this tree's state.
+errand_state_dirs() {  # <errand-id> -> one dir per line
+  local id=$1 root state=""
   root="$(dirname "${BASH_SOURCE[0]}")/../.."
   # shellcheck source=/dev/null
   . "$root/bin/vault/hoard-lib.sh" 2>/dev/null && hoard_state_dir state 2>/dev/null
-  for d in "${BROKK_STATE_OVERRIDE:-}" "$state" "${XDG_STATE_HOME:-$HOME/.local/state}/ymir/seats/$id" "$root/state"; do
+  printf '%s\n' "${BROKK_STATE_OVERRIDE:-}" "$state" "${XDG_STATE_HOME:-$HOME/.local/state}/ymir/seats/$id" "$root/state"
+}
+
+# A CLOSED SEAT IS NOT IDLE (2026-12-14). bin/seat/seat-reap.sh stamps .<id>.idle-since while a seat sits finished;
+# its own retirement clears it (clear_idle), but a close through this verb (and so `ymir_errand close`) left it,
+# and Eir's seatreap kept reporting a seat that was already gone. The exit clears it on every shelf.
+clear_idle_marker() {  # <errand-id>
+  local id=$1 d
+  case "$id" in ""|*/*|.*) return 0 ;; esac
+  while IFS= read -r d; do
+    [ -n "$d" ] || continue
+    rm -f "$d/.$id.idle-since" 2>/dev/null || true
+  done < <(errand_state_dirs "$id")
+}
+
+# The worktree an errand made: what its meta records, else <this tree>/.yggdrasil/<id>.
+errand_worktree() {  # <errand-id> -> path, or nothing
+  local id=$1 root d wt
+  case "$id" in */*|.*) return 0 ;; esac
+  root="$(dirname "${BASH_SOURCE[0]}")/../.."
+  while IFS= read -r d; do
     [ -n "$d" ] && [ -r "$d/$id.meta" ] || continue
     wt="$(sed -n 's/^worktree=//p' "$d/$id.meta" | tail -1)"
     [ -n "$wt" ] && [ -d "$wt" ] && { printf '%s' "$wt"; return 0; }
-  done
+  done < <(errand_state_dirs "$id")
   [ -d "$root/.yggdrasil/$id" ] && printf '%s' "$root/.yggdrasil/$id"
   return 0
 }
@@ -95,6 +115,7 @@ case "$VERB" in
         printf 'eindri-control[1]{verb,target,warn}:\n  "exit","%s","a process in its worktree survived the stop — run bin/agents/seat-stop.sh %s"\n' "$TARGET" "$TARGET" >&2
     fi
     _wt="$(retire_worktree "$TARGET")"
+    clear_idle_marker "$TARGET"
     printf 'eindri-control[1]{verb,target,state}:\n  "exit","%s","stopped (pane and worktree processes)%s"\n' "$TARGET" "${_wt:+ · $_wt}" ;;
   read)
     herdr agent read "$TARGET" 2>/dev/null || true ;;

@@ -128,6 +128,37 @@ out="$(run f)"
 [ -z "$out" ] && ok "a batch that is finished with nothing to gather prompts nothing" || bad "a batch that is finished with nothing to gather prompts nothing" "$out"
 
 # ── 7. both roads ask the door (a door nobody calls is decoration) ──────────────
+# ── run from the pin: a release is never taken as the project (2026-12-14) ──────
+# The release is a clone made to RUN (.release-proved) with none of the errand branches. With no
+# GATHER_NOTICE_REPO the door must read the project clone (here the caller's working tree), or say which
+# directory it refused.
+REL="$TMP/release"
+git clone -q "$TMP/origin.git" "$REL" 2>/dev/null
+date >"$REL/.release-proved"
+mkdir -p "$REL/.pi" "$REL/RULES" "$REL/bin/forge" "$REL/bin/agents"
+cp "$DOOR" "$ROOT/bin/forge/release-clone-lib.sh" "$REL/bin/forge/"
+cp "$ROOT/bin/agents/eindri-wake-lib.sh" "$REL/bin/agents/"
+meta e batch W3
+meta f batch W3
+for b in e f; do
+  git -C "$TMP/repo" checkout -q -B "eindri/$b" main
+  printf '%s\n' "$b" >"$TMP/repo/$b.txt"
+  git -C "$TMP/repo" add "$b.txt"
+  git -C "$TMP/repo" commit -q -m "worker: $b"
+  git -C "$TMP/repo" checkout -q main
+  status "$b" "done: committed on eindri/$b (batch road: not pushed)"
+done
+out="$(cd "$TMP/repo" && env -u GATHER_NOTICE_REPO bash "$REL/bin/forge/gather-notice.sh" f 2>&1)"
+case "$out" in
+  *'batch W3 is finished — gather it: bin/forge/gather.sh e f'*) ok "from the pin, the caller's clone is read and the batch prompts" ;;
+  *) bad "from the pin, the caller's clone is read and the batch prompts" "$out" ;;
+esac
+out="$(cd "$TMP" && env -u GATHER_NOTICE_REPO bash "$REL/bin/forge/gather-notice.sh" --check f 2>&1)"; rc=$?
+case "$rc:$out" in
+  "0:"*"$REL is a release"*) ok "with no clone to find, the release is named and the notice still exits 0" ;;
+  *) bad "with no clone to find, the release is named and the notice still exits 0" "rc=$rc $out" ;;
+esac
+
 grep -q 'gather-notice.sh' "$CLOSE" && ok "the arm's close asks the door" || bad "the arm's close asks the door"
 grep -q 'gather-notice.sh' "$ACCLAIM" && ok "the worker's terminal act asks the door" || bad "the worker's terminal act asks the door"
 

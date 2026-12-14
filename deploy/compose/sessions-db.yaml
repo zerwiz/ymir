@@ -1,0 +1,25 @@
+# The session scanner's database on the heart (plan 368). Loopback only; never a second Postgres where one is yours
+# to use. Raise it from the installed runtime, never from a worktree; the password is named once, at the first raise,
+# and lives in the vault inside YMIR_SESSIONS_PG_URL (docs/features/sessions.md).
+name: ymir-sessions
+
+services:
+  db:
+    image: docker.io/library/postgres:17-alpine
+    command: ["postgres", "-c", "shared_buffers=48MB", "-c", "max_connections=20"]
+    environment:
+      POSTGRES_USER: ymir_sessions
+      POSTGRES_DB: ymir_sessions
+      POSTGRES_PASSWORD: ${YMIR_SESSIONS_PG_PASSWORD:?set it to the password in YMIR_SESSIONS_PG_URL}
+    ports:
+      - "127.0.0.1:${YMIR_SESSIONS_PG_PORT:-22091}:5432"
+    volumes:
+      - data:/var/lib/postgresql/data
+    mem_limit: 256m
+    restart: unless-stopped
+    labels:
+      ymir.owner: ymir
+      ymir.service: sessions
+
+volumes:
+  data:

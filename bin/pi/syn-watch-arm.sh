@@ -38,6 +38,16 @@ set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# A SUCCESSOR that cannot take the helm is a FAILED successor, not an idle or a read-only one.
+# The extension sets BROKK_WATCH_PREDECESSOR_ARM_PID when it spawns the next client; that client
+# says why on one line and exits non-zero at once, so the extension's readiness wait and its
+# retire budget both end inside a second. An ordinary arm (no predecessor) keeps exit 0.
+successor_cannot_attach() {  # <reason>
+  [ -n "${BROKK_WATCH_PREDECESSOR_ARM_PID:-}" ] || return 0
+  printf 'watcher: FAILED - successor cannot attach: %s\n' "$1" >&2
+  exit 3
+}
+
 # ── the helm runs the PIN (plan 257 H6) ─────────────────────────────────────
 # The arm service runs the pinned runtime ($YMIR_RUNTIME_DIR); a client run from a
 # working tree is the supervisor running whatever branch the last agent left checked
@@ -52,11 +62,13 @@ case "$_pin_rc" in
   3)
     if [ "${YMIR_ARM_PINNED:-0}" = 1 ]; then
       printf 'watcher: read-only - helm: refused — the pin handed over but its client still is not the pin (%s)\n' "$ARM_PIN_CLIENT" >&2
+      successor_cannot_attach "the pin's client is not the pin"
       exit 0
     fi
     exec env -u BROKK_ROOT_OVERRIDE YMIR_ARM_PINNED=1 bash "$ARM_PIN_CLIENT" "$@" ;;
   *)
     printf 'watcher: read-only - helm: refused — %s\n' "$ARM_PIN_REASON" >&2
+    successor_cannot_attach "helm refused: $ARM_PIN_REASON"
     exit 0 ;;
 esac
 unset _pin_rc
@@ -129,6 +141,7 @@ if [ "$ATTACH_ONLY" = 1 ]; then
   gleipnir_lock_owner _ao_owner 2>/dev/null || _ao_owner=""
   if [ -z "${_ao_owner:-}" ] || [ "$_ao_owner" != "${_ao_sess:-$$}" ]; then
     printf 'watcher: attach-only - this session does not hold the helm (owner=%s); nothing taken\n' "${_ao_owner:-none}" >&2
+    successor_cannot_attach "this session does not hold the helm (owner=${_ao_owner:-none})"
     exit 0
   fi
   unset _ao_sess _ao_owner
@@ -172,6 +185,7 @@ lock_owner=$(gleipnir_lock_owner _lo 2>/dev/null; printf '%s' "${_lo:-}")
 if [ "$ATTACH_ONLY" != 1 ] && { [ -z "$lock_owner" ] || ! gleipnir_pid_alive "$lock_owner"; }; then
   if ! gleipnir_lock_acquire; then
     printf 'watcher: read-only - the session helm is held by another live session\n' >&2
+    successor_cannot_attach "the session helm is held by another live session"
     exit 0
   fi
 fi
@@ -189,6 +203,7 @@ sess="${_sess:-$$}"
 gleipnir_lock_owner _helm
 if [ -z "$_helm" ] || [ "$_helm" != "$sess" ]; then
   printf 'watcher: read-only - this session does not hold the helm (another live session does)\n' >&2
+  successor_cannot_attach "this session does not hold the helm"
   exit 0
 fi
 

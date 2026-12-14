@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from typing import Sequence
 
-from ymir import __version__, doctor, fleet, proc, registry, registry_api, toon
+from ymir import __version__, doctor, fleet, proc, registry, registry_api, toon, tripwire
 from ymir.errors import YmirError
 from ymir.resolve import Resolver
 
@@ -22,6 +22,14 @@ def _doctor(args: argparse.Namespace) -> int:
         return 1
     print(f"verdict: OK — {len(results)} rows, none failing")
     return 0
+
+
+def _tripwire(args: argparse.Namespace) -> int:
+    try:
+        return tripwire.run(Path(args.tree), args.task)
+    except YmirError as error:  # 2, not 1: a tree that cannot be searched is neither clean nor tripped
+        print(f"ymir: {error}", file=sys.stderr)
+        return 2
 
 
 # The verbs whose work lives behind a door of its own. Everything after the verb is the door's to read,
@@ -102,6 +110,13 @@ def parser() -> argparse.ArgumentParser:
     verb.set_defaults(run=_doctor)
     for name, (_, about) in DOORS.items():
         verbs.add_parser(name, help=about, add_help=False)
+    verb = verbs.add_parser(
+        "tripwire", help="is a worker file planted in a judge's tree? a tripped wire voids its verdict",
+        description=tripwire.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    verb.add_argument("tree", help="the root of the judge's git tree")
+    verb.add_argument("--task", default="", help="the judged errand: its <task>.status is a worker file too")
+    verb.set_defaults(run=_tripwire)
     verb = verbs.add_parser(
         "registry", help="where is X, who runs it, is it up: machines, errands, repos, plans, doors, teams",
         description=registry.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,

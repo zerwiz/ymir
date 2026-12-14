@@ -306,6 +306,23 @@ function resolvedLockPath(): string {
   return derived;
 }
 
+// The arm service's lease says who really holds the helm's arm. A seat armed by a systemd
+// service (`mode=systemd`, a live pid, this state dir) already has its watcher: a second arm
+// cannot be born beside it, so the continuity path attaches to it and spawns nothing.
+function systemdArmHeld(): boolean {
+  let lease = "";
+  try {
+    lease = readFileSync(`${state}/.arm.lease`, "utf8");
+  } catch {
+    return false;
+  }
+  const field = (key: string): string => lease.match(new RegExp(`(?:^|\\s)${key}=(\\S*)`))?.[1] ?? "";
+  if (field("mode") !== "systemd") return false;
+  const pid = field("pid");
+  if (!/^[0-9]+$/.test(pid) || !pidAlive(pid)) return false;
+  return field("state") === "" || field("state") === state;
+}
+
 function lockOwnership(): LockOwnership {
   const lockPath = resolvedLockPath();
   let lockPid = "";
@@ -816,6 +833,8 @@ export default function (pi: ExtensionAPI) {
     let failure = "";
     for (let attempt = 0; attempt <= retryLimit; attempt += 1) {
       if (!generationIsLive(owner)) return { failure: "" };
+      // Attach, never spawn: the systemd arm is the watcher and this session owns the lock.
+      if (lockOwnership() === "owned" && systemdArmHeld()) return { failure: "" };
       const replacement = startArm(owner, predecessorArmPid);
       const successorChild = owner.child;
       if (replacement.ok && successorChild && await waitForReadiness(successorChild)) {

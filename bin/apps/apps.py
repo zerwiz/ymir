@@ -157,6 +157,33 @@ def current_sha(home: Path) -> str:
     return os.readlink(cur).rsplit("/", 1)[-1] if cur.is_symlink() else ""
 
 
+def releases_in_use(rel: Path, proc: Path = Path("/proc")) -> set[str]:
+    """The releases a live process still runs from (its cwd, its binary or a path on its command
+    line). Pruning one of those pulls the floor from under a server that was never restarted onto
+    `current`: Bilskirnir, 2026-12-14, answered 500 for every page because its web/dist was gone."""
+    root = str(rel.resolve()) + os.sep
+    used: set[str] = set()
+    try:
+        pids = [d for d in proc.iterdir() if d.name.isdigit()]
+    except OSError:
+        return used
+    for d in pids:
+        paths = []
+        for name in ("cwd", "exe"):
+            try:
+                paths.append(os.readlink(d / name))
+            except OSError:
+                pass
+        try:
+            paths += (d / "cmdline").read_bytes().decode("utf-8", "replace").split("\0")
+        except OSError:
+            pass
+        for path in paths:
+            if path.startswith(root):
+                used.add(path[len(root):].split(os.sep, 1)[0])
+    return used
+
+
 def prune(home: Path) -> list[str]:
     keep = {current_sha(home)}
     prev = home / "previous"
@@ -165,10 +192,13 @@ def prune(home: Path) -> list[str]:
     rel = home / "releases"
     if not rel.is_dir():
         return []
+    busy = releases_in_use(rel)
     olds = sorted((p for p in rel.iterdir() if p.is_dir() and p.name not in keep),
                   key=lambda p: p.stat().st_mtime, reverse=True)
     gone = []
     for p in olds[max(0, KEEP - len(keep)):]:
+        if p.name in busy:
+            continue
         shutil.rmtree(p)
         gone.append(p.name)
     return gone

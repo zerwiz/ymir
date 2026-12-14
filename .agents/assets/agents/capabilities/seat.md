@@ -75,6 +75,7 @@
 | test_everything_up.sh | Wards for the "everything-up" errand: a worker seat is never the helm (S | tested | keep (a human or a cron row must run it) |
 | test_harness_cli.sh | test_harness_cli.sh — bin/seat/harness-cli.sh against scratch descript | tested | keep (a human or a cron row must run it) |
 | test_herdr_editor.sh | test_herdr_editor.sh — the input-box reader, judged on the two shapes  | tested | keep (a human or a cron row must run it) |
+| test_herdr_outside_pane.sh | test_herdr_outside_pane.sh — a hall that runs as a service (never insi | tested | keep (a human or a cron row must run it) |
 | test_lock_ask.sh | The ward for bin/seat/lock-ask.sh — a read-only agent asks the lock ow | tested | keep (a human or a cron row must run it) |
 | test_pending_detail.sh | test_pending_detail.sh — pending.sh --json carries what a window needs | tested | keep (a human or a cron row must run it) |
 | test_pi_door.sh | The ward for bin/seat/pi-door.sh — one extension home for a seat start | tested | keep (a human or a cron row must run it) |
