@@ -448,6 +448,14 @@ def ymir_veil(action: str = "pending", id: str = "", text: str = "", to: str = "
 
 
 @mcp.tool()
+def ymir_context_gauge(kind: str = "coder", directory: str = ".", brief: str = "") -> str:
+    """How much each agent loads at start (plan 358 Part 1): contract files, skill list, MCP servers and the brief,
+    each against the budget for its kind (helm · coder · judge · scout): viable, bloat or too-little, with why."""
+    argv = ["bash", str(ROOT / "bin" / "records" / "context-gauge.sh"), "--kind", kind, "--dir", directory]
+    return _run(argv + (["--brief", brief] if brief else []), 120)
+
+
+@mcp.tool()
 def ymir_publish(action: str = "check") -> str:
     """Gjallarhorn — Put an app on a public name ONLY behind the hall's login (Gjallarhorn's publish door, from this
     machine's publish.yaml in the home). action: check (refuses an app with no gate or nobody named) ·
