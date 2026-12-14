@@ -81,6 +81,49 @@ wait
 [ "$(wc -l <"$M.i" 2>/dev/null)" = 1 ] && ok "two confirms at once run the command once" \
   || bad "two confirms did not run exactly once" "$(cat "$T/c1" "$T/c2")"
 
+# a second confirm never runs a step again: stubbed server and seat, the doors' own code
+cat >"$T/second.py" <<'PY'
+import asyncio, importlib.util, os, sys, types
+calls = []
+sys.modules["voice_mcp"] = types.SimpleNamespace(call=lambda s, t, a: calls.append((t, a)) or "ok",
+                                                  McpError=RuntimeError)
+spec = importlib.util.spec_from_file_location("voice_tools", os.environ["VT"])
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+seats = []
+m._detach = lambda argv, log: seats.append(argv[-1]) or "log"
+def run(_hand, **args):
+    out = asyncio.run(m._execute(_hand, args))
+    return out.get("output") if isinstance(out, dict) else out
+def check(good, label, why=""):
+    print(("ok - " if good else "not ok - ") + label + ("" if good else f"  {why}"))
+for tool, args, errand in (("create_card", {}, "cards"), ("move_card", {"id": 7}, "moves")):
+    del calls[:]
+    run("mcp", server="board", tool=tool, args=args, errand=errand)
+    run("mcp", confirm=True, errand=errand)
+    run("mcp", server="board", tool=tool, confirm=True, errand=errand)
+    run("mcp", server="board", tool=tool, args=args, confirm=True, errand=errand)
+    check(calls == [(tool, args)], f"a second confirm does not call {tool} again", calls)
+run("hand_over", agent="sindri", task="mend the door", errand="door")
+run("hand_over", confirm=True, errand="door")
+run("hand_over", agent="sindri", confirm=True, errand="door")
+run("hand_over", agent="sindri", task="mend the door", confirm=True, errand="door")
+check(seats == ["mend the door"], "a second confirm seats no second worker", seats)
+del calls[:]
+run("mcp", server="board", tool="add", args={"n": 1}, errand="two")
+run("mcp", confirm=True, errand="two")
+run("mcp", server="board", tool="add", args={"n": 2}, confirm=True, errand="two")
+run("mcp", server="board", tool="add", args={"n": 2}, confirm=True, errand="two")
+check(len(calls) == 2, "two confirm=true follow-ons run once", calls)
+run("mcp", server="board", tool="drop", args={"n": 3}, errand="other-name")
+m._pending_save("mcp", server="board", tool="drop", args="", errand_yes="two")
+run("mcp", confirm=True, errand="two")
+del calls[:]
+run("mcp", server="board", tool="add", args={"n": 1}, confirm=True, errand="two")
+check(calls == [], "a second yes in the errand does not let the first step run again", calls)
+PY
+out="$(python3 "$T/second.py" 2>&1)"; printf '%s\n' "$out"
+case "$out" in *"not ok"*|*Traceback*) fail=1 ;; esac
+
 # ── the fresh answer ─────────────────────────────────────────────────────────
 old=$(( $(date +%s) - 86400 * 18 ))
 printf '{"ts":%s,"from":"holder","text":"the old note"}\n{"ts":%s,"from":"Nanna","text":"hold: the counsellor takes the helm"}\n' \
@@ -103,4 +146,22 @@ out="$(call hear_from_arm '{}')"
 has "$out" "two errands are still open" "Rödd reads the fresh answer"
 hasnt "$out" "the old note" "and not the old one"
 
+# ── nothing is consumed unspoken ─────────────────────────────────────────────
+say_line() { printf '{"ts":%s,"from":"holder","text":"%s"}\n' "$(date +%s)" "$1" >>"$STATE/rodd/room.jsonl"; }
+call hear_from_arm '{}' >/dev/null; rm -f "$STATE/voice/unheard.json"
+call talk_to_arm '{"text":"first question"}' >/dev/null
+say_line "answer one"
+python3 - "$STATE/voice" <<'PY'
+import json, sys, time
+for name in ("arm-asked", "unheard"):   # the first question was asked three minutes ago
+    p = f"{sys.argv[1]}/{name}.json"
+    t = json.load(open(p)); json.dump({k: v - 180 for k, v in t.items()}, open(p, "w"))
+PY
+sed -i "\$s/\"ts\":[0-9]*/\"ts\":$(( $(date +%s) - 120 ))/" "$STATE/rodd/room.jsonl"
+call talk_to_arm '{"text":"second question"}' >/dev/null
+has "$(call hear_from_arm '{}')" "answer one" "an earlier question's answer survives a later question"
+call talk_to_arm '{"text":"third question"}' >/dev/null
+say_line "part one"; say_line "part two"
+has "$(call hear_from_arm '{"count":1}')" "part one" "a count of one speaks the first"
+has "$(call hear_from_arm '{"count":1}')" "part two" "and the second is still there"
 exit "$fail"

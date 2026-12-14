@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import contextlib
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -1001,12 +1002,26 @@ def _yes_lock():
 
 
 def _errand_of(args: dict, default: str = "") -> str:
-    return re.sub(r"[^a-z0-9]+", "-", str(args.get("errand") or default).lower()).strip("-")[:48]
+    name = re.sub(r"[\W_]+", "-", str(args.get("errand") or default).lower()).strip("-")
+    # two long names that start alike are two errands
+    return name if len(name) <= 48 else f"{name[:39]}-{hashlib.sha1(name.encode()).hexdigest()[:8]}"
 
 
-def _fingerprint(kind: str, action: dict) -> str:
-    named = {k: " ".join(str(v).split()) for k, v in action.items()
-             if k not in ("asked_at", "errand_yes", "name", "cwd") and v not in (None, "")}
+# What an action is aimed at, and what a confirm must name for it to be a whole new action.
+_TARGET = {"bash": ("command",), "edit": ("path",), "mcp": ("server", "tool"), "handover": ("agent",),
+           "research": ("question",)}
+_WHOLE = {"bash": ("command",), "edit": ("path",), "mcp": ("server", "tool"), "handover": ("agent", "task"),
+          "research": ("question",)}
+
+
+def _said(value) -> str:
+    """Empty is empty however it is spelled: an argless call is "" on one side and "{}" on the other."""
+    return "" if value in (None, "", "{}", {}) else " ".join(str(value).split())
+
+
+def _fingerprint(kind: str, action: dict, fields=None) -> str:
+    named = {k: _said(v) for k, v in action.items()
+             if k not in ("asked_at", "errand_yes", "name", "cwd") and (fields is None or k in fields) and _said(v)}
     return f"{kind}:{json.dumps(named, sort_keys=True)}"
 
 
@@ -1018,14 +1033,53 @@ def _grants() -> dict:
     return {k: v for k, v in table.items() if time.time() - float(v.get("at", 0)) <= _grant_ttl()}
 
 
-def _grant_open(errand: str, ran: str) -> None:
-    table = _grants()
-    table[errand] = {"at": time.time(), "ran": [ran]}
+def _grants_write(table: dict) -> None:
     (_home() / "state" / "voice" / "grants.json").write_text(json.dumps(table))
+
+
+def _ran_marks(kind: str, action: dict) -> list:
+    return [_fingerprint(kind, action), "to " + _fingerprint(kind, action, _TARGET.get(kind))]
+
+
+def _grant_open(errand: str, kind: str, action: dict) -> None:
+    """A yes opens the errand's window, keeping what already ran under its name. Call under _yes_lock."""
+    table = _grants()
+    ran = table.get(errand, {}).get("ran", [])
+    table[errand] = {"at": time.time(), "ran": ran + _ran_marks(kind, action)}
+    _grants_write(table)
+
+
+def _grant_ran(errand: str, kind: str, action: dict) -> None:
+    """A follow-on step ran: remember it, without moving the window. Call under _yes_lock."""
+    table = _grants()
+    if errand in table:
+        table[errand].setdefault("ran", []).extend(_ran_marks(kind, action))
+        _grants_write(table)
+
+
+def _follow_on(errand: str, kind: str, action: dict) -> None:
+    with _yes_lock():
+        _grant_ran(errand, kind, action)
 
 
 def _granted(errand: str) -> bool:
     return bool(errand) and errand in _grants()
+
+
+def _new_under_grant(errand: str, kind: str, given: dict) -> bool:
+    """May a confirm=true with no waiting question run as a new step of the errand? Only a whole action that has
+    not run; a partial one aimed where one already ran is a second confirm, never a new step."""
+    grant = _grants().get(errand)
+    if not grant or not all(_said(given.get(k)) for k in _WHOLE.get(kind, ())):
+        return False
+    if kind == "edit" and not (_said(given.get("content")) or _said(given.get("old"))):
+        return False
+    ran = grant.get("ran", [])
+    if _fingerprint(kind, given) in ran:
+        return False
+    # an mcp call with no args, aimed where one already ran, cannot be told from a second confirm
+    return not (kind == "mcp" and not _said(given.get("args"))
+                and "to " + _fingerprint(kind, given, _TARGET[kind]) in ran)
 
 
 def _yes_note(errand: str) -> str:
@@ -1047,9 +1101,8 @@ def _pending_take(name: str, given: dict, errand: str = "") -> tuple[dict | None
         except Exception:
             # no question waits. Under this errand's grant a NEW action still runs; the one the yes already ran does
             # not run again for a second confirm.
-            grant = _grants().get(errand)
-            if grant and any(v not in (None, "") for v in given.values()) \
-                    and _fingerprint(name, given) not in grant.get("ran", []):
+            if _new_under_grant(errand, name, given):
+                _grant_ran(errand, name, given)
                 return {**given, "errand_yes": errand}, ""
             return None, "nothing was asked yet. Call it first without confirm, then ask him out loud."
         if age > _confirm_ttl():
@@ -1065,7 +1118,7 @@ def _pending_take(name: str, given: dict, errand: str = "") -> tuple[dict | None
         except Exception:
             return None, "the question could not be cleared, so nothing ran."
         if record.get("errand_yes"):
-            _grant_open(record["errand_yes"], _fingerprint(name, {k: record.get(k) for k in given}))
+            _grant_open(record["errand_yes"], name, {k: record.get(k) for k in given})
     return record, ""
 
 
@@ -1098,6 +1151,7 @@ async def _execute(name, arguments):
         if _yes(args.get("confirm")):
             pending, why = _pending_take("handover", {"agent": agent, "task": task}, yes)
         elif agent and task:
+            _follow_on(yes, "handover", {"agent": agent, "task": task})
             pending, why = {"agent": agent, "task": task, "errand_yes": yes}, ""
         else:
             pending, why = None, "hand_over needs an agent and a task"
@@ -2651,6 +2705,7 @@ async def _tool_research(args):
     if _yes(args.get("confirm")):
         pending, why = _pending_take("research", {"question": question}, yes)
     elif question:
+        _follow_on(yes, "research", {"question": question})
         pending, why = {"question": question, "errand_yes": yes}, ""
     else:
         pending, why = None, "research needs a question"
@@ -2704,6 +2759,26 @@ def _asked() -> dict:
         return {}
 
 
+def _unheard_path() -> Path:
+    return _home() / "state" / "voice" / "unheard.json"
+
+
+def _unheard() -> dict:
+    """Per machine, when the earliest question still waiting for an answer was asked."""
+    try:
+        return json.loads(_unheard_path().read_text())
+    except Exception:
+        return {}
+
+
+def _unheard_write(table: dict) -> None:
+    try:
+        _unheard_path().parent.mkdir(parents=True, exist_ok=True)
+        _unheard_path().write_text(json.dumps(table))
+    except Exception as exc:
+        _log("arm.unheard_unwritten", error=str(exc)[:200])
+
+
 def _note_asked(host, out: str) -> None:
     m = re.search(r'"tell","yes",(?:"[^"]*",){3}"(\d+)"', out or "")
     record = {**_asked(), _arm_host(host): int(m.group(1)) if m else int(time.time())}
@@ -2712,6 +2787,9 @@ def _note_asked(host, out: str) -> None:
         _asked_path().write_text(json.dumps(record))
     except Exception as exc:
         _log("arm.asked_unwritten", error=str(exc)[:200])
+    table, name = _unheard(), _arm_host(host)
+    if time.time() - table.get(name, 0) > 86400:  # an earlier question still waiting keeps its place
+        _unheard_write({**table, name: record[name]})
 
 
 def _arm_run(host, verb, *rest, timeout=40):
@@ -2766,33 +2844,38 @@ def _reply_epoch(at: str) -> float | None:
     return when.timestamp() if when.tzinfo else None
 
 
-def _hear_one(host, asked_at) -> tuple[list[tuple[str, str, str]], str]:
-    """(answers from that machine's room, "") or ([], why it could not be read).
+def _hear_one(host, asked_at, count: int) -> tuple[list[tuple[str, str, str]], str, bool]:
+    """(answers from that machine's room, why it could not be read, whether more is still unread).
 
-    Everything unread is read, so the newest answer is never stuck behind old notes. The handover
-    notices are bookkeeping, not answers, and a line written before the question cannot answer it."""
-    code, out = _arm_run(host, "hear", "all", timeout=40)
-    if code == 3:
-        return [], "no arm is held there"
-    if code != 0:
-        return [], "the arm door failed: " + _clean(out, 200)
+    The door's limited read consumes only what it shows, so at most `count` lines are taken at a time and every
+    answer taken is spoken. What is dropped can be no answer: a handover notice, or a line written before the
+    earliest question still waiting."""
     replies = []
-    for line in out.splitlines():
-        line = line.strip()
-        if not line.startswith('"'):
-            continue
-        fields = re.findall(r'"((?:[^"\\]|\\.)*)"', line)
-        if len(fields) != 3 or line.count(",") < 2:
-            continue
-        at, sender, text = (json.loads('"' + f + '"') for f in fields)
-        if sender == "Nanna" and text.startswith(("hold:", "release:")):
-            continue
-        when = _reply_epoch(at)
-        # the room's time is shown to the minute, so the question's own minute counts
-        if asked_at and when is not None and when < asked_at - asked_at % 60:
-            continue
-        replies.append((at, sender, text))
-    return replies, ""
+    while True:
+        code, out = _arm_run(host, "hear", str(count), timeout=40)
+        if code == 3:
+            return replies, "no arm is held there", False
+        if code != 0:
+            return replies, "the arm door failed: " + _clean(out, 200), False
+        for line in out.splitlines():
+            line = line.strip()
+            if not line.startswith('"'):
+                continue
+            fields = re.findall(r'"((?:[^"\\]|\\.)*)"', line)
+            if len(fields) != 3 or line.count(",") < 2:
+                continue
+            at, sender, text = (json.loads('"' + f + '"') for f in fields)
+            if sender == "Nanna" and text.startswith(("hold:", "release:")):
+                continue
+            when = _reply_epoch(at)
+            # the room's time is shown to the minute, so the question's own minute counts
+            if asked_at and when is not None and when < asked_at - asked_at % 60:
+                continue
+            replies.append((at, sender, text))
+        row = re.search(r'"hear","[^"]*","[^"]*","(\d+)","(\d+)"', out)
+        more = bool(row) and int(row.group(1)) > int(row.group(2))
+        if replies or not more:
+            return replies, "", more
 
 
 async def _tool_hear_from_arm(args):
@@ -2809,19 +2892,25 @@ async def _tool_hear_from_arm(args):
     asked = _asked()
     host = str(args.get("host") or "").strip().lower()
     hosts = [host] if host else [h for h, at in asked.items() if time.time() - at < 86400] or [""]
+    unheard = _unheard()
     said, silent = [], []
     for h in hosts:
         name = _arm_host(h)
-        replies, why = _hear_one(h, asked.get(name))
+        replies, why, more = _hear_one(h, unheard.get(name), count)
+        if replies and not more:
+            unheard.pop(name, None)
+            _unheard_write(unheard)
         if not replies:
             silent.append(f"{name} ({why or 'no answer yet'})")
             continue
         said += [f"{sender} at {at}: {text}" if at else f"{sender}: {text}"
-                 for at, sender, text in replies[-count:]]
+                 for at, sender, text in replies]
     if not said:
         return ToolResult(
             "No answer yet from " + ", ".join(silent) + ". Say exactly that — the arm has not written "
             "back. Do not guess, and do not say the work is done; it is still with the arm.")
+    if any(_unheard().get(_arm_host(h)) and unheard.get(_arm_host(h)) for h in hosts) and len(said) >= count:
+        said.append("there may be more: call hear_from_arm again")
     return ToolResult("The arm answered: " + " · ".join(said)
                       + (" — still silent: " + ", ".join(silent) if silent else ""))
 
@@ -3113,6 +3202,7 @@ async def _tool_edit(args):
         yes = action.get("errand_yes") or yes
         p = _under(raw)
     elif _granted(yes) and raw:
+        _follow_on(yes, "edit", {"path": raw, "old": old, "new": new, "content": content})
         p = _under(raw)
     else:
         if not raw:
@@ -3155,6 +3245,7 @@ async def _tool_bash(args):
         cmd, cwd = action["command"], str(action.get("cwd") or ROOT)
         yes = action.get("errand_yes") or yes
     elif _granted(yes) and cmd:
+        _follow_on(yes, "bash", {"command": cmd})
         cwd = str(args.get("cwd") or ROOT)
     else:
         if not cmd:
@@ -3215,6 +3306,9 @@ async def _tool_mcp(args):
         return ToolResult(_ask_first("mcp", f"Shall I call {tool} on {server} — it can change things?",
                                      {"server": server, "tool": tool,
                                       "args": json.dumps(payload, sort_keys=True)}, yes))
+    if not confirm and _granted(yes) and not _looks_read_only(tool):
+        _follow_on(yes, "mcp", {"server": server, "tool": tool,
+                                "args": json.dumps(payload, sort_keys=True) if payload else ""})
     try:
         out = voice_mcp.call(server, tool, payload)
     except voice_mcp.McpError as exc:
