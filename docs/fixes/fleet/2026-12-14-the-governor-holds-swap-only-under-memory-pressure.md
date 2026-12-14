@@ -16,4 +16,5 @@ there waited. Separately, the governor resumed a worker after its errand was clo
 
 ### Test
 
-`bash bin/fleet/tests/test_room_governor.sh`.
+`bash bin/fleet/tests/test_room_governor.sh` and `bash tests/test_eindri_exit_worktree.sh`. They cover a real close:
+`forget` with the errand id and its worktree, and the exit calling it before the pane closes.
