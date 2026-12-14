@@ -199,6 +199,6 @@ if [ -d "${YMIR_HOME:-}/svartalfaheim" ]; then
   fi
 fi
 printf -- '- **your report**: `%s/state/eindri-reports/<errand>.md`, written by your terminal act. It is the full record, never the only channel: send your sender the result as a message (`bin/agents/reply.sh --errand <errand> "<verdict and key findings>"`)\n' "$YMIR_HOME"
-printf -- '- **your questions**: ask your sender directly (`bin/agents/reply.sh --ask --errand <errand> "<question>"`) and wait; the same act files it at `%s/state/eindri-questions/<errand>.md`\n' "$YMIR_HOME"
+printf -- '- **your questions**: ask your sender directly (`bin/agents/reply.sh --ask --errand <errand> "<question>" --recommend "<answer>" --why "<reason>"`) and wait; the same act files it at `%s/state/eindri-questions/<errand>.md`\n' "$YMIR_HOME"
 printf -- '- **the law**: `docs/fixes/<component>/` for what changed and why, `RULES/` for what is law\n'
 printf '\n'
