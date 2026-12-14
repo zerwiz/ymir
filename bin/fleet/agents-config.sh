@@ -121,7 +121,9 @@ def harness_model(a, h=None):
     """The model string as harness h expects it (provider renamed for pi); h defaults to the derived harness."""
     h = h or harness_of(a)
     m = resolve_model(model_of(a))
-    prov, _, short = m.partition("/")
+    prov, sep, short = m.partition("/")
+    if not sep or not short:
+        return m          # a bare id (e.g. "opus") has no provider to rename: never "opus/"
     if h in ("pi", "hermes"):
         return f"{prov_map.get(prov, {}).get(h, prov)}/{short}"
     return m
@@ -248,7 +250,10 @@ if action == "get":
         if key == "model" and val:
             rest = args[2:]
             seat = rest[rest.index("--harness") + 1] if "--harness" in rest[:-1] else None
-            val = harness_model(a, spec.get("harness") or seat)
+            row_h = spec.get("harness")
+            if row_h == "default":
+                row_h = None  # "default" is no choice: the caller's fallback harness formats the model
+            val = harness_model(a, row_h or seat)
         print(val if val is not None else "")
         sys.exit(0)
     # The cache is derived, not authoritative: use it only when it is newer than

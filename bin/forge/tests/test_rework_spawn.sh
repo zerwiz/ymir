@@ -207,6 +207,16 @@ fresh_case; verdict "$HEAD1"
 printf 'harness:\n  providers:\n    openrouter: { pi: orouter }\nagents:\n  sindri: { model: openrouter/x-ai/grok, harness: opencode }\n' >"$YMIR_AGENTS_YAML"
 run 7
 ok "an opencode row keeps the provider's own name" 'grep -q -- "--harness opencode --model openrouter/x-ai/grok" "$T/log"'
+# A bare model id has no provider to rename: it is passed as it stands, never as "opus/".
+fresh_case; verdict "$HEAD1"
+printf 'agents:\n  sindri: opus\n' >"$YMIR_AGENTS_YAML"
+run 7
+ok "a bare model id seats as it stands" 'grep -q -- "--harness pi --model opus --effort" "$T/log" && ! grep -q -- "--model opus/" "$T/log"'
+# harness: default is no choice: the rework seats pi, and the model is formatted for pi.
+fresh_case; verdict "$HEAD1"
+printf 'harness:\n  providers:\n    openrouter: { pi: orouter }\nagents:\n  sindri: { model: openrouter/x-ai/grok, harness: default }\n' >"$YMIR_AGENTS_YAML"
+run 7
+ok "harness: default seats pi with the pi-form model" 'grep -q -- "--harness pi --model orouter/x-ai/grok" "$T/log"'
 : >"$YMIR_AGENTS_YAML"
 # P-0108: a judge seated from an errand's own done files <errand>-review.md, not pr-<owner>--<repo>-<n>-review
 fresh_case; verdict "$HEAD1"; mv "$T/state/eindri-reports/pr-o--r-7-review.md" "$T/state/eindri-reports/plan9-freshness-review.md"
