@@ -9,7 +9,8 @@
 #
 #   handoff · a just-seated idle worker gets no stub on the first sweep (the grace starts)
 #   handoff · a working sample resets the grace
-#   handoff · idle past the grace: the stub is filed, marked `stub:`, and the wake says the seat is left open
+#   handoff · idle at two looks past the wait (#1207's idle look): the note is filed, marked `swept:`, and the wake
+#             says the seat is left open
 #   audit   · a worker with only the stub is never closable (the stub is not a report)
 #   audit   · a worker whose errand record reads `working` is never closable, report or not
 #   audit   · a harness that spoke inside the grace, with no errand record, rests
@@ -75,17 +76,17 @@ H="$(helm_state)"; [ -n "$H" ] || H="$S"
 handoff
 [ -f "$H/eindri-reports/fresh.md" ] && bad "a just-seated idle worker got a stub on the first sweep" \
                                      || ok "a just-seated idle worker gets no stub on the first sweep"
-[ -f "$H/.handoff-idle/fresh" ] && ok "the first idle sample starts the grace" || bad "no idle stamp was written"
+[ -f "$H/.fresh.handoff-idle" ] && ok "the first idle sample starts the grace" || bad "no idle stamp was written"
 grep -q '^seat_state=working$' "$S/fresh.meta" && ok "the seat is not marked done" || bad "the seat was marked done"
 
 sed -i 's/"agent_status":"idle","pane_id":"w9:p1"/"agent_status":"working","pane_id":"w9:p1"/' "$T/fx/agents.json"
 handoff
-[ -f "$H/.handoff-idle/fresh" ] && bad "a working sample left the grace running" || ok "a working sample resets the grace"
+[ -f "$H/.fresh.handoff-idle" ] && bad "a working sample left the grace running" || ok "a working sample resets the grace"
 sed -i 's/"agent_status":"working","pane_id":"w9:p1"/"agent_status":"idle","pane_id":"w9:p1"/' "$T/fx/agents.json"
 
 # idle for hours, the record quiet for hours: the stub is filed and the helm is woken
-mkdir -p "$H/.handoff-idle"; echo $(( $(date +%s) - 7200 )) >"$H/.handoff-idle/fresh"
-touch -d '3 hours ago' "$S/fresh.status" "$S/fresh.meta"  # the seat itself is older than its idle stamp (a stamp older than the meta is reset)
+echo $(( $(date +%s) - 7200 )) >"$H/.fresh.handoff-idle"
+touch -d '3 hours ago' "$S/fresh.status"
 handoff
 if [ -f "$H/eindri-reports/fresh.md" ]; then
   ok "idle past the grace: the stub is filed"

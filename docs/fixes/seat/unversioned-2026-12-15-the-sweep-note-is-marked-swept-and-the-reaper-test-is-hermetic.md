@@ -13,5 +13,5 @@ inherited `YMIR_HOME`, so the helm state resolved to the live one.
 - The test ages `.meta` with the status, and unsets the seat's home and state variables at the top.
 
 Test: `.agents/tests/mocks-scan.test.sh` (the shipped tree passes its own scan); `test_reaper_spares_live_workers.sh`
-13 ok, 0 failed (2 failed before, in a clean shell); `test_handoff_idle_stamp.sh` 3/0; `test_review_seat_verdict.sh`
+13 ok, 0 failed (2 failed before, in a clean shell); `test_review_seat_verdict.sh`
 6/0.

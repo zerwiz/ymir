@@ -74,8 +74,12 @@ meta_get() {  # <meta> <key>… — the first key that has a value (read by the 
   return 0
 }
 
+clear_idle_look() {  # <id> — a seat that ended, closed, or showed work is not between idle looks
+  [ ! -e "$STATE/.$1.handoff-idle" ] || rm -f "$STATE/.$1.handoff-idle" 2>/dev/null || true
+}
+
 mark_seat_done() {  # <meta> — seat_state=done and state=done, added when the line is missing
-  local meta=$1 k
+  local meta=$1 k id
   for k in seat_state state; do
     if grep -q "^$k=" "$meta" 2>/dev/null; then
       sed -i "s/^$k=.*/$k=done/" "$meta" 2>/dev/null || true
@@ -83,35 +87,37 @@ mark_seat_done() {  # <meta> — seat_state=done and state=done, added when the 
       printf '%s=done\n' "$k" >>"$meta" 2>/dev/null || true
     fi
   done
+  id="${meta##*/}"; clear_idle_look "${id%.meta}"
 }
 
-# The idle grace of the silent-finish detector: a stamp per seat, written at the first idle sample and removed
-# by any working sample, so the grace is continuous, never one glance. The seat's own status record speaks too:
-# a record written inside the grace is a worker that is still talking.
-SILENT_GRACE="${EINDRI_SILENT_GRACE:-1800}"
-case "$SILENT_GRACE" in ''|*[!0-9]*) SILENT_GRACE=1800 ;; esac
-IDLE_DIR="$STATE/.handoff-idle"
+# ONE LOOK IS NOT A FINISH (P-0034): a seat read idle seconds after seating, or between two turns, was filed as
+# finished and its pane reaped. A seat is judged only when it read idle before, at least this long ago.
+IDLE_SECS="${EINDRI_HANDOFF_IDLE_SECS:-180}"
+case "$IDLE_SECS" in ''|*[!0-9]*) IDLE_SECS=180 ;; esac
+idle_long_enough() {  # <id> <meta> — no fork: the clock and the stamp are read by the shell
+  local mark="$STATE/.$1.handoff-idle" meta=$2 since="" now launched=""
+  [ "$IDLE_SECS" -gt 0 ] || return 0
+  printf -v now '%(%s)T' -1
+  [ -r "$mark" ] && read -r since <"$mark"
+  case "$since" in ''|*[!0-9]*) printf '%s\n' "$now" >"$mark" 2>/dev/null; return 1 ;; esac
+  # A marker left by an earlier seat of the same id is older than this seating: ignore it, start the wait again.
+  launched="$(meta_get "$meta" launched)"
+  case "$launched" in ''|*[!0-9]*) launched="" ;; esac
+  if [ -n "$launched" ] && [ "$since" -lt "$launched" ]; then
+    printf '%s\n' "$now" >"$mark" 2>/dev/null
+    return 1
+  fi
+  [ $((now - since)) -ge "$IDLE_SECS" ] || return 1
+  rm -f "$mark"
+}
 
-idle_age() {  # <id> -> 0 when the seat has been idle (and its record quiet) for the whole grace
-  local id=$1 now since="" st_m
-  now="$(date +%s)"
-  if [ -r "$IDLE_DIR/$id" ]; then read -r since <"$IDLE_DIR/$id" 2>/dev/null || since=""; fi
-  case "$since" in ''|*[!0-9]*)
-    mkdir -p "$IDLE_DIR" 2>/dev/null; printf '%s\n' "$now" >"$IDLE_DIR/$id" 2>/dev/null
-    return 1 ;;
-  esac
-  # A stamp older than the seat's own meta belongs to an EARLIER seat under the same id (review ids repeat per PR):
-  # a re-seated worker starts its grace afresh, never inherits the last one's idle time (#1274 judge, item 1).
-  if [ -f "$STATE/$id.meta" ]; then
-    local m_m; m_m="$(stat -c %Y "$STATE/$id.meta" 2>/dev/null || stat -f %m "$STATE/$id.meta" 2>/dev/null || echo 0)"
-    if [ "$since" -lt "$m_m" ]; then printf '%s\n' "$now" >"$IDLE_DIR/$id" 2>/dev/null; return 1; fi
-  fi
-  [ $(( now - since )) -ge "$SILENT_GRACE" ] || return 1
-  if [ -f "$STATE/$id.status" ]; then
-    st_m="$(stat -c %Y "$STATE/$id.status" 2>/dev/null || stat -f %m "$STATE/$id.status" 2>/dev/null || echo 0)"
-    [ $(( now - st_m )) -ge "$SILENT_GRACE" ] || return 1
-  fi
-  return 0
+clear_orphan_idle_looks() {  # markers whose meta was deleted must not outlive it
+  local f id
+  for f in "$STATE"/.*.handoff-idle; do
+    [ -f "$f" ] || continue
+    id="${f##*/}"; id="${id#.}"; id="${id%.handoff-idle}"
+    [ -f "$STATE/$id.meta" ] || rm -f "$f" 2>/dev/null || true
+  done
 }
 
 finished_silently() {  # prints "<id>	<commits>	<pane>" for each silent finish
@@ -123,11 +129,11 @@ finished_silently() {  # prints "<id>	<commits>	<pane>" for each silent finish
     # the meta carries `seat_state` (unknown|working|done|failed) and `window` (the pane),
     # NOT `state`/`pane` — a detector reading the wrong keys finds nothing and says nothing
     st="$(meta_get "$meta" seat_state)"
-    case "$st" in done|failed|needs-decision) rm -f "$IDLE_DIR/$id" 2>/dev/null; continue ;; esac   # a settled seat leaves no stamp
+    case "$st" in done|failed|needs-decision) clear_idle_look "$id"; continue ;; esac
     wt="$(meta_get "$meta" worktree)"
-    [ -n "$wt" ] && [ -d "$wt" ] || continue
+    [ -n "$wt" ] && [ -d "$wt" ] || { clear_idle_look "$id"; continue; }
     pane="$(meta_get "$meta" window pane)"
-    [ -n "$pane" ] || continue
+    [ -n "$pane" ] || { clear_idle_look "$id"; continue; }
     # the pane's own word: an agent that is gone or done, not one still working. herdr is asked once per sweep.
     if [ -z "$panes" ]; then
       panes="$(herdr agent list 2>/dev/null | python3 -c '
@@ -143,17 +149,9 @@ for a in (d.get("result") or {}).get("agents") or []:
     while IFS=$'\t' read -r _p _s; do [ "$_p" = "$pane" ] && { pane_status="$_s"; break; }; done <<<"$panes"
     case "$pane_status" in
       done|idle|"") ;;
-      *) [ -e "$IDLE_DIR/$id" ] && rm -f "$IDLE_DIR/$id" 2>/dev/null   # a working sample resets the grace
-         continue ;;
+      *) clear_idle_look "$id"; continue ;;
     esac
-    # ONE IDLE SAMPLE IS NOT A FINISH (2026-12-14, problem P-0034). Claude Code reads `idle` right after it is
-    # seated, between turns, while it waits on a background task or on the governor. The sweep filed every such
-    # sample as "finished without a terminal word", and the tab reaper then closed the seat on that stub: five
-    # live workers in a row on one machine. An idle pane now counts only after it has stayed idle, sample after
-    # sample, for the grace (EINDRI_SILENT_GRACE, default 1800 s), and its status record has not moved inside it.
-    if [ "$pane_status" = idle ] && [ "$SILENT_GRACE" -gt 0 ]; then
-      idle_age "$id" || continue
-    fi
+    idle_long_enough "$id" "$meta" || continue
     commits="$(git -C "$wt" rev-list --count origin/main..HEAD 2>/dev/null || echo 0)"
     printf '%s\t%s\t%s\t%s\n' "$id" "$commits" "$pane" "$pane_status"
   done
@@ -220,6 +218,7 @@ case "$ACTION" in
     # so the sweep wakes the seat about the silence as well as about the news.
     # A seat that finished and never said so: file its report from the two facts that
     # are always true (the pane's status and its commits), then let the shelf deliver it.
+    clear_orphan_idle_looks
     while IFS=$'\t' read -r sid scommits spane sstate; do
       [ -n "$sid" ] || continue
       report="$STATE/eindri-reports/$sid.md"
@@ -260,7 +259,6 @@ case "$ACTION" in
             fi
           fi
           mark_seat_done "$STATE/$sid.meta"
-          rm -f "$IDLE_DIR/$sid" 2>/dev/null   # a review settled with no verdict leaves no stamp for the next seat of this id
           continue ;;
       esac
       if [ ! -f "$report" ]; then
@@ -276,7 +274,6 @@ case "$ACTION" in
         } >"$report" 2>/dev/null || continue
       fi
       mark_seat_done "$STATE/$sid.meta"
-      [ -e "$IDLE_DIR/$sid" ] && rm -f "$IDLE_DIR/$sid" 2>/dev/null
     done < <(finished_silently)
 
     # The SECOND and THIRD questions are slow (liveness reads every pane, the seal

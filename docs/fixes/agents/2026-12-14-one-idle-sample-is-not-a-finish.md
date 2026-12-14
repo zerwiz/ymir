@@ -7,9 +7,9 @@ task. The tab reaper then counted that stub as the worker's report and closed li
 `docs/fixes/seat/2026-12-14-the-reaper-spares-live-workers.md`).
 
 ### What changed
-- The first idle sample stamps `state/.handoff-idle/<id>`. Any working sample removes the stamp.
-- The silent-finish stub is filed only when the pane has stayed idle for `EINDRI_SILENT_GRACE` (default 1800 s) and
-  the errand's status record has not changed in that time either.
+- The idle wait itself is #1207's: a seat is filed only when it read idle at two looks `EINDRI_HANDOFF_IDLE_SECS`
+  apart (default 180 s), marked in `state/.<id>.handoff-idle`. This branch first carried its own 1800 s grace; it was
+  dropped when #1207 landed the same fix on main.
 - A pane that is gone, or that reads `done`, is handled as before.
 - The stub, and the review seat's "no verdict" file, now carry a `swept:` line. The audit never counts a stub as the
   worker's report.
@@ -20,4 +20,6 @@ task. The tab reaper then counted that stub as the worker's report and closed li
 - `bin/agents/eindri-handoff.sh`
 - `bin/gates/tests/test_review_seat_verdict.sh` (its seats are planted as idle past the grace)
 
-- **2026-12-14** — the judge's two items on #1274: the idle stamp is cleared when a seat settles (done, failed, needs-decision, or a review with no verdict) and a stamp older than the seat's meta is ignored, so a re-seated id starts its grace afresh (bin/agents/tests/test_handoff_idle_stamp.sh); the verdicts errand-open and resting are written into docs/features/the-seat-audit.md and the runtime skill.
+- **2026-12-14** — the judge's two items on #1274: the idle stamp is cleared when a seat settles (done, failed, needs-decision, or a review with no verdict) and a stamp older than the seat's meta is ignored, so a re-seated id starts its grace afresh (that grace and its test were later replaced by #1207's idle look); the verdicts errand-open and resting are written into docs/features/the-seat-audit.md and the runtime skill.
+- **2026-12-15** — the heart's PR loop: the branch's own idle grace (`idle_age`, `EINDRI_SILENT_GRACE`) was removed in
+  favour of #1207's idle look on main; the `swept:` mark and the wake that leaves the seat open are kept.
