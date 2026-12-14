@@ -99,6 +99,7 @@ cat >"$T/bin/timerliststub" <<'RL'
 exit 0
 RL
 chmod +x "$T/bin/gh" "$T/bin/runes" "$T/bin/rodd" "$T/bin/notify" "$T/bin/armsend" "$T/bin/retrystub" "$T/bin/timerliststub"
+cp "$T/bin/gh" "$T/gh.base"   # the first fake, kept for the sweep case at the foot
 
 export PATH="$T/bin:$PATH" HOME="$T/user" YMIR_HOME="$T/home" YMIR_STATE_DIR="$T/home/state" \
   PROJECTS_YAML="$T/home/hodd/identity/projects.yaml" YMIR_RUNES_DOOR="$T/bin/runes" \
@@ -752,6 +753,30 @@ out="$(YMIR_WARDENS_FILE="$T/wardens.yaml" YMIR_FLEET_REGISTRY="$T/fleet.json" Y
 printf '%s\n' "$out" | grep -q '"acme-org/kept#7".*would hand' && ! printf '%s\n' "$out" | grep -q '"acme/widget#7"' \
   && ok "PR #7 judged in one repository leaves PR #7 of another unjudged no longer" || bad "same number, two repos" "$out"
 rm -f "$FIX/list2.json"
+
+# 17 · plan 407: a free judge takes back a head handed to a seat that never answered
+rm -rf "$T/home/state" "$WAKELOG".*; mkdir -p "$T/home/state/.reviewed"
+HM="$T/home/state/.reviewed/handed-pr-acme--widget-7.$HEAD_A"; : >"$HM"
+take() { YMIR_REVIEW_REPOS=acme/widget YMIR_WARDENS_FILE="$T/wardens.yaml" YMIR_FLEET_REGISTRY="$T/fleet.json" YMIR_REVIEW_KEEPER=1 \
+  YMIR_REVIEW_SEAT_HERE=1 timeout 120 bash "$ROOT/bin/forge/review-watch.sh" --keeper --dry-run 2>&1; }
+out="$(take)"
+printf '%s\n' "$out" | grep -q '"acme/widget#7".*would seat' && bad "a fresh hand-off is left alone" "$out" || ok "a fresh hand-off is left alone"
+touch -d '-11 minutes' "$HM"; out="$(take)"
+printf '%s\n' "$out" | grep -q '"acme/widget#7".*would seat the judge' && ok "after ten minutes the free judge takes the head back" || bad "take back" "$out"
+
+# 18 · plan 407: the sweep reads only open pull requests
+fresh "$APPROVE"; pr_json "$HEAD_A" green; : >"$T/home/state/.reviewed/pr-7-review.$HEAD_A.logged"
+cat >"$T/gh.sweep" <<GH
+#!/usr/bin/env bash
+if [ "\$1 \$2" = "pr list" ]; then cat "$T/open-numbers"; exit 0; fi
+exec "$T/gh.base" "\$@"
+GH
+cp "$T/bin/gh" "$T/gh.kept"; cp "$T/gh.sweep" "$T/bin/gh"; chmod +x "$T/bin/gh" "$T/gh.base"
+printf '9\n' >"$T/open-numbers"; out="$("$JM" sweep 2>&1)"
+[ "$(merges)" = 0 ] && ! printf '%s' "$out" | grep -q 'pr-7-review' && ok "the sweep does not read a pull request that is not open" || bad "closed skipped" "$out"
+printf '7\n' >"$T/open-numbers"; out="$("$JM" sweep 2>&1)"
+[ "$(merges)" = 1 ] && ok "the same record is acted on while its pull request is open" || bad "open acted" "$out"
+cp "$T/gh.kept" "$T/bin/gh"
 
 printf 'judge-merge: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
