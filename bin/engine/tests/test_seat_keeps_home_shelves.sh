@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The home-shape migrations move nothing on a seat: a seat cannot ship a removal (P-0154). A temp home.
+# test_seat_keeps_home_shelves.sh — the home-shape migrations move nothing on a seat: a seat cannot ship a removal (P-0154). A temp home.
 set -u
 ROOT="$(CDPATH='' command cd -- "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
