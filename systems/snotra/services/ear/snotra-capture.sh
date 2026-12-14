@@ -15,7 +15,9 @@ set -euo pipefail
 # plan 389: a stop says where. Beside this file in the flat ~/.fleet copy, under bin/gates/ in the tree.
 _ls="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 [ -r "$_ls/loud-stop.sh" ] || _ls="$_ls/../../../../bin/gates"
-[ ! -r "$_ls/loud-stop.sh" ] || . "$_ls/loud-stop.sh" "snotra-capture.sh" snotra
+if [ -r "$_ls/loud-stop.sh" ]; then
+  . "$_ls/loud-stop.sh" "snotra-capture.sh" snotra
+fi
 # The repo root, found by walking up to the tree that carries RULES/ and .agents/ — never a
 # fixed number of `../`. In a flat fleet install (~/.fleet) there is no tree, and the hotline
 # is then simply absent rather than a wrong path (RULES/25: a clean skip is a pass).

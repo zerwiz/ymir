@@ -16,7 +16,7 @@ for rel in $list; do cp "$ROOT/$rel" "$FLAT/" || bad "listed file is missing: $r
 
 for n in capture detect live; do
   door="$FLAT/snotra-$n.sh"
-  { printf 'set -euo pipefail\n'; grep -E '^(_ls=|\[ .*_ls/loud-stop\.sh)' "$door" | sed "s|\${BASH_SOURCE\[0\]}|$door|g"
+  { printf 'set -euo pipefail\n'; sed -n '/^_ls=/,/^fi$/p' "$door" | sed "s|\${BASH_SOURCE\[0\]}|$door|g"
     printf 'declare -F _loud_stop >/dev/null\n'; } > "$T/$n.sh"
   if out="$(HOME="$T/home" bash "$T/$n.sh" 2>&1)"; then ok "snotra-$n: the stop hook loads from the flat copy"
   else bad "snotra-$n: flat copy does not load the stop hook: $out"; fi
