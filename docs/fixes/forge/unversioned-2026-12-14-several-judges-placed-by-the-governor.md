@@ -15,20 +15,22 @@ only typed into another machine's agent pane, and on the heart that hand-off was
   which is also the road when nothing can be measured.
 - `bin/agents/eindri-review-spawn.sh --merger <host>`: the judge is told that the heart carries its verdict out.
 - A judge on another seat leaves no judged record there, so the merge door on that seat has nothing to act on. The
-  heart holds the record. The merge door itself is unchanged.
+  heart holds the record.
 
-One judge per head is unchanged: the head marker on the heart and the judge claim in the shared ledger. No merge gate or merge door changed; one new test
-gate, `judge-place`.
+One judge per head is unchanged: the head marker on the heart and the judge claim in the shared ledger. No merge gate changed; one new test gate,
+`judge-place`. The merge door changed in one place, the tripwire below.
 
 **The remote answer is checked before it is recorded.** The judged record is `key=value` lines and the door reads the
 last one, so a line break in a seat's answer could retarget an approval. The heart now refuses the answer unless the
 head is a 40-character commit id equal to the one the keeper asked for, and every path is absolute, printable and free
 of `=`. Nothing is written for a refused answer.
 
-**Still open: the tripwire on another seat.** The merge door searches the judge's tree only on its own machine, so a
-remote verdict meets no tripwire yet. This change brings the placer's `wire` verb, which asks the judge's seat. The
-door's side of it lands in its own pull request, judged by itself, because a worker does not edit the door that judges
-its work. Until then `wire` answers "could not search" and nothing calls it.
+**The tripwire follows the judge.** The tree of a judge on another seat, and that seat's record of it, are not on the
+heart, so the door found no tree there and passed. For a judged record with `seat=` the door now runs the search on that
+seat (the `wire` verb) and takes only that seat's own answer. An unreachable seat, a seat on a release without the verb,
+or a missing tree or record holds the approval, unsettled, and it is asked again each pass. A tree removed for good stays
+held: seat a new judge for the head. The helm landed the door's half in `e4e5b8b0c`, because a worker does not edit the
+door that judges its work.
 
 **A refusal about one pull request no longer stops the others.** Any refusal used to drop that seat for the whole
 repository, and the first PR is asked first on every pass, so one held claim starved all behind it. A spine skip now
@@ -36,4 +38,5 @@ passes that PR by and keeps the slot; the heart's `seat` exits 3 for it. A seat 
 spine, which exits 0, is no longer reported as a seated judge, here or on the one-judge road.
 
 Test: `bin/forge/tests/test_judge_place.sh` (gate `judge-place`; it fails on the code before this change).
-`bin/forge/tests/test_judge_merge.sh` runs its keeper block with `YMIR_REVIEW_PLACE=off`, because it proves that road.
+`bin/forge/tests/test_judge_merge.sh` runs its keeper block with `YMIR_REVIEW_PLACE=off`, because it proves that road, and proves the
+tripwire over a stubbed road.
