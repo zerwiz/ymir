@@ -404,7 +404,7 @@ PYSCAN
 # there over the road (`wire`, below). When the heart fetched that verdict, `pull` searched the tree at the moment it
 # still stood and wrote the answer on the judged record as `wire=<code> <words>`; that answer is used first, because
 # the judge's tree is reaped once its work is on the remote and a live question would answer 2 for ever. A record with
-# no such line is asked live. There, and for any such record, no tree to search is 2, never a pass.
+# no such line, or one whose code is not 0 or 1, is asked live. There, no tree to search is 2, never a pass.
 tripwire() {  # <review-id> <task> [strict]
   local rid="$1" task="$2" strict="${3:-}" tree out rc seat recorded code
   WIRE_SAID=""
@@ -417,9 +417,9 @@ tripwire() {  # <review-id> <task> [strict]
         0) say "judge-merge: $rid — tripwire: ${recorded#* } (recorded when the verdict came home from $seat)"; return 0 ;;
         1) VOID_WHY="${recorded#* }"; return 1 ;;
       esac
-      WIRE_SAID="could not search the judge's tree on $seat (${recorded#* })"
-      say "judge-merge: $rid — tripwire: $WIRE_SAID; nothing merges"
-      return 2
+      # Any other recorded code is a fault of that moment (a timeout, a seat briefly away), not an answer:
+      # it is never final, so the seat is asked live, and wire_hold still bounds a tree that stays unsearchable.
+      say "judge-merge: $rid — tripwire: the answer recorded at fetch was no search (${recorded#* }); asking $seat again"
     fi
     tripwire_far "$rid" "$task" "$seat"; return
   fi

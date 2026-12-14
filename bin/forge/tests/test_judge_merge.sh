@@ -545,6 +545,24 @@ touch -d '-1 minute' "$T/home/state/.reviewed/pr-7-review.judged"
 out="$(ROAD_OLD=1 far_act)"
 [ "$(merges)" = 0 ] && grep -qs '^void: a worker file' "$T/home/state/.reviewed/pr-7-review.$HEAD_A.acted" \
   && ok "a tripped wire recorded at fetch voids the approval" || bad "a recorded tripped wire" "$out"
+# A recorded 2 is a fault of the moment it was fetched (an ssh timeout), never final (judge of #1175, round 6): with the
+# judge's tree still standing and the seat back, the seat is asked live and a clean tree merges; with the tree gone it
+# still holds, and past the bound wakes the helm once.
+reset_tree; far_seat
+printf 'wire=2 exit 255: ssh: connect to host seatb port 22: Connection timed out\n' >>"$T/home/state/.reviewed/pr-7-review.judged"
+touch -d '-1 minute' "$T/home/state/.reviewed/pr-7-review.judged"
+out="$(far_act)"
+[ "$(merges)" = 1 ] && printf '%s' "$out" | grep -q 'tripwire: verdict: CLEAN' \
+  && ok "a recorded wire of 2 is asked again, and a clean, reachable far tree merges" \
+  || bad "a recorded wire of 2 is final" "$out"
+reset_tree; far_seat "$T/long-gone"; : >"$T/home/state/.wake-queue"
+printf 'wire=2 exit 255: ssh: connect to host seatb port 22: Connection timed out\n' >>"$T/home/state/.reviewed/pr-7-review.judged"
+touch -d '-1 minute' "$T/home/state/.reviewed/pr-7-review.judged"
+out="$(ROAD_OLD=1 far_act)"; held "a recorded wire of 2 with the far tree gone still holds"
+touch -d '-1 hour' "$T/home/state/.reviewed/pr-7-review.judged"
+out="$(export YMIR_JUDGE_MAX_AGE=1; ROAD_OLD=1 far_act)"
+[ "$(merges)" = 0 ] && grep -qs 'judge tripwire' "$T/home/state/.wake-queue" \
+  && ok "a recorded wire of 2 past the bound wakes the helm, and nothing merges" || bad "recorded 2 past the bound" "$out"
 # 6i · A HOLD NOTHING CAN END IS BOUND: past YMIR_JUDGE_MAX_AGE the helm is woken once for that head, and the hold
 # stands (nothing merges on a tree nothing searched).
 reset_tree; far_seat "$T/long-gone"; : >"$T/home/state/.wake-queue"
