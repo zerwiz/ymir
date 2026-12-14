@@ -61,7 +61,7 @@ bin[132]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "eindri-heartbeat.sh","eindri-heartbeat.sh — condition half of the Eindri silence bridge.","tool","wired","keep",3,106,"unproven","own"
   "eindri-liveness.sh","eindri-liveness.sh — the sweep's second question: is the pane still a worker?","tool","tested","keep",13,436,"tested","own"
   "eindri-notify.sh","eindri-notify.sh — the ARM-HOLDER'S INBOX: inject one line into the session that holds the lock.","tool","tested","keep",18,158,"tested","stamped"
-  "eindri-review-spawn.sh","eindri-review-spawn.sh — the review spine.","tool","tested","keep",11,637,"tested","own"
+  "eindri-review-spawn.sh","eindri-review-spawn.sh — the review spine.","tool","tested","keep",11,644,"tested","own"
   "eindri-revive.sh","eindri-revive.sh — a worker's Claude session that came back WITHOUT the permissions it was seated with.","tool","wired","keep",3,151,"unproven","own"
   "eindri-role.sh","eindri-role.sh — the right smith for the right metal.","tool","wired","keep",2,119,"unproven","own"
   "eindri-route.sh","eindri-route.sh — which machine should host an errand, by its nature?","tool","tested","keep",0,108,"tested","own"

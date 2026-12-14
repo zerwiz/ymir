@@ -630,6 +630,7 @@ sed -i 's/^## CHANGE LOG$/## Notes/' "$T/clone/docs/fixes/hinge.md"; G commit -q
 
 # 13 · the keeper: one judge at a time; a second PR is handed to a developer seat
 echo "review-watch --keeper: a judge for every head, one at a time"
+export YMIR_REVIEW_PLACE=off   # this block proves the one-judge road; placement has its own test (test_judge_place.sh)
 rm -rf "$T/home/state" "$GHLOG"; mkdir -p "$T/home/state/.reviewed" "$FIX"; printf 'acme\n' >"$FIX/login"
 printf 'review-watch:\n  enabled: on\n' >"$T/wardens.yaml"
 printf '{"heart":"nobody","hosts":{"devbox":{"roles":["dev"]}}}\n' >"$T/fleet.json"
