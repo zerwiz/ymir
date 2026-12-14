@@ -351,6 +351,7 @@ def main():
     rates = swap_rates(before, swap_counters(), time.monotonic() - start)
     if swap is not None:
         swap.update(rates)
+    now_c = cpu_temp()
     doc = {
         "host": socket.gethostname().split(".")[0].lower(),
         "measured_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
