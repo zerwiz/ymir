@@ -336,10 +336,18 @@ def fleet(home, fresh=False):
     return doc
 
 
+# A row of the fleet document may come from a seat on an older release (the shared cache): every key is read with
+# .get, and a row with no measured headroom is unknown, never room.
+def no_headroom(doc, me):
+    """→ the other machines whose free cores nobody measured: named, never offered."""
+    return [c.get("host") or "?" for c in doc.get("machines") or [] if c.get("host") != me and c.get("free_cores") is None]
+
+
 def best_elsewhere(doc, me, heavy=False):
     key = "heavy_state" if heavy else "state"
-    pick = [c for c in doc["machines"] if c["host"] != me and c[key] == "room"]
-    pick.sort(key=lambda c: -((c["free_cores"] or 0) / (c.get("cores") or 1)))
+    pick = [c for c in doc.get("machines") or []
+            if c.get("host") and c["host"] != me and c.get(key) == "room" and c.get("free_cores") is not None]
+    pick.sort(key=lambda c: -(c["free_cores"] / (c.get("cores") or 1)))
     return pick[0] if pick else None
 
 
@@ -416,30 +424,34 @@ def gb(mb):
 def toon_machines(cards):
     print(f"room[{len(cards)}]{{host,state,cores,free_cores,load5,temp_c,mem_free_gb,swap_used_pct,gpu,agents,budget,slots_left}}:")
     for c in cards:
-        if not c["reachable"]:
-            print(f"  {q(c['host'])},\"unknown\",,,,,,,,,{q(c['budget'])},")
+        if not c.get("reachable"):
+            print(f"  {q(c.get('host'))},\"unknown\",,,,,,,,,{q(c.get('budget'))},")
             continue
         g = c.get("gpus") or []
         gpu = "; ".join(f"{x.get('use_pct')}% {gb(x.get('mem_used_mb'))}/{gb(x.get('mem_total_mb'))} GB"
                         + (f" {x['temp_c']:.0f}°C" if x.get("temp_c") is not None else "") for x in g) or "none"
         k = (c.get("agents") or {}).get("by_kind") or {}
-        ag = f"{c['workers']} workers ({k.get('cloudroom', 0)} cloudroom, {k.get('ymir', 0)} ymir) + {k.get('other', 0)} other"
+        ag = f"{c.get('workers')} workers ({k.get('cloudroom', 0)} cloudroom, {k.get('ymir', 0)} ymir) + {k.get('other', 0)} other"
+        state = c.get("state") or "unknown"
+        if state == "room" and c.get("free_cores") is None:
+            state = "unknown"
         print("  " + ",".join(q(x) for x in (
-            c["host"], c["state"], c["cores"], c["free_cores"], (c.get("load") or {}).get("5m"), c.get("temp_c"),
+            c.get("host"), state, c.get("cores"), c.get("free_cores"), (c.get("load") or {}).get("5m"), c.get("temp_c"),
             gb((c.get("memory") or {}).get("available_mb")), (c.get("swap") or {}).get("used_pct"), gpu, ag,
-            c["budget"] if c["budget"] else "unset", c["slots_left"] if c["slots_left"] is not None else "-")))
+            c.get("budget") or "unset", c["slots_left"] if c.get("slots_left") is not None else "-")))
     for c in cards:
+        host = c.get("host")
         ch = c.get("chill") or {}
         for p in ch.get("paused") or []:
-            print(f"paused,{c['host']},{p['name']},{p['why']},since {p['since']}")
+            print(f"paused,{host},{p.get('name')},{p.get('why')},since {p.get('since')}")
         for p in ch.get("hand_over") or []:
-            print(f"hand-over,{c['host']},{p['name']},{p['why']}")
-        if c["error"]:
-            print(f"silent,{c['host']},{c['error']}")
-        for r in c["reasons"]:
-            print(f"hold,{c['host']},{r}")
-        if c["reachable"] and not c["budget"]:
-            print(f"detail,{c['host']},no builder budget recorded (hosts.{c['host']}.builders)")
+            print(f"hand-over,{host},{p.get('name')},{p.get('why')}")
+        if c.get("error"):
+            print(f"silent,{host},{c['error']}")
+        for r in c.get("reasons") or []:
+            print(f"hold,{host},{r}")
+        if c.get("reachable") and not c.get("budget"):
+            print(f"detail,{host},no builder budget recorded (hosts.{host}.builders)")
 
 
 def main(argv):
@@ -495,10 +507,12 @@ def main(argv):
         result = {"host": me, "kind": what, "state": state, "reasons": reasons, "unmeasured": unmeasured,
                   "budget": budget_of(row), "agents": ((m or {}).get("agents") or {}).get("total"), "workers": workers_of(m)}
         if state == "hold":
-            alt = best_elsewhere(fleet(home), me, heavy)
+            doc = fleet(home)
+            alt = best_elsewhere(doc, me, heavy)
             result["elsewhere"] = alt["host"] if alt else None
-            result["elsewhere_slots"] = alt["slots_left"] if alt else None
-            result["elsewhere_free_cores"] = (alt["free_cores"] or 0) if alt else None
+            result["elsewhere_slots"] = alt.get("slots_left") if alt else None
+            result["elsewhere_free_cores"] = alt["free_cores"] if alt else None
+            result["elsewhere_unknown"] = no_headroom(doc, me)
         if js:
             print(json.dumps(result))
         else:
@@ -512,6 +526,8 @@ def main(argv):
                     print(f"elsewhere,{result['elsewhere']},has room ({result['elsewhere_free_cores']:.0f} free cores)")
                 else:
                     print("elsewhere,none,no fleet machine has room now; wait for one to cool")
+                if result.get("elsewhere_unknown"):
+                    print(f"detail,headroom unknown, not offered: {', '.join(result['elsewhere_unknown'])}")
             if unmeasured and state != "unknown":
                 print(f"detail,not measured here: {', '.join(unmeasured)}")
             if state == "unknown":
