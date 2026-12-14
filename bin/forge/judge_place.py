@@ -19,12 +19,16 @@ Called by bin/forge/review-watch.sh (the keeper, on the heart).
   seat   --me H --host S --url U [--head SHA]   (the heart) seat the judge of U on seat S over its road and record it here
   pull   --me H                      (the heart) fetch the finished reports of judges seated on other seats
   remote-seat --url U --merger H     (the seat) seat the judge here; the heart H alone carries out its verdict
+  wire   --host S --review R [--task T]
+                                     (the heart) the judge-tree tripwire of review R, run on the seat S that holds the
+                                     tree. Prints `JUDGE_WIRE <code> <words>`.
 
 What a judge is reckoned to cost, until the seat's own load shows it (YMIR_JUDGE_WARMUP seconds, default 300):
 `hosts.<host>.governor.judge_cores` (else YMIR_GOV_JUDGE_CORES, 2) and `judge_mem_mb` (else YMIR_GOV_JUDGE_MEM_MB,
 2048). `hosts.<host>.judges: false` keeps a seat out. Only roles heart, forge and dev seat a judge.
 
-Exit: 0 ok · 1 not seated, or nothing could be measured · 2 usage.
+Exit: 0 ok · 1 not seated, or nothing could be measured · 2 usage · 3 (seat) this pull request is refused, the seat is
+sound. wire: 0 clean · 1 tripped · 2 the tree could not be searched.
 """
 import argparse
 import glob
@@ -196,6 +200,10 @@ def seat(args):
         doc = json.loads(rows[-1])
     except ValueError:
         doc = None
+    if isinstance(doc, dict) and doc.get("state") == "skipped":
+        # about this pull request (another judge holds it, the head is already judged): the seat keeps its place
+        print(f"judge-place: {args.host} passed this pull request by — {str(doc.get('why'))[:200]!r}", file=sys.stderr)
+        return 3
     if not isinstance(doc, dict) or doc.get("state") != "seated" or not doc.get("head"):
         why = doc.get("why") if isinstance(doc, dict) else "its answer is not a record"
         print(f"judge-place: {args.host} seated no judge — {str(why)[:200]!r}", file=sys.stderr)
@@ -233,7 +241,12 @@ def remote_seat(args):
     lines = [line.strip() for line in r.stdout.splitlines() if line.strip().startswith(f'"{key}",')]
     if r.returncode != 0 or not lines or not lines[-1].endswith('"seated"'):
         why = lines[-1] if lines else (r.stderr.strip().splitlines() or [f"spine exit {r.returncode}"])[-1]
-        print("JUDGE_SEAT " + json.dumps({"state": "refused", "why": why[:200]}))
+        state = "refused"
+        skipped = re.search(r'"skipped","(.*)"$', why)
+        if r.returncode == 0 and skipped:  # a spine skip is about this PR, unless the whole seat has review off
+            why = skipped.group(1)
+            state = "refused" if why.startswith("YMIR_AUTO_REVIEW") else "skipped"
+        print("JUDGE_SEAT " + json.dumps({"state": state, "why": why[:200]}))
         return 1
     report = re.findall(r'"([^"]*)"', lines[-1])[5]
     state = os.path.dirname(os.path.dirname(report))
@@ -282,6 +295,25 @@ def clone_of(home, repo):
         if os.path.exists(os.path.join(p, ".git")) and origin(p) == want:
             return p
     return str(ROOT) if origin(str(ROOT)) == want else None
+
+
+def wire(args):
+    """The tripwire of a judge that sat on another seat: its tree and its seat record are there. Anything but that
+    seat's own answer, with the exit to match, is "could not search" — never clean."""
+    road = room.road_of(room.registry(resolve("home")).get(args.host) or {})
+    if not road:
+        print(f"JUDGE_WIRE 2 no road to {args.host} in the fleet registry")
+        return 2
+    r = ssh(road, PIN + f"bash bin/forge/judge-merge.sh wire {shlex.quote(args.review)} {shlex.quote(args.task or '')}",
+            env_int("YMIR_JUDGE_WIRE_TIMEOUT", 180))
+    rows = re.findall(r"(?m)^JUDGE_WIRE ([012]) (.+)$", r.stdout)
+    if not rows or int(rows[-1][0]) != r.returncode:
+        last = (r.stderr.strip() or r.stdout.strip() or "no words").splitlines()[-1]
+        code, why = "2", f"exit {r.returncode}: {last}"
+    else:
+        code, why = rows[-1]
+    print(f"JUDGE_WIRE {code} " + "".join(c for c in why if c.isprintable())[:300])
+    return int(code)
 
 
 # ── the verdicts come home ───────────────────────────────────────────────────
@@ -343,12 +375,14 @@ def expire(state, side, rec, road, why):
 def main(argv):
     ap = argparse.ArgumentParser(prog="judge_place.py", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("verb", choices=["plan", "seat", "pull", "remote-seat"])
+    ap.add_argument("verb", choices=["plan", "seat", "pull", "remote-seat", "wire"])
     ap.add_argument("--me", default=room.this_host())
     ap.add_argument("--host")
     ap.add_argument("--url")
     ap.add_argument("--head", help="seat: the head the judge is asked for; another one is refused")
     ap.add_argument("--merger")
+    ap.add_argument("--review")
+    ap.add_argument("--task")
     ap.add_argument("--no-local", action="store_true")
     args = ap.parse_args(argv)
     if args.verb == "plan":
@@ -364,6 +398,8 @@ def main(argv):
         return seat(args)
     if args.verb == "remote-seat" and args.url and args.merger:
         return remote_seat(args)
+    if args.verb == "wire" and args.host and args.review:
+        return wire(args)
     if args.verb == "pull":
         return pull(args)
     ap.print_usage(sys.stderr)

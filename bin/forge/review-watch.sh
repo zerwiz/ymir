@@ -363,21 +363,40 @@ PY
       PLACE=0
     fi
   }
-  place() {  # <repo> <n> <head> <url> → 0 a judge sits · 1 no seat would take it (waits)
-    local repo="$1" num="$2" head="$3" url="$4" h
+  # THE SPINE EXITS 0 WHEN IT SEATS NOBODY (a `skipped` row): that is never "the judge is seated". Its words go to a
+  # file, not $(…): the seat it raises may keep a pipe open.
+  SPINE_OUT="$STATE/.reviewed/keeper.spine.out"
+  spine_skip() {  # → why the last spine run seated nobody, or nothing
+    sed -n 's/^  "[^"]*","[^"]*","skipped","\(.*\)"$/\1/p' "$SPINE_OUT" 2>/dev/null | head -1
+  }
+  # A SEAT FAULT drops the slot and the seat for that repository. A refusal about ONE PR keeps both, so the next PR
+  # gets them: PR #1 is asked first on every pass, and one held claim would otherwise stop all behind it.
+  place() {  # <repo> <n> <head> <url> → 0 a judge sits · 1 none does (the PR waits)
+    local repo="$1" num="$2" head="$3" url="$4" h rc why
     while [ "${#PLAN[@]}" -gt 0 ]; do
-      h="${PLAN[0]}"; PLAN=("${PLAN[@]:1}")
-      [ -z "${BAD_SEAT[$h/$repo]+x}" ] || continue
+      h="${PLAN[0]}"
+      [ -z "${BAD_SEAT[$h/$repo]+x}" ] || { PLAN=("${PLAN[@]:1}"); continue; }
       if [ "$h" = "$ME" ]; then
         clone_of "$repo"
-        [ -n "$CLONE_OF" ] || { BAD_SEAT[$h/$repo]=1; continue; }
-        if [ "$DRY" != 1 ] && ! "$SPINE" --pr "$url" --project "$CLONE_OF" 8>&- >/dev/null 2>&1; then
-          printf 'review-watch: the judge could not be seated here for %s#%s\n' "$repo" "$num" >&2
-          BAD_SEAT[$h/$repo]=1; continue
+        [ -n "$CLONE_OF" ] || { BAD_SEAT[$h/$repo]=1; PLAN=("${PLAN[@]:1}"); continue; }
+        if [ "$DRY" != 1 ]; then
+          "$SPINE" --pr "$url" --project "$CLONE_OF" 8>&- >"$SPINE_OUT" 2>/dev/null; rc=$?
+          why="$(spine_skip)"
+          if [ "$rc" != 0 ] || [[ "$why" == YMIR_AUTO_REVIEW* ]]; then
+            printf 'review-watch: the judge could not be seated here for %s#%s\n' "$repo" "$num" >&2
+            BAD_SEAT[$h/$repo]=1; PLAN=("${PLAN[@]:1}"); continue
+          fi
+          if [ -n "$why" ]; then
+            printf '  "%s#%s","%s","no judge seated: %s"\n' "$repo" "$num" "${head:0:12}" "$why"
+            return 1
+          fi
         fi
-      elif [ "$DRY" != 1 ] && ! python3 "$PLACER" seat --me "$ME" --host "$h" --url "$url" --head "$head" 8>&-; then
-        BAD_SEAT[$h/$repo]=1; continue
+      elif [ "$DRY" != 1 ]; then
+        python3 "$PLACER" seat --me "$ME" --host "$h" --url "$url" --head "$head" 8>&-; rc=$?
+        [ "$rc" != 3 ] || return 1
+        [ "$rc" = 0 ] || { BAD_SEAT[$h/$repo]=1; PLAN=("${PLAN[@]:1}"); continue; }
       fi
+      PLAN=("${PLAN[@]:1}")
       if [ "$DRY" = 1 ]; then
         printf '  "%s#%s","%s","would seat the judge on %s"\n' "$repo" "$num" "${head:0:12}" "$h"
       else
@@ -466,7 +485,12 @@ PY
         elif ! said="$(brk budget judge)" || ! said="$(brk attempt judge "$repo#$num@${head:0:12}")"; then
           printf '  "%s#%s","%s","%s"\n' "$repo" "$num" "${head:0:12}" "$said"
           waiting=$((waiting + 1)); continue
-        elif "$SPINE" --pr "$url" --project "$proj" >/dev/null 2>&1; then
+        elif "$SPINE" --pr "$url" --project "$proj" >"$SPINE_OUT" 2>/dev/null; then
+          why="$(spine_skip)"
+          if [ -n "$why" ]; then  # nobody sits: the next PR may take the one judge
+            printf '  "%s#%s","%s","no judge seated: %s"\n' "$repo" "$num" "${head:0:12}" "$why"
+            waiting=$((waiting + 1)); continue
+          fi
           printf '  "%s#%s","%s","the judge is seated"\n' "$repo" "$num" "${head:0:12}"
           warden_runes judge "seated the judge for $repo PR #$num at $head" >/dev/null 2>&1 || true
         else

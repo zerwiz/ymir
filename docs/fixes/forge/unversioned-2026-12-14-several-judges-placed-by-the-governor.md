@@ -25,5 +25,15 @@ last one, so a line break in a seat's answer could retarget an approval. The hea
 head is a 40-character commit id equal to the one the keeper asked for, and every path is absolute, printable and free
 of `=`. Nothing is written for a refused answer.
 
+**Still open: the tripwire on another seat.** The merge door searches the judge's tree only on its own machine, so a
+remote verdict meets no tripwire yet. This change brings the placer's `wire` verb, which asks the judge's seat. The
+door's side of it lands in its own pull request, judged by itself, because a worker does not edit the door that judges
+its work. Until then `wire` answers "could not search" and nothing calls it.
+
+**A refusal about one pull request no longer stops the others.** Any refusal used to drop that seat for the whole
+repository, and the first PR is asked first on every pass, so one held claim starved all behind it. A spine skip now
+passes that PR by and keeps the slot; the heart's `seat` exits 3 for it. A seat fault still drops the seat. A skipped
+spine, which exits 0, is no longer reported as a seated judge, here or on the one-judge road.
+
 Test: `bin/forge/tests/test_judge_place.sh` (gate `judge-place`; it fails on the code before this change).
 `bin/forge/tests/test_judge_merge.sh` runs its keeper block with `YMIR_REVIEW_PLACE=off`, because it proves that road.

@@ -6,7 +6,8 @@
 #   2 · a seat the governor holds gets none; a seat without the memory for one more gets no more;
 #   3 · one keeper pass seats a judge for every PR of the queue, each head once, and a second pass seats nothing;
 #   4 · a judge on another seat reports home, and only the heart carries the verdict out;
-#   5 · a judge that gives no verdict is let go and placed again.
+#   5 · a judge that gives no verdict is let go and placed again;
+#   6 · a refusal about one PR skips that PR only, and a skipped spine is never called seated.
 #
 # Hermetic: a throwaway home and state, the fleet measured from a fixture, ssh, gh and the spine replaced by stubs.
 # Exit: 0 all pass · 1 a failure.
@@ -100,7 +101,7 @@ printf 'review-watch:\n  enabled: on\n' >"$T/wardens.yaml"
 printf 'github: operator\n' >"$T/home/hodd/identity/operator.yaml"
 
 # the keeper with its spine replaced: a copy of the tree's doors would drift, so only the spine line is redirected
-mkdir -p "$T/tree"; cp -r "$ROOT/bin" "$ROOT/.agents" "$T/tree/"; mkdir -p "$T/tree/.pi" "$T/tree/RULES"
+mkdir -p "$T/tree"; cp -r "$ROOT/bin" "$ROOT/.agents" "$ROOT/src" "$T/tree/"; mkdir -p "$T/tree/.pi" "$T/tree/RULES"
 cp "$T/spine" "$T/tree/bin/agents/eindri-review-spawn.sh"
 keeper() {
   PATH="$T/bin:$PATH" FAR="$T/far" YMIR_WARDENS_FILE="$T/wardens.yaml" YMIR_REVIEW_KEEPER=1 YMIR_REVIEW_SEAT_HERE=1 \
@@ -192,6 +193,58 @@ done
 answer why '""'
 out="$(hostile_seat)"; [ $? = 0 ] && [ -f "$T/home/state/.reviewed/pr-operator--widget-9-review.judged" ] \
   && ok "an honest answer is still recorded" || bad "an honest answer is recorded" "$out"
+
+echo "a refusal about one PR never holds the others; a skipped spine is never called seated"
+# the real remote-seat, the spine skipping: the heart must be able to tell it from a seat's fault
+cat >"$T/skipspine" <<'SPINE'
+#!/usr/bin/env bash
+printf 'review-spawn[1]{task,review,state,why}:\n  "pr-operator--widget-1","pr-operator--widget-1-review","skipped","%s"\n' "${WHY:-another seat already holds this PR as judge}"
+SPINE
+skip_seat() {  # <why> → the exit of the heart's `seat` against a far spine that skips
+  WHY="$1" YMIR_JUDGE_SPINE="$T/skipspine" PROJECTS_YAML="$T/home/hodd/identity/projects.yaml" \
+    python3 "$ROOT/bin/forge/judge_place.py" remote-seat --url https://github.com/operator/widget/pull/1 --merger the-heart \
+    2>/dev/null | sed -n 's/^JUDGE_SEAT //p' >"$T/answer.json"
+  PATH="$T/hostile:$PATH" ANSWER="$T/answer.json" python3 "$ROOT/bin/forge/judge_place.py" seat --me "$ME" --host seatb \
+    --url https://github.com/operator/widget/pull/1 >/dev/null 2>&1
+}
+skip_seat 'another seat already holds this PR as judge'; rc=$?
+[ "$rc" = 3 ] && ok "a far spine's skip is answered as this PR's refusal" || bad "a per-PR refusal has its own exit (rc=$rc)" "$(cat "$T/answer.json")"
+skip_seat 'YMIR_AUTO_REVIEW=off (the loud override)'; rc=$?
+[ "$rc" = 1 ] && ok "a seat that judges nothing is still a seat fault" || bad "a seat with review off (rc=$rc)" "$(cat "$T/answer.json")"
+
+mv "$T/bin/ssh" "$T/bin/ssh-far"
+cat >"$T/bin/ssh" <<'SSH'
+#!/usr/bin/env bash
+if [[ "${@: -1}" =~ remote-seat.*pull/1[^0-9] ]]; then
+  printf 'JUDGE_SEAT {"state":"skipped","why":"another seat already holds this PR as judge"}\n'; exit 1
+fi
+exec "$(dirname "$0")/ssh-far" "$@"
+SSH
+cat >"$T/tree/bin/agents/eindri-review-spawn.sh" <<'SPINE'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$FAR/local.log"
+case "$*" in *"pull/1 "*|*pull/1) printf 'review-spawn[1]{task,review,state,why}:\n  "pr-operator--widget-1","pr-operator--widget-1-review","skipped","another seat already holds this PR as judge"\n' ;; esac
+SPINE
+chmod +x "$T/bin/ssh" "$T/tree/bin/agents/eindri-review-spawn.sh"
+fresh_pass() { rm -f "$T/home/state/.reviewed/"*; : >"$T/far/ssh.log"; : >"$T/far/local.log"; }
+
+fresh_pass; room_doc 1 24000 1
+out="$(YMIR_REVIEW_SEAT_HERE=0; PATH="$T/bin:$PATH" FAR="$T/far" YMIR_WARDENS_FILE="$T/wardens.yaml" YMIR_REVIEW_KEEPER=1 \
+  YMIR_REVIEW_SEAT_HERE=0 YMIR_REVIEW_REPOS=operator/widget PROJECTS_YAML="$T/home/hodd/identity/projects.yaml" \
+  timeout 200 bash "$T/tree/bin/forge/review-watch.sh" --keeper 2>&1)"
+[ "$(grep -c 'the judge is seated on seatb' <<<"$out")" = 3 ] && ! grep -q 'widget#1",.*the judge is seated' <<<"$out" \
+  && ok "a held PR does not take the seat: the three behind it are judged there" || bad "one held PR stops the rest (far)" "$out"
+
+fresh_pass; room_doc 1 24000 8
+out="$(keeper)"
+grep -q 'the judge is seated on' <<<"$out" && ! grep -q 'widget#1",.*the judge is seated' <<<"$out" \
+  && grep -q '"operator/widget#2",.*seated' <<<"$out" \
+  && ok "here too: a skipped spine is not called seated, and the next PR gets the seat" || bad "the local road on a skip" "$out"
+
+fresh_pass
+out="$(YMIR_REVIEW_PLACE=off keeper)"
+! grep -q 'widget#1",.*the judge is seated' <<<"$out" && grep -q '"operator/widget#2",.*"the judge is seated"' <<<"$out" \
+  && ok "the one-judge road passes a skipped PR by and judges the next" || bad "the one-judge road on a skip" "$out"
 
 printf '\njudge placement: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
