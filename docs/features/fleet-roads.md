@@ -23,6 +23,11 @@ bin/fleet/road-up.sh --role hand down        # lower it
 for `none` it says why. A seat with a tailnet name and no road is a red alarm, there and in the session digest.
 `bin/fleet/fleet-status.sh --last` shows the last measurement and its age without probing.
 
+**A seat that sleeps.** A handheld or a phone is off most of the time. Mark its row in the fleet registry
+`"intermittent": true`. When it does not answer, its road reads `asleep`, with the time it was last seen. It is never
+red and never an alarm, and an old nightly run on that seat is not red either. A seat without the mark that loses its
+road is still red.
+
 **Limits.** The digest shows the last measurement; it does not probe. A published HTTP door is not measured as a road.
 
 **If it does not work.**
@@ -37,3 +42,4 @@ for `none` it says why. A seat with a tailnet name and no road is a red alarm, t
 ## CHANGE LOG
 - 2026-11-09 added.
 - 2026-11-28 — the hand's userspace road and the named roads added (plan 393 P0 and P1).
+- 2026-12-14 — intermittent seats read `asleep` (errand intermittent-seats, voice plan 20261214T144055).
