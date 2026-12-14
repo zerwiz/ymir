@@ -20,7 +20,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from ymir_runtime.sessions import api, cli, collect, digest, reader, report, score, ship, shell, store
-from ymir_runtime.sessions.common import ScanError
+from ymir_runtime.sessions.common import NotSetUp, ScanError
 
 NODE = shutil.which("node")
 
@@ -452,6 +452,14 @@ class RoadTest(Seat):
         self.assertFalse(self.road({}, url)[1], "another seat never writes to the hoard's loopback address")
         self.assertTrue(self.road({"YMIR_SEAT": "the-heart"}, url)[1])
         self.assertTrue(self.road({"YMIR_SESSIONS_PG_URL": url}, "")[1])
+
+    def test_a_heart_with_no_database_is_not_set_up_rather_than_broken(self) -> None:
+        with mock.patch.object(ship, "secret", lambda e, n: ""), \
+                mock.patch.object(ship, "fleet", lambda e: {"heart": "the-heart"}), \
+                self.assertRaises(NotSetUp):
+            ship.road({"YMIR_SEAT": "the-heart"})
+        with mock.patch.object(cli, "run", side_effect=NotSetUp("no database")):
+            self.assertEqual(cli.main(["sync"]), 78)
 
 
 class FakeStore:
