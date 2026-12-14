@@ -57,6 +57,49 @@ Two refusals guard the door, because `--now` is the one flag that steps past the
 One press per start: a raise younger than 240 s is not repeated, and an older one is a start that
 hung, which a press may replace.
 
+## The gate: wake on connect, a fallback, and a seat that is lent
+
+`bin/voice/voice-gate.py` stands on the voice port (loopback) in front of the engine and speaks the engine's own
+socket, so no window needs a change to use it.
+
+- **Wake.** A window that connects while the engine is idled out is held while the engine is raised, then answered.
+- **Fallback.** With `YMIR_VOICE_CARD_PORT` set, the gate tries another seat's card first, over a forwarded loopback
+  port. That seat runs a gate of its own, so it can say whether its card is free. When it cannot serve, this
+  machine's own engine answers. The choice is made again at every attach, so it switches back by itself.
+- **The page says which.** Each attach sends `{"type": "ymir.engine", "engine": "card"|"cpu"}`.
+- **The seat is lent.** After `YMIR_VOICE_SEAT_QUIET_SECONDS` (25) with nothing said, the engine seat is given back,
+  so another window can speak and the card can idle out. Speech takes it again, with the session's settings and the
+  last ten turns replayed.
+- **The model rail wins the card.** The engine does not start while the rail is loading a model or the card is short,
+  and an idle engine stops the moment the rail starts loading (`bin/voice/voice-card.py`). When the rail asks for a
+  key, name its provider in `YMIR_VOICE_HEAD_KEY_PROVIDER`; without it the engine stays down and says so.
+
+Set it up per machine in `~/.config/ymir/voice.env`, then install it from the pin:
+
+```sh
+# the card seat: the gate keeps the port, the engine sits behind it
+YMIR_VOICE_ENGINE_PORT=22492
+YMIR_VOICE_PIPELINES=2          # about 2.9 GiB of card for two conversations
+
+# the always-on seat: its own engine behind, the card seat tried first
+YMIR_VOICE_ENGINE_PORT=22492
+YMIR_VOICE_CARD_PORT=18890
+YMIR_VOICE_CARD_HOST=<the card seat, as ssh knows it over the tailnet>
+YMIR_VOICE_TTS=piper            # the fast CPU mouth
+YMIR_VOICE_PIPER_MODEL=<path to a Piper voice .onnx>
+YMIR_VOICE_STT_MODEL=base.en
+```
+
+```sh
+bash ~/ymir-runtime/bin/voice/voice-door.sh gate --install     # unit: ymir-voice-gate (it opens the ssh forward)
+bash ~/ymir-runtime/bin/voice/voice-door.sh gate --stop
+```
+
+**The fast CPU mouth.** `YMIR_VOICE_TTS=piper` serves Piper beside the engine (`bin/voice/piper-serve.py`), which
+needs `piper-tts` in the engine's venv and a voice (`YMIR_VOICE_PIPER_MODEL`, a `.onnx` file you name; there is no
+default). Piper listens on `YMIR_VOICE_PIPER_PORT` (default 22491). On an
+eight-core CPU it gives its first sound in 0.23 s where Kokoro takes 2.7 to 3.8 s.
+
 ## What you need
 
 - the engine in its own venv: `speech-to-speech` (the door installs it with `--install`);
@@ -205,6 +248,8 @@ head key is read by NAME from the vault (or from the seat's own pi auth for its 
   rebuilds it from the pinned tag, and the app logs the exact uvicorn it tried to spawn.
 
 ## CHANGE LOG
+
+- **2026-12-13** — plan 423 (an Eindri, sindri): added *The gate* (wake on connect, card-first fallback, seat lending, the rail rule, Piper on CPU). Why: the voice answered in about 18 s on a CPU, stayed dead after idling out, and one idle window held the only seat.
 
 - **2026-12-06** — the judges' six items on pull request 1014: a new *The ear, the tongue and the turn
   boundary* section (the multilingual `small` default, the neutral answer-language setting, and the
