@@ -1,0 +1,13 @@
+# The voices (plan 330). Copy to $YMIR_HOME/config/voice.yaml and edit; `bin/seat/voice-register.sh` reads it.
+# Registers: house · plain · terse · technical · teaching · business. Code is always technical, a business
+# subject is always business, and a client's address is always business, whatever is written below.
+default: plain
+people:
+  # <name>: house
+channels:
+  telegram: terse
+  desk: plain
+  documents: plain
+subjects:
+  docs: plain
+clients: []          # "@client.example" or "person@client.example"

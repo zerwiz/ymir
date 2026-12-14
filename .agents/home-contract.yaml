@@ -256,6 +256,13 @@ contract:
     door: bin/engine/home-seed.sh
     required: false
     why: "which GitHub SSH keys may open the secrets vault; absent or empty, the vault keeps its current lock and vault-relock says so by name (plan 342)"
+  # The voices (plan 330): which register a person, channel, subject or client gets. A stub that names no client.
+  - path: config/voice.yaml
+    kind: stub
+    template: .agents/config/voice.yaml.example
+    door: bin/engine/home-seed.sh
+    required: false
+    why: "which of the six registers a reader gets; absent, everyone reads plain and no address is a client's (plan 330)"
   # The operator's own desktop answers (2026-11-14, his word: "are this settings able to be
   # set from env files for diffrent users ? we probly need that"). Not required: without it
   # every app takes the machine's policy exactly as before.
