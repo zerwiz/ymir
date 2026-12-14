@@ -36,7 +36,9 @@ SD
 chmod +x "$T/bin/gh" "$T/spawn" "$T/steer"
 verdict() { printf 'judged-head: %s\nverdict: NEEDS-REWORK\n## Findings\n1. fix the help line in gather.sh\n' "$1" \
   >"$T/state/eindri-reports/pr-o--r-7-review.md"; }
-run() { PATH="$T/bin:$PATH" GH_HEAD_FILE="$T/head" SPAWN_LOG="$T/log" BROKK_STATE_OVERRIDE="$T/state" \
+# the smith comes from a home file the test owns, never the machine's own (hermetic)
+printf 'version: 1\ndefault_model: some-default\nagents:\n  sindri: { model: opus, harness: claude }\n' >"$T/agents.yaml"
+run() { YMIR_AGENTS_YAML="${AGENTS_YAML:-$T/agents.yaml}" PATH="$T/bin:$PATH" GH_HEAD_FILE="$T/head" SPAWN_LOG="$T/log" BROKK_STATE_OVERRIDE="$T/state" \
   BROKK_DATA_OVERRIDE="$T/data" YMIR_REWORK_SPAWN="$T/spawn" YMIR_REWORK_PROJECT="${PROJ:-$T/proj}" \
   YMIR_REWORK_REPLY_TO="${RTO:-}" YMIR_STEER_DOOR="${STEERDOOR:-$T/steer}" STEER_LOG="$T/steer.log" \
   bash "$ROOT/bin/forge/rework-spawn.sh" "$@" --repo o/r >"$T/out" 2>&1; }
@@ -169,6 +171,22 @@ ok "a status older than two hours does not hold the PR" '[ "$(grep -c . "$T/log"
 ok "the brief tells the worker not to wait for CI" 'grep -q "Do not wait for CI" "$T/data/rework-7-6666666/brief.md"'
 ok "the brief asks the class fixed, not the line" 'grep -q "Fix the class, not the line" "$T/data/rework-7-6666666/brief.md"'
 ok "the brief names the wards to run, as a command" 'grep -q "bash bin/gates/guards.sh --base origin/main" "$T/data/rework-7-6666666/brief.md"'
+
+# the smith is the one the home names for sindri, not a harness the script assumes (it passed --harness pi and no
+# model, so every rework ran on the default model whatever the operator declared — 2026-12-14)
+rm -rf "$T/state/.rework" "$T/state"/rework-7*.status; : >"$T/log"; printf '7777777%s' "${HEAD2:7}" >"$T/head"; verdict "$(cat "$T/head")"
+run 7 >/dev/null 2>&1
+ok "the home's sindri harness is passed" 'grep -q -- "--harness claude" "$T/log"'
+ok "the home's sindri model is passed" 'grep -q -- "--model opus" "$T/log"'
+ok "no assumed pi harness" '! grep -q -- "--harness pi" "$T/log"'
+rm -rf "$T/state/.rework" "$T/state"/rework-7*.status; : >"$T/log"; printf '8888888%s' "${HEAD2:7}" >"$T/head"; verdict "$(cat "$T/head")"
+YMIR_REWORK_HARNESS=pi YMIR_REWORK_MODEL=local-x run 7 >/dev/null 2>&1
+ok "a per-run override wins over the home row" 'grep -q -- "--harness pi --model local-x" "$T/log"'
+rm -rf "$T/state/.rework" "$T/state"/rework-7*.status; : >"$T/log"; printf '9999999%s' "${HEAD2:7}" >"$T/head"; verdict "$(cat "$T/head")"
+printf 'version: 1\nharness:\n  local: pi\n  online: pi\nagents:\n  brokk: { model: m }\n' >"$T/bare.yaml"
+AGENTS_YAML="$T/bare.yaml" run 7 >/dev/null 2>&1
+ok "no sindri row: the home's harness rule decides" 'grep -q -- "--harness pi" "$T/log"'
+ok "no home row: no model is invented" '! grep -q -- "--model" "$T/log"'
 
 printf 'rework-spawn: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

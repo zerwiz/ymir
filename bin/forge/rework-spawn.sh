@@ -263,16 +263,35 @@ $items
 answered without a decision, say so in your line and stop — that is a finding, not a failure.
 EOF
 
+# The rework smith is the one the home names (config/agents.yaml, row `sindri`), not a harness this
+# script assumes: it used to pass `--harness pi` and no model, so every rework ran on the default model
+# whatever the operator declared for the Eindri smith. YMIR_REWORK_HARNESS / YMIR_REWORK_MODEL override
+# per run; with no home row and no override the old harness (pi) stands and the spawn resolves the model.
+CFG="$ROOT/bin/fleet/agents-config.sh"
+R_HARNESS="${YMIR_REWORK_HARNESS:-}"
+R_MODEL="${YMIR_REWORK_MODEL:-}"
+if [ -z "$R_HARNESS" ] && [ -x "$CFG" ]; then
+  R_HARNESS="$("$CFG" get sindri harness 2>/dev/null | head -n1 || true)"
+fi
+if [ -z "$R_MODEL" ] && [ -x "$CFG" ]; then
+  R_MODEL="$("$CFG" get sindri model 2>/dev/null | head -n1 || true)"
+fi
+R_HARNESS="${R_HARNESS:-pi}"
+# a home with no model for the row answers a bare "/" (empty provider and name): that is no model at all
+case "$R_MODEL" in /*|*/|'') R_MODEL="" ;; esac
+SMITH=(--harness "$R_HARNESS")
+[ -n "$R_MODEL" ] && SMITH+=(--model "$R_MODEL")
+
 if [ "$DRY" -eq 1 ]; then
   printf 'rework-spawn[1]{pr,head,attempts,report,brief,reply_to,would_seat}\n'
   printf '  "%s","%s","%s/%s","%s","%s","%s","%s"\n' "$PR" "${HEAD:0:12}" "$((count + 1))" "$MAX" "$REPORT" \
-    "$brief" "$REPLY_TO" "$SPAWN $ID $PROJECT --mode local-only --harness pi --effort high --reply-to $REPLY_TO"
+    "$brief" "$REPLY_TO" "$SPAWN $ID $PROJECT --mode local-only ${SMITH[*]} --effort high --reply-to $REPLY_TO"
   exit 0
 fi
 
 said="$(brk budget rework)" || { printf 'rework-spawn: %s — not seating %s\n' "$said" "$PR" >&2; exit 1; }
 [ -x "$SPAWN" ] || { printf 'rework-spawn: no spawn road at %s\n' "$SPAWN" >&2; exit 1; }
-out="$(cd "$PROJECT" && "$SPAWN" "$ID" "$PROJECT" --mode local-only --harness pi --effort high --reply-to "$REPLY_TO" 2>&1)"; rc=$?
+out="$(cd "$PROJECT" && "$SPAWN" "$ID" "$PROJECT" --mode local-only "${SMITH[@]}" --effort high --reply-to "$REPLY_TO" 2>&1)"; rc=$?
 printf '%s\n' "$out" | tail -4
 if [ "$rc" -eq 0 ]; then
   printf '%s %s\n' "$(date -u +%FT%TZ)" "$HEAD" >>"$tried"
