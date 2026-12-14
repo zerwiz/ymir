@@ -370,6 +370,10 @@ units:
     timer: { description: "housewatch — every 5 minutes", boot: 3min, every: 5min, accuracy: 30s }
 
   # ── adopted: written by their own installers, moved onto the pin here ────────
+  # plan 400 G2: Rödd's host on the heart, its page and its tool door, installed by the Rödd app and the host's setup
+  - { name: rodd-voice,        mode: adopt, kind: service, roles: [heart] }
+  - { name: rodd-ui,           mode: adopt, kind: service, roles: [heart] }
+  - { name: rodd-toolbox,      mode: adopt, kind: service, roles: [heart] }
   - { name: bifrost,           mode: adopt, kind: service, roles: all }
   - { name: calendar-watch,    mode: adopt, kind: service, roles: all }
   - { name: garmr-brain,       mode: adopt, kind: service, roles: all }
