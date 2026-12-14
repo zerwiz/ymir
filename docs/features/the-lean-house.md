@@ -89,9 +89,16 @@ checks: a program is found by its command line in a terminal's cgroup; each sign
 an agent is no leak; a budget's own idle line; an exempt unit; the operator's switch; once-only notices; the weekly
 rotation; and the `ledger` view. Gate `box-ledger`.
 
+## The week in prose
+
+`bin/ward/box-watch.py letter` prints what this seat's ledger saw in the last seven days: the most memory, the most CPU,
+what grew, and what is over its budget. It sends nothing. Sending it on a schedule waits for the operator's answer
+(plan 409, question 5).
+
 ## CHANGE LOG
 
 - 2026-12-11 — the memory ledger and its four signals (plan 409 §4.1–4.2, step 1).
 - 2026-12-11 — rework of pull request 1058: the leak's history restarts when a program's instance count changes too, and
   agent sessions are named as a kind, not by a harness (RULES/53).
 - 2026-12-11 — budgets: the `budget:` line, the `budgets` view and the dry-run ceilings (plan 409 §4.3–4.4).
+- 2026-12-14 — the `letter` view: the week in prose (plan 409 §4.5).

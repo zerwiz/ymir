@@ -19,7 +19,7 @@ set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/box-ledger.XXXXXX")"; trap 'rm -rf "$TMP"' EXIT
 python3 - "$ROOT" "$TMP" <<'PY'
-import gzip, json, os, subprocess, sys
+import gzip, json, os, subprocess, sys, time
 root, tmp = sys.argv[1], sys.argv[2]
 W = os.path.join(root, "bin", "ward", "box-watch.py")
 HZ = os.sysconf("SC_CLK_TCK")
@@ -270,6 +270,32 @@ ok('"svc.service","unit","MemoryHigh=200M","MemoryMax=300M"' in c and '"widget-h
    "units.sh ceilings shows MemoryHigh at 2x and MemoryMax at 3x the budget", c)
 ok('"idle.service","unit","-","-","no budget, so no ceiling"' in c, "no budget, no ceiling")
 ok("dry run: nothing is written" in c and not os.listdir(udir), "the ceilings are a dry run: no unit file is written", c)
+
+# ── 11 · the weekly letter (plan 409 §4.5): prose from the ledger, last week's compressed file included ────────────
+reset()
+lw = os.path.join(H, "state", "ward")
+os.makedirs(lw, exist_ok=True)
+
+
+def sample(t, name, mem, cpu, gen=1, kind="program", swap=0):
+    return json.dumps({"t": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t)), "host": "seat", "kind": kind,
+                       "name": name, "mem_mb": mem, "swap_mb": swap, "cpu_s": cpu, "gen": gen}) + "\n"
+
+
+with gzip.open(os.path.join(lw, "mem-ledger-2000-W01.jsonl.gz"), "wt") as fh:
+    fh.write(sample(T0 - 5 * 86400, "grower", 100, 10))
+    fh.write(sample(T0 - 30 * 86400, "ancient", 9000, 1))
+write(os.path.join(lw, "mem-ledger.jsonl"),
+      sample(T0 - 86400, "grower", 250, 20) + sample(T0 - 3600, "grower", 300, 5, gen=2)
+      + sample(T0, "grower", 310, 8, gen=2) + sample(T0, "svc.service", 130, 1, kind="unit") + "not json\n")
+out = run(T0, "letter", **benv)
+ok("grower: 310 MB at its highest" in out and "13 CPU seconds" in out,
+   "the letter names the top programs; a restart does not count CPU backwards", out)
+ok("What grew: grower, from 100 to 310 MB" in out, "what grew over the week is named, across the compressed file", out)
+ok("svc.service holds 130 MB against a budget of 100 MB" in out, "what is over budget is named", out)
+ok("ancient" not in out, "a sample older than the window is left out", out)
+reset()
+ok("no sample" in run(T0, "letter", **benv), "an empty ledger says so")
 
 print(f"box-ledger: {'FAILED' if fails else 'all passed'}")
 sys.exit(1 if fails else 0)
