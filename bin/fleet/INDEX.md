@@ -80,7 +80,7 @@ bin[56]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_roads_record_bytes.sh","test_roads_record_bytes.sh — a probe line cut mid-character never stops the roads record (2026-12-13).","tool","wired","keep",0,19,"unproven","-"
   "test_room_governor.sh","test_room_governor.sh — the fleet's room, the governor, the status board and tell-all (plan 419 parts 6-8).","tool","wired","keep",7,320,"unproven","-"
   "test_seat_lock_unit.py","'''Every seat that hosts a helm owns the seat-lock unit, written from the register.","tool","wired","keep",0,92,"unproven","-"
-  "topology.sh","topology.sh — what IS this machine in the fleet, and is it talking to the heart?","tool","tested","keep",8,139,"tested","own"
+  "topology.sh","topology.sh — what IS this machine in the fleet, and is it talking to the heart?","tool","tested","keep",9,139,"tested","own"
   "work.py","'''work.py — `ymir work`: the one door to the work road (plan 365).","tool","wired","keep",8,388,"unproven","own"
   "work.sh","work.sh — `ymir work`: the one door to the work road (plan 365).","tool","tested","keep",20,13,"tested","forwards"
   "ymir-fleet.sh","ymir-fleet.sh — FLEET MODE, one command for npm users.","tool","wired","keep",0,19,"no-caller","own"
