@@ -19,3 +19,7 @@ Each entry carries `id`, `name`, `state` (`lead`, `prospect`, `active`, `paused`
 (a house id from `companies.yaml`); `owner`, `realm`, `place` and `projects` are optional.
 
 A place that belongs to a client says so with `client_of: <house-id>` in its `place.yaml`.
+
+## CHANGE LOG
+
+- **2026-12-14** — written with the `list` and `show` verbs (plan 128).
