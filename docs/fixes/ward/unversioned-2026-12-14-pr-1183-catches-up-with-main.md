@@ -6,6 +6,7 @@ PR #1183 was approved at `35fabfe29`, then turned CONFLICTING when #1148 and #11
 ### Files
 - the merge of `origin/main` into this branch
 - the woven indexes the merge collided on (regenerated)
+- `bin/ward/tests/test_alarms.py` (made executable: the rules-compliance ward refuses a new door without `+x`)
 
 ### What
 `origin/main` is merged in. Only woven indexes collided; they were rebuilt once inside this tree with
