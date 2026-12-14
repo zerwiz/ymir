@@ -20,9 +20,10 @@ machine has room the governor names those hosts as not counted. No verdict chang
 
 `bin/fleet/tests/test_room_governor.sh` case 7: an older row (no `free_cores`, no `heavy_state`) beside a new one picks
 the new one and never raises. Case 8: an older row alone is never picked and is named unknown (the judge's item on
-#1186 at c18f4bc). On the old `room.py` the suite reads 45 passed, 1 failed; on this one, 46 passed.
+#1186 at c18f4bc). With main's `room.py` the suite reads 44 passed, 3 failed; on this one, 47 passed (re-run at `42faa66fa`).
 
 ## CHANGE LOG
 
 - **2026-12-14** — written by the counsellor seat (the arm holder).
 - **2026-12-14** — the judge's item on #1186 (c18f4bc): an older release's row is unknown, never picked as room.
+- **2026-12-14** — the heart's PR loop, for the judge's item on #1189 (42faa66fa): the Proof counts are re-run.
