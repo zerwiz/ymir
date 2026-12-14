@@ -28,13 +28,14 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[56]{file,does,kind,verdict,disposition,callers,lines,state,help}:
-  "10-nightly-renewal.sh","The nightly renewal ran, and finished, on this machine: Gróa's unit is not failed, and Eir's last night is recent","tool","wired","keep",0,25,"unproven","stamped"
+bin[58]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+  "10-nightly-renewal.sh","The nightly renewal ran, and finished, on this machine: Gróa's unit is not failed, and Eir's last night is recent","tool","wired","keep",1,28,"unproven","stamped"
   "20-house-units.sh","No user unit of the house sits `failed`.","tool","wired","keep",0,10,"unproven","stamped"
   "30-review-once-per-head.sh","The review watcher hands one head to review once.","tool","wired","keep",1,41,"unproven","stamped"
   "40-arm-receipts.sh","A report handed to the arm gets its RECEIVED (plan 350 B): none waits past VEIL_RED_S (600) seconds.","tool","wired","keep",0,19,"unproven","stamped"
   "50-well-recall.sh","A recall from the well returns episodes (plan 350 E): the well is not merely running, it answers.","tool","wired","keep",0,11,"unproven","stamped"
-  "box-watch.py","'''box-watch.py — the box watch: the machine says it is drowning before it is asked (2026-12-03).","tool","wired","keep",4,411,"unproven","own"
+  "alarms.py","'''alarms.py — the loud alarms, one line per kind per machine, and the road for the ones nobody took.","tool","wired","keep",2,301,"unproven","own"
+  "box-watch.py","'''box-watch.py — the box watch: the machine says it is drowning before it is asked (2026-12-03).","tool","wired","keep",5,421,"unproven","own"
   "box_ledger.py","'''box_ledger.py — the memory ledger and its four signals, read by box-watch (plan 409 §4.1–4.2, 2026-12-11).","tool","wired","keep",2,566,"unproven","own"
   "brain.py","'''brain.py — the hound's judgement: read findings, apply the rules, speak, record.","tool","tested","keep",1,250,"tested","own"
   "browserkill-install.sh","browserkill-install.sh — seat the kill tracer and its GPU note (plan 152 / 271).","tool","wired","keep",1,70,"unproven","stamped"
@@ -56,7 +57,7 @@ bin[56]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "hound.py","'''hound.py — Garmr's senses: what executes, who touches the sensitive shelves,","tool","tested","keep",2,570,"tested","own"
   "house-status.sh","house-status.sh — the heart's answer: what it hosts, and whether it is up.","tool","wired","keep",0,229,"unproven","stamped"
   "malware-check.py","'''malware-check.py — a read-only pass for miners, stealers and hijackers on this seat (plan 259 §15.8).","tool","tested","keep",1,348,"tested","own"
-  "notify.py","'''notify.py — the hound's mouth: one message to the phone, and a record that it landed.","tool","tested","keep",6,230,"tested","own"
+  "notify.py","'''notify.py — the hound's mouth: one message to the phone, and a record that it landed.","tool","tested","keep",7,230,"tested","own"
   "redact.py","'''redact.py — the guardian's own ward (plan 98 §6, §'the redaction rule').","tool","wired","keep",5,113,"unproven","-"
   "restart-storm.sh","restart-storm.sh — the ward that stops a unit spinning on its own face (plan 286 P4).","tool","wired","keep",2,520,"unproven","own"
   "rules.py","'''rules.py — the judgement, deterministic and first (plan 98 §4.2).","tool","wired","keep",0,114,"unproven","-"
@@ -65,11 +66,12 @@ bin[56]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "security-view.py","defaults-guard: prose-only — $YMIR_HOME appears here only in help, messages or fixtures; nothing here resolves the home","tool","tested","keep",1,302,"tested","own"
   "services-register.sh","services-register.sh — is the register of doors READ, or is it prose?","tool","wired","keep",2,173,"unproven","own"
   "soak-sampler.sh","soak-sampler.sh — the leak ledger: one row per house service and per Electron app, every five","tool","wired","keep",3,645,"unproven","own"
+  "test_alarms.py","'''alarms.py: grouping loses nothing, low idle-burn is quiet, and an unacted alarm becomes one register row.'''","data","wired","keep",1,139,"unproven","-"
   "test_box_ledger.sh","test_box_ledger.sh — the memory ledger and its four signals (plan 409 §4.1–4.2, 2026-12-11).","tool","wired","keep",2,277,"unproven","-"
   "test_box_watch.sh","test_box_watch.sh — the box watch names the culprit, says it once, and never kills (2026-12-03).","tool","wired","keep",2,84,"unproven","-"
   "test_browserkill_install.sh","test_browserkill_install.sh — the tracer unit the installer writes is restarted daily and capped.","tool","wired","keep",0,14,"unproven","-"
   "test_browserkill_note.sh","test_browserkill_note.sh — plan 271 piece 5: a planted scope stop is named, with the GPU's side.","tool","wired","keep",0,27,"unproven","-"
-  "test_contracts.sh","test_contracts.sh — plan 350 F: the behaviour contracts.","tool","wired","keep",1,44,"unproven","-"
+  "test_contracts.sh","test_contracts.sh — plan 350 F: the behaviour contracts.","tool","wired","keep",1,53,"unproven","-"
   "test_door_ward.py","'''The record doors refuse a request without a bearer token (plan 194).","tool","wired","keep",1,345,"unproven","-"
   "test_garmr_identity_named.sh","test_garmr_identity_named.sh — a CRITICAL must name what changed, or it is not a CRITICAL.","tool","wired","keep",1,40,"unproven","-"
   "test_malware_check.sh","test_malware_check.sh — the malware check finds what is planted, says how to look closer, and touches nothing.","tool","wired","keep",2,92,"unproven","-"
@@ -86,8 +88,8 @@ bin[56]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "ward-answer.sh","ward-answer.sh — answer a ward decision.","tool","wired","keep",0,82,"unproven","own"
   "ward-ask.sh","ward-ask.sh — Vörðr reports, then ASKS.","tool","wired","keep",1,82,"unproven","own"
 
-**Tally.** verdict: wired=46, tested=10
+**Tally.** verdict: wired=48, tested=10
 
-**Tally.** disposition: keep=55, migrate → src/ymir_runtime/sessions/common.py=1
+**Tally.** disposition: keep=57, migrate → src/ymir_runtime/sessions/common.py=1
 
-**Tally.** state: unproven=44, tested=10, -=2
+**Tally.** state: unproven=46, tested=10, -=2

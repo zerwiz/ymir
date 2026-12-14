@@ -17,6 +17,7 @@
 | 50-well-recall.sh | A recall from the well returns episodes (plan 350 E): the well is not me | tested | keep (a human or a cron row must run it) |
 | contracts.sh | contracts.sh — is every system BEHAVING as it should, today, on this m | tested | keep (a human or a cron row must run it) |
 | door-token.sh | door-token.sh — the record doors' tokens, one per seat: issue, rotate, | tested | keep (a human or a cron row must run it) |
+| freshness.sh | freshness.sh — the freshness ward: every repeating duty declares its i | tested | keep (a human or a cron row must run it) |
 | garmr-bite-test.sh | garmr-bite-test.sh — the laws of the bite, proven offline (no real bit | tested | keep (a human or a cron row must run it) |
 | garmr-bite.sh | garmr-bite.sh — GARMR'S TEETH. The hound may contain, within a written | tested | keep (a human or a cron row must run it) |
 | garmr-canary.sh | garmr-canary.sh — the deletion tripwire: files that must never vanish. | tested | keep (a human or a cron row must run it) |
@@ -34,6 +35,7 @@
 | test_browserkill_install.sh | test_browserkill_install.sh — the tracer unit the installer writes is  | tested | keep (a human or a cron row must run it) |
 | test_browserkill_note.sh | test_browserkill_note.sh — plan 271 piece 5: a planted scope stop is n | tested | keep (a human or a cron row must run it) |
 | test_contracts.sh | test_contracts.sh — plan 350 F: the behaviour contracts. | tested | keep (a human or a cron row must run it) |
+| test_freshness.sh | test_freshness.sh — the freshness ward's proof, on a planted home with | tested | keep (a human or a cron row must run it) |
 | test_garmr_identity_named.sh | test_garmr_identity_named.sh — a CRITICAL must name what changed, or i | tested | keep (a human or a cron row must run it) |
 | test_malware_check.sh | test_malware_check.sh — the malware check finds what is planted, says  | tested | keep (a human or a cron row must run it) |
 | test_restart_storm.sh | test_restart_storm.sh — the storm ward's proof, with no real fault (pl | tested | keep (a human or a cron row must run it) |

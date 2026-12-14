@@ -58,7 +58,7 @@ bin[104]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "harness-contract-install.sh","harness-contract-install.sh — every harness reads ONE contract, and an update keeps it true.","tool","wired","keep",1,81,"unproven","own"
   "harness-extensions-install.sh","harness-extensions-install.sh — every harness gets the house's extensions and packages, on install AND on update.","tool","wired","keep",16,643,"unproven","own"
   "harness-kind.sh","harness-kind.sh — which adapter seats a worker kind, when the kind's name is the operator's own.","tool","wired","keep",6,95,"unproven","own"
-  "helm-identity.sh","helm-identity.sh — WHO holds this helm, WHAT it is for, WHICH machine and fleet it","tool","wired","keep",6,145,"unproven","own"
+  "helm-identity.sh","helm-identity.sh — WHO holds this helm, WHAT it is for, WHICH machine and fleet it","tool","tested","keep",6,145,"tested","own"
   "herdr-agents.py","'''herdr-agents.py — list the agents standing in this herdr session, as TOON.","tool","wired","keep",21,263,"unproven","stamped"
   "herdr-editor.py","'''herdr-editor.py — read the INPUT BOX of an agent's pane, and say what is in it.","tool","wired","keep",3,184,"unproven","own"
   "herdr-ensure.sh","herdr-ensure.sh — Þjazi: guarantee the terminal backend Ymir needs.","tool","wired","keep",4,106,"unproven","own"
@@ -73,7 +73,7 @@ bin[104]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "lock-ask.sh","lock-ask.sh — a read-only agent asks the LOCK OWNER for work, and the owner answers.","tool","wired","keep",4,376,"unproven","own"
   "lock-hold.sh","lock-hold.sh — a PRIMARY THAT DOES NOT EXIT: hold this machine's session lock, for the seat's life.","tool","tested","keep",4,56,"tested","own"
   "opencode-launcher.sh","opencode-launcher.sh — the ONE launch door for an OpenCode seat, as pi-launcher.sh is pi's.","tool","wired","keep",6,111,"unproven","own"
-  "pending.sh","pending.sh — everything that is waiting on the operator, in ONE list.","tool","wired","keep",6,133,"unproven","stamped"
+  "pending.sh","pending.sh — everything that is waiting on the operator, in ONE list.","tool","wired","keep",6,158,"unproven","stamped"
   "pi-door.sh","pi-door.sh — the door a SEAT THE OPERATOR STARTS BY HAND passes through.","tool","wired","keep",4,189,"unproven","own"
   "pi-launcher.sh","pi-launcher.sh — the ONE launcher generator for a pi seat.","tool","tested","keep",5,173,"tested","own"
   "playwright-mcp-launch.sh","playwright-mcp-launch.sh — the browser door: Microsoft's Playwright MCP server on Playwright's own","tool","wired","keep",4,92,"unproven","own"
@@ -87,7 +87,7 @@ bin[104]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "seat-audit.sh","seat-audit.sh — one line per agent pane: is its work safe, landed, and correct?","tool","wired","keep",4,416,"unproven","own"
   "seat-find.sh","seat-find.sh — find the agent by its WORK, not by its tab title.","tool","wired","keep",1,130,"unproven","own"
   "seat-prove.sh","seat-prove.sh — a spawn is not a seat until the agent list shows it.","tool","tested","keep",5,110,"tested","own"
-  "seat-reap.sh","seat-reap.sh — the hand that closes a finished seat.","tool","wired","keep",23,1217,"unproven","own"
+  "seat-reap.sh","seat-reap.sh — the hand that closes a finished seat.","tool","tested","keep",23,1217,"tested","own"
   "seat-surface.sh","seat-surface.sh — render THIS seat's own name into the AGENTS.md every harness reads.","tool","tested","keep",8,286,"tested","own"
   "seat-wake.sh","seat-wake.sh — the seat's word to the ARM, not to a desktop.","tool","wired","keep",3,85,"unproven","stamped"
   "seat-wire.sh","seat-wire.sh — one seat speaks into another seat's live pane, and says who it is.","tool","wired","keep",2,395,"unproven","own"
@@ -134,8 +134,8 @@ bin[104]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "whose-tree.sh","whose-tree.sh — whose code am I standing in?","tool","wired","keep",0,120,"unproven","stamped"
   "ymir-mcp.py","'''ymir-mcp.py (seat copy) — a thin pointer, kept because files are moved, never deleted (Rule 11).","tool","tested","migrate → src/ymir_runtime/sessions/mcp.py",21,13,"forward","forwards"
 
-**Tally.** verdict: wired=90, tested=14
+**Tally.** verdict: wired=88, tested=16
 
 **Tally.** disposition: keep=100, migrate → src/ymir_runtime/backend.py=1, migrate → src/ymir_runtime/dispatch/resolve.py=1, migrate → src/ymir_runtime/claude_seat.py=1, migrate → src/ymir_runtime/sessions/mcp.py=1
 
-**Tally.** state: unproven=88, tested=13, -=2, forward=1
+**Tally.** state: unproven=86, tested=15, -=2, forward=1

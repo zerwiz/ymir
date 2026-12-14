@@ -237,6 +237,8 @@
 # Níðhöggr on the clock: one scan of the seated agents (a loop is broken at rung 1 and told through the Veil)
 # and one pass over the errand branches. His stamp (state/nidhogg/last-run.json) older than an hour is red.
 @heart,dev @every:15 bin/time/nornir-job-nidhogg.sh
+# A loud alarm nobody acknowledged or silenced in an hour becomes a problem-register row and wakes the arm. One seat.
+@heart @every:15 bin/time/nornir-job-alarm-route.sh
 # — THE SKILLS AND SYSTEMS STAY TRUE (plan 350 D, 2026-11-22) —
 #   06:20 daily   skill-find --check: a skill with no description, a duplicate, an unfindable skill
 #   Mon 09:40     the skill smoke: each skill's named doors and CLI verbs still exist; a gone one goes to the arm
