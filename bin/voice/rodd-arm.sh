@@ -25,7 +25,8 @@
 #
 # Usage:
 #   rodd-arm.sh who                 who holds the arm, and is the heartbeat fresh
-#   rodd-arm.sh tell <text>         hand the arm holder a message (refuses with no arm held)
+#   rodd-arm.sh tell <text>         hand the arm holder a message (refuses with no arm held). Only the voice seat's
+#                                   --proof (bin/voice/voice_word.py) makes it a line of Rödd's, the operator's word
 #   rodd-arm.sh hear [n]            print unread replies (default 20, `all` for every one)
 #   rodd-arm.sh room                where the room is, and how many replies it holds
 #   rodd-arm.sh hold                take a vacant helm for Rödd (refuses a live holder)
@@ -200,7 +201,7 @@ unique_key() {  # <epoch>
 tell_class() {  # <from> <text>
   local from="$1" text="$2"
   case "$from" in
-    agent\ *|eindri\ *|Eindri\ *|w[A-Za-z0-9]*-p[0-9]*|w[A-Za-z0-9]*:p[0-9]*)
+    agent\ *|eindri\ *|Eindri\ *|script\ *|w[A-Za-z0-9]*-p[0-9]*|w[A-Za-z0-9]*:p[0-9]*)
       case "$text" in
         *QUESTION*|*needs-decision*|*blocked:*) printf 'ask' ;;
         *) printf 'report' ;;
@@ -210,10 +211,11 @@ tell_class() {  # <from> <text>
 }
 
 cmd_tell() {
-  # --from <name> names the sender (an Eindri, another seat); the default stays Rödd, the voice.
-  # RODD_FROM does the same from the environment. 2026-11-11: nine agents' roll-call knocks all
-  # arrived signed "Rödd (the voice)", and the arm holder could not tell them apart.
-  local from="${RODD_FROM:-Rödd (the voice)}" wclass="${RODD_CLASS:-}"
+  # --from <name> names the sender (an Eindri, another seat); RODD_FROM does the same from the environment.
+  # With neither, the sender is what the caller really is (msg-origin.sh): a line is Rödd's only with her
+  # seat's --proof, never because nobody said otherwise (2026-12-14: Rödd is his voice).
+  local from="${RODD_FROM:-}" wclass="${RODD_CLASS:-}" proof="" proven=0
+  local word="$SCRIPT_DIR/voice_word.py"
   # --class voice|ask|report names the line's class outright (plan 328); --from and --class
   # may come in either order.
   while :; do
@@ -221,6 +223,8 @@ cmd_tell() {
       --from)
         [ -n "${2:-}" ] || die 'tell --from needs a name: rodd-arm.sh tell --from w4F-p1 "..."'
         from="$2"; shift 2 ;;
+      --proof)
+        proof="${2:-}"; shift 2 ;;
       --class)
         case "${2:-}" in voice|ask|report) wclass="$2" ;; *) die "tell --class takes voice, ask or report, not '${2:-}'" ;; esac
         shift 2 ;;
@@ -231,6 +235,20 @@ cmd_tell() {
   local text="$*"
   [ -n "${text//[[:space:]]/}" ] || die 'tell needs a message: rodd-arm.sh tell "the window is too wide"'
   case "$text" in *$'\e'*) die 'refusing a message carrying an escape sequence — one plain line only' ;; esac
+  if [ -n "$proof" ] && python3 "$word" accept "$proof" "$(flatten "$text")" queue 2>/dev/null; then
+    proven=1; from="Rödd (the voice)"; wclass=voice
+  else
+    [ -z "$proof" ] || printf 'rodd-arm: the proof did not verify — the line goes as an agent'"'"'s, not as Rödd'"'"'s\n' >&2
+    if [ -z "$from" ]; then
+      # shellcheck source=../agents/msg-origin.sh
+      from="$(. "$ROOT/bin/agents/msg-origin.sh" 2>/dev/null && msg_origin 2>/dev/null)"
+      [ -n "$from" ] || from="script unknown"
+    fi
+    if python3 "$word" claims "$from" 2>/dev/null; then
+      from="agent unproven (claimed the voice, no proof)"
+      [ "$wclass" != voice ] || wclass=""
+    fi
+  fi
   [ -n "$wclass" ] || wclass="$(tell_class "$from" "$text")"
   # THE ROAD BACK: a sender speaking from a pane carries it, so the holder's turn end can answer that pane
   # (bin/agents/reply.sh). Added after the class is read from the bare name. The operator's own voice, a
@@ -255,6 +273,10 @@ cmd_tell() {
   epoch="$(now)"
   key="$(unique_key "$epoch")"
   payload="$(flatten "$from") to the arm holder: $(flatten "$text")"
+  if [ "$proven" = 1 ]; then   # filed before the line is queued, so no drain can meet the line without it
+    python3 "$word" keep "$LIVESTATE" "$(flatten "$text")" "$proof" \
+      || die "the voice proof could not be filed under $LIVESTATE/rodd — nothing was handed over"
+  fi
   "$STATE_DOOR" queue append signal "$key" "$payload" --queue "$QUEUE" --epoch "$epoch" --class "$wclass" >/dev/null 2>&1 \
     || die "the queue write to $QUEUE failed — nothing was handed over, and nothing claims it was"
   # The road to the holder's eyes (plan 369 item 1). `delivered` only means the line is in the queue;
@@ -427,6 +449,8 @@ self_test() {
   }
 
   printf 'rodd-arm self-test\n'
+  export YMIR_VOICE_KEY="$T/voice-key" YMIR_VOICE_SIGNERS="$T/voice-signers" XDG_STATE_HOME="$T/xdg"
+  python3 "$(dirname "${BASH_SOURCE[0]}")/voice_word.py" enroll >/dev/null
 
   # 1 · no lease at all: nothing is held, and nothing is pretended
   run who
@@ -458,7 +482,8 @@ self_test() {
   want_rc 0 "--check agrees the arm is held"
 
   # 4 · tell lands in the LEASE's queue, one line, tabs and newlines flattened
-  run tell "the Rödd window is too wide"
+  run tell --proof "$(python3 "$(dirname "${BASH_SOURCE[0]}")/voice_word.py" sign "the Rödd window is too wide")" \
+    "the Rödd window is too wide"
   want_rc 0 "tell with a held arm exits 0"
   [ "$(col 2 2)" = yes ] && ok "tell says delivered only because the door returned it" \
     || bad "tell says delivered only because the door returned it" "delivered=$(col 2 2)"

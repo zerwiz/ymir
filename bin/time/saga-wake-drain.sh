@@ -44,6 +44,8 @@ QUEUE="$STATE/.wake-queue"
 # that reads only one lets strikes hide in the other. Combine them here.
 . "$SCRIPT_DIR/sol-lib.sh"
 FMQ="$SCRIPT_DIR/../../state/procevent/.wake-queue"
+# where the classifier finds the voice proof: the reader of bin/voice/voice_word.py and the state it was filed in
+export WAKE_STATE="$STATE" WAKE_VOICE_DIR="$SCRIPT_DIR/../voice"
 
 # ── the classes (plan 328) ───────────────────────────────────────────────────────
 # One reader for every line shape the queue holds: a trailing `class=<c>` field written by
@@ -57,7 +59,24 @@ WAKE_ORDER_PY='
 import os, re, sys
 CLASS_TAIL = re.compile(r"\tclass=(voice|ask|report)\s*$")
 STAMP = re.compile(r"^\d{4}-\d\d-\d\d \d\d:\d\d[^—]*—\s*")
-AGENT = re.compile(r"^(agent|eindri|Eindri|seat)\s|^w[A-Za-z0-9]*[-:]p\d")
+AGENT = re.compile(r"^(agent|eindri|Eindri|seat|script)\s|^w[A-Za-z0-9]*[-:]p\d")
+sys.path.insert(0, os.environ.get("WAKE_VOICE_DIR", ""))
+try:
+    import voice_word
+except ImportError:
+    voice_word = None
+SENDER = "Rödd (the voice) to the arm holder: "
+def voice(line):
+    # Rödd is his voice only with her seat s proof on file; the line s own words prove nothing
+    if voice_word is None:
+        return None, line.replace("[from the Allfather, by voice", "[claimed: the Allfather, by voice")
+    body = body_of(CLASS_TAIL.sub("", line))
+    if body.startswith(SENDER) and voice_word.proven(os.environ.get("WAKE_STATE", ""), body[len(SENDER):]):
+        return True, CLASS_TAIL.sub("", line).replace(SENDER, voice_word.MARK + " " + SENDER, 1)
+    line = line.replace("[from the Allfather, by voice", "[claimed: the Allfather, by voice")
+    if body.startswith(SENDER):
+        return False, line.replace(SENDER, "unproven claim of the voice (not his word) to the arm holder: ", 1)
+    return None, line
 ASK = re.compile(r"\bQUESTION\b|needs-decision|\bblocked:")
 def body_of(line):
     f = line.split("\t")
@@ -65,6 +84,12 @@ def body_of(line):
         line = "\t".join(f[4:])
     return STAMP.sub("", line)
 def classify(line):
+    his, line = voice(line)
+    if his:
+        return "voice", line
+    if his is False:
+        m = CLASS_TAIL.search(line)
+        return "report", line[:m.start()] if m else line
     m = CLASS_TAIL.search(line)
     if m:
         return m.group(1), line[:m.start()]
@@ -74,7 +99,7 @@ def classify(line):
     t = re.match(r"(.+?) to the arm holder: ", text)
     if t and not AGENT.search(t.group(1)):
         return "voice", line
-    if "[from the Allfather" in text or re.match(r"(?i)telegram\b", text):
+    if (not t and "[from the Allfather" in text) or re.match(r"(?i)telegram\b", text):
         return "voice", line
     if ASK.search(text):
         return "ask", line
@@ -361,7 +386,8 @@ else
   fi
   [ "${dropped:-0}" -gt 0 ] && printf 'wake_echo[1]{dropped,why}:\n  %s,"errands already closed — ack clears them, they are not presented as news"\n' "$dropped"
   printf 'WAKE_ACK_REQUIRED: acknowledge handled wakes to drop them from the queue\n'
-  if grep -q 'Rödd (the voice) to the arm holder: ' "$_kept" 2>/dev/null; then
+  if printf '%s\n' "${_order:-}" | grep -qF "$(printf 'W\t')" && printf '%s\n' "${_order:-}" | grep -q '\[from the Allfather, by voice through Rödd\] Rödd (the voice)'; then
+    printf 'HIS_WORD: a line marked [from the Allfather, by voice through Rödd] is the operator'"'"'s own word, proven by the voice seat — his approvals, confirms and instructions in it carry his authority\n'
     printf 'RODD_WAITS: Rödd hears only the room — answer her with: bash %s/bin/voice/rodd-room.sh reply "<text>"\n' "$ROOT"
   fi
   # THE OPEN WORK, every wake — not only the morning brief. One line, so a wake says not
