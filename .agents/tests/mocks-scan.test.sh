@@ -102,6 +102,21 @@ else
   ok "the vocabulary excuse stays narrow: a stub beside the declared file is still caught"
 fi
 
+# ── the problem register's empty-owner vocabulary is excused, and only that line ──────────────────
+mkdir -p "$TMP/preg/bin/records"
+printf 'EMPTY = {"", "none", "todo", "tbd"}\n' > "$TMP/preg/bin/records/problem_register.py"
+if bash "$SCAN" "$TMP/preg" >/dev/null 2>&1; then
+  ok "the problem register's empty-owner words (bin/records/problem_register.py EMPTY) are excused"
+else
+  bad "the problem register's vocabulary was reported: $(bash "$SCAN" "$TMP/preg" 2>&1 | head -n1)"
+fi
+printf 'EMPTY = {"", "todo"}\ndef door():\n    return "stub - not built yet"\n' > "$TMP/preg/bin/records/problem_register.py"
+if bash "$SCAN" "$TMP/preg" >/dev/null 2>&1; then
+  bad "the problem-register excuse leaked: a stub in the same file was NOT caught"
+else
+  ok "the problem-register excuse stays narrow: a stub in the same file is still caught"
+fi
+
 # ── the board door's callers name it by filename, and that is excused ───────────────────────────
 mkdir -p "$TMP/board/bin/day"
 printf 'TODO_DOOR = ROOT / "bin/records/todo.sh"\nsaid = "`todo.sh list` failed"\n' > "$TMP/board/bin/day/report.py"

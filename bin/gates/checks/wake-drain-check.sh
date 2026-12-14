@@ -17,18 +17,18 @@ ROOT="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
 D="${WAKE_DRAIN:-$ROOT/bin/time/saga-wake-drain.sh}"
 T="$(mktemp -d "${TMPDIR:-/tmp}/wake-drain-check.XXXXXX")"
 trap 'rm -rf "$T"' EXIT
-S="$T/state"; M="$T/machine"; mkdir -p "$S" "$M" "$T/home/hodd/memory"
+H="$T/fixture-home"; S="$T/state"; M="$T/machine"; mkdir -p "$S" "$M" "$H/hodd/memory"
 Q="$S/.wake-queue"
 fail=0; ok() { printf 'ok   %s\n' "$1"; }; no() { printf 'FAIL %s\n' "$1"; fail=1; }
 drain() {
-  env -i PATH="$PATH" HOME="$T" XDG_STATE_HOME="$T/xdg" YMIR_HOME="$T/home" BROKK_STATE_OVERRIDE="$S" \
-    BROKK_MACHINE_STATE_DIR="$M" BROKK_RUNES_FILE="$T/home/hodd/memory/runes_audit.md" YMIR_SEAT=wake-drain-check \
+  env -i PATH="$PATH" HOME="$T" XDG_STATE_HOME="$T/xdg" YMIR_HOME="$H" BROKK_STATE_OVERRIDE="$S" \
+    BROKK_MACHINE_STATE_DIR="$M" BROKK_RUNES_FILE="$H/hodd/memory/runes_audit.md" YMIR_SEAT=wake-drain-check \
     SAGA_DRAIN_OWE=0 bash "$D" "$@" 2>&1
 }
 line() { printf '1700000000\t%s\tsignal\t%s\t%s\tclass=%s\n' "$1" "$2" "$3" "${4:-ask}"; }
 long_text="QUESTION from a worker: $(printf 'the part past the cut %.0s' $(seq 1 40)) — the end of the question is here"
 idof() { python3 -c 'import hashlib,sys; print("w"+hashlib.sha1(sys.argv[1].encode()).hexdigest()[:10])' "$1"; }
-reset() { rm -f "$S"/.wake-* "$S/wake-ledger.log" "$T/home/hodd/memory/runes_audit.md"; }
+reset() { rm -f "$S"/.wake-* "$S/wake-ledger.log" "$H/hodd/memory/runes_audit.md"; }
 
 # (a) a truncated wake survives ack --all-read
 reset
@@ -69,9 +69,9 @@ out="$(drain ack "$LID")"; rc=$?
 
 # plan test 4: --force drops it and writes one runes line naming the caller
 out="$(drain ack "$LID" --force)"; rc=$?
-n="$(grep -c 'wake.ack.force' "$T/home/hodd/memory/runes_audit.md" 2>/dev/null || true)"
+n="$(grep -c 'wake.ack.force' "$H/hodd/memory/runes_audit.md" 2>/dev/null || true)"
 [ "$rc" = 0 ] && ! grep -qF "the end of the question" "$Q" && [ "${n:-0}" = 1 ] \
-  && grep -q 'wake-drain-check' "$T/home/hodd/memory/runes_audit.md" \
+  && grep -q 'wake-drain-check' "$H/hodd/memory/runes_audit.md" \
   && ok "(4) --force drops a never-printed id and writes one runes line with the caller" || no "(4) --force: rc=$rc runes=$n — $out"
 
 # plan test 5: 50 wakes (some long, some collapsed reports) — ack --all-read drops only what was printed whole
