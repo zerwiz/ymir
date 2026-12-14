@@ -25,4 +25,20 @@ filed && bad "two looks a moment apart filed a report" || ok "two looks a moment
 printf '%s\n' "$(($(date +%s) - 200))" >"$TMP/state/.e1.handoff-idle"; sweep
 filed && grep -q '^seat_state=done$' "$TMP/state/e1.meta" && [ ! -e "$TMP/state/.e1.handoff-idle" ] \
   && ok "idle across the whole wait is filed once and marked done" || bad "a silent finish was not filed"
+
+# An id is reused (reviews are pr-<owner>--<repo>-<n>-review for every re-judgement): a marker left by the earlier
+# seat must not make the next seat's first idle look count as a finish.
+printf 'worktree=%s\nwindow=w1:p1\nmode=build\nlaunched=%s\n' "$TMP/wt" "$(date +%s)" >"$TMP/state/e2.meta"
+echo idle >"$TMP/status"; sweep
+[ ! -f "$TMP/state/eindri-reports/e2.md" ] && [ -e "$TMP/state/.e2.handoff-idle" ] \
+  && ok "a fresh seat's first idle look files nothing and stamps the wait" || bad "first idle look on e2"
+printf 'seat_state=done\n' >>"$TMP/state/e2.meta"; sweep
+[ ! -e "$TMP/state/.e2.handoff-idle" ] && ok "a seat ending with its terminal word forgets the idle look" || bad "the terminal word left the marker"
+printf 'worktree=%s\nwindow=w1:p1\nmode=build\nlaunched=%s\n' "$TMP/wt" "$(date +%s)" >"$TMP/state/e2.meta"
+echo idle >"$TMP/status"; sweep
+[ ! -f "$TMP/state/eindri-reports/e2.md" ] && ok "a re-seated id's first idle look files nothing" || bad "re-seated id was filed on its first idle look"
+# A marker older than this seating belongs to an earlier seat of the same id: it is not a second look.
+printf '%s\n' "$(($(date +%s) - 200))" >"$TMP/state/.e2.handoff-idle"; sweep
+[ ! -f "$TMP/state/eindri-reports/e2.md" ] && [ -e "$TMP/state/.e2.handoff-idle" ] \
+  && ok "a marker older than the seating is ignored and the wait starts again" || bad "a stale marker counted as a finish"
 exit "$fail"
