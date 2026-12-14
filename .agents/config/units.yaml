@@ -358,11 +358,22 @@ units:
     env: { PATH: "@HOME@/.local/bin:@HOME@/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
     timer: { description: "governor-chill — every minute", boot: 2min, every: 1min, accuracy: 5s }
 
+  # the quiet surfaces (rail, gateway, well, voice, hound), checked so they cannot go quiet. It had no installer
+  # anywhere (P-0046), so the register renders it.
+  - name: housewatch
+    mode: render
+    kind: timer
+    roles: all
+    description: "housewatch — the rail, the gateway, the well, the voice and the hound, checked"
+    workdir: "."
+    exec: "/usr/bin/env bash bin/time/housewatch.sh --quiet --report"
+    env: { PATH: "@HOME@/.local/bin:@HOME@/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
+    timer: { description: "housewatch — every 5 minutes", boot: 3min, every: 5min, accuracy: 30s }
+
   # ── adopted: written by their own installers, moved onto the pin here ────────
   - { name: bifrost,           mode: adopt, kind: service, roles: all }
   - { name: calendar-watch,    mode: adopt, kind: service, roles: all }
   - { name: garmr-brain,       mode: adopt, kind: service, roles: all }
-  - { name: housewatch,        mode: adopt, kind: service, roles: all }
   - { name: mcp-gateway,       mode: adopt, kind: service, roles: all }
   - { name: well-mcp,          mode: adopt, kind: service, roles: all, budget: { memory_mb: 320, idle_cpu_pct: 1 } }
   - { name: mimir,             mode: adopt, kind: service, roles: all, budget: { memory_mb: 320, idle_cpu_pct: 1 } }
