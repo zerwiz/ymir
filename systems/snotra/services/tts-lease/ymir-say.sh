@@ -99,8 +99,8 @@ fired=0
 EXEC_ARGS=()
 for _c in "${EXEC_CMDS[@]:-}"; do [ -n "$_c" ] && EXEC_ARGS+=(--exec "$_c"); done
 
-# ONE door shows the toast and owns the click (plan 230). A message with no target says `(no
-# link)` in its title, which is the whole point: he learns at a glance which few are dead ends.
+# ONE door shows the toast and owns the click (plan 230). A message with no target opens its own
+# app (open-target.sh app-target); when nothing on this seat can open, the toast is refused, never shown dead.
 NOTIFY_DOOR="$ROOT/bin/notify/open-target.sh"
 if [ -x "$NOTIFY_DOOR" ]; then
   args=(toast --app "$WHO" --glyph "$GLYPH" --urgency "$URGENCY" --title "$TITLE")
@@ -115,5 +115,5 @@ if [ "$fired" = 1 ]; then
   printf 'ymir-say[1]{mark,urgency,channel}:\n  "%s","%s","desktop"\n' "$MARK" "$URGENCY"
   exit 0
 fi
-printf 'ymir-say[1]{mark,urgency,channel}:\n  "%s","%s","record only (no notify door or no desktop notifier)"\n' "$MARK" "$URGENCY"
+printf 'ymir-say[1]{mark,urgency,channel}:\n  "%s","%s","record only (no notify door or no desktop notifier: nothing could open, so no toast)"\n' "$MARK" "$URGENCY"
 exit 0
