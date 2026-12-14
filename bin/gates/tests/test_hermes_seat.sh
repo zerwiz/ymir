@@ -30,7 +30,15 @@ note(){ printf 'note %s\n' "$1"; }
 t()   { local name="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$name"; else bad "$name"; fi; }
 
 SEATFILE="$HOME/.pi/agent/extensions/.ymir-seat"
-SOUL="$HOME/.hermes/SOUL.md"
+# The render below goes into a throwaway HOME: a test run from a worktree must never re-point the live seat
+# files at that worktree (measured 2026-12-14, and once before under plan 389).
+LIVE=("$HOME/.hermes/SOUL.md" "$HOME/.pi/agent/AGENTS.seat.md" "$HOME/.pi/agent/CLAUDE.seat.md")
+live_sum() { cksum "${LIVE[@]}" 2>/dev/null || true; }
+LIVE_BEFORE="$(live_sum)"
+RENDER_HOME="$(mktemp -d)"; mkdir -p "$RENDER_HOME/.hermes" "$RENDER_HOME/.pi/agent/extensions"
+cp "$SEATFILE" "$RENDER_HOME/.pi/agent/extensions/.ymir-seat" 2>/dev/null || true
+trap 'rm -rf "$RENDER_HOME"' EXIT INT TERM
+SOUL="$RENDER_HOME/.hermes/SOUL.md"
 SID="$ROOT/bin/agents/seat-identity.sh"
 HERMES_MD="$ROOT/.hermes.md"
 
@@ -53,7 +61,8 @@ OPERATOR="$(python3 -c "import yaml,sys;d=yaml.safe_load(open(sys.argv[1])) or {
 # A second checkout of the repo can re-render the machine's SOUL.md from older code (measured on
 # 2026-11-04: the seat file reverted to an older door list mid-errand). The renderer is idempotent, so
 # rendering here makes the claim exact: THIS tree's renderer and THIS tree's packet agree.
-t "render: the seat surface renders from this tree" bash "$ROOT/bin/seat/seat-surface.sh"
+t "render: the seat surface renders from this tree" env HOME="$RENDER_HOME" YMIR_HOME="$HOME_DIR" YMIR_HOST="$HOST" bash "$ROOT/bin/seat/seat-surface.sh"
+t "render: the live seat files are left as they were" test "$(live_sum)" = "$LIVE_BEFORE"
 
 # ── 1. the seat, and the law that no seat is named Brokk ─────────────────────────────────────
 t "seat: .ymir-seat is present"                    test -r "$SEATFILE"
@@ -133,7 +142,7 @@ fi
 # saved and put back exactly, so the probe leaves the tree as it found it.
 SAVED_MD="$(mktemp)"; cp "$HERMES_MD" "$SAVED_MD" 2>/dev/null || true
 SB=""
-restore_md() { [ -s "$SAVED_MD" ] && cp "$SAVED_MD" "$HERMES_MD"; rm -f "$SAVED_MD"; [ -n "$SB" ] && rm -rf "$SB"; }
+restore_md() { [ -s "$SAVED_MD" ] && cp "$SAVED_MD" "$HERMES_MD"; rm -f "$SAVED_MD"; [ -n "$SB" ] && rm -rf "$SB"; rm -rf "$RENDER_HOME"; }
 trap restore_md EXIT INT TERM
 
 sandbox() {  # <primary> <machine_agent-name-or-empty> — renders into a throwaway HOME
