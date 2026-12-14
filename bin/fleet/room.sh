@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# room.sh — how much room each machine has: free cores, load, heat, memory, swap, GPU, agents and builder
-# slots left against its budget, measured (plan 419 parts 6-8). The governor's reading and the board's.
+# room.sh — how much room each machine has: free cores, load, heat, memory, swap, GPU, agents (shown, never a
+# limit) and what the governor paused, measured (plan 419 parts 6-8). The governor's reading and the board's.
 #
 #   bin/fleet/room.sh [--json]                 this machine, measured now
 #   bin/fleet/room.sh --fleet [--json] [--fresh]   every fleet machine over its road (cached 60 s); the silent named
@@ -15,7 +15,7 @@
 # card:
 #   id: fleet-room
 #   name: Rúm
-#   does: measure how much room every fleet machine has — cores, load, heat, memory, swap, GPU, agents, builder slots
+#   does: measure how much room every fleet machine has — free cores, heat, memory, swap, GPU, agents, paused workers
 #   when: how much room is on the machine; is the machine overloaded; fleet load; which machine has room; free cores; status board
 #   run: bin/fleet/room.sh --fleet
 #   effect: read, network
