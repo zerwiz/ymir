@@ -41,6 +41,7 @@ units:
   # ── rendered by the writer ────────────────────────────────────────────────
   - name: gna-desk
     mode: render
+    budget: { memory_mb: 64, idle_cpu_pct: 1 }
     kind: service
     roles: all
     description: "Gna — the one mail desk (read-only, loopback)"
@@ -66,6 +67,7 @@ units:
   # serving a machine nobody supervises (RULES/55), and it never restarts Hermes.
   - name: ratatoskr-relay
     mode: render
+    budget: { memory_mb: 32, idle_cpu_pct: 1 }
     kind: service
     roles: all
     description: "ratatoskr-relay — wake a ready agent with a queued task, confirm it moved, return the answer"
@@ -135,6 +137,7 @@ units:
   # (bin/engine/prereq-ensure.sh elixir). A hand seats no workers, so it is not owed one.
   - name: ymir-canary
     mode: render
+    budget: { memory_mb: 192, idle_cpu_pct: 1 }
     kind: service
     roles: [heart, forge, dev]
     description: "ymir-canary — every link of the fleet's road, proven every hour (plan 392)"
@@ -381,6 +384,8 @@ units:
   - { name: calendar-watch,    mode: adopt, kind: service, roles: all }
   - { name: garmr-brain,       mode: adopt, kind: service, roles: all }
   - { name: mcp-gateway,       mode: adopt, kind: service, roles: all }
+  - { name: housewatch,        mode: adopt, kind: service, roles: all }
+  - { name: mcp-gateway,       mode: adopt, kind: service, roles: all, budget: { memory_mb: 64, idle_cpu_pct: 1 } }
   - { name: well-mcp,          mode: adopt, kind: service, roles: all, budget: { memory_mb: 320, idle_cpu_pct: 1 } }
   - { name: mimir,             mode: adopt, kind: service, roles: all, budget: { memory_mb: 448, idle_cpu_pct: 1 } }
   - { name: nornir,            mode: adopt, kind: service, roles: all }
@@ -403,7 +408,7 @@ units:
   # the three below ran unregistered until 2026-12-13, so Eir's runtimepin was red on every pass and no mend
   # could clear it: a writer cannot register a unit. Each keeps its own writer.
   # the token ward on the record doors (plan 194), seated by bin/fleet/fleet-ensure.sh from tools/mill/systemd
-  - { name: door-ward,         mode: adopt, kind: service, roles: [heart, forge, dev] }
+  - { name: door-ward,         mode: adopt, kind: service, roles: [heart, forge, dev], budget: { memory_mb: 32, idle_cpu_pct: 1 } }
   # the home's hourly pull-then-push, service and timer written by bin/vault/home-sync-clock.sh --install-timer
   - { name: home-sync-clock,   mode: adopt, kind: timer, roles: all, restart: false }
   # this seat's runner for the plane on the heart, written by the plane app's own installer. It runs from the
