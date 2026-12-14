@@ -14,6 +14,10 @@ for root in "${YMIR_ROOT:-}" "$HOME/ymir-runtime" "$HOME/ymir"; do
   mkdir -p "$state" 2>/dev/null
   payload="$(mktemp "$state/.reply-back.XXXXXX" 2>/dev/null)" || break
   printf '%s' "$input" >"$payload"
+  # THE PANE IS PROVED HERE, while the harness is still our ancestor: detached below, the door cannot prove it
+  # and a wake owed an answer (an agent's, Rödd's) was never answered.
+  pane="$(timeout 20 bash -c '. "$1/bin/agents/msg-origin.sh" && _pane_of_self' _ "$root" </dev/null 2>/dev/null)"
+  [ -z "$pane" ] || export YMIR_REPLY_PANE="$pane"
   run='timeout 140 bash "$1/bin/agents/reply.sh" --claude-stop <"$2" >>"$3" 2>&1; rm -f "$2"'
   if command -v setsid >/dev/null 2>&1; then
     ( setsid bash -c "$run" _ "$root" "$payload" "$state/hook.log" </dev/null >/dev/null 2>&1 & )
