@@ -149,7 +149,13 @@ if [ "$MODE" = install ] || [ "$MODE" = check ] || [ "$MODE" = render ]; then
   NAME="$(bash "$0" "$HOST" 2>/dev/null)" || { printf 'error: %s has no seat identity\n' "$HOST" >&2; exit 1; }
   ROLE="$(python3 -c "import yaml,sys;d=yaml.safe_load(open('$ROSTER'));print(d['seats']['$HOST'].get('role',''))" 2>/dev/null)"
   STATUS="$(python3 -c "import yaml;d=yaml.safe_load(open('$ROSTER'));print(d['seats']['$HOST'].get('status','proposed'))" 2>/dev/null)"
-  RF="$ROOT/.agents/agents/$(role_file "$NAME" "$HOST")"
+  # A SEAT'S FILES NEVER NAME A WORKER'S WORKTREE (P-0139): run from one, the role file is the pin's, so a later
+  # session on this seat does not load a branch's text.
+  SEAT_ROOT="$ROOT"
+  case "$ROOT" in */.yggdrasil/*)
+    [ ! -d "${YMIR_RUNTIME_DIR:-$HOME/ymir-runtime}/.agents/agents" ] || SEAT_ROOT="${YMIR_RUNTIME_DIR:-$HOME/ymir-runtime}" ;;
+  esac
+  RF="$SEAT_ROOT/.agents/agents/$(role_file "$NAME" "$HOST")"
   # A role file that does not exist is said out loud, never rendered as if it were read.
   [ -r "$RF" ] || printf 'warn: the role file for %s is missing (%s) — declare `role_file:` in %s\n' \
     "$HOST" "$RF" "$ROSTER" >&2
@@ -168,7 +174,7 @@ if [ "$MODE" = install ] || [ "$MODE" = check ] || [ "$MODE" = render ]; then
       #                   and a Ymir tree's own CLAUDE.md is excluded for this user (claudeMdExcludes, written by
       #                   bin/seat/harness-extensions-install.sh), so the core loads once in every directory.
       PIN_CORE="${YMIR_PIN_CORE:-$HOME/ymir-runtime/AGENTS.md}"
-      [ -r "$PIN_CORE" ] || PIN_CORE="$ROOT/AGENTS.md"
+      [ -r "$PIN_CORE" ] || PIN_CORE="$SEAT_ROOT/AGENTS.md"
       CORE_DIR="$(dirname "$PIN_CORE")"
       CLAUDE_RENDER="$HOME/.pi/agent/CLAUDE.seat.md"
       HEADER="$(cat <<SEATHEAD
