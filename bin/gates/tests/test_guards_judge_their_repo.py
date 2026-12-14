@@ -27,6 +27,7 @@ NOT_A_REPO = {
     'hoard-guard.sh': 'the home repository',
     'secrets-plaintext-guard.sh': 'the home repository',
     'merge-guard.sh': 'who is asking to merge',
+    'register-guard.sh': 'the draft named as its argument, against the voice store of the home',
     'runtime-pinned-guard.sh': 'the systemd units installed on this machine',
     'sensitive-gate.sh': 'the artifact directory named as its argument',
     'skills-share-guard.sh': 'the published skills directory (--root)',
