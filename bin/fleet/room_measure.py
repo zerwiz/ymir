@@ -199,12 +199,12 @@ def descendants(procs, root):
     kids = {}
     for pid, p in procs.items():
         kids.setdefault(str(p["ppid"]), []).append(pid)
-    out, todo = [], [str(root)]
-    while todo:
-        for kid in kids.get(todo.pop(), []):
+    out, queue = [], [str(root)]
+    while queue:
+        for kid in kids.get(queue.pop(), []):
             if kid not in out:
                 out.append(kid)
-                todo.append(kid)
+                queue.append(kid)
     return out
 
 
