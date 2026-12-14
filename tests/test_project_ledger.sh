@@ -219,11 +219,26 @@ chmod +x "$T/seat/ymir/bin/records/projects.sh"
 cmd="$(python3 - "$ROOT/bin/records/project_copies.py" <<'P'
 import importlib.util, sys
 spec = importlib.util.spec_from_file_location("pc", sys.argv[1]); pc = importlib.util.module_from_spec(spec); spec.loader.exec_module(pc)
-print(pc.REMOTE_CMD.replace("{extra}", ""))
+print(pc.remote_cmd(False))
 P
 )"
 out="$(env -i HOME="$T/seat" PATH="$T/nopath" "$(command -v bash)" -lc "$cmd" 2>/dev/null)"
 [ "$out" = '{"seat": "no-ionice"}' ]; ok "the remote scan still answers on a seat with no ionice" $?
+# the judge of #1148 (round 3): REMOTE_CMD.format() raised on the shell braces, so scan --fleet crashed
+# before any seat. Drive scan_remote() itself through a stub ssh that runs the command on the stub seat.
+cat >"$T/stub-ssh" <<E
+#!/usr/bin/env bash
+exec env -i HOME="$T/seat" PATH="$T/nopath" "$(command -v bash)" -c "\${@: -1}"
+E
+chmod +x "$T/stub-ssh"
+COPIES_SSH="$T/stub-ssh" python3 - "$ROOT/bin/records/project_copies.py" <<'P'; ok "scan_remote() itself reaches a seat (no format() crash on the shell braces)" $?
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("pc", sys.argv[1]); pc = importlib.util.module_from_spec(spec); spec.loader.exec_module(pc)
+for sizes in (False, True):
+    doc, why = pc.scan_remote("seatx", "somehost", sizes)
+    assert why == "ok" and doc == {"seat": "no-ionice"}, (sizes, doc, why)
+assert "--sizes" in pc.remote_cmd(True) and "{extra}" not in pc.remote_cmd(False)
+P
 lowfn="$(sed -n '/^low() {/,/^}/p' "$ROOT/bin/time/nornir-job-project-ledger.sh")"
 [ -n "$lowfn" ]; ok "the daily round's low() is found" $?
 out="$(env -i ROOT="$T/seat" PATH="$T/nopath" "$(command -v bash)" -c "$lowfn; low bash -c 'echo ran-low'" 2>/dev/null)"

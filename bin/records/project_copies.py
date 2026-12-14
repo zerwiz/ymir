@@ -696,10 +696,16 @@ REMOTE_CMD = ("bash -lc 'low() { if [ -x \"$1/bin/agents/build-nice.sh\" ]; then
               "echo no-ledger-scan >&2; exit 127'")
 
 
+def remote_cmd(sizes: bool) -> str:
+    # REMOTE_CMD holds literal shell braces (`low() { …; }`), so str.format() would read them as fields
+    # and raise; the one placeholder is filled by replace(), and the test runs this same function.
+    return REMOTE_CMD.replace("{extra}", "--sizes" if sizes else "")
+
+
 def scan_remote(seat: str, target: str, sizes: bool) -> tuple[dict | None, str]:
     if not target:
         return None, "seat dark in the fleet registry"
-    cmd = REMOTE_CMD.format(extra="--sizes" if sizes else "")
+    cmd = remote_cmd(sizes)
     ssh = os.environ.get("COPIES_SSH", "ssh")
     rc, out = run([ssh, *ssh_opts(), target, cmd], timeout=3600)
     if rc == 127:
