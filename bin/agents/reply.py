@@ -274,7 +274,7 @@ def deliver(r: dict, answer: str) -> tuple[bool, str]:
     if kind == "rodd":
         if here:
             rc, out = run(["bash", door("YMIR_REPLY_ROOM", "voice/rodd-room.sh"), "reply", f"{origin}: {body}"],
-                          env={"RODD_ROOM_FROM": origin})
+                          env={"RODD_ROOM_FROM": origin, "RODD_ROOM_VIA_DOOR": "1"})
             if rc == 0:
                 return True, "Rödd's room"
         return to_arm(r, line, "only the arm holder writes in Rödd's room — relay it there")
@@ -440,7 +440,9 @@ def owe_wakes(lines: list[str], pane: str) -> None:
             continue
         origin, text = m.group(1).split("— ")[-1].strip(), m.group(2)
         r = road(origin)
-        if r["him"] or r["road"] not in ("pane", "hermes", "arm") or "[reply from " in text:
+        # Rödd is his voice and waits at the room: her line is owed an answer there, like an agent's on its road.
+        if (r["him"] and r["road"] != "rodd") or r["road"] not in ("pane", "hermes", "arm", "rodd") \
+                or "[reply from " in text:
             continue
         key = hashlib.sha256(line.encode()).hexdigest()[:32]
         (state() / "owed-seen").mkdir(exist_ok=True)
@@ -619,6 +621,9 @@ def main(argv: list[str]) -> int:
     if argv[0] == "--sent":  # bin/agents/eindri-send.sh: this agent just sent a line to that pane by hand
         if len(argv) > 2:
             mark_manual(road(f"agent · herdr pane {argv[2]} · {argv[1]}"))
+        return 0
+    if argv[0] == "--sent-room":  # bin/voice/rodd-room.sh: the holder answered Rödd by hand
+        mark_manual(road("Rödd (the voice)"))
         return 0
     if argv[0] == "--owe":
         pane = os.environ.get("YMIR_REPLY_PANE")
