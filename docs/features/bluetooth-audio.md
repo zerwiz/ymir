@@ -20,7 +20,7 @@ bin/voice/headset.sh fix         # put it back, when nothing records and no call
 
 ## Choosing the mic yourself
 
-In your home, `config/voice.yaml`:
+In your home, the file `voice.yaml` in the config folder:
 
 ```yaml
 mic: auto            # or a source name from: pactl list short sources

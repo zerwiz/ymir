@@ -13,7 +13,7 @@
 # --help is answered before anything runs (bin/gates/help-line.py)
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'mic-guard.sh — refuse a recorder that opens the default microphone.'; exit 0 ;; esac; fi
 #
-#   mic-guard.sh [--root <tree>]
+#   mic-guard.sh [--repo <tree>]
 #
 # Refused: a `pw-record` / `parecord` / `arecord` call that names no input (--target, --device, -D, PULSE_SOURCE,
 # --monitor-stream), and a `getUserMedia({…})` call outside apps/*/src/services/mic.ts (use openMic()).
@@ -21,11 +21,8 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n'
 # Exit: 0 clean · 1 refused · 2 usage
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-case "${1-}" in
-  "") ;;
-  --root) ROOT="${2:?--root needs a directory}" ;;
-  *) printf 'error: unknown argument %s\nhelp: mic-guard.sh [--root <tree>]\n' "$1" >&2; exit 2 ;;
-esac
+_t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
+if [ -n "${1-}" ]; then printf 'error: unknown argument %s\nhelp: mic-guard.sh [--repo <tree>]\n' "$1" >&2; exit 2; fi
 
 python3 - "$ROOT" <<'PY'
 import os, re, sys
