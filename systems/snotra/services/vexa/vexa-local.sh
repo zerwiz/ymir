@@ -3,6 +3,7 @@
 #
 #   vexa-local.sh render <vexa-checkout> --model <local-id> --owner <name> [--online <opencode-go model>]
 #                        [--route auto|local] [--stt-model small]
+#                        [--sign-in <https issuer> [--sign-in-name <label>]]
 #   vexa-local.sh up     <vexa-checkout>                 build the labelled images and raise the stack
 #
 # render writes only inside <vexa-checkout>/deploy/compose (which Vexa's own installer made):
@@ -18,6 +19,9 @@
 # llama-swap/<id> in bin/model/catalog.sh or by the rail resolver, --online as opencode-go/<id>.
 # The rail's port and key NAME come from bin/model/rail-resolve.sh (VEXA_LOCAL_MODEL_PORT and
 # VEXA_LOCAL_KEY_NAME override). The key goes into .env (mode 600) only and is never printed.
+# --sign-in adds your own OpenID Connect issuer to Vexa's web page (patches/terminal-oidc.patch,
+# client id "vexa", secret in the vault as VEXA_OIDC_CLIENT_SECRET). Register the return address
+# <page>/api/auth/callback/oidc at the issuer. A later render keeps it.
 # Online base: OPENCODE_GO_ANTHROPIC_URL, default the provider's Anthropic-compatible Go endpoint.
 # Seams for tests: VEXA_LOCAL_MODEL_KEY, VEXA_LOCAL_ONLINE_KEY, VEXA_LOCAL_ONLINE_PROBE,
 # VEXA_LOCAL_GATEWAY, YMIR_CATALOG_BIN, YMIR_RAIL_RESOLVE_BIN.
@@ -28,13 +32,15 @@ usage() { awk 'NR>1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "${BASH_SOURCE[
 case "${1-}" in -h|--help) usage; exit 0 ;; render|up) ;; *) usage >&2; exit 2 ;; esac
 
 VERB="$1"; DIR="${2-}"; shift; shift || true
-MODEL=""; ONLINE=""; ROUTE="auto"; OWNER="${YMIR_SEAT:-}"; STT="small"
+MODEL=""; ONLINE=""; ROUTE="auto"; OWNER="${YMIR_SEAT:-}"; STT="small"; SIGNIN=""; SIGNIN_NAME=""
 while [ $# -gt 0 ]; do case "$1" in
   --model) MODEL="${2-}"; shift 2 ;;
   --online) ONLINE="${2-}"; shift 2 ;;
   --route) ROUTE="${2-}"; shift 2 ;;
   --owner) OWNER="${2-}"; shift 2 ;;
   --stt-model) STT="${2-}"; shift 2 ;;
+  --sign-in) SIGNIN="${2-}"; shift 2 ;;
+  --sign-in-name) SIGNIN_NAME="${2-}"; shift 2 ;;
   *) echo "vexa-local: unknown argument $1" >&2; exit 2 ;;
 esac; done
 C="$DIR/deploy/compose"
@@ -60,6 +66,12 @@ if [ "$VERB" = up ]; then
   docker build -q -t "vexaai/v012-agent-worker:$TAG-ymir" "$W" >/dev/null
   docker build -q -f "$C/Dockerfile.transcription-ymir" --label "ymir.owner=$WHO" --label ymir.service=vexa \
     -t "vexaai/v012-transcription-cpu:$TAG-ymir" "$DIR" >/dev/null
+  if grep -q '^OIDC_ISSUER=.' "$C/.env"; then   # the web page with the house's own sign-in
+    P="$ROOT/systems/snotra/services/vexa/patches/terminal-oidc.patch"
+    git -C "$DIR" apply --reverse --check "$P" 2>/dev/null || git -C "$DIR" apply "$P"
+    docker build -q --label "ymir.owner=$WHO" --label ymir.service=vexa \
+      -t "vexaai/v012-terminal:$TAG-ymir" "$DIR/clients/terminal" >/dev/null
+  fi
   cd "$C" && exec docker compose -p "$PROJECT" -f docker-compose.yml -f docker-compose.ymir.yml up -d
 fi
 
@@ -94,6 +106,17 @@ KEY="${VEXA_LOCAL_MODEL_KEY:-}"
 GW="${VEXA_LOCAL_GATEWAY:-$(docker network inspect "${PROJECT}_vexa" --format '{{(index .IPAM.Config 0).Gateway}}')}"
 [ -n "$GW" ] || { echo "vexa-local: cannot read the gateway of ${PROJECT}_vexa" >&2; exit 1; }
 
+saved() { sed -n "s/^$1=//p" "$C/.env" | head -1; }
+SIGNIN="${SIGNIN:-$(saved OIDC_ISSUER)}"; SIGNIN_NAME="${SIGNIN_NAME:-$(saved OIDC_NAME)}"; SIGNIN_SECRET=""
+if [ -n "$SIGNIN" ]; then
+  case "$SIGNIN" in https://*) ;; *) echo "vexa-local: --sign-in takes an https issuer" >&2; exit 2 ;; esac
+  allow --sign-in "$SIGNIN" 'A-Za-z0-9._:/-'
+  case "$SIGNIN_NAME" in *[$'\n\r"\'$`\\']*) echo "vexa-local: --sign-in-name has a character that is not allowed" >&2; exit 2 ;; esac
+  SIGNIN_SECRET="${VEXA_LOCAL_OIDC_SECRET:-}"
+  [ -n "$SIGNIN_SECRET" ] || SIGNIN_SECRET="$(bash "$ROOT/bin/vault/hodd.sh" get secrets/platform.env VEXA_OIDC_CLIENT_SECRET 2>/dev/null || true)"
+  [ -n "$SIGNIN_SECRET" ] || { echo "vexa-local: no VEXA_OIDC_CLIENT_SECRET in the vault" >&2; exit 1; }
+fi
+
 ONLINE_BASE="${OPENCODE_GO_ANTHROPIC_URL:-https://opencode.ai/inference/go/anthropic}"; ONLINE_KEY=""; CHOSEN=local
 if [ -n "$ONLINE" ] && [ "$ROUTE" = auto ]; then
   ONLINE_KEY="${VEXA_LOCAL_ONLINE_KEY:-}"
@@ -118,7 +141,7 @@ umask 077
 chmod 600 "$C/.env" "$C/.env.before-ymir"
 C="$C" MODEL="$MODEL" OWNER="$OWNER" STT="$STT" KEY="$KEY" GW="$GW" TAG="$TAG" \
 RAIL_PORT="$PORT" CHOSEN="$CHOSEN" ONLINE="$ONLINE" ONLINE_BASE="$ONLINE_BASE" \
-ONLINE_KEY="$ONLINE_KEY" python3 -I - <<'PY'
+ONLINE_KEY="$ONLINE_KEY" SIGNIN="$SIGNIN" SIGNIN_NAME="$SIGNIN_NAME" SIGNIN_SECRET="$SIGNIN_SECRET" python3 -I - <<'PY'
 import os, re, secrets
 e = os.environ
 c = e["C"]
@@ -134,7 +157,11 @@ for line in open(f"{c}/docker-compose.yml"):
 STT_SERVICE = "transcription"  # a service name on the stack's own network, never a host
 label = f"    labels:\n      ymir.owner: {e['OWNER']}\n      ymir.service: vexa\n"
 out = "# Written by systems/snotra/services/vexa/vexa-local.sh. Raise with that script's `up`.\nservices:\n"
-out += "".join(f"  {s}:\n{label}" for s in services)
+signin = ""
+if e["SIGNIN"]:
+    signin = f"    image: vexaai/v012-terminal:{e['TAG']}-ymir\n    environment:\n" + "".join(
+        f"      - {k}=${{{k}}}\n" for k in ("OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_NAME", "NEXTAUTH_URL"))
+out += "".join(f"  {s}:\n{label}" + (signin if s == "terminal" else "") for s in services)
 out += f"""  {STT_SERVICE}:
     image: vexaai/v012-transcription-cpu:{e['TAG']}-ymir
     environment:
@@ -174,6 +201,10 @@ values = {
 for k in ("ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL",
           "ANTHROPIC_DEFAULT_HAIKU_MODEL", "VEXA_LLM_MODEL", "VEXA_AGENT_MODEL", "VEXA_MEETING_MODEL"):
     values[k] = e["MODEL"]
+if e["SIGNIN"]:
+    values.update({"OIDC_ISSUER": e["SIGNIN"], "OIDC_CLIENT_ID": "vexa", "OIDC_CLIENT_SECRET": e["SIGNIN_SECRET"],
+                   "OIDC_NAME": e["SIGNIN_NAME"],
+                   "NEXTAUTH_URL": get("NEXTAUTH_URL") or f"http://localhost:{get('TERMINAL_PORT') or '13000'}"})
 if e["CHOSEN"] == "online":
     for k in values:
         if k.endswith("_MODEL") or k.startswith("ANTHROPIC_DEFAULT_"):

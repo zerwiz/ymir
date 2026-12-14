@@ -48,6 +48,34 @@ render with `--route local`.
 
 Vexa itself says Jitsi transcripts are not proven. Do not rely on Jitsi for meeting records.
 
+## Sign in with your own issuer
+
+If you run an OpenID Connect issuer (Dex, for example), Vexa's web page can use it:
+
+```sh
+systems/snotra/services/vexa/vexa-local.sh render <vexa-checkout> --model <local-id> --owner <name> --sign-in <https issuer> --sign-in-name <label>
+systems/snotra/services/vexa/vexa-local.sh up <vexa-checkout>
+```
+
+Register a client `vexa` at the issuer with the return address `<page>/api/auth/callback/oidc`, and seal
+its secret in the vault as `VEXA_OIDC_CLIENT_SECRET`. The issuer must send a verified email address.
+This needs our small patch to Vexa's web page (`patches/terminal-oidc.patch`), which `up` applies and
+builds. Check it again when you upgrade Vexa. **The first person to sign in becomes the administrator.**
+
+## One door for the house
+
+`systems/snotra/services/vexa/meetings.sh` lists meetings, reads one, sends a bot to a link, stops it
+and keeps the transcript in Snotra's record. It is what the house's other pages use. On the machine
+that runs Vexa, name the engine once in `~/.config/ymir/vexa.env` (no key in that file):
+
+```sh
+VEXA_API_URL=<the engine's local address>
+VEXA_KEY_NAME=<the key's name in the vault>
+```
+
+On another machine (the one that serves your web pages, for example), put one line there instead:
+`VEXA_MACHINE=<the engine machine's fleet SSH name>`. The door then runs itself on that machine.
+
 ## Known traps
 
 - Raise the stack with `up` above. Vexa's own `make all` leaves out the added file.
@@ -59,3 +87,4 @@ Vexa itself says Jitsi transcripts are not proven. Do not rely on Jitsi for meet
 
 - 2026-12-14 — errand vexa-whynot: first written, from the first install and its test (plan 427).
 - 2026-12-14 — errand vexa-whynot: owner and model checks added, after the review of PR 1264.
+- 2026-12-14 — errand vexa-whynot: the sign-in issuer and the meetings door added (plan 427).
