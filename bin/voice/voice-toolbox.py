@@ -126,7 +126,7 @@ def _desk() -> dict:
     starting = False
     if not up:
         try:
-            starting = subprocess.run(["pgrep", "-f", "speech-to-speech serve"], capture_output=True,
+            starting = subprocess.run(["pgrep", "-f", "(speech-to-speech|house-engine[.]py) serve"], capture_output=True,
                                       timeout=3).returncode == 0
         except Exception:
             pass
