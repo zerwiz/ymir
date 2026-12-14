@@ -5,7 +5,8 @@
 # plan 350 names — an errand's end, a judge's verdict, a merge, a fix note — so the episode is written
 # whether or not anybody remembered. A write the well does not take NOW is appended to a queue and
 # retried; it is never dropped, and the queue only grows (a retried line is marked done by a second,
-# append-only file, never by rewriting the first).
+# append-only file, never by rewriting the first). A write the well's gate REFUSES (exit 3: a duplicate) is
+# settled: the lesson is already there, so it is marked done and not retried.
 #
 #   well-write.sh observe "<text>" [--store episodic|semantic|procedural] [--tags a,b] [--task T]
 #                 [--source S] [--shape behaviour|commitment|decision] [--key K]
@@ -71,7 +72,9 @@ def write(entry: dict) -> bool:
     argv.append("--force")
     try:
         done = subprocess.run(argv, capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
-        return done.returncode == 0
+        # 3 is the well's gate answering "not stored" (most often: the same lesson is there already). That is an
+        # answer, not an outage: retrying it for ever kept the queue from emptying.
+        return done.returncode in (0, 3)
     except Exception:
         return False
 

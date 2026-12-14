@@ -20,6 +20,13 @@ class ScanError(Exception):
     """A failure the operator can act on: the message says what to do."""
 
 
+class NotSetUp(ScanError):
+    """The heart has no sessions database yet: nothing is broken here, the lines wait. Exit 78 (not here)."""
+
+
+NOT_SET_UP = 78  # EX_CONFIG: the Nornir clock logs it as a named skip, never a failure
+
+
 def environment(env: Mapping[str, str] | None) -> dict[str, str]:
     return dict(os.environ if env is None else env)
 
