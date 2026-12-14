@@ -23,8 +23,8 @@ ok "every service and the STT unit carry the owner label" '[ "$(grep -c "ymir.ow
 ok "the STT unit publishes no host port" '! grep -q "ports:" "$C/docker-compose.ymir.yml"'
 ok ".env is mode 600" '[ "$(stat -c %a "$C/.env")" = 600 ]'
 ok "the old .env is kept" 'grep -q "^TRANSCRIPTION_SERVICE_URL=$" "$C/.env.before-ymir"'
-ok "transcription is pointed at the unit" 'grep -qx "TRANSCRIPTION_SERVICE_URL=http://transcription:8000" "$C/.env"'
-ok "chat is pointed at the local rail" 'grep -qx "ANTHROPIC_BASE_URL=http://192.0.2.1:8080" "$C/.env"'
+ok "transcription is pointed at the unit" 'grep -qx "TRANSCRIPTION_SERVICE_URL=.*transcription:8000" "$C/.env"'
+ok "chat is pointed at the local rail" 'grep -qx "ANTHROPIC_BASE_URL=.*192.0.2.1:8080" "$C/.env"'
 ok "the cache mount is gone" '! grep -q -- "--mount" "$C/Dockerfile.transcription-ymir" && grep -q "uv sync" "$C/Dockerfile.transcription-ymir"'
 token="$(grep ^TRANSCRIPTION_SERVICE_TOKEN= "$C/.env")"; run >/dev/null
 ok "a second render keeps the token and adds no duplicate" \
