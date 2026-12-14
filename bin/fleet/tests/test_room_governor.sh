@@ -198,6 +198,21 @@ board="$(YMIR_ROOM_FIXTURE="$TMP/c-hot.json" bash "$ROOM" board 2>&1)"
   && ok "during a desk call nothing is paused; the worker to hand over is named on the board" || bad "call" "$out $board"
 rm -f "$TMP/call" "$YMIR_CHILL_STATE"
 
+# memory that pausing cannot free: the pause is still lifted when it is overdue, and not taken back at once
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["alpha"]["memory"].update(available_mb=800, available_pct=5); json.dump(d, open(sys.argv[2], "w"))' \
+  "$TMP/c-cool.json" "$TMP/c-mem.json"
+chill "$TMP/c-mem.json" >/dev/null
+first="$(state_of "$YW")"
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); [e.update(at=e["at"]-1000) for e in d["paused"]]; json.dump(d, open(sys.argv[1], "w"))' "$YMIR_CHILL_STATE"
+chill "$TMP/c-mem.json" >/dev/null
+second="$(state_of "$YW")"
+chill "$TMP/c-mem.json" >/dev/null
+[ "$first" = T ] && [ "$second" != T ] && [ "$(state_of "$YW")" != T ] \
+  && ok "an overdue pause is lifted while memory stays low, and that worker is not paused again at once" \
+  || bad "overdue on low memory" "$first $second $(state_of "$YW")"
+YMIR_ROOM_FIXTURE="$TMP/c-mem.json" bash "$GOV" chill thaw >/dev/null 2>&1
+rm -f "$YMIR_CHILL_STATE"
+
 fixture "$TMP/none.json" "$(m beta 8 1 55 60 0 1 1 0)"
 out="$(YMIR_ROOM_FIXTURE="$TMP/none.json" bash "$GOV" check 2>&1)"; rc=$?
 [ "$rc" = 4 ] && ok "a machine nobody measured is unknown (exit 4), never room" || bad "unmeasured rc $rc" "$out"

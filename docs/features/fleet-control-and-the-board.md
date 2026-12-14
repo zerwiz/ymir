@@ -64,7 +64,8 @@ load 1.25 per core (5-minute and 1-minute both), under 10 % memory free, or swap
 - It pauses the youngest worker that is doing heavy work, one per pass. Heavy means a build-nice step, half a core
   or more, or 2 GB or more. The worker's own harness keeps running; everything below it is stopped (`SIGSTOP`).
 - It resumes one worker per pass once the readings have fallen back by a margin, or after 15 minutes if heat and
-  load are fine (memory is not freed by pausing).
+  load are fine, even while memory stays low (memory is not freed by pausing); that worker is then left running for
+  another 15 minutes unless heat or load return.
 - It never pauses the arm holder's session, a person's own session, or anything it did not count as a worker.
   During a desk call it pauses nothing.
 - A worker it cannot pause is named on the board as the one to hand over, and you are told.

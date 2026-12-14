@@ -21,7 +21,8 @@ a refusal of new work: what already ran went on heating it (plan 419 parts 7 and
 
 ### Test
 
-`bash bin/fleet/tests/test_room_governor.sh`: 43 cases, 11 of which fail on the code before this change. The chill
+`bash bin/fleet/tests/test_room_governor.sh`: 44 cases, 12 of which fail on the code before this change. A pause older than 15 minutes is lifted even while
+memory stays low (a judge's finding on the first head). The chill
 cases stop and resume real processes. Also green: heavy_slot 20, units 66, units_drift 9, saga_head 42,
 sender_direct 48, builder_budget 9. Live on one forge machine: a test seat burning a core was paused and resumed with
 the heat line forced to 1 °C.

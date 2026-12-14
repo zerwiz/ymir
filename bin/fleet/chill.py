@@ -8,8 +8,8 @@ when the readings fall back (plan 419 part 7). One pass; `governor.sh chill` and
 WHAT IS PAUSED. The youngest worker at heavy work (a Cloudroom thread or a Ymir worker, never "other"). Its
 harness keeps running, so its pane and its road stay alive; every process BELOW it gets SIGSTOP, and SIGCONT when
 the machine cools. One worker a pass. The lines are room.strain(); a worker paused longer than
-YMIR_CHILL_MAX_PAUSE_S (900) is resumed once heat and load are fine, so memory that pausing cannot free never
-holds it for good.
+YMIR_CHILL_MAX_PAUSE_S (900) is resumed once heat and load are fine, also while memory or swap stay low, and
+is left running as long again unless heat or load return: memory that pausing cannot free never holds it for good.
 
 NEVER TOUCHED: the arm holder and its session (the arm lease's pid= and session=), this pass's own ancestors, any
 process the measurement did not count as a worker, another user's process. While a desk call is on
@@ -173,7 +173,8 @@ def main(argv):
         print(f"chill: this machine could not be measured ({e})", file=sys.stderr)
     if not m:
         return 4
-    why, clear = room.strain(m, room.registry(home).get(host) or {})
+    row = room.registry(home).get(host) or {}
+    why, clear = room.strain(m, row)
     workers = [w for w in ((m.get("agents") or {}).get("list") or []) if w.get("kind") in ("cloudroom", "ymir")]
     live = {w.get("pid") for w in workers}
     for e in [e for e in paused if e["pid"] not in live]:
@@ -181,7 +182,21 @@ def main(argv):
         paused.remove(e)
         log(state_dir, "gone", f"{e['name']}: it ended while paused")
 
-    if why:
+    heat_or_load = any(not x.startswith(("memory", "swap")) for x in why)
+    # a worker resumed as overdue is left running for as long again, unless heat or load come back
+    spared = {k: t for k, t in (old.get("spared") or {}).items() if t > time.time()}
+    cool = (m.get("temp_c") or 0) < room.limit(row, "temp_c", False) - 5 and (room.free_cores(m) or 0) > 0
+    overdue = [e for e in paused if time.time() - e.get("at", 0) >= MAX_PAUSE]
+    lift = None
+    if overdue and not heat_or_load and (why or (cool and not clear)):
+        lift = overdue[0]  # memory and swap are not freed by pausing: a pause never holds for good
+        resume(lift)
+        paused.remove(lift)
+        spared[str(lift["pid"])] = time.time() + MAX_PAUSE
+        log(state_dir, "resume", f"{lift['name']}: paused too long")
+        tell("MEDIUM", f"resume:{lift['name']}", f"{host}: resumed {lift['name']} after {MAX_PAUSE // 60} minutes")
+
+    if why and not lift:
         reason = "; ".join(why)
         keep = protected(state_dir)
         procs = measure.processes() or {}
@@ -191,7 +206,8 @@ def main(argv):
         call = in_call()
         have = {e["pid"] for e in paused}
         named = {e["pid"] for e in handed}
-        heavy = sorted((w for w in workers if w.get("heavy") and w["pid"] not in have and str(w["pid"]) not in keep),
+        heavy = sorted((w for w in workers if w.get("heavy") and w["pid"] not in have and str(w["pid"]) not in keep
+                        and (heat_or_load or str(w["pid"]) not in spared)),
                        key=lambda w: (w.get("start") or 0, w["pid"]), reverse=True)
         for w in heavy:
             pids, no = ([], "a desk call is on, so nothing is paused") if call else stop_below(w, keep, procs)
@@ -210,20 +226,16 @@ def main(argv):
                 tell("HIGH", f"handover:{entry['name']}", f"{host}: hand over {entry['name']} to a machine with room ({reason}; {no})")
             if call:
                 break
-    else:
-        if clear:
-            handed = []
-        cool = (m.get("temp_c") or 0) < room.limit({}, "temp_c", False) - 5 and (room.free_cores(m) or 0) > 0
-        overdue = [e for e in paused if time.time() - e.get("at", 0) >= MAX_PAUSE]
-        pick = paused[-1] if paused and clear else (overdue[0] if overdue and cool else None)
-        if pick:
+    elif not why and clear:
+        handed = []
+        if paused:
+            pick = paused.pop()
             resume(pick)
-            paused.remove(pick)
-            log(state_dir, "resume", f"{pick['name']}: " + ("the readings fell back" if clear else "paused too long"))
+            log(state_dir, "resume", f"{pick['name']}: the readings fell back")
             tell("MEDIUM", f"resume:{pick['name']}", f"{host}: resumed {pick['name']}")
 
     handed = [h for h in handed if h["pid"] in live]
-    save({"host": host, "updated": stamp(), "paused": paused, "hand_over": handed})
+    save({"host": host, "updated": stamp(), "paused": paused, "hand_over": handed, "spared": spared})
     return 0
 
 
