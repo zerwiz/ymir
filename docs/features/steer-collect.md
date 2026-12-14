@@ -25,3 +25,7 @@ It writes `hodd/memory/steers/<seat>.jsonl`, appending, and remembers where it s
 
 Telegram (the home logs only what was sent to you), OpenCode, Hermes, the nightly clock, and the steps that group and
 propose from these turns.
+
+## CHANGE LOG
+
+- 2026-12-14 — plan 355 step 1: written with the collector.
