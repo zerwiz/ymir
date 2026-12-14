@@ -134,7 +134,7 @@ def check(mode: str, h: Path | None, rec: dict) -> list[str]:
     else:
         odd = set(PLACEHOLDER.findall((d / "runbook.md").read_text(encoding="utf-8"))) - KNOWN
         if odd:
-            bad.append(f"{mode}: unknown placeholder {', '.join(sorted(odd))}")
+            bad.append(f"{mode}: unknown token {', '.join(sorted(odd))}")
     for door in filter(None, (x.strip() for x in m.get("doors", "").split(","))):
         if not (ROOT / door).is_file():
             bad.append(f"{mode}: door {door} does not exist")
