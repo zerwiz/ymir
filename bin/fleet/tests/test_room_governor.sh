@@ -315,5 +315,35 @@ if [ "$rc" = 3 ] && case "$out" in *"holds new workers"*"elsewhere,beta"*|*"else
   ok "eindri-start refuses to seat on a held machine and names one with room"
 else bad "eindri-start on a held machine" "$rc $(printf '%s' "$out" | tail -5)"; fi
 
+
+# ── 7. a machine row from an older release (no free_cores, no heavy_state) never crashes the pick ─────
+out="$(cd "$ROOT" && python3 -c '
+import importlib.util,sys
+spec=importlib.util.spec_from_file_location("room","bin/fleet/room.py"); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+doc={"machines":[{"host":"old","state":"room","cores":8},{"host":"new","state":"room","heavy_state":"room","cores":16,"free_cores":8}]}
+a=m.best_elsewhere(doc,"me"); b=m.best_elsewhere(doc,"me",heavy=True)
+print(a["host"], b["host"])' 2>&1)"; rc=$?
+if [ "$rc" = 0 ] && [ "$out" = "new new" ]; then ok "an older release's machine row (no free_cores) is read, never a KeyError"
+else bad "an older row crashes best_elsewhere" "$rc $out"; fi
+
+
+# ── 8. an older release's row ALONE is unknown: never picked as room, and named as not counted ─────
+out="$(cd "$ROOT" && python3 -c '
+import importlib.util
+spec=importlib.util.spec_from_file_location("room","bin/fleet/room.py"); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+doc={"machines":[{"host":"old","state":"room","cores":8}]}
+print(m.best_elsewhere(doc,"me"), m.best_elsewhere(doc,"me",heavy=True), " ".join(m.unmeasured_hosts(doc,"me")))' 2>&1)"; rc=$?
+if [ "$rc" = 0 ] && [ "$out" = "None None old" ]; then ok "an older release's row alone is never picked as room, and is named unknown"
+else bad "an older row is picked as room" "$rc $out"; fi
+# ── 9. a held check keeps its own 'unmeasured' limits; the older-release hosts have their own key ───
+fixture "$TMP/noheat.json" "$(r alpha 16 30 'd["temp_c"]=None')" "$(m beta 8 1 55 60 0 1 1 0)"
+out="$(gov "$TMP/noheat.json" --json)"; rc=$?
+if [ "$rc" = 3 ] && printf '%s' "$out" | python3 -c '
+import json,sys; d=json.load(sys.stdin)
+assert d["unmeasured"]==["heat"], d["unmeasured"]
+assert d["unmeasured_hosts"]==[], d["unmeasured_hosts"]'; then
+  ok "a held check still names its own unmeasured limits, and lists older-release hosts apart"
+else bad "the host list overwrites the unmeasured limits" "$rc $out"; fi
+
 printf '\nroom and governor: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]
