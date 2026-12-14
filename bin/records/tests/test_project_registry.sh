@@ -72,6 +72,30 @@ grep -v '^- id: gamma' "$T/projects.yaml" | grep -v '^  name: Gamma' >"$T/good.y
 bash "$DOOR" --registry "$T/good.yaml" --audit --quiet >/dev/null; rc=$?
 t "a whole registry audits green"                         [ "$rc" -eq 0 ]
 
+# ── plan 345.4: the registry against the forge. A repo with no row is a finding; a row whose visibility disagrees is red.
+printf -- '- id: delta\n  name: Delta\n  handling:\n    visibility: {value: public, remote: upstream-org/tool, source: a fork we follow}\n' >"$T/delta.yaml"
+cat "$T/projects.yaml" "$T/delta.yaml" >"$T/forge.yaml"
+cat >"$T/gh" <<'SH'
+#!/usr/bin/env bash
+[ "$1 $2" = "api user" ] && { echo me; exit 0; }
+[ "$1 $2" = "api user/orgs" ] && { echo example-org; exit 0; }
+[ "$1 $2 $3" = "repo list example-org" ] || exit 1
+echo '[{"nameWithOwner":"example-org/Alpha","visibility":"PRIVATE","isArchived":false},
+       {"nameWithOwner":"example-org/new-one","visibility":"PRIVATE","isArchived":false,"createdAt":"2999-01-01T00:00:00Z"},
+       {"nameWithOwner":"example-org/ancient","visibility":"PRIVATE","isArchived":false,"createdAt":"2001-01-01T00:00:00Z"},
+       {"nameWithOwner":"example-org/old-one","visibility":"PRIVATE","isArchived":true}]'
+SH
+chmod +x "$T/gh"
+out="$(YMIR_GH="$T/gh" bash "$DOOR" --registry "$T/forge.yaml" --github 2>&1)"; rc=$?
+t "a forge that disagrees is red"                         [ "$rc" -eq 1 ]
+t "a repo with no row is named"                           bash -c "grep -q 'example-org/new-one: no row' <<<\"\$0\"" "$out"
+t "a visibility that disagrees is named"                  bash -c "grep -q 'alpha: the registry says public, the forge says private' <<<\"\$0\"" "$out"
+t "an archived repo asks for no row"                      bash -c "! grep -q old-one <<<\"\$0\"" "$out"
+t "an old repo with no row is counted, not listed"         bash -c "grep -q '1 older repositories have no row' <<<\"\$0\" && ! grep -q ancient <<<\"\$0\"" "$out"
+out="$(YMIR_GH=/nonexistent bash "$DOOR" --registry "$T/forge.yaml" --github 2>&1)"; rc=$?
+t "an upstream we do not own is never asked for rows"      bash -c "! grep -q 'upstream-org' <<<\"\$0\"" "$out"
+t "a forge that cannot be asked is never green"           bash -c "[ $rc -eq 3 ] && grep -q unmeasured <<<\"\$0\"" "$out"
+
 page="$(bash "$DOOR" "${R[@]}" --page)"
 t "the page is one table with a column per question"      bash -c "grep -q '^| Project | Public? | Plans live | Board | People | Private to | Who merges' <<<\"\$0\"" "$page"
 t "the page shows the road and the fourteen"              bash -c "grep -q 'judge-merges as example-op' <<<\"\$0\" && grep -q '## The fourteen' <<<\"\$0\"" "$page"

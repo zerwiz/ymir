@@ -850,6 +850,34 @@ def _base_ref(git: Callable[..., tuple[int, str]]) -> str:
     return ""
 
 
+def _on_origin(git: Callable[..., tuple[int, str]], rev: str) -> bool:
+    """True when a remote-tracking branch of origin already holds this commit, under any name."""
+    rc, text = git("branch", "-r", "--list", "origin/*", "--contains", rev)
+    return rc == 0 and bool(text.strip())
+
+
+def _landed_by_merge(
+    git: Callable[..., tuple[int, str]], sha: str, base: str, meta: Mapping[str, str]
+) -> bool:
+    """True when this errand's commit reached the base through a merge.
+
+    A commit on the base's first-parent chain is the base's own, so claiming it proves
+    nothing. One that came in on a merge's side branch, written after the errand was
+    launched, is finished work whose branch the merge may have deleted.
+    """
+    rc, full = git("rev-parse", "--verify", "-q", f"{sha}^{{commit}}")
+    if rc != 0:
+        return False
+    rc, chain = git("rev-list", "--first-parent", base, f"^{full}^")
+    if rc != 0 or full in chain.split():
+        return False
+    launched = meta.get("launched", "")
+    if not launched.isdigit():
+        return True
+    rc, when = git("show", "-s", "--format=%ct", full)
+    return rc == 0 and when.isdigit() and int(when) >= int(launched) - 60
+
+
 def verify_record(
     seat_id: str,
     meta: Mapping[str, str],
@@ -923,6 +951,11 @@ def verify_record(
         return f"commit {sha}, which {where_text} does not hold"
     if meta.get("kind", "") == "scout":
         return ""  # a judge or scout commits nothing: the sha is the head it read
+    base = _base_ref(git)
+    if base and git("merge-base", "--is-ancestor", sha, base)[0] == 0:
+        if _landed_by_merge(git, sha, base, meta):
+            return ""
+        return f"nothing committed (commit {sha} is already on {base})"
     branch = record.get("branch", "").strip() or f"eindri/{seat_id}"
     ref = ""
     for candidate in (f"refs/heads/{branch}", f"refs/remotes/origin/{branch}"):
@@ -933,9 +966,6 @@ def verify_record(
         return f"commit {sha} on {branch}, a branch {where_text} does not have"
     if git("merge-base", "--is-ancestor", sha, ref)[0] != 0:
         return f"commit {sha}, which is not on {branch}"
-    base = _base_ref(git)
-    if base and git("merge-base", "--is-ancestor", sha, base)[0] == 0:
-        return f"nothing committed (commit {sha} is already on {base})"
     where = record.get("where", "")
     if where in ("pushed", "parked"):
         remote_ref = f"refs/heads/{branch}" if where == "pushed" else f"refs/parked/{seat_id}"
@@ -944,24 +974,30 @@ def verify_record(
             return None  # origin did not answer: no verdict on silence
         tip = text.split()[0] if text.split() else ""
         if not tip:
+            if where == "pushed" and _on_origin(git, sha):
+                return ""
             return f"a claim of {where}, but origin holds no {remote_ref}"
         if not tip.startswith(sha) and git("merge-base", "--is-ancestor", sha, tip)[0] != 0:
             return f"a claim of {where}, but origin's {remote_ref} is at {tip[:9]}, not {sha}"
-    elif where == "local" and meta.get("mode", "") in PUSHING_MODES:
+    elif where == "local" and meta.get("mode", "") in PUSHING_MODES and not _on_origin(git, sha):
         return "no branch pushed (the record says local only)"
     return ""
 
 
-def _owes_no_commit(meta: Mapping[str, str], record: Mapping[str, str]) -> bool:
+def _owes_no_commit(seat_id: str, meta: Mapping[str, str], record: Mapping[str, str]) -> bool:
     """True when the errand owes a record, not a commit.
 
     `mode` names the delivery contract of a ship errand; a scout, review or recon errand
     is named by `kind`, because bin/agents/einherjar-spawn.sh writes `mode=` for
     `kind=ship` only. Both are read here, so a review that commits nothing is honest
     instead of being corrected to `false-done:`.
+
+    The fleet canary seats an ordinary ship errand whose brief forbids a commit: its
+    deliverable is the reply, and its id (`canary-<run>`) is what names it.
     """
     return bool(
-        record.get("nothing")
+        seat_id.startswith("canary-")
+        or record.get("nothing")
         or meta.get("mode", "") in NO_COMMIT_MODES
         or meta.get("kind", "") in NO_COMMIT_MODES
     )
@@ -995,26 +1031,33 @@ def done_verdict(
     base = _base_ref(lambda *a: _git(runner, repo, *a))
     if not base:
         return None
+    def git(*args: str) -> tuple[int, str]:
+        return _git(runner, repo, *args)
+
     branch = f"eindri/{seat_id}"
-    if _git(runner, repo, "rev-parse", "--verify", "-q", f"refs/heads/{branch}")[0] != 0:
+    if git("rev-parse", "--verify", "-q", f"refs/heads/{branch}")[0] != 0:
         branch = ""
         if worktree and os.path.isdir(worktree):
             rc, text = _git(runner, worktree, "branch", "--show-current")
             branch = text if rc == 0 else ""
-        if not branch:
-            return "" if _owes_no_commit(meta, record) else "nothing committed"
-    ahead = _count(runner, repo, f"{base}..{branch}")
+    ahead = _count(runner, repo, f"{base}..{branch}") if branch else 0
     if ahead is None:
         return None
+    if ahead == 0 and worktree and os.path.isdir(worktree):
+        # The worker may have left the errand's branch: a detached HEAD, or the pull
+        # request's own branch on a rework. What the worktree stands on is judged then.
+        standing = _count(runner, worktree, f"{base}..HEAD")
+        if standing:
+            branch, ahead = _git(runner, worktree, "rev-parse", "HEAD")[1], standing
     if ahead == 0:
         # Honest when the report says so, or when the errand owed a report, not a commit.
-        return "" if _owes_no_commit(meta, record) else "nothing committed"
+        return "" if _owes_no_commit(seat_id, meta, record) else "nothing committed"
     if mode == "batch":
         return ""
-    if _git(runner, repo, "rev-parse", "--verify", "-q", f"refs/remotes/origin/{branch}")[0] != 0:
-        return "no branch pushed"
+    if git("rev-parse", "--verify", "-q", f"refs/remotes/origin/{branch}")[0] != 0:
+        return "" if _on_origin(git, branch) else "no branch pushed"
     unpushed = _count(runner, repo, f"origin/{branch}..{branch}")
-    if unpushed:
+    if unpushed and not _on_origin(git, branch):
         return f"{unpushed} commit(s) not pushed"
     return ""
 

@@ -65,7 +65,7 @@ while :; do
 done
 `);
 chmodSync(arm, 0o755);
-for (const [file, body] of [["agents/eindri-handoff.sh", ""], ["time/saga-session-start.sh", ""], ["time/saga-wake-drain.sh", "echo voice=0 ask=0 report=1"]]) {
+for (const [file, body] of [["agents/eindri-handoff.sh", ""], ["time/saga-session-start.sh", ""], ["time/saga-wake-drain.sh", 'cat "$KEEPER_TEST_STATE/.classes" 2>/dev/null || echo voice=0 ask=0 report=1']]) {
   writeFileSync(join(root, "bin", file), `#!/usr/bin/env bash\n${body}\n`);
 }
 
@@ -102,11 +102,12 @@ const starts = () => (existsSync(join(state, "starts")) ? readFileSync(join(stat
 
 const handlers = {};
 const sent = [];
+const delivered = [];
 const pi = {
   on: (name, fn) => { handlers[name] = fn; },
   events: { on() {}, emit() {} },
   registerCommand() {}, registerTool() {}, registerMessageRenderer() {},
-  sendUserMessage: async (content) => { sent.push(content); },
+  sendUserMessage: async (content, options) => { sent.push(content); delivered.push({ content, as: options?.deliverAs }); },
 };
 const { default: extension } = await import(pathToFileURL(join(ext, "gna-pi-watch.ts")).href);
 extension(pi);
@@ -147,7 +148,21 @@ try {
   // The wake: the arm fills its slot, and the line is in the session's turn.
   writeFileSync(join(state, ".arm.event"), "signal: wake queue\n");
   check(await until(() => sent.some((m) => m.includes("BROKK WATCHER WAKE") && m.includes("signal: wake queue"))), "a raised wake reaches the pi session");
+  check(delivered.find((d) => d.content.includes("signal: wake queue"))?.as === "followUp", "a report-only wake waits for the turn boundary");
   check(await until(() => starts() >= 2), "a successor client stands after the wake");
+
+  // PLAN 344: a CRITICAL alarm is not a note. It lands after the current tool calls, not after the turn.
+  writeFileSync(join(state, ".classes"), "voice=0 ask=0 report=1 critical=1\n");
+  writeFileSync(join(state, ".wake-queue"), "2026-11-21T01:00:00Z notify garmr CRITICAL first\n");
+  writeFileSync(join(state, ".arm.event"), "signal: alarm one\n");
+  check(await until(() => delivered.some((d) => d.content.includes("alarm one") && d.as === "steer")), "a CRITICAL wake is delivered as a steer");
+  // Phase 2: the same watcher line with a NEW queue line is a new alarm, never a repeat.
+  await until(() => starts() >= 3);
+  const before1 = delivered.length;
+  writeFileSync(join(state, ".wake-queue"), "2026-11-21T01:00:00Z notify garmr CRITICAL first\n2026-11-21T01:01:00Z notify garmr CRITICAL second\n");
+  writeFileSync(join(state, ".arm.event"), "signal: alarm one\n");
+  check(await until(() => delivered.length > before1), "a second alarm a minute later is not swallowed by the repeat floor");
+  rmSync(join(state, ".classes"), { force: true });
   check(await until(() => successors() >= 1), "an ordinary seat spawns its successor with the predecessor named");
 
   // A seat armed by a systemd service: the lease says mode=systemd with a live pid, and this session

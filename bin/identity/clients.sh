@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# clients.sh — the clients register: load, validate, and check.
+# clients.sh — the clients register: list, show, validate, and check.
 #
+#   clients.sh list                              # one row per client (same as load)
+#   clients.sh show <id>                         # one client's whole entry
 #   clients.sh load                              # read hodd/identity/clients.yaml, print shape
 #   clients.sh validate                          # fail loudly on a bad shape
 #   clients.sh check                             # verify every client references existing entities
@@ -31,10 +33,10 @@ CLIENTS_FILE="${YMIR_HOME:-}/hodd/identity/clients.yaml"
 
 case "${1-}" in
   -h|--help|"")
-    sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
     exit 0
     ;;
-  load)
+  list|load)
     [ -f "$CLIENTS_FILE" ] || die "no clients register at $CLIENTS_FILE"
     python3 -c "
 import yaml, sys
@@ -45,6 +47,20 @@ for c in clients:
     print('  \"%s\",\"%s\",\"%s\",\"%s\"' % (
         c.get('id','?'), c.get('name','?'), c.get('state','?'), c.get('served_by','?')))
 " "$CLIENTS_FILE"
+    ;;
+  show)
+    [ -n "${2-}" ] || die "which client? clients.sh show <id> (ids: clients.sh list)"
+    [ -f "$CLIENTS_FILE" ] || die "no clients register at $CLIENTS_FILE"
+    python3 - "$CLIENTS_FILE" "$2" <<'PY'
+import sys, yaml
+data = yaml.safe_load(open(sys.argv[1], encoding='utf-8')) or {}
+for c in (data.get('clients') or []):
+    if isinstance(c, dict) and c.get('id') == sys.argv[2]:
+        print(yaml.safe_dump(c, sort_keys=False, allow_unicode=True), end='')
+        sys.exit(0)
+print(f"clients: no client with id {sys.argv[2]!r} (ids: clients.sh list)", file=sys.stderr)
+sys.exit(1)
+PY
     ;;
   validate)
     [ -f "$CLIENTS_FILE" ] || die "no clients register at $CLIENTS_FILE — seed it first"
@@ -191,6 +207,6 @@ print(f"clients: all {len(clients)} client(s) resolved — served_by, owner, rea
 PY
     ;;
   *)
-    die "unknown action '${1-}' — load | validate | check"
+    die "unknown action '${1-}' — list | show | load | validate | check"
     ;;
 esac

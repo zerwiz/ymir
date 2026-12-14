@@ -82,7 +82,10 @@ mkdir -p "$DEST" 2>/dev/null || say_failed "$DEST could not be made — the shel
 COUNTS="$(mktemp)"
 trap 'rm -f "$COUNTS"' EXIT
 
-ROOT_DIR="$ROOT" HOME_Q="$HOME_R" DEST_Q="$DEST" DRY_Q="$DRY" COUNTS_Q="$COUNTS" python3 - <<'PY'
+# A SEAT RETIRES NOTHING (P-0154): retiring moves a tracked card, and a seat cannot ship the removal. A source
+# missing on a seat also proves nothing about the home. The heart's own run retires.
+DOOR_MODE="$(YMIR_HOME="$HOME_R" python3 "$ROOT/bin/vault/home_door.py" mode 2>/dev/null || true)"
+DOOR_Q="$DOOR_MODE" ROOT_DIR="$ROOT" HOME_Q="$HOME_R" DEST_Q="$DEST" DRY_Q="$DRY" COUNTS_Q="$COUNTS" python3 - <<'PY'
 import glob, os, re, time
 
 root, home, dest = (os.environ[k] for k in ("ROOT_DIR", "HOME_Q", "DEST_Q"))
@@ -271,6 +274,8 @@ for path in sorted(glob.glob(os.path.join(dest, "home-*.md"))):
     # never removed — so no future cap, filter or crash can drop the home's own record again.
     m = re.search(r"^source:\s*(\S+)\s*$", body, re.M)
     if m and os.path.exists(os.path.join(home, m.group(1))):
+        continue
+    if os.environ.get("DOOR_Q") == "seat":
         continue
     retired.append(name)
     if dry:

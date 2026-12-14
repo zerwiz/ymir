@@ -17,7 +17,7 @@ says whether the work is OWED: commits on no remote, or a branch no pull request
         since (`PUSH REFUSED: <branch> — <why>`); the terminal act (bin/agents/eindri-acclaim.sh) puts it first.
   landing_owed.py clock [--state DIR] [--hours 24] [--days 14] [--max 40] [--dry-run]
         the daily landing clock: every errand that finished more than --hours ago with no pull request is named in
-        ONE wake, and each errand is named once (plan 404: a standing fault rings once). Exit 3 when it woke.
+        ONE wake, and each errand and each branch is named once (plan 404: a standing fault rings once).
         A report with no `## Record` block, or no report at all, is read from git: the errand's own branch.
         The same verb behind the front door: `ymir landing clock`.
 
@@ -26,7 +26,8 @@ A report whose line or status names an OPEN or MERGED pull request is landed; a 
 
 Env: LANDING_GH (the gh door, default gh) · LANDING_BOUND (seconds per GitHub question, default 20) ·
      YMIR_STATE_DIR / BROKK_HELM_STATE (the helm's state; a seat's own override is ignored, as the wake lib does).
-Exit: 0 nothing owed · 1 a fault · 2 usage · 3 owed (owed) or a wake went (clock).
+Exit: 0 nothing owed · 1 a fault · 2 usage · 3 owed (the `owed` verb only). The clock exits 0 whether or not it woke:
+owed work is a state, and a cron job that exits non-zero is read as a failed job.
 """
 # card:
 #   id: landing-owed
@@ -44,6 +45,7 @@ if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]
     print(__doc__)
     raise SystemExit(0)
 
+import hashlib
 import json
 import os
 import re
@@ -440,6 +442,13 @@ def cmd_clock(args: list[str]) -> int:
             continue
         candidates.append((errand, age))
     named, unread, asked = [], 0, 0
+
+    def branch_mark(row: dict) -> Path | None:
+        """One ring per branch: several errands may stand on the same one."""
+        if not row["branch"]:
+            return None
+        return seen_dir / "branches" / hashlib.sha1(f"{row['repo']}\n{row['branch']}".encode()).hexdigest()
+
     for errand, age in candidates:
         if asked >= cap:
             break
@@ -455,6 +464,14 @@ def cmd_clock(args: list[str]) -> int:
         if row["why"].endswith("PR state unread"):
             unread += 1                                # never named on a question nobody answered; next run asks again
             continue
+        mark = branch_mark(row)
+        if mark and mark.exists():
+            if not dry:
+                seen_dir.mkdir(parents=True, exist_ok=True)
+                (seen_dir / errand).write_text(f"{int(now)} {row['branch']} branch already named\n", encoding="utf-8")
+            continue
+        if mark and any(branch_mark(r) == mark for r, _ in named):
+            continue
         named.append((row, age))
     print(f"landing-clock[{len(named)}]{{errand,branch,age_h,why,action}}:")
     for row, age in named:
@@ -466,11 +483,15 @@ def cmd_clock(args: list[str]) -> int:
     seen_dir.mkdir(parents=True, exist_ok=True)
     for row, _ in named:
         (seen_dir / row["errand"]).write_text(f"{int(now)} {row['branch']} {row['why']}\n", encoding="utf-8")
+        mark = branch_mark(row)
+        if mark:
+            mark.parent.mkdir(parents=True, exist_ok=True)
+            mark.write_text(f"{int(now)} {row['errand']}\n", encoding="utf-8")
     parts = [f"{r['errand']} ({r['branch'] or 'no branch'}, {r['why']}): {r['action']}" for r, _ in named[:6]]
     more = f" … and {len(named) - 6} more: python3 bin/forge/landing_owed.py clock --dry-run" if len(named) > 6 else ""
     queue_wake(st, f"LANDING: {len(named)} finished errand(s) with no pull request after {int(hours)}h — "
                    + " · ".join(parts) + more + " — each is named once (plan 410 A3)")
-    return 3
+    return 0
 
 
 def main(argv: list[str]) -> int:

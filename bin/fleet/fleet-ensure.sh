@@ -256,7 +256,7 @@ for k in json.load(open(os.path.join(d,"package.json"))).get("dependencies",{}):
     "systems/snotra/services/record/snotra-mine.sh" \
     "systems/snotra/services/ear/snotra-ensure.sh" \
     "systems/snotra/services/ear/snotra-live.sh" \
-    "bin/vault/hoard-lib.sh" "bin/records/runes-append.sh"; do
+    "bin/vault/hoard-lib.sh" "bin/records/runes-append.sh" "bin/gates/loud-stop.sh"; do
     f="${rel##*/}"
     [ -f "$ROOT/$rel" ] && cp -f "$ROOT/$rel" "$DST/$f" 2>/dev/null && chmod +x "$DST/$f" 2>/dev/null || true
   done

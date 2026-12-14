@@ -29,7 +29,11 @@ Examples use invented names (`Ada`, `host-a`, `example.org`). Use your own.
 13. [Telegram, mail and the calendar](#13--telegram-mail-and-the-calendar)
 14. [Keeping it healthy — Eir, Gróa, Sága, Nornir](#14--keeping-it-healthy--eir-gróa-sága-nornir)
 15. [The laws you will meet](#15--the-laws-you-will-meet)
-16. [Checklist](#16--checklist)
+16. [Keys, the vault and what stays secret](#16--keys-the-vault-and-what-stays-secret)
+17. [The well, the gates and the smithies](#17--the-well-the-gates-and-the-smithies)
+18. [Working with others](#18--working-with-others)
+19. [The names, and where to read on](#19--the-names-and-where-to-read-on)
+20. [Checklist](#20--checklist)
 
 ---
 
@@ -370,7 +374,55 @@ The full law is in `RULES/`; `bin/agents/skill-find.sh "<words>"` finds the skil
 
 ---
 
-## 16 · Checklist
+## 16 · Keys, the vault and what stays secret
+
+| Store | What goes in it | How you use it | Page |
+|---|---|---|---|
+| **The hoard** (`hodd/secrets/`) | keys and tokens, encrypted with age | by path: `eval "$(bin/vault/hodd.sh emit secrets/platform.env)"`; `bin/vault/hodd.sh names <file>` lists key names without values | [the secrets vault](../features/the-secrets-vault.md) |
+| **Hnitbjörg** | private documents, some under NDA, in a LUKS2 container | sealed by default; open it to work, close it after; nothing leaves it | [the vault](../features/the-vault-hnitbjorg.md) |
+
+A script never carries a key; it asks the hoard. If a key was ever committed, replace the key first, then clean the file.
+
+## 17 · The well, the gates and the smithies
+
+- **The well (Mimirsbrunn)** is the long-term memory: recall before you act, remember after
+  ([recall and remember](../features/the-well-recall-and-remember.md)).
+- **The gates (wards)** judge every change before it leaves: a secret, a private path or a broken schedule refuses the
+  push, on your machine and in CI ([the delivery gate](../features/the-wards-the-delivery-gate.md)). Your own app
+  repositories can carry the same gates ([the gate pack](../features/gate-pack.md)).
+- **Smíðja**, the smithy, runs a task through a roster of agents in bounded phases with a full trace
+  ([Smíðja and Völundr](../features/smidja-and-volundr.md)).
+- **Hnoss**, the design smithy, makes prototypes, pages, decks, images and motion video as real files
+  ([design with Hnoss](../features/design-with-hnoss.md)). A separate video craft drives a video server you host
+  yourself (`bin/agents/skill-find.sh "video forge"`).
+
+## 18 · Working with others
+
+- **The collaboration kit** (`bin/collab/collab.sh who`) says who works with you, on which surface and at which level,
+  from `hodd/data/collaboration.yaml`. It can put the handoff shelf into a repository.
+- **The whiteboard** in Gimlé keeps each board on the server
+  ([boards that keep](../features/whiteboard-boards-that-keep.md)).
+- **The meeting ear (Snotra)** records a call, transcribes it on your own machine and writes the minutes into your
+  home ([the meeting ear](../features/snotra-the-meeting-ear.md)). Tell people in the call that it is recorded.
+- **Mail** is read into lanes and nothing is sent without your approval
+  ([the mail desk](../features/gna-the-one-mail-desk.md)).
+
+## 19 · The names, and where to read on
+
+| Name | What it is |
+|---|---|
+| Ymir | the substrate everything is carved from |
+| Eindri | the workers, each on its own branch copy (Yggdrasil) |
+| Hliðskjálf | the high seat, your dashboard |
+| Runes | the audit ledger of what was done |
+| Gróa · Eir · Sága · Nornir | updates · healing · session start · the schedule |
+
+The whole story and the naming law are in [the lore](../lore.md). Every feature, one row each, is in
+[FEATURES.md](../../FEATURES.md).
+
+---
+
+## 20 · Checklist
 
 - [ ] git, gh, Node 20+, python3, bash 4+ installed; pi and herdr installed
 - [ ] Ymir installed and `ymir` first setup accepted
@@ -387,3 +439,4 @@ The full law is in `RULES/`; `bin/agents/skill-find.sh "<words>"` finds the skil
 ## CHANGE LOG
 
 - **2026-11-22** — written: the one onboarding page, from install to fleet, at the operator's word.
+- 2026-12-14 — errand plans-346-361 (plans 359-361): added sections 16-19 (secrets and vault, the well, gates and smithies, working with others, names and features); the checklist is now section 20. Source: the section lists in the three plans' titles.

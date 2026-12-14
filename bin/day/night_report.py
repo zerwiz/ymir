@@ -12,18 +12,18 @@ gathers from the home and from GitHub, across every seat:
   PRs merged            every repository the project registry names, plus `--repo` extras
   PRs open, and why     red gate · gate running · conflict · rework asked · draft · on hold · green
   alarms and mends      the Runes ledger: notify rows at HIGH/CRITICAL, and every `mend` row
-  waiting on him        the open cards of his half of his to-do (the board, through
+  waiting on him        the open items of his half of his to-do (through
                         bin/records/todo.sh), oldest first, and the voice ledger's open items
                         (the project boards' `decision` cards left with the board on 2026-12-11,
                         Gimlé plan 359)
 
-His to-do lives on the board since 2026-11-20, and `bin/records/todo.sh` is the ONE door to it.
-The report reads it with `todo.sh list --json` and closes a card where the work is PROVEN done:
-an open card whose subject names exactly one PR, and that PR merged — or exactly one errand, and
+His to-do is one file, and `bin/records/todo.sh` is the ONE door to it (the board it sat on left).
+The report reads it with `todo.sh list --json` and closes an item where the work is PROVEN done:
+an open item whose words name exactly one PR, and that PR merged — or exactly one errand, and
 that errand ended `done` with its PR merged (or with no PR named) — is moved with
-`todo.sh move <card> Done`, and the dated proof is written in the report. A card's words are never
-rewritten. When the board is not configured on this seat, the retired file
-life/personal/me/todo.md is READ (never written) and nothing is closed; the report says so.
+`todo.sh move <id> Done`, and the dated proof is written in the report. An item's words are never
+rewritten. When the door cannot answer, life/personal/me/todo.md is READ (never written), nothing is
+closed, and the report says so.
 Every line of the report names its source.
 
 Without --dry-run it writes hodd/docs/status/YYYY-MM-DD-night-report.md (a second run the same day
@@ -351,7 +351,7 @@ def gather_alarms(home, since, now):
     return by_time(rang), by_time(mended), ""
 
 
-# ── his list: the board, through bin/records/todo.sh ──────────────────────────────────────────
+# ── his list: through bin/records/todo.sh ────────────────────────────────────────────────────
 
 class TodoDoor:
     """`bin/records/todo.sh`, or a fixture standing in for it (tests). The ONE door to his to-do."""
@@ -360,7 +360,7 @@ class TodoDoor:
         self.fx = Path(fixture) if fixture else None
 
     def list(self):
-        """(cards, why): cards is None when the board cannot be read, and why says so."""
+        """(cards, why): cards is None when the to-do cannot be read, and why says so."""
         if self.fx is not None:
             out, rc = json.loads(self.fx.read_text()), 0
         else:
@@ -387,14 +387,7 @@ class TodoDoor:
                     m = DATE_RE.search(str(c.get("description") or ""))
                     return m.group(1) if m else None
             return None
-        try:
-            sys.path.insert(0, str(TODO_DOOR.parent))
-            import todo_board  # noqa: PLC0415
-            desc = str(todo_board.Board(todo_board.config()).call("get_card", card=str(card)).get("description") or "")
-        except Exception:  # noqa: BLE001 — an unreadable card is an undated card, never a crash
-            return None
-        m = DATE_RE.search(desc)
-        return m.group(1) if m else None
+        return None   # a to-do row carries its words, and card_items() already read a date out of them
 
     def move(self, card, lane):
         """(ok, said). In the fixture the card's state changes, so a second run sees it closed."""
@@ -421,7 +414,7 @@ def card_items(cards):
         title = str(c.get("title") or "")
         labels = [str(l) for l in (c.get("labels") or [])]
         state = str(c.get("state") or "")
-        d = DATE_RE.search(title)
+        d = DATE_RE.search(title) or DATE_RE.search(str(c.get("description") or ""))
         half = next((HALF_OF_LABEL[l] for l in labels if l in HALF_OF_LABEL), "other")
         held = "Someday" in labels or state.casefold() == "someday"
         items.append({
@@ -435,7 +428,7 @@ def card_items(cards):
 
 def item_source(t):
     if t.get("card") is not None:
-        return f"the to-do board, card #{t['card']}"
+        return f"your to-do, item #{t['card']}"
     return f"{TODO} line {t['line'] + 1}, read-only"
 
 
@@ -691,7 +684,7 @@ def build(data):
         since_txt = f"since {t['date']}" if t["date"] else "undated"
         out.append(f"- {clip(t['text'], 120)} — {since_txt} *(source: {item_source(t)})*")
     if len(his) > 12:
-        where = d.get("todo_source") or "the to-do board"
+        where = d.get("todo_source") or "your to-do"
         out.append(f"- and {len(his) - 12} more on {where} *(source: {where})*")
     for c in d["cards"]:
         out.append(f"- decision card {c['card']} on {c['place']}: {clip(c['title'], 110)} *(source: the board)*")
@@ -798,7 +791,7 @@ def collect(a, home, now, since):
     door = TodoDoor(getattr(a, "board_fixture", None))
     cards, why = door.list()
     if cards is not None:
-        items, todo_source = card_items(cards), "the to-do board"
+        items, todo_source = card_items(cards), "your to-do"
     else:
         # the board cannot be read: the retired file is READ so he still sees what waits, and nothing closes
         todo_source = f"{TODO} (read-only)"

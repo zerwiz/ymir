@@ -41,7 +41,7 @@ Every report and every Veil finding carries an id. The arm holder answers it:
 
 ```bash
 bin/agents/veil.sh pending                    # what is waiting
-bin/agents/veil.sh received <id>              # I have it (within 2 minutes)
+bin/agents/veil.sh received <id>              # I have it (the holder's drain does this for you)
 bin/agents/veil.sh accepted <id>              # the build is right
 bin/agents/veil.sh rework <id> "<why>"        # the build goes back
 ```
@@ -49,9 +49,12 @@ bin/agents/veil.sh rework <id> "<why>"        # the build goes back
 | When | What happens |
 |---|---|
 | A report is sent | It goes to the arm (`rodd-arm.sh tell`), or to the holder's pane when no arm is held |
+| The holder's drain acks a wake carrying an id | The id is RECEIVED, with the drain as the note. Never ACCEPTED, and no pane is typed into |
+| A receipted report names work no pull request carries | It stays `OWED: PUSH` until one does (`veil.sh owed`) |
 | No RECEIVED in 2 minutes | The sweep types it into the holder's herdr pane, once |
 | No RECEIVED in 10 minutes | The trouble panel's `receipts` row is red, with the count |
-| The holder answers | The answer goes back to the sender's own road (`--reply-to`) |
+| No road can carry it for a day, or a steer's pane is gone | It ends `UNDELIVERABLE` with its reason: not sent again, not red |
+| The holder answers by hand | The answer goes back to the sender's own road (`--reply-to`) |
 
 Any agent sends a report the same way:
 
@@ -100,3 +103,5 @@ that same session. When the Hermes gateway is not listening, the Veil uses the H
 ## CHANGE LOG
 
 - **2026-11-22** — written with the Veil (plan 350 B1, B4 and the arm contract).
+- **2026-12-14** — an Eindri (plan 410 Part A): the holder's drain is the receipt, owed work is named in the table,
+  and an item no road can carry ends `UNDELIVERABLE`. Why: the receipt backlog only grew, and the sweep stayed red.

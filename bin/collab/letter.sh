@@ -45,6 +45,8 @@ home="${YMIR_HOME:-}"
 [ -n "$home" ] || ymir_home_root home 2>/dev/null || true
 [ -n "$home" ] || { printf 'letter: no hoard — run bin/engine/ymir-install.sh, or set YMIR_HOME\n' >&2; exit 1; }
 outdir="$home/state/collab/letters"
+# A dry run asks nothing of anyone: rendered onto the shelf it would count as a letter owed.
+[ "$dry" = 1 ] && outdir="$(mktemp -d "${TMPDIR:-/tmp}/collab-letter.XXXXXX")"
 mkdir -p "$outdir"
 
 first="${person%% *}"

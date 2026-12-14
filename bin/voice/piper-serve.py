@@ -26,6 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from house_names import say  # noqa: E402
 from voice_env import load_machine_env  # noqa: E402
 
 RATE = 24_000
@@ -59,7 +60,7 @@ def make_server(port: int, speak) -> ThreadingHTTPServer:
             self.send_header("Content-Type", "audio/pcm")
             self.end_headers()  # HTTP/1.0: the close marks the end, and each sentence goes out as it is made
             try:
-                for audio, rate in speak(text) if text else ():
+                for audio, rate in speak(say(text)) if text else ():
                     self.wfile.write(to_24k(audio, rate))
                     self.wfile.flush()
             except (BrokenPipeError, ConnectionResetError):

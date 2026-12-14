@@ -16,6 +16,7 @@
 # --help is answered before anything runs (bin/gates/help-line.py)
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'seat.sh — seat Gróa on THIS machine, once.'; exit 0 ;; esac; fi
 set -euo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/../../gates/loud-stop.sh" groa-seat   # plan 389: a set -e stop is loud
 QUIET=0
 for a in "$@"; do [ "$a" = "--quiet" ] && QUIET=1; done
 

@@ -113,6 +113,9 @@ PY3
 for door in issue-watch ship-watch pr-watch review-watch review-seat; do
   t "$door: a door not seated here (exit 78) ends clean" bash -c 'printf "%s\n" "$0" | grep -qx "SuccessExitStatus=78"' "$(render_service "$door")"
 done
+# P-0046: housewatch had a script and no installer, so no seat had a unit and the trouble panel stayed red
+t "housewatch is seated by the register: a 5-minute timer" bash -c 'printf "%s\n" "$0" | grep -qx "OnUnitActiveSec=5min"' "$(render_timer housewatch 2>&1)"
+t "housewatch: a surface that is down is its own notice, not a failed unit" bash -c 'printf "%s\n" "$0" | grep -q "housewatch.sh --quiet --report"' "$(render_service housewatch 2>&1)"
 t "fresh seat: a timer without from: end still counts from the start" bash -c 'grep -qx "OnUnitActiveSec=10min" "$0/queue-warden.timer"' "$YMIR_UNIT_DIR"
 t "fresh seat: no unit names the tree the seat ran from" bash -c '! grep -rl -e "$0" -e "$1" "$2" >/dev/null' "$ROOT" "$TREE" "$YMIR_UNIT_DIR"
 # the launchers THIS tree ships templates for; an app that left for its own repo (2026-11-19) ships its own

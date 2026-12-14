@@ -1,0 +1,23 @@
+# How much each kind of agent should load before its task (plan 358, Part 1). Copy to
+# $YMIR_HOME/config/context-budget.yaml and set your own. Sizes are estimated tokens; mcp counts servers.
+kinds:
+  helm:
+    contract: {floor: 1000, ceiling: 16000}
+    skills:   {floor: 0,    ceiling: 6000}
+    mcp:      {floor: 0,    ceiling: 10}
+    brief:    {floor: 0,    ceiling: 4000}
+  coder:
+    contract: {floor: 1000, ceiling: 12000}
+    skills:   {floor: 0,    ceiling: 3000}
+    mcp:      {floor: 0,    ceiling: 6}
+    brief:    {floor: 200,  ceiling: 8000}
+  judge:
+    contract: {floor: 1000, ceiling: 10000}
+    skills:   {floor: 0,    ceiling: 2000}
+    mcp:      {floor: 0,    ceiling: 4}
+    brief:    {floor: 200,  ceiling: 4000}
+  scout:
+    contract: {floor: 500,  ceiling: 8000}
+    skills:   {floor: 0,    ceiling: 2000}
+    mcp:      {floor: 0,    ceiling: 6}
+    brief:    {floor: 100,  ceiling: 3000}

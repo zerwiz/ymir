@@ -1,0 +1,89 @@
+name: Shared delivery checks
+
+# THE CHECKS WRITTEN ONCE (plan 391 phase 3). Another repository adopts them with one file — copy
+# .agents/assets/templates/delivery-caller.yml to its .github/workflows/ — and a fix here lands everywhere.
+#
+#   secrets   gitleaks (pinned, checksum-verified) over the caller's whole history, with the caller's
+#             .gitleaks.toml when it has one. A committed-then-deleted credential is still found.
+#   delivery  on a pull request: a fix note, a filled Summary, and no AI attribution line
+#             (bin/forge/shared-checks.sh, read from this repository, never from the branch under review).
+#
+# Nothing a pull request controls is pasted into a shell line: the body travels in an environment variable.
+on:
+  workflow_call:
+    inputs:
+      require-fix-note:
+        description: "Refuse a pull request that adds no note under docs/fixes/"
+        type: boolean
+        default: true
+      require-summary:
+        description: "Refuse a pull request body with nothing under '## Summary'"
+        type: boolean
+        default: true
+      checks-repository:
+        description: "The public repository that holds bin/forge/shared-checks.sh"
+        type: string
+        default: "zerwiz/ymir"
+      checks-ref:
+        description: "The ref of that repository to run"
+        type: string
+        default: "main"
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks (pinned, checksum-verified)
+        env:
+          GITLEAKS_VERSION: "8.30.1"
+          GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          curl -sSL -o "$tmp/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $tmp/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$tmp/gitleaks.tar.gz" -C "$tmp" gitleaks
+          install -m 0755 "$tmp/gitleaks" /usr/local/bin/gitleaks
+      - name: Scan the whole history
+        run: gitleaks git --redact --no-banner .
+
+  delivery:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.checks-repository }}
+          ref: ${{ inputs.checks-ref }}
+          path: .delivery-checks
+      - name: Fix note
+        if: inputs.require-fix-note
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash ".delivery-checks/bin/forge/shared-checks.sh" fix-note "$BASE_SHA" "$HEAD_SHA"
+      - name: Pull request body
+        if: inputs.require-summary
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          printf '%s\n' "$PR_BODY" > "$RUNNER_TEMP/body.md"
+          bash ".delivery-checks/bin/forge/shared-checks.sh" pr-body "$RUNNER_TEMP/body.md"
+      - name: No AI attribution
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          printf '%s\n' "$PR_BODY" > "$RUNNER_TEMP/body.md"
+          bash ".delivery-checks/bin/forge/shared-checks.sh" attribution "$BASE_SHA" "$HEAD_SHA" "$RUNNER_TEMP/body.md"

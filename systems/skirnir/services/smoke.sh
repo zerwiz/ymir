@@ -89,6 +89,12 @@ C=$(wc -l < "$H/state/assistant/canaries.derived.txt" 2>/dev/null || echo 0)
 # ── 3 · the voice OUT (the fault of 2026-10-23) ───────────────────────────────────────────────
 # the idle-stop is CORRECT to lower an unused voice — so the smoke raises it first, and only a voice
 # that cannot be raised is a fault
+# A SEAT THAT SERVES NO SPEECH has no voice to test (P-0117): nothing speaks, no kokoro unit, no idle-stop.
+# Its checks are a clean skip; a seat that has the unit and cannot speak still fails.
+SPEECH=1
+speaks || [ -f "$HOME/.local/bin/kokoro-idle-stop.sh" ] || systemctl --user cat kokoro-serve.service >/dev/null 2>&1 || SPEECH=0
+if [ "$SPEECH" = 0 ]; then skip "the voice out" "no speech is served on this seat"
+else
 if ! curl -s -m 3 -o /dev/null "$KBASE/" 2>/dev/null; then
   systemctl --user start kokoro-serve.service >/dev/null 2>&1
   for _i in $(seq 1 12); do sleep 2
@@ -106,6 +112,7 @@ if speaks; then
 else
   SQ="$(kokoro_port_squatter)"
   bad "kokoro" "no speech on :$KPORT — ${SQ:-systemctl --user start kokoro-serve}"
+fi
 fi
 
 # ── 4 · the voice IN (the ear) ────────────────────────────────────────────────────────────────
@@ -209,7 +216,8 @@ else
 fi
 
 # ── 11 · the guardrails that keep the above true ─────────────────────────────────────────────
-if [ -f "$HOME/.local/bin/kokoro-idle-stop.sh" ]; then
+if [ "$SPEECH" = 0 ]; then skip "idle-stop" "no speech is served on this seat"
+elif [ -f "$HOME/.local/bin/kokoro-idle-stop.sh" ]; then
   grep -q "tts.lease" "$HOME/.local/bin/kokoro-idle-stop.sh" \
     && ok "the idle-stop consults the lease" || bad "idle-stop" "does not consult Skírnir's lease"
 else bad "idle-stop" "~/.local/bin/kokoro-idle-stop.sh is missing"; fi
@@ -278,6 +286,8 @@ fi
 # The idle-stop is CORRECT to lower an unused voice — which is why the mouth must raise it before it
 # speaks. That was the fault of 2026-10-23: kokoro was lowered at 12:29 and every voice note until
 # 19:30 arrived as text. A mouth that cannot be raised must still SAY SO, and must not hang.
+if [ "$SPEECH" = 0 ]; then skip "mouth raise" "no speech is served on this seat"
+else
 systemctl --user stop kokoro-serve.service >/dev/null 2>&1; sleep 1
 if bash "$SCRIPT_DIR/mouth.sh" "the voice raises itself" "$NOTES/raise.ogg" >/dev/null 2>&1 \
    && [ -s "$NOTES/raise.ogg" ]; then
@@ -297,13 +307,17 @@ systemctl --user start kokoro-serve.service >/dev/null 2>&1
 for _i in $(seq 1 12); do sleep 2; curl -s -m 3 -o /dev/null "$KBASE/" 2>/dev/null && break; done
 bash "$SCRIPT_DIR/mouth.sh" "the voice is back" "$NOTES/up.ogg" >/dev/null 2>&1 \
   && ok "the voice comes back after a restart" || bad "voice restart" "no voice after restarting kokoro"
+fi
 
 # ── G · the idle-stop respects the lease, and lowers a truly idle card ──────────────────────
+if [ "$SPEECH" = 0 ]; then skip "idle-stop lease" "no speech is served on this seat"
+else
 bash "$ROOT/systems/snotra/services/tts-lease/tts-lease.sh" touch >/dev/null 2>&1
 bash "$HOME/.local/bin/kokoro-idle-stop.sh" >/dev/null 2>&1
 systemctl --user is-active --quiet kokoro-serve.service \
   && ok "the idle-stop leaves the voice up while the lease is fresh" \
   || bad "idle-stop lease" "lowered the voice under a fresh lease"
+fi
 
 # ── H · the ledger, the retention rule, the backup ──────────────────────────────────────────
 bash "$ROOT/systems/snotra/services/ear/audio-retention.sh" scan >/dev/null 2>&1 \

@@ -26,6 +26,7 @@
 # Note (plan 341.1): when the hypr door lands, the typing below moves to `hypr.sh type`, so the house
 #         has one guarded keystroke path, not two.
 set -euo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/../gates/loud-stop.sh" window-tell   # plan 389: a set -e stop is loud
 
 FROM="script window-tell"
 DRY=0

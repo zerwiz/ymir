@@ -28,6 +28,7 @@ NOT_A_REPO = {
     'secrets-plaintext-guard.sh': 'the home repository',
     'merge-guard.sh': 'who is asking to merge',
     'worker-checkout-guard.sh': 'who is committing, in the checkout it runs in (bin/gates/tests/test_worker_main_checkout.sh)',
+    'register-guard.sh': 'the draft named as its argument, against the voice store of the home',
     'runtime-pinned-guard.sh': 'the systemd units installed on this machine',
     'sensitive-gate.sh': 'the artifact directory named as its argument',
     'skills-share-guard.sh': 'the published skills directory (--root)',
@@ -313,6 +314,12 @@ def _(r, planted):
     r.commit()
 
 
+@ward('mic-guard.sh')
+def _(r, planted):
+    r.script('bin/rec.sh', 'pw-record --rate 16000 ' + ('' if planted else '--target x ') + 'out.wav')
+    r.commit()
+
+
 @ward('model-rows-guard.sh')
 def _(r, planted):
     plant_judged(r, 'bin/model/catalog.sh')
@@ -348,6 +355,14 @@ def _(r, planted):
 @ward('perm-guard.sh', '--strict')
 def _(r, planted):
     r.write('.agents/agents/a.md', f"permission:\n  bash: {'allow' if planted else 'ask'}\n")
+    r.commit()
+
+
+@ward('new-door-guard.sh', 'check')
+def _(r, planted):
+    r.script('bin/born.sh', 'echo')
+    if not planted:
+        r.write('docs/how.md', 'bash bin/born.sh\n')
     r.commit()
 
 
