@@ -17,12 +17,15 @@ agent's shell and a script's `$(…)` are both pipes.
   **`bin/vault/hodd_read.py`** (new) does the same for Python. Every caller in this repository uses them.
 - `groa-update` no longer tells a reader to decrypt the vault to the terminal to look for a token.
 - Ported callers that had been reading nothing now read the key: they matched `KEY=` against `export KEY=` lines
-  (the model-alias check, the voice head key, the scrape job), or ran a path that did not exist (the fleet rail).
+  (the model-alias check, the scrape job), or ran a path that did not exist (the fleet rail).
+- The voice head (`bin/voice/rodd-head.py`) reads its vault-named key through `hodd_read.read_key`.
 
 ## Breaking
 
-`eval "$(bin/vault/hodd.sh emit …)"` is refused. Use `. bin/vault/hodd-lib.sh; hodd_load`. Any consumer outside
-this repository that reads the door's stdout must be ported before this is deployed to its machine.
+`eval "$(bin/vault/hodd.sh emit …)"` is refused. Use `. bin/vault/hodd-lib.sh; hodd_load`. Updating a machine pulls
+`main`, so **merge is deploy**: every consumer outside this repository that reads the door's stdout is ported and
+merged before this is. Those are the home's `render-env.sh`, `prove.py` and Termux seating script, and the hall's
+`wires.py` in `valaskjalf` and in `gimle`. Each port also works against the older door.
 
 ## Limit
 
@@ -31,4 +34,6 @@ this repository that reads the door's stdout must be ported before this is deplo
 ## Proof
 
 `bash bin/vault/tests/test_no_door_prints_a_value.sh` plants a fake value and calls every door through a pipe, a
-tty, a trace and each alias of stdout. It passes here and fails on the previous tree (34 of 47 checks).
+tty, a trace and each alias of stdout. It also checks that the voice head gets its key, and scans the tree for any
+caller still reading the door's stdout, however it names the door (`bin/vault/tests/door_callers.py`, itself checked
+on planted callers). It passes here and fails on the previous tree (35 of 51 checks).

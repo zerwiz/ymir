@@ -94,10 +94,27 @@ r = door_ward.vault("get", "secrets/platform.env", "FAKE_TOKEN")
 print("ARRIVED" if r.stdout.strip() == sys.argv[2] else "MISSING")' "$ROOT/bin/ward" "$FAKE" 2>&1)"
 [ "$out" = ARRIVED ] && ok "door_ward.py reads the value without a printing door" || bad "door_ward.py did not read"
 
-# No caller may go back to reading a value off the door's stdout.
-hits="$(cd "$ROOT" && git grep -nE "(hodd\.sh[\"']? +(emit|get)\b|hodd(-set)?\.sh.*[\"'](emit|get|--get)[\"'])" -- \
-  ':!docs' ':!*.md' ':!*test*' ':!bin/vault/hodd.sh' ':!bin/vault/hodd-set.sh' ':!bin/vault/hodd-lib.sh' ':!bin/vault/hodd_read.py' \
-  | grep -vE -- '--out|:[0-9]+: *(#|//)' || true)"
+# The voice head names its key in the vault; it must still arrive (it read '' once).
+python3 -c 'import importlib.util, sys
+s = importlib.util.spec_from_file_location("rodd_head", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+sys.exit(0 if m._vault_key("FAKE_TOKEN") == sys.argv[2] else 1)' "$ROOT/bin/voice/rodd-head.py" "$FAKE" >/dev/null 2>&1 \
+  && ok "rodd-head.py reads its vault-named key" || bad "rodd-head.py did not read its key"
+
+# No caller may go back to reading a value off the door's stdout, however it names the door.
+# First the scan itself: planted callers, each naming the door another way.
+P="$T/planted"; mkdir -p "$P"; git -C "$P" init -q
+printf 'door = root / "bin" / "vault" / "hodd.sh"\nrun(["bash", str(door), "get", ref, key])\n' > "$P/a.py"
+printf 'for door in (root / "hodd.sh",):\n    run(["bash", str(door),\n         "emit", ref])\n' > "$P/b.py"
+printf 'HODD="$ROOT/bin/vault/hodd.sh"\nv="$(bash "$HODD" get "$f" KEY)"\n' > "$P/c.sh"
+printf 'v="$(bash "$vault" emit secrets/platform.env)"  # hodd\n' > "$P/d.sh"
+printf 'v="$(bash "$ROOT/bin/vault/hodd.sh" emit "$ref")"\n' > "$P/e.sh"
+printf 'run(["bash", str(root / "hodd.sh"), "emit", f])\n' > "$P/f.py"
+printf 'HODD="$ROOT/bin/vault/hodd.sh"\nbash "$HODD" emit "$f" --out "$t"\nsay("hodd-set.sh --get is empty")\n' > "$P/clean.sh"
+git -C "$P" add -A
+found="$(python3 "$HERE/door_callers.py" "$P" | cut -d: -f1 | tr '\n' ' ')"
+[ "$found" = "a.py b.py c.sh d.sh e.sh f.py " ] && ok "the scan sees a door named any way" || bad "the scan saw only: $found"
+
+hits="$(python3 "$HERE/door_callers.py" "$ROOT")" || hits="the scan did not run"
 [ -z "$hits" ] && ok "no caller reads the door's stdout" || { bad "callers still read the door's stdout:"; printf '%s\n' "$hits" | cut -c1-140; }
 
 printf 'result: %s passed, %s failed\n' "$pass" "$fail"
