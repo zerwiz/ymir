@@ -73,7 +73,7 @@ bin[92]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "project-brief.sh","project-brief.sh — 'this project', for any session in any harness (Claude Code, Pi, OpenCode, Hermes).","tool","wired","keep",1,21,"unproven","forwards"
   "project.sh","project.sh — how is this project handled?","tool","wired","keep",3,32,"unproven","forwards"
   "project_brief.py","'''project_brief — the 'this project' section of the session-start digest (see project-brief.sh).'''","tool","wired","keep",1,143,"unproven","stamped"
-  "project_copies.py","'''project_copies.py — the fleet's project ledger: every copy of every project on every machine.","tool","wired","keep",2,1661,"unproven","own"
+  "project_copies.py","'''project_copies.py — the fleet's project ledger: every copy of every project on every machine.","tool","wired","keep",2,1724,"unproven","own"
   "project_registry.py","'''project_registry.py — the reader behind bin/records/project.sh (plan 345).","tool","wired","keep",1,392,"unproven","own"
   "projects-status.sh","projects-status.sh — every project the user works on: worktrees, PRs, CI, kit (plan 367).","tool","wired","keep",2,6,"unproven","forwards"
   "projects.sh","projects.sh — `ymir projects`: see, add and tend every project you work on (plan 367).","tool","wired","keep",6,140,"unproven","own"

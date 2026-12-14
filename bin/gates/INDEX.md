@@ -84,7 +84,7 @@ bin[230]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "helm-guard.rules.json","'about': 'The roads the helm may not take, and the door for each (plan 343).","data","wired","keep",1,70,"-","-"
   "helm_guard.py","'''helm_guard.py — the helm may not take the wrong road (plan 343).","tool","wired","keep",3,416,"unproven","own"
   "help-exempt.tsv","Entry scripts bin/gates/help-line.py does not require --help of.","data","wired","keep",2,24,"-","-"
-  "help-line.py","'''help-line.py — every entry script under bin/ answers --help before it does anything.","tool","wired","keep",220,221,"unproven","stamped"
+  "help-line.py","'''help-line.py — every entry script under bin/ answers --help before it does anything.","tool","wired","keep",226,221,"unproven","stamped"
   "hoard-guard.sh","hoard-guard.sh — the ward for the PRIVATE HOME repo ($YMIR_HOME).","tool","wired","keep",4,159,"unproven","own"
   "home-contract-check.sh","home-contract-check.sh — the contract that raises a home is itself checked.","tool","wired","keep",3,204,"unproven","own"
   "home-contract-guard.sh","home-contract-guard.sh — the contract that raises a user's home is checked (Rule 42).","tool","wired","keep",2,59,"unproven","own"
