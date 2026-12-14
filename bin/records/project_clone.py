@@ -64,6 +64,7 @@ def registry_path() -> Path:
 
 def set_clone(pid: str, who: str, path: str | None) -> None:
     """Add or drop `clones.<who>` in one row, by line, so comments and every other key survive."""
+    begin()
     reg = registry_path()
     lines = reg.read_text(encoding="utf-8").splitlines(keepends=True)
     head = re.compile(rf"( *)- id:\s*['\"]?{re.escape(pid)}['\"]?\s*$")
@@ -97,6 +98,17 @@ def set_clone(pid: str, who: str, path: str | None) -> None:
             lines[have] = f"{key}  {who}: {path}\n"
     reg.write_text("".join(lines), encoding="utf-8")
     ship(f"projects: {pid} {'cloned on' if path else 'evicted from'} {who}")
+
+
+def begin() -> None:
+    """BEGIN WITH A PULL (RULES/50) before reading and rewriting the home's registry."""
+    home, door = ps.home(), ps.ROOT / "bin" / "vault" / "home-sync.sh"
+    if not (home / ".git").is_dir() or not door.is_file():
+        return
+    r = subprocess.run(["bash", str(door), "begin"], capture_output=True, text=True, timeout=180)
+    if r.returncode != 0:
+        die(f"could not refresh the home before editing {registry_path()}: {(r.stderr or r.stdout).strip()}",
+            "resolve the home conflict, then retry")
 
 
 def ship(message: str) -> None:
@@ -158,11 +170,42 @@ def held(path: str) -> str:
         return "a stash holds work"
     if sum(l.startswith("worktree ") for l in git("worktree", "list", "--porcelain", cwd=path)[1].splitlines()) > 1:
         return "a linked worktree stands on it (projects.sh reap <id>)"
-    if not git("remote", cwd=path)[1].strip():
+    remotes = git("remote", cwd=path)[1].split()
+    if not remotes:
         return "it has no remote, so all of it is unpushed"
-    code, out = git("log", "HEAD", "--branches", "--not", "--remotes", "--oneline", cwd=path)
-    if code != 0 or out.strip():
-        return f"unpushed commits: {out.strip().splitlines()[0] if out.strip() else 'unreadable'}"
+    # Every local ref counts — branches, tags, notes and custom refs — except remote-tracking refs and the stash.
+    code, out = git("for-each-ref", "--format=%(refname)", cwd=path)
+    if code != 0:
+        return f"git cannot list its refs: {out.strip()}"
+    local = [r for r in out.splitlines()
+             if r and not r.startswith("refs/remotes/") and r != "refs/stash"]
+    unpushed: list[str] = []
+    for ref in ["HEAD", *local]:
+        code, typ = git("cat-file", "-t", ref, cwd=path)
+        if code != 0 or typ.strip() not in ("commit", "tag"):
+            continue  # an unborn HEAD, or a ref to a non-commit object (checked against the remote below)
+        code, out = git("log", "--oneline", "-1", ref, "--not", "--remotes", cwd=path)
+        if code != 0:
+            return f"unpushed commits: git cannot read {ref}: {out.strip()}"
+        if out.strip():
+            unpushed.append(f"{ref}: {out.strip()}")
+    if unpushed:
+        return f"unpushed commits: {'; '.join(unpushed[:3])}"
+    # Tags, notes and custom refs can be absent from the remote even when their commits are already there.
+    code, out = git("ls-remote", "--refs", remotes[0], cwd=path)
+    if code != 0:
+        return f"cannot reach {remotes[0]} to prove the clone is pushed: {out.strip()}"
+    remote_refs = {parts[1]: parts[0] for parts in (line.split() for line in out.splitlines())
+                   if len(parts) == 2}
+    missing = []
+    for ref in local:
+        if ref.startswith("refs/heads/"):
+            continue
+        code, oid = git("rev-parse", ref, cwd=path)
+        if code != 0 or remote_refs.get(ref) != oid.strip():
+            missing.append(ref)
+    if missing:
+        return f"local refs missing from the remote: {', '.join(missing[:5])}"
     return ""
 
 

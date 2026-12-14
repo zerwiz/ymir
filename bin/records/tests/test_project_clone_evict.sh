@@ -31,6 +31,10 @@ projects:
     url: file://$T/remote.git
   clones:
     seat-z: /nowhere/beta
+- id: delta
+  name: Delta
+  git:
+    url: file://$T/remote.git
 - id: gamma
   name: Gamma
 YAML
@@ -43,6 +47,9 @@ out="$(bash "$DOOR" clone alpha 2>&1)"
 t "a second clone answers the path and clones nothing"      bash -c 'grep -qx "$1" <<<"$2"' _ "$T/code/alpha" "$out"
 bash "$DOOR" clone beta --shallow >/dev/null 2>&1
 t "a shallow clone holds one commit"                        [ "$(git -C "$T/code/beta" rev-list --count HEAD 2>/dev/null)" = 1 ]
+bash "$DOOR" clone delta --sparse docs >/dev/null 2>&1; rc=$?
+t "a sparse clone checks out only the named directory"      bash -c '[ "$1" -eq 0 ] && [ -f "$2/code/delta/docs/d" ] && [ ! -e "$2/code/delta/app/a" ]' _ "$rc" "$T"
+t "a sparse clone is recorded as sparse"                    [ "$(git -C "$T/code/delta" config core.sparseCheckout 2>/dev/null)" = true ]
 t "a new seat row joins the existing clones block"          bash -c 'python3 - "$1" <<PY
 import sys,yaml
 r=[p for p in yaml.safe_load(open(sys.argv[1]))["projects"] if p["id"]=="beta"][0]
@@ -63,6 +70,12 @@ printf 'y\n' >>"$C/app/a"; git -C "$C" stash push -qm wip; t "a stash refuses it
 git -C "$C" stash drop -q
 git -C "$C" worktree add -q "$T/wt" -b side >/dev/null 2>&1; t "a linked worktree refuses it" refused 'worktree'
 git -C "$C" worktree remove "$T/wt"; git -C "$C" branch -qD side
+git -C "$C" tag -a v0 -m tagged;           t "an unpushed annotated tag refuses it"      refused 'refs/tags/v0'
+git -C "$C" tag -d v0 >/dev/null
+git -C "$C" notes add -m note HEAD >/dev/null; t "local-only notes refuse it"           refused 'refs/notes/commits'
+git -C "$C" update-ref -d refs/notes/commits
+git -C "$C" update-ref refs/keep/thing HEAD; t "a custom local ref refuses it"          refused 'refs/keep/thing'
+git -C "$C" update-ref -d refs/keep/thing
 out="$(cd "$C" && bash "$DOOR" evict alpha --apply 2>&1)"; rc=$?
 t "you are not evicted from where you stand"                bash -c '[ "$1" -eq 1 ] && [ -d "$2" ]' _ "$rc" "$C"
 out="$(bash "$DOOR" evict alpha 2>&1)"
@@ -70,5 +83,10 @@ t "without --apply nothing is removed"                      bash -c '[ -d "$1" ]
 bash "$DOOR" evict alpha --apply >/dev/null 2>&1
 t "a clean, pushed clone is evicted (rebuildable files and all)" [ ! -e "$C" ]
 t "the registry no longer claims a clone here"              bash -c '! grep -q "seat-a: $1\$" "$2"' _ "$C" "$REG"
+
+# a clone with no remote is refused: everything in it would live only here
+git -C "$T/code/beta" remote remove origin
+refused_beta() { bash "$DOOR" evict beta --apply >"$T/e" 2>&1; [ $? -eq 1 ] && [ -d "$T/code/beta" ] && grep -q "$1" "$T/e"; }
+t "a clone with no remote refuses eviction"                 refused_beta 'it has no remote'
 
 printf 'passed: %d  failed: %d\n' "$pass" "$fail"; [ "$fail" -eq 0 ]
