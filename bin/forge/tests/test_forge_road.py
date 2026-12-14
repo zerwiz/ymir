@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The PR road reaches a second forge: a stub Forgejo, a stub gh, and the house's own doors."""
+"""The PR road reaches a second forge: a made-up Forgejo, a made-up gh, and the house's own doors."""
 import json
 import os
 import subprocess
