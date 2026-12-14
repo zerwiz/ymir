@@ -71,4 +71,39 @@ before="$(ls "$T/state" | sort)"; o="$(bash "$D" seed --dir "$T/q")"
 has "three filed questions are two distinct" "3,2" "$o"
 [ "$before" = "$(ls "$T/state" | sort)" ] && good "seed writes nothing" || bad "seed wrote"
 
+# a worker's question carries its recommendation into the ledger, and the operator is told once, with buttons
+cat >"$T/notify.sh" <<S
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$T/notified"
+S
+: >"$T/notified"
+o="$(DECISION_NOTIFY_DOOR="$T/notify.sh" YMIR_REPLY_ARM="$T/tell.sh" bash "$ROOT/bin/agents/reply.sh" --ask --errand w2 "May I rotate the hall log weekly?" --recommend yes --why "it grows" 2>&1)"
+has "reply --ask records a new question with its recommendation" "May I rotate the hall log weekly?" "$(bash "$D" list)"
+grep -q 'recommend' "$T/state/eindri-questions/w2.md" && bad "the flags leaked into the question" || good "the flags are not part of the question"
+has "the operator is messaged with --ask" "--ask" "$(cat "$T/notified")"
+has "a button takes the recommendation" "take the recommendation, decision.sh answer" "$(cat "$T/notified")"
+: >"$T/notified"
+DECISION_NOTIFY_DOOR="$T/notify.sh" bash "$D" ask "May I rotate the hall log weekly?" --recommend yes --why x >/dev/null
+[ -s "$T/notified" ] && bad "a repeated question messaged him again" || good "a repeated question is not sent again"
+
+# every machine keeps its own ledger; --fleet reads them all, and an answer travels to its own machine
+cat >"$T/fleet.json" <<'J'
+{"hosts": {"here": {"builders": 1, "ssh": "x@here"}, "there": {"builders": 1, "ssh": "x@there"}, "silent": {"builders": 1, "ssh": "x@silent"}}}
+J
+cat >"$T/ssh.sh" <<S
+#!/usr/bin/env bash
+line="\${@: -1}"; road="\${@: -2:1}"
+printf '%s | %s\n' "\$road" "\$line" >>"$T/sshlog"
+case "\$road" in *silent) exit 255 ;; esac
+case "\$line" in *" list "*) printf '[{"id":"D-0001","status":"open","kind":"judgement","question":"A far one?","recommend":"no","blocks":[]}]' ;; esac
+S
+chmod +x "$T/ssh.sh"
+fleet() { YMIR_FLEET_REGISTRY="$T/fleet.json" YMIR_ROOM_HOST=here DECISION_SSH="$T/ssh.sh" bash "$D" "$@" 2>&1; }
+o="$(fleet list --fleet)"
+has "another machine's open decision is listed with its name" '"D-0001@there"' "$o"
+has "a machine that does not answer is named" "not read (no answer): silent" "$o"
+has "the session head shows it too" "D-0001@there" "$(fleet head 3)"
+: >"$T/sshlog"; fleet answer D-0001 "no" --word "a tap" --on there >/dev/null
+has "an answer goes to the ledger that holds it" "x@there | bash ~/ymir-runtime/bin/agents/decision.sh answer D-0001 no --word 'a tap'" "$(cat "$T/sshlog")"
+
 printf '\ndecision ledger: %s ok, %s failed\n' "$ok" "$fail"; [ "$fail" = 0 ]

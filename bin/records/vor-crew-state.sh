@@ -25,7 +25,18 @@ set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="${BROKK_ROOT_OVERRIDE:-$(CDPATH='' cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do [ "$PWD" = / ] && break; cd ..; done; pwd)}"
 BROKK_HOME="${BROKK_HOME:-${BROKK_ROOT_OVERRIDE:-$ROOT}}"
-STATE="${BROKK_STATE_OVERRIDE:-$BROKK_HOME/state}"
+# The worker's record (<id>.meta, <id>.status) is written by the spawner into the operator's HOME, never
+# into the code tree: read from $BROKK_HOME this door answered "unknown" for a live errand when it ran
+# from the release pin (2026-12-14). Resolved by bin/vault/hoard-lib.sh, never guessed.
+HOME_STATE=""
+if [ -z "${BROKK_STATE_OVERRIDE:-}" ]; then
+  for _hl in "$SCRIPT_DIR/../vault/hoard-lib.sh" "$ROOT/bin/vault/hoard-lib.sh"; do
+    [ -r "$_hl" ] && { . "$_hl" 2>/dev/null; break; }
+  done
+  unset _hl
+  command -v hoard_state_dir >/dev/null 2>&1 && hoard_state_dir HOME_STATE 2>/dev/null || HOME_STATE=""
+fi
+STATE="${BROKK_STATE_OVERRIDE:-${HOME_STATE:-$BROKK_HOME/state}}"
 PAUSED_VERB="${BROKK_PAUSED_VERB:-paused}"
 SEP=' · '
 

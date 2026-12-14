@@ -157,28 +157,28 @@ class Seat:
         return report
 
     # ── what a seat sends ────────────────────────────────────────────────────
-    def base_of(self, rel: str, notes: dict) -> str:
-        """The hash the seat's edit was made from."""
-        base = ""
-        for _, entry in self.pending():
-            for row in entry["body"].get("files", []):
-                if row["path"] == rel:
-                    base = self.repo.hash_bytes(rel, base64.b64decode(row["content"]))
-        if base:
-            return base
+    def queued_content(self) -> dict[str, str]:
+        """path -> the newest content (base64) still waiting in the journal."""
+        return {row["path"]: row["content"] for _, e in self.pending() for row in e["body"].get("files", [])}
+
+    def base_of(self, rel: str, notes: dict, head: dict[str, str], queued: dict[str, str]) -> str:
+        """The hash the seat's edit was made from. head is blobs("HEAD"), queued is queued_content()."""
+        if rel in queued:
+            return self.repo.hash_bytes(rel, base64.b64decode(queued[rel]))
         known = notes["known"].get(rel)
         if known and not self.repo.is_ancestor(known["commit"], "HEAD"):
             return known["hash"]
-        return notes["held"].get(rel) or self.repo.blob("HEAD", rel)
+        return notes["held"].get(rel) or head.get(rel, ABSENT)
 
     def _taken_file(self, rel: str) -> Path:
         return self.state / "taken" / hashlib.sha256(rel.encode()).hexdigest()
 
-    def new_lines(self, rel: str, local: bytes, notes: dict) -> tuple[bytes, bytes] | None:
+    def new_lines(self, rel: str, local: bytes, notes: dict, head: dict[str, str],
+                  queued: dict[str, str]) -> tuple[bytes, bytes] | None:
         """(lines not yet queued, the log as queued after this), or None when the file was
         edited rather than appended to."""
         taken = self._taken_file(rel)
-        before = taken.read_bytes() if taken.is_file() else self.repo.content(self.base_of(rel, notes))
+        before = taken.read_bytes() if taken.is_file() else self.repo.content(self.base_of(rel, notes, head, queued))
         if local.startswith(before):
             tail = local[len(before):]
             tail = tail[:tail.rfind(b"\n") + 1]        # a half-written line waits for the next pass
@@ -221,33 +221,48 @@ class Seat:
 
     def queue_paths(self, message: str, paths: list[str]) -> int:
         """Journal the named paths: logs as appends, everything else as one base-checked write."""
-        queued = 0
         with self.lock():
-            notes = self.notes()
-            writes = []
-            for rel in [r for named in paths for r in self.changed_files(named)]:
-                local = self.repo.cleaned(rel)
-                if is_append_only(self.repo, rel):
-                    found = self.new_lines(rel, local, notes)
-                    if found is not None:
-                        if found[0]:
-                            queued += self._queue_append(notes, rel, found[0], found[1], message)
-                        continue
-                base = self.base_of(rel, notes)
-                if self.repo.hash_bytes(rel, local) != base:
-                    writes.append({"path": rel, "base": base, "content": base64.b64encode(local).decode()})
-            if writes:
-                self._queue(notes, "write", {"message": message, "files": writes})
-                queued += 1
+            return self._queue_files(message, [r for named in paths for r in self.changed_files(named)])
+
+    def _queue_files(self, message: str, rels: list[str]) -> int:
+        """Under the lock. git is asked about all the files at once, never once a file."""
+        if not rels:
+            return 0
+        notes = self.notes()
+        attrs, hashes = self.repo.attrs(rels), self.repo.file_hashes(rels)
+        contents = self.repo.cleaned_all(rels, attrs, hashes)
+        head, waiting = self.repo.blobs("HEAD"), self.queued_content()
+        queued, writes = 0, []
+        for rel in rels:
+            local = contents[rel]
+            if is_append_only(self.repo, rel, attrs[rel]["merge"]):
+                found = self.new_lines(rel, local, notes, head, waiting)
+                if found is not None:
+                    if found[0]:
+                        queued += self._queue_append(notes, rel, found[0], found[1], message)
+                    continue
+            base = self.base_of(rel, notes, head, waiting)
+            mine = self.repo.hash_bytes(rel, local) if attrs[rel]["filter"] else hashes[rel]
+            if mine != base:
+                writes.append({"path": rel, "base": base, "content": base64.b64encode(local).decode()})
+        if writes:
+            self._queue(notes, "write", {"message": message, "files": writes})
+            queued += 1
         return queued
 
     def collect_logs(self) -> int:
         """The logs the house writes by itself (runes, messages, the daily) travel without a ship."""
         listed = self.repo.run("ls-files", "-z", "-m", "-o", "--exclude-standard").stdout.decode()
-        logs = [p for p in sorted(set(listed.split("\0")))
-                if p and (self.home / p).is_file() and is_append_only(self.repo, p) and is_log_or_daily(p)
-                and not self.repo.unfiltered(p)]
-        return self.queue_paths("records: the seat's logs", logs) if logs else 0
+        here = [p for p in sorted(set(listed.split("\0"))) if p and (self.home / p).is_file()]
+        # only a log, a daily file or a union-merged path can pass: ask git about nothing else
+        attrs = self.repo.attrs([p for p in here if is_log_or_daily(p)])
+        why = {name: self.repo.no_filter(name) for name in {a["filter"] for a in attrs.values()}}
+        logs = [safe_path(self.home, p) for p, a in attrs.items()
+                if is_append_only(self.repo, p, a["merge"]) and not why[a["filter"]]]
+        if not logs:
+            return 0
+        with self.lock():
+            return self._queue_files("records: the seat's logs", logs)
 
     def append(self, rel: str, text: bytes) -> dict:
         """One line straight to a log on the heart (journaled like every write)."""
@@ -316,16 +331,23 @@ class Seat:
         waiting |= {e["body"]["path"] for _, e in self.pending() if e["kind"] == "append"}
         update, remove, held, tails = [], [], dict(notes["held"]), {}
         seen, bases = {}, {}
-        for rel in sorted(self._diff(fork, new) | local_commits | set(held)):
-            theirs, mine = self.repo.blob(new, rel), self.repo.file_hash(rel)
-            was = held.pop(rel, None) or self.repo.blob(fork, rel)
+        rels = sorted(self._diff(fork, new) | local_commits | set(held))
+        # every file's blobs, hash and attributes in one pass: a seat can hold thousands of files
+        in_new, in_old, in_fork = self.repo.blobs(new), self.repo.blobs(old), self.repo.blobs(fork)
+        mine_of = self.repo.file_hashes(rels)
+        attrs = self.repo.attrs([r for r in rels if mine_of[r] != in_new.get(r, ABSENT)])
+        head, queued = self.repo.blobs("HEAD"), self.queued_content()
+        for rel in rels:
+            theirs, mine = in_new.get(rel, ABSENT), mine_of[rel]
+            was = held.pop(rel, None) or in_fork.get(rel, ABSENT)
             known = notes["known"].get(rel, {}).get("hash")
             if mine == theirs:
                 continue
-            clean = mine == was or mine == known or (rel not in local_commits and mine == self.repo.blob(old, rel))
-            if not clean and (self.home / rel).is_file() and is_append_only(self.repo, rel) and rel not in waiting:
-                local = self.repo.cleaned(rel)
-                found = self.new_lines(rel, local, notes)
+            clean = mine == was or mine == known or (rel not in local_commits and mine == in_old.get(rel, ABSENT))
+            if (not clean and (self.home / rel).is_file() and rel not in waiting
+                    and is_append_only(self.repo, rel, attrs[rel]["merge"])):
+                local = self.repo.cleaned_all([rel], attrs, mine_of)[rel]
+                found = self.new_lines(rel, local, notes, head, queued)
                 if found is not None:
                     taken = self._taken_file(rel)
                     # lines never queued are carried over onto the heart's copy
@@ -337,8 +359,8 @@ class Seat:
             else:
                 held[rel] = was
         for rel in tails:
-            seen.setdefault(rel, self.repo.file_hash(rel))
-            bases.setdefault(rel, held.get(rel) or self.repo.blob(fork, rel))
+            seen.setdefault(rel, mine_of[rel])
+            bases.setdefault(rel, held.get(rel) or in_fork.get(rel, ABSENT))
         return {"old": old, "new": new, "update": update, "remove": remove, "held": held,
                 "tails": {r: base64.b64encode(t).decode() for r, t in tails.items()},
                 "seen": seen, "bases": bases}
@@ -374,8 +396,9 @@ class Seat:
             plan = self._still_planned(plan)
         old, new, update, remove, tails = (plan["old"], plan["new"], plan["update"], plan["remove"],
                                            plan["tails"])
-        for rel in update:
-            self.repo.run("checkout", "-q", new, "--", rel)
+        if update:     # an empty list would not be "no file" to checkout
+            self.repo.run("checkout", "-q", new, "--pathspec-from-file=-", "--pathspec-file-nul",
+                          input="".join(f"{rel}\0" for rel in update).encode())
         for rel in remove:
             (self.home / rel).unlink(missing_ok=True)
         for rel, tail in tails.items():
@@ -520,9 +543,16 @@ def is_log_or_daily(rel: str) -> bool:
 
 def ward_header(root: Path):
     """This seat's bearer header, from the ward's own reader. Never printed, never stored."""
+    said: list[str] = []
+
     def get() -> str:
+        if said:
+            return said[0]
         done = subprocess.run(["python3", str(root / "bin" / "ward" / "door_ward.py"), "header"],
                               capture_output=True, text=True, timeout=60)
-        return done.stdout.strip() if done.returncode == 0 else ""
+        header = done.stdout.strip() if done.returncode == 0 else ""
+        if header:
+            said.append(header)
+        return header
 
     return get

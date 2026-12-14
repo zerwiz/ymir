@@ -219,6 +219,8 @@ if [ -n "$JUDGE" ]; then
 fi
 
 # ── the keeper's pass: a judge for every head, one at a time, and the verdicts carried out ─────
+brk() { YMIR_BREAKER_DIR="${YMIR_BREAKER_DIR:-$STATE/breaker}" bash "$ROOT/bin/agents/breaker.sh" "$@"; }
+
 if [ "$KEEPER" = 1 ]; then
   JM="$ROOT/bin/forge/judge-merge.sh"
   PLACER="$ROOT/bin/forge/judge_place.py"
@@ -424,6 +426,7 @@ PY
           if [ ! -e "$woke" ] && [ "$DRY" != 1 ]; then
             printf '%s\tclass=report\n' "$(sol_stamped "review-watch: $repo PR #$num head ${head:0:12} was handed $((rehands + 1)) times and no judge's verdict reached the PR — seat a judge for it by hand: bin/agents/eindri-review-spawn.sh --pr $url")" \
               >>"$STATE/.wake-queue" 2>/dev/null && : >"$woke"
+            brk end judge "$repo#$num@${head:0:12}" escalated --detail "handed on $((rehands + 1)) times, no verdict" >/dev/null
           fi
           printf '  "%s#%s","%s","handed %s times with no verdict on the PR — one wake raised for the helm, not handed again"\n' "$repo" "$num" "${head:0:12}" "$((rehands + 1))"
           continue
@@ -460,6 +463,9 @@ PY
         fi
         if [ "$DRY" = 1 ]; then
           printf '  "%s#%s","%s","would seat the judge: %s --pr %s --project %s"\n' "$repo" "$num" "${head:0:12}" "$SPINE" "$url" "$proj"
+        elif ! said="$(brk budget judge)" || ! said="$(brk attempt judge "$repo#$num@${head:0:12}")"; then
+          printf '  "%s#%s","%s","%s"\n' "$repo" "$num" "${head:0:12}" "$said"
+          waiting=$((waiting + 1)); continue
         elif "$SPINE" --pr "$url" --project "$proj" >/dev/null 2>&1; then
           printf '  "%s#%s","%s","the judge is seated"\n' "$repo" "$num" "${head:0:12}"
           warden_runes judge "seated the judge for $repo PR #$num at $head" >/dev/null 2>&1 || true

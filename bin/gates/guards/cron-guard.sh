@@ -84,7 +84,27 @@ for f in ${CRONS[@]+"${CRONS[@]}"}; do
     fi
   done < <(grep -vE '^[[:space:]]*#' "$f" 2>/dev/null | grep -oE 'bin/[A-Za-z0-9_./-]+\.sh' | sort -u)
 done
-if [ "$missing" -eq 0 ] && [ "$unrunnable" -eq 0 ]; then
+# THE OTHER HALF (2026-12-14, P-0059): a job that ships must be scheduled in the home, or declined there by name.
+# 24 built jobs ran nowhere for want of this. Only with a home schedule; judged against what main ships, so a
+# branch that adds a row is not refused before its script has landed.
+unwired=0
+_mine="${YMIR_CRON_FILE:-${_home:+$_home/config/cron.yaml}}"
+if [ -n "$_mine" ] && [ -f "$_mine" ] && [ -x "$CODE/bin/time/cron-rows.sh" ]; then
+  _shipped="${YMIR_CRON_SHIPPED:-}"; _tmp=""
+  if [ -z "$_shipped" ]; then
+    _tmp="$(mktemp)"
+    if git -C "$ROOT" show origin/main:.agents/config/cron.yaml.example >"$_tmp" 2>/dev/null; then _shipped="$_tmp"
+    else _shipped="$ROOT/.agents/config/cron.yaml.example"; fi
+  fi
+  if [ -f "$_shipped" ]; then
+    _owed="$(YMIR_CRON_SHIPPED="$_shipped" YMIR_CRON_FILE="$_mine" bash "$CODE/bin/time/cron-rows.sh" check 2>&1)" || {
+      printf '%s\n' "$_owed" >&2; unwired=1
+      printf '  "a shipped job is neither scheduled nor declined in the home","%s","bin/time/cron-rows.sh check"\n' "$_mine"
+    }
+  fi
+  [ -n "$_tmp" ] && rm -f "$_tmp"
+fi
+if [ "$missing" -eq 0 ] && [ "$unrunnable" -eq 0 ] && [ "$unwired" -eq 0 ]; then
   printf '  "none","","every referenced script ships in the repo and can be executed"\n'
   exit 0
 fi

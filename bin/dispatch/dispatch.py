@@ -5,7 +5,7 @@
     dispatch.sh --check [--json]
     dispatch.sh --help
 
-WHAT IT READS. Two sources, and nothing else is trusted:
+WHAT IT READS. Four sources, and nothing else is trusted:
 
   1. THE DESK'S NEEDS-YOU QUEUE — the rows Gná's desk puts in `needs_you` and `unsure` for every
      account the home declares (`hodd/memory/mail/accounts.yaml`). Two roads reach the same rows:
@@ -19,6 +19,9 @@ WHAT IT READS. Two sources, and nothing else is trusted:
      proposing it would duplicate a queue that already has an owner; a notice is not an ask at all.
      A decision's identity is its words with the clock and the numbers folded, so a worker asking the
      same thing twice is ONE decision.
+  3. UNANSWERED QUESTIONS — `<home>/state/eindri-questions/*.md`, the ones `eindri-answer.sh` has not closed.
+  4. THE PROBLEM REGISTER — `<home>/hodd/reports/problems/*.md` (plan 424): rows still `open` with no plan.
+     Read last: a question or a letter is proposed before the backlog.
 
 WHAT IT WRITES. Two paths, and nothing else:
 
@@ -490,6 +493,43 @@ def wake_items(path: Path, tail: int, hours: int) -> tuple[list[dict], dict]:
     return items, info
 
 
+def question_items(box: Path) -> list[dict]:
+    """A worker's question nobody has answered; eindri-answer.sh moves an answered one out of the folder."""
+    items = []
+    for path in sorted(box.glob("*.md")):
+        try:
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError as exc:
+            raise InputError(f"{path} cannot be read ({exc.__class__.__name__}: {exc})")
+        first = next((ln.strip().lstrip("# ") for ln in lines if ln.strip()), "")
+        if first:
+            ident = f"{path.stem}:{decision_identity(first)[0]}"
+            items.append({"source": "question", "id": ident, "key": key_of("question", ident), "shape": "line",
+                          "title": f"Answer {path.stem}: {first[:120]}",
+                          "why": "a filed question · unblocks: the errand that asked it",
+                          "sort": "", "column": "decision", "action": "decide"})
+    return items
+
+
+def register_items(folder: Path) -> list[dict]:
+    """Open problem rows nobody has planned. A row ends …, owner, state, plan, guard."""
+    items = []
+    for path in sorted(folder.glob("*.md")):
+        try:
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError as exc:
+            raise InputError(f"{path} cannot be read ({exc.__class__.__name__}: {exc})")
+        for line in lines:
+            cells = line.strip().rstrip(",").strip('"').split('","')
+            if len(cells) >= 9 and cells[0].startswith("P-") and cells[-3] == "open" and cells[-2] in ("", "none"):
+                ident = f"{path.stem}:{cells[0]}"
+                items.append({"source": "register", "id": ident, "key": key_of("register", ident), "shape": "errand",
+                              "title": f"{cells[0]} {cells[3][:120]}",
+                              "why": f"problem register · open, no plan · found {cells[1]}",
+                              "sort": cells[1], "column": "problem", "action": "plan"})
+    return items
+
+
 # ── the to-do (his half is never touched) ────────────────────────────────────
 
 def read_todo(path: Path) -> str:
@@ -546,6 +586,16 @@ def already_on_the_list(text: str, item: dict) -> bool:
 
 # ── the run ─────────────────────────────────────────────────────────────────
 
+def _breaker(H: Path):
+    """The shared breaker (plan 304): every loop records its terminal reason there."""
+    if str(ROOT / "src") not in sys.path:
+        sys.path.insert(0, str(ROOT / "src"))
+    from ymir_runtime.breaker import Breaker
+
+    return Breaker(dict(os.environ) | {"YMIR_BREAKER_DIR": os.environ.get("YMIR_BREAKER_DIR")
+                                       or str(state_dir(H).parent / "breaker")})
+
+
 def run(args) -> tuple[int, dict]:
     H = home()
     todo_file, ledger_file = todo_path(H), runs_path(H)
@@ -565,12 +615,15 @@ def run(args) -> tuple[int, dict]:
     try:
         mail, mail_info = mail_items(H, hours)
         wake, wake_info = wake_items(wake_queue(H), tail, hours)
+        asked = question_items(state_dir(H).parent / "eindri-questions")
+        known = register_items(H / "hodd" / "reports" / "problems")
     except InputError as exc:
         failure = str(exc)
         row = base | {"kind": "run", "verdict": "failed", "why": failure, "dry_run": bool(args.dry_run),
                       "proposed": 0, "noop": 0, "refused": 0, "failed": 0}
         if not args.dry_run:
             append_runs(ledger_file, [row])
+            _breaker(H).end("dispatch", run_id, "blocked", failure)
         return EXIT_INPUT, {
             "ok": False, "mode": "run", "run": run_id, "verdict": "failed", "why": failure,
             "dry_run": bool(args.dry_run),
@@ -581,7 +634,8 @@ def run(args) -> tuple[int, dict]:
             "ledger": str(ledger_file), "to_do": str(todo_file),
         }
 
-    items = sorted(wake + mail, key=lambda it: (it["source"] != "wake", it["sort"]))
+    rank = {"wake": 0, "question": 1, "register": 3}
+    items = sorted(wake + asked + mail + known, key=lambda it: (rank.get(it["source"], 2), it["sort"]))
     events, plan, counts, reasons = [], [], {"proposed": 0, "noop": 0, "refused": 0, "failed": 0}, {}
     decisions: list[dict] = []
 
@@ -646,6 +700,7 @@ def run(args) -> tuple[int, dict]:
         summary["why"] = fail_line
     if not args.dry_run:
         append_runs(ledger_file, events + [summary])
+        _breaker(H).end("dispatch", run_id, {"work": "success", "no-op": "no-op"}.get(verdict, "blocked"), fail_line)
 
     rows = [{"item": d["item"], "verdict": d["verdict"], "reason": d["reason"]} for d in decisions]
     return (EXIT_STATE if fail_line else EXIT_RAN), {

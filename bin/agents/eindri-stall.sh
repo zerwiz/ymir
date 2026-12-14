@@ -298,6 +298,25 @@ judge() {
   fi
 }
 
+# --- the breaker (plan 304 phase 4): no progress, or over budget, STOPS the loop ----
+# Read from the worker's own session by the session scanner's reader, never from the pane: the same tool with the same
+# arguments three times in a row is stuck, however busy the screen looks. The running turn is interrupted, the status
+# says why, and the helm is woken once (by the breaker).
+breaker_trips() {  # <id> <pane> — 0 when it tripped and the worker was stopped
+  local id=$1 pane=$2 wt said rc since
+  case "$(last_status "$id")" in working*) ;; *) return 1 ;; esac
+  wt="$(meta_field "$STATE/$id.meta" worktree)"
+  [ -n "$wt" ] || return 1
+  since="$(stat -c %Y "$STATE/$id.meta" 2>/dev/null || stat -f %m "$STATE/$id.meta" 2>/dev/null || echo 0)"
+  said="$(YMIR_BREAKER_DIR="${YMIR_BREAKER_DIR:-$STATE/breaker}" bash "$SCRIPT_DIR/breaker.sh" errand "$id" \
+    --worktree "$wt" --harness "$(meta_field "$STATE/$id.meta" harness)" --since "$since" 2>/dev/null)"; rc=$?
+  case "$rc" in 13|14) ;; *) return 1 ;; esac
+  if [ -n "${YMIR_STALL_STOP_CMD:-}" ]; then printf '%s\t%s\n' "$id" "$pane" >>"$YMIR_STALL_STOP_CMD"
+  elif [ -n "$pane" ]; then timeout 60 bash "$SCRIPT_DIR/eindri-control.sh" interrupt "$pane" >/dev/null 2>&1; fi
+  printf 'blocked: %s\n' "$said" >>"$STATE/$id.status"
+  printf '  "%s","BLOCKED","%s","%s"\n' "$id" "$pane" "$said"
+}
+
 # sweep_one <id> — the record, and the three acts, each exactly once per stall.
 sweep_one() {
   local id=$1 row verdict m reason digest tokens changed_at tail pane now_s backend
@@ -376,6 +395,7 @@ for id in $(seats "$@"); do
       printf '  "%s","%s","%s","%s"\n' "$id" "$verdict" "$(meta_field "$STATE/$id.meta" window)" "${reason:-$m}"
       [ "$verdict" = STUCK ] && STUCK_FOUND=$((STUCK_FOUND + 1)) ;;
     sweep)
+      if breaker_trips "$id" "$(meta_field "$STATE/$id.meta" window)"; then STUCK_FOUND=$((STUCK_FOUND + 1)); continue; fi
       sweep_one "$id"
       case "$(rec_get "$id" verdict)" in STUCK) STUCK_FOUND=$((STUCK_FOUND + 1)) ;; esac ;;
     show)

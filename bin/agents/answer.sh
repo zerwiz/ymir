@@ -40,11 +40,23 @@ send() {  # <address> <line> -> 0 handed, 1 refused/busy (queue it)
     arm)     out="$(bash "$HERE/../voice/rodd-arm.sh" tell --from "agent $ACTOR" "$2" 2>&1)" || return 1 ;;
     seat)    out="$(bash "$HERE/../fleet/fleet-tell.sh" --from "$ACTOR" "${rest/\//:}" "$2" 2>&1)" || return 1 ;;
     telegram) out="$(bash "$HERE/../notify/send.sh" --source errand --severity INFO --message "$2" 2>&1)" || return 1 ;;
-    issue)   out="$(gh issue comment "${rest##*#}" --repo "${rest%#*}" --body "$2" 2>&1)" || return 1 ;;
+    issue)   comment_once "$rest" "$2" || return 1 ;;
     *) return 1 ;;
   esac
   case "$out" in *refused*|*busy*|*"not sent"*|*"mid-turn"*) return 1 ;; esac
   return 0
+}
+
+# the same words on the same issue are said once (plan 304): a retry after a lost receipt is a no-op
+comment_once() {  # <owner/repo#n> <body>
+  local key rc=0 said
+  key="comment:$1:$ID_NOW:$(printf '%s' "$2" | cksum | cut -d' ' -f1)"
+  export YMIR_BREAKER_DIR="${YMIR_BREAKER_DIR:-$STATE/breaker}"
+  bash "$HERE/breaker.sh" key claim "$key" >/dev/null || rc=$?
+  [ "$rc" = 10 ] && return 0
+  [ "$rc" = 0 ] || return 1
+  if said="$(gh issue comment "${1##*#}" --repo "${1%#*}" --body "$2" 2>&1)"; then bash "$HERE/breaker.sh" key done "$key" >/dev/null
+  else bash "$HERE/breaker.sh" key release "$key" >/dev/null; return 1; fi
 }
 
 waiter_alive() { local p; p="$(cat "$Q/$1.waiter" 2>/dev/null)"; [ -n "$p" ] && kill -0 "$p" 2>/dev/null; }
