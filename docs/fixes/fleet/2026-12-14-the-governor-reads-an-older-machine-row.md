@@ -11,15 +11,18 @@ none, so every new worker on that seat met a traceback instead of a verdict.
 
 ## What changed
 
-`best_elsewhere()` and the two places that print or carry a row read those fields with `.get()`. A row with no
-`heavy_state` falls back to its `state`, and a row with no `free_cores` sorts as having none. No verdict changes for a
-row that carries the fields.
+`best_elsewhere()` and the places that print or carry a row read those fields with `.get()`. A row from an older
+release (no `free_cores`) is **unknown**: its 'room' was a fixed worker count, not a measurement, so it is never picked
+as the machine to go to, the machine table shows it as `unknown (an older release: not measured)`, and when no measured
+machine has room the governor names those hosts as not counted. No verdict changes for a row that carries the fields.
 
 ## Proof
 
 `bin/fleet/tests/test_room_governor.sh` case 7: an older row (no `free_cores`, no `heavy_state`) beside a new one picks
-the new one and never raises. It fails on the old `room.py` (44 passed, 1 failed) and passes on this one (45 passed).
+the new one and never raises. Case 8: an older row alone is never picked and is named unknown (the judge's item on
+#1186 at c18f4bc). On the old `room.py` the suite reads 45 passed, 1 failed; on this one, 46 passed.
 
 ## CHANGE LOG
 
 - **2026-12-14** — written by the counsellor seat (the arm holder).
+- **2026-12-14** — the judge's item on #1186 (c18f4bc): an older release's row is unknown, never picked as room.

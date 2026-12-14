@@ -326,5 +326,15 @@ print(a["host"], b["host"])' 2>&1)"; rc=$?
 if [ "$rc" = 0 ] && [ "$out" = "new new" ]; then ok "an older release's machine row (no free_cores) is read, never a KeyError"
 else bad "an older row crashes best_elsewhere" "$rc $out"; fi
 
+
+# ── 8. an older release's row ALONE is unknown: never picked as room, and named as not counted ─────
+out="$(cd "$ROOT" && python3 -c '
+import importlib.util
+spec=importlib.util.spec_from_file_location("room","bin/fleet/room.py"); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+doc={"machines":[{"host":"old","state":"room","cores":8}]}
+print(m.best_elsewhere(doc,"me"), m.best_elsewhere(doc,"me",heavy=True), " ".join(m.unmeasured_hosts(doc,"me")))' 2>&1)"; rc=$?
+if [ "$rc" = 0 ] && [ "$out" = "None None old" ]; then ok "an older release's row alone is never picked as room, and is named unknown"
+else bad "an older row is picked as room" "$rc $out"; fi
+
 printf '\nroom and governor: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]
