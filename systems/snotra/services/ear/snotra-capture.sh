@@ -23,6 +23,12 @@ _ls="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ -r "$_ls/loud-stop.sh" ]; then
   . "$_ls/loud-stop.sh" "snotra-capture.sh" snotra
 fi
+# plan 389: a stop says where. fleet-ensure.sh copies this door into ~/.fleet, where the walk up reaches /, so the
+# copy finds loud-stop through the doors dir its unit names (SNOTRA_DOORS_DIR) or the runtime (2026-12-14).
+_loud="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." 2>/dev/null && pwd)/bin/gates/loud-stop.sh"
+[ -r "$_loud" ] || _loud="${SNOTRA_DOORS_DIR:-${YMIR_ROOT_DIR:-$HOME/ymir-runtime}/bin}/gates/loud-stop.sh"
+if [ -r "$_loud" ]; then . "$_loud" "snotra-capture.sh" snotra; fi
+unset _loud
 # The repo root, found by walking up to the tree that carries RULES/ and .agents/ — never a
 # fixed number of `../`. In a flat fleet install (~/.fleet) there is no tree, and the hotline
 # is then simply absent rather than a wrong path (RULES/25: a clean skip is a pass).
