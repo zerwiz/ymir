@@ -14,6 +14,21 @@ from __future__ import annotations
 ORDER = {"INFO": 0, "MEDIUM": 1, "HIGH": 2, "CRITICAL": 3}
 
 
+# the disk and the containers (plan 337): house_probe.py measures, these rules judge
+HOUSE = {
+    "disk_low": ("MEDIUM", "the disk is filling"),
+    "disk_alloc": ("CRITICAL", "btrfs has nothing left to allocate — writes are about to fail"),
+    "container_unhealthy": ("HIGH", "a container is unhealthy"),
+    "container_dns": ("HIGH", "a container cannot find its siblings"),
+    "container_error_loop": ("HIGH", "a container repeats one error"),
+    "mend_failed": ("HIGH", "a restart did not mend a container"),
+    "container_stray": ("MEDIUM", "a container raised from a worktree or scratch folder"),
+    "container_duplicate": ("MEDIUM", "two containers of one service"),
+    "container_dead_pile": ("MEDIUM", "stopped containers are piling up"),
+    "container_unowned": ("INFO", "a running container nobody owns"),
+}
+
+
 def _in_any(path: str, prefixes: list[str]) -> bool:
     return any(path.startswith(prefix) for prefix in prefixes)
 
@@ -100,6 +115,12 @@ def evaluate(finding: dict, cfg: dict) -> dict:
         return _out("INFO", "a signal was sent",
                     f"INFO: {comm} (pid {pid}) sent signal {finding.get('signal')} to pid {finding.get('target_pid')} at {ts}",
                     suppress=False)
+
+    if kind in HOUSE:
+        severity, title = HOUSE[kind]
+        if kind == "disk_low" and finding.get("level") == "stop":
+            severity = "HIGH"
+        return _out(severity, title, f"{severity}: {title} — {target}: {finding.get('detail', '')}", suppress=False)
 
     return _out("MEDIUM", "an unclassified observation",
                 f"MEDIUM: {comm} (pid {pid}) — {kind} at {ts}", suppress=False)
