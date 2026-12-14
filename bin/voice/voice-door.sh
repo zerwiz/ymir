@@ -164,10 +164,12 @@ raise_head_proxy() {
   systemctl --user stop rodd-head-proxy.service 2>/dev/null || true
   mkdir -p "$STATE_DIR"
   # a one-off head named in the environment must reach the proxy too (it resolves the head itself, and without these
-  # it exited "no online base url"). Names and addresses only: a typed key never goes on a command line.
+  # it exited "no online base url"). An ALLOW-LIST: a command line is readable by every user, so only addresses,
+  # model ids and key NAMES go there, never a value of a *_KEY or *_TOKEN.
   local v; local -a penv=()
-  for v in $(compgen -e | grep '^RODD_HEAD_' || true); do
-    [ "$v" = RODD_HEAD_API_KEY ] || penv+=(--setenv="$v=${!v}")
+  for v in RODD_HEAD_MODE RODD_HEAD_UPSTREAM_TIMEOUT RODD_HEAD_FALLBACK_LOCAL RODD_HEAD_FALLBACK_MODELS \
+           RODD_HEAD_{ONLINE,LOCAL}_{BASE_URL,MODEL,CLIENT,KEY_NAME}; do
+    [ -n "${!v:-}" ] && penv+=(--setenv="$v=${!v}")
   done
   # plan 326.8: the proxy lives for the engine and no longer. PartOf binds a stop of the engine (its own idle stop, a
   # `host --stop`, Rödd's window closing) to the proxy, though the proxy is raised first — measured: it was still

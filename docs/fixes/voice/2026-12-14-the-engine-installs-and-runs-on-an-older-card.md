@@ -14,7 +14,7 @@ working engine:
 6. `YMIR_VOICE_GPU=off` did not pin the mouth to the CPU on a seat without a desk.
 
 **What changed.** `bin/voice/voice-door.sh`: the compute type is probed, an old card gets the CUDA 12.6 torch build,
-the install fetches the models and reuses its venv, the proxy receives the `RODD_HEAD_*` names (never a typed key),
+the install fetches the models and reuses its venv, the proxy receives an allow-list of `RODD_HEAD_` names (never a key or token),
 and `off` pins the CPU.
 
 **Proved.** `bin/voice/tests/test_voice_door_old_card.sh`. Live on the old card: three turns at 2.7 to 5.0 s end to
