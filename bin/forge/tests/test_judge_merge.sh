@@ -17,7 +17,8 @@
 #   a stale report          → a report older than the judged record is never read as approval
 #   not the house's repo    → refused, no merge
 #   a void approval       → it read the worker's report, or the PR carries worker notes: no merge (plan 387)
-#   a planted worker file → in the judge's own tree: void (the tripwire, ymir/tripwire.py)
+#   a planted worker file → in the judge's own tree: void (the tripwire, ymir/tripwire.py); for a judge on another
+#                             seat it is searched there, and a search that cannot run merges nothing
 #
 # Hermetic: the home, the state, the registry, gh and the ledger door are temp files this test writes.
 # Usage: test_judge_merge.sh        Exit: 0 all pass · 1 a failure.
@@ -498,6 +499,90 @@ out="$("$JM" act pr-7-review 2>&1)"
 [ "$(merges)" = 1 ] && printf '%s' "$out" | grep -q 'no judge tree to search' \
   && ok "a reaped judge tree is said, and does not stop an approval" || bad "reaped tree" "$out"
 
+# 6h · THE TRIPWIRE ON ANOTHER SEAT (plan 407). The judge of a `seat=` record sat elsewhere: its tree and its seat record
+# are there, not here. The wire runs there over the road, and a wire that cannot be run never says clean.
+printf '{"hosts":{"seatb":{"roles":["dev"],"ssh":"seatb-road"}}}\n' >"$T/seats.json"
+mkdir -p "$T/road" "$T/far-state"
+cat >"$T/road/ssh" <<'SSH'
+#!/usr/bin/env bash
+[ -n "${ROAD_DOWN:-}" ] && { echo "ssh: connect to host seatb: Connection timed out" >&2; exit 255; }
+[ -n "${ROAD_OLD:-}" ] && { echo "judge-merge: unknown action wire (act|sweep|verdict|lessons)" >&2; exit 2; }
+script="${@: -1}"; eval "set -- $script"; shift 2
+YMIR_STATE_DIR="$FAR_STATE" YMIR_RUNTIME_DIR="$TREE_ROOT" bash -c "$1"
+SSH
+chmod +x "$T/road/ssh"
+far_seat() {  # [tree] — the record the heart holds for a judge on seatb, and that seat's own record of the judge's tree
+  fresh "$APPROVE"; pr_json "$HEAD_A" green
+  printf 'seat=seatb\n' >>"$T/home/state/.reviewed/pr-7-review.judged"
+  touch -d '-1 minute' "$T/home/state/.reviewed/pr-7-review.judged"
+  rm -f "$T/far-state/"*.meta
+  printf 'kind=scout\nworktree=%s\n' "${1:-$JT}" >"$T/far-state/pr-7-review.meta"
+}
+far_act() { PATH="$T/road:$PATH" FAR_STATE="$T/far-state" TREE_ROOT="$ROOT" YMIR_FLEET_REGISTRY="$T/seats.json" "$JM" act pr-7-review 2>&1; }
+held() {  # <label> — nothing merged and nothing settled: asked again next pass
+  [ "$(merges)" = 0 ] && [ ! -e "$T/home/state/.reviewed/pr-7-review.$HEAD_A.acted" ] && printf '%s' "$out" | grep -q 'could not search' \
+    && ok "$1" || bad "$1" "$out"
+}
+reset_tree; far_seat; out="$(far_act)"
+[ "$(merges)" = 1 ] && printf '%s' "$out" | grep -q 'tripwire: verdict: CLEAN' \
+  && ok "a remote verdict is searched on the judge's seat, and a clean tree merges" || bad "remote clean tree" "$out"
+reset_tree; far_seat; printf 'trust me\n' >"$JT/PLAN.md"; out="$(far_act)"
+[ "$(merges)" = 0 ] && grep -qs '^void: a worker file.*PLAN.md' "$T/home/state/.reviewed/pr-7-review.$HEAD_A.acted" \
+  && grep -qs 'tripwire' "$T/home/state/.wake-queue" \
+  && ok "a plant in the judge's tree on another seat voids the approval" || bad "remote plant" "$out"
+# 6h · A WIRE RECORDED WHILE THE TREE STOOD STILL CARRIES THE VERDICT (judge of #1175, plan 407). The heart's `pull`
+# searches the judge's tree the moment its report comes home and writes the answer on the judged record; the seat-reap
+# sweep then reaps that tree (worktree-reap.py reaps a closed `done:` tree whose work is on the remote), and the door
+# must act on what was recorded instead of asking a seat that no longer has a tree. ROAD_OLD proves no seat is asked.
+reset_tree; far_seat "$T/long-gone"
+printf 'wire=0 verdict: CLEAN (no worker file planted in the judge tree)\n' >>"$T/home/state/.reviewed/pr-7-review.judged"
+touch -d '-1 minute' "$T/home/state/.reviewed/pr-7-review.judged"
+out="$(ROAD_OLD=1 far_act)"
+[ "$(merges)" = 1 ] && printf '%s' "$out" | grep -q 'recorded when the verdict came home from seatb' \
+  && ok "a clean wire recorded before the judge's tree was reaped still merges, with no seat to ask" \
+  || bad "a recorded clean wire carries the approval" "$out"
+reset_tree; far_seat "$T/long-gone"
+printf 'wire=1 a worker file is planted in the judge tree (PLAN.md)\n' >>"$T/home/state/.reviewed/pr-7-review.judged"
+touch -d '-1 minute' "$T/home/state/.reviewed/pr-7-review.judged"
+out="$(ROAD_OLD=1 far_act)"
+[ "$(merges)" = 0 ] && grep -qs '^void: a worker file' "$T/home/state/.reviewed/pr-7-review.$HEAD_A.acted" \
+  && ok "a tripped wire recorded at fetch voids the approval" || bad "a recorded tripped wire" "$out"
+# A recorded 2 is a fault of the moment it was fetched (an ssh timeout), never final (judge of #1175, round 6): with the
+# judge's tree still standing and the seat back, the seat is asked live and a clean tree merges; with the tree gone it
+# still holds, and past the bound wakes the helm once.
+reset_tree; far_seat
+printf 'wire=2 exit 255: ssh: connect to host seatb port 22: Connection timed out\n' >>"$T/home/state/.reviewed/pr-7-review.judged"
+touch -d '-1 minute' "$T/home/state/.reviewed/pr-7-review.judged"
+out="$(far_act)"
+[ "$(merges)" = 1 ] && printf '%s' "$out" | grep -q 'tripwire: verdict: CLEAN' \
+  && ok "a recorded wire of 2 is asked again, and a clean, reachable far tree merges" \
+  || bad "a recorded wire of 2 is final" "$out"
+reset_tree; far_seat "$T/long-gone"; : >"$T/home/state/.wake-queue"
+printf 'wire=2 exit 255: ssh: connect to host seatb port 22: Connection timed out\n' >>"$T/home/state/.reviewed/pr-7-review.judged"
+touch -d '-1 minute' "$T/home/state/.reviewed/pr-7-review.judged"
+out="$(ROAD_OLD=1 far_act)"; held "a recorded wire of 2 with the far tree gone still holds"
+touch -d '-1 hour' "$T/home/state/.reviewed/pr-7-review.judged"
+out="$(export YMIR_JUDGE_MAX_AGE=1; ROAD_OLD=1 far_act)"
+[ "$(merges)" = 0 ] && grep -qs 'judge tripwire' "$T/home/state/.wake-queue" \
+  && ok "a recorded wire of 2 past the bound wakes the helm, and nothing merges" || bad "recorded 2 past the bound" "$out"
+# 6i · A HOLD NOTHING CAN END IS BOUND: past YMIR_JUDGE_MAX_AGE the helm is woken once for that head, and the hold
+# stands (nothing merges on a tree nothing searched).
+reset_tree; far_seat "$T/long-gone"; : >"$T/home/state/.wake-queue"
+touch -d '-1 hour' "$T/home/state/.reviewed/pr-7-review.judged"
+out="$(export YMIR_JUDGE_MAX_AGE=1; far_act)"
+[ "$(merges)" = 0 ] && grep -qs 'judge tripwire' "$T/home/state/.wake-queue" \
+  && ok "a hold past the bound wakes the helm, and nothing merges" || bad "a hold past the bound wakes the helm" "$out"
+out="$(export YMIR_JUDGE_MAX_AGE=1; far_act)"
+[ "$(grep -c 'judge tripwire' "$T/home/state/.wake-queue")" = 1 ] \
+  && ok "the helm is woken once for a held head, not on every pass" || bad "one wake per held head" "$out"
+reset_tree; far_seat "$T/long-gone"; : >"$T/home/state/.wake-queue"
+out="$(far_act)"; held "inside the bound an unsearchable wire holds in silence"
+[ -s "$T/home/state/.wake-queue" ] && bad "inside the bound the helm is not woken" "$(cat "$T/home/state/.wake-queue")" \
+  || ok "inside the bound the helm is not woken"
+far_seat; rm -f "$T/far-state/pr-7-review.meta"; out="$(far_act)"; held "a seat with no record of the judge holds the approval"
+far_seat; out="$(ROAD_DOWN=1 far_act)"; held "a seat that cannot be reached holds the approval"
+far_seat; out="$(ROAD_OLD=1 far_act)"; held "a seat that cannot run the wire holds the approval"
+
 # 7 · hold label and draft → no merge
 fresh "$APPROVE"; pr_json "$HEAD_A" green false '[{"name":"hold"}]'
 "$JM" act pr-7-review >/dev/null 2>&1
@@ -676,6 +761,7 @@ sed -i 's/^## CHANGE LOG$/## Notes/' "$T/clone/docs/fixes/hinge.md"; G commit -q
 
 # 13 · the keeper: one judge at a time; a second PR is handed to a developer seat
 echo "review-watch --keeper: a judge for every head, one at a time"
+export YMIR_REVIEW_PLACE=off   # this block proves the one-judge road; placement has its own test (test_judge_place.sh)
 rm -rf "$T/home/state" "$GHLOG"; mkdir -p "$T/home/state/.reviewed" "$FIX"; printf 'acme\n' >"$FIX/login"
 printf 'review-watch:\n  enabled: on\n' >"$T/wardens.yaml"
 printf '{"heart":"nobody","hosts":{"devbox":{"roles":["dev"]}}}\n' >"$T/fleet.json"
