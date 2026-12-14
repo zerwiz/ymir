@@ -106,6 +106,13 @@ if action == "choose":
                 s += 1
         if s > bestscore:
             bestscore = s; best = (key, spec)
+    # A brief that asks for work to be made is never guessed onto the judge: its seat is read-only and cannot
+    # commit (a "finish it and open the PR" brief was seated as Forseti). One that opens by asking for a
+    # judgement stays the judge's, whatever else it mentions.
+    asks_judgement = re.match(r"\s*(please\s+)?(review|judge|verify|audit)\b", text)
+    asks_work = re.search(r"\b(finish|commit|rework|open (a |the )?(open )?(pr|pull request))\b", text)
+    if best is not None and best[1].get("figure") == "forseti" and asks_work and not asks_judgement:
+        best = None
     if best is None:
         # No craft word matched: the smith of first resort for general work.
         best = ("developer", roles.get("developer") or {"figure": "sindri", "craft": "code — build, refactor, fix, test"})
