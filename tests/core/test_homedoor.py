@@ -475,3 +475,16 @@ def test_migration_sends_by_name_once_and_never_overwrites_the_heart(fleet):
     assert (seat.home / DOC).read_text() == "a's stale edit\n"
     assert git(seat.home, "for-each-ref", "refs/ymir/before-door"), "the unpushed commit keeps a ref"
     assert not (fleet.heart / "hodd/leak.md").exists()
+
+
+def test_a_tracked_file_missing_on_a_seat_comes_back(fleet):
+    seat = fleet.seat("a")
+    seat.begin() if hasattr(seat, "begin") else seat.sync()
+    (seat.home / DOC).rename(seat.home / "moved-away.md")          # a sweep or a migration moved it
+
+    report = seat.sync()
+
+    assert (seat.home / DOC).read_text() == "one\n"
+    assert (seat.home / "moved-away.md").is_file()                 # nothing is deleted
+    assert report["refreshed"]["restored"] == [DOC]
+    assert DOC in (seat.state / "restored.log").read_text()

@@ -86,6 +86,13 @@ if [ "$DRY" = 1 ]; then
   exit 0
 fi
 
+# A SEAT MOVES NO SHELF (P-0154): its home is a backup of the heart's and a seat cannot ship a removal, so a
+# move here left tracked files missing for good. The heart moves them; the seat gets the result.
+if [ "$(python3 "$ROOT/bin/vault/home_door.py" mode 2>/dev/null)" = seat ]; then
+  say "deferred — this is a seat; the home is moved on the heart"
+  exit 3
+fi
+
 BEFORE=$(count_files)
 STAMP="$(date -u +%Y-%m-%d)"
 REC_DIR="$H/hodd/reference/moves"
