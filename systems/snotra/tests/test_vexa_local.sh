@@ -29,6 +29,15 @@ ok "the cache mount is gone" '! grep -q -- "--mount" "$C/Dockerfile.transcriptio
 token="$(grep ^TRANSCRIPTION_SERVICE_TOKEN= "$C/.env")"; run >/dev/null
 ok "a second render keeps the token and adds no duplicate" \
   '[ "$(grep ^TRANSCRIPTION_SERVICE_TOKEN= "$C/.env")" = "$token" ] && [ "$(grep -c ^ANTHROPIC_BASE_URL= "$C/.env")" = 1 ]'
+route() { VEXA_LOCAL_MODEL_KEY=test-key-123 VEXA_LOCAL_GATEWAY=192.0.2.1 VEXA_LOCAL_ONLINE_KEY=online-key-456 \
+  VEXA_LOCAL_ONLINE_PROBE="$1" bash "$SUT" render "$T/vexa" --model m1 --online o1 --owner seat1 "${@:2}" 2>&1; }
+out="$(route up)"
+ok "online first: a live route is taken" 'grep -qx "ANTHROPIC_MODEL=o1" "$C/.env" && grep -q "^ANTHROPIC_BASE_URL=.*opencode.ai" "$C/.env"'
+ok "the online key is never printed" '! grep -q online-key-456 <<<"$out"'
+out="$(route down)"
+ok "a dead online route falls back to the local rail, and says so" 'grep -q FALLBACK <<<"$out" && grep -qx "ANTHROPIC_MODEL=m1" "$C/.env"'
+route up --route local >/dev/null
+ok "--route local never goes online" 'grep -qx "ANTHROPIC_MODEL=m1" "$C/.env" && ! grep -q online-key-456 "$C/.env"'
 ok "no model is a refusal" '! bash "$SUT" render "$T/vexa" >/dev/null 2>&1'
 ok "a folder that is no install is a refusal" '! bash "$SUT" render "$T" --model m1 >/dev/null 2>&1'
 [ "$fails" = 0 ] || exit 1

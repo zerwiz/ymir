@@ -8,18 +8,29 @@ to your own transcription and your own model. No paid key is needed. Containers 
 
 - A Vexa checkout that Vexa's own installer has already raised (ports on loopback).
 - Docker with Compose.
+- For the online route, an OpenCode Go key in the vault as `OPENCODE_GO_API_KEY`.
 - A model served on your machine with an OpenAI-compatible and an Anthropic-compatible door.
 - That door's key in the vault, under `LLAMA_SWAP_API_KEY` or the name in `VEXA_LOCAL_KEY_NAME`.
 
 ## Use it
 
 ```sh
-systems/snotra/services/vexa/vexa-local.sh render <vexa-checkout> --model <model-id> --owner <name>
+systems/snotra/services/vexa/vexa-local.sh render <vexa-checkout> --model <local-id> --online <online-id> --owner <name>
 systems/snotra/services/vexa/vexa-local.sh up <vexa-checkout>
 ```
 
 Transcription runs on the CPU (faster-whisper, `small` by default). The first start downloads the
 model, about 500 MB.
+
+## Which model answers
+
+With `--online`, agent chat uses the online route, through the house's `OPENCODE_GO_API_KEY`. If that
+route does not answer when you render, the local model is used and the script says `FALLBACK`. It
+does not switch in the middle of a turn: run `render` and `up` again.
+
+**What goes online.** Chat prompts and whatever the agent reads from its workspace, meeting
+transcripts included. Sound and transcription stay on your machine. For a confidential meeting,
+render with `--route local`.
 
 ## What works, and what does not yet
 
@@ -28,6 +39,7 @@ model, about 500 MB.
 | The API and the terminal | Works |
 | Transcription of a sound file | Works |
 | A bot joining a Jitsi room, recording and stopping | Joins and stops; the audio it captures is mostly silent |
+| Agent chat on the online route | Works: about 5 to 6 seconds a turn (`qwen3.8-flash`) |
 | Agent chat on a local model | Works, slowly: about 100 to 150 seconds a turn on a small GPU |
 | Google Meet, Teams, Zoom | Not tried; each needs a real meeting with a host who admits the bot |
 

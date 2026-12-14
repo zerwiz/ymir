@@ -8,6 +8,11 @@ no owner label.
 stack's network, gives chat the local model rail, and labels the services and the spawned bot and
 worker images. The model key is read from the vault by name.
 
+**Online first.** With `--online`, chat uses the house's OpenCode Go route and falls back to the local
+rail when the probe at render time fails. The provider refuses a request without
+`x-opencode-session`, and Vexa's runtime forwards no custom header, so the labelled worker image
+carries a small `claude` wrapper that sets one per conversation.
+
 **Found on the way.** v0.12 dispatches the claude-code harness for chat whatever `VEXA_RUNNER` says,
 so the rail is given through its Anthropic-compatible door. Upstream's transcription Dockerfile needs
 BuildKit; the script writes a copy without the cache mount.
