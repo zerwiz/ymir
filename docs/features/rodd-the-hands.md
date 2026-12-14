@@ -41,6 +41,8 @@ systems/snotra/services/calendar/calendar-write.sh move <event-id> --to 2026-11-
   is down the wire says so and names the command that raises it.
 - The verbal rule still holds: no worker is sent out on a spoken word alone, and nothing here merges or
   sends mail.
+- One spoken yes covers the whole errand: every later step that names the same errand runs without asking, for
+  30 minutes. Another errand asks once.
 
 ## If it does not work
 
@@ -53,3 +55,4 @@ systems/snotra/services/calendar/calendar-write.sh move <event-id> --to 2026-11-
 
 - **2026-11-09** — the page was written with the feature (plan 231 §the six hands; the context budget).
 - **2026-12-11** — council fix-first 10: paths corrected to where the files are now.
+- **2026-12-14** — kvasir (errand rodd-is-his-voice): one spoken yes covers the errand; the arm's word on the errand.

@@ -44,6 +44,12 @@ BROKK_HOME="${BROKK_HOME:-$ROOT}"
 # keeping its own already-fired marks. A 14:20 job could run six times, each scheduler
 # believing it was first (measured 2026-10-24: `cron-leak: 6 cron loops`). Only the
 # primary's state starts the house schedule; a seat says so and exits 0.
+# READING is not scheduling (plan 366): `--status` and `--last` from a seat read the HOUSE's clock, so the seat's
+# private dirs are dropped. Refused, a seat saw this machine's own jobs as DARK.
+case "${BROKK_STATE_OVERRIDE:-}" in
+  */seats/*)
+    case "${1-}" in --status|--last) unset BROKK_STATE_OVERRIDE BROKK_MACHINE_STATE_DIR ;; esac ;;
+esac
 case "${BROKK_STATE_OVERRIDE:-}" in
   */seats/*)
     printf 'cron[1]{state,why}:\n  "refused","a seat does not schedule the house — %s is a seat state dir; the primary owns config/cron.yaml"\n' "$BROKK_STATE_OVERRIDE" >&2
@@ -105,7 +111,7 @@ lock_to_watch() { # <state-dir>
   if [ -n "$p" ] && [ "$p" != "$def" ]; then
     case "$p" in
       "$st"/*)
-        owner=$(tr -d '[:space:]' <"$p" 2>/dev/null)
+        owner=$(tr -d '[:space:]' 2>/dev/null <"$p")
         case "$owner" in ''|*[!0-9]*) owner="" ;; esac
         if [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null; then def="$p"
         else why="$st/.lock-path refused: $p has no live owner"; fi ;;
@@ -175,7 +181,7 @@ foreign_owner() {
   local lock owner p i
   [ -n "${BROKK_MACHINE_STATE_DIR:-}" ] || [ -f "$STATE/.lock-path" ] || return 1
   lock=$(lock_to_watch "$STATE"); lock=${lock%%$'\t'*}
-  owner=$(tr -d '[:space:]' <"$lock" 2>/dev/null)
+  owner=$(tr -d '[:space:]' 2>/dev/null <"$lock")
   case "$owner" in ''|*[!0-9]*) return 1 ;; esac
   kill -0 "$owner" 2>/dev/null || return 1
   p=$$
@@ -410,7 +416,7 @@ scheduler='
       # grace period and re-check before retiring (2026-11-22: three retirements around flips).
       _grace=${BROKK_CRON_LOCK_GRACE:-600}; _waited=0
       while :; do
-        owner=$(tr -d "[:space:]" <"$lockf" 2>/dev/null || true)
+        owner=$(tr -d "[:space:]" 2>/dev/null <"$lockf" || true)
         st=$(ps -o stat= -p "$owner" 2>/dev/null | tr -d " ")
         if [ -n "$owner" ] && [ "$owner" != "1" ] && [ -d "/proc/$owner" ] \
            && [ "${st#Z}" = "$st" ] && [ "${st#X}" = "$st" ]; then _live=1; break; fi

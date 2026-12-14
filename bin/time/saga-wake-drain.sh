@@ -383,6 +383,9 @@ else
   fi
   [ "${dropped:-0}" -gt 0 ] && printf 'wake_echo[1]{dropped,why}:\n  %s,"errands already closed — ack clears them, they are not presented as news"\n' "$dropped"
   printf 'WAKE_ACK_REQUIRED: acknowledge handled wakes to drop them from the queue\n'
+  if grep -q 'Rödd (the voice) to the arm holder: ' "$_kept" 2>/dev/null; then
+    printf 'RODD_WAITS: Rödd hears only the room — answer her with: bash %s/bin/voice/rodd-room.sh reply "<text>"\n' "$ROOT"
+  fi
   # THE OPEN WORK, every wake — not only the morning brief. One line, so a wake says not
   # just "something happened" but "and here is what still stands unmade".
   OW="$SCRIPT_DIR/../records/open-work.sh"

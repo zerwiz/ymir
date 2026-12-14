@@ -56,8 +56,8 @@ grep -q "$id3" "$T/pane.log" && ok "the sweep resends an unreceived item into th
 : >"$T/pane.log"
 VEIL_RECEIPT_S=0 VEIL_RED_S=99999 "$V" sweep >/dev/null 2>&1
 grep -q "$id3" "$T/pane.log" && bad "the sweep resent twice" || ok "an item is resent once, not every sweep"
-VEIL_RED_S=0 "$V" sweep >/dev/null 2>&1; rc=$?
-[ "$rc" = 1 ] && ok "an item past the red line makes the sweep red" || bad "sweep rc=$rc"
+out="$(VEIL_RED_S=0 "$V" sweep 2>&1)"; rc=$?
+[ "$rc" = 0 ] && printf '%s' "$out" | grep -qE '^  [0-9]+,[0-9]+,[1-9]' && ok "an item past the red line is counted red, and the sweep still succeeds" || bad "sweep rc=$rc: $out"
 "$V" pending --json | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if len(d["items"])==2 else 1)' \
   && ok "pending --json counts the two unreceived items" || bad "pending json: $("$V" pending --json)"
 "$V" received nope >/dev/null 2>&1; [ $? = 3 ] && ok "an unknown id is exit 3" || bad "unknown id"
@@ -133,5 +133,8 @@ mkdir -p "$T/seat" "$T/helm"
 ( unset VEIL_STATE
   BROKK_STATE_OVERRIDE="$T/seat" BROKK_MACHINE_STATE_DIR="$T/seat" YMIR_STATE_DIR="$T/helm" "$V" send --queued --from "agent s" "seat" >/dev/null 2>&1 )
 [ -s "$T/helm/veil/ledger.jsonl" ] && [ ! -e "$T/seat/veil" ] && ok "a seat's private state is skipped: the ledger is the arm's" || bad "ledger landed in the seat"
+"$V" send --from "agent old" --queued "an old report nobody answered" >/dev/null 2>&1
+out="$(VEIL_STALE_S=0 VEIL_RECEIPT_S=0 "$V" sweep --dry-run 2>&1)"
+printf '%s' "$out" | grep -qE '^  0,[0-9]+,0,[1-9]' && ok "a report past the age limit is neither resent nor alarmed" || bad "stale: $out"
 echo "test_veil: $pass passed, $fail failed"
 [ "$fail" = 0 ]

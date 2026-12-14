@@ -51,7 +51,7 @@ bin[29]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "pi-model-wire.sh","pi-model-wire.sh — wire a chosen local model into the operator's pi.","tool","wired","keep",1,152,"unproven","own"
   "pi-seat.sh","pi-seat.sh — seat a Pi agent in a VISIBLE herdr pane, optionally on a local","tool","wired","keep",1,116,"unproven","own"
   "syn-supervisor.sh","syn-supervisor.sh — Sýn's MIND: the supervisor loop, measure → judge → act → prove → record.","tool","wired","keep",1,47,"unproven","own"
-  "syn-watch-arm.sh","syn-watch-arm.sh — the ARM as a SERVICE, and this is its thin client.","tool","tested","keep",20,356,"tested","own"
+  "syn-watch-arm.sh","syn-watch-arm.sh — the ARM as a SERVICE, and this is its thin client.","tool","tested","keep",21,390,"tested","own"
   "syn-watch.sh","syn-watch.sh — Sýn as a SERVICE: one supervision watcher per home, seated","tool","tested","keep",10,54,"tested","own"
   "test_lease_fields.sh","test_lease_fields.sh — the arm lease carries many key=value fields after state= (seat= charter= host=","tool","wired","keep",0,31,"unproven","-"
   "test_logretta_claude.sh","The ward for a council seat on the Claude Code CLI (bin/pi/logretta_claude.py).","tool","wired","keep",1,166,"unproven","-"

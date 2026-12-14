@@ -274,7 +274,7 @@ def deliver(r: dict, answer: str) -> tuple[bool, str]:
     if kind == "rodd":
         if here:
             rc, out = run(["bash", door("YMIR_REPLY_ROOM", "voice/rodd-room.sh"), "reply", f"{origin}: {body}"],
-                          env={"RODD_ROOM_FROM": origin})
+                          env={"RODD_ROOM_FROM": origin, "RODD_ROOM_VIA_DOOR": "1"})
             if rc == 0:
                 return True, "Rödd's room"
         return to_arm(r, line, "only the arm holder writes in Rödd's room — relay it there")
@@ -364,17 +364,22 @@ def file_question(errand: str, shelf: str, question: str) -> Path:
     return path
 
 
-def already_asked(errand: str, question: str) -> str:
+def already_asked(errand: str, question: str, extra: list[str]) -> tuple[str, str]:
     """A decision is asked once (bin/agents/decision.sh): the ledger's word on this question, with this errand added
-    to what it blocks, else ''. A ledger that cannot be read never swallows a question."""
+    to what it blocks, else ''. A ledger that cannot be read never swallows a question. With a recommendation and a
+    reason (`extra`) a new question is recorded too, and its id is the second value."""
     ledger = door("YMIR_REPLY_DECISION", "agents/decision.sh")
     try:
-        r = subprocess.run(["bash", ledger, "ask", question, "--blocks", errand, "--by", errand],
+        r = subprocess.run(["bash", ledger, "ask", question, "--blocks", errand, "--by", errand, *extra],
                            capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired):
-        return ""
-    # 0 answered, 3 open; a question the ledger does not hold is refused (2) because it carries no recommendation
-    return r.stdout.strip() if r.returncode in (0, 3) and r.stdout.startswith("D-") else ""
+        return "", ""
+    # 0 answered, 3 open, 4 recorded now; a new question with no recommendation is refused (2)
+    if not r.stdout.startswith("D-"):
+        return "", ""
+    if r.returncode == 4:
+        return "", r.stdout.split()[0]
+    return (r.stdout.strip(), "") if r.returncode in (0, 3) else ("", "")
 
 
 def report(rows: list[tuple[str, str, bool, str]]) -> None:
@@ -435,7 +440,9 @@ def owe_wakes(lines: list[str], pane: str) -> None:
             continue
         origin, text = m.group(1).split("— ")[-1].strip(), m.group(2)
         r = road(origin)
-        if r["him"] or r["road"] not in ("pane", "hermes", "arm") or "[reply from " in text:
+        # Rödd is his voice and waits at the room: her line is owed an answer there, like an agent's on its road.
+        if (r["him"] and r["road"] != "rodd") or r["road"] not in ("pane", "hermes", "arm", "rodd") \
+                or "[reply from " in text:
             continue
         key = hashlib.sha256(line.encode()).hexdigest()[:32]
         (state() / "owed-seen").mkdir(exist_ok=True)
@@ -615,6 +622,9 @@ def main(argv: list[str]) -> int:
         if len(argv) > 2:
             mark_manual(road(f"agent · herdr pane {argv[2]} · {argv[1]}"))
         return 0
+    if argv[0] == "--sent-room":  # bin/voice/rodd-room.sh: the holder answered Rödd by hand
+        mark_manual(road("Rödd (the voice)"))
+        return 0
     if argv[0] == "--owe":
         pane = os.environ.get("YMIR_REPLY_PANE")
         if pane:
@@ -637,7 +647,7 @@ def main(argv: list[str]) -> int:
         except (OSError, ValueError, KeyError, AttributeError) as exc:
             print(f"reply: the turn could not be read, so nothing was answered — {exc}", file=sys.stderr)
             return 1
-    to, errand, ask, text, i, anew = "", "", False, [], 0, False
+    to, errand, ask, text, i, anew, extra = "", "", False, [], 0, False, []
     while i < len(argv):
         if argv[i] in ("--to", "--errand") and i + 1 < len(argv):
             if argv[i] == "--to":
@@ -648,6 +658,10 @@ def main(argv: list[str]) -> int:
             continue
         if argv[i] == "--ask":
             ask, i = True, i + 1
+            continue
+        if argv[i] in ("--recommend", "--why", "--kind", "--change-if") and i + 1 < len(argv):
+            extra += argv[i:i + 2]
+            i += 2
             continue
         if argv[i] == "--new":  # ask although the ledger holds a question that reads the same
             anew, i = True, i + 1
@@ -666,7 +680,7 @@ def main(argv: list[str]) -> int:
             print("reply: no sender is recorded for this errand — name it with --errand <id>. Nothing was sent.",
                   file=sys.stderr)
             return 3
-        known = "" if anew else already_asked(errand, body)
+        known, recorded = ("", "") if anew else already_asked(errand, body, extra)
         if known:
             print(f"reply: not filed and not sent — the decisions ledger already holds it:\n{known}\n"
                   f"If yours is a different question, ask it again with --new.")
@@ -677,6 +691,8 @@ def main(argv: list[str]) -> int:
             print(f"reply: the question could not be filed, so nothing was sent — {exc}", file=sys.stderr)
             return 1
         print(f"reply: question filed at {filed}")
+        if recorded:
+            body += f" (decision {recorded})"
         body = (f"QUESTION from errand {errand}, waiting for your answer: {body} — answer with "
                 f"bin/agents/eindri-answer.sh {errand} \"<answer>\" on {me()}")
     pane = os.environ.get("YMIR_REPLY_PANE")

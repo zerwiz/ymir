@@ -728,6 +728,7 @@ Restart is a non-event: **durable `data/` + `state/` + live backend inventory ar
 | `BROKK_WATCH_PREDECESSOR_ARM_PID` | Sýn/Gná | watch generation identity |
 | `BROKK_WATCH_ARM_SCRIPT` | Gná | arm script path override |
 | `BROKK_PI_ARM_READY_TIMEOUT_MS`, `BROKK_OPENCODE_ARM_READY_TIMEOUT_MS` | adapters | arm readiness timeout |
+| `BROKK_PI_ARM_SLOW_TIMEOUT_MS` | Gná (Pi) | total wait for a still-running successor arm before it is retired and replaced (default 120000) |
 | `BROKK_WATCH_ARM_RETIRE_TIMEOUT_MS`, `BROKK_WATCH_REARM_RETRY_{BASE,MAX}_MS`, `BROKK_WATCH_REARM_RETRY_LIMIT` | OpenCode Sýn | re-arm retry tuning |
 | `BROKK_CRON_LOG_MAX_BYTES` | Nornir | log rotation (default 1048576) |
 | `BROKK_RUNES_FILE` / `_DIR` / `_LOCK` | Runes | ledger/lock overrides |
@@ -1431,6 +1432,8 @@ is behind (Rule 45).
 
 
 *Appended 2026-11-12 (plan 262):* main's one OpenCode door, `bin/seat/opencode-launcher.sh`, prints `env OPENCODE_CONFIG_CONTENT=… opencode run [--model M] --auto "<brief>"` (OpenCode v2's interactive screen refuses `--model`). The herdr road runs that line with `hdr pane run` and counts the seat only once `seat-prove.sh` finds the agent; an explicit `--kind` wins over `agents.yaml`; the tmux fallback runs the same line; an exact `provider/model` is verified with `opencode-launcher.sh has` (OpenCode's own list, because pi's catalog lacks the `opencode/` provider). Guards: `bin/gates/tests/test_opencode_launcher.sh` and Eir's `opencode` surface. Fix note `docs/fixes/agents/2026-11-12-an-opencode-worker-actually-starts.md`.
+- **2026-12-14** — an Eindri (errand rework-1177-08ec079), PR #1177 rework item 2. §11: added
+  `BROKK_PI_ARM_SLOW_TIMEOUT_MS`. Source: PR #1177.
 
 ## The pinned runtime — what restarts, and who writes the units (plan 269, 2026-11-12)
 

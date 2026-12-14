@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Sequence
 
 from . import api, collect, digest, report, score, ship, store
-from .common import CODE_ROOT, ScanError, environment, fleet
+from .common import CODE_ROOT, NOT_SET_UP, NotSetUp, ScanError, environment, fleet
 
 VERBS = ("collect", "ship", "sync", "ingest", "report", "migrate", "score", "nightly", "digest", "serve")
 
@@ -95,6 +95,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser().parse_args(argv)
     try:
         return run(args)
+    except NotSetUp as error:
+        print(f"ymir sessions: {error}", file=sys.stderr)
+        return NOT_SET_UP
     except ScanError as error:
         print(f"ymir sessions: {error}", file=sys.stderr)
         return 1

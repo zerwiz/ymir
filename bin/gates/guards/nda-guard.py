@@ -25,8 +25,17 @@ ROOT = ndalib.repo_root()          # replaced in main() by the repository judged
 ZERO = '0' * 40
 
 
-def git(*a):
-    return subprocess.run(['git', '-C', ROOT, *a], capture_output=True).stdout.decode('utf-8', 'replace')
+class GitFailed(Exception):
+    pass
+
+
+def git(*a, may_fail=False):
+    """Run git in the judged repository. A git that fails is a ward that judged nothing, never an empty, clean diff.
+    may_fail is for a question with an ordinary 'no' answer (merge-base with no common commit)."""
+    r = subprocess.run(['git', '-C', ROOT, *a], capture_output=True)
+    if r.returncode != 0 and not may_fail:
+        raise GitFailed(f'git {" ".join(a[:2])} failed: {r.stderr.decode("utf-8", "replace").strip()[:160]}')
+    return r.stdout.decode('utf-8', 'replace')
 
 
 def added_lines(diff):
@@ -66,7 +75,7 @@ def diff_hits(M, diff):
     return hits
 
 
-def tree_hits(M, files):
+def tree_hits(M, files, named=False):
     hits = []
     for f in files:
         full = f if os.path.isabs(f) else os.path.join(ROOT, f)
@@ -75,6 +84,10 @@ def tree_hits(M, files):
         try:
             raw = open(full, 'rb').read()
         except OSError:
+            # a file the caller NAMED and the ward cannot read was not judged: a refusal, not a pass. A tracked
+            # entry from ls-files may be a submodule or an unstaged deletion, so those are still skipped.
+            if named:
+                hits.append((f, 0, 'file not found or unreadable, so not judged', 'unreadable'))
             continue
         if ndalib.is_binary(raw):
             continue
@@ -126,6 +139,14 @@ def hook(M):
 
 
 def main(argv):
+    try:
+        return _main(argv)
+    except GitFailed as e:
+        print(f'nda-guard: could not read the repository, so NOTHING was judged: {e}. This is not a pass.', file=sys.stderr)
+        return 1
+
+
+def _main(argv):
     global ROOT
     try:
         ROOT, rest, _ = target.resolve(ndalib.repo_root(), argv[1:])
@@ -162,14 +183,14 @@ def main(argv):
             if len(p) < 4 or p[1] == ZERO:
                 continue
             local, remote = p[1], p[3]
-            base = remote if remote != ZERO else git('merge-base', local, 'origin/main').strip()
+            base = remote if remote != ZERO else git('merge-base', local, 'origin/main', may_fail=True).strip()
             diff = git('diff', '-U0', '--no-renames', '--src-prefix=a/', '--dst-prefix=b/', '--diff-filter=AM', f'{base}..{local}') if base \
                 else git('show', '-U0', '--format=', '--src-prefix=a/', '--dst-prefix=b/', local)
             hits += diff_hits(M, diff)
         return report(hits)
     if cmd in ('tree', 'check'):
         files = argv[2:] or git('ls-files').splitlines()
-        hits = tree_hits(M, files)
+        hits = tree_hits(M, files, named=bool(argv[2:]))
         # A person already named in an old public file is owed a scrub, but a whole-file read cannot tell
         # a line a push adds from one that was there before. People are therefore REFUSED on the lines a
         # change adds (staged, message, push, range, hook) and COUNTED, not refused, on a whole-file read,
