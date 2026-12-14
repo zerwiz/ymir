@@ -40,8 +40,11 @@
 #   item 10): review and research write nothing but their own report (bin/agents/mode-guard.sh says what each allows).
 #   --claim <key>    claim one more task key before seating (task:<slug>, pr:…, plan:…, branch:…); a key another
 #                    agent holds refuses the start (bin/agents/claim.sh). Repeatable.
-#   THE GOVERNOR (plan 419): a machine without measured headroom (cores, heat, memory, swap) refuses the seat, exit 3,
-#   and names a machine with room (bin/fleet/governor.sh). YMIR_GOVERNOR=off overrides it once.
+#   THE GOVERNOR (plan 419): a machine without measured headroom (cores, heat, memory, swap) does not seat here. The
+#   errand is PLACED on the fleet machine with the most measured room (free cores, memory, heat; never pane count),
+#   through its arm holder, who seats it with its own eindri-start; a machine that refuses passes it on; with no room
+#   anywhere it waits, one line, exit 3 (bin/agents/eindri-place.sh). YMIR_PLACE=off refuses instead, exit 3;
+#   YMIR_GOVERNOR=off skips the governor once.
 #   eindri-start.sh --version
 
 # card:
@@ -92,7 +95,7 @@ STATE="${BROKK_STATE_OVERRIDE:-$YMIR_STATE_DIR}"
 SEATS="$STATE/herdr-seats"
 SESSION="${YMIR_HERDR_SESSION:-brokk}"
 
-case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;; -h|--help|"") sed -n '2,45p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;; -h|--help|"") sed -n '2,48p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 
 REQ=""; ROLE=""; ROLE_GIVEN=""; SEAT=""; MODEL=""; EFFORT=""; KIND="${YMIR_HERDR_KIND:-pi}"; MAIN=""; TASK_ID=""; PROJECT_DIR=""; PROJECT_EXPLICIT=""; DRY=0; KIND_EXPLICIT=""; MODEL_EXPLICIT=""; CLAIM_PR=""; CLAIM_PLAN=""; CLAIM_KEYS=(); SENDER_ARG=""; WORK_MODE=""; PERM_MODE=""; FACTORY=""
 while [ $# -gt 0 ]; do
@@ -120,6 +123,10 @@ while [ $# -gt 0 ]; do
   esac
 done
 RAW_REQ="$REQ"
+# What the caller asked for, kept as given: a placed errand (eindri-place.sh) is seated elsewhere with these.
+FACTORY_ARG="$FACTORY"; TASK_ID_ARG="$TASK_ID"
+# A placed errand carries the machines already tried; consumed here, so the worker's own errands never inherit it.
+PLACE_TRIED="${YMIR_PLACE_TRIED:-}"; unset YMIR_PLACE_TRIED YMIR_PLACED_FROM
 # AGENT MODES ON TWO AXES (plan 395 item 10): what the worker is doing (--work plan|build|review|research) and how
 # freely it may act (--perm ask|auto-edit|dont-ask). Neither given changes nothing. The pair is checked by the one
 # door that knows it (bin/agents/mode-guard.sh), exported for the seat, and written into the brief so the worker
@@ -245,6 +252,63 @@ if [ -x "$SCRIPT_DIR/project-target.sh" ]; then
   unset resolved rrc
 fi
 [ -n "$PROJECT_PATH" ] || PROJECT_PATH="$PWD"
+
+# 2c'. THE GOVERNOR BEFORE ANYTHING IS MADE (plan 419 part 7), before the worktree, so a held machine leaves none.
+#     A machine without measured headroom (free cores, heat, memory, swap) holds new workers; the worker count never
+#     does (bin/fleet/governor.sh). A held machine places the errand on the machine with the most room
+#     (bin/agents/eindri-place.sh); YMIR_GOVERNOR=off skips it for one start, printed and logged.
+#     A machine that cannot be measured is not refused (the governor says so).
+if [ "$DRY" = 0 ] && [ -x "$SCRIPT_DIR/../fleet/governor.sh" ]; then
+  _gov="$("$SCRIPT_DIR/../fleet/governor.sh" check 2>&1)"; _grc=$?
+  if [ "$_grc" = 3 ]; then
+    printf '%s\n' "$_gov" >&2
+    # PLACED WHERE THERE IS ROOM (plan 419 part 7, the Allfather 2026-12-14: "run errands across the real machines by
+    # core count, not pane count"). The errand goes to the fleet machine with the most measured room, through its
+    # arm holder, who seats it with its own eindri-start (bin/agents/eindri-place.sh). YMIR_PLACE=off refuses as before.
+    if [ "${YMIR_PLACE:-on}" != off ] && [ -x "$SCRIPT_DIR/eindri-place.sh" ]; then
+      if [ -z "$PROJECT_ID" ]; then
+        printf 'eindri-start: this project is not in the registry, so no other machine has its clone — not placed\n' >&2
+      else
+        _fwd=(--project "$PROJECT_ID")
+        [ -z "$ROLE_GIVEN" ] || _fwd+=(--role "$ROLE_GIVEN")
+        [ -z "$KIND_EXPLICIT" ] || _fwd+=(--kind "$KIND_EXPLICIT")
+        [ -z "$MODEL_EXPLICIT" ] || _fwd+=(--model "$MODEL_EXPLICIT")
+        [ -z "$EFFORT" ] || _fwd+=(--effort "$EFFORT")
+        [ -z "$WORK_MODE" ] || _fwd+=(--work "$WORK_MODE")
+        [ -z "$PERM_MODE" ] || _fwd+=(--perm "$PERM_MODE")
+        [ -z "$FACTORY_ARG" ] || _fwd+=(--factory "$FACTORY_ARG")
+        [ -z "$TASK_ID_ARG" ] || _fwd+=(--id "$TASK_ID_ARG")
+        [ -z "$CLAIM_PR" ] || _fwd+=(--pr "$CLAIM_PR")
+        [ -z "$CLAIM_PLAN" ] || _fwd+=(--plan "$CLAIM_PLAN")
+        for _k in "${CLAIM_KEYS[@]:-}"; do [ -z "$_k" ] || _fwd+=(--claim "$_k"); done
+        [ -z "$SEAT" ] || _fwd+=("$SEAT")
+        [ -z "$MAIN" ] || _fwd+=("$MAIN")
+        # the sender must name its machine, or the far side would answer its own: "arm <here>" when nobody is named
+        _ps="$("$SCRIPT_DIR/sender.sh" origin ${SENDER_ARG:+--sender "$SENDER_ARG"} --request "$RAW_REQ" 2>/dev/null)" || _ps=""
+        _ps="${_ps:-arm ${YMIR_ROOM_HOST:-$(hostname -s 2>/dev/null | tr 'A-Z' 'a-z')}}"
+        _pm="$(bash "$SCRIPT_DIR/reply.sh" --parse "[from $_ps] x" 2>/dev/null | sed -n '2p' | awk -F'"' '{print $6}')"
+        case "$_ps" in "arm "*|*" · $_pm") ;; *) [ -z "$_pm" ] || _ps="$_ps · $_pm" ;; esac
+        _place="$(printf '%s' "$RAW_REQ" | bash "$SCRIPT_DIR/eindri-place.sh" place "${TASK_ID_ARG:-$LABEL}" --sender "$_ps" \
+                  ${PLACE_TRIED:+--tried "$PLACE_TRIED"} -- "${_fwd[@]}" 2>&1)"; _prc=$?
+        printf '%s\n' "$_place"
+        case "$_prc" in
+          0) _host="$(printf '%s' "$_place" | sed -n 's/.* placed on \([^ ]*\) .*/\1/p' | tail -1)"
+             printf 'eindri-start[1]{role,seat,errand,machine}:\n  "%s","placed","%s","%s"\n' "$ROLE" "${TASK_ID_ARG:-$LABEL}" "${_host:-?}"
+             exit 0 ;;
+          3) printf 'error: no errand was seated — this machine holds and no fleet machine took it\n' >&2
+             exit 3 ;;
+        esac
+        printf 'eindri-start: the placement door failed (exit %s) — refusing as before\n' "$_prc" >&2
+        unset _fwd _k _ps _pm _place _prc _host
+      fi
+    fi
+    printf 'error: this machine holds new workers (the governor, plan 419) — no errand was seated\n' >&2
+    printf 'help: start it on the machine named "elsewhere" above, wait for room, or YMIR_GOVERNOR=off to override once\n' >&2
+    exit 3
+  fi
+  [ "$_grc" = 4 ] && printf 'eindri-start: the governor could not measure this machine — seating, unjudged\n' >&2
+  unset _gov _grc
+fi
 
 # 2d. THE FOLDER THE WORKER SITS IN. In this tree the engine (or herdr-run) makes the worktree as it
 #     always has; in another project's repository this door makes it, in that repository, and the
@@ -373,22 +437,6 @@ if [ "$DRY" = 1 ]; then
     "$("$SCRIPT_DIR/eindri-bearings.sh" --marker 2>/dev/null || echo none)" \
     "$(case "$REQ" in *eindri-bearings*) echo yes;; *) echo no;; esac)"
   exit 0
-fi
-
-# 2f'. THE GOVERNOR BEFORE ANYTHING IS MADE (plan 419 part 7). A machine without measured headroom (free cores,
-#     heat, memory, swap) holds new workers; the worker count never does (bin/fleet/governor.sh). A held
-#     machine refuses the seat and names one with room; YMIR_GOVERNOR=off skips it for one start, printed and logged.
-#     A machine that cannot be measured is not refused (the governor says so).
-if [ "$DRY" = 0 ] && [ -x "$SCRIPT_DIR/../fleet/governor.sh" ]; then
-  _gov="$("$SCRIPT_DIR/../fleet/governor.sh" check 2>&1)"; _grc=$?
-  if [ "$_grc" = 3 ]; then
-    printf '%s\n' "$_gov" >&2
-    printf 'error: this machine holds new workers (the governor, plan 419) — no errand was seated\n' >&2
-    printf 'help: start it on the machine named "elsewhere" above, wait for room, or YMIR_GOVERNOR=off to override once\n' >&2
-    exit 3
-  fi
-  [ "$_grc" = 4 ] && printf 'eindri-start: the governor could not measure this machine — seating, unjudged\n' >&2
-  unset _gov _grc
 fi
 
 # 2g. CLAIM BEFORE SEATING (plan 343.12). Every task is held by one seat at a time, and the claim is

@@ -8,6 +8,9 @@ Called by bin/fleet/room.sh and bin/fleet/governor.sh, which resolve the home an
   check  [--heavy] [--json]        the governor: exit 0 room, 3 hold (with the reasons and a machine that has room),
                                    4 not measured (the caller goes on, warned)
   board  [--json] [--fresh]        the fleet board: every machine's room and every claim with its progress
+  place  [--heavy] [--exclude a,b] [--json] [--fresh]
+                                   where a held errand goes: every other machine with room, roomiest first (score():
+                                   free cores, discounted by low memory and by heat); exit 0 some, 3 none
 
 THE FLEET is every machine in the home's registry (hodd/data/fleet.json) that has a builder budget
 (`hosts.<host>.builders`) and a road (`ssh`, or `user` and `tailnet`), and this machine. A machine joins the board
@@ -336,10 +339,31 @@ def fleet(home, fresh=False):
     return doc
 
 
-def best_elsewhere(doc, me, heavy=False):
+def score(c, row=None, heavy=False):
+    """How much room a machine has, as one number: its free cores, discounted by how little memory is left and by
+    how close it runs to its heat line. A machine with many idle cores but 12 % memory, or one at 85 °C, ranks below
+    a quieter one with fewer. A reading nobody measured counts as half, never as full. The worker count is not read."""
+    free = max(0.0, float(c.get("free_cores") or 0))
+    mem = ((c.get("memory") or {}).get("available_pct"))
+    mem_f = 0.5 if mem is None else max(0.0, min(1.0, mem / 100.0))
+    t, lim = c.get("temp_c"), limit(row, "temp_c", heavy)
+    heat_f = 0.5 if t is None else max(0.0, min(1.0, (lim - t) / lim))
+    return round(free * (0.5 + 0.5 * mem_f) * (0.5 + 0.5 * heat_f), 2)
+
+
+def placements(doc, me, heavy=False, exclude=(), hosts=None):
+    """Every fleet machine with room but this one and those excluded, roomiest first (score())."""
     key = "heavy_state" if heavy else "state"
-    pick = [c for c in doc["machines"] if c["host"] != me and c[key] == "room"]
-    pick.sort(key=lambda c: -((c["free_cores"] or 0) / (c.get("cores") or 1)))
+    hosts = hosts or {}
+    pick = [c for c in doc["machines"] if c["host"] != me and c["host"] not in exclude and c[key] == "room"]
+    for c in pick:
+        c["score"] = score(c, hosts.get(c["host"]), heavy)
+    pick.sort(key=lambda c: (-c["score"], c["host"]))
+    return pick
+
+
+def best_elsewhere(doc, me, heavy=False, hosts=None):
+    pick = placements(doc, me, heavy, hosts=hosts)
     return pick[0] if pick else None
 
 
@@ -495,7 +519,7 @@ def main(argv):
         result = {"host": me, "kind": what, "state": state, "reasons": reasons, "unmeasured": unmeasured,
                   "budget": budget_of(row), "agents": ((m or {}).get("agents") or {}).get("total"), "workers": workers_of(m)}
         if state == "hold":
-            alt = best_elsewhere(fleet(home), me, heavy)
+            alt = best_elsewhere(fleet(home), me, heavy, hosts)
             result["elsewhere"] = alt["host"] if alt else None
             result["elsewhere_slots"] = alt["slots_left"] if alt else None
             result["elsewhere_free_cores"] = (alt["free_cores"] or 0) if alt else None
@@ -518,7 +542,29 @@ def main(argv):
                 print("detail,this machine could not be measured; nothing was judged")
         return {"room": 0, "hold": 3}.get(state, 4)
 
-    print(f"room: unknown verb {verb} (here | fleet | check | board)", file=sys.stderr)
+    if verb == "place":
+        # where a held errand goes: every machine with room, roomiest first; --exclude names machines already tried
+        exclude = set()
+        if "--exclude" in args:
+            i = args.index("--exclude")
+            exclude = {h.strip() for h in (args[i + 1] if i + 1 < len(args) else "").split(",") if h.strip()}
+        doc = fleet(home, fresh)
+        pick = placements(doc, me, heavy, exclude, hosts)
+        held = [c["host"] for c in doc["machines"] if c["host"] != me and c["host"] not in exclude and c not in pick]
+        if js:
+            print(json.dumps({"from": me, "excluded": sorted(exclude), "held": held,
+                              "machines": [{k: c.get(k) for k in ("host", "score", "free_cores", "cores", "temp_c",
+                                                                   "memory", "slots_left")} for c in pick]}))
+        else:
+            print(f"place[{len(pick)}]{{host,score,free_cores,mem_free_pct,temp_c}}:")
+            for c in pick:
+                print("  " + ",".join(q(x) for x in (c["host"], c["score"], c["free_cores"],
+                                                     (c.get("memory") or {}).get("available_pct"), c.get("temp_c"))))
+            for h in held:
+                print(f"held,{h},no room or no answer")
+        return 0 if pick else 3
+
+    print(f"room: unknown verb {verb} (here | fleet | check | board | place)", file=sys.stderr)
     return 2
 
 
