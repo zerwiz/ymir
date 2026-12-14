@@ -27,6 +27,7 @@ NOT_A_REPO = {
     'hoard-guard.sh': 'the home repository',
     'secrets-plaintext-guard.sh': 'the home repository',
     'merge-guard.sh': 'who is asking to merge',
+    'worker-checkout-guard.sh': 'who is committing, in the checkout it runs in (bin/gates/tests/test_worker_main_checkout.sh)',
     'runtime-pinned-guard.sh': 'the systemd units installed on this machine',
     'sensitive-gate.sh': 'the artifact directory named as its argument',
     'skills-share-guard.sh': 'the published skills directory (--root)',
