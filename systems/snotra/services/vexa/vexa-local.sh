@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # vexa-local.sh — wire a local Vexa v0.12 compose install to the house's own transcription and model door.
 #
-#   vexa-local.sh render <vexa-checkout> --model <local-id> [--online <opencode-go model>]
-#                        [--route auto|local] [--owner <name>] [--stt-model small]
+#   vexa-local.sh render <vexa-checkout> --model <local-id> --owner <name> [--online <opencode-go model>]
+#                        [--route auto|local] [--stt-model small]
 #   vexa-local.sh up     <vexa-checkout>                 build the labelled images and raise the stack
 #
 # render writes only inside <vexa-checkout>/deploy/compose (which Vexa's own installer made):
@@ -14,16 +14,21 @@
 # OPENCODE_GO_API_KEY and uses it; the local rail is taken only when the probe fails, and render
 # says so. This is decided at render time, not per turn: run render and up again to switch back.
 # --route local keeps every turn on this machine (confidential meetings).
-# The model key is read from the vault by NAME (VEXA_LOCAL_KEY_NAME, default LLAMA_SWAP_API_KEY) and
-# goes into .env (mode 600) only. It is never printed.
-# Seams for tests: VEXA_LOCAL_MODEL_KEY (the key), VEXA_LOCAL_GATEWAY (the host as containers see it).
+# The owner is --owner or YMIR_SEAT, with no default. A model id must be listed: --model as
+# llama-swap/<id> in bin/model/catalog.sh or by the rail resolver, --online as opencode-go/<id>.
+# The rail's port and key NAME come from bin/model/rail-resolve.sh (VEXA_LOCAL_MODEL_PORT and
+# VEXA_LOCAL_KEY_NAME override). The key goes into .env (mode 600) only and is never printed.
+# Online base: OPENCODE_GO_ANTHROPIC_URL, default the provider's Anthropic-compatible Go endpoint.
+# Seams for tests: VEXA_LOCAL_MODEL_KEY, VEXA_LOCAL_ONLINE_KEY, VEXA_LOCAL_ONLINE_PROBE,
+# VEXA_LOCAL_GATEWAY, YMIR_CATALOG_BIN, YMIR_RAIL_RESOLVE_BIN.
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 set -euo pipefail
-usage() { sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+. "$ROOT/bin/gates/loud-stop.sh" vexa-local
+usage() { awk 'NR>1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "${BASH_SOURCE[0]}"; }
 case "${1-}" in -h|--help) usage; exit 0 ;; render|up) ;; *) usage >&2; exit 2 ;; esac
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 VERB="$1"; DIR="${2-}"; shift; shift || true
-MODEL=""; ONLINE=""; ROUTE="auto"; OWNER="${YMIR_SEAT:-unnamed}"; STT="small"
+MODEL=""; ONLINE=""; ROUTE="auto"; OWNER="${YMIR_SEAT:-}"; STT="small"
 while [ $# -gt 0 ]; do case "$1" in
   --model) MODEL="${2-}"; shift 2 ;;
   --online) ONLINE="${2-}"; shift 2 ;;
@@ -53,20 +58,43 @@ if [ "$VERB" = up ]; then
   printf 'FROM vexaai/v012-agent-worker:%s\nLABEL ymir.owner="%s" ymir.service=vexa\nCOPY claude /usr/local/bin/claude\nRUN chmod 755 /usr/local/bin/claude\n' \
     "$TAG" "$WHO" > "$W/Dockerfile"
   docker build -q -t "vexaai/v012-agent-worker:$TAG-ymir" "$W" >/dev/null
-  docker build -q -f "$C/Dockerfile.transcription-ymir" -t "vexaai/v012-transcription-cpu:$TAG" "$DIR" >/dev/null
+  docker build -q -f "$C/Dockerfile.transcription-ymir" --label "ymir.owner=$WHO" --label ymir.service=vexa \
+    -t "vexaai/v012-transcription-cpu:$TAG-ymir" "$DIR" >/dev/null
   cd "$C" && exec docker compose -p "$PROJECT" -f docker-compose.yml -f docker-compose.ymir.yml up -d
 fi
 
 [ -n "$MODEL" ] || { echo "vexa-local: --model <id> is required (bin/model/catalog.sh lists what is served)" >&2; exit 2; }
-case "$OWNER" in *[!A-Za-z0-9._-]*|"") echo "vexa-local: --owner takes letters, digits, . _ -" >&2; exit 2 ;; esac
+[ -n "$OWNER" ] || { echo "vexa-local: no owner. Give --owner <name> or set YMIR_SEAT." >&2; exit 2; }
+# every value below ends up in .env, YAML or JSON: one plain charset each
+allow() { case "$2" in *[!$3]*) echo "vexa-local: $1 has a character that is not allowed" >&2; exit 2 ;; esac; }
+allow --owner "$OWNER" 'A-Za-z0-9._-'
+allow --model "$MODEL" 'A-Za-z0-9._:@/-'
+allow --online "$ONLINE" 'A-Za-z0-9._:@/-'
+allow --stt-model "$STT" 'A-Za-z0-9._/-'
+catalog() { bash "${YMIR_CATALOG_BIN:-$ROOT/bin/model/catalog.sh}" --has "$1" >/dev/null 2>&1; }
+RAIL="$(bash "${YMIR_RAIL_RESOLVE_BIN:-$ROOT/bin/model/rail-resolve.sh}" resolve --json 2>/dev/null || true)"
+rail() { python3 -I -c 'import json,sys,urllib.parse as u
+s=(json.loads(sys.argv[1] or "{}").get("serving") or {})
+w=sys.argv[2]
+if w=="port": print(u.urlparse(s.get("url") or "").port or "")
+elif w=="key": print(s.get("key_ref") or "")
+else: sys.exit(0 if sys.argv[3] in (s.get("models") or []) else 1)' "$RAIL" "$@"; }
+catalog "llama-swap/$MODEL" || rail has "$MODEL" || {
+  echo "vexa-local: --model $MODEL is not listed (llama-swap in bin/model/catalog.sh, or the rail resolver)" >&2; exit 2; }
+[ -z "$ONLINE" ] || catalog "opencode-go/$ONLINE" || {
+  echo "vexa-local: --online $ONLINE is not listed (opencode-go in bin/model/catalog.sh)" >&2; exit 2; }
+# one place states the rail's port and key name: the resolver
+PORT="${VEXA_LOCAL_MODEL_PORT:-$(rail port)}"; KEY_NAME="${VEXA_LOCAL_KEY_NAME:-$(rail key)}"
+[ -n "$PORT" ] && [ -n "$KEY_NAME" ] || {
+  echo "vexa-local: the rail resolver answered no port or key name (bin/model/rail-resolve.sh); set VEXA_LOCAL_MODEL_PORT and VEXA_LOCAL_KEY_NAME" >&2; exit 1; }
 case "$ROUTE" in auto|local) ;; *) echo "vexa-local: --route is auto or local" >&2; exit 2 ;; esac
 KEY="${VEXA_LOCAL_MODEL_KEY:-}"
-[ -n "$KEY" ] || KEY="$(bash "$ROOT/bin/vault/hodd.sh" get secrets/platform.env "${VEXA_LOCAL_KEY_NAME:-LLAMA_SWAP_API_KEY}" 2>/dev/null || true)"
-[ -n "$KEY" ] || { echo "vexa-local: no model key in the vault under ${VEXA_LOCAL_KEY_NAME:-LLAMA_SWAP_API_KEY}" >&2; exit 1; }
+[ -n "$KEY" ] || KEY="$(bash "$ROOT/bin/vault/hodd.sh" get secrets/platform.env "$KEY_NAME" 2>/dev/null || true)"
+[ -n "$KEY" ] || { echo "vexa-local: no model key in the vault under $KEY_NAME" >&2; exit 1; }
 GW="${VEXA_LOCAL_GATEWAY:-$(docker network inspect "${PROJECT}_vexa" --format '{{(index .IPAM.Config 0).Gateway}}')}"
 [ -n "$GW" ] || { echo "vexa-local: cannot read the gateway of ${PROJECT}_vexa" >&2; exit 1; }
 
-ONLINE_BASE="https://opencode.ai/inference/go/anthropic"; ONLINE_KEY=""; CHOSEN=local
+ONLINE_BASE="${OPENCODE_GO_ANTHROPIC_URL:-https://opencode.ai/inference/go/anthropic}"; ONLINE_KEY=""; CHOSEN=local
 if [ -n "$ONLINE" ] && [ "$ROUTE" = auto ]; then
   ONLINE_KEY="${VEXA_LOCAL_ONLINE_KEY:-}"
   [ -n "$ONLINE_KEY" ] || ONLINE_KEY="$(bash "$ROOT/bin/vault/hodd.sh" get secrets/platform.env OPENCODE_GO_API_KEY 2>/dev/null || true)"
@@ -89,7 +117,7 @@ umask 077
 [ -f "$C/.env.before-ymir" ] || cp "$C/.env" "$C/.env.before-ymir"
 chmod 600 "$C/.env" "$C/.env.before-ymir"
 C="$C" MODEL="$MODEL" OWNER="$OWNER" STT="$STT" KEY="$KEY" GW="$GW" TAG="$TAG" \
-RAIL_PORT="${VEXA_LOCAL_MODEL_PORT:-8080}" CHOSEN="$CHOSEN" ONLINE="$ONLINE" ONLINE_BASE="$ONLINE_BASE" \
+RAIL_PORT="$PORT" CHOSEN="$CHOSEN" ONLINE="$ONLINE" ONLINE_BASE="$ONLINE_BASE" \
 ONLINE_KEY="$ONLINE_KEY" python3 -I - <<'PY'
 import os, re, secrets
 e = os.environ
@@ -108,7 +136,7 @@ label = f"    labels:\n      ymir.owner: {e['OWNER']}\n      ymir.service: vexa\
 out = "# Written by systems/snotra/services/vexa/vexa-local.sh. Raise with that script's `up`.\nservices:\n"
 out += "".join(f"  {s}:\n{label}" for s in services)
 out += f"""  {STT_SERVICE}:
-    image: vexaai/v012-transcription-cpu:{e['TAG']}
+    image: vexaai/v012-transcription-cpu:{e['TAG']}-ymir
     environment:
       - MODEL_SIZE={e['STT']}
       - DEVICE=cpu

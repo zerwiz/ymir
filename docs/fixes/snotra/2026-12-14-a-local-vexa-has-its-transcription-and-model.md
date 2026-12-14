@@ -17,6 +17,10 @@ carries a small `claude` wrapper that sets one per conversation.
 so the rail is given through its Anthropic-compatible door. Upstream's transcription Dockerfile needs
 BuildKit; the script writes a copy without the cache mount.
 
-**Test.** `systems/snotra/tests/test_vexa_local.sh`.
+**Review.** The owner has no default, model ids are checked against the catalogue, values are
+validated before they reach `.env` or YAML, the rail's port and key name come from the resolver,
+the transcription image carries the labels under its own tag, and a failed step says where it stopped.
+
+**Test.** `systems/snotra/tests/test_vexa_local.sh`, run by `bin/gates/checks.d/0564-vexa-local.sh`.
 
 **Not fixed.** A bot in a Jitsi room captures mostly silent audio.

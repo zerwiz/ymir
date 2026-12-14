@@ -10,7 +10,7 @@ to your own transcription and your own model. No paid key is needed. Containers 
 - Docker with Compose.
 - For the online route, an OpenCode Go key in the vault as `OPENCODE_GO_API_KEY`.
 - A model served on your machine with an OpenAI-compatible and an Anthropic-compatible door.
-- That door's key in the vault, under `LLAMA_SWAP_API_KEY` or the name in `VEXA_LOCAL_KEY_NAME`.
+- That door's key in the vault, under the name `bin/model/rail-resolve.sh` gives (or `VEXA_LOCAL_KEY_NAME`).
 
 ## Use it
 
@@ -18,6 +18,9 @@ to your own transcription and your own model. No paid key is needed. Containers 
 systems/snotra/services/vexa/vexa-local.sh render <vexa-checkout> --model <local-id> --online <online-id> --owner <name>
 systems/snotra/services/vexa/vexa-local.sh up <vexa-checkout>
 ```
+
+The owner name has no default: give `--owner` or set `YMIR_SEAT`. A model id that the catalogue
+does not list is refused.
 
 Transcription runs on the CPU (faster-whisper, `small` by default). The first start downloads the
 model, about 500 MB.
@@ -55,3 +58,4 @@ Vexa itself says Jitsi transcripts are not proven. Do not rely on Jitsi for meet
 ## CHANGE LOG
 
 - 2026-12-14 — errand vexa-whynot: first written, from the first install and its test (plan 427).
+- 2026-12-14 — errand vexa-whynot: owner and model checks added, after the review of PR 1264.
