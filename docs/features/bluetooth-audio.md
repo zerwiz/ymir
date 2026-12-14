@@ -38,3 +38,7 @@ needs `sudo`, so you run it yourself.
 - On a machine with no PipeWire or PulseAudio tools, every command says so and skips.
 - In a browser that has not yet been allowed a microphone, the first question briefly opens the default one to learn
   the device names, then lets it go.
+
+## CHANGE LOG
+
+- 2026-12-14 — errand plans-346-361: page written with its change.
