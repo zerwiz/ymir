@@ -13,18 +13,22 @@ THE FLEET is every machine in the home's registry (hodd/data/fleet.json) that ha
 (`hosts.<host>.builders`) and a road (`ssh`, or `user` and `tailnet`), and this machine. A machine joins the board
 the day its budget is recorded; no machine name is written in this file.
 
-THE VERDICT. A machine HOLDS new work when any one is true (each limit is the registry's
-`hosts.<host>.governor.<name>`, else the env YMIR_GOV_<NAME>, else the default below; a heavy job uses the
-heavy column):
+THE VERDICT IS MEASURED HEADROOM. A machine HOLDS new work when any one is true (each limit is the registry's
+`hosts.<host>.governor.<name>` (heavy: `<name>_heavy`), else the env YMIR_GOV_<NAME>, else the default below; a
+heavy job — a build, a test suite, a model load — needs more headroom than a light worker):
 
-  name            default   heavy    what it reads
-  load_per_core   1.25      1.00     the 5-minute load divided by the cores
-  temp_c          90        88       the hottest CPU sensor
-  mem_avail_pct   10        15       memory available, as a share of all memory
-  swap_used_pct   60        75       swap in use, as a share of all swap (swap lags: memory free is the heavy
-                                     job's real signal, so its swap line is looser, not stricter)
-  workers         budget    -        Cloudroom threads + Ymir workers against hosts.<host>.builders (a heavy
-                                     job is judged on the machine's strain, not on the worker count)
+  name              light     heavy            what it reads
+  free_cores        1         a quarter (>=2)  cores minus the 5-minute load: fewer free cores than this holds
+  temp_c            90        85               the hottest CPU sensor
+  gpu_temp_c        87        83               the hottest GPU
+  mem_avail_pct     10        15               memory available, as a share of all memory
+  swap_used_pct     60        60               swap in use, as a share of all swap
+  gpu_mem_free_pct  -         10               the freest GPU's free memory (a heavy job may load a model)
+
+The number of workers is shown on the board and NEVER holds a machine: workers cost what they measure.
+
+THE CHILL (bin/fleet/chill.py, `governor.sh chill`) acts on running work past heat, load or memory; its lines
+are `strain()` below, with a margin to fall back under before anything is resumed.
 
 A limit nobody measured is not judged, and says so; an unmeasured machine is "unknown", never "room".
 """
@@ -46,11 +50,14 @@ if __name__ == "__main__" and sys.argv[1:2] in (["-h"], ["--help"]):
 
 HERE_DIR = Path(__file__).resolve().parent
 MEASURE = HERE_DIR / "room_measure.py"
-LIMITS = {  # name: (default, heavy)
-    "load_per_core": (1.25, 1.00),
-    "temp_c": (90.0, 88.0),
+LIMITS = {  # name: (light, heavy); None = not judged for that lane
+    "free_cores": (1.0, None),  # heavy: a quarter of the cores, never under 2 (limit())
+    "temp_c": (90.0, 85.0),
+    "gpu_temp_c": (87.0, 83.0),
     "mem_avail_pct": (10.0, 15.0),
-    "swap_used_pct": (60.0, 75.0),
+    "swap_used_pct": (60.0, 60.0),
+    "gpu_mem_free_pct": (None, 10.0),
+    "chill_load_per_core": (1.25, None),  # past this (1- and 5-minute) the governor pauses running work
 }
 CACHE_TTL = int(os.environ.get("YMIR_ROOM_CACHE_SECONDS", "60"))
 SSH_TIMEOUT = int(os.environ.get("YMIR_ROOM_SSH_TIMEOUT", "15"))
@@ -95,7 +102,13 @@ def measure_here():
     fixture = os.environ.get("YMIR_ROOM_FIXTURE")  # tests: a measurement read from a file, never /proc
     if fixture:
         doc = json.load(open(fixture))
-        return doc if "cores" in doc else doc.get(this_host())  # a map of machines: this one, or None (unmeasured)
+        doc = doc if "cores" in doc else doc.get(this_host())  # a map of machines: this one, or None (unmeasured)
+        if doc is not None:
+            try:
+                doc["chill"] = json.load(open(chill_state_path()))
+            except (OSError, ValueError):
+                pass
+        return doc
     r = subprocess.run([sys.executable, "-I", str(MEASURE)], capture_output=True, text=True, timeout=30)
     return json.loads(r.stdout)
 
@@ -124,9 +137,16 @@ def measure_far(host, road):
         return None, "answered, but not with a measurement"
 
 
+def chill_state_path():
+    base = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
+    return os.environ.get("YMIR_CHILL_STATE") or os.path.join(base, "ymir", "governor-chill.json")
+
+
 # ── judging ──────────────────────────────────────────────────────────────────
-def limit(row, name, heavy):
+def limit(row, name, heavy, cores=0):
     base = LIMITS[name][1 if heavy else 0]
+    if name == "free_cores" and heavy:
+        base = max(2.0, cores / 4.0)
     gov = (row or {}).get("governor") or {}
     key = name + ("_heavy" if heavy else "")
     if isinstance(gov.get(key), (int, float)):
@@ -141,12 +161,28 @@ def limit(row, name, heavy):
 
 
 def workers_of(m):
-    """The workers the budget counts: Cloudroom threads and Ymir workers. A person's own session and the helm
-    ("other") are listed and cost load and memory, which the other limits read, but they are not workers."""
+    """The Cloudroom threads and Ymir workers on a machine: shown on the board, never a reason to hold. A person's
+    own session and the helm ("other") are listed and are not workers."""
     k = ((m or {}).get("agents") or {}).get("by_kind")
     if k is None:
         return None
     return k.get("cloudroom", 0) + k.get("ymir", 0)
+
+
+def free_cores(m):
+    cores, load = (m or {}).get("cores"), ((m or {}).get("load") or {}).get("5m")
+    return round(cores - load, 1) if cores and load is not None else None
+
+
+def gpu_reading(m):
+    """→ (the hottest GPU °C, the freest GPU's free memory %), each None when nobody measured it."""
+    temps, free = [], []
+    for g in (m or {}).get("gpus") or []:
+        if g.get("temp_c") is not None:
+            temps.append(g["temp_c"])
+        if g.get("mem_total_mb") and g.get("mem_used_mb") is not None:
+            free.append(100.0 * (g["mem_total_mb"] - g["mem_used_mb"]) / g["mem_total_mb"])
+    return (max(temps) if temps else None), (max(free) if free else None)
 
 
 def judge(m, row, heavy=False):
@@ -155,11 +191,11 @@ def judge(m, row, heavy=False):
         return "unknown", [], ["the machine"]
     reasons, unmeasured = [], []
     cores = m.get("cores") or 0
-    load = (m.get("load") or {}).get("5m")
-    if cores and load is not None:
-        lim = limit(row, "load_per_core", heavy)
-        if load / cores >= lim:
-            reasons.append(f"load {load:.1f} on {cores} cores (limit {lim * cores:.0f})")
+    free = free_cores(m)
+    if free is not None:
+        lim = limit(row, "free_cores", heavy, cores)
+        if free < lim:
+            reasons.append(f"load {m['load']['5m']:.1f} on {cores} cores ({free:.1f} free, needs {lim:.0f})")
     else:
         unmeasured.append("load")
     t = m.get("temp_c")
@@ -182,15 +218,47 @@ def judge(m, row, heavy=False):
         lim = limit(row, "swap_used_pct", heavy)
         if sw.get("total_mb") and sw["used_pct"] >= lim:
             reasons.append(f"swap {sw['used_pct']:.0f} % full (limit {lim:.0f} %)")
-    budget = budget_of(row)
-    workers = workers_of(m)
-    if not heavy and budget and workers is not None and workers >= budget:
-        k = (m.get("agents") or {}).get("by_kind") or {}
-        reasons.append(f"{workers} workers running, budget {budget} "
-                       f"({k.get('cloudroom', 0)} Cloudroom threads, {k.get('ymir', 0)} Ymir workers)")
+    gtemp, gfree = gpu_reading(m)  # a machine with no GPU has nothing to judge here
+    if gtemp is not None and gtemp >= limit(row, "gpu_temp_c", heavy):
+        reasons.append(f"GPU at {gtemp:.0f} °C (limit {limit(row, 'gpu_temp_c', heavy):.0f} °C)")
+    lim = limit(row, "gpu_mem_free_pct", heavy)
+    if lim is not None and gfree is not None and gfree < lim:
+        reasons.append(f"GPU memory {gfree:.0f} % free (needs {lim:.0f} %)")
     if reasons:
         return "hold", reasons, unmeasured
     return "room", [], unmeasured
+
+
+def strain(m, row):
+    """→ (strained, clear). `strained` lists why running work must be paused now; `clear` is True only when every
+    reading has fallen back under its line by a margin, so a paused worker is resumed without flapping."""
+    why, clear = [], True
+    if not m:
+        return why, False
+    cores = m.get("cores") or 0
+    load = m.get("load") or {}
+    if cores and load.get("5m") is not None:
+        lim = limit(row, "chill_load_per_core", False) * cores
+        if load["5m"] >= lim and load.get("1m", load["5m"]) >= lim:  # still rising or holding, not falling off
+            why.append(f"load {load['5m']:.1f} on {cores} cores")
+        clear = clear and load["5m"] < cores and load.get("1m", load["5m"]) < cores
+    for label, value, name in (("CPU", m.get("temp_c"), "temp_c"), ("GPU", gpu_reading(m)[0], "gpu_temp_c")):
+        if value is not None:
+            lim = limit(row, name, False)
+            if value >= lim:
+                why.append(f"{label} at {value:.0f} °C")
+            clear = clear and value < lim - 5
+    avail = (m.get("memory") or {}).get("available_pct")
+    if avail is not None:
+        if avail < limit(row, "mem_avail_pct", False):
+            why.append(f"memory {avail:.0f} % free")
+        low = avail < limit(row, "mem_avail_pct", True)
+        sw = m.get("swap") or {}
+        # swap alone stays full long after its cause is gone, and pausing frees none of it: it counts with low memory
+        if low and sw.get("total_mb") and (sw.get("used_pct") or 0) >= limit(row, "swap_used_pct", False):
+            why.append(f"swap {sw['used_pct']:.0f} % full")
+        clear = clear and not low
+    return why, clear and not why
 
 
 def card(host, m, err, row, me):
@@ -214,6 +282,8 @@ def card(host, m, err, row, me):
         "budget_source": f"hosts.{host}.builders" if budget else "no budget recorded",
         "agents_total": agents.get("total"),
         "workers": workers_of(m),
+        "free_cores": free_cores(m),
+        "chill": (m or {}).get("chill"),
         "slots_left": (budget - workers_of(m)) if budget and workers_of(m) is not None else None,
     }
     if m:
@@ -254,7 +324,7 @@ def fleet(home, fresh=False):
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(names))) as ex:
         cards = list(ex.map(one, names))
     doc = {"generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "from": me, "machines": cards,
-           "limits": {k: {"default": v[0], "heavy": v[1]} for k, v in LIMITS.items()}}
+           "limits": {k: {"default": v[0], "heavy": v[1]} for k, v in LIMITS.items()}}  # free_cores heavy: a quarter
     if not os.environ.get("YMIR_ROOM_FIXTURE"):
         try:
             tmp = cp + f".{os.getpid()}"
@@ -269,8 +339,7 @@ def fleet(home, fresh=False):
 def best_elsewhere(doc, me, heavy=False):
     key = "heavy_state" if heavy else "state"
     pick = [c for c in doc["machines"] if c["host"] != me and c[key] == "room"]
-    pick.sort(key=lambda c: (-(c["slots_left"] if c["slots_left"] is not None else 0),
-                             ((c.get("load") or {}).get("5m") or 0) / (c.get("cores") or 1)))
+    pick.sort(key=lambda c: -((c["free_cores"] or 0) / (c.get("cores") or 1)))
     return pick[0] if pick else None
 
 
@@ -345,10 +414,10 @@ def gb(mb):
 
 
 def toon_machines(cards):
-    print(f"room[{len(cards)}]{{host,state,cores,load5,temp_c,mem_free_gb,swap_used_pct,gpu,agents,budget,slots_left}}:")
+    print(f"room[{len(cards)}]{{host,state,cores,free_cores,load5,temp_c,mem_free_gb,swap_used_pct,gpu,agents,budget,slots_left}}:")
     for c in cards:
         if not c["reachable"]:
-            print(f"  {q(c['host'])},\"unknown\",,,,,,,,{q(c['budget'])},")
+            print(f"  {q(c['host'])},\"unknown\",,,,,,,,,{q(c['budget'])},")
             continue
         g = c.get("gpus") or []
         gpu = "; ".join(f"{x.get('use_pct')}% {gb(x.get('mem_used_mb'))}/{gb(x.get('mem_total_mb'))} GB"
@@ -356,16 +425,21 @@ def toon_machines(cards):
         k = (c.get("agents") or {}).get("by_kind") or {}
         ag = f"{c['workers']} workers ({k.get('cloudroom', 0)} cloudroom, {k.get('ymir', 0)} ymir) + {k.get('other', 0)} other"
         print("  " + ",".join(q(x) for x in (
-            c["host"], c["state"], c["cores"], (c.get("load") or {}).get("5m"), c.get("temp_c"),
+            c["host"], c["state"], c["cores"], c["free_cores"], (c.get("load") or {}).get("5m"), c.get("temp_c"),
             gb((c.get("memory") or {}).get("available_mb")), (c.get("swap") or {}).get("used_pct"), gpu, ag,
             c["budget"] if c["budget"] else "unset", c["slots_left"] if c["slots_left"] is not None else "-")))
     for c in cards:
+        ch = c.get("chill") or {}
+        for p in ch.get("paused") or []:
+            print(f"paused,{c['host']},{p['name']},{p['why']},since {p['since']}")
+        for p in ch.get("hand_over") or []:
+            print(f"hand-over,{c['host']},{p['name']},{p['why']}")
         if c["error"]:
             print(f"silent,{c['host']},{c['error']}")
         for r in c["reasons"]:
             print(f"hold,{c['host']},{r}")
         if c["reachable"] and not c["budget"]:
-            print(f"detail,{c['host']},no builder budget recorded (hosts.{c['host']}.builders), so agents are counted, not judged")
+            print(f"detail,{c['host']},no builder budget recorded (hosts.{c['host']}.builders)")
 
 
 def main(argv):
@@ -424,6 +498,7 @@ def main(argv):
             alt = best_elsewhere(fleet(home), me, heavy)
             result["elsewhere"] = alt["host"] if alt else None
             result["elsewhere_slots"] = alt["slots_left"] if alt else None
+            result["elsewhere_free_cores"] = (alt["free_cores"] or 0) if alt else None
         if js:
             print(json.dumps(result))
         else:
@@ -434,8 +509,7 @@ def main(argv):
                 print(f"hold,{r}")
             if state == "hold":
                 if result.get("elsewhere"):
-                    print(f"elsewhere,{result['elsewhere']},has room"
-                          + (f" ({result['elsewhere_slots']} slot(s) left)" if result["elsewhere_slots"] is not None else ""))
+                    print(f"elsewhere,{result['elsewhere']},has room ({result['elsewhere_free_cores']:.0f} free cores)")
                 else:
                     print("elsewhere,none,no fleet machine has room now; wait for one to cool")
             if unmeasured and state != "unknown":
