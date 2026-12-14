@@ -55,6 +55,8 @@
 #
 # Exit: 0 acted or nothing to do · 1 a fault · 2 usage.
 set -u
+# the gh this door calls reaches whichever forge serves the repository (bin/forge/forge-lib.sh)
+_fl="$(dirname "${BASH_SOURCE[0]}")/forge-lib.sh"; [ -r "$_fl" ] && . "$_fl"
 VERSION="1.0.0"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -261,7 +263,7 @@ PY
 
 clone_of() {  # <owner/repo> → the local clone the registry names (this tree for its own origin)
   local r="$1" mine
-  mine="$(git -C "$ROOT" remote get-url origin 2>/dev/null | sed -E 's#\.git$##; s#^.*github\.com[:/]##' | tr 'A-Z' 'a-z')"
+  mine="$(git -C "$ROOT" remote get-url origin 2>/dev/null | sed -E 's#/+$##; s#\.git$##; s#^.*[:/]([^/:]+/[^/]+)$#\1#' | tr 'A-Z' 'a-z')"
   if [ -n "$mine" ] && [ "$mine" = "$(printf '%s' "$r" | tr 'A-Z' 'a-z')" ]; then printf '%s\n' "$ROOT"; return; fi
   python3 - "${PROJECTS_YAML:-$FLEET_HOME/hodd/identity/projects.yaml}" "$r" "$FLEET_HOME" <<'PY' 2>/dev/null
 import os, sys, yaml

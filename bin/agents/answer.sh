@@ -14,6 +14,8 @@
 # telegram → notify/send.sh · issue → gh issue comment. A refusal ("busy", "mid-turn") is not a loss: the answer stays in
 # state/answers/ and `retry` lands it once the sender's turn ends. Sent answers are never resent.
 set -u
+# the gh this door calls reaches whichever forge serves the repository (bin/forge/forge-lib.sh)
+_fl="$(dirname "${BASH_SOURCE[0]}")/../forge/forge-lib.sh"; [ -r "$_fl" ] && . "$_fl"
 HERE="$(CDPATH='' command cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 STATE="${YMIR_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/ymir}"
 Q="$STATE/answers"; mkdir -p "$Q" 2>/dev/null

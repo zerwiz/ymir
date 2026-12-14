@@ -207,5 +207,10 @@ out="$(GH_PRS="eindri/mu MERGED https://github.com/owner/repo/pull/12" python3 "
 printf '%s' "$out" | grep -q '"mu"' && bad "a merged PR behind a removed worktree rings: $out" || ok "a removed worktree does not hide the merged PR"
 printf '%s' "$out" | grep -q '"nu","eindri/nu"' && ok "a record with no repo line is still named" || bad "no repo line: $out"
 
+# a clone whose origin is another forge names its repository too
+F="$WORK/forge-clone"; git init -q "$F"; git -C "$F" remote add origin git@forge.example.invalid:acme/widget.git
+got="$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import landing_owed; print(landing_owed.slug_of(sys.argv[2]))' "$ROOT/bin/forge" "$F")"
+[ "$got" = acme/widget ] && ok "a remote on another forge names its repository" || bad "forge remote: '$got'"
+
 printf '%s tests, %s\n' "$n""$([ "$fail" = 0 ] && echo 'all passed' || echo 'FAILURES above')"
 exit "$fail"

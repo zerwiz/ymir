@@ -30,6 +30,8 @@
 #
 # Exit: 0 ok · 1 a fault (named) · 2 usage · 3 refused (not inside herdr / no clone).
 set -u
+# the gh this door calls reaches whichever forge serves the repository (bin/forge/forge-lib.sh)
+_fl="$(dirname "${BASH_SOURCE[0]}")/forge-lib.sh"; [ -r "$_fl" ] && . "$_fl"
 VERSION="1.0.0"
 
 case "${1-}" in
