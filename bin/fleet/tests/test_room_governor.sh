@@ -110,18 +110,108 @@ out="$(YMIR_ROOM_FIXTURE="$TMP/calm.json" bash "$GOV" check 2>&1)"; rc=$?
 
 out="$(YMIR_ROOM_FIXTURE="$TMP/hot.json" bash "$GOV" check 2>&1)"; rc=$?
 if [ "$rc" = 3 ]; then ok "an overloaded machine holds new workers (exit 3)"; else bad "hot rc $rc" "$out"; fi
-for want in "load 30.0 on 16 cores" "CPU at 95 °C" "memory" "swap 80 %" "4 workers running, budget 2"; do
+for want in "load 30.0 on 16 cores" "CPU at 95 °C" "memory" "swap 80 %"; do
   case "$out" in *"$want"*) ok "the hold names: $want" ;; *) bad "hold reason missing: $want" "$out" ;; esac
 done
-case "$out" in *"elsewhere,beta,has room (2 slot(s) left)"*) ok "it names the machine with the most room (beta)" ;;
+case "$out" in *"elsewhere,beta,has room (7 free cores)"*|*"elsewhere,gamma,has room (7 free cores)"*) ok "it names a machine with room" ;;
   *) bad "elsewhere" "$out" ;; esac
 case "$out" in *delta*) bad "a machine with no budget is not in the fleet" "$out" ;; *) ok "a machine with no budget is not part of the fleet" ;; esac
 
-out="$(YMIR_ROOM_FIXTURE="$TMP/full.json" bash "$GOV" check 2>&1)"; rc=$?
-[ "$rc" = 3 ] && case "$out" in *"2 workers running, budget 2"*) true ;; *) false ;; esac \
-  && ok "a machine at its worker budget holds (Cloudroom threads counted, a person's own sessions not)" || bad "full" "$rc $out"
-out="$(YMIR_ROOM_FIXTURE="$TMP/full.json" bash "$GOV" check --heavy 2>&1)"; rc=$?
-[ "$rc" = 0 ] && ok "a heavy job is judged on the machine's strain, not on the worker count" || bad "heavy on full" "$rc $out"
+# one machine's reading with a few fields changed: <host> <cores> <load5> [<python statement on the card d>]
+r() { python3 -c 'import json,sys; d=json.loads(sys.argv[1]); d=d[sys.argv[2]]; exec(sys.argv[3]); print(json.dumps({sys.argv[2]: d}))' \
+        "$(m "$1" "$2" "$3" 60 70 5 1 0 0)" "$1" "${4:-pass}"; }
+gov() { YMIR_ROOM_FIXTURE="$1" bash "$GOV" check "${@:2}" 2>&1; }
+
+fixture "$TMP/many.json" "$(m alpha 16 5.9 60 70 5 6 9 1)"
+out="$(gov "$TMP/many.json")"; rc=$?
+[ "$rc" = 0 ] && ok "a machine with many workers and a low load has ROOM (15 workers, load 5.9 on 16)" || bad "many workers" "$rc $out"
+
+fixture "$TMP/gpuhot.json" "$(r alpha 16 2 'd["gpus"]=[{"temp_c":92,"mem_used_mb":100,"mem_total_mb":5000}]')"
+out="$(gov "$TMP/gpuhot.json")"; rc=$?
+[ "$rc" = 3 ] && case "$out" in *"GPU at 92 °C"*) true ;; *) false ;; esac && ok "a hot machine holds (the GPU too)" || bad "gpu hot" "$rc $out"
+
+fixture "$TMP/swap.json" "$(r alpha 16 2 'd["swap"]["used_pct"]=65')"
+out="$(gov "$TMP/swap.json" --heavy)"; rc=$?
+[ "$rc" = 3 ] && case "$out" in *"swap 65 %"*) true ;; *) false ;; esac && ok "a swapping machine holds, a heavy job as well" || bad "swap" "$rc $out"
+
+fixture "$TMP/busy.json" "$(r alpha 16 13)"
+out="$(gov "$TMP/busy.json")"; lrc=$?
+out2="$(gov "$TMP/busy.json" --heavy)"; rc=$?
+[ "$lrc" = 0 ] && [ "$rc" = 3 ] && ok "a heavy job is refused where a light worker is allowed (3 free cores of 16)" || bad "heavy lane" "$lrc $rc $out $out2"
+
+fixture "$TMP/vram.json" "$(r alpha 16 2 'd["gpus"]=[{"temp_c":50,"mem_used_mb":4800,"mem_total_mb":5000}]')"
+out="$(gov "$TMP/vram.json")"; lrc=$?
+out2="$(gov "$TMP/vram.json" --heavy)"; rc=$?
+[ "$lrc" = 0 ] && [ "$rc" = 3 ] && ok "full GPU memory holds a heavy job (a model load), not a light worker" || bad "gpu memory" "$lrc $rc $out2"
+
+# ── 2b. the chill: real processes stand in for workers (a shell that is the harness, a sleep that is its work) ──
+export YMIR_CHILL_STATE="$TMP/chill.json" RODD_ARM_LEASE="$TMP/arm.lease"
+printf '#!/bin/sh\necho "$@" >>"%s/told"\n' "$TMP" >"$TMP/notify.sh"
+printf '#!/bin/sh\ncat "%s/call" 2>/dev/null\n' "$TMP" >"$TMP/in-call.sh"
+export YMIR_CHILL_NOTIFY="$TMP/notify.sh" YMIR_CHILL_IN_CALL="$TMP/in-call.sh"
+WPIDS=()
+worker() {  # → sets H (harness pid) and W (its work's pid)
+  bash -c 'sleep 300 & echo $! >"$1"; wait' _ "$TMP/kid" & H=$!
+  for _ in $(seq 50); do [ -s "$TMP/kid" ] && break; sleep 0.1; done
+  W="$(cat "$TMP/kid")"; rm -f "$TMP/kid"; WPIDS+=("$W" "$H")
+}
+trap 'kill -CONT "${WPIDS[@]}" 2>/dev/null; kill "${WPIDS[@]}" 2>/dev/null; rm -rf "$TMP"' EXIT
+state_of() { sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | cut -c1; }
+start_of() { sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | awk '{print $20}'; }
+reading() {  # <file> <temp> <pid:kind:heavy>…
+  local f="$1" t="$2"; shift 2; local rows="" x p
+  for x in "$@"; do IFS=: read -r p kind hv <<<"$x"
+    rows+="{\"pid\":$p,\"kind\":\"$kind\",\"heavy\":$hv,\"cwd\":\"w$p\",\"thread\":null,\"start\":$(start_of "$p")},"; done
+  fixture "$f" "{\"alpha\":{\"cores\":16,\"load\":{\"1m\":2,\"5m\":2},\"temp_c\":$t,\"memory\":{\"total_mb\":16000,\"available_mb\":11000,\"available_pct\":70},\"swap\":{\"total_mb\":8000,\"used_pct\":1},\"gpus\":[],\"agents\":{\"total\":$#,\"by_kind\":{},\"list\":[${rows%,}]}}}"
+}
+chill() { YMIR_ROOM_FIXTURE="$1" bash "$GOV" chill 2>&1; }
+
+worker; OH=$H; OW=$W; sleep 0.2
+worker; YH=$H; YW=$W; sleep 0.2
+worker; XH=$H; XW=$W          # the youngest of all, not heavy
+worker; PH=$H; PW=$W          # a person's own session: heavy, never counted a worker
+reading "$TMP/c-hot.json"  95 "$OH:ymir:true" "$YH:cloudroom:true" "$XH:ymir:false" "$PH:other:true"
+reading "$TMP/c-cool.json" 60 "$OH:ymir:true" "$YH:cloudroom:true" "$XH:ymir:false" "$PH:other:true"
+out="$(chill "$TMP/c-hot.json")"
+[ "$(state_of "$YW")" = T ] && [ "$(state_of "$YH")" != T ] && [ "$(state_of "$OW")" != T ] && [ "$(state_of "$XW")" != T ] && [ "$(state_of "$PW")" != T ] \
+  && ok "chill pauses the work of the youngest heavy worker only (a Cloudroom thread), its harness left running" \
+  || bad "chill freeze" "$out $(state_of "$YW")$(state_of "$YH")$(state_of "$OW")$(state_of "$PW")"
+grep -q "pause.*w$YH (cloudroom): CPU at 95" "$TMP/home/state/governor.log" 2>/dev/null || bash "$GOV" log | grep -q "pause.*w$YH" \
+  && grep -q "paused w$YH" "$TMP/told" && ok "the pause is logged and the operator is told who and why" || bad "pause log" "$(bash "$GOV" log)"
+board="$(YMIR_ROOM_FIXTURE="$TMP/c-hot.json" bash "$ROOM" board 2>&1)"
+case "$board" in *"paused,alpha,w$YH,CPU at 95"*) ok "the board names the paused worker and why" ;; *) bad "board paused" "$board" ;; esac
+chill "$TMP/c-cool.json" >/dev/null
+[ "$(state_of "$YW")" != T ] && ok "chill resumes it when the machine has cooled" || bad "thaw" "$(state_of "$YW")"
+
+printf 'pid=%s session=%s\n' 999999 "$YH" >"$RODD_ARM_LEASE"
+chill "$TMP/c-hot.json" >/dev/null
+[ "$(state_of "$YW")" != T ] && [ "$(state_of "$OW")" = T ] \
+  && ok "chill never touches the arm holder's session; the next heavy worker is paused" || bad "arm holder" "$(state_of "$YW") $(state_of "$OW")"
+YMIR_ROOM_FIXTURE="$TMP/c-hot.json" bash "$GOV" chill thaw >/dev/null 2>&1
+[ "$(state_of "$OW")" != T ] && ok "chill thaw resumes everything" || bad "thaw all" "$(state_of "$OW")"
+rm -f "$RODD_ARM_LEASE"
+
+echo zoom >"$TMP/call"; : >"$TMP/told"
+out="$(chill "$TMP/c-hot.json")"
+board="$(YMIR_ROOM_FIXTURE="$TMP/c-hot.json" bash "$ROOM" board 2>&1)"
+[ "$(state_of "$YW")" != T ] && case "$board" in *"hand-over,alpha,w$YH,"*"desk call"*) true ;; *) false ;; esac && grep -q "hand over w$YH" "$TMP/told" \
+  && ok "during a desk call nothing is paused; the worker to hand over is named on the board" || bad "call" "$out $board"
+rm -f "$TMP/call" "$YMIR_CHILL_STATE"
+
+# memory that pausing cannot free: the pause is still lifted when it is overdue, and not taken back at once
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["alpha"]["memory"].update(available_mb=800, available_pct=5); json.dump(d, open(sys.argv[2], "w"))' \
+  "$TMP/c-cool.json" "$TMP/c-mem.json"
+chill "$TMP/c-mem.json" >/dev/null
+first="$(state_of "$YW")"
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); [e.update(at=e["at"]-1000) for e in d["paused"]]; json.dump(d, open(sys.argv[1], "w"))' "$YMIR_CHILL_STATE"
+chill "$TMP/c-mem.json" >/dev/null
+second="$(state_of "$YW")"
+chill "$TMP/c-mem.json" >/dev/null
+[ "$first" = T ] && [ "$second" != T ] && [ "$(state_of "$YW")" != T ] \
+  && ok "an overdue pause is lifted while memory stays low, and that worker is not paused again at once" \
+  || bad "overdue on low memory" "$first $second $(state_of "$YW")"
+YMIR_ROOM_FIXTURE="$TMP/c-mem.json" bash "$GOV" chill thaw >/dev/null 2>&1
+rm -f "$YMIR_CHILL_STATE"
 
 fixture "$TMP/none.json" "$(m beta 8 1 55 60 0 1 1 0)"
 out="$(YMIR_ROOM_FIXTURE="$TMP/none.json" bash "$GOV" check 2>&1)"; rc=$?

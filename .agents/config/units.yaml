@@ -346,6 +346,18 @@ units:
     unit_extra: ["After=network-online.target"]
     wanted_by: default.target
 
+  # plan 419 part 7: the governor acts on running work. One pass a minute: on a strained machine it pauses the
+  # youngest heavy worker, and resumes it when the readings fall back (bin/fleet/chill.py).
+  - name: governor-chill
+    mode: render
+    kind: timer
+    roles: [heart, forge, dev]
+    description: "governor-chill — pause a heavy worker on a strained machine, resume it when it cools"
+    workdir: "."
+    exec: "/usr/bin/env bash bin/fleet/governor.sh chill"
+    env: { PATH: "@HOME@/.local/bin:@HOME@/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
+    timer: { description: "governor-chill — every minute", boot: 2min, every: 1min, accuracy: 5s }
+
   # ── adopted: written by their own installers, moved onto the pin here ────────
   - { name: bifrost,           mode: adopt, kind: service, roles: all }
   - { name: calendar-watch,    mode: adopt, kind: service, roles: all }

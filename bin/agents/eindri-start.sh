@@ -40,7 +40,7 @@
 #   item 10): review and research write nothing but their own report (bin/agents/mode-guard.sh says what each allows).
 #   --claim <key>    claim one more task key before seating (task:<slug>, pr:…, plan:…, branch:…); a key another
 #                    agent holds refuses the start (bin/agents/claim.sh). Repeatable.
-#   THE GOVERNOR (plan 419): a machine past its budget, load, heat, memory or swap refuses the seat, exit 3,
+#   THE GOVERNOR (plan 419): a machine without measured headroom (cores, heat, memory, swap) refuses the seat, exit 3,
 #   and names a machine with room (bin/fleet/governor.sh). YMIR_GOVERNOR=off overrides it once.
 #   eindri-start.sh --version
 
@@ -375,8 +375,8 @@ if [ "$DRY" = 1 ]; then
   exit 0
 fi
 
-# 2f'. THE GOVERNOR BEFORE ANYTHING IS MADE (plan 419 part 7). A machine past its builder budget, its load, its
-#     heat, its memory or its swap holds new workers, counting Cloudroom threads too (bin/fleet/governor.sh). A held
+# 2f'. THE GOVERNOR BEFORE ANYTHING IS MADE (plan 419 part 7). A machine without measured headroom (free cores,
+#     heat, memory, swap) holds new workers; the worker count never does (bin/fleet/governor.sh). A held
 #     machine refuses the seat and names one with room; YMIR_GOVERNOR=off skips it for one start, printed and logged.
 #     A machine that cannot be measured is not refused (the governor says so).
 if [ "$DRY" = 0 ] && [ -x "$SCRIPT_DIR/../fleet/governor.sh" ]; then
