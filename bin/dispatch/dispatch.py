@@ -546,6 +546,16 @@ def already_on_the_list(text: str, item: dict) -> bool:
 
 # ── the run ─────────────────────────────────────────────────────────────────
 
+def _breaker(H: Path):
+    """The shared breaker (plan 304): every loop records its terminal reason there."""
+    if str(ROOT / "src") not in sys.path:
+        sys.path.insert(0, str(ROOT / "src"))
+    from ymir_runtime.breaker import Breaker
+
+    return Breaker(dict(os.environ) | {"YMIR_BREAKER_DIR": os.environ.get("YMIR_BREAKER_DIR")
+                                       or str(state_dir(H).parent / "breaker")})
+
+
 def run(args) -> tuple[int, dict]:
     H = home()
     todo_file, ledger_file = todo_path(H), runs_path(H)
@@ -571,6 +581,7 @@ def run(args) -> tuple[int, dict]:
                       "proposed": 0, "noop": 0, "refused": 0, "failed": 0}
         if not args.dry_run:
             append_runs(ledger_file, [row])
+            _breaker(H).end("dispatch", run_id, "blocked", failure)
         return EXIT_INPUT, {
             "ok": False, "mode": "run", "run": run_id, "verdict": "failed", "why": failure,
             "dry_run": bool(args.dry_run),
@@ -646,6 +657,7 @@ def run(args) -> tuple[int, dict]:
         summary["why"] = fail_line
     if not args.dry_run:
         append_runs(ledger_file, events + [summary])
+        _breaker(H).end("dispatch", run_id, {"work": "success", "no-op": "no-op"}.get(verdict, "blocked"), fail_line)
 
     rows = [{"item": d["item"], "verdict": d["verdict"], "reason": d["reason"]} for d in decisions]
     return (EXIT_STATE if fail_line else EXIT_RAN), {
