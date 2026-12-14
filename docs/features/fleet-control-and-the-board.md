@@ -42,7 +42,7 @@ The governor holds new work when any one of these is true:
 | Reading | Light worker | Heavy job |
 |---|---|---|
 | free cores (cores minus the 5-minute load) | under 1 | under a quarter of the cores, at least 2 |
-| hottest CPU sensor | 90 °C | 85 °C |
+| hottest CPU sensor, mean of the last 60 s | 90 °C | 85 °C |
 | hottest GPU | 87 °C | 83 °C |
 | memory free | under 10 % | under 15 % |
 | swap in use, with memory pressure (below) | 60 % | 60 % |
@@ -102,3 +102,5 @@ machine. You see who it will reach first, and nothing is sent until the second t
 - **2026-12-14** — kvasir (errand governor-adaptive-419), for the operator: the verdict is measured headroom and
   the worker count no longer holds; a heavy lane needs more; the governor now pauses and resumes running work. Source:
   the errand's brief and plan 419 part 7.
+- **2026-12-14** — sindri (errand fix three fleet faults), for the operator: CPU heat is judged on the mean of the last
+  60 s, not on one reading, so a turbo spike no longer holds an idle machine. Source: the problem register.
