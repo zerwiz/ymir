@@ -29,7 +29,7 @@ git -C "$REPO" config user.name t
 git -C "$REPO" remote add origin "$ORIGIN"
 
 mkdir -p "$REPO/bin/forge" "$REPO/.pi" "$REPO/RULES" "$REPO/docs"
-cp "$ROOT/bin/forge/gather.sh" "$ROOT/bin/forge/yggdrasil.sh" "$ROOT/bin/forge/warden-lib.sh" "$REPO/bin/forge/"
+cp "$ROOT/bin/forge/gather.sh" "$ROOT/bin/forge/yggdrasil.sh" "$ROOT/bin/forge/warden-lib.sh" "$ROOT/bin/forge/github-reach-lib.sh" "$ROOT/bin/forge/release-clone-lib.sh" "$REPO/bin/forge/"
 # The warden law is the real library; only its two outside answers are stood in, so the test never
 # reads this machine's fleet registry or asks GitHub who it is: a policy reader that names a scratch
 # machine and claims the scratch repository, and a `gh` that answers `api user`.
@@ -141,6 +141,22 @@ bash "$G" d1 >/dev/null 2>&1 && bad "a refused gate still shipped" || ok "a refu
 printf '#!/usr/bin/env bash\ncat >/dev/null\nexit 0\n' > "$GATE"
 branch eindri/e1 docs/e1.md "e1"
 GATHER_HOUSE= GATHER_FLEET= bash "$G" e1 >/dev/null 2>&1 && bad "a PR was opened with no house/fleet" || ok "no house/fleet is a refusal, never a guess"
+
+# ── run from the pin: a release is never taken as the project (2026-12-14) ──
+# A release is a clone made to RUN: it carries .release-proved and none of the errand branches. Run from it
+# with no GATHER_REPO, the gather must find the project clone (here: the caller's own working tree), or refuse
+# and name the release — never say "no local branch eindri/<id>" for a branch the clone holds.
+branch eindri/r1 docs/r1.md "r1"
+REL="$TMP/release"
+git clone -q "$ORIGIN" "$REL"
+date > "$REL/.release-proved"
+out="$(cd "$REPO" && env -u GATHER_REPO bash "$REL/bin/forge/gather.sh" r1 --dry-run 2>&1)"; rc=$?
+[ "$rc" = 0 ] && case "$out" in *eindri/r1*) true ;; *) false ;; esac \
+  && ok "from the pin, the caller's clone is the project (eindri/r1 found)" || bad "from the pin, the clone was not found ($rc): $out"
+case "$out" in *"no local branch"*) bad "from the pin, the release was read as the project: $out" ;; *) ok "from the pin, no 'no local branch' for a branch the clone holds" ;; esac
+out="$(cd "$TMP" && env -u GATHER_REPO bash "$REL/bin/forge/gather.sh" r1 --dry-run 2>&1)"; rc=$?
+[ "$rc" = 1 ] && case "$out" in *"$REL is a release"*GATHER_REPO*) true ;; *) false ;; esac \
+  && ok "with no clone to find, the release is refused by name" || bad "no clone: expected a named refusal ($rc): $out"
 
 printf '\n%s\n' "----------------------------------------"
 if [ "$fail" = 0 ]; then printf 'gather.test.sh: all passed\n'; else printf 'gather.test.sh: FAILED\n' >&2; fi

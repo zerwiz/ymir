@@ -10,6 +10,7 @@
 #
 #   catalog.sh              every model, TOON (provider · model · context · max-out)
 #   catalog.sh --providers  the providers and how many models each serves
+#   catalog.sh --price <provider/model|model>   dollars per million tokens, from pi's own catalogue files
 #   catalog.sh --has <provider/model>   exit 0 when the pair is listed, 1 when it is not
 #   catalog.sh --which-pi   which harness binary answered, and by which channel
 #   catalog.sh --check      exit 0 when the catalogue can be read at all; 1 (loudly) when it cannot
@@ -35,7 +36,7 @@
 # end card
 set -euo pipefail
 
-usage() { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; }
 
 # The documented channels, in one place. A seat that keeps pi somewhere else names it
 # with PI_BIN — one documented override, never a second table (Rule 07). macOS,
@@ -106,6 +107,29 @@ providers() {
 case "${1:-}" in
   ""|list) toon_table ;;
   --providers) providers ;;
+  --price)
+    [ -n "${2-}" ] || { printf 'error: --price needs <provider/model>\n' >&2; exit 2; }
+    python3 - "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}" "$2" <<'PY'
+import json, sys
+home, want = sys.argv[1], sys.argv[2]
+provider, _, model = want.partition("/") if "/" in want else ("", "", want)
+rows = []
+for name in ("models.json", "models-store.json"):
+    try:
+        doc = json.load(open(f"{home}/{name}"))
+    except (OSError, ValueError):
+        continue
+    for prov, body in (doc.get("providers") or doc).items():
+        for row in (body.get("models") if isinstance(body, dict) else None) or []:
+            if isinstance(row, dict) and row.get("cost") and row.get("id") in (model, want):
+                rows.append((0 if prov == provider else 1 if prov == "anthropic" else 2, len(rows), row["cost"]))
+if not rows:
+    sys.exit(f"catalog: no price for {want} — the loop counts it as unpriced")
+cost = min(rows)[2]
+print("price[1]{model,input,output,cacheRead,cacheWrite}:")
+print('  "%s",' % want + ",".join(str(cost.get(k, 0)) for k in ("input", "output", "cacheRead", "cacheWrite")))
+PY
+    ;;
   --has)
     want="${2-}"
     [ -n "$want" ] || { printf 'error: --has needs <provider/model>\n' >&2; exit 2; }

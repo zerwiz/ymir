@@ -10,6 +10,8 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$here/../../.." && pwd)"
 
 T="$(mktemp -d)"
+# the door asks the home's state too (bin/vault/hoard-lib.sh): a throwaway home keeps the real one out
+export YMIR_HOME="$T/ymirhome"; unset YMIR_STATE_DIR
 trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/bin" "$T/home/.pi/agent/extensions" "$T/state" "$T/repo/.yggdrasil"
 
@@ -43,7 +45,7 @@ printf '{"result":{"agents":[]}}' >"$STUB_DIR/agents.json"
 ok=0; fail=0
 t() { local n=$1; shift; if "$@" >"$T/out" 2>&1; then ok=$((ok+1)); printf 'ok   %s\n' "$n"; else fail=$((fail+1)); printf 'FAIL %s\n' "$n"; head -6 "$T/out"; fi; }
 # reap runs the door under the stub PATH, the throwaway HOME and the test state
-reap() { env PATH="$T/bin:$PATH" HOME="$T/home" BROKK_HOME="$T/repo" \
+reap() { env PATH="$T/bin:$PATH" HOME="$T/home" YMIR_HOME="$T/ymirhome" BROKK_HOME="$T/repo" \
              BROKK_STATE_OVERRIDE="$T/state" BROKK_DATA_OVERRIDE="$T/state/data" \
              bash "$root/bin/seat/seat-reap.sh" "$@"; }
 
@@ -214,7 +216,7 @@ cat >"$STUB_DIR/agents.json" <<JSON
 {"result":{"agents":[{"agent":"pi","agent_status":"working","pane_id":"wL:p1","workspace_id":"wL",
  "cwd":"$T/late/wt/late","foreground_cwd":"$T/late/wt/late"}]}}
 JSON
-adopt() { env PATH="$T/bin:$PATH" HOME="$T/home" BROKK_HOME="$T/late" BROKK_STATE_OVERRIDE="$T/late/state" \
+adopt() { env PATH="$T/bin:$PATH" HOME="$T/home" YMIR_HOME="$T/ymirhome" BROKK_HOME="$T/late" BROKK_STATE_OVERRIDE="$T/late/state" \
             bash "$root/bin/seat/seat-adopt.sh" "$@"; }
 t "--list adopts nothing" bash -c "PATH=$T/bin:\$PATH HOME=$T/home BROKK_HOME=$T/late BROKK_STATE_OVERRIDE=$T/late/state bash $root/bin/seat/seat-adopt.sh --list >/dev/null; grep -q '^seat=no' $T/late/state/late.meta"
 t "the record is adopted" adopt late
@@ -267,7 +269,7 @@ t "the spawner stamps the launch" bash -c "grep -q 'launched' $root/bin/agents/e
 # the pane go agentless and closes the workspace behind it.
 DISC="$T/disc"; mkdir -p "$DISC/state/data" "$DISC/wt"
 rm -f "$STUB_DIR/closed"
-disc() { env PATH="$T/bin:$PATH" HOME="$T/home" BROKK_HOME="$T/repo" \
+disc() { env PATH="$T/bin:$PATH" HOME="$T/home" YMIR_HOME="$T/ymirhome" BROKK_HOME="$T/repo" \
              BROKK_STATE_OVERRIDE="$DISC/state" BROKK_DATA_OVERRIDE="$DISC/state/data" \
              SEAT_REAP_IDLE_GRACE=60 SEAT_REAP_EXIT_WAIT=2 \
              bash "$root/bin/seat/seat-reap.sh" "$@"; }
@@ -347,7 +349,7 @@ t "grace seat never closed" bash -c "! grep -qx wG $STUB_DIR/closed"
 # (6) Sýn is watched too (plan 384 requirement 7): the sweep's digest names a dead arm watcher
 # BROKK_ROOT_OVERRIDE keeps the real tree's state/ (and its live heartbeat) out of the fixture.
 SYN="$T/syn"; mkdir -p "$SYN/state" "$SYN/repo"
-syn_list() { PATH="$T/bin:$PATH" HOME="$T/home" BROKK_ROOT_OVERRIDE="$SYN/repo" BROKK_HOME="$SYN/repo" BROKK_STATE_OVERRIDE="$SYN/state" \
+syn_list() { PATH="$T/bin:$PATH" HOME="$T/home" YMIR_HOME="$SYN/home" BROKK_ROOT_OVERRIDE="$SYN/repo" BROKK_HOME="$SYN/repo" BROKK_STATE_OVERRIDE="$SYN/state" \
   YMIR_SYN_HEARTBEAT_STALE=300 bash "$root/bin/seat/seat-reap.sh" --list 2>&1; }
 syn_has() { syn_list | grep -q -- "$1"; }
 syn_silent() { ! syn_list | grep -q '^syn\['; }
@@ -356,6 +358,17 @@ touch -d '-1 hour' "$SYN/state/.watch.heartbeat"
 t "an old heartbeat: the watcher is named DOWN" syn_has '"DOWN","the arm watcher has not beaten for'
 touch "$SYN/state/.watch.heartbeat"
 t "a fresh heartbeat: the digest says nothing of the watcher" syn_silent
+
+# (7) Run from the pin (2026-12-14): ROOT is the release, whose state/ holds a heartbeat frozen weeks ago,
+# while the home's state (bin/vault/hoard-lib.sh) is fresh. The door must read the home, not call the watcher DOWN.
+PIN="$T/pin"; mkdir -p "$PIN/release/state" "$PIN/home/state" "$PIN/seat"
+touch -d '-20 days' "$PIN/release/state/.watch.heartbeat"
+touch "$PIN/home/state/.watch.heartbeat"
+pin_list() { env -u BROKK_HOME -u BROKK_STATE_OVERRIDE -u YMIR_STATE_DIR PATH="$T/bin:$PATH" HOME="$T/home" \
+  BROKK_ROOT_OVERRIDE="$PIN/release" YMIR_HOME="$PIN/home" YMIR_SYN_HEARTBEAT_STALE=300 \
+  bash "$root/bin/seat/seat-reap.sh" --list 2>&1; }
+pin_silent() { ! pin_list | grep -q '^syn\['; }
+t "from the pin: the home's fresh heartbeat wins over the release's stale one" pin_silent
 
 printf 'seat reap: %s ok / %s fail\n' "$ok" "$fail"
 [ "$fail" = 0 ]
