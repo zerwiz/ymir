@@ -68,6 +68,7 @@ real_gh() {
     [ -n "$d" ] || continue
     [ -x "$d/gh" ] || continue
     [ "$(readlink -f "$d/gh" 2>/dev/null)" = "$SELF_REAL" ] && continue
+    case "$(readlink -f "$d/gh" 2>/dev/null)" in */bin/forge/road/*) continue ;; esac
     printf '%s/gh' "$d"; return 0
   done
   return 1
@@ -179,4 +180,8 @@ fi
 
 target="$(real_gh || true)"
 [ -n "$target" ] || { echo "error: no gh on PATH — install the GitHub CLI, then retry" >&2; exit 2; }
+# past the refusals, the call goes to the forge that serves the repository (bin/forge/road/gh-door)
+for _door in "${SELF_REAL%/*}/road/gh-door" "${SELF_REAL%/*/*}/road/gh-door"; do
+  [ -x "$_door" ] && YMIR_GH_REAL="$target" exec "$_door" "$@"
+done
 exec "$target" "$@"

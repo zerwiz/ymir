@@ -57,7 +57,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-PR_URL = re.compile(r"https://github\.com/[^\s)>\]\"']+/pull/\d+")
+PR_URL = re.compile(r"https://[\w.:-]+/[^\s)>\]\"']+/pulls?/\d+")
 REFUSED = re.compile(r"push (was )?refused|PUSH REFUSED|refused (the|this) push", re.I)
 BRANCH_IN_TEXT = re.compile(r"\b((?:eindri|agent|claude|yggdrasil)/[A-Za-z0-9._/-]+)")
 GH = os.environ.get("LANDING_GH", "gh")
@@ -140,8 +140,9 @@ def slug_of(repo: str) -> str:
     rc, url = run(["git", "-C", repo, "remote", "get-url", "origin"], timeout=10)
     if rc != 0:
         return ""
-    m = re.search(r"github\.com[:/]([^/]+/[^/\s]+?)(?:\.git)?$", url)
-    return m.group(1) if m else ""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import forge_road
+    return forge_road.parse_url(url)[1]
 
 
 def pr_for(repo: str, branch: str) -> tuple[str, str] | None:

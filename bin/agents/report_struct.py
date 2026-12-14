@@ -43,7 +43,7 @@ WHERES = ("pushed", "parked", "local only", "none")
 FIELDS = ("version", "status", "where", "pr", "tests", "evidence")
 OPEN = "```json report"
 BLOCK = re.compile(r"```json report\n(.*?)\n```", re.S)
-PR = re.compile(r"https://github\.com/[^\s)>\]]+/pull/\d+")
+PR = re.compile(r"https://[\w.:-]+/[^\s)>\]]+/pulls?/\d+")
 EVIDENCE = re.compile(r"^\d+\. `(.*)` — exit (\d+)$", re.M)
 
 

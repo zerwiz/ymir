@@ -24,6 +24,8 @@
 #   reason: gh pr edit fails on the retired Projects (classic) field; no house door wrote a body by REST
 # end card
 set -u
+# the gh this door calls reaches whichever forge serves the repository (bin/forge/forge-lib.sh)
+_fl="$(dirname "${BASH_SOURCE[0]}")/forge-lib.sh"; [ -r "$_fl" ] && . "$_fl"
 case "${1-}" in
   -h|--help|'') sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   -v|-V|--version) printf '1.0.0\n'; exit 0 ;;
@@ -40,9 +42,11 @@ while [ $# -gt 0 ]; do
   esac
 done
 case "$REF" in
-  https://github.com/*/pull/[0-9]*)
-    REPO="$(printf '%s' "$REF" | sed -n 's#https://github\.com/\([^/]*\)/\([^/]*\)/pull/.*#\1/\2#p')"
-    REF="$(printf '%s' "$REF" | sed -n 's#.*/pull/\([0-9][0-9]*\).*#\1#p')" ;;
+  http*://*/*/*/pull/[0-9]*|http*://*/*/*/pulls/[0-9]*)
+    _host="${REF#*://}"; _host="${_host%%/*}"
+    [ "$_host" = github.com ] || export GH_HOST="$_host"   # `gh api` has no --repo: the host is named here
+    REPO="$(printf '%s' "$REF" | sed -nE 's#^https?://[^/]+/([^/]+/[^/]+)/pulls?/.*#\1#p')"
+    REF="$(printf '%s' "$REF" | sed -nE 's#.*/pulls?/([0-9]+).*#\1#p')" ;;
   ''|*[!0-9]*) printf 'error: name the pull request: a number or its URL\nhelp: pr-body.sh get 12 --repo owner/repo\n' >&2; exit 2 ;;
 esac
 if [ -n "$REPO" ]; then API="repos/$REPO/pulls/$REF"; else API="repos/{owner}/{repo}/pulls/$REF"; fi

@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# road/gh — the `gh` the house's pull-request doors see (bin/forge/forge-lib.sh puts it first on PATH).
+# It chooses the next hand and nothing else: a smith's shim when one stands behind it (its refusals hold on
+# every forge), else gh-door, which carries a Forgejo repository's call to that forge and leaves GitHub's to gh.
+set -u
+here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+IFS=: read -ra dirs <<<"${PATH:-}"
+for d in "${dirs[@]}"; do
+  [ -n "$d" ] && [ -x "$d/gh" ] || continue
+  case "$(readlink -f "$d/gh" 2>/dev/null)" in
+    */bin/forge/road/*) continue ;;
+    */bin/forge/smith-gh|*/bin/forge/smith-bin/gh) exec "$d/gh" "$@" ;;
+  esac
+  break
+done
+exec "$here/gh-door" "$@"
