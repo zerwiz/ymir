@@ -18,6 +18,8 @@
 # --help is answered before anything runs (bin/gates/help-line.py)
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'issue-watch.sh — READ THE ISSUES, and close the ones that are already solved.'; exit 0 ;; esac; fi
 set -uo pipefail
+# the gh this door calls reaches whichever forge serves the repository (bin/forge/forge-lib.sh)
+_fl="$(dirname "${BASH_SOURCE[0]}")/forge-lib.sh"; [ -r "$_fl" ] && . "$_fl"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(CDPATH='' cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do [ "$PWD" = / ] && break; cd ..; done; pwd)"
 . "$ROOT/bin/vault/hoard-lib.sh"

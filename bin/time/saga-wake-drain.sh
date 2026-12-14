@@ -189,7 +189,8 @@ arm_is_anothers() {
   owner="$(bash "$SCRIPT_DIR/../records/ymir-state.sh" lock owner 2>/dev/null | tr -d '[:space:]')"
   sess="$(bash "$SCRIPT_DIR/../records/ymir-state.sh" lock session-pid 2>/dev/null | tr -d '[:space:]')"
   [ -n "$owner" ] && [ -d "/proc/$owner" ] && [ "${sess:-}" != "$owner" ] \
-    && ! bash "$SCRIPT_DIR/../records/ymir-state.sh" lock owned --shell-pid "$$" >/dev/null 2>&1 || return 1
+    && ! bash "$SCRIPT_DIR/../records/ymir-state.sh" lock owned --shell-pid "$$" >/dev/null 2>&1 \
+    && ! bash "$SCRIPT_DIR/../records/ymir-state.sh" lock standin "$owner" >/dev/null 2>&1 || return 1
   printf '%s' "$owner"
 }
 

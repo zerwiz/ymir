@@ -13,6 +13,7 @@
 #       `claim.sh take` of the task (task:<slug>, pr:…, plan:…, branch:…). A task another agent holds is refused.
 #   bin/fleet/governor.sh chill [thaw]                        one pass on RUNNING work: pause the youngest heavy
 #       worker of a strained machine, resume it when it cools (bin/fleet/chill.py; the governor-chill timer)
+#   bin/fleet/governor.sh chill forget <errand> [<worktree>]  a closed errand: kill what was paused of it
 #   bin/fleet/governor.sh log [--n 20]                        the governor's last verdicts and acts on this machine
 #
 # The limits and the verdict are written once, in bin/fleet/room.py. YMIR_GOVERNOR=off skips the check for one
@@ -61,7 +62,7 @@ check() {  # [--heavy] [--json] → prints the verdict, returns room.py's exit
 
 verb="${1:-}"; shift || true
 case "$verb" in
-  -h|--help|"") sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; [ -n "$verb" ] && exit 0; exit 2 ;;
+  -h|--help|"") sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; [ -n "$verb" ] && exit 0; exit 2 ;;
   check) check "$@"; exit $? ;;
   chill) exec python3 -I "$ROOT/bin/fleet/chill.py" "$HOME_DIR" "$STATE" "$@" ;;
   log)

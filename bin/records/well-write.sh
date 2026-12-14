@@ -139,7 +139,7 @@ def merged(args: list[str]) -> int:
     url = pr.get("url") or f"#{n}"
     sha = ((pr.get("mergeCommit") or {}).get("oid")) or ""
     print(f"merge: {observe({'text': f'Merged {url}: {title}', 'store': 'episodic', 'tags': 'merge,pr', 'source': 'merge-door', 'key': f'merge:{url}'})}")
-    slug = repo or (url.split("github.com/")[1].rsplit("/pull/", 1)[0] if "github.com/" in url else "")
+    slug = repo or ("/".join(url.split("/")[3:5]) if "/pull" in url else "")
     for f in pr.get("files") or []:
         path = f.get("path", "")
         if not (path.startswith("docs/fixes/") and path.endswith(".md")) or f.get("deletions", 0) and not f.get("additions"):

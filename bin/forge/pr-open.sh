@@ -10,6 +10,8 @@
 # end card
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'pr-open.sh — source "$(dirname "$0")/pr-patterns.sh ROOT="$(cd "$(dirname "$0")/../.." && pwd) cd "$ROOT role=""; house=""; fleet=""; errand=""; authority="";…'; exit 0 ;; esac; fi
 set -uo pipefail
+# the gh this door calls reaches whichever forge serves the repository (bin/forge/forge-lib.sh)
+_fl="$(dirname "${BASH_SOURCE[0]}")/forge-lib.sh"; [ -r "$_fl" ] && . "$_fl"
 source "$(dirname "$0")/pr-patterns.sh"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
@@ -65,7 +67,7 @@ fi
 pbody=$(mktemp)
 printf '%s\n' "$full" > "$pbody"
 url=$(gh pr create --title "$title" --body-file "$pbody"); grc=$?
-url=$(printf '%s\n' "$url" | grep -Eo 'https://[^[:space:]]+/pull/[0-9]+' | tail -1)
+url=$(printf '%s\n' "$url" | grep -Eo 'https?://[^[:space:]]+/pulls?/[0-9]+' | tail -1)
 # An empty URL is a failure, never a PR: gh refused, the shim refused, or nothing printed.
 if [ "$grc" -ne 0 ] || [ -z "$url" ]; then
   rm -f "$pbody"
