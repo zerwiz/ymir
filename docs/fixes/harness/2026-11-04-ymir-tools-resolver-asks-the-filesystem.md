@@ -20,8 +20,8 @@ if (candidate && await Bun.file(`${candidate}/bin`).exists()) { … }
 `Bun.file()` describes a **file**. Measured on bun 1.4.2:
 
 ```
-/home/ymir/coding/ymir/bin   => false
-/home/ymir/coding/ymir/AGENTS.md => true
+~/coding/ymir/bin   => false
+~/coding/ymir/AGENTS.md => true
 ```
 
 So every candidate in `~/.pi/agent/extensions/.ymir-root` — both of them, each with a
@@ -48,7 +48,7 @@ wrong thing.
     directory;
   - the failure message names the three doors to mend instead of saying only
     `YMIR_ROOT not resolved`.
-- Synced into `/home/ymir/ymir-runtime` as well, so a re-deploy from either checkout
+- Synced into `~/ymir-runtime` as well, so a re-deploy from either checkout
   cannot resurrect the broken resolver.
 
 ## Proof
@@ -56,13 +56,13 @@ wrong thing.
 Resolver run with bun from `/tmp` (a cwd inside no repository, matching the server):
 
 ```
-{"root":"/home/ymir/coding/ymir","home":"/home/ymir/Documents/ymirhome","state":"/home/ymir/Documents/ymirhome/state"}
+{"root":"~/coding/ymir","home":"~/Documents/ymirhome","state":"~/Documents/ymirhome/state"}
 ```
 
 After `bin/seat/harness-extensions-install.sh`:
 
 ```
-"opencode","synced","1 file(s) into /home/ymir/.config/opencode/plugins"
+"opencode","synced","1 file(s) into ~/.config/opencode/plugins"
 ```
 
 Opencode log, next load (18:57:13Z): `ymir-tools.ts` loads with no
