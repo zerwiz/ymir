@@ -32,7 +32,7 @@
 #   --no-pr          gather, gate and stop: no push, no PR (the helm ships by hand)
 #   --house/--fleet  the PR signature (RULES/44); also GATHER_HOUSE / GATHER_FLEET. Never invented.
 #
-# Env: GATHER_STATE (default <main checkout>/state) · GATHER_REMOTE (origin) · GATHER_BASE (main)
+# Env: GATHER_STATE (default the home's state, bin/vault/hoard-lib.sh; then <main checkout>/state) · GATHER_REMOTE (origin) · GATHER_BASE (main)
 #      GATHER_SKIP_WELL=1 (tests) · GATHER_GATES (default .githooks/pre-push in the worktree)
 #
 # Exit: 0 gathered (or would, on --dry-run) · 1 a fault · 2 usage · 3 a merge conflict (named)
@@ -53,10 +53,33 @@ set -u
 VERSION="1.0.0"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HERE_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-# The MAIN checkout: a worktree's common git dir sits inside it, and the errands' state lives there.
+# The MAIN checkout: a worktree's common git dir sits inside it.
 COMMON="$(git -C "$HERE_ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
 MAIN_ROOT="${GATHER_REPO:-$( [ -n "$COMMON" ] && dirname "$COMMON" || printf '%s' "$HERE_ROOT")}"
-STATE="${GATHER_STATE:-$MAIN_ROOT/state}"
+
+# A RELEASE IS NOT THE PROJECT (2026-12-14). Run from the pin (`cd ~/ymir-runtime`), the checkout above is a
+# release: a clone made to RUN, which holds no eindri/<id> branch, so every errand read "no local branch". The
+# project clone is resolved instead — the caller's own working tree when it is a clone of the same repository,
+# then the registry's clone (bin/agents/project-target.sh) — or the gather refuses and names the directory.
+. "$HERE_ROOT/bin/forge/release-clone-lib.sh"
+if [ -z "${GATHER_REPO:-}" ] && release_clone_is_release "$MAIN_ROOT"; then
+  _clone="$(release_clone_for "$MAIN_ROOT" "$HERE_ROOT")" || _clone=""
+  if [ -z "$_clone" ]; then
+    printf 'error: %s is a release (the pin), not the project clone: it holds no eindri/<id> branch\n' "$MAIN_ROOT" >&2
+    printf 'help: run bin/forge/gather.sh from the project clone, or set GATHER_REPO=<the clone of %s>\n' "$(release_clone_origin "$MAIN_ROOT")" >&2
+    exit 1
+  fi
+  MAIN_ROOT="$_clone"; unset _clone
+fi
+
+# The errands' state is the HOME's (bin/vault/hoard-lib.sh), never the checkout's: a release's state/ is its
+# own scratch, and a clone's state/ is only the home's when a symlink happens to make it so.
+GATHER_HOARD_STATE=""
+if [ -z "${GATHER_STATE:-}" ] && [ -r "$HERE_ROOT/bin/vault/hoard-lib.sh" ]; then
+  . "$HERE_ROOT/bin/vault/hoard-lib.sh" 2>/dev/null && { hoard_state_dir GATHER_HOARD_STATE 2>/dev/null || GATHER_HOARD_STATE=""; }
+  [ -n "$GATHER_HOARD_STATE" ] && [ -d "$GATHER_HOARD_STATE" ] || GATHER_HOARD_STATE=""
+fi
+STATE="${GATHER_STATE:-${GATHER_HOARD_STATE:-$MAIN_ROOT/state}}"
 REMOTE="${GATHER_REMOTE:-origin}"
 BASE="${GATHER_BASE:-main}"
 HOUSE="${GATHER_HOUSE:-}"

@@ -69,13 +69,26 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="${BROKK_ROOT_OVERRIDE:-$(CDPATH='' cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do [ "$PWD" = / ] && break; cd ..; done; pwd)}"
 BROKK_HOME="${BROKK_HOME:-$ROOT}"
 
+# THE HOME'S STATE IS A SHELF TOO (2026-12-14). Run from the pin, ROOT is the release, so
+# $BROKK_HOME/state and $ROOT/state are the release's frozen scratch (a heartbeat from 2026-11-25 read
+# as "the arm watcher DOWN" while the home's was fresh). The home's state dir is resolved by the one
+# resolver, bin/vault/hoard-lib.sh, never guessed.
+HOARD_STATE=""
+if ! declare -f hoard_state_dir >/dev/null 2>&1; then
+  for _hl in "$SCRIPT_DIR/../vault/hoard-lib.sh" "$ROOT/bin/vault/hoard-lib.sh"; do
+    [ -r "$_hl" ] && { . "$_hl" 2>/dev/null; break; }
+  done
+  unset _hl
+fi
+declare -f hoard_state_dir >/dev/null 2>&1 && { hoard_state_dir HOARD_STATE 2>/dev/null || HOARD_STATE=""; }
+
 # The errand records are written by einherjar-spawn.sh / eindri-arm.sh as
 # ${BROKK_STATE_OVERRIDE:-$BROKK_HOME/state}. A digest passes the hoard's state
 # dir, which on a tree-installed seat is EMPTY — so this door asks every shelf a
 # record could be on rather than reading one and calling the errand recordless.
 state_dirs() {
   local d seen=""
-  for d in "${BROKK_STATE_OVERRIDE:-}" "$BROKK_HOME/state" "$ROOT/state"; do
+  for d in "${BROKK_STATE_OVERRIDE:-}" "$HOARD_STATE" "$BROKK_HOME/state" "$ROOT/state"; do
     [ -n "$d" ] && [ -d "$d" ] || continue
     case " $seen " in *" $d "*) continue ;; esac
     seen="$seen $d"

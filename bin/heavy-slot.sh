@@ -397,6 +397,36 @@ if [ "${YMIR_HEAVY_SLOT_HELD:-0}" = 1 ]; then
   exec "${CMD[@]}"
 fi
 
+# ── the governor: a heavy job waits for a machine that is not strained (plan 419 part 7) ──
+# A free lane is not enough when the machine is already past its load, heat, memory or swap limit
+# (bin/fleet/governor.sh check --heavy, limits in bin/fleet/room.py): the job waits for it to cool, says why
+# every minute, and --no-wait or --wait-max refuse it instead. The wait is bounded (YMIR_GOVERNOR_WAIT_MAX, default
+# 900 s): a job the house needs (an update, a release) then runs, and says it ran past the governor, because a road
+# that never moves is a worse outage than a hot machine. YMIR_GOVERNOR=off skips the look.
+GOV="$SCRIPT_DIR/fleet/governor.sh"
+if [ "${YMIR_GOVERNOR:-on}" != off ] && [ -x "$GOV" ]; then
+  gwaited=0
+  while :; do
+    gout="$("$GOV" check --heavy 2>/dev/null)"; grc=$?
+    [ "$grc" = 3 ] || break
+    if [ "$gwaited" -ge "${YMIR_GOVERNOR_WAIT_MAX:-900}" ] && [ "$NO_WAIT" != 1 ] && [ -z "$WAIT_MAX" ]; then
+      say "SLOT,past-governor,$NAME waited ${gwaited}s for the machine to cool and runs now; the strain stands"
+      break
+    fi
+    if [ "$NO_WAIT" = 1 ] || { [ -n "$WAIT_MAX" ] && [ "$gwaited" -ge "$WAIT_MAX" ]; }; then
+      say "SLOT,refused,the governor holds heavy jobs on this machine; nothing was run"
+      printf '%s\n' "$gout" | sed -n 's/^hold,/detail,hold,/p'
+      exit 3
+    fi
+    if [ $((gwaited % 60)) -eq 0 ]; then
+      say "SLOT,waiting,the machine is strained — $NAME waits for it to cool (the governor, plan 419)"
+      printf '%s\n' "$gout" | sed -n 's/^hold,/detail,hold,/p'
+    fi
+    sleep 15
+    gwaited=$((gwaited + 15))
+  done
+fi
+
 # ── wait for a lane ──────────────────────────────────────────────────────────
 waited=0
 LANES_N="$(slot_lanes)"

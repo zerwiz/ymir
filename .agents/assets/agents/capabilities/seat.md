@@ -75,7 +75,9 @@
 | test_everything_up.sh | Wards for the "everything-up" errand: a worker seat is never the helm (S | tested | keep (a human or a cron row must run it) |
 | test_harness_cli.sh | test_harness_cli.sh — bin/seat/harness-cli.sh against scratch descript | tested | keep (a human or a cron row must run it) |
 | test_herdr_editor.sh | test_herdr_editor.sh — the input-box reader, judged on the two shapes  | tested | keep (a human or a cron row must run it) |
+| test_herdr_outside_pane.sh | test_herdr_outside_pane.sh — a hall that runs as a service (never insi | tested | keep (a human or a cron row must run it) |
 | test_lock_ask.sh | The ward for bin/seat/lock-ask.sh — a read-only agent asks the lock ow | tested | keep (a human or a cron row must run it) |
+| test_pending_detail.sh | test_pending_detail.sh — pending.sh --json carries what a window needs | tested | keep (a human or a cron row must run it) |
 | test_pi_door.sh | The ward for bin/seat/pi-door.sh — one extension home for a seat start | tested | keep (a human or a cron row must run it) |
 | test_pi_door_path.sh | The ward for the pi door's PATH block (bin/seat/harness-extensions-insta | tested | keep (a human or a cron row must run it) |
 | test_pi_loads_the_pin.sh | The ward for "pi loads the pin": every harness binder points at the pinn | tested | keep (a human or a cron row must run it) |
@@ -88,6 +90,7 @@
 | test_seat_reap_one_digest_hook.sh | test_seat_reap_one_digest_hook.sh — seat-reap accepts the house's one  | tested | keep (a human or a cron row must run it) |
 | test_seat_reap_tabs.sh | The ward for "the reaper sees hand-seated tabs, not only `eindri-*` work | tested | keep (a human or a cron row must run it) |
 | test_valknut_worktree_seal.sh | A worktree made on ANY road carries no second extension home, and --chec | tested | keep (a human or a cron row must run it) |
+| test_worker_scope_reap.sh | test_worker_scope_reap.sh — a worker stands in its own scope under the | tested | keep (a human or a cron row must run it) |
 | test_worth_a_smith.sh | test_worth_a_smith.sh — a short question is answered in hand; a long b | tested | keep (a human or a cron row must run it) |
 | valknut-load.sh | valknut-load.sh — Valknut, the knot that binds the repo distro into ea | tested+named | keep (a human or a cron row must run it) |
 | who.sh | who.sh — WHO IS WHERE: every agent in a pane, its project, its errand, | tested+named | keep (a human or a cron row must run it) |

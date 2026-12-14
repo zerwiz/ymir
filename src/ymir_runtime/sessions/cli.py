@@ -68,12 +68,18 @@ def run(args: argparse.Namespace) -> int:
         print(json.dumps(score.score(store.Store(env), env, args.limit)))
     elif args.verb in ("digest", "nightly"):
         database = store.Store(env)
+        unscored = False
         if args.verb == "nightly":
             try:
-                print(json.dumps(score.score(database, env, 2000)))
-            except ScanError as error:  # yesterday's scores still make a digest
+                done = score.score(database, env, 2000)
+                unscored = done["scored"] < done.get("asked", 0)
+                print(json.dumps(done))
+            except ScanError as error:  # a silent julia never stops the tickets
+                unscored = True
                 print(f"ymir sessions: {error}", file=sys.stderr)
-        print(json.dumps(digest.digest(database, env, days=args.days, dry_run=args.dry_run)))
+            if unscored:
+                print("ymir sessions: julia did not answer for every failure; the tickets are filed unscored")
+        print(json.dumps(digest.digest(database, env, days=args.days, dry_run=args.dry_run, unscored=unscored)))
     elif args.verb == "serve":
         port = args.port or int(env.get("YMIR_SESSIONS_API_PORT") or api.DEFAULT_PORT)
         httpd = api.server(store.Store(env), "127.0.0.1", port)

@@ -38,6 +38,10 @@
 #   carried in from another machine. The worker answers them (bin/agents/sender.sh).
 #   --work plan|build|review|research  and  --perm ask|auto-edit|dont-ask   the two axes of a worker's mode (plan 395
 #   item 10): review and research write nothing but their own report (bin/agents/mode-guard.sh says what each allows).
+#   --claim <key>    claim one more task key before seating (task:<slug>, pr:…, plan:…, branch:…); a key another
+#                    agent holds refuses the start (bin/agents/claim.sh). Repeatable.
+#   THE GOVERNOR (plan 419): a machine past its budget, load, heat, memory or swap refuses the seat, exit 3,
+#   and names a machine with room (bin/fleet/governor.sh). YMIR_GOVERNOR=off overrides it once.
 #   eindri-start.sh --version
 
 # card:
@@ -88,9 +92,9 @@ STATE="${BROKK_STATE_OVERRIDE:-$YMIR_STATE_DIR}"
 SEATS="$STATE/herdr-seats"
 SESSION="${YMIR_HERDR_SESSION:-brokk}"
 
-case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;; -h|--help|"") sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;; -h|--help|"") sed -n '2,45p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 
-REQ=""; ROLE=""; ROLE_GIVEN=""; SEAT=""; MODEL=""; EFFORT=""; KIND="${YMIR_HERDR_KIND:-pi}"; MAIN=""; TASK_ID=""; PROJECT_DIR=""; PROJECT_EXPLICIT=""; DRY=0; KIND_EXPLICIT=""; MODEL_EXPLICIT=""; CLAIM_PR=""; CLAIM_PLAN=""; SENDER_ARG=""; WORK_MODE=""; PERM_MODE=""; FACTORY=""
+REQ=""; ROLE=""; ROLE_GIVEN=""; SEAT=""; MODEL=""; EFFORT=""; KIND="${YMIR_HERDR_KIND:-pi}"; MAIN=""; TASK_ID=""; PROJECT_DIR=""; PROJECT_EXPLICIT=""; DRY=0; KIND_EXPLICIT=""; MODEL_EXPLICIT=""; CLAIM_PR=""; CLAIM_PLAN=""; CLAIM_KEYS=(); SENDER_ARG=""; WORK_MODE=""; PERM_MODE=""; FACTORY=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --role) ROLE=${2-}; ROLE_GIVEN=${2-}; shift 2 ;;
@@ -105,6 +109,7 @@ while [ $# -gt 0 ]; do
     --project) PROJECT_DIR=${2-}; PROJECT_EXPLICIT=1; shift 2 ;;
     --pr) CLAIM_PR=${2-}; shift 2 ;;
     --plan) CLAIM_PLAN=${2-}; shift 2 ;;
+    --claim) CLAIM_KEYS+=("${2-}"); shift 2 ;;
     --dry-run) DRY=1; shift ;;
     --main) MAIN="--main"; shift ;;
     --space) SEAT="--space"; shift ;;
@@ -370,6 +375,22 @@ if [ "$DRY" = 1 ]; then
   exit 0
 fi
 
+# 2f'. THE GOVERNOR BEFORE ANYTHING IS MADE (plan 419 part 7). A machine past its builder budget, its load, its
+#     heat, its memory or its swap holds new workers, counting Cloudroom threads too (bin/fleet/governor.sh). A held
+#     machine refuses the seat and names one with room; YMIR_GOVERNOR=off skips it for one start, printed and logged.
+#     A machine that cannot be measured is not refused (the governor says so).
+if [ "$DRY" = 0 ] && [ -x "$SCRIPT_DIR/../fleet/governor.sh" ]; then
+  _gov="$("$SCRIPT_DIR/../fleet/governor.sh" check 2>&1)"; _grc=$?
+  if [ "$_grc" = 3 ]; then
+    printf '%s\n' "$_gov" >&2
+    printf 'error: this machine holds new workers (the governor, plan 419) — no errand was seated\n' >&2
+    printf 'help: start it on the machine named "elsewhere" above, wait for room, or YMIR_GOVERNOR=off to override once\n' >&2
+    exit 3
+  fi
+  [ "$_grc" = 4 ] && printf 'eindri-start: the governor could not measure this machine — seating, unjudged\n' >&2
+  unset _gov _grc
+fi
+
 # 2g. CLAIM BEFORE SEATING (plan 343.12). Every task is held by one seat at a time, and the claim is
 #     a tracked file in the home, so every seat sees it (bin/agents/claim.sh). The keys are the task's
 #     own names: --pr <url|owner/repo#n> → pr:…, --plan <n.step> → plan:…, and the errand's branch →
@@ -410,6 +431,7 @@ if [ "$DRY" = 0 ] && [ -x "$CLAIM_SH" ] && [ "${YMIR_CLAIMS:-on}" != off ]; then
     fi
   fi
   [ -n "$CLAIM_PLAN" ] && claim_take "plan:$CLAIM_PLAN"
+  for _k in "${CLAIM_KEYS[@]:-}"; do [ -n "$_k" ] && claim_take "$_k"; done; unset _k
   if [ "$CLAIM_ROLE" = coder ]; then
     _wb="${WORK_BRANCH:-${TASK_ID:+eindri/$TASK_ID}}"; _ws="$(slug_of)"
     [ -n "$_wb" ] && [ -n "$_ws" ] && claim_take "branch:$_ws:$_wb"

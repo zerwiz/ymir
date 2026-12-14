@@ -22,7 +22,7 @@ bad() { fail=$((fail + 1)); printf '  FAIL %s\n' "$1"; [ -n "${2:-}" ] && printf
 
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
-export HOME="$T/home"
+export HOME="$T/home" YMIR_HOME="$T/ymirhome"; unset YMIR_STATE_DIR
 mkdir -p "$HOME/.claude/hooks"
 S="$HOME/.claude/settings.json"
 export CLAUDE_SETTINGS="$S"

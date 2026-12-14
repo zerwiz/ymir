@@ -28,10 +28,10 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[101]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[103]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "agent-ready.py","'''agent-ready.py — is an agent READY for a turn, in one vocabulary, for both backends.","tool","wired","keep",3,375,"unproven","own"
   "agent-ready.sh","agent-ready.sh — one answer per target: ready · working · blocked: <why> · dead.","tool","wired","keep",3,33,"unproven","own"
-  "agent-scope.sh","agent-scope.sh — every errand's hand stands in its own cgroup, so a kill is LOCAL.","tool","wired","keep",3,138,"unproven","own"
+  "agent-scope.sh","agent-scope.sh — every errand's hand stands in its own cgroup, so a kill is LOCAL.","tool","wired","keep",8,233,"unproven","own"
   "agent-state-lib.sh","agent-state-lib.sh — herdr's own word on where an agent stands, and whether it is READY for input.","lib","wired","keep",2,59,"unproven","-"
   "arm-seat.sh","arm-seat.sh — the arm comes back by itself: seat the primary agent on the HEART (plan 392 step 1).","tool","wired","keep",3,344,"unproven","own"
   "arm-talk.sh","arm-talk.sh — the heart speaks into every seat's pane, over that seat's own road (plan 234 P1).","tool","wired","keep",1,195,"unproven","stamped"
@@ -52,17 +52,17 @@ bin[101]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "desk-notify.sh","desk-notify.sh — the death is SPOKEN: one line to the Allfather, not a discovery hours later.","tool","wired","keep",2,184,"unproven","own"
   "desk-watch.sh","desk-watch.sh — a desk restart is noticed, and its hands are either raised or NAMED.","tool","wired","keep",2,167,"unproven","own"
   "door.py","'''door.py — the six verbs, dispatched through the one resolver.","tool","wired","keep",14,143,"unproven","own"
-  "errand-procs.py","'''errand-procs.py — the processes an errand's worker left running in its worktree, listed or stopped.","tool","wired","keep",2,141,"unproven","own"
+  "errand-procs.py","'''errand-procs.py — the processes an errand's worker left running in its worktree, listed or stopped.","tool","wired","keep",7,554,"unproven","own"
   "fleet-plans.sh","fleet-plans.sh — read every LIVE host's claims over the tailnet; merge; report collisions + dark hosts.","tool","wired","keep",0,94,"unproven","stamped"
   "harness-cli.sh","card:","tool","tested","keep",1,227,"tested","own"
   "harness-contract-install.sh","harness-contract-install.sh — every harness reads ONE contract, and an update keeps it true.","tool","wired","keep",1,81,"unproven","own"
   "harness-extensions-install.sh","harness-extensions-install.sh — every harness gets the house's extensions and packages, on install AND on update.","tool","wired","keep",16,643,"unproven","own"
   "harness-kind.sh","harness-kind.sh — which adapter seats a worker kind, when the kind's name is the operator's own.","tool","wired","keep",6,95,"unproven","own"
   "helm-identity.sh","helm-identity.sh — WHO holds this helm, WHAT it is for, WHICH machine and fleet it","tool","wired","keep",6,145,"unproven","own"
-  "herdr-agents.py","'''herdr-agents.py — list the agents standing in this herdr session, as TOON.","tool","wired","keep",20,263,"unproven","stamped"
+  "herdr-agents.py","'''herdr-agents.py — list the agents standing in this herdr session, as TOON.","tool","wired","keep",21,263,"unproven","stamped"
   "herdr-editor.py","'''herdr-editor.py — read the INPUT BOX of an agent's pane, and say what is in it.","tool","wired","keep",3,184,"unproven","own"
   "herdr-ensure.sh","herdr-ensure.sh — Þjazi: guarantee the terminal backend Ymir needs.","tool","wired","keep",4,106,"unproven","own"
-  "herdr-run.sh","herdr-run.sh — raise an Eindri in herdr, by the grain that fits the errand.","tool","tested","keep",26,945,"tested","own"
+  "herdr-run.sh","herdr-run.sh — raise an Eindri in herdr, by the grain that fits the errand.","tool","tested","keep",27,1034,"tested","own"
   "herdr-unit-lib.sh","herdr-unit-lib.sh — the ONE text of the herdr server's user unit, for every door that seats it","lib","wired","keep",2,24,"unproven","-"
   "herdr.py","'''herdr as a backend — the first one, and the shape the second is measured against.'''","tool","wired","keep",0,122,"unproven","-"
   "hermes-seat.sh","hermes-seat.sh — a one-line launcher: the Hermes seat is src/ymir_runtime/hermes/seat.py (plan 317 slices 2–3).","tool","wired","keep",3,5,"unproven","forwards"
@@ -83,11 +83,11 @@ bin[101]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "runtime-root.sh","runtime-root.sh — the ONE door to the runtime a root agent loads, and the ward over every root config.","tool","wired","keep",8,106,"unproven","own"
   "runtime-roots.py","defaults-guard: prose-only — $YMIR_HOME appears here only in help, messages or fixtures; nothing here resolves the home","tool","wired","keep",4,300,"unproven","own"
   "sdk-tui-launcher.sh","sdk-tui-launcher.sh — the ONE launch door for the `sdk-tui` adapter, as opencode-launcher.sh is OpenCode's.","tool","wired","keep",5,240,"unproven","own"
-  "seat-adopt.sh","seat-adopt.sh — a late boot is still a seat.","tool","wired","keep",2,129,"unproven","own"
-  "seat-audit.sh","seat-audit.sh — one line per agent pane: is its work safe, landed, and correct?","tool","wired","keep",4,403,"unproven","own"
+  "seat-adopt.sh","seat-adopt.sh — a late boot is still a seat.","tool","wired","keep",2,142,"unproven","own"
+  "seat-audit.sh","seat-audit.sh — one line per agent pane: is its work safe, landed, and correct?","tool","wired","keep",4,416,"unproven","own"
   "seat-find.sh","seat-find.sh — find the agent by its WORK, not by its tab title.","tool","wired","keep",1,130,"unproven","own"
   "seat-prove.sh","seat-prove.sh — a spawn is not a seat until the agent list shows it.","tool","tested","keep",5,110,"tested","own"
-  "seat-reap.sh","seat-reap.sh — the hand that closes a finished seat.","tool","wired","keep",20,1169,"unproven","own"
+  "seat-reap.sh","seat-reap.sh — the hand that closes a finished seat.","tool","wired","keep",23,1217,"unproven","own"
   "seat-surface.sh","seat-surface.sh — render THIS seat's own name into the AGENTS.md every harness reads.","tool","tested","keep",8,286,"tested","own"
   "seat-wake.sh","seat-wake.sh — the seat's word to the ARM, not to a desktop.","tool","wired","keep",3,85,"unproven","stamped"
   "seat-wire.sh","seat-wire.sh — one seat speaks into another seat's live pane, and says who it is.","tool","wired","keep",2,395,"unproven","own"
@@ -110,6 +110,7 @@ bin[101]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_ext_home_pinned.py","'''test_ext_home_pinned.py — with a pinned runtime serving, a worktree with no extension tree of its own is","tool","wired","keep",0,47,"unproven","-"
   "test_harness_cli.sh","test_harness_cli.sh — bin/seat/harness-cli.sh against scratch descriptors and stand-in harness binaries:","tool","tested","keep",1,73,"tested","-"
   "test_herdr_editor.sh","test_herdr_editor.sh — the input-box reader, judged on the two shapes the hall actually draws.","tool","wired","keep",1,123,"unproven","-"
+  "test_herdr_outside_pane.sh","test_herdr_outside_pane.sh — a hall that runs as a service (never inside a herdr pane) can still seat a worker","tool","wired","keep",0,53,"unproven","-"
   "test_lock_ask.sh","The ward for bin/seat/lock-ask.sh — a read-only agent asks the lock owner, and only the","tool","wired","keep",0,155,"unproven","-"
   "test_pending_detail.sh","test_pending_detail.sh — pending.sh --json carries what a window needs to ANSWER an item (plan 406 §3.8):","tool","wired","keep",0,45,"unproven","-"
   "test_pi_door.sh","The ward for bin/seat/pi-door.sh — one extension home for a seat started by hand.","tool","wired","keep",0,146,"unproven","-"
@@ -117,13 +118,14 @@ bin[101]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_pi_loads_the_pin.sh","The ward for 'pi loads the pin': every harness binder points at the pinned runtime whichever","tool","wired","keep",0,45,"unproven","-"
   "test_rank.sh","The ward for bin/seat/rank.sh — the hall's ranking transport.","tool","wired","keep",0,56,"unproven","-"
   "test_roots_load_the_runtime.sh","The ward for plan 248 P2 + P3 — every root agent loads the PINNED runtime, never a working tree, and pi's","tool","wired","keep",0,262,"unproven","-"
-  "test_seat_audit.sh","The ward for 'the audit says, in one line, whether a seat's work can be let go'","tool","wired","keep",0,190,"unproven","-"
+  "test_seat_audit.sh","The ward for 'the audit says, in one line, whether a seat's work can be let go'","tool","wired","keep",0,192,"unproven","-"
   "test_seat_find.sh","test_seat_find.sh — the finder names the pane whose WORK printed the words, and nothing else.","tool","wired","keep",1,115,"unproven","-"
   "test_seat_launch_and_names.sh","test_seat_launch_and_names.sh — what a seat is launched with, and what it is called.","tool","wired","keep",0,88,"unproven","-"
-  "test_seat_reap.sh","The ward for 'the arm closes finished Eindri seats' (2026-11-10).","tool","tested","keep",1,362,"tested","-"
+  "test_seat_reap.sh","The ward for 'the arm closes finished Eindri seats' (2026-11-10).","tool","tested","keep",1,375,"tested","-"
   "test_seat_reap_one_digest_hook.sh","test_seat_reap_one_digest_hook.sh — seat-reap accepts the house's one digest hook (plan 369 item 6).","tool","wired","keep",0,75,"unproven","-"
-  "test_seat_reap_tabs.sh","The ward for 'the reaper sees hand-seated tabs, not only `eindri-*` workspaces'","tool","wired","keep",0,189,"unproven","-"
+  "test_seat_reap_tabs.sh","The ward for 'the reaper sees hand-seated tabs, not only `eindri-*` workspaces'","tool","wired","keep",0,191,"unproven","-"
   "test_valknut_worktree_seal.sh","A worktree made on ANY road carries no second extension home, and --check says so (plan 405, F5).","tool","wired","keep",0,91,"unproven","-"
+  "test_worker_scope_reap.sh","test_worker_scope_reap.sh — a worker stands in its own scope under the build ceiling, and what it leaves dies","tool","wired","keep",0,229,"unproven","-"
   "test_worth_a_smith.sh","test_worth_a_smith.sh — a short question is answered in hand; a long brief that quotes one is seated; and a","tool","wired","keep",1,27,"unproven","-"
   "valknut-load.sh","valknut-load.sh — Valknut, the knot that binds the repo distro into each tool's","tool","tested","keep",17,986,"tested","own"
   "verify-seat.sh","verify-seat.sh — is this seat actually whole?","tool","tested","keep",3,177,"tested","own"
@@ -131,8 +133,8 @@ bin[101]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "whose-tree.sh","whose-tree.sh — whose code am I standing in?","tool","wired","keep",0,120,"unproven","stamped"
   "ymir-mcp.py","'''ymir-mcp.py (seat copy) — a thin pointer, kept because files are moved, never deleted (Rule 11).","tool","tested","migrate → src/ymir_runtime/sessions/mcp.py",21,13,"forward","forwards"
 
-**Tally.** verdict: wired=87, tested=14
+**Tally.** verdict: wired=89, tested=14
 
-**Tally.** disposition: keep=97, migrate → src/ymir_runtime/backend.py=1, migrate → src/ymir_runtime/dispatch/resolve.py=1, migrate → src/ymir_runtime/claude_seat.py=1, migrate → src/ymir_runtime/sessions/mcp.py=1
+**Tally.** disposition: keep=99, migrate → src/ymir_runtime/backend.py=1, migrate → src/ymir_runtime/dispatch/resolve.py=1, migrate → src/ymir_runtime/claude_seat.py=1, migrate → src/ymir_runtime/sessions/mcp.py=1
 
-**Tally.** state: unproven=85, tested=13, -=2, forward=1
+**Tally.** state: unproven=87, tested=13, -=2, forward=1

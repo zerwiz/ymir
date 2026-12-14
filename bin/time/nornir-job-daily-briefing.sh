@@ -37,7 +37,14 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="${BROKK_ROOT_OVERRIDE:-$(CDPATH='' cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do [ "$PWD" = / ] && break; cd ..; done; pwd)}"
 BROKK_HOME="${BROKK_HOME:-$ROOT}"
-STATE="${BROKK_STATE_OVERRIDE:-$BROKK_HOME/state}"
+STATE="${BROKK_STATE_OVERRIDE:-}"
+# The job's state is the home's (2026-12-14): run from the pin with no override, BROKK_HOME is the release and its
+# state/ a frozen scratch. Override → the home's state (bin/vault/hoard-lib.sh) → the tree's.
+if [ -z "$STATE" ] && ! declare -f hoard_state_dir >/dev/null 2>&1 && [ -r "$ROOT/bin/vault/hoard-lib.sh" ]; then
+  . "$ROOT/bin/vault/hoard-lib.sh" 2>/dev/null || true
+fi
+if [ -z "$STATE" ] && declare -f hoard_state_dir >/dev/null 2>&1; then hoard_state_dir STATE 2>/dev/null || STATE=""; fi
+STATE="${STATE:-$BROKK_HOME/state}"
 DATA="${BROKK_DATA_OVERRIDE:-$BROKK_HOME/data}"
 # shellcheck source=bin/records/runes-append.sh
 . "$SCRIPT_DIR/../records/runes-append.sh"
