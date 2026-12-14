@@ -641,26 +641,31 @@ export default function (pi: ExtensionAPI) {
     // delivered as a `steer` — after the current tool calls, not after the whole turn — and
     // the window is told at once. Reports alone still wait for the turn boundary.
     const people = peopleWaiting();
-    const urgent = people.voice > 0 || people.ask > 0;
-    const shape = `voice ${people.voice} · ask ${people.ask} · report ${people.report}`;
+    // PLAN 344: a CRITICAL alarm steers too. Its class stays `report`; only the delivery changes.
+    const person = people.voice > 0 || people.ask > 0;
+    const urgent = person || people.critical > 0;
+    const shape =
+      `voice ${people.voice} · ask ${people.ask} · report ${people.report}` +
+      (people.critical > 0 ? ` · critical ${people.critical}` : "");
     if (urgent) {
       try {
-        lastUi?.notify?.(`Gná: ${shape} — a person is waiting in the wake queue`, "warning");
+        const why = person ? "a person is waiting in the wake queue" : "a CRITICAL alarm is in the wake queue";
+        lastUi?.notify?.(`Gná: ${shape} — ${why}`, "warning");
       } catch {
         // a notification is a courtesy; the steer below is the delivery
       }
     }
     const content = encodeRoddOperationalInput(
       "watcher",
-      `BROKK WATCHER WAKE${urgent ? ` (people first — ${shape})` : ""}: ${message}\n\nRun bin/time/saga-wake-drain.sh first and handle the queued wake. Watcher continuity is extension-owned.`,
+      `BROKK WATCHER WAKE${urgent ? ` (${person ? "people first" : "critical"} — ${shape})` : ""}: ${message}\n\nRun bin/time/saga-wake-drain.sh first and handle the queued wake. Watcher continuity is extension-owned.`,
     );
     await pi.sendUserMessage(content, { deliverAs: urgent ? "steer" : "followUp" });
   }
 
   // The drain's own read-only verb names the classes, so the extension keeps no second
   // classifier (plan 328): `saga-wake-drain.sh classes` → `voice=N ask=N report=N`.
-  function peopleWaiting(): { voice: number; ask: number; report: number } {
-    const none = { voice: 0, ask: 0, report: 0 };
+  function peopleWaiting(): { voice: number; ask: number; report: number; critical: number } {
+    const none = { voice: 0, ask: 0, report: 0, critical: 0 };
     try {
       const result = spawnSync("bash", [join(fmRoot, "bin", "time", "saga-wake-drain.sh"), "classes"], {
         cwd: fmRoot,
@@ -674,7 +679,7 @@ export default function (pi: ExtensionAPI) {
         const m = new RegExp(`(?:^|\\s)${name}=(\\d+)`).exec(row);
         return m ? Number(m[1]) : 0;
       };
-      return { voice: count("voice"), ask: count("ask"), report: count("report") };
+      return { voice: count("voice"), ask: count("ask"), report: count("report"), critical: count("critical") };
     } catch {
       return none;
     }
