@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { desktopHeaders } from '../services/api';
 import { voiceKeyAction } from '../services/voice-keys';
+import { openMic } from '../services/mic';
 
 type Phase = 'idle' | 'permission' | 'listening' | 'transcribing' | 'answering' | 'synthesizing' | 'ready' | 'stopped' | 'error';
 type Turn = { phase: Phase; transcript?: string; answer?: string; refused?: boolean; audio?: string; voice?: string; error?: string };
@@ -203,7 +204,7 @@ export function Skirnir() {
     setPhase('permission');
     try {
       if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw new Error('This browser lacks local audio recording. Use a current browser on the local address.');
-      const input = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      const input = await openMic();
       if (generation.current !== token) { input.getTracks().forEach((track) => track.stop()); return; }
       stream.current = input;
       const chunks: Blob[] = [];

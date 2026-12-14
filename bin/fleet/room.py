@@ -19,7 +19,7 @@ heavy job — a build, a test suite, a model load — needs more headroom than a
 
   name              light     heavy            what it reads
   free_cores        1         a quarter (>=2)  cores minus the 5-minute load: fewer free cores than this holds
-  temp_c            90        85               the hottest CPU sensor
+  temp_c            90        85               the hottest CPU sensor, averaged over the last 60 s
   gpu_temp_c        87        83               the hottest GPU
   mem_avail_pct     10        15               memory available, as a share of all memory
   swap_used_pct     60        60               swap in use, as a share of all swap — holds ONLY with memory pressure:

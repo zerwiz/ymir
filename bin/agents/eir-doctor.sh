@@ -168,7 +168,7 @@ surface_detail_skip() {
 }
 
 # Each surface: `s_<name>` = healthy? (exit 0), `f_<name>` = the repair.
-SURFACES=(floors tea seatpaths hooks renewal packaging herdr a2abridge agentroad hermes snotra voice council sessrumnir bilskirnir apps hnoss shells graphics well memory mail unitdrift powercap mcp browser huginn harness pidoor pirun claudehooks opencode arm armpin runtimepin roddhelm lock gates gatepack migrations hoard autoboot vault vaultkeys ward seats seatreap models nornir)
+SURFACES=(floors seatpaths hooks renewal packaging herdr a2abridge agentroad hermes snotra voice council sessrumnir bilskirnir apps hnoss shells graphics well memory mail unitdrift powercap mcp browser huginn harness pidoor pirun claudehooks opencode arm armpin runtimepin roddhelm lock gates gatepack migrations hoard autoboot vault vaultkeys ward seats seatreap models nornir headset containers projects tea)
 
 # ── the register (plan 278): config/surfaces.yaml names the surfaces, their roles and their risk class ──
 # The array above is the FALLBACK, kept until every seat carries the register. Without the register every
@@ -493,6 +493,30 @@ s_vaultkeys() {
   [ -r "$h/hodd/secrets/platform.env.age" ] || return 0
   "$r" --check --quiet >/dev/null 2>&1
 }
+# ── the house containers (plan 337): healthy = none unhealthy, DNS-broken or dead. No docker is a
+# clean pass. The mend is house-mend.py: owned containers only, once an hour, never during a call.
+s_containers() {
+  command -v "${YMIR_DOCKER:-docker}" >/dev/null 2>&1 || return 0
+  ! containers_broken | grep -q .
+}
+containers_broken() {
+  python3 "$SCRIPT_DIR/../ward/house_probe.py" --only containers --json 2>/dev/null | python3 -c '
+import json, sys
+for r in json.load(sys.stdin):
+    if r["kind"] in ("container_unhealthy", "container_dns"):
+        print(r["target"] + ": " + r["detail"].replace(chr(34), chr(39)))' 2>/dev/null
+}
+f_containers() { python3 "$SCRIPT_DIR/../ward/house-mend.py" mend; }
+# ── the project registry (plan 345.4). No registry is a clean pass; a forge that does not answer (exit 3)
+# is not a finding. The rows are the operator's: never mended here.
+s_projects() {
+  local h; h=""; ymir_home_root h 2>/dev/null || return 0
+  [ -r "$h/hodd/identity/projects.yaml" ] || return 0
+  "$SCRIPT_DIR/../records/project.sh" --audit --quiet >/dev/null 2>&1 || return 1
+  "$SCRIPT_DIR/../records/project.sh" --github >/dev/null 2>&1
+  [ $? != 1 ]
+}
+
 # ── Gná — the mail desk (:8494, plan 193 §14) ────────────────────────────────
 # Three named truths, and none of them may masquerade as another:
 #   ok            the desk answers /health AND declares an account
@@ -854,6 +878,9 @@ claudehooks_detail() {
 }
 # Nornir (plan 365): every job judged on the seat that owns it. Red only for LATE, FAILED, DOWN or DARK; a job
 # that runs elsewhere and ran fine is green. A host with no schedule owes nothing.
+# headset (plan 353): a Bluetooth headset stuck in headset mode with no call, or with no music profile at all.
+s_headset() { [ -x "$SCRIPT_DIR/../voice/headset.sh" ] || return 0; bash "$SCRIPT_DIR/../voice/headset.sh" check >/dev/null 2>&1; }
+f_headset() { bash "$SCRIPT_DIR/../voice/headset.sh" fix; }
 s_nornir() { [ -x "$SCRIPT_DIR/../time/nornir-status.sh" ] || return 0; bash "$SCRIPT_DIR/../time/nornir-status.sh" --json >/dev/null 2>&1; }
 nornir_detail() { bash "$SCRIPT_DIR/../time/nornir-status.sh" 2>/dev/null | awk -F'","' '/^  "(LATE|FAILED|DOWN|DARK)"/{n++; if(n<=2){gsub(/^  "/,"",$1); printf "%s %s — %s; ", $1, $4, $5}} /^needs:/{t=$0} END{print (n? t : "every job is where it should be")}' | cut -c1-240; }
 # The nightly pair (plan 350 C; the Allfather, 2026-11-22: "all users get Gróa running on a cron job every
@@ -991,8 +1018,18 @@ _gates_hook() {  # <result-var> — the pre-push hook git actually consults
   printf -v "${1:?}" '%s' "$hooks/pre-push"
 }
 _gates_shipped() { printf '%s' "$ROOT/.githooks/pre-push"; }
+# the SOURCE clone (where a person and the workers commit) is not the tree Eir runs from: the pin's green hooks said
+# nothing about it, and a clone with no hooksPath met no gate at all (P-0137).
+_source_clone() { printf '%s' "${YMIR_REPO:-$HOME/ymir}"; }
+_source_unhooked() {
+  local src; src="$(_source_clone)"
+  [ -d "$src/.git" ] && [ -r "$src/.githooks/pre-push" ] && ! [ "$src" -ef "$ROOT" ] || return 1
+  ! git -C "$src" config --get core.hooksPath >/dev/null 2>&1
+}
+_source_seat() { if _source_unhooked; then git -C "$(_source_clone)" config core.hooksPath .githooks; fi; }
 s_gates() {
   local h shipped hp
+  ! _source_unhooked || return 1
   shipped="$(_gates_shipped)"
   [ -r "$shipped" ] || return 0        # a tree that ships no hook owes none
   _gates_hook h || return 1
@@ -1007,12 +1044,14 @@ s_gates() {
   grep -q 'branch-current.sh' "$h" 2>/dev/null || return 1
 }
 f_gates() {
+  _source_seat || return 1
   bash "$SCRIPT_DIR/../gates/guards/fixes-guard.sh" --install >/dev/null 2>&1 || return 1
   s_gates
 }
 gates_detail() {
   local h shipped
   shipped="$(_gates_shipped)"
+  if _source_unhooked; then printf 'the source clone seats no git hooks, so nothing gates a commit there — bin/agents/eir-doctor.sh fix gates'; return 0; fi
   if ! _gates_hook h; then printf 'this checkout cannot name its hooks directory — git cannot answer here'; return 0; fi
   if [ ! -x "$h" ]; then printf 'no pre-push hook is installed at %s — bin/gates/guards/fixes-guard.sh --install' "${h#"$ROOT"/}"; return 0; fi
   if cmp -s "$h" "$shipped"; then printf 'the shipped pre-push hook is seated (%s) — the pushing worktree runs its own wards' "${h#"$ROOT"/}"; return 0; fi
@@ -1216,6 +1255,8 @@ detail() { # <name> -> the command that prints one short fact
     council)   printf '%s\n' "door_reason $SCRIPT_DIR/../pi/logretta-ensure.sh status" ;;
     vault)     printf '%s\n' "door_reason $SCRIPT_DIR/../vault/hnitbjorg-ensure.sh status" ;;
     vaultkeys) printf '%s\n' "$SCRIPT_DIR/../vault/vault-relock.sh --check 2>&1 | grep -E '\"(opens|identity|declared|undeclared|plain-text tracked|legacy key tracked)\"' | sed -E 's/^ *\"([^\"]*)\",\"([^\"]*)\".*/\\1: \\2/' | paste -sd';' - | cut -c1-240" ;;
+    containers) printf '%s\n' "containers_broken | head -3 | paste -sd';' - | grep . || echo 'no unhealthy or DNS-broken container'" ;;
+    projects)  printf '%s\n' "$SCRIPT_DIR/../records/project.sh --audit --quiet; $SCRIPT_DIR/../records/project.sh --github 2>/dev/null | grep '^  - ' | head -3 | tr -d '\"' | paste -sd';' -" ;;
     ward)      printf '%s\n' "door_reason $SCRIPT_DIR/../ward/security-audit.sh check" ;;
     hermes)    printf '%s\n' "have hermes && echo present || echo absent" ;;
     sessrumnir)printf '%s\n' "[ -d $APP_SESSRUMNIR/out ] && echo built || echo 'not built'" ;;
@@ -1235,6 +1276,7 @@ detail() { # <name> -> the command that prints one short fact
     claudehooks) printf '%s\n' claudehooks_detail ;;
     renewal)   printf '%s\n' renewal_detail ;;
     nornir)    printf '%s\n' nornir_detail ;;
+    headset)   printf '%s\n' "$SCRIPT_DIR/../voice/headset.sh check 2>&1 | head -2 | paste -sd';' -" ;;
     opencode)  printf '%s\n' "command -v opencode >/dev/null 2>&1 && $SCRIPT_DIR/../seat/opencode-launcher.sh check 2>&1 | sed -n '2p' | sed -E 's/^ *\"[a-z]+\",//; s/\"//g' || echo 'no opencode on this host'" ;;
     arm)       printf '%s\n' "$SCRIPT_DIR/../pi/syn-watch.sh status --detail 2>/dev/null | head -1 || echo 'arm door missing'" ;;
     armpin)    printf '%s\n' "$SCRIPT_DIR/../seat/armpin.sh --detail 2>/dev/null | head -1 || echo 'armpin door missing'" ;;
@@ -1277,6 +1319,7 @@ ok_text() {
 broken=0
 unconfigured=0
 OWED=""   # surface<TAB>risk, one per line: broken, and not mended by this run
+MENDED=""; FAILED=""   # for the ledger (plan 356): what this run mended and what it could not
 if [ "$ACTION" = "fix" ]; then
   for s in "${SURFACES[@]}"; do
     if [ -n "$FIX_ONLY" ]; then case " $FIX_ONLY " in *" $s "*) ;; *) continue ;; esac; fi
@@ -1292,10 +1335,12 @@ if [ "$ACTION" = "fix" ]; then
     fi
     if declare -F "f_$s" >/dev/null && "f_$s" >/dev/null 2>&1 && "s_$s" >/dev/null 2>&1; then
       printf 'eir: mended %s\n' "$s"
+      MENDED="$MENDED $s"
       # Every mend is a Runes entry (operational law 3); the line carries the surface and the class.
       [ "${YMIR_EIR_TEST:-}" = 1 ] || { [ -x "$SCRIPT_DIR/../records/runes-append.sh" ] && \
         "$SCRIPT_DIR/../records/runes-append.sh" eir mend --message "eir mended surface $s (risk $risk)" >/dev/null 2>&1; } || true
     else
+      FAILED="$FAILED $s"
       printf 'eir: could not mend %s (%s) — bin/agents/eir-doctor.sh fix %s, then read its row\n' "$s" "$risk" "$s" >&2
     fi
   done
@@ -1342,6 +1387,18 @@ for s in "${SURFACES[@]}"; do
   rows="${rows}  \"${s}\",\"${state}\",\"${d}\"\n"
   count=$((count+1))
 done
+
+# THE LEDGER (plan 356, Part 3): every surface of every run, appended in the home; a surface that breaks on a second
+# day in a week goes to the arm holder once. A test run writes it only when it asks (YMIR_EIR_LEDGER=1).
+if [ -n "${YMIR_HOME:-}" ] && { [ "${YMIR_EIR_TEST:-}" != 1 ] || [ "${YMIR_EIR_LEDGER:-}" = 1 ]; }; then
+  repeats="$(printf '%b' "$rows" | python3 "$SCRIPT_DIR/eir_ledger.py" record --mended "$MENDED" --failed "$FAILED" 2>/dev/null || true)"
+  if [ -n "$repeats" ]; then
+    printf '%s\n' "$repeats" >&2
+    [ "${YMIR_EIR_TEST:-}" = 1 ] || while IFS= read -r line; do
+      bash "$SCRIPT_DIR/../voice/rodd-arm.sh" tell --from "script eir" "$line" >/dev/null 2>&1 || true
+    done <<<"$repeats"
+  fi
+fi
 
 printf 'eir[1]{action,root,broken}:\n  "%s","%s",%s\n' "$ACTION" "$ROOT" "$broken"
 printf 'health[%d]{surface,state,detail}:\n' "$count"

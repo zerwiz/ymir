@@ -45,10 +45,10 @@ SAMPLE="${POWER_CAP_SAMPLE:-1}"
 RYZEN="${POWER_CAP_RYZENADJ:-ryzenadj}"
 UNIT_NAME=ymir-power-cap.service
 
-home_dir() {
+home_dir() {  # the home through the one resolver (bin/vault/hoard-lib.sh), never a guessed path
   local h=""
-  if [ -f "$ROOT/bin/vault/hoard-lib.sh" ]; then . "$ROOT/bin/vault/hoard-lib.sh" 2>/dev/null; ymir_home_root h 2>/dev/null || h=""; fi
-  printf '%s' "${h:-${YMIR_HOME:-$HOME/Documents/ymirhome}}"
+  . "$ROOT/bin/vault/hoard-lib.sh" 2>/dev/null && ymir_home_root h 2>/dev/null
+  printf '%s' "$h"
 }
 CONF="${POWER_CAP_CONFIG:-$(home_dir)/config/power-cap.yaml}"
 

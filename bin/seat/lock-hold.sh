@@ -40,6 +40,18 @@ _release() {
 }
 trap _release TERM INT HUP
 
+EVERY="${YMIR_LOCK_HOLD_SECS:-20}"
+gleipnir_lock_path LOCKFILE
+# Waiting on a live owner costs nothing (P-0029): the shell watches the pid and the lock file, and only asks the
+# engine again when one of them moves, or every fifteenth pass (a recycled pid, a zombie).
+wait_for_owner() {  # <owner-pid>
+  local i
+  for ((i = 0; i < 15; i++)); do
+    sleep "$EVERY"
+    kill -0 "$1" 2>/dev/null && [ "$(tr -d '[:space:]' 2>/dev/null <"$LOCKFILE")" = "$1" ] || return 0
+  done
+}
+
 printf 'lock-hold: %s holding the seat lock (pid %s)\n' "$WANT" "$$" >&2
 while :; do
   if gleipnir_lock_owned; then
@@ -50,6 +62,8 @@ while :; do
     # A live session holds it: that IS a primary. Wait, and take over when it ends.
     gleipnir_lock_owner o; gleipnir_lock_reap
     printf 'lock-hold: yielding to live owner %s\n' "${o:-?}" >&2
+    wait_for_owner "$o"
+    continue
   fi
-  sleep 20
+  sleep "$EVERY"
 done

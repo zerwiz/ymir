@@ -11,6 +11,7 @@ Telegram). IT NEVER KILLS. A signal that stays red is said once; one that clears
     box-watch.py read [--json]    the reading only, nothing kept, nothing sent
     box-watch.py check --dry-run  print the notices instead of sending them
     box-watch.py ledger [<name>]  the memory ledger's view: who holds what, the trend, and what is red or off
+    box-watch.py letter           the week in prose: most memory, most CPU, what grew, what is over budget
     box-watch.py budgets          every unit and app with its declared budget, or "no budget" (plan 409 §4.3)
 
 Signals (thresholds are the operator's, in <home>/config/box-watch.env; the defaults below are counsel):
@@ -31,7 +32,7 @@ every house program (matched by command line, config/house-programs.txt), unit a
     idle-burn BOX_IDLE_CPU_PCT=2 of a core or more averaged over BOX_IDLE_HOURS=1 (BOX_IDLE_EXEMPT names exceptions);
               HIGH only from BOX_IDLE_HIGH_PCT=5, under it MEDIUM (a record, no page)
     swap-held more in swap than in memory and at least BOX_SWAP_HELD_MB=200, for BOX_SWAP_HELD_MINUTES=60
-What the operator switched off (BOX_OFF, or <home>/state/desk-switches.json) is `off`, never red (plan 404).
+What the operator switched off (BOX_OFF, or the desk's own switch: desk_switch.py) is `off`, never red (plan 404).
 
 Why (2026-12-03, a dev box): two app launch loops and two self-matching helper shells made about 1,400
 processes a second for hours, load 16 to 20, 72 GB of swap, and nobody was told until the shell would not
@@ -362,11 +363,14 @@ def main(argv: list[str]) -> int:
         print(__doc__.split("\n")[0])
         return 0
     mode = argv[0] if argv and not argv[0].startswith("-") else "check"
-    if mode not in ("check", "read", "ledger", "budgets"):
-        print("usage: box-watch.py [check [--dry-run] | read [--json] | ledger [<name>] | budgets]", file=sys.stderr)
+    if mode not in ("check", "read", "ledger", "budgets", "letter"):
+        print("usage: box-watch.py [check [--dry-run] | read [--json] | ledger [<name>] | budgets | letter]", file=sys.stderr)
         return 2
     if mode == "budgets":
         print(box_ledger.budget_report())
+        return 0
+    if mode == "letter":
+        print(box_ledger.letter(home(), now()))
         return 0
     cfg = settings()
     if mode == "ledger":

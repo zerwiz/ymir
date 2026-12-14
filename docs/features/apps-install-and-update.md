@@ -54,7 +54,15 @@ To work on an app from your own checkout, set `YMIR_APP_<NAME>_DIR=/path/to/chec
 - **`built, waiting`**: you were in a call. Run `apps.sh update <app>` again afterwards.
 - **The app's service still runs the old copy**: run `bin/fleet/fleet-ensure.sh unit <service>` (for example `unit smidja`), then `systemctl --user restart <service>.service`.
 
+## A desktop app over a hall page
+
+Rödd and Bilskirnir can open the hall's live page in their own window, with a kept sign-in. Install the app as usual,
+then copy its `desktop.properties.example` to `~/.config/<app>/desktop.properties` and name the hall.
+
+On Ubuntu an Electron window needs one root step. The install line prints it, once for all apps.
+
 ## CHANGE LOG
 
 - **2026-11-19** — written with Slice 0 of the split: the apps home, the resolver, the door, the contract.
 - **2026-11-19** — appended: an install or update moves a Ymir-written service onto the app's home.
+- **2026-12-14** — kvasir (errand rodd-desktop-app): added the hall window and the sandbox step.

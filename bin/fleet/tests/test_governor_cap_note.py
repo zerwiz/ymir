@@ -106,11 +106,13 @@ class Measurement(unittest.TestCase):
 
         zone("intel-rapl-mmio:0", "package-0", "48000000", "130000000", None)
         real = zone("intel-rapl:0", "package-0", "35000000", "50000000", "1000000")
-        env = dict(os.environ, ROOM_SYS=sys_root, ROOM_SAMPLE_S="0.1", ROOM_SWAP_WINDOW_S="0.2")
+        # the bump lands mid-window: well after the measurer has read its first counter (a loaded seat can take
+        # over 50 ms just to start python), and well before the window closes
+        env = dict(os.environ, ROOM_SYS=sys_root, ROOM_SAMPLE_S="0.1", ROOM_SWAP_WINDOW_S="1.2")
         proc = subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "..", "room_measure.py")],
                                 stdout=subprocess.PIPE, text=True, env=env)
         import time
-        time.sleep(0.05)
+        time.sleep(0.6)
         open(os.path.join(real, "energy_uj"), "w").write("2000000")  # +1 J inside the window
         out, _ = proc.communicate(timeout=30)
         cap = json.loads(out)["power_cap"]

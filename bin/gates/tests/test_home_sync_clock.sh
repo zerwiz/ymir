@@ -40,5 +40,18 @@ echo y >>notes.md; echo c >>hodd/memory/runes_audit.md
 before=$(git rev-parse HEAD)
 clock; [ $? = 3 ]; check $? "a scratch file holds the clock (exit 3)"
 [ "$(git rev-parse HEAD)" = "$before" ]; check $? "nothing committed when held"
+# 3. 2026-12-14: a record written WHILE the pass runs (after its commit) is the next pass's, never a hold
+git checkout -q -- notes.md; clock
+mkdir -p "$T/bin"; REAL_GIT="$(command -v git)"
+cat >"$T/bin/git" <<STUB
+#!/usr/bin/env bash
+case " \$* " in *" fetch "*) echo late >>"$T/home/hodd/memory/runes_audit.md" ;; esac
+exec "$REAL_GIT" "\$@"
+STUB
+chmod +x "$T/bin/git"
+echo d >>hodd/memory/runes_audit.md
+PATH="$T/bin:$PATH" clock; check $? "a record written during the pass does not hold the clock"
+[ "$(git rev-list --count origin/main..HEAD)" = 0 ]; check $? "the earlier records were pushed"
+grep -q late hodd/memory/runes_audit.md; check $? "the late record was written (the test is real)"
 printf 'test_home_sync_clock: %s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" = 0 ]

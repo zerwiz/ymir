@@ -142,6 +142,16 @@ printf '#!/usr/bin/env bash\ncat >/dev/null\nexit 0\n' > "$GATE"
 branch eindri/e1 docs/e1.md "e1"
 GATHER_HOUSE= GATHER_FLEET= bash "$G" e1 >/dev/null 2>&1 && bad "a PR was opened with no house/fleet" || ok "no house/fleet is a refusal, never a guess"
 
+# ── a hook that stops a clean merge is not called a conflict (register P-0040) ──
+branch eindri/h1 docs/h1.md "h1"
+hooks="$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir)/hooks"; mkdir -p "$hooks"
+printf '#!/bin/sh\necho "hook: regenerate the index first"\nexit 1\n' >"$hooks/pre-merge-commit"; chmod +x "$hooks/pre-merge-commit"
+out="$(bash "$G" h1 --no-pr 2>&1)"; rc=$?
+rm -f "$hooks/pre-merge-commit"
+[ "$rc" = 3 ] && ok "a hook-stopped merge exits 3" || bad "a hook-stopped merge exited $rc: $out"
+case "$out" in *'conflict['*) bad "a clean merge stopped by a hook was called a conflict: $out" ;; *) ok "it is not called a conflict" ;; esac
+case "$out" in *"hook: regenerate the index first"*) ok "the hook's own words are shown" ;; *) bad "the hook's words are lost: $out" ;; esac
+
 # ── run from the pin: a release is never taken as the project (2026-12-14) ──
 # A release is a clone made to RUN: it carries .release-proved and none of the errand branches. Run from it
 # with no GATHER_REPO, the gather must find the project clone (here: the caller's own working tree), or refuse

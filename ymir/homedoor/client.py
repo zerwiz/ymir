@@ -316,7 +316,30 @@ class Seat:
             plan = self._plan(notes, new)
             notes["refreshing"] = plan
             self.save(notes)
-            return self._apply(notes, plan)
+            report = self._apply(notes, plan)
+            report["restored"] = self._restore_missing()
+            return report
+
+    def _restore_missing(self) -> list[str]:
+        """Under the lock. A tracked file missing on a seat is put back (Rule 11, P-0154).
+
+        A seat cannot ship a removal, so a file the heart still holds and this tree lacks was taken by
+        something local: a move by a migration or a retiring sweep, a cleanup that removed a folder.
+        Left alone it stayed gone for good. Only the missing file is written; whatever was made by the
+        move stays. Each restore is logged with its time, which is how the taker is found."""
+        gone = [p for p in self.repo.run("ls-files", "-z", "-d").stdout.decode().split("\0") if p]
+        if not gone:
+            return []
+        self.repo.run("checkout", "-q", "HEAD", "--pathspec-from-file=-", "--pathspec-file-nul",
+                      input="".join(f"{rel}\0" for rel in gone).encode())
+        notes = self.notes()
+        for rel in gone:
+            notes["held"].pop(rel, None)
+        self.save(notes)
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        with open(self.state / "restored.log", "a", encoding="utf-8") as log:
+            log.writelines(f"{stamp} {rel}\n" for rel in gone)
+        return gone
 
     def _plan(self, notes: dict, new: str) -> dict:
         """What the move from HEAD to the heart's head does to this seat's files."""

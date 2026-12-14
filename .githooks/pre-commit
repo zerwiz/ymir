@@ -15,6 +15,9 @@ root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
 [ -n "$root" ] || root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 [ -r "$root/bin/gates/guards/nda-guard.py" ] || exit 0
 
+# ── 0. a worker commits in its own worktree (P-0037) — asked before the weave writes anything ──
+[ ! -x "$root/bin/gates/guards/worker-checkout-guard.sh" ] || "$root/bin/gates/guards/worker-checkout-guard.sh" || exit 1
+
 # ── 1. the weave — CONVENIENCE, NOT THE LAW (plan 175 §3) ─────────────────────────────────────
 # Weave the documents this commit would otherwise leave stale, PRINT what was written, and stage
 # ONLY those files. A hook may write and stage a WOVEN file and nothing else: the list below is by

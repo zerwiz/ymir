@@ -271,7 +271,8 @@ class Pulse:
     """
 
     def __init__(self, sink, state: str, heartbeat_seconds: float = 60.0,
-                 poll_seconds: float = 60.0, snapshot=None, clock=time.time):
+                 poll_seconds: float = 60.0, snapshot=None, clock=time.time,
+                 house=None, house_seconds: float = 300.0):
         self.sink = sink
         self.state = state
         self.heartbeat_seconds = max(float(heartbeat_seconds or 0), 0.0)
@@ -281,6 +282,10 @@ class Pulse:
         self.last_beat = float("-inf")
         self.last_poll = float("-inf")
         self.seen: set[str] = set()
+        self.house = house
+        self.house_seconds = max(float(house_seconds or 0), 0.0)
+        self.last_house = float("-inf")
+        self.house_seen: set[tuple] = set()
 
     def beat(self) -> None:
         try:
@@ -304,8 +309,24 @@ class Pulse:
             self.sink(rows)
         self.last_poll = self.clock()
 
+    def watch_house(self) -> None:
+        """The disk and the containers (plan 337). A finding is said once while it stands."""
+        try:
+            rows = self.house()
+        except Exception as exc:  # a probe that fails must not stop the senses
+            print(f"garmr: the house probe failed: {exc}", file=sys.stderr)
+            rows = []
+        keys = {(r["kind"], r.get("target"), r.get("level"), r.get("ts")): r for r in rows}
+        fresh = [r for k, r in keys.items() if k not in self.house_seen]
+        self.house_seen = set(keys)
+        if fresh:
+            self.sink(fresh)
+        self.last_house = self.clock()
+
     def __call__(self) -> None:
         now = self.clock()
+        if self.house and now - self.last_house >= self.house_seconds:
+            self.watch_house()
         if now - self.last_poll >= self.poll_seconds:
             self.poll()
         if now - self.last_beat >= self.heartbeat_seconds:
@@ -461,6 +482,23 @@ def snapshot_listeners() -> list[dict]:
     return findings
 
 
+def house_findings() -> list[dict]:
+    """house_probe.py's findings, plus what Eir's restart could not mend."""
+    ward = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    if ward not in sys.path:
+        sys.path.insert(0, ward)
+    import house_probe
+    rows = house_probe.probe()
+    try:
+        with open(os.path.join(common.state_dir(), "mend.jsonl")) as handle:
+            recent = time.time() - 3600
+            if os.fstat(handle.fileno()).st_mtime >= recent:
+                rows += [json.loads(line) for line in handle.read().splitlines()[-20:] if line.strip()]
+    except (OSError, ValueError):
+        pass
+    return rows
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Garmr's senses")
     parser.add_argument("--once", action="store_true")
@@ -560,7 +598,9 @@ def main() -> int:
     # the follow loop, on their own clocks — never only when the audit log has a finding.
     pulse = Pulse(sink, common.state_dir(),
                   heartbeat_seconds=float(cfg["hound"].get("heartbeat_seconds", 60) or 60),
-                  poll_seconds=poll)
+                  poll_seconds=poll,
+                  house=house_findings,
+                  house_seconds=float(cfg["house"].get("poll_seconds", 300) or 300))
     while True:
         follow_audit(audit_path, sink, on_tick=pulse)
 

@@ -16,6 +16,7 @@
 #   utgard-box.sh new <name> [--repo P] [--ttl 4h] [--seal none|door|open]
 #                            [--port 3000] [--factory-port 4601] [--budget N]
 #                            [--lane L] [--model M] [--image T] [--label k=v]
+#                            [--isolation container|microvm]   # microvm: a kernel of its own (kata or gVisor)
 #                            [--no-harness]   (the agents are seated by default)
 #   utgard-box.sh list                               # the estate, with time left
 #   utgard-box.sh status <name>
@@ -24,7 +25,7 @@
 #   utgard-box.sh seal <name> <none|door|open>       # re-seal a running box
 #   utgard-box.sh pull <name> <path-in-box> [dest]   # bring the harvest home
 #   utgard-box.sh stop <name> | start <name>
-#   utgard-box.sh rm <name> [--keep-volume]
+#   utgard-box.sh rm <name> [--keep-volume|--discard]  # refuses while the box holds unpulled commits
 #   utgard-box.sh gc [--dry-run]                     # reclaim past-TTL boxes
 #   utgard-box.sh estate                             # every live box, both doors, who answers
 #   utgard-box.sh enter --all                        # the whole estate, one pane each
@@ -32,7 +33,7 @@
 #   utgard-box.sh harness <name> [--from DIR]        # seat the agents, skills, commands
 #   utgard-box.sh run <name> -- <command…>           # one command, inside
 #   utgard-box.sh revoke <name>                      # take the credential back now
-#   utgard-box.sh probe [--repo P]                   # prove the three laws
+#   utgard-box.sh probe [--repo P]                   # prove the laws; exit 1 when one is broken
 #   utgard-box.sh --version
 #
 # The three laws a box carries, and defence of each:
@@ -79,13 +80,14 @@ FACTORY_PORT="${UTGARD_BOX_FACTORY_PORT:-4601}"
 FACTORY_DIR="${UTGARD_BOX_FACTORY_DIR:-/box/factory}"
 BUDGET_DEFAULT="${UTGARD_BOX_BUDGET:-0}"
 
-usage() { sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; }
 
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 refuse() { printf 'refused: %s\n' "$*" >&2; exit 3; }
 
 # --- the engine, resolved once (Rule 07) --------------------------------------
 . "$SCRIPT_DIR/../fleet/ymir-platform.sh"
+. "$SCRIPT_DIR/utgard-lib.sh"
 ENGINE="$(ymir_container_engine)" || die "no container engine (docker/podman) reachable
 help: install Docker or Podman, or set YMIR_CONTAINER_ENGINE to the one you use"
 
@@ -315,7 +317,7 @@ cmd_new() {
   local name="" repo="" ttl_raw="4h" seal="door" port="3000" lane="" model="" model_req="" image="$TAG"
   local factory_port="$FACTORY_PORT" budget="$BUDGET_DEFAULT"
   local -a extra_labels=()
-  local want_harness=1
+  local want_harness=1 isolation=container runtime="" src="" src_label=""
   while [ $# -gt 0 ]; do case "$1" in
     --repo) repo=${2-}; shift 2 ;;
     --ttl) ttl_raw=${2-}; shift 2 ;;
@@ -328,6 +330,7 @@ cmd_new() {
     --budget) budget=${2-}; shift 2 ;;
     --label) extra_labels+=(--label "${2-}"); shift 2 ;;
     --no-harness) want_harness=0; shift ;;
+    --isolation) isolation=${2-}; shift 2 ;;
     -*) die "new: unknown flag $1" ;;
     *) name=$1; shift ;;
   esac; done
@@ -335,6 +338,15 @@ cmd_new() {
 help: utgard box new <name> [--repo P] [--seal none|door|open]"
   valid_name "$name" || die "new: '$name' is not a box name (letters, digits, . _ -; max 40)"
   case "$seal" in none|door|open) ;; *) die "new: --seal must be none, door or open" ;; esac
+  case "$isolation" in
+    container) ;;
+    microvm) runtime="$(utgard_microvm_runtime "$ENGINE")" || return 3 ;;
+    *) die "new: --isolation must be container or microvm" ;;
+  esac
+  if [ -n "$repo" ]; then
+    src="$(cd "$repo" 2>/dev/null && pwd)" || die "new: --repo not found: $repo"
+    git -C "$src" rev-parse --git-dir >/dev/null 2>&1 && src_label="$src"
+  fi
 
   local ttl
   ttl="$(ttl_seconds "$ttl_raw")" || die "new: --ttl wants 30m, 4h or 3600"
@@ -415,7 +427,12 @@ help: utgard box new $name --model <alias>   (see bin/model/catalog.sh)"
   "$ENGINE" volume inspect "$v" >/dev/null 2>&1 || "$ENGINE" volume create "$v" >/dev/null \
     || die "new: could not create volume $v"
 
+  local -a run_extra=(--label "ymir.utgard.isolation=$isolation")
+  [ -n "$runtime" ] && run_extra+=(--runtime "$runtime")
+  [ -n "$src_label" ] && run_extra+=(--label "ymir.utgard.repo=$src_label")
+
   if ! "$ENGINE" run -d --name "$c" \
+      "${run_extra[@]}" \
       "${net_args[@]}" "${port_args[@]}" "${env_args[@]}" \
       --label "ymir.utgard.box=$name" \
       --label "ymir.utgard.role=box" \
@@ -446,8 +463,6 @@ help: utgard box seal $name none   (a box with no road is still a box)"
   # Seed the work: a COPY, never a mount. The host tree is not exposed to the box
   # even read-only, so nothing inside can write home.
   if [ -n "$repo" ]; then
-    local src
-    src="$(cd "$repo" 2>/dev/null && pwd)" || die "new: --repo not found: $repo"
     "$ENGINE" cp "$src/." "$c:/box/work" >/dev/null 2>&1 \
       || die "new: could not seed /box/work from $src"
   fi
@@ -518,14 +533,15 @@ spend_of() {
 cmd_list() {
   local rows count
   rows="$("$ENGINE" ps -a --filter "label=ymir.utgard.role=box" \
-    --format '{{.Names}}\t{{.Status}}\t{{.Label "ymir.utgard.deadline"}}\t{{.Label "ymir.utgard.hostport"}}\t{{.Label "ymir.utgard.lane"}}\t{{.Label "ymir.utgard.budget"}}' 2>/dev/null)"
+    --format '{{.Names}}\t{{.Status}}\t{{.Label "ymir.utgard.deadline"}}\t{{.Label "ymir.utgard.hostport"}}\t{{.Label "ymir.utgard.lane"}}\t{{.Label "ymir.utgard.budget"}}\t{{.Label "ymir.utgard.isolation"}}' 2>/dev/null)"
   count=0
   [ -n "$rows" ] && count=$(printf '%s\n' "$rows" | grep -c . || true)
-  printf 'boxes[%s]{name,seal,state,left,app,lane,spend}:\n' "$count"
+  printf 'boxes[%s]{name,seal,state,left,app,lane,spend,isolation}:\n' "$count"
   [ -z "$rows" ] && return 0
   local t now_ c_name status seal deadline hostport lane left
   now_="$(now)"
-  while IFS=$'\t' read -r c_name status deadline hostport lane budget _rest; do
+  local budget isolation
+  while IFS=$'\t' read -r c_name status deadline hostport lane budget isolation _rest; do
     [ -n "$c_name" ] || continue
     t="${c_name#${PREFIX}-}"
     seal="$(seal_of "$c_name" "$t")"
@@ -537,7 +553,9 @@ cmd_list() {
     esac
     case "$status" in Up*) status="running" ;; *) status="stopped" ;; esac
     case "$hostport" in ''|-|null) hostport="-" ;; *) hostport="http://127.0.0.1:$hostport" ;; esac
-    printf '  "%s","%s","%s","%s","%s","%s"\n' "$t" "$seal" "$status" "$left" "$hostport" "${lane:--}"
+    case "$budget" in ''|-|null) budget=0 ;; esac
+    printf '  "%s","%s","%s","%s","%s","%s","%s","%s"\n' "$t" "$seal" "$status" "$left" "$hostport" "${lane:--}" \
+      "$(spend_of "$t")/$budget" "${isolation:-container}"
   done <<EOF
 $rows
 EOF
@@ -561,10 +579,12 @@ cmd_status() {
   left=$(( ${deadline:-0} - $(now) ))
   [ "$left" -lt 0 ] && left=0
   local budget; budget="$(label "$c" ymir.utgard.budget)"; case "$budget" in ''|-|null) budget=0 ;; esac
-  printf 'box[9]{name,state,seal,model,app,factory,spend,left_s,ttl_s}:\n'
-  printf '  "%s","%s","%s","%s","%s","%s","%s","%s","%s"\n' \
+  local isolation; isolation="$(label "$c" ymir.utgard.isolation)"
+  case "$isolation" in ''|-|null) isolation=container ;; esac
+  printf 'box[10]{name,state,seal,model,app,factory,spend,left_s,ttl_s,isolation}:\n'
+  printf '  "%s","%s","%s","%s","%s","%s","%s","%s","%s","%s"\n' \
     "$name" "$state" "$seal" "$model" "$(url_of "$name")" "$(factory_url_of "$name")" \
-    "$(spend_of "$name")/$budget" "$left" "${ttl:-0}"
+    "$(spend_of "$name")/$budget" "$left" "${ttl:-0}" "$isolation"
   [ "${lane:--}" = "-" ] || printf 'lane: %s\n' "$lane"
   "$ENGINE" exec "$c" bash -lc 'printf "inside: home=%s user=%s cwd=%s\n" "$HOME" "$(id -un)" "$PWD"' 2>/dev/null || true
 }
@@ -792,6 +812,11 @@ cmd_pull() {
   [ -n "$dest" ] || dest="."
   mkdir -p "$dest" || die "pull: cannot make $dest"
   "$ENGINE" cp "$c:$inner" "$dest" >/dev/null 2>&1 || die "pull: nothing at $inner in box $name"
+  # A pull of the whole work tree brings its commits home: remember which, so rm does not guard them.
+  case "${inner%/}" in
+    /box|/box/work) "$ENGINE" exec "$c" bash -lc '# utgard-pulled
+      [ -e /box/work/.git ] && git -c safe.directory=/box/work -C /box/work rev-list --no-walk --all HEAD > /box/.utgard-pulled' >/dev/null 2>&1 || true ;;
+  esac
   printf 'box[2]{name,from,to}:\n  "%s","%s","%s"\n' "$name" "$inner" "$dest"
 }
 
@@ -814,12 +839,54 @@ cmd_start() {
   printf 'box[2]{name,state,seal}:\n  "%s","running","%s"\n' "$name" "$seal"
 }
 
+# A box holds work until it is home (plan 402 phase 6): a commit that is in the box's repository, is not in the
+# repository it was seeded from and was not pulled is the only copy. What cannot be read is not proven empty.
+# Returns 3 and says why; 0 when the box may go.
+guard_unpulled() {
+  local name="$1" c repo out sha held="" n=0
+  c="$(cname "$name")"
+  exists "$c" || return 0
+  if ! running "$c"; then
+    "$ENGINE" cp "$c:/box/work/.git/HEAD" - >/dev/null 2>&1 || return 0
+    printf 'refused: box %s is stopped and holds a repository whose commits cannot be read\nhelp: utgard box start %s, or utgard box rm %s --discard to destroy it\n' "$name" "$name" "$name" >&2
+    return 3
+  fi
+  if ! out="$("$ENGINE" exec "$c" bash -lc '# utgard-commits
+      [ -e /box/work/.git ] || exit 0
+      git -c safe.directory=/box/work -C /box/work rev-list --no-walk --all HEAD || exit 1
+      sed "s/^/pulled /" /box/.utgard-pulled 2>/dev/null; true' 2>/dev/null)"; then
+    printf 'refused: the commits of box %s could not be read, so they are not known to be home\nhelp: utgard box rm %s --discard to destroy it\n' "$name" "$name" >&2
+    return 3
+  fi
+  repo="$(label "$c" ymir.utgard.repo)"
+  case "$repo" in -|null|'<no value>') repo="" ;; esac
+  # The box is untrusted: only a full hex object name ever reaches git on this side.
+  while read -r sha; do
+    case "$sha" in ''|*[!0-9a-f]*) continue ;; esac
+    printf '%s\n' "$out" | grep -qx "pulled $sha" && continue
+    [ -n "$repo" ] && git -C "$repo" cat-file -e "${sha}^{commit}" 2>/dev/null && continue
+    n=$(( n + 1 )); [ "$n" -le 5 ] && held="$held $sha"
+  done <<HELD
+$out
+HELD
+  [ "$n" = 0 ] && return 0
+  printf 'refused: box %s holds %s commit(s) nobody has pulled home:%s\nhelp: utgard box pull %s /box/work <dest>, or utgard box rm %s --discard to destroy them\n' \
+    "$name" "$n" "$held" "$name" "$name" >&2
+  return 3
+}
+
 cmd_rm() {
-  local name="${1-}" keep_volume=0
-  shift || true
-  [ "${1-}" = "--keep-volume" ] && keep_volume=1
+  local name="" keep_volume=0 discard=0
+  while [ $# -gt 0 ]; do case "$1" in
+    --keep-volume) keep_volume=1; shift ;;
+    --discard) discard=1; shift ;;
+    -*) die "rm: unknown flag $1" ;;
+    *) name=$1; shift ;;
+  esac; done
   [ -n "$name" ] || die "rm: which box?"
   local c v n; c="$(cname "$name")"; v="$(vname "$name")"; n="$(nname "$name")"
+  # A kept volume keeps the commits; only destroying them needs the guard.
+  [ "$discard" = 1 ] || [ "$keep_volume" = 1 ] || guard_unpulled "$name" || return 3
   stop_door "$name"
   "$ENGINE" rm -f "$c" >/dev/null 2>&1 || true
   "$ENGINE" network rm "$n" >/dev/null 2>&1 || true
@@ -844,7 +911,10 @@ cmd_gc() {
     if [ "$dry" = 1 ]; then
       printf 'gc: would reclaim %s (expired %ss ago)\n' "$name" "$(( -left ))"
     else
-      cmd_rm "$name" >/dev/null
+      if ! cmd_rm "$name" >/dev/null; then
+        printf 'gc: kept %s — it holds work that is not home\n' "$name"
+        continue
+      fi
       printf 'gc: reclaimed %s\n' "$name"
     fi
     reclaimed=$(( reclaimed + 1 ))
@@ -870,7 +940,7 @@ cmd_probe() {
   user="$("$ENGINE" exec "$c" bash -lc 'id -un' 2>/dev/null)"
   rail_code="$("$ENGINE" exec "$c" bash -lc 'curl -s -m 20 -o /tmp/rail.out -w "%{http_code}" "$OPENAI_BASE_URL/models"' 2>/dev/null)"
   rail_body="$("$ENGINE" exec "$c" bash -lc 'head -c 120 /tmp/rail.out 2>/dev/null' 2>/dev/null)"
-  outside_code="$("$ENGINE" exec "$c" bash -lc 'curl -s -m 8 -o /tmp/out.out -w "%{http_code}" https://example.com || echo 000' 2>/dev/null)"
+  outside_code="$("$ENGINE" exec "$c" bash -lc 'curl -s -m 8 -o /tmp/out.out -w "%{http_code}" https://example.com || true' 2>/dev/null)"
   outside_body="$("$ENGINE" exec "$c" bash -lc 'head -c 120 /tmp/out.out 2>/dev/null' 2>/dev/null)"
   local vault_in_box
   vault_in_box="$("$ENGINE" exec "$c" bash -lc 'ls "$HOME/Documents" 2>/dev/null | wc -l' 2>/dev/null)"
@@ -886,7 +956,31 @@ cmd_probe() {
        esac ;;
   esac
 
-  printf 'probe[5]{law,measure,verdict}:\n'
+  # One answer from inside, ending in "ok": no answer at all is never a pass.
+  local leaks ssh_m="none" ssh_v=PASS sock_m="none" sock_v=PASS
+  leaks="$("$ENGINE" exec "$c" bash -lc '# utgard-leaks
+    [ -n "${SSH_AUTH_SOCK:-}" ] && echo ssh-agent
+    for s in /tmp/ssh-*/agent.*; do [ -S "$s" ] && echo ssh-agent; done
+    for s in /var/run/docker.sock /run/docker.sock /run/podman/podman.sock; do [ -e "$s" ] && echo engine-socket; done
+    echo ok' 2>/dev/null)"
+  case "$leaks" in *ok*) ;; *) ssh_m="the box did not answer"; ssh_v=FAIL; sock_m="the box did not answer"; sock_v=FAIL ;; esac
+  case "$leaks" in *ssh-agent*) ssh_m="SSH_AUTH_SOCK or an agent socket is inside"; ssh_v=FAIL ;; esac
+  case "$leaks" in *engine-socket*) sock_m="an engine socket is inside"; sock_v=FAIL ;; esac
+  # A host MCP server is reached through a mounted path or the host's own address; the box has neither.
+  local mounts hosts_in mcp_m="no host path, no host gateway" mcp_v=PASS leaked="" m
+  if mounts="$("$ENGINE" inspect --format '{{range .Mounts}}{{.Type}}:{{.Source}} {{end}}' "$c" 2>/dev/null)" \
+     && hosts_in="$("$ENGINE" inspect --format '{{range .HostConfig.ExtraHosts}}{{.}} {{end}}' "$c" 2>/dev/null)"; then
+    for m in $mounts; do case "$m" in bind:*) leaked="$leaked $m" ;; esac; done
+    for m in $hosts_in; do leaked="$leaked $m"; done
+    [ -z "$leaked" ] || { mcp_m="a host path or the host gateway is inside:$leaked"; mcp_v=FAIL; }
+  else
+    mcp_m="the engine did not answer"; mcp_v=FAIL
+  fi
+  local key_in; key_in="$("$ENGINE" exec "$c" bash -lc 'printf "%s" "$OPENAI_API_KEY"' 2>/dev/null)"
+
+  local report
+  report="$(
+  printf 'probe[7]{law,measure,verdict}:\n'
   printf '  "no host home","HOME=%s user=%s vault_visible=%s","%s"\n' \
     "$home" "$user" "${vault_in_box:-0}" \
     "$([ "${vault_in_box:-1}" = 0 ] && echo PASS || echo FAIL)"
@@ -895,12 +989,17 @@ cmd_probe() {
     "$([ "${rail_code:-000}" = 000 ] && echo FAIL || echo PASS)"
   printf '  "no other road","example.com %s %s","%s"\n' \
     "${outside_code:-000}" "$(printf '%s' "$outside_body" | tr -d '\n' | cut -c1-40)" "$outside_verdict"
-  printf '  "no credential in the box","OPENAI_API_KEY=%s"\n' \
-    "$("$ENGINE" exec "$c" bash -lc 'printf "%s" "$OPENAI_API_KEY"' 2>/dev/null)"
-  cmd_rm "$name" >/dev/null
+  printf '  "no credential in the box","OPENAI_API_KEY=%s","%s"\n' "$key_in" "$([ "$key_in" = door ] && echo PASS || echo FAIL)"
+  printf '  "no ssh agent","%s","%s"\n' "$ssh_m" "$ssh_v"
+  printf '  "no engine socket","%s","%s"\n' "$sock_m" "$sock_v"
+  printf '  "no host mcp","%s","%s"\n' "$mcp_m" "$mcp_v"
+  )"
+  printf '%s\n' "$report"
+  cmd_rm "$name" --discard >/dev/null
   printf 'probe[1]{hold,note}:\n  "%s","%s"\n' "" \
     "a probe that left a box behind is a probe that lied"
   [ "${rail_code:-000}" = 000 ] && rail_road_remedy
+  case "$report" in *'"FAIL"'*) return 1 ;; esac
   return 0
 }
 

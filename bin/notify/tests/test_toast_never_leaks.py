@@ -84,14 +84,17 @@ class NeverLeaks(Case):
         self.assertEqual(self.toasts(), "", "a test reached the desktop")
 
     def test_the_door_refuses_and_says_why(self):
-        r = self.run_door("toast", "--title", "one draft")
+        r = self.run_door("toast", "--title", "one draft", "--target", f"file:{self.doc}")
         self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
         self.assertIn("refused", r.stderr)
         self.assertEqual(self.toasts(), "")
 
     def test_the_door_says_yes_only_when_allowed(self):
-        r = self.run_door("toast", "--title", "allowed", YMIR_NOTIFY_ALLOW_TOAST="1")
+        # every notification opens its app: a toast with nothing to open is refused, so this one has a
+        # target, and a clickable toast is shown by its detached waiter, so the proof waits for it
+        r = self.run_door("toast", "--title", "allowed", "--target", f"file:{self.doc}", YMIR_NOTIFY_ALLOW_TOAST="1")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.wait_for(self.log, 10)
         self.assertIn("allowed", self.toasts())
 
     def test_a_test_never_posts_to_the_real_bot_api(self):

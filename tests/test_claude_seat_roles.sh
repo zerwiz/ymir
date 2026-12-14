@@ -249,6 +249,15 @@ printf '%s' "$shape" | grep -q 'claude-judge.settings.json' \
 shape="$(ROOT="$ROOT" HARNESS=claude MODEL=opus SEAT_ROLE= bash -c "shell_quote() { printf \"'%s'\" \"\$1\"; }; $fn; build_launch_command /d/brief.md" 2>&1)"
 printf '%s' "$shape" | grep -q 'claude-worker.settings.json' \
   && ok "einherjar-spawn.sh's claude launch carries the worker's profile with no role" || bad "einherjar claude shape: $shape"
+# P-0122/P-0125: the liveness check reads a claude without `--permission-mode dontAsk` as a seat that lost its
+# permissions, and under acceptEdits an unlisted tool opens a dialog nobody answers. Every launch road says dontAsk.
+printf '%s' "$shape" | grep -q -- '--permission-mode dontAsk --settings' \
+  && ok "einherjar-spawn.sh seats claude in dontAsk, the mode the liveness check asks for" || bad "einherjar claude mode: $shape"
+ST="$(mktemp -d)"
+shape="$(ROOT="$ROOT" HARNESS=claude MODEL=opus SEAT_ROLE=forseti STATE="$ST" ID=j1 WT="$ST" bash -c "shell_quote() { printf \"'%s'\" \"\$1\"; }; $fn; build_launch_command /d/brief.md" 2>&1)"
+grep -q 'judge-merge.sh' "$ST/eindri-briefs/j1.claude-settings.json" 2>/dev/null && printf '%s' "$shape" | grep -q 'j1.claude-settings.json' \
+  && ok "the seat's own settings file carries the role, so a revive restarts a judge as a judge" || bad "settings file for the revive: $shape"
+rm -rf "$ST"
 grep -q '^SEAT_ROLE=$' "$ROOT/bin/agents/einherjar-spawn.sh" && ! grep -q 'export YMIR_SEAT_ROLE' "$ROOT/bin/agents/einherjar-spawn.sh" \
   && ok "einherjar-spawn.sh neither inherits nor exports a role" || bad "einherjar-spawn.sh inherits or exports YMIR_SEAT_ROLE"
 grep -q "printf 'role=%s" "$ROOT/bin/agents/einherjar-spawn.sh" && grep -q 'SEAT_ROLE=$(meta_value "$META" role)' "$ROOT/bin/agents/einherjar-spawn.sh" \

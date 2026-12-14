@@ -13,7 +13,8 @@
 #   ack <id> --force  drop an id never printed whole; writes one runes line naming the caller
 #   start    the session start's drain: present, write the ledger, ack what it SHOWED, report what was owed
 #   --full   every line, uncollapsed (still in class order) — how a collapsed report is opened
-#   classes  one machine row, `voice=N ask=N report=N`, read-only (the arm extension asks it)
+#   classes  one machine row, `voice=N ask=N report=N`, plus ` critical=N` when a CRITICAL notice waits
+#            (plan 344), read-only (the arm extension asks it)
 #
 # PRESENTED IS NOT READ (plan 425). An ack consumes only what was printed WHOLE: a wake longer than
 # SAGA_DRAIN_WHOLE_MAX (400) characters is printed as its first part with its id and is NOT marked; a
@@ -56,6 +57,8 @@ QUEUE="$STATE/.wake-queue"
 # that reads only one lets strikes hide in the other. Combine them here.
 . "$SCRIPT_DIR/sol-lib.sh"
 FMQ="$SCRIPT_DIR/../../state/procevent/.wake-queue"
+# where the classifier finds the voice proof: the reader of bin/voice/voice_word.py and the state it was filed in
+export WAKE_STATE="$STATE" WAKE_VOICE_DIR="$SCRIPT_DIR/../voice"
 
 # ── the classes (plan 328) ───────────────────────────────────────────────────────
 # One reader for every line shape the queue holds: a trailing `class=<c>` field written by
@@ -69,7 +72,24 @@ WAKE_ORDER_PY='
 import os, re, sys
 CLASS_TAIL = re.compile(r"\tclass=(voice|ask|report)\s*$")
 STAMP = re.compile(r"^\d{4}-\d\d-\d\d \d\d:\d\d[^—]*—\s*")
-AGENT = re.compile(r"^(agent|eindri|Eindri|seat)\s|^w[A-Za-z0-9]*[-:]p\d")
+AGENT = re.compile(r"^(agent|eindri|Eindri|seat|script)\s|^w[A-Za-z0-9]*[-:]p\d")
+sys.path.insert(0, os.environ.get("WAKE_VOICE_DIR", ""))
+try:
+    import voice_word
+except ImportError:
+    voice_word = None
+SENDER = "Rödd (the voice) to the arm holder: "
+def voice(line):
+    # Rödd is his voice only with her seat s proof on file; the line s own words prove nothing
+    if voice_word is None:
+        return None, line.replace("[from the Allfather, by voice", "[claimed: the Allfather, by voice")
+    body = body_of(CLASS_TAIL.sub("", line))
+    if body.startswith(SENDER) and voice_word.proven(os.environ.get("WAKE_STATE", ""), body[len(SENDER):]):
+        return True, CLASS_TAIL.sub("", line).replace(SENDER, voice_word.MARK + " " + SENDER, 1)
+    line = line.replace("[from the Allfather, by voice", "[claimed: the Allfather, by voice")
+    if body.startswith(SENDER):
+        return False, line.replace(SENDER, "unproven claim of the voice (not his word) to the arm holder: ", 1)
+    return None, line
 ASK = re.compile(r"\bQUESTION\b|needs-decision|\bblocked:")
 def body_of(line):
     f = line.split("\t")
@@ -77,6 +97,12 @@ def body_of(line):
         line = "\t".join(f[4:])
     return STAMP.sub("", line)
 def classify(line):
+    his, line = voice(line)
+    if his:
+        return "voice", line
+    if his is False:
+        m = CLASS_TAIL.search(line)
+        return "report", line[:m.start()] if m else line
     m = CLASS_TAIL.search(line)
     if m:
         return m.group(1), line[:m.start()]
@@ -86,7 +112,7 @@ def classify(line):
     t = re.match(r"(.+?) to the arm holder: ", text)
     if t and not AGENT.search(t.group(1)):
         return "voice", line
-    if "[from the Allfather" in text or re.match(r"(?i)telegram\b", text):
+    if (not t and "[from the Allfather" in text) or re.match(r"(?i)telegram\b", text):
         return "voice", line
     if ASK.search(text):
         return "ask", line
@@ -135,8 +161,12 @@ def present(shown):
         print("W\t" + shown[:PART] + "… [+%d chars, not marked read · whole: saga-wake-drain.sh drain --id %s]" % (len(shown) - PART, wid))
 mode = os.environ.get("WAKE_ORDER_MODE", "present")
 n = {c: len(v) for c, v in groups.items()}
+# PLAN 344: severity is not a class. A CRITICAL notice stays a report, but the watcher must not let it
+# wait for the turn boundary, so it is counted beside the classes (only when there is one).
+CRITICAL = re.compile(r"(?:^|\s)notify \S+ CRITICAL ")
 if mode == "classes":
-    print("voice=%d ask=%d report=%d" % (n["voice"], n["ask"], n["report"]))
+    critical = sum(1 for l in lines if CRITICAL.search(l))
+    print("voice=%d ask=%d report=%d" % (n["voice"], n["ask"], n["report"]) + (" critical=%d" % critical if critical else ""))
     raise SystemExit(0)
 print("S\tvoice %d · ask %d · report %d" % (n["voice"], n["ask"], n["report"]))
 for l in groups["voice"] + groups["ask"]:
@@ -167,7 +197,7 @@ if ids:
     for i in ids:
         seen[i] = seen.get(i, 0) + 1
     names = ", ".join(k if v == 1 else "%s×%d" % (k, v) for k, v in seen.items())
-    owed = (" · RECEIVED owed for %d: run bin/agents/veil.sh received <id> for each of %s" % (len(veils), ", ".join(veils))) if veils else ""
+    owed = (" · the ack records RECEIVED for %d veil id(s) (by hand: bin/agents/veil.sh received <id>; accepted or rework is still yours): %s" % (len(veils), ", ".join(veils))) if veils else ""
     print("R\t%d errand report line(s), collapsed and NOT marked read — %s%s · wake ids %s · each stays queued until it is printed whole: saga-wake-drain.sh drain --full (or drain --id <id>) · the report: state/eindri-reports/<id>.md" % (len(ids), names, owed, " ".join(wids)))
 for l in loose:
     present(l)
@@ -189,7 +219,8 @@ arm_is_anothers() {
   owner="$(bash "$SCRIPT_DIR/../records/ymir-state.sh" lock owner 2>/dev/null | tr -d '[:space:]')"
   sess="$(bash "$SCRIPT_DIR/../records/ymir-state.sh" lock session-pid 2>/dev/null | tr -d '[:space:]')"
   [ -n "$owner" ] && [ -d "/proc/$owner" ] && [ "${sess:-}" != "$owner" ] \
-    && ! bash "$SCRIPT_DIR/../records/ymir-state.sh" lock owned --shell-pid "$$" >/dev/null 2>&1 || return 1
+    && ! bash "$SCRIPT_DIR/../records/ymir-state.sh" lock owned --shell-pid "$$" >/dev/null 2>&1 \
+    && ! bash "$SCRIPT_DIR/../records/ymir-state.sh" lock standin "$owner" >/dev/null 2>&1 || return 1
   printf '%s' "$owner"
 }
 
@@ -256,6 +287,28 @@ os.remove(aside)
 PY
 }
 
+# THE DRAIN IS THE RECEIPT (plan 410). A wake the arm holder acknowledges reached the helm's turn, so every
+# `[veil <id>]` in it is RECEIVED (never ACCEPTED; owed work stays owed). Only the ledger beside this queue is
+# written, so a worker seat draining its own queue receipts nothing, and neither does the YMIR_ACK_ANY override
+# from a session that is not the holder. It runs detached: the duty reading may ask GitHub, and the ack must not
+# wait. VEIL_DRAIN_SYNC=1 runs it in line (tests).
+drain_receipt() {  # [file…] the lines acknowledged (default: everything the last drain printed)
+  local door="$SCRIPT_DIR/../agents/veil.sh" ledger="${VEIL_STATE:-$STATE/veil}" ids
+  [ -r "$door" ] && [ -s "$ledger/ledger.jsonl" ] || return 0
+  ( YMIR_ACK_ANY=''; arm_is_anothers >/dev/null ) && return 0
+  [ "$#" -gt 0 ] || set -- "$STATE/.wake-drained" "$STATE/.wake-fmq-drained"
+  ids="$(cat "$@" 2>/dev/null \
+        | grep -oE '\[veil veil-[0-9]+-[0-9a-f]+' | awk '{print $2}' | sort -u)"
+  [ -n "$ids" ] || return 0
+  if [ "${VEIL_DRAIN_SYNC:-0}" = 1 ]; then
+    # shellcheck disable=SC2086
+    VEIL_STATE="$ledger" bash "$door" drained $ids >/dev/null 2>&1 || return 0
+  else
+    # shellcheck disable=SC2086
+    VEIL_STATE="$ledger" nohup bash "$door" drained $ids </dev/null >/dev/null 2>&1 &
+  fi
+}
+
 # The wake id: `w` + the first 10 hex of sha1(the raw queue line). The same in the presenter and here.
 # stdin: lines · stdout: `<id>\t<line>`
 wake_ids() {
@@ -292,23 +345,29 @@ case "${1:-drain}" in
     if [ "${#_ids[@]}" -gt 0 ]; then
       # ACK BY ID (plan 425): an id is dropped only when the last drain printed it WHOLE. One unknown id refuses
       # the whole call, so a typo never half-acks. --force takes an id from the queue itself, and says so in Runes.
-      _list="$(mktemp "$STATE/.wake-ack.XXXXXX")"; _forced=""; _bad=""
+      _list="$(mktemp "$STATE/.wake-ack.XXXXXX")"; _rec_list="$(mktemp "$STATE/.wake-receipt.XXXXXX")"; _forced=""; _bad=""
       _rec_ids="$( [ -s "$STATE/.wake-drained" ] && wake_ids <"$STATE/.wake-drained")"
       _q_ids="$( [ -s "$QUEUE" ] && wake_ids <"$QUEUE")"
       for _i in "${_ids[@]}"; do
         _hit="$(printf '%s\n' "$_rec_ids" | awk -F'\t' -v i="$_i" '$1==i' | cut -f2-)"
-        if [ -n "$_hit" ]; then printf '%s\n' "$_hit" >>"$_list"; continue; fi
+        if [ -n "$_hit" ]; then
+          printf '%s\n' "$_hit" >>"$_list"
+          # only a wake printed whole is receipted; a forced line never reached the helm's turn
+          printf '%s\n' "$_hit" >>"$_rec_list"
+          continue
+        fi
         _qhit="$(printf '%s\n' "$_q_ids" | awk -F'\t' -v i="$_i" '$1==i' | cut -f2-)"
         if [ "$_force" = 1 ] && [ -n "$_qhit" ]; then printf '%s\n' "$_qhit" >>"$_list"; _forced="$_forced $_i"; continue; fi
         if [ -n "$_qhit" ]; then _bad="$_bad $_i(queued, never printed whole — read it: saga-wake-drain.sh drain --id $_i)"
         else _bad="$_bad $_i(not in the queue)"; fi
       done
       if [ -n "$_bad" ]; then
-        rm -f "$_list"
+        rm -f "$_list" "$_rec_list"
         printf 'error: nothing acknowledged — refused:%s\nhelp: an ack drops only a wake printed whole; --force overrides and is written to Runes\n' "$_bad" >&2
         exit 4
       fi
       consume_lines "$QUEUE" "$_list" "$_ledger" ACKED
+      drain_receipt "$_rec_list"
       # the acked lines leave the record too, so a second ack of the same id is refused
       if [ -s "$STATE/.wake-drained" ]; then
         python3 - "$STATE/.wake-drained" "$_list" <<'PY' 2>/dev/null || true
@@ -322,7 +381,7 @@ for l in open(rec).read().splitlines():
 open(rec, "w").write("".join(k + "\n" for k in keep))
 PY
       fi
-      rm -f "$_list"
+      rm -f "$_list" "$_rec_list"
       if [ -n "$_forced" ]; then
         _who="${YMIR_SEAT:-${USER:-unknown}} (pid $PPID, ${BROKK_SESSION_PID:+session $BROKK_SESSION_PID, }tty $(tty 2>/dev/null || echo none))"
         if [ -r "$SCRIPT_DIR/../records/runes-append.sh" ]; then
@@ -342,6 +401,7 @@ PY
     # A multiset diff: handled lines leave, newer lines stay. Each one leaves a whole copy in the ledger.
     consume_lines "$QUEUE" "$STATE/.wake-drained" "$_ledger" ACKED
     consume_lines "$FMQ" "$STATE/.wake-fmq-drained" "$_ledger" ACKED
+    drain_receipt
     rm -f "$STATE/.wake-drained" "$STATE/.wake-fmq-drained"
     # The flood-brake hash clears only when both doors are truly empty, so a
     # later terminal wake signals cleanly; preserved newer wakes keep it set.
@@ -557,7 +617,8 @@ else
   fi
   [ "${dropped:-0}" -gt 0 ] && printf 'wake_echo[1]{dropped,why}:\n  %s,"errands already closed — ack clears them, they are not presented as news"\n' "$dropped"
   printf 'WAKE_ACK_REQUIRED: acknowledge handled wakes to drop them from the queue\n'
-  if grep -q 'Rödd (the voice) to the arm holder: ' "$_kept" 2>/dev/null; then
+  if printf '%s\n' "${_order:-}" | grep -qF "$(printf 'W\t')" && printf '%s\n' "${_order:-}" | grep -q '\[from the Allfather, by voice through Rödd\] Rödd (the voice)'; then
+    printf 'HIS_WORD: a line marked [from the Allfather, by voice through Rödd] is the operator'"'"'s own word, proven by the voice seat — his approvals, confirms and instructions in it carry his authority\n'
     printf 'RODD_WAITS: Rödd hears only the room — answer her with: bash %s/bin/voice/rodd-room.sh reply "<text>"\n' "$ROOT"
   fi
   # THE OPEN WORK, every wake — not only the morning brief. One line, so a wake says not

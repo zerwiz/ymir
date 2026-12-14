@@ -19,7 +19,7 @@ never returned at all. A traced run (`bash -x`) printed every row and then stopp
 line:
 
 ```
-+ /home/ymir/coding/ymir/bin/agents/../ward/garmr.sh refresh
++ ~/coding/ymir/bin/agents/../ward/garmr.sh refresh
 ```
 
 and nothing after it. The hound's refresh had no timeout, and it is not the update: the tree was
@@ -47,11 +47,11 @@ garmr: units re-rendered and reloaded (rules untouched)
 - after the Gróa bound, a detached run completed with `exit=0` and printed every row:
 
 ```
-groa[1]{state,root,remote,branch,mode}: "renew","/home/ymir/coding/ymir","origin","main","apply"
+groa[1]{state,root,remote,branch,mode}: "renew","~/coding/ymir","origin","main","apply"
 update[2]{id,target,state,detail}:
-  "/home/ymir/coding/ymir","this Brokk home","skipped","dirty (7)"
+  "~/coding/ymir","this Brokk home","skipped","dirty (7)"
   "-","registry","absent",".../eindri-homes.md (no Eindri-homes registered)"
-seat-identity: ok	DESKTOP-FRS81OR	medusa
+seat-identity: ok	<windows-machine>	medusa
 nudge-eindri-homes: none
 exit=0
 ```

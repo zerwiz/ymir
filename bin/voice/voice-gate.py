@@ -188,6 +188,8 @@ class Card:
         await self.forward()
         timeout = float(_env("YMIR_VOICE_CARD_PROBE_SECONDS", "3"))
         state = await asyncio.to_thread(http_json, f"http://127.0.0.1:{self.port}/gate/health", timeout)
+        if state and "can_serve" not in state:  # its engine holds the port itself: nothing to wake or lend there
+            return {"can_serve": False, "up": False, "engine": self.kind, "why": "the card seat runs no voice gate"}
         return state or {"can_serve": False, "up": False, "engine": self.kind, "why": "the card seat does not answer"}
 
     async def pool(self) -> dict | None:

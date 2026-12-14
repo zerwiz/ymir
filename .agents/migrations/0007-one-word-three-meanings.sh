@@ -48,6 +48,16 @@ say() { printf '0007-one-word-three-meanings: %s\n' "$*"; }
 [ -d "$HOME_DIR" ] || { say "no home at $HOME_DIR — nothing to do"; exit 0; }
 cd "$HOME_DIR" || exit 0
 
+pending=0
+for d in hodd/workspaces svartalfaheim/*/workspace hodd/hodd; do [ -d "$d" ] && [ ! -L "$d" ] && pending=1; done
+
+# A SEAT MOVES NO SHELF (P-0154): its home is a backup of the heart's and a seat cannot ship a removal, so a
+# move here left 30 tracked files missing on one seat. The heart moves them; the seat gets the result.
+if [ "$pending" = 1 ] && [ "$(python3 "$ROOT/bin/vault/home_door.py" mode 2>/dev/null)" = seat ]; then
+  printf '%s: deferred — this is a seat; the home is moved on the heart\n' 0007 >&2
+  exit 3
+fi
+
 moved=0
 
 # git mv when this home is a git repo (it is the vault), plain mv otherwise.
