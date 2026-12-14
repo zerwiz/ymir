@@ -67,12 +67,17 @@ if [ -z "$DATA" ]; then
   declare -f hoard_data_dir >/dev/null 2>&1 && hoard_data_dir DATA 2>/dev/null
   [ -n "${DATA:-}" ] || DATA="$BROKK_HOME/data"
 fi
-STATE="${BROKK_STATE_OVERRIDE:-$BROKK_HOME/state}"
+# (ERINDI-BRIEF HAS ONE STATE AGAIN, 2026-12-14.) It kept TWO: STATE came from $BROKK_HOME, so run from
+# the release pin the .meta it reads the spawn's own record from stood in <release>/state, while DONE_STATE
+# and every other reader were already in the home — a brief that read one shelf and checked the other.
+HOME_STATE=""
+command -v hoard_state_dir >/dev/null 2>&1 && hoard_state_dir HOME_STATE 2>/dev/null || HOME_STATE=""
+STATE="${BROKK_STATE_OVERRIDE:-${HOME_STATE:-$BROKK_HOME/state}}"
 PAUSED_VERB="${BROKK_PAUSED_VERB:-paused}"
 # Where the worker's terminal act lands: the home's state dir, the SAME one eindri-acclaim.sh, the
 # liveness sweep and the wake drain resolve through hoard-lib. The brief used to name <repo>/state, so
 # its completion check grepped a queue that never existed there (the queue lives in the home's state).
-# (STATE above stays the spawn's own record dir — the .meta it reads.)
+# (STATE above is the same shelf now — one answer for the .meta and for the queue.)
 DONE_STATE=""
 for _hl in "$SCRIPT_DIR/../vault/hoard-lib.sh" "$ROOT/bin/vault/hoard-lib.sh"; do
   [ -r "$_hl" ] && { . "$_hl" 2>/dev/null; break; }
