@@ -3531,7 +3531,7 @@ async def _tool_seat_wire(args):
         line = str(args.get("line") or "").strip()
         if not line:
             raise ValueError("seat_wire send needs a line")
-        code, out = _run([door, "send", seat, line], timeout=60)
+        code, out = _run([door, "send", seat, "--from", "the Allfather, by voice through Rödd", line], timeout=60)
     elif action == "read":
         argv = [door, "read", str(args.get("seat") or "active").strip()]
         if args.get("chars"):

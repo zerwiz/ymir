@@ -22,7 +22,7 @@ bin/voice/rodd-arm.sh who                 who is holding the arm
 bin/voice/rodd-arm.sh tell "one line"     hand a line to that session
 bin/seat/herdr-agents.py                  every worker standing in herdr
 bin/agents/eindri-send.sh <pane> "line"   one line to a worker (then read its pane)
-bin/seat/sessrumnir-wire.sh seats         the seats Sessrúmnir holds, with their state
+bin/seat/sessrumnir-wire.sh seats         the sessions Sessrúmnir is running
 bin/seat/sessrumnir-wire.sh send <seat> "one line"
 bin/seat/sessrumnir-wire.sh read <seat>   the last answer that seat gave
 systems/snotra/services/calendar/calendar-write.sh scopes
