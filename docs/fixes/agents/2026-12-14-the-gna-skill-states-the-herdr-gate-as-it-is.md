@@ -1,6 +1,6 @@
 # The gna skill states the herdr gate as it is on main
 
-**Component:** agents · **Date:** 2026-12-14 · **By:** Hávi (nidavellir), from the judge's item 2 on #1161
+**Component:** agents · **Date:** 2026-12-14 · **By:** the counsellor seat (the arm holder), from the judge's item 2 on #1161
 
 ## What was wrong
 
@@ -21,4 +21,4 @@ Both documents now state the gate as it is on main. Each records the change in i
 
 ## CHANGE LOG
 
-- **2026-12-14** — written by Hávi (nidavellir).
+- **2026-12-14** — written by the counsellor seat (the arm holder).

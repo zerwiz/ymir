@@ -255,4 +255,4 @@ until they time out. Measured on 2026-12-13.
   (`room-cli thread spawn`); herdr and `eindri-start.sh` are Ymir's road only. Was: a section teaching Cloudroom
   threads to run `eindri-start.sh`, with a gate change to let them. That change was dropped. Added: what a thread does
   when room-cli cannot reach Cloudroom (say so; never fall back to herdr silently).
-- **2026-12-14** — Hávi (nidavellir), from the judge's item 2 on #1161: section 4 described the herdr gate as it stood before #1150 (a refusal outside a pane); it now states the gate on main — outside a pane it seats whenever a herdr server answers, and refuses only with a named reason. Fix note: `docs/fixes/agents/2026-12-14-the-gna-skill-states-the-herdr-gate-as-it-is.md`.
+- **2026-12-14** — the counsellor seat (the arm holder), from the judge's item 2 on #1161: section 4 described the herdr gate as it stood before #1150 (a refusal outside a pane); it now states the gate on main — outside a pane it seats whenever a herdr server answers, and refuses only with a named reason. Fix note: `docs/fixes/agents/2026-12-14-the-gna-skill-states-the-herdr-gate-as-it-is.md`.

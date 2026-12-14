@@ -48,4 +48,4 @@ in Cloudroom, fleet wide. Agents mixed the two roads up that day:
 
 ## CHANGE LOG
 
-- **2026-12-14** — Hávi (nidavellir), from the judge's item 2 on #1161: the 'Not changed' line no longer states the pre-#1150 gate in the present tense.
+- **2026-12-14** — the counsellor seat (the arm holder), from the judge's item 2 on #1161: the 'Not changed' line no longer states the pre-#1150 gate in the present tense.
