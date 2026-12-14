@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# smith-bin/tea — the `tea` a smith sees: it reads, and it never ships, the same law as smith-bin/gh.
+set -u
+words=()
+for a in "$@"; do case "$a" in -*) ;; *) words+=("$a") ;; esac; done
+case "${words[0]:-} ${words[1]:-}" in
+  "pr merge"|"pr m"|"pr close"|"pr reopen"|"pr approve"|"pulls merge"|"pulls m"|"pulls close"|"pulls reopen"|"pulls approve"|"pull merge"|"pull close"|"repo delete"|"repo rm"|"releases create"|"releases delete"|"login add"|"logins add"|"api "*)
+    echo "⛔ tea ${words[*]:0:2} is the reviewer's act, not a smith's: push your branch and open the PR with gh pr create." >&2
+    exit 1 ;;
+esac
+IFS=: read -ra dirs <<<"${PATH:-}"
+for d in "${dirs[@]}"; do
+  [ -n "$d" ] && [ -x "$d/tea" ] || continue
+  case "$(readlink -f "$d/tea" 2>/dev/null)" in */bin/forge/smith-bin/tea) continue ;; esac
+  exec "$d/tea" "$@"
+done
+echo "error: tea is not installed — bin/engine/prereq-ensure.sh tea" >&2
+exit 127

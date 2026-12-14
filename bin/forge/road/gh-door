@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# road/gh-door — gh for both forges, with no smith rule in front: the merge doors that carry their own checks call
+# it (bin/agents/pr-seal.sh door_gh), and road/gh and the smith shim end here. No forges.yaml in the home, no
+# change: the real gh is run. The law: bin/forge/forge_road.py.
+set -u
+here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+cfg="${YMIR_FORGES:-${YMIR_HOME:-$HOME/Documents/ymirhome}/config/forges.yaml}"
+if [ -r "$cfg" ]; then exec python3 "$here/../forge_road.py" gh "$@"; fi
+given="${YMIR_GH_REAL:-}"; unset YMIR_GH_REAL
+[ -n "$given" ] && [ -x "$given" ] && exec "$given" "$@"
+IFS=: read -ra dirs <<<"${PATH:-}"
+for d in "${dirs[@]}"; do
+  [ -n "$d" ] && [ -x "$d/gh" ] || continue
+  case "$(readlink -f "$d/gh" 2>/dev/null)" in */bin/forge/road/*|*/bin/forge/smith-gh|*/bin/forge/smith-bin/gh) continue ;; esac
+  exec "$d/gh" "$@"
+done
+echo "error: no gh on PATH — install the GitHub CLI, then retry" >&2
+exit 127

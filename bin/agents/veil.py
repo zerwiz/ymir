@@ -17,6 +17,9 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "forge"))
+import forge_road
+
 STATE = Path(os.environ["VEIL_STATE"])
 LEDGER = STATE / "ledger.jsonl"
 RECEIPT_S = int(os.environ.get("VEIL_RECEIPT_S", "120") or 120)
@@ -294,7 +297,7 @@ def cmd_owed(args: list[str]) -> int:
 
 def cmd_landed(args: list[str]) -> int:
     """Close an owed item by hand, naming the pull request that carries it. GitHub must say OPEN or MERGED."""
-    if len(args) < 2 or not args[1].startswith("https://github.com/"):
+    if len(args) < 2 or not PR_URL.match(args[1]):
         die("landed needs an id and the pull request: veil.sh landed <id> https://github.com/<owner>/<repo>/pull/<n>")
     it = items().get(args[0])
     if not it or not it.get("owed"):
@@ -391,7 +394,7 @@ def cmd_pending(args: list[str]) -> int:
     return 0
 
 
-PR_URL = re.compile(r"https://github\.com/([\w.-]+)/([\w.-]+)/pull/(\d+)")
+PR_URL = re.compile(r"https?://[\w.:-]+/[\w.-]+/[\w.-]+/pulls?/\d+")
 PR_ERRAND = re.compile(r"^agent pr-([\w.]+(?:-[\w.]+)*?)--([\w.-]+)-(\d+)-[a-z]+$")
 
 
@@ -416,10 +419,12 @@ def asked_state(value) -> tuple[int, str, dict]:
 def prs_of(it: dict) -> list[str]:
     """The pull requests a report is about: every PR URL in its text, and the PR a review errand is named for
     (`agent pr-<owner>--<repo>-<n>-review`). A bare `PR #n` names no repository and is never guessed."""
-    found = [f"https://github.com/{o}/{r}/pull/{n}" for o, r, n in PR_URL.findall(it.get("text", ""))]
+    found = PR_URL.findall(it.get("text", ""))
     m = PR_ERRAND.match(it.get("from", ""))
     if m:
-        found.append(f"https://github.com/{m.group(1)}/{m.group(2)}/pull/{m.group(3)}")
+        host = forge_road.host_of_slug(f"{m.group(1)}/{m.group(2)}") if forge_road.forges() else "github.com"
+        pull = "pull" if host == "github.com" else "pulls"
+        found.append(f"https://{host}/{m.group(1)}/{m.group(2)}/{pull}/{m.group(3)}")
     return list(dict.fromkeys(found))
 
 

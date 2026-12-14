@@ -25,6 +25,8 @@
 #
 # Exit: 0 judged clean · 1 refused · 2 usage · 3 NOT CHECKED (the pull request could not be read).
 set -uo pipefail
+# the gh this door calls reaches whichever forge serves the repository (bin/forge/forge-lib.sh)
+_fl="$(dirname "${BASH_SOURCE[0]}")/../../forge/forge-lib.sh"; [ -r "$_fl" ] && . "$_fl"
 source "$(dirname "$0")/../../forge/pr-patterns.sh"
 _root() { local d; d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; while [ "$d" != "/" ]; do [ -d "$d/.pi" ] && [ -d "$d/RULES" ] && { printf '%s' "$d"; return 0; }; d="$(dirname "$d")"; done; printf '%s' "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"; }
 CODE="$(_root)"   # the ward's own tree FIRST: its libraries never come from the repository judged

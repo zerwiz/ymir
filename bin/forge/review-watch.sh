@@ -34,6 +34,8 @@
 #
 # Exit: 0 judged · 1 a fault (named) · 2 usage · 3 refused (no identity / no owner).
 set -u
+# the gh this door calls reaches whichever forge serves the repository (bin/forge/forge-lib.sh)
+_fl="$(dirname "${BASH_SOURCE[0]}")/forge-lib.sh"; [ -r "$_fl" ] && . "$_fl"
 VERSION="1.0.0"
 SELF="$(basename "$0")"
 
@@ -193,7 +195,7 @@ if [ -n "$JUDGE" ]; then
   for r in "${REPOS[@]}"; do
     [ -n "$r" ] || continue
     if gh pr view "$JUDGE" -R "$r" --json number >/dev/null 2>&1; then
-      url="https://github.com/$r/pull/$JUDGE"; break
+      url="$(pr_web_url "$r" "$JUDGE")"; break
     fi
   done
   [ -n "$url" ] || refuse "PR #$JUDGE is not readable in ${REPOS[*]} — nothing is seated for a PR that cannot be read"
@@ -298,7 +300,7 @@ PY
   }
   clone_lookup() {  # <owner/repo> → the local clone the registry names for it (this tree for its own origin)
     local r="$1" mine
-    mine="$(git -C "$ROOT" remote get-url origin 2>/dev/null | sed -E 's#\.git$##; s#^.*github\.com[:/]##' | tr 'A-Z' 'a-z')"
+    mine="$(git -C "$ROOT" remote get-url origin 2>/dev/null | sed -E 's#/+$##; s#\.git$##; s#^.*[:/]([^/:]+/[^/]+)$#\1#' | tr 'A-Z' 'a-z')"
     if [ "$mine" = "$(printf '%s' "$r" | tr 'A-Z' 'a-z')" ]; then printf '%s\n' "${YMIR_REVIEW_PROJECT:-$ROOT}"; return; fi
     python3 - "${PROJECTS_YAML:-$_fleet_home/hodd/identity/projects.yaml}" "$r" "$_fleet_home" <<'PY' 2>/dev/null
 import os, sys, yaml
