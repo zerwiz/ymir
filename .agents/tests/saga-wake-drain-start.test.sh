@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# saga-wake-drain.sh start — the session start drains what was owed (2026-11-19).
+# saga-wake-drain.sh start — the session start drains what was owed, and drops only what it SHOWED.
 #
-# Measured: 31 wakes sat in the queue from 2026-11-17 to 2026-11-19 because the session start only
-# counted them. The helm's start now presents every owed wake, writes each to the append-only ledger,
-# acknowledges exactly what it presented, and reports. Fenced state: never the operator's queue.
+# Measured 2026-11-19: 31 wakes sat in the queue for two days because the session start only counted them. The
+# start then presented them, wrote them to the ledger and acknowledged all 31 after showing eight — which is how a
+# backlog is eaten unread. Plan 425: the start acknowledges exactly the wakes it printed WHOLE; the rest stay queued.
+# Fenced state: never the operator's queue.
 set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DOOR="$ROOT/bin/time/saga-wake-drain.sh"
@@ -19,22 +20,31 @@ Q="$BROKK_STATE_OVERRIDE/.wake-queue"
 for i in $(seq 1 31); do printf '17950%05d\t%s\tsignal\tprobe-%s\tsynthetic wake %s\n' "$i" "$i" "$i" "$i" >>"$Q"; done
 
 out="$(bash "$DOOR" start 2>&1)"; rc=$?
+L="$BROKK_STATE_OVERRIDE/wake-ledger.log"
 [ "$rc" = 0 ] && ok "start exits 0" || bad "start exits 0" "rc=$rc"
 case "$out" in *"drain: 31 wake(s) were owed at session start"*) ok "the drain line names what was owed" ;;
   *) bad "the drain line names what was owed" "$(printf '%s' "$out" | head -3)" ;; esac
-[ "$(printf '%s\n' "$out" | grep -c '^WAKE ')" = 8 ] && ok "eight wakes are shown, the rest are counted" \
-  || bad "eight wakes are shown, the rest are counted" "$(printf '%s\n' "$out" | grep -c '^WAKE ')"
-case "$out" in *"… and 23 more in the ledger"*) ok "the remainder points at the ledger" ;; *) bad "the remainder points at the ledger" "$out" ;; esac
-case "$out" in *"wake queue after the drain: 0 pending"*) ok "the queue is empty after the drain" ;; *) bad "the queue is empty after the drain" "$out" ;; esac
-[ ! -s "$Q" ] && ok "the queue file holds nothing" || bad "the queue file holds nothing" "$(wc -l <"$Q")"
-[ "$(grep -c '^WAKE ' "$BROKK_STATE_OVERRIDE/wake-ledger.log")" = 31 ] && ok "every presented wake is in the ledger" \
-  || bad "every presented wake is in the ledger" "$(grep -c '^WAKE ' "$BROKK_STATE_OVERRIDE/wake-ledger.log" 2>/dev/null)"
+[ "$(printf '%s\n' "$out" | grep -c '^WAKE .*\[id w[0-9a-f]*\]$')" = 8 ] && ok "eight wakes are shown whole, each with its id" \
+  || bad "eight wakes are shown whole" "$(printf '%s\n' "$out" | grep -c '^WAKE ')"
+case "$out" in *"… and 23 more, still queued"*) ok "the remainder is named as still queued" ;; *) bad "the remainder is named as still queued" "$out" ;; esac
+case "$out" in *"wake queue after the drain: 23 pending"*) ok "only the shown wakes were dropped" ;; *) bad "only the shown wakes were dropped" "$out" ;; esac
+[ "$(awk 'END{print NR}' "$Q")" = 23 ] && ok "23 wakes are still queued, not eaten" || bad "23 wakes are still queued" "$(wc -l <"$Q")"
+[ "$(grep -c '^WAKE ' "$L")" = 31 ] && ok "every presented wake is in the ledger" || bad "every presented wake is in the ledger" "$(grep -c '^WAKE ' "$L" 2>/dev/null)"
+[ "$(grep -c '^ACKED ' "$L")" = 8 ] && ok "every acked wake is in the ledger whole" || bad "every acked wake is in the ledger whole" "$(grep -c '^ACKED ' "$L" 2>/dev/null)"
 
-# A second start finds nothing owed and says so, and the ledger only grows.
+# a second start shows the NEXT eight and takes nothing it did not show; the ledger only grows
+cp "$L" "$T/ledger.before"
 out="$(bash "$DOOR" start 2>&1)"
-case "$out" in *"drain: nothing was owed at session start — wake queue: 0 pending"*) ok "a second start owes nothing" ;;
-  *) bad "a second start owes nothing" "$out" ;; esac
-[ "$(grep -c '^WAKE ' "$BROKK_STATE_OVERRIDE/wake-ledger.log")" = 31 ] && ok "the ledger is never rewritten" || bad "the ledger is never rewritten"
+case "$out" in *"wake queue after the drain: 15 pending"*) ok "a second start takes the next eight, no more" ;; *) bad "a second start takes the next eight" "$out" ;; esac
+[ "$(head -c "$(wc -c <"$T/ledger.before")" "$L" | cmp - "$T/ledger.before" >/dev/null && echo same)" = same ] \
+  && ok "the ledger is never rewritten, only grown" || bad "the ledger is never rewritten"
+
+# a missing queue is REPORTED, never read as "0 pending" (plan 425)
+mv "$Q" "$T/q.aside"
+out="$(bash "$DOOR" start 2>&1)"
+case "$out" in *"wake queue: MISSING"*) ok "a missing queue is named as missing" ;; *) bad "a missing queue is named as missing" "$out" ;; esac
+case "$out" in *"0 pending"*) bad "a missing queue is never called 0 pending" "$out" ;; *) ok "a missing queue is never called 0 pending" ;; esac
+mv "$T/q.aside" "$Q"
 
 # A wake that lands AFTER the presentation is never eaten by the ack (the ack race).
 printf '1795099999\t99\tsignal\tlate\ta late wake\n' >"$Q"

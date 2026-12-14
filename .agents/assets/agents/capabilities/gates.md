@@ -22,6 +22,7 @@
 | launchd-layer.sh | launchd-layer.sh — both macOS service-layer tests, in one door (plan 2 | tested | keep (a human or a cron row must run it) |
 | model-alias-check.sh | model-alias-check.sh — does every alias a body names resolve in the fl | tested+named | keep (a human or a cron row must run it) |
 | portability-ratchet.sh | portability-ratchet.sh — the GNU-only callers may go DOWN, never up. | tested | keep (a human or a cron row must run it) |
+| problem-register-check.sh | problem-register-check.sh — the problem register's door refuses a rumo | tested | keep (a human or a cron row must run it) |
 | public-data-ward.test.sh | public-data-ward.test.sh — prove the RULES/04 ward BITES. | tested | keep (a human or a cron row must run it) |
 | push-road.test.sh | push-road.test.sh — prove the push road mends of plan 339.1, in a THRO | tested | keep (a human or a cron row must run it) |
 | readme-claims.sh | readme-claims.sh — the user-facing documents must not claim what the t | tested | keep (a human or a cron row must run it) |
@@ -33,6 +34,7 @@
 | ui-truth-check.sh | ui-truth-check.sh — the panel's number must equal the machine's number | tested | keep (a human or a cron row must run it) |
 | unit-template-check.sh | unit-template-check.sh — every shipped systemd unit template must be a | tested | keep (a human or a cron row must run it) |
 | usage-ratchet.sh | usage-ratchet.sh — PROVE the doors are used, and fail when the unused  | tested | keep (a human or a cron row must run it) |
+| wake-drain-check.sh | wake-drain-check.sh — the drain presents before it consumes (plan 425' | tested | keep (a human or a cron row must run it) |
 | workflow-check.sh | workflow-check.sh — every GitHub Actions workflow must PARSE, before C | tested | keep (a human or a cron row must run it) |
 | ymir-config-check.sh | ymir-config-check.sh — the DOOR to the config layer (`src/ymir_runtime | tested+named | keep (a human or a cron row must run it) |
 | ymir-update-check.sh | ymir-update-check.sh — does a newer Ymir stand on npm? One answer, cac | tested | keep (a human or a cron row must run it) |

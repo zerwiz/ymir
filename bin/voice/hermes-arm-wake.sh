@@ -31,7 +31,8 @@ if [ -z "$state" ]; then
 fi
 [ -d "$state" ] || { row failed "$session" 0 "no state dir: no arm is held"; exit 1; }
 
-wakes="$(BROKK_STATE_OVERRIDE="$state" bash "$ROOT/bin/time/saga-wake-drain.sh" drain 2>&1 | head -40)"
+# the drain itself holds what will not fit (SAGA_DRAIN_LIMIT): a wake cut off by `head` would still be marked read (plan 425)
+wakes="$(SAGA_DRAIN_LIMIT=25 BROKK_STATE_OVERRIDE="$state" bash "$ROOT/bin/time/saga-wake-drain.sh" drain 2>&1 | head -40)"
 count="$(printf '%s\n' "$wakes" | grep -c '^WAKE ' || true)"
 if [ "${count:-0}" -eq 0 ]; then row none "$session" 0 "nothing pending"; exit 0; fi
 
