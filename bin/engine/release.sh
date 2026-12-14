@@ -345,14 +345,23 @@ flip() {
   set -- "${args[@]}"
   local d; d="$(resolve_sha "${1:?flip <sha>}")"
   [ -n "$d" ] && [ -f "$d/.release-proved" ] || fail "no PROVED release for $1"
-  readlink -f "$CUR" 2>/dev/null > "$BASE/previous" || true
+  # THE RELEASE'S KEY (plan 304 phase 4): a second flip to the release that is current AND was restarted is a no-op;
+  # it used to restart every service again and overwrite `previous` with itself, which lost the rollback target.
+  local key="release:${d##*/}" brk=(env "YMIR_BREAKER_DIR=${YMIR_BREAKER_DIR:-$BASE/breaker}" bash "$(dirname "${BASH_SOURCE[0]}")/../agents/breaker.sh") said
+  if [ "$(readlink -f "$CUR" 2>/dev/null)" = "$(readlink -f "$d")" ]; then
+    said="$("${brk[@]}" key claim "$key")"
+    case "$?" in 10|11) say "current	$d"; say "flip	$said"; return 0 ;; esac
+    "${brk[@]}" key release "$key"
+  else
+    readlink -f "$CUR" 2>/dev/null > "$BASE/previous" || true
+  fi
   ln -sfn "$d" "$CUR.tmp-$$" && mv_t "$CUR.tmp-$$" "$CUR" || fail "the flip did not land"
   say "current	$d"
   repoint_roots "$d" || true
   if [ "$no_restart" = 1 ]; then
     say "restart	skipped	--no-restart — the services still run the release they started in"
   else
-    restart_services "$d" || true
+    if restart_services "$d" && [ "${YMIR_RELEASE_RESTART:-on}" != off ]; then "${brk[@]}" key done "$key"; fi
   fi
   # keep KEEP releases besides current and previous; never delete either. This runs AFTER the restart, so the
   # pruner sees an honest picture: a release a *desktop window* still runs from is kept, one only a service held

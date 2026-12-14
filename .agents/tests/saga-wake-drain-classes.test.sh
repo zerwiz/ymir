@@ -111,12 +111,29 @@ bash "$DOOR" ack --all-read >/dev/null 2>&1
 
 # the ack is a multiset diff: three identical copies printed whole leave, a fourth filed after the drain stays
 : >"$Q"
-for i in 1 2 3; do eindri_queue_wake "eindri dup reported: report filed" report; done
+# written straight to the queue: the errand door folds same words into one wake, other writers do not.
+# Opened with --full (plan 425): only what was printed whole is ackable.
+for i in 1 2 3; do printf 'eindri dup reported: report filed\tclass=report\n' >>"$Q"; done
 bash "$DOOR" drain --full >/dev/null 2>&1
 eindri_queue_wake "eindri dup reported: report filed" report
 bash "$DOOR" ack >/dev/null 2>&1
 [ "$(awk 'END{print NR}' "$Q")" = 1 ] && ok "the ack is a multiset diff: three copies shown whole leave, the fourth stays" \
   || bad "the ack is a multiset diff" "$(awk 'END{print NR}' "$Q") line(s) left"
+
+# ── the errand door and the drain: same words are one wake only while unshown ───────────────────
+: >"$Q"; rm -f "$BROKK_STATE_OVERRIDE/.wake-drained"
+eindri_queue_wake "eindri same reported: report filed" report
+eindri_queue_wake "eindri same reported: report filed" report
+[ "$(awk 'END{print NR}' "$Q")" = 1 ] && ok "the same words still unshown are one wake" \
+  || bad "unshown words are queued once" "$(cat "$Q")"
+bash "$DOOR" drain >/dev/null 2>&1
+eindri_queue_wake "eindri same reported: report filed" report
+eindri_queue_wake "eindri same reported: report filed" report
+[ "$(awk 'END{print NR}' "$Q")" = 2 ] && ok "after the drain the same words are queued once more" \
+  || bad "a shown line does not swallow a new wake" "$(cat "$Q")"
+bash "$DOOR" ack >/dev/null 2>&1
+[ "$(awk 'END{print NR}' "$Q")" = 1 ] && grep -q 'eindri same reported' "$Q" \
+  && ok "the wake filed between drain and ack survives the ack" || bad "the late same-words wake is lost" "$(cat "$Q")"
 
 # ── old, unmarked lines are classed by their source ─────────────────────────────────────────────
 : >"$Q"
