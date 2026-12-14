@@ -86,6 +86,38 @@ class Repo:
         file = self.path / rel
         return self.hash_bytes(rel, file.read_bytes()) if file.is_file() else ABSENT
 
+    # Batched forms of blob / file_hash / attr: one git process for any number of files. A seat holding
+    # thousands of files made ~30,000 git calls per refresh, so every claim took minutes.
+    def blobs(self, commit: str, rels) -> dict[str, str]:
+        listed = self.run("ls-tree", "-r", "-z", "--full-tree", commit).stdout.decode()
+        found = {}
+        for row in listed.split("\0"):
+            meta, tab, rel = row.partition("\t")
+            if tab:
+                found[rel] = meta.split()[2]
+        return {rel: found.get(rel, ABSENT) for rel in rels}
+
+    def file_hashes(self, rels) -> dict[str, str]:
+        out = dict.fromkeys(rels, ABSENT)
+        files = [r for r in out if (self.path / r).is_file()]
+        # a name git would read as quoted, or split in two, goes one by one
+        odd = [r for r in files if "\n" in r or r.startswith('"')]
+        plain = [r for r in files if r not in set(odd)]
+        out.update({r: self.file_hash(r) for r in odd})
+        if plain:
+            done = self.run("hash-object", "-w", "--stdin-paths", input="".join(r + "\n" for r in plain).encode())
+            out.update(zip(plain, done.stdout.decode().split()))
+        return out
+
+    def attrs(self, name: str, rels) -> dict[str, str]:
+        rels = list(rels)
+        if not rels:
+            return {}
+        done = self.run("check-attr", "-z", "--stdin", name, input="".join(r + "\0" for r in rels).encode())
+        cells = done.stdout.decode().split("\0")
+        return {cells[i]: "" if cells[i + 2] in ("unspecified", "unset") else cells[i + 2]
+                for i in range(0, len(cells) - 2, 3)}
+
     def cleaned(self, rel: str) -> bytes:
         """The working file as git would commit it: a redacted path never leaves a seat raw."""
         missing = self.unfiltered(rel)
@@ -136,6 +168,12 @@ def plaintext_secret_path(rel: str) -> bool:
 
 def is_append_only(repo: Repo, rel: str) -> bool:
     return any(fnmatch.fnmatchcase(rel, p) for p in APPEND_PATTERNS) or repo.attr("merge", rel) == "union"
+
+
+def append_only(repo: Repo, rels) -> set[str]:
+    """is_append_only for many files at once."""
+    named = {r for r in rels if any(fnmatch.fnmatchcase(r, p) for p in APPEND_PATTERNS)}
+    return named | {r for r, v in repo.attrs("merge", [r for r in rels if r not in named]).items() if v == "union"}
 
 
 def is_log(rel: str) -> bool:

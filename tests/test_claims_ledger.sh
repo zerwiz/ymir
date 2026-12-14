@@ -147,5 +147,15 @@ as b list --fleet >/dev/null 2>&1
 [ "$(ls "$XDG_RUNTIME_DIR"/ymir-claims-fleet.* 2>/dev/null | wc -l)" -gt "$n" ] && ok "each home keeps its own cache" || bad "one cache shared across homes"
 
 echo
+# ── one release among a few hundred claims takes seconds, not minutes (P-0107) ──
+for n in $(seq 1 300); do
+  d="$TMP/home-a/state/claims/task_bulk$n"; mkdir -p "$d"
+  printf 'key=task:bulk%s\nrole=coder\nstate=released\nseat=seat-a\n' "$n" >"$d/coder"
+done
+git -C "$TMP/home-a" add -f state/claims; git -C "$TMP/home-a" commit -q -m bulk
+as a take task:quick --errand quick >/dev/null 2>&1
+t0="$(date +%s%3N)"; out="$(as a release task:quick 2>&1)"; rc=$?; ms=$(( $(date +%s%3N) - t0 ))
+[ "$rc" = 0 ] && [ "$ms" -lt 5000 ] && ok "one release among 300 claims took ${ms} ms" || bad "release time" "rc=$rc ${ms}ms $out"
+
 echo "claims ledger: $pass passed, $fail failed"
 [ "$fail" = 0 ]

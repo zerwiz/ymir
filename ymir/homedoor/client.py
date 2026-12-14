@@ -22,8 +22,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
 
-from ymir.homedoor.common import (ABSENT, DoorError, Repo, hold_reason, is_append_only, is_log, locked,
-                                  safe_path, write_atomic)
+from ymir.homedoor.common import (ABSENT, DoorError, Repo, append_only, hold_reason, is_append_only, is_log,
+                                  locked, safe_path, write_atomic)
 
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
 CHUNK = 4 * 1024 * 1024
@@ -244,9 +244,11 @@ class Seat:
     def collect_logs(self) -> int:
         """The logs the house writes by itself (runes, messages, the daily) travel without a ship."""
         listed = self.repo.run("ls-files", "-z", "-m", "-o", "--exclude-standard").stdout.decode()
-        logs = [p for p in sorted(set(listed.split("\0")))
-                if p and (self.home / p).is_file() and is_append_only(self.repo, p) and is_log_or_daily(p)
-                and not self.repo.unfiltered(p)]
+        # the cheap name test first: most changed files are not logs, and each git question costs a process
+        named = [p for p in sorted(set(listed.split("\0")))
+                 if p and is_log_or_daily(p) and (self.home / p).is_file()]
+        appended = append_only(self.repo, named)
+        logs = [p for p in named if p in appended and not self.repo.unfiltered(p)]
         return self.queue_paths("records: the seat's logs", logs) if logs else 0
 
     def append(self, rel: str, text: bytes) -> dict:
@@ -316,14 +318,17 @@ class Seat:
         waiting |= {e["body"]["path"] for _, e in self.pending() if e["kind"] == "append"}
         update, remove, held, tails = [], [], dict(notes["held"]), {}
         seen, bases = {}, {}
-        for rel in sorted(self._diff(fork, new) | local_commits | set(held)):
-            theirs, mine = self.repo.blob(new, rel), self.repo.file_hash(rel)
-            was = held.pop(rel, None) or self.repo.blob(fork, rel)
+        rels = sorted(self._diff(fork, new) | local_commits | set(held))
+        at_new, at_old, at_fork = (self.repo.blobs(c, rels) for c in (new, old, fork))
+        hashes, logs = self.repo.file_hashes(rels), append_only(self.repo, rels)
+        for rel in rels:
+            theirs, mine = at_new[rel], hashes[rel]
+            was = held.pop(rel, None) or at_fork[rel]
             known = notes["known"].get(rel, {}).get("hash")
             if mine == theirs:
                 continue
-            clean = mine == was or mine == known or (rel not in local_commits and mine == self.repo.blob(old, rel))
-            if not clean and (self.home / rel).is_file() and is_append_only(self.repo, rel) and rel not in waiting:
+            clean = mine == was or mine == known or (rel not in local_commits and mine == at_old[rel])
+            if not clean and (self.home / rel).is_file() and rel in logs and rel not in waiting:
                 local = self.repo.cleaned(rel)
                 found = self.new_lines(rel, local, notes)
                 if found is not None:
@@ -337,8 +342,8 @@ class Seat:
             else:
                 held[rel] = was
         for rel in tails:
-            seen.setdefault(rel, self.repo.file_hash(rel))
-            bases.setdefault(rel, held.get(rel) or self.repo.blob(fork, rel))
+            seen.setdefault(rel, hashes[rel])
+            bases.setdefault(rel, held.get(rel) or at_fork[rel])
         return {"old": old, "new": new, "update": update, "remove": remove, "held": held,
                 "tails": {r: base64.b64encode(t).decode() for r, t in tails.items()},
                 "seen": seen, "bases": bases}
@@ -351,17 +356,20 @@ class Seat:
         base instead, as the normal plan holds any file changed here and not on the heart."""
         new, seen, bases = plan["new"], plan.get("seen", {}), plan.get("bases", {})
         update, remove, tails, held = [], [], dict(plan["tails"]), dict(plan["held"])
-        for rel in plan["update"] + plan["remove"] + sorted(set(tails) - set(plan["update"] + plan["remove"])):
-            theirs = self.repo.blob(new, rel)
+        rels = plan["update"] + plan["remove"] + sorted(set(tails) - set(plan["update"] + plan["remove"]))
+        at_new, hashes = self.repo.blobs(new, rels), self.repo.file_hashes(rels)
+        updates, removes = set(plan["update"]), set(plan["remove"])
+        for rel in rels:
+            theirs = at_new[rel]
             done = {theirs}
             if rel in tails:
-                body = b"" if rel in plan["remove"] else self.repo.content(theirs)
+                body = b"" if rel in removes else self.repo.content(theirs)
                 done = {self.repo.hash_bytes(rel, body + base64.b64decode(tails[rel]))}
-            now = self.repo.file_hash(rel)
+            now = hashes[rel]
             if rel not in seen or now == seen[rel] or now in done:
-                if rel in plan["update"]:
+                if rel in updates:
                     update.append(rel)
-                elif rel in plan["remove"]:
+                elif rel in removes:
                     remove.append(rel)
                 continue
             tails.pop(rel, None)
@@ -374,8 +382,9 @@ class Seat:
             plan = self._still_planned(plan)
         old, new, update, remove, tails = (plan["old"], plan["new"], plan["update"], plan["remove"],
                                            plan["tails"])
-        for rel in update:
-            self.repo.run("checkout", "-q", new, "--", rel)
+        if update:
+            self.repo.run("checkout", "-q", "--pathspec-from-file=-", "--pathspec-file-nul", new,
+                          input="".join(f":(literal){rel}\0" for rel in update).encode())
         for rel in remove:
             (self.home / rel).unlink(missing_ok=True)
         for rel, tail in tails.items():
@@ -392,7 +401,8 @@ class Seat:
             # leaves files that already match new, never files that trail it
             self.repo.run("reset", "-q", new)      # HEAD and index only; no file is touched
         notes["held"] = dict(plan["held"])
-        notes["known"] = {r: k for r, k in notes["known"].items() if not self.repo.is_ancestor(k["commit"], new)}
+        landed = {c: self.repo.is_ancestor(c, new) for c in {k["commit"] for k in notes["known"].values()}}
+        notes["known"] = {r: k for r, k in notes["known"].items() if not landed[k["commit"]]}
         notes["refreshed_at"], notes["head"] = int(time.time()), new
         notes.pop("refreshing", None)
         self.save(notes)
