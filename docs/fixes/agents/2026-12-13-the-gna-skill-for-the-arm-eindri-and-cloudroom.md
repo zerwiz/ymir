@@ -35,8 +35,9 @@ in Cloudroom, fleet wide. Agents mixed the two roads up that day:
 
 ## Not changed
 
-- `bin/agents/eindri-start.sh` and `bin/seat/herdr-run.sh` are unchanged. Outside a herdr pane, the HERDR_ENV gate
-  refuses, and that refusal is correct. An earlier draft of this PR loosened the gate so that Cloudroom threads could
+- `bin/agents/eindri-start.sh` and `bin/seat/herdr-run.sh` are unchanged by this note. (Since #1150 the gate seats from
+  outside a pane whenever a herdr server answers, and refuses only with a named reason; see
+  `docs/fixes/agents/2026-12-14-the-gna-skill-states-the-herdr-gate-as-it-is.md`.) An earlier draft of this PR loosened the gate so that Cloudroom threads could
   seat herdr panes. That change was dropped at the operator's correction, before anything was pushed.
 
 ## Proof
@@ -44,3 +45,7 @@ in Cloudroom, fleet wide. Agents mixed the two roads up that day:
 - `bin/agents/skill-find.sh` finds the skill by each of `arm`, `helm`, `eindri`, `cloudroom` and `dispatch`, ranked
   first to third. This was checked in a fenced home shelf, because the shared index follows the pin.
 - `git diff origin/main...HEAD -- bin/` is empty: no code changed.
+
+## CHANGE LOG
+
+- **2026-12-14** — the counsellor seat (the arm holder), from the judge's item 2 on #1161: the 'Not changed' line no longer states the pre-#1150 gate in the present tense.

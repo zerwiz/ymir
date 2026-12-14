@@ -167,6 +167,7 @@ class ImportWindow(unittest.TestCase):
         self.away = int((self.now - timedelta(days=7)).timestamp())
         self.state = TMP / "state"
         self.state.mkdir(parents=True, exist_ok=True)
+        gna_store.SPINE.unlink(missing_ok=True)      # each proof starts with an empty store: a held id is not re-read
         for name in ("gna-mail-watermark.json", "gna-mail-last-run.json"):
             try:
                 (self.state / name).unlink()
@@ -229,8 +230,11 @@ class ImportWindow(unittest.TestCase):
         for query in self.transport.queries:
             self.assertIn("after:", query)
             self.assertNotIn("newer_than:", query)
-        # one second before the newest message already read: the same-second arrival is not lost
-        self.assertIn(f"after:{self.away - 1}", self.transport.queries[0])
+        # at or before one second under the newest message already read: the same-second arrival is not lost, and the
+        # overlap behind the mark (2026-12-14) only ever widens the ask
+        asked = int(self.transport.queries[0].split()[0].split(":")[1])
+        self.assertLessEqual(asked, self.away - 1)
+        self.assertGreaterEqual(asked, self.away - 1 - gna_import.OVERLAP_DAYS * 86400)
         self.assertIn(f"since {iso(self.away - 1)} (mark)", out)
         newest = gna_import._parse_iso(gna_import.watermark_for(self.ACCOUNT)["newest"])
         self.assertIsNotNone(newest)

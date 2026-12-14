@@ -82,6 +82,11 @@
 # and ONE wake when any holds over 20 worktrees or 100 branches. REPORT ONLY — it never deletes.
 # Not role-gated: every machine counts its own checkouts.
 09:20 bin/time/nornir-job-reap-watch.sh
+# The fleet's project ledger: every copy of every project on this machine is scanned into
+# hodd/identity/project-copies/<machine>.yaml, a DRY-RUN clean writes its plan to the state shelf, and ONE wake
+# goes when a copy holds unpushed work nobody claims or a disk is under the law. Never deletes.
+# Not role-gated: every machine records its own copies.
+09:35 bin/time/nornir-job-project-ledger.sh
 # The daily landing clock (plan 410 A3): the landing check itself, with --clock. A finished errand with no pull
 # request after 24 hours raises ONE wake naming it and the command that lands it; each errand is named once.
 09:25 bin/time/saga-land-warnings.sh --clock
@@ -223,11 +228,12 @@
 @heart Mon 09:00 bin/time/nornir-job-week-pin.sh
 # — THE LIVING WELL (plan 350 E, 2026-11-22) — a write the well did not take is queued in state/well-write/ and
 # retried here, never dropped (RULES/20). Every machine that writes the well runs it.
-@heart,dev @every:10 bin/records/well-write.sh flush
+@every:10 bin/records/well-write.sh flush
 # — THE VEIL (plan 350 B, 2026-11-22) — every report and finding carries an id the arm holder answers RECEIVED.
 # The sweep resends an unanswered one into the holder's pane after 2 minutes and marks it red after 10 (the
-# trouble panel's `receipts` row shows the count). Every machine that seats an arm holder runs it.
-@heart,dev @every:2 bin/agents/veil.sh sweep
+# trouble panel's `receipts` row shows the count). Every machine that seats an arm holder runs it, whatever its
+# role (a forge seats one too), so the row carries no gate.
+@every:2 bin/agents/veil.sh sweep
 # Níðhöggr on the clock: one scan of the seated agents (a loop is broken at rung 1 and told through the Veil)
 # and one pass over the errand branches. His stamp (state/nidhogg/last-run.json) older than an hour is red.
 @heart,dev @every:15 bin/time/nornir-job-nidhogg.sh
@@ -243,3 +249,12 @@
 # — THE LORE AUDIT (plan 350 A, 2026-11-22) — every system the saga tells of, measured against its door each week
 # (docs/lore-claims.tsv). A claim that was true last week and is not now goes to the arm holder through the Veil.
 @heart Mon 09:30 bin/records/lore-audit.sh watch --notify
+
+# — THREE WATCHERS THAT WERE BUILT AND NEVER CALLED (2026-12-14) —
+# Skírnir's stop rule: an approval or an ask nobody answered gets one reminder after four hours, and joins the
+# morning digest after a day. Silent with nothing pending.
+@dev @every:30 systems/skirnir/services/escalation-timer.sh
+# A crash nobody sees is a crash nobody fixes, and a browser that vanished leaves no evidence unless someone was
+# looking. Both only read and record. A machine with no coredumpctl says skip.
+@dev,forge @every:15 bin/host/crash-sense.sh check --quiet
+@dev,forge @every:5 bin/host/browser-watch.sh snapshot

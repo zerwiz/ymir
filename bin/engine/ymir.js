@@ -246,6 +246,20 @@ function run(script, args) {
 const argv = process.argv.slice(2);
 const first = argv[0];
 
+// Ymir runs from the pin (plan 365, RULES/51). A released package is older than the runtime this machine flipped
+// to, so an npm-installed `ymir` hands its doors to the runtime. The package keeps what gets or names a version
+// (install, groa, --version); a git clone always runs itself; YMIR_NO_DELEGATE=1 keeps the package.
+function delegateToRuntime() {
+  if (process.env.YMIR_NO_DELEGATE || !ROOT.split(path.sep).includes('node_modules')) return;
+  if (['install', 'groa', 'update', '--version', '-v', '-V'].includes(first)) return;
+  const pin = process.env.YMIR_RUNTIME || path.join(require('node:os').homedir(), 'ymir-runtime');
+  const file = path.join(pin, 'bin', 'engine', 'ymir.js');
+  if (!fs.existsSync(file) || fs.realpathSync(file) === fs.realpathSync(__filename)) return;
+  const r = spawnSync(process.execPath, [file, ...argv], { stdio: 'inherit', env: { ...process.env, YMIR_NO_DELEGATE: '1' } });
+  process.exit(r.status === null ? 1 : r.status);
+}
+delegateToRuntime();
+
 versionNotice();
 checkForUpdate();
 // A bare `ymir` shows the MENU — never the installer. Setup is a door, entered

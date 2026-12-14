@@ -14,7 +14,7 @@ import subprocess
 from typing import Callable, Mapping
 
 from .collect import open_state, outbox
-from .common import ScanError, environment, fleet, seat_name, secret
+from .common import NOT_SET_UP, NotSetUp, ScanError, environment, fleet, seat_name, secret
 from .store import BATCH, URL_NAME, Store
 
 REMOTE = "~/ymir-runtime/bin/records/sessions.sh ingest"
@@ -31,7 +31,7 @@ def road(env: Mapping[str, str]) -> Callable[[str], None] | None:
     if not heart:
         return None
     if here:
-        raise ScanError(f"this machine is the heart but has no database: set {URL_NAME} in secrets/platform.env")
+        raise NotSetUp(f"this machine is the heart but has no database: set {URL_NAME} in secrets/platform.env")
     row = registry.get("hosts", {}).get(heart, {})
     target = env.get("YMIR_SESSIONS_SSH_TARGET") or "@".join(filter(None, (row.get("user"), row.get("tailnet"))))
     if not target:
@@ -42,6 +42,8 @@ def road(env: Mapping[str, str]) -> Callable[[str], None] | None:
                    env.get("YMIR_SESSIONS_REMOTE") or REMOTE]
         done = subprocess.run(command, input=text, env=dict(env), capture_output=True, text=True, timeout=600,
                               check=False)
+        if done.returncode == NOT_SET_UP:
+            raise NotSetUp("the heart has no sessions database yet; the lines stay on this machine")
         if done.returncode != 0:
             raise ScanError(f"the heart did not take the lines (exit {done.returncode}): "
                             f"{done.stderr.strip()[-300:]}")

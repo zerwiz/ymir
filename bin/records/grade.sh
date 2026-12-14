@@ -26,5 +26,5 @@ grade_one() {
   else g=nýr; fi
   printf '%-6s %4sd  %s\n' "$g" "$age" "${f#"$HOME_DIR"/}"
 }
-if [ -d "$p" ]; then find "$p" -name '*.md' -not -path '*/.git/*' 2>/dev/null | head -300 | while read -r f; do grade_one "$f"; done
+if [ -d "$p" ]; then find "$p" -name '*.md' -not -path '*/.git/*' 2>/dev/null | awk 'NR<=300' | while read -r f; do grade_one "$f"; done
 else grade_one "$p"; fi
