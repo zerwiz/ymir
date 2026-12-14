@@ -314,24 +314,29 @@ case "${1:-drain}" in
     if [ "${#_ids[@]}" -gt 0 ]; then
       # ACK BY ID (plan 425): an id is dropped only when the last drain printed it WHOLE. One unknown id refuses
       # the whole call, so a typo never half-acks. --force takes an id from the queue itself, and says so in Runes.
-      _list="$(mktemp "$STATE/.wake-ack.XXXXXX")"; _forced=""; _bad=""
+      _list="$(mktemp "$STATE/.wake-ack.XXXXXX")"; _rec_list="$(mktemp "$STATE/.wake-receipt.XXXXXX")"; _forced=""; _bad=""
       _rec_ids="$( [ -s "$STATE/.wake-drained" ] && wake_ids <"$STATE/.wake-drained")"
       _q_ids="$( [ -s "$QUEUE" ] && wake_ids <"$QUEUE")"
       for _i in "${_ids[@]}"; do
         _hit="$(printf '%s\n' "$_rec_ids" | awk -F'\t' -v i="$_i" '$1==i' | cut -f2-)"
-        if [ -n "$_hit" ]; then printf '%s\n' "$_hit" >>"$_list"; continue; fi
+        if [ -n "$_hit" ]; then
+          printf '%s\n' "$_hit" >>"$_list"
+          # only a wake printed whole is receipted; a forced line never reached the helm's turn
+          printf '%s\n' "$_hit" >>"$_rec_list"
+          continue
+        fi
         _qhit="$(printf '%s\n' "$_q_ids" | awk -F'\t' -v i="$_i" '$1==i' | cut -f2-)"
         if [ "$_force" = 1 ] && [ -n "$_qhit" ]; then printf '%s\n' "$_qhit" >>"$_list"; _forced="$_forced $_i"; continue; fi
         if [ -n "$_qhit" ]; then _bad="$_bad $_i(queued, never printed whole — read it: saga-wake-drain.sh drain --id $_i)"
         else _bad="$_bad $_i(not in the queue)"; fi
       done
       if [ -n "$_bad" ]; then
-        rm -f "$_list"
+        rm -f "$_list" "$_rec_list"
         printf 'error: nothing acknowledged — refused:%s\nhelp: an ack drops only a wake printed whole; --force overrides and is written to Runes\n' "$_bad" >&2
         exit 4
       fi
       consume_lines "$QUEUE" "$_list" "$_ledger" ACKED
-      drain_receipt "$_list"
+      drain_receipt "$_rec_list"
       # the acked lines leave the record too, so a second ack of the same id is refused
       if [ -s "$STATE/.wake-drained" ]; then
         python3 - "$STATE/.wake-drained" "$_list" <<'PY' 2>/dev/null || true
@@ -345,7 +350,7 @@ for l in open(rec).read().splitlines():
 open(rec, "w").write("".join(k + "\n" for k in keep))
 PY
       fi
-      rm -f "$_list"
+      rm -f "$_list" "$_rec_list"
       if [ -n "$_forced" ]; then
         _who="${YMIR_SEAT:-${USER:-unknown}} (pid $PPID, ${BROKK_SESSION_PID:+session $BROKK_SESSION_PID, }tty $(tty 2>/dev/null || echo none))"
         if [ -r "$SCRIPT_DIR/../records/runes-append.sh" ]; then

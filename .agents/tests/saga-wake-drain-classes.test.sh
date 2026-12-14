@@ -187,6 +187,15 @@ wa="$(grep -F "$va" "$Q" | head -1 | python3 -c 'import hashlib,sys; print("w"+h
 bash "$DOOR" ack "$wa" >/dev/null 2>&1
 "$V" status "$va" | grep -q '"RECEIVED"' && "$V" status "$vb" | grep -q '"UNRECEIVED"' \
   && ok "an ack by id receipts that wake's veil id and not the others" || bad "ack by id receipt" "$("$V" status "$va") $("$V" status "$vb")"
+# --force drops a wake never printed whole, and receipts nothing: no drain took place
+vc="$(vsend vc)"; : >"$Q"; rm -f "$BROKK_STATE_OVERRIDE/.wake-drained"
+eindri_queue_wake "eindri vc reported: done [veil $vc — answer]" report
+wc_id="$(grep -F "$vc" "$Q" | head -1 | python3 -c 'import hashlib,sys; print("w"+hashlib.sha1(sys.stdin.read().rstrip("\n").encode()).hexdigest()[:10])')"
+_fout="$(bash "$DOOR" ack "$wc_id" --force 2>&1)"
+printf '%s\n' "$_fout" | grep -q '^wake queue: FORCED ack' && [ ! -s "$Q" ] \
+  && ok "a forced ack drops a wake never printed whole" || bad "forced ack did not drop the wake" "$_fout"
+"$V" status "$vc" | grep -q '"UNRECEIVED"' && ok "a forced ack of a wake never printed whole receipts nothing" \
+  || bad "a forced ack receipted a wake never printed whole" "$("$V" status "$vc")"
 n="$(grep -c '"event": "received"' "$VEIL_STATE/ledger.jsonl")"
 # the override acks another holder's queue but is not the holder's receipt
 : >"$Q"; printf 'state=%s\n' "$BROKK_STATE_OVERRIDE" >"$BROKK_STATE_OVERRIDE/.arm.lease"
