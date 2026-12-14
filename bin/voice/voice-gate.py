@@ -55,6 +55,9 @@ from websockets.asyncio.client import connect
 from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from voice_env import load_machine_env  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DOOR = os.path.join(ROOT, "bin", "voice", "voice-door.sh")
 GATE_HEADER = "X-Ymir-Gate"
@@ -64,20 +67,6 @@ MAX_BYTES = 32 * 1024 * 1024
 
 def _env(name: str, default: str = "") -> str:
     return os.environ.get(name) or default
-
-
-def load_machine_env() -> None:
-    """This machine's own ~/.config/ymir/voice.env, read the way voice-door.sh reads it: the environment wins."""
-    path = os.path.join(_env("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "ymir", "voice.env")
-    try:
-        with open(path, encoding="utf-8") as f:
-            lines = f.read().splitlines()
-    except OSError:
-        return
-    for line in lines:
-        key, sep, value = line.strip().partition("=")
-        if sep and key.startswith("YMIR_VOICE_") and not os.environ.get(key):
-            os.environ[key] = value.strip().strip("\"'")
 
 
 def log(text: str) -> None:

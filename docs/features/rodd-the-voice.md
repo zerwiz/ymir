@@ -71,20 +71,22 @@ socket, so no window needs a change to use it.
   so another window can speak and the card can idle out. Speech takes it again, with the session's settings and the
   last ten turns replayed.
 - **The model rail wins the card.** The engine does not start while the rail is loading a model or the card is short,
-  and an idle engine stops the moment the rail starts loading (`bin/voice/voice-card.py`).
+  and an idle engine stops the moment the rail starts loading (`bin/voice/voice-card.py`). When the rail asks for a
+  key, name its provider in `YMIR_VOICE_HEAD_KEY_PROVIDER`; without it the engine stays down and says so.
 
 Set it up per machine in `~/.config/ymir/voice.env`, then install it from the pin:
 
 ```sh
 # the card seat: the gate keeps the port, the engine sits behind it
-YMIR_VOICE_ENGINE_PORT=8898
+YMIR_VOICE_ENGINE_PORT=22492
 YMIR_VOICE_PIPELINES=2          # about 2.9 GiB of card for two conversations
 
 # the always-on seat: its own engine behind, the card seat tried first
-YMIR_VOICE_ENGINE_PORT=8898
+YMIR_VOICE_ENGINE_PORT=22492
 YMIR_VOICE_CARD_PORT=18890
 YMIR_VOICE_CARD_HOST=<the card seat, as ssh knows it over the tailnet>
 YMIR_VOICE_TTS=piper            # the fast CPU mouth
+YMIR_VOICE_PIPER_MODEL=<path to a Piper voice .onnx>
 YMIR_VOICE_STT_MODEL=base.en
 ```
 
@@ -94,7 +96,8 @@ bash ~/ymir-runtime/bin/voice/voice-door.sh gate --stop
 ```
 
 **The fast CPU mouth.** `YMIR_VOICE_TTS=piper` serves Piper beside the engine (`bin/voice/piper-serve.py`), which
-needs `piper-tts` in the engine's venv and a voice (`YMIR_VOICE_PIPER_MODEL`, default `en_US-amy-medium`). On an
+needs `piper-tts` in the engine's venv and a voice (`YMIR_VOICE_PIPER_MODEL`, a `.onnx` file you name; there is no
+default). Piper listens on `YMIR_VOICE_PIPER_PORT` (default 22491). On an
 eight-core CPU it gives its first sound in 0.23 s where Kokoro takes 2.7 to 3.8 s.
 
 ## What you need

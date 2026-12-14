@@ -314,6 +314,8 @@ async def main() -> None:
         print("  skip: no numpy")
     else:
         piper = load("piper_serve", "piper-serve.py")
+        os.environ.pop("YMIR_VOICE_PIPER_MODEL", None)
+        check("with no voice named, Piper refuses", piper.main() == 1)
         http = piper.make_server(0, lambda text: [(np.zeros(22050, dtype="float32"), 22050)])
         threading.Thread(target=http.serve_forever, daemon=True).start()
         url = f"http://127.0.0.1:{http.server_address[1]}/v1/audio/speech"

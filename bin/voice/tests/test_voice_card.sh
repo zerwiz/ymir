@@ -36,11 +36,14 @@ export PATH="$T/bin:$PATH" HOME="$T/home" FREE="$T/free"
 truncate -s 12G "$T/big-00001-of-00002.gguf"; truncate -s 1G "$T/big-00002-of-00002.gguf"; truncate -s 2G "$T/small.gguf"
 
 python3 - "$T/port" "$T/models.json" <<'PY' &
-import sys
+import os, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 portfile, body = sys.argv[1], sys.argv[2]
 class H(BaseHTTPRequestHandler):
     def do_GET(self):
+        want = body + ".key"
+        if os.path.exists(want) and self.headers.get("Authorization") != "Bearer " + open(want).read():
+            self.send_response(401); self.end_headers(); return
         data = open(body, "rb").read()
         self.send_response(200); self.end_headers(); self.wfile.write(data)
     def log_message(self, *a):
@@ -51,6 +54,8 @@ srv.serve_forever()
 PY
 RAIL_PID=$!
 for _ in $(seq 1 50); do [ -s "$T/port" ] && break; sleep 0.1; done
+export XDG_CONFIG_HOME="$T/home/.config"
+unset YMIR_VOICE_HEAD_KEY_PROVIDER
 export YMIR_VOICE_RAIL_URL="http://127.0.0.1:$(cat "$T/port")"
 unset YMIR_VOICE_VRAM_MIB YMIR_VOICE_PIPELINES
 rail() { printf '{"data":[{"id":"%s","status":{"value":"%s","args":["x","--model","%s"]}}]}' "$1" "$2" "$3" > "$T/models.json"; }
@@ -69,6 +74,17 @@ is 0 "a held call moves on for a model that needs the card (both shards counted)
 
 rail small loading "$T/small.gguf"
 is 1 "a held call stays beside a model that fits" python3 "$CARD" yield --held
+
+# no provider is built in: a keyed rail keeps the engine down until this machine names one
+rail small unloaded "$T/small.gguf"
+printf 'k1' > "$T/models.json.key"
+printf '{"myrail":{"key":"k1"},"llama-swap":{"key":"k1"}}' > "$HOME/.pi/agent/auth.json"
+out=$(python3 "$CARD" fits); rc=$?
+[ "$rc" = 1 ] && [[ "$out" == *"YMIR_VOICE_HEAD_KEY_PROVIDER is unset"* ]] && ok "no provider named: refused, and says unset" || bad "no provider named: refused, and says unset" "rc=$rc: $out"
+YMIR_VOICE_HEAD_KEY_PROVIDER=myrail is 0 "the provider from the environment opens the rail" python3 "$CARD" fits
+mkdir -p "$XDG_CONFIG_HOME/ymir"; echo 'YMIR_VOICE_HEAD_KEY_PROVIDER=myrail' > "$XDG_CONFIG_HOME/ymir/voice.env"
+is 0 "the provider from voice.env opens the rail" python3 "$CARD" fits
+rm "$XDG_CONFIG_HOME/ymir/voice.env" "$T/models.json.key"
 
 # the watcher beside the engine acts on it: a fake systemctl shows the unit killed and stopped
 cat > "$T/bin/systemctl" <<'SH'

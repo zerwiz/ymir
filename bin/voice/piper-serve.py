@@ -11,8 +11,8 @@
 
 Measured on the fallback's CPU, Kokoro took 2.7 to 3.8 s to its first sound and Piper under 0.3 s.
 
-Env: YMIR_VOICE_PIPER_PORT (default 8895) · YMIR_VOICE_PIPER_MODEL (a .onnx voice with its .json beside it;
-default ~/.local/share/piper-voices/en_US-amy-medium.onnx). Run it with a python that has piper-tts.
+Env, else ~/.config/ymir/voice.env: YMIR_VOICE_PIPER_PORT (default 22491) · YMIR_VOICE_PIPER_MODEL (a .onnx voice
+with its .json beside it; no default, unset is refused). Run it with a python that has piper-tts.
 """
 # --help is answered before anything runs (bin/gates/help-line.py)
 if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
@@ -24,6 +24,9 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from voice_env import load_machine_env  # noqa: E402
 
 RATE = 24_000
 
@@ -69,8 +72,12 @@ def make_server(port: int, speak) -> ThreadingHTTPServer:
 
 
 def main() -> int:
-    model = os.environ.get("YMIR_VOICE_PIPER_MODEL") or os.path.expanduser(
-        "~/.local/share/piper-voices/en_US-amy-medium.onnx")
+    load_machine_env()
+    model = os.path.expanduser(os.environ.get("YMIR_VOICE_PIPER_MODEL") or "")
+    if not model:
+        print("error: YMIR_VOICE_PIPER_MODEL is unset — name a Piper voice (.onnx) in ~/.config/ymir/voice.env",
+              file=sys.stderr)
+        return 1
     if not os.path.exists(model):
         print(f"error: no Piper voice at {model} — set YMIR_VOICE_PIPER_MODEL", file=sys.stderr)
         return 1
@@ -83,7 +90,7 @@ def main() -> int:
             yield chunk.audio_float_array, chunk.sample_rate
 
     list(speak("Ready."))  # the first synthesis is the slow one
-    port = int(os.environ.get("YMIR_VOICE_PIPER_PORT") or 8895)
+    port = int(os.environ.get("YMIR_VOICE_PIPER_PORT") or 22491)
     server = make_server(port, speak)
     print(f"piper on 127.0.0.1:{port} voice={os.path.basename(model)}", flush=True)
     server.serve_forever()

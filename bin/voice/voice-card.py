@@ -18,7 +18,9 @@ takes room a rail model needs: it does not start while the rail is loading or th
 when the rail starts loading. Nothing here stops, unloads or signals a rail model.
 
 Env: YMIR_VOICE_VRAM_MIB (room one start needs; default 1024 MiB, plus 1024 per pipeline) · YMIR_VOICE_RAIL_URL (default
-http://127.0.0.1:8080; empty = no rail here) · YMIR_VOICE_HEAD_KEY_PROVIDER (provider in ~/.pi/agent/auth.json).
+http://127.0.0.1:8080; empty = no rail here) · YMIR_VOICE_HEAD_KEY_PROVIDER (provider in ~/.pi/agent/auth.json;
+no default: unset sends no key, and a rail that asks for one keeps the engine down). Each is read from the
+environment, else ~/.config/ymir/voice.env.
 A machine with no nvidia-smi has no card to guard: it fits, and nothing yields.
 """
 # --help is answered before anything runs (bin/gates/help-line.py)
@@ -31,9 +33,17 @@ import os
 import re
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from voice_env import load_machine_env  # noqa: E402
+
 HEADROOM_MIB = 1024  # a model's context and compute buffers on top of its weights, at the least
+
+
+class RailRefused(Exception):
+    """The rail asked for a key we do not have: whether it is loading cannot be told."""
 
 
 def need_mib() -> int:
@@ -53,11 +63,11 @@ def loading_model() -> dict | None:
     url = os.environ.get("YMIR_VOICE_RAIL_URL", "http://127.0.0.1:8080")
     if not url:
         return None
-    provider = os.environ.get("YMIR_VOICE_HEAD_KEY_PROVIDER") or "llama-swap"
+    provider = os.environ.get("YMIR_VOICE_HEAD_KEY_PROVIDER") or ""
     headers = {}
     try:
         with open(os.path.expanduser("~/.pi/agent/auth.json"), encoding="utf-8") as f:
-            key = (json.load(f).get(provider) or {}).get("key")
+            key = (json.load(f).get(provider) or {}).get("key") if provider else None
         if key:
             headers["Authorization"] = f"Bearer {key}"
     except (OSError, ValueError, AttributeError):
@@ -65,6 +75,11 @@ def loading_model() -> dict | None:
     try:
         with urllib.request.urlopen(urllib.request.Request(f"{url}/v1/models", headers=headers), timeout=2) as r:
             models = json.load(r).get("data") or []
+    except urllib.error.HTTPError as e:
+        if e.code not in (401, 403):
+            return None
+        named = f"YMIR_VOICE_HEAD_KEY_PROVIDER={provider} has no working key" if provider else "YMIR_VOICE_HEAD_KEY_PROVIDER is unset"
+        raise RailRefused(f"the model rail asks for a key and {named}: set it in ~/.config/ymir/voice.env") from e
     except Exception:
         return None
     for m in models:
@@ -100,7 +115,10 @@ def fits() -> tuple[bool, str]:
         free = int(_smi("--query-gpu=memory.free")[0])
     except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
         return True, "no card to guard"
-    model = loading_model()
+    try:
+        model = loading_model()
+    except RailRefused as why:
+        return False, str(why)
     if model:
         return False, f"the model rail is loading {model.get('id')}; the rail wins"
     if free < need_mib():
@@ -109,7 +127,10 @@ def fits() -> tuple[bool, str]:
 
 
 def must_yield(held: bool) -> tuple[bool, str]:
-    model = loading_model()
+    try:
+        model = loading_model()
+    except RailRefused as why:
+        return False, str(why)
     if not model:
         return False, "the rail is not loading"
     if not held:
@@ -129,6 +150,7 @@ def main(argv: list[str]) -> int:
     if not argv or argv[0] not in ("fits", "yield"):
         print(__doc__)
         return 2
+    load_machine_env()
     ok, why = fits() if argv[0] == "fits" else must_yield("--held" in argv)
     print(why)
     return 0 if ok else 1

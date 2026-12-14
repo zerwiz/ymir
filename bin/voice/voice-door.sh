@@ -46,7 +46,8 @@
 #   YMIR_VOICE_STT_LANGUAGE  the language the ear hears      (default auto: detect each turn)
 #   YMIR_VOICE_ANSWER_LANGUAGE  the tongue it answers in     (default auto: the one spoken to it)
 #   YMIR_VOICE_TTS           tts backend                     (default kokoro; piper = the fast CPU mouth)
-#   YMIR_VOICE_PIPER_MODEL   the Piper voice (.onnx)         (default: ~/.local/share/piper-voices/en_US-amy-medium)
+#   YMIR_VOICE_PIPER_MODEL   the Piper voice (.onnx)         (REQUIRED with TTS=piper)
+#   YMIR_VOICE_PIPER_PORT    Piper's loopback port           (default 22491)
 #   YMIR_VOICE_TTS_VOICE     kokoro voice                    (default af_nicole)
 #   YMIR_VOICE_HEAD_URL      OpenAI-compatible chat endpoint  (default http://127.0.0.1:8080/v1)
 #   YMIR_VOICE_HEAD_MODEL    the head model id               (REQUIRED to host)
@@ -178,7 +179,7 @@ raise_head_proxy() {
 }
 
 case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  -h|--help|"") sed -n '2,52p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'; exit 0 ;; esac
+  -h|--help|"") sed -n '2,53p' "$0" | sed '/^# card:$/,/^# end card$/d; s/^# \{0,1\}//'; exit 0 ;; esac
 CMD="${1-}"; shift || true
 DO_STOP=0; DO_INSTALL=0; DO_NOW="${YMIR_DESK_NOW:-0}"
 case "$CMD" in status|which-host|host|can-host|gate|client|plan|--install|install|start|stop|log) ;; *) printf 'error: unknown command %s\nhelp: bin/voice/voice-door.sh [status|host|can-host|gate|client|plan|--install]\n' "$CMD" >&2; exit 2 ;; esac
@@ -277,7 +278,7 @@ answer_language_clause() {
   esac
 }
 
-PIPER_PORT="${YMIR_VOICE_PIPER_PORT:-8895}"
+PIPER_PORT="${YMIR_VOICE_PIPER_PORT:-22491}"
 
 # the engine has no Piper backend of its own: Piper is served beside it, in the OpenAI shape it does speak
 raise_piper() {
@@ -409,7 +410,7 @@ cmd_status() {
   printf '  "head","%s %s"\n' "$HEAD_URL" "${HEAD_MODEL:-MODEL-UNSET}"
   printf '  "head key","%s"\n' "$key"
   printf '  "ear","%s · %s · %s · tongue %s"\n' "$STT_MODEL" "$STT_DEVICE" "$STT_COMPUTE" "$STT_LANGUAGE"
-  if [ "$TTS" = piper ]; then printf '  "mouth","piper · %s · cpu"\n' "$(basename "${YMIR_VOICE_PIPER_MODEL:-en_US-amy-medium.onnx}" .onnx)"
+  if [ "$TTS" = piper ]; then printf '  "mouth","piper · %s · cpu"\n' "$([ -n "${YMIR_VOICE_PIPER_MODEL:-}" ] && basename "$YMIR_VOICE_PIPER_MODEL" .onnx || echo VOICE-UNSET)"
   else printf '  "mouth","%s · %s · %s"\n' "$TTS" "$TTS_VOICE" "$mouth"; fi
   printf '  "gate","%s"\n' "$gate"
   printf '  "answers in","%s"\n' "$ANSWER_LANGUAGE"
@@ -445,6 +446,10 @@ cmd_host() {
   if [ -z "$HEAD_MODEL" ]; then
     err "error: YMIR_VOICE_HEAD_MODEL is unset — this door refuses to guess a brain (RULES/07)."
     err "hint: any model the seat's own catalog lists, e.g. 'bin/model/catalog.sh' then set it."
+    return 1
+  fi
+  if [ "$TTS" = piper ] && [ -z "${YMIR_VOICE_PIPER_MODEL:-}" ]; then
+    err "error: YMIR_VOICE_PIPER_MODEL is unset — name a Piper voice (.onnx) in ~/.config/ymir/voice.env"
     return 1
   fi
   # the resolver's key wins: it knows WHICH key the chosen head needs (the rail's own
@@ -547,6 +552,7 @@ cmd_host() {
       --setenv=YMIR_VOICE_PORT="$ENGINE_PORT" \
       --setenv=YMIR_VOICE_ON_CARD="$([ "$_vgpu" = on ] && echo 1 || echo 0)" \
       --setenv=YMIR_VOICE_PIPELINES="$PIPELINES" \
+      ${YMIR_VOICE_HEAD_KEY_PROVIDER:+--setenv=YMIR_VOICE_HEAD_KEY_PROVIDER="$YMIR_VOICE_HEAD_KEY_PROVIDER"} \
       --setenv=YMIR_VOICE_IDLE_SECONDS="${YMIR_VOICE_IDLE_SECONDS:-300}" \
       "$ROOT/bin/voice/voice-idle.sh" watch >/dev/null 2>&1 \
       || err "warning: the idle watcher did not start — the engine will hold the card until it is stopped"
