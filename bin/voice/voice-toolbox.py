@@ -401,7 +401,9 @@ class Handler(BaseHTTPRequestHandler):
             for t in voice_tools.TOOLS:
                 defs.append({
                     "name": t["name"],
-                    "description": t.get("description", ""),
+                    # the skills index is read fresh, so a reloaded window carries the shelf as it is now
+                    "description": voice_tools.voice_skills.describe() if t["name"] == voice_tools.voice_skills.TOOL
+                    else t.get("description", ""),
                     "parameters": t.get("parameters", {"type": "object", "properties": {}}),
                 })
             return self._json(200, {"tools": defs})

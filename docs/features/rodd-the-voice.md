@@ -188,6 +188,26 @@ The Python client (`voice_tools.py`) and the window's toolbox (`voice-toolbox.py
 same list: the window's face reads the toolbox's tool list at load, so a hand added to the module is
 in the window after a page load, with no other wiring.
 
+## Her own skills shelf
+
+Her skills are her own, not the house's. They live in the private home, `$YMIR_HOME/state/voice/skills/`, one folder
+per skill with a `SKILL.md`. The header names it (`name`), says when to use it (`description`) and says whether it
+works (`status`); a status that does not start with `working` is shown beside the name.
+
+- She knows every skill's name and description before you ask: the index rides in the description of her `skills`
+  tool, and `skills(name)` reads one.
+- A skill written or changed needs no restart. With an online head, the head proxy refreshes the index on every turn.
+  With a local head, the list the window loaded is refreshed when it reloads; `skills()` always lists the shelf as it is.
+- `python3 bin/voice/voice_skills.py list` shows the shelf from a shell.
+- The shelf is under `state/`, so the home's git does not carry it to another machine.
+
+## Her browser
+
+`mcp(server="playwright", ...)` is her own browser: headless, not signed in to anything of yours. The server is kept
+running between calls, so a page stays open from `browser_navigate` to `browser_click`. The hands that only look
+(`browser_snapshot`, `browser_find`, the network lists) run at once; the ones that act ask you first. To show you a
+page, she opens one in your own browser instead (her `screen` skill).
+
 ## The knobs you are likely to change
 
 ```sh
@@ -251,6 +271,9 @@ head key is read by NAME from the vault (or from the seat's own pi auth for its 
   rebuilds it from the pinned tag, and the app logs the exact uvicorn it tried to spawn.
 
 ## CHANGE LOG
+
+- **2026-12-14** — an Eindri (sindri, approved voice plan 20261214T163825): added *Her own skills shelf* and *Her
+  browser*. Why: she had hands but no steps of her own, and each browser call started a new browser.
 
 - **2026-12-13** — plan 423 (an Eindri, sindri): added *The gate* (wake on connect, card-first fallback, seat lending, the rail rule, Piper on CPU). Why: the voice answered in about 18 s on a CPU, stayed dead after idling out, and one idle window held the only seat.
 
