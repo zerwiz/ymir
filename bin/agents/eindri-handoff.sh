@@ -100,6 +100,12 @@ idle_age() {  # <id> -> 0 when the seat has been idle (and its record quiet) for
     mkdir -p "$IDLE_DIR" 2>/dev/null; printf '%s\n' "$now" >"$IDLE_DIR/$id" 2>/dev/null
     return 1 ;;
   esac
+  # A stamp older than the seat's own meta belongs to an EARLIER seat under the same id (review ids repeat per PR):
+  # a re-seated worker starts its grace afresh, never inherits the last one's idle time (#1274 judge, item 1).
+  if [ -f "$STATE/$id.meta" ]; then
+    local m_m; m_m="$(stat -c %Y "$STATE/$id.meta" 2>/dev/null || stat -f %m "$STATE/$id.meta" 2>/dev/null || echo 0)"
+    if [ "$since" -lt "$m_m" ]; then printf '%s\n' "$now" >"$IDLE_DIR/$id" 2>/dev/null; return 1; fi
+  fi
   [ $(( now - since )) -ge "$SILENT_GRACE" ] || return 1
   if [ -f "$STATE/$id.status" ]; then
     st_m="$(stat -c %Y "$STATE/$id.status" 2>/dev/null || stat -f %m "$STATE/$id.status" 2>/dev/null || echo 0)"
@@ -117,7 +123,7 @@ finished_silently() {  # prints "<id>	<commits>	<pane>" for each silent finish
     # the meta carries `seat_state` (unknown|working|done|failed) and `window` (the pane),
     # NOT `state`/`pane` — a detector reading the wrong keys finds nothing and says nothing
     st="$(meta_get "$meta" seat_state)"
-    case "$st" in done|failed|needs-decision) continue ;; esac
+    case "$st" in done|failed|needs-decision) rm -f "$IDLE_DIR/$id" 2>/dev/null; continue ;; esac   # a settled seat leaves no stamp
     wt="$(meta_get "$meta" worktree)"
     [ -n "$wt" ] && [ -d "$wt" ] || continue
     pane="$(meta_get "$meta" window pane)"
@@ -254,6 +260,7 @@ case "$ACTION" in
             fi
           fi
           mark_seat_done "$STATE/$sid.meta"
+          rm -f "$IDLE_DIR/$sid" 2>/dev/null   # a review settled with no verdict leaves no stamp for the next seat of this id
           continue ;;
       esac
       if [ ! -f "$report" ]; then

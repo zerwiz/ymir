@@ -19,3 +19,5 @@ task. The tab reaper then counted that stub as the worker's report and closed li
 ### Files
 - `bin/agents/eindri-handoff.sh`
 - `bin/gates/tests/test_review_seat_verdict.sh` (its seats are planted as idle past the grace)
+
+- **2026-12-14** — the judge's two items on #1274: the idle stamp is cleared when a seat settles (done, failed, needs-decision, or a review with no verdict) and a stamp older than the seat's meta is ignored, so a re-seated id starts its grace afresh (bin/agents/tests/test_handoff_idle_stamp.sh); the verdicts errand-open and resting are written into docs/features/the-seat-audit.md and the runtime skill.

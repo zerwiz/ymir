@@ -1247,8 +1247,9 @@ seat-audit.sh --fetch         # fetch origin first: a truthful unpushed count
 
 **The verdicts are the runbook's table, in one place** — `working`, `dirty`, `unpushed`,
 `landed` (in `origin/main`, or a PR the service says `MERGED`), `open-pr` /
-`open-pr-conflict`, `pr-closed`, `recon-with-report`, `recon-no-report`, `unmerged`,
-`no-origin-main`. `bin/seat/seat-reap.sh` acts on that word and never re-decides it.
+`open-pr-conflict`, `pr-closed`, `recon-with-report` (its own report, never a sweep stub), `recon-no-report`, `unmerged`,
+`no-origin-main`, and the two that keep a live worker's seat (#1274): `errand-open` (the errand record has no terminal
+word) and `resting` (the harness spoke within the 30-minute idle grace). `bin/seat/seat-reap.sh` acts on that word and never re-decides it.
 
 **Two measurements are deliberately not taken here.**
 
