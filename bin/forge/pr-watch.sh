@@ -96,7 +96,7 @@ if out and not dry and prs:
     # nothing unless the PR itself moved (a new number, or a new day).
     r = subprocess.run([os.path.join(root,'bin/notify/send.sh'),
                         '--source','engine','--severity','HIGH','--message',first,
-                        '--key','pr-watch-'+hashlib.sha1(('|'.join(sorted(re.findall(r'PR #(\\d+)', body)))+'|'+__import__('datetime').date.today().isoformat()).encode()).hexdigest()[:12],'--target','pr:%s' % prs[0]['number']], check=False)
+                        '--family','pr-watch','--key','pr-watch-'+hashlib.sha1(('|'.join(sorted(re.findall(r'PR #(\\d+)', body)))+'|'+__import__('datetime').date.today().isoformat()).encode()).hexdigest()[:12],'--target','pr:%s' % prs[0]['number']], check=False)
     delivered = (r.returncode == 0)
 # RULES/49: a write is not a delivery. A line is recorded as announced only when the send RETURNED 0;
 # otherwise it is announced again next pass, because a message that never arrived must not be remembered
