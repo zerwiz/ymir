@@ -14,8 +14,8 @@ idle-burn line under ALARM_IDLE_HIGH_PCT (5) percent of a core is listed as `low
 `route` files one row per group through bin/records/report-problem.sh, marked `[alarm:<gid>]`. A group with an
 open or doing row carrying its mark, or any row found today, is not filed again.
 
-Env: YMIR_HOME · ALARM_WINDOW_HOURS=24 · ALARM_IDLE_HIGH_PCT=5 · ALARM_NOW (test clock) · ALARM_REPORT (test
-stub for report-problem.sh).
+Env: YMIR_HOME · ALARM_WINDOW_HOURS=24 · ALARM_IDLE_HIGH_PCT=5 · ALARM_NOW (test clock) · ALARM_REPORT (a test's
+own script in place of report-problem.sh).
 Exit: 0 done · 1 the Runes or a filing could not be read or written · 2 usage.
 """
 # card:
@@ -64,7 +64,9 @@ def home() -> str:
                               "-", ROOT], capture_output=True, text=True, timeout=15).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         out = ""
-    return out or os.path.expanduser("~/Documents/ymirhome")
+    if not out:
+        raise SystemExit("alarms: no home resolved (set $YMIR_HOME)")
+    return out
 
 
 def alarm_key(text: str) -> str:
