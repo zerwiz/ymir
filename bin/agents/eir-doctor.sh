@@ -986,8 +986,18 @@ _gates_hook() {  # <result-var> — the pre-push hook git actually consults
   printf -v "${1:?}" '%s' "$hooks/pre-push"
 }
 _gates_shipped() { printf '%s' "$ROOT/.githooks/pre-push"; }
+# the SOURCE clone (where a person and the workers commit) is not the tree Eir runs from: the pin's green hooks said
+# nothing about it, and a clone with no hooksPath met no gate at all (P-0137).
+_source_clone() { printf '%s' "${YMIR_REPO:-$HOME/ymir}"; }
+_source_unhooked() {
+  local src; src="$(_source_clone)"
+  [ -d "$src/.git" ] && [ -r "$src/.githooks/pre-push" ] && ! [ "$src" -ef "$ROOT" ] || return 1
+  ! git -C "$src" config --get core.hooksPath >/dev/null 2>&1
+}
+_source_seat() { if _source_unhooked; then git -C "$(_source_clone)" config core.hooksPath .githooks; fi; }
 s_gates() {
   local h shipped hp
+  ! _source_unhooked || return 1
   shipped="$(_gates_shipped)"
   [ -r "$shipped" ] || return 0        # a tree that ships no hook owes none
   _gates_hook h || return 1
@@ -1002,12 +1012,14 @@ s_gates() {
   grep -q 'branch-current.sh' "$h" 2>/dev/null || return 1
 }
 f_gates() {
+  _source_seat || return 1
   bash "$SCRIPT_DIR/../gates/guards/fixes-guard.sh" --install >/dev/null 2>&1 || return 1
   s_gates
 }
 gates_detail() {
   local h shipped
   shipped="$(_gates_shipped)"
+  if _source_unhooked; then printf 'the source clone seats no git hooks, so nothing gates a commit there — bin/agents/eir-doctor.sh fix gates'; return 0; fi
   if ! _gates_hook h; then printf 'this checkout cannot name its hooks directory — git cannot answer here'; return 0; fi
   if [ ! -x "$h" ]; then printf 'no pre-push hook is installed at %s — bin/gates/guards/fixes-guard.sh --install' "${h#"$ROOT"/}"; return 0; fi
   if cmp -s "$h" "$shipped"; then printf 'the shipped pre-push hook is seated (%s) — the pushing worktree runs its own wards' "${h#"$ROOT"/}"; return 0; fi
