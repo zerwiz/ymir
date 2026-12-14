@@ -31,13 +31,15 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="${BROKK_ROOT_OVERRIDE:-$(CDPATH='' cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do
   [ "$PWD" = / ] && break; cd ..; done; pwd)}"
-# the seat state is NAMED, never guessed (RULES/07 · 39): YMIR_STATE_DIR, then XDG, and if neither is set the
-# job refuses to run rather than inventing a home path — a scheduled job with nowhere to write its brief is a
-# job that would fail silently at 03:41.
+# the seat state is NAMED, never guessed (RULES/07 · 39): YMIR_STATE_DIR, then the state Nornir's scheduler
+# names for every job (BROKK_STATE_OVERRIDE — it sets neither of the others, so without it every scheduled run
+# refused, 2026-12-14), then XDG; if none is set the job refuses rather than inventing a home path — a
+# scheduled job with nowhere to write its brief is a job that would fail silently at 03:41.
 if [ -n "${YMIR_STATE_DIR:-}" ]; then STATE_DIR="$YMIR_STATE_DIR"
+elif [ -n "${BROKK_STATE_OVERRIDE:-}" ]; then STATE_DIR="$BROKK_STATE_OVERRIDE"
 elif [ -n "${XDG_STATE_HOME:-}" ]; then STATE_DIR="$XDG_STATE_HOME/ymir"
 else
-  printf 'nornir-groa: no seat state named (YMIR_STATE_DIR or XDG_STATE_HOME) — refusing rather than guessing\n' >&2
+  printf 'nornir-groa: no seat state named (YMIR_STATE_DIR, BROKK_STATE_OVERRIDE or XDG_STATE_HOME) — refusing rather than guessing\n' >&2
   exit 3
 fi
 mkdir -p "$STATE_DIR" 2>/dev/null || true

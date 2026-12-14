@@ -105,10 +105,14 @@ check "a repo whose default is not main is swept against its own origin/HEAD" te
 check "…its merged branch is named for deletion" grep -q 'landed-preview.*delete' <<<"$out"
 check "…and the unlanded one is kept" grep -q 'owed-preview.*record+delete' <<<"$out"
 check "…never against main" test -z "$(git -C "$R2" rev-parse -q --verify origin/main)"
-# git 2.48+ recreates origin/HEAD on fetch, which the door does; hold it off so it stays unset
-git -C "$R2" config remote.origin.followRemoteHEAD never
+# git 2.48+ writes a missing origin/HEAD back on every fetch, and the door fetches before it reads the
+# base. So the refusal below stands only while the DOOR holds that off itself
+# (`git -c remote.origin.followRemoteHEAD=never fetch`, bin/forge/reap.sh). Nothing here sets that
+# config: the repository keeps git's own default, and the last assertion fails if the door's fetch
+# writes origin/HEAD back — which is exactly what happens on git >= 2.48 without the door's flag.
 git -C "$R2" symbolic-ref --delete refs/remotes/origin/HEAD
 refuse "with no origin/HEAD and no --base, the door refuses instead of guessing main" "$REAP" "$R2"
+refuse "…and the door's own fetch did not write origin/HEAD back" git -C "$R2" symbolic-ref -q refs/remotes/origin/HEAD
 msg="$("$REAP" "$R2" 2>&1)"
 check "…and the refusal names the door that sets it" grep -q 'remote set-head origin -a' <<<"$msg"
 check "…with --base it answers" "$REAP" "$R2" --base preview --dry-run

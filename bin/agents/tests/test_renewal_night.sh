@@ -32,6 +32,7 @@ out="$(HOME="$T/home" YMIR_REPO="$T/repo" SEAT_PLATFORM=none bash "$SEAT" --quie
 [ "$rc" = 0 ] && printf '%s' "$out" | grep -q '^skip: no user service manager' && ok "no service manager: a named clean skip" || bad "none: $rc $out"
 
 # renewal-check
+export YMIR_FLEET_REGISTRY="$T/no-registry.json"   # never the real home's
 C=(env RENEWAL_PLATFORM=systemd RENEWAL_UNIT_DIR="$T/units" RENEWAL_STATE="$T/st" bash "$CHECK" --detail)
 "${C[@]}" | grep -q 'no night has run yet' && ok "seated, never run: healthy" || bad "fresh: $("${C[@]}")"
 env RENEWAL_PLATFORM=systemd RENEWAL_UNIT_DIR="$T/empty" RENEWAL_STATE="$T/st" bash "$CHECK" >/dev/null; [ $? = 1 ] && ok "unseated: red" || bad "unseated not red"
@@ -42,6 +43,14 @@ printf '{"ts": %s, "result": "owed", "groa_rc": "4", "mended": ["armpin"]}\n' "$
 "${C[@]}" | grep -q 'the timer stopped firing' && ok "a night older than 36 h is red" || bad "stale: $("${C[@]}")"
 printf '{"ts": %s, "result": "owed", "groa_rc": "4", "mended": ["armpin"]}\n' "$(date +%s)" >"$T/st/renewal/last-night.json"
 "${C[@]}" >/dev/null && ok "a recent night with surfaces owed is not this row's red" || bad "owed"
+
+# a seat the registry marks intermittent sleeps: an old night is not red there, a failed one still is
+printf '{"hosts":{"seat-nap":{"intermittent":true},"seat-on":{}}}' >"$T/fleet.json"
+printf '{"ts": %s, "result": "owed"}\n' "$(( $(date +%s) - 50 * 3600 ))" >"$T/st/renewal/last-night.json"
+env YMIR_FLEET_REGISTRY="$T/fleet.json" YMIR_HOST=seat-nap "${C[@]:1}" >/dev/null && ok "intermittent seat: an old night is not red" || bad "intermittent stale"
+env YMIR_FLEET_REGISTRY="$T/fleet.json" YMIR_HOST=seat-on "${C[@]:1}" >/dev/null && bad "always-on stale not red" || ok "always-on seat: an old night is still red"
+printf '{"ts": %s, "result": "failed", "failed": "x"}\n' "$(date +%s)" >"$T/st/renewal/last-night.json"
+env YMIR_FLEET_REGISTRY="$T/fleet.json" YMIR_HOST=seat-nap "${C[@]:1}" >/dev/null && bad "intermittent failed night not red" || ok "intermittent seat: a failed night is still red"
 
 # eir-night with fakes
 mkdir -p "$T/f"

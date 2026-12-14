@@ -70,6 +70,7 @@ When a turn ends, the hook of Claude Code or pi sends the turn's final answer to
 stamped message in that turn. The OpenCode and Hermes hooks are built, not yet proven live. This includes a line steered in while the agent was working.
 
 - One answer is sent for each message.
+- A line from Rödd that the arm holder drains is answered in that machine's room, where Rödd reads it.
 - In Claude Code nothing is sent when another hook refuses the end of the turn. The answer goes when the turn truly
   ends.
 - A reply is stamped `[reply from …]` and is never answered automatically, so two agents cannot loop.
@@ -141,3 +142,5 @@ bin/agents/reply.sh --to <machine>:<pane> "<your answer>"
 - 2026-11-27 — appended: a dispatched worker sends its result and its questions directly to the recorded sender.
 - 2026-11-27 — appended: the Claude Code hook row now reads "tested with fakes"; a brief carries one sender stamp, and a
   reply stamp never names the sender.
+- 2026-12-14 — errand voice-confirm-and-hearback: a drained line from Rödd is answered into her room by itself,
+  because nothing fresh reached her. Source: the errand's brief.

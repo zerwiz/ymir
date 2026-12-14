@@ -30,7 +30,11 @@ case "$verb" in
   path) printf '%s\n' "$room" ;;
   reply)
     text="${*:-}"; [ -n "$text" ] || { echo 'usage: rodd-room.sh reply "<text>"' >&2; exit 2; }
-    bash "$ROOT/bin/records/ymir-state.sh" lock owned --shell-pid $$ >/dev/null 2>&1 \
+    # The reply door runs detached from the holder's process tree (the Stop hook), so it cannot prove the
+    # lock by ancestry. It carries the pane it proved before detaching: the arm's own pane may write.
+    holder_pane="$(head -1 "$state/.arm.pane" 2>/dev/null | tr -dc '[:alnum:]:._-')"
+    { [ "${RODD_ROOM_VIA_DOOR:-}" = 1 ] && [ -n "$holder_pane" ] && [ "${YMIR_REPLY_PANE:-}" = "$holder_pane" ]; } \
+      || bash "$ROOT/bin/records/ymir-state.sh" lock owned --shell-pid $$ >/dev/null 2>&1 \
       || { echo "rodd-room: this session does not hold the helm — only the arm holder answers in the room" >&2; exit 3; }
     mkdir -p "$(dirname "$room")" || exit 1
     from="${RODD_ROOM_FROM:-$(hostname -s 2>/dev/null || echo seat) (arm holder)}"
@@ -40,6 +44,8 @@ room, who, text = sys.argv[1:4]
 with open(room, "a", encoding="utf-8") as fh:
     fh.write(json.dumps({"ts": int(time.time()), "from": who, "text": " ".join(text.split())}, ensure_ascii=False) + "\n")
 PY
+    # answered by hand: the turn-end hook must not write the same answer a second time
+    [ "${RODD_ROOM_VIA_DOOR:-}" = 1 ] || bash "$ROOT/bin/agents/reply.sh" --sent-room >/dev/null 2>&1 || true
     printf 'rodd-room[1]{verb,room,chars}:\n  "reply","%s",%s\n' "$room" "${#text}" ;;
   -h|--help|"") sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; [ -n "$verb" ] ;;
   *) echo "error: unknown verb $verb" >&2; exit 2 ;;
