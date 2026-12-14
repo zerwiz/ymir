@@ -88,7 +88,8 @@ write(os.path.join(tmp, "units.yaml"),
 ENV = {**os.environ, "YMIR_HOME": H, "BOX_PROC_ROOT": P, "BOX_CGROUP_ROOT": C, "BOX_STATE": os.path.join(tmp, "state.json"),
        "BOX_SAMPLE_SECONDS": "0", "BOX_NOTIFY": os.path.join(tmp, "notify"), "BOX_UNITS_YAML": os.path.join(tmp, "units.yaml"),
        "YMIR_APPS_HOME": os.path.join(tmp, "no-apps"), "BOX_LEAK_HOURS": "1", "BOX_IDLE_HOURS": "1",
-       "BOX_DISK_PATHS": tmp, "BOX_DISK_FREE_GIB": "0"}
+       "BOX_DISK_PATHS": tmp, "BOX_DISK_FREE_GIB": "0",
+       "GIMLE_SWITCH_DIR": os.path.join(tmp, "switched-off"), "GIMLE_SERVICES_FILE": os.path.join(H, "config", "gimle-services.yaml")}
 T0 = 1797000000  # a Tuesday
 
 
@@ -221,6 +222,17 @@ for i in range(5):
     unit(f"{U}/app.slice/svc.service", 150, 0, 0)
     run(T0 + 300 * i, BOX_OFF="svc")
 ok("budget:" not in sent(), "BOX_OFF in box-watch.env is the same switch")
+# what Gimlé's desk really writes (bin/gimle-svc): a mark per switched-off service, named by its row in the desk's list
+reset()
+os.remove(os.path.join(tmp, "state.json"))  # what was already said outlives reset()
+write(os.path.join(H, "config", "gimle-services.yaml"), "services:\n  - { name: drawing, label: Drawing, units: [svc.service] }\n")
+write(os.path.join(tmp, "switched-off", "drawing"), "2026-12-14T10:00:00+0100\n")
+for i in range(5):
+    unit(f"{U}/app.slice/svc.service", 150, 0, 0)
+    run(T0 + 300 * i)
+ok("budget:" not in sent(), "a unit of a service switched off at Gimlé's desk never rings its budget", sent())
+ok(sent().count("svc.service was switched off, yet it is running") == 1, "and switched off yet running is said once", sent())
+os.remove(os.path.join(tmp, "switched-off", "drawing"))
 
 # ── 8 · the week turns: last week is compressed beside the new file ──────────────────────────────────────────────
 reset()
