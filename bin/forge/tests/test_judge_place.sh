@@ -7,7 +7,9 @@
 #   3 · one keeper pass seats a judge for every PR of the queue, each head once, and a second pass seats nothing;
 #   4 · a judge on another seat reports home, and only the heart carries the verdict out;
 #   5 · a judge that gives no verdict is let go and placed again;
-#   6 · a refusal about one PR skips that PR only, and a skipped spine is never called seated.
+#   6 · a refusal about one PR skips that PR only, and a skipped spine is never called seated;
+#   7 · the wire of a judge on another seat is searched while its tree still stands, and the answer is kept on the
+#       record for the merge door, which runs after the seat-reap sweep may have reaped that tree.
 #
 # Hermetic: a throwaway home and state, the fleet measured from a fixture, ssh, gh and the spine replaced by stubs.
 # Exit: 0 all pass · 1 a failure.
@@ -88,6 +90,9 @@ case "$script" in
     printf 'JUDGE_SEAT {"state":"seated","why":"","head":"%s","report":"%s","status":"%s","judged":"%s","marker":"%s"}\n' \
       "$head" "$FAR/state/eindri-reports/$rid.md" "$FAR/state/$rid.status" "$j" "$FAR/state/.reviewed/m-$n" ;;
   *claim.sh*) echo released ;;
+  *"judge-merge.sh wire"*)
+    printf 'JUDGE_WIRE %s %s\n' "${WIRE_CODE:-0}" "${WIRE_WHY:-verdict: CLEAN (no worker file planted in the judge tree)}";
+    exit "${WIRE_CODE:-0}" ;;
   *) eval "set -- $script"; shift 2; bash -c "$1" ;;
 esac
 SSH
@@ -147,6 +152,17 @@ printf 'done: approve\n' >"$T/far/state/$rid.status"
 out="$(PATH="$T/bin:$PATH" FAR="$T/far" python3 "$ROOT/bin/forge/judge_place.py" pull --me "$ME" 2>&1)"
 cmp -s "$T/home/state/eindri-reports/$rid.md" "$T/far/state/eindri-reports/$rid.md" \
   && ok "the heart fetched the verdict" || bad "the heart fetched the verdict" "$out"
+# THE WIRE IS SEARCHED WHILE THE TREE STILL STANDS (judge of #1175, plan 407). The door runs after this pass and the
+# seat-reap sweep may already have reaped the judge's tree, so the answer is recorded on the head's judged record.
+want="$T/home/state/.reviewed/$rid.judged"
+grep -q '^wire=0 verdict: CLEAN' "$want" \
+  && ok "the fetch records the seat's clean wire for the merge door" || bad "the wire is recorded at fetch" "$(cat "$want")"
+touch "$want"  # a later fetch of the same head: a tree already reaped must not overwrite the recorded answer
+out="$(WIRE_CODE=2 WIRE_WHY='no judge tree to search' PATH="$T/bin:$PATH" FAR="$T/far" \
+  python3 "$ROOT/bin/forge/judge_place.py" pull --me "$ME" 2>&1)"
+[ "$(sed -n 's/^wire=//p' "$want")" = "0 verdict: CLEAN (no worker file planted in the judge tree)" ] \
+  && grep -q 'came home' <<<"$out" \
+  && ok "a recorded wire is never overwritten by a later pass" || bad "a recorded wire is kept" "$(cat "$want")"
 
 echo "a judge that gives no verdict"
 side="$(grep -L '^x' "$T/home/state/.reviewed/"*.judged | while read -r s; do grep -q '^seat=seatb' "$s" && [ "$s" != "$T/home/state/.reviewed/$rid.judged" ] && echo "$s"; done | head -1)"

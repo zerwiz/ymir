@@ -17,7 +17,8 @@ Called by bin/forge/review-watch.sh (the keeper, on the heart).
                                      count: a seat gets another judge while the governor says it has room and its
                                      measured free cores and memory still carry one more.
   seat   --me H --host S --url U [--head SHA]   (the heart) seat the judge of U on seat S over its road and record it here
-  pull   --me H                      (the heart) fetch the finished reports of judges seated on other seats
+  pull   --me H                      (the heart) fetch the finished reports of judges seated on other seats, and record
+                                     each one's tripwire answer (`wire=<code> <words>`) while its tree still stands
   remote-seat --url U --merger H     (the seat) seat the judge here; the heart H alone carries out its verdict
   wire   --host S --review R [--task T]
                                      (the heart) the judge-tree tripwire of review R, run on the seat S that holds the
@@ -297,23 +298,27 @@ def clone_of(home, repo):
     return str(ROOT) if origin(str(ROOT)) == want else None
 
 
-def wire(args):
+def wire_answer(host, rid, task):
     """The tripwire of a judge that sat on another seat: its tree and its seat record are there. Anything but that
-    seat's own answer, with the exit to match, is "could not search" — never clean."""
-    road = room.road_of(room.registry(resolve("home")).get(args.host) or {})
+    seat's own answer, with the exit to match, is "could not search" — never clean. → (code, one printable line)."""
+    road = room.road_of(room.registry(resolve("home")).get(host) or {})
     if not road:
-        print(f"JUDGE_WIRE 2 no road to {args.host} in the fleet registry")
-        return 2
-    r = ssh(road, PIN + f"bash bin/forge/judge-merge.sh wire {shlex.quote(args.review)} {shlex.quote(args.task or '')}",
+        return 2, f"no road to {host} in the fleet registry"
+    r = ssh(road, PIN + f"bash bin/forge/judge-merge.sh wire {shlex.quote(rid)} {shlex.quote(task or '')}",
             env_int("YMIR_JUDGE_WIRE_TIMEOUT", 180))
     rows = re.findall(r"(?m)^JUDGE_WIRE ([012]) (.+)$", r.stdout)
     if not rows or int(rows[-1][0]) != r.returncode:
         last = (r.stderr.strip() or r.stdout.strip() or "no words").splitlines()[-1]
-        code, why = "2", f"exit {r.returncode}: {last}"
+        code, why = 2, f"exit {r.returncode}: {last}"
     else:
-        code, why = rows[-1]
-    print(f"JUDGE_WIRE {code} " + "".join(c for c in why if c.isprintable())[:300])
-    return int(code)
+        code, why = int(rows[-1][0]), rows[-1][1]
+    return code, "".join(c for c in why if c.isprintable())[:300]
+
+
+def wire(args):
+    code, why = wire_answer(args.host, args.review, args.task or "")
+    print(f"JUDGE_WIRE {code} {why}")
+    return code
 
 
 # ── the verdicts come home ───────────────────────────────────────────────────
@@ -338,6 +343,16 @@ def pull(args):
             status, text = r.stdout.split("---REPORT---\n", 1)
         word = status.strip().split(":", 1)[0].split(" ")[0]
         if word in ("done", "needs-decision") and text.strip():
+            # THE TREE STILL STANDS HERE, SO SEARCH IT NOW (judge of #1175, plan 407). The merge door runs after this
+            # pass, and by then the seat-reap sweep may have reaped the judge's tree (worktree-reap.py reaps a closed
+            # `done:` judge tree whose work is on the remote), so the wire would answer 2 for ever and the approval
+            # would be held with no settle and no wake. The answer is recorded on this head's judged record as
+            # `wire=<code> <words>` and the door reads it instead of asking a seat that no longer has a tree.
+            if not rec.get("wire"):
+                code, why = wire_answer(host, rid, rec.get("task", ""))
+                with open(side, "a", encoding="utf-8") as fh:
+                    fh.write(f"wire={code} {why}\n")
+                rec["wire"] = f"{code} {why}"
             report.write_text(text)
             print(f"judge-place: the verdict of {rid} came home from {host}")
         elif word == "failed" or time.time() - os.stat(side).st_mtime > env_int("YMIR_JUDGE_MAX_AGE", 7200):

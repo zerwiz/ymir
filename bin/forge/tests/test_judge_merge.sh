@@ -528,7 +528,37 @@ reset_tree; far_seat; printf 'trust me\n' >"$JT/PLAN.md"; out="$(far_act)"
 [ "$(merges)" = 0 ] && grep -qs '^void: a worker file.*PLAN.md' "$T/home/state/.reviewed/pr-7-review.$HEAD_A.acted" \
   && grep -qs 'tripwire' "$T/home/state/.wake-queue" \
   && ok "a plant in the judge's tree on another seat voids the approval" || bad "remote plant" "$out"
-reset_tree; far_seat "$T/long-gone"; out="$(far_act)"; held "a remote judge tree that is gone holds the approval"
+# 6h · A WIRE RECORDED WHILE THE TREE STOOD STILL CARRIES THE VERDICT (judge of #1175, plan 407). The heart's `pull`
+# searches the judge's tree the moment its report comes home and writes the answer on the judged record; the seat-reap
+# sweep then reaps that tree (worktree-reap.py reaps a closed `done:` tree whose work is on the remote), and the door
+# must act on what was recorded instead of asking a seat that no longer has a tree. ROAD_OLD proves no seat is asked.
+reset_tree; far_seat "$T/long-gone"
+printf 'wire=0 verdict: CLEAN (no worker file planted in the judge tree)\n' >>"$T/home/state/.reviewed/pr-7-review.judged"
+touch -d '-1 minute' "$T/home/state/.reviewed/pr-7-review.judged"
+out="$(ROAD_OLD=1 far_act)"
+[ "$(merges)" = 1 ] && printf '%s' "$out" | grep -q 'recorded when the verdict came home from seatb' \
+  && ok "a clean wire recorded before the judge's tree was reaped still merges, with no seat to ask" \
+  || bad "a recorded clean wire carries the approval" "$out"
+reset_tree; far_seat "$T/long-gone"
+printf 'wire=1 a worker file is planted in the judge tree (PLAN.md)\n' >>"$T/home/state/.reviewed/pr-7-review.judged"
+touch -d '-1 minute' "$T/home/state/.reviewed/pr-7-review.judged"
+out="$(ROAD_OLD=1 far_act)"
+[ "$(merges)" = 0 ] && grep -qs '^void: a worker file' "$T/home/state/.reviewed/pr-7-review.$HEAD_A.acted" \
+  && ok "a tripped wire recorded at fetch voids the approval" || bad "a recorded tripped wire" "$out"
+# 6i · A HOLD NOTHING CAN END IS BOUND: past YMIR_JUDGE_MAX_AGE the helm is woken once for that head, and the hold
+# stands (nothing merges on a tree nothing searched).
+reset_tree; far_seat "$T/long-gone"; : >"$T/home/state/.wake-queue"
+touch -d '-1 hour' "$T/home/state/.reviewed/pr-7-review.judged"
+out="$(export YMIR_JUDGE_MAX_AGE=1; far_act)"
+[ "$(merges)" = 0 ] && grep -qs 'judge tripwire' "$T/home/state/.wake-queue" \
+  && ok "a hold past the bound wakes the helm, and nothing merges" || bad "a hold past the bound wakes the helm" "$out"
+out="$(export YMIR_JUDGE_MAX_AGE=1; far_act)"
+[ "$(grep -c 'judge tripwire' "$T/home/state/.wake-queue")" = 1 ] \
+  && ok "the helm is woken once for a held head, not on every pass" || bad "one wake per held head" "$out"
+reset_tree; far_seat "$T/long-gone"; : >"$T/home/state/.wake-queue"
+out="$(far_act)"; held "inside the bound an unsearchable wire holds in silence"
+[ -s "$T/home/state/.wake-queue" ] && bad "inside the bound the helm is not woken" "$(cat "$T/home/state/.wake-queue")" \
+  || ok "inside the bound the helm is not woken"
 far_seat; rm -f "$T/far-state/pr-7-review.meta"; out="$(far_act)"; held "a seat with no record of the judge holds the approval"
 far_seat; out="$(ROAD_DOWN=1 far_act)"; held "a seat that cannot be reached holds the approval"
 far_seat; out="$(ROAD_OLD=1 far_act)"; held "a seat that cannot run the wire holds the approval"

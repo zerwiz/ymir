@@ -401,12 +401,28 @@ PYSCAN
 # is never read as clean. The verb is run from this door's own root: `python3 -m` puts the working directory first on
 # the import path, and this door is often called from inside the judge's tree.
 # A JUDGE ON ANOTHER SEAT (plan 407, `seat=` in the judged record): tree and seat record are there, so the wire runs
-# there over the road (`wire`, below). There, and for any such record, no tree to search is 2, never a pass.
+# there over the road (`wire`, below). When the heart fetched that verdict, `pull` searched the tree at the moment it
+# still stood and wrote the answer on the judged record as `wire=<code> <words>`; that answer is used first, because
+# the judge's tree is reaped once its work is on the remote and a live question would answer 2 for ever. A record with
+# no such line is asked live. There, and for any such record, no tree to search is 2, never a pass.
 tripwire() {  # <review-id> <task> [strict]
-  local rid="$1" task="$2" strict="${3:-}" tree out rc seat
+  local rid="$1" task="$2" strict="${3:-}" tree out rc seat recorded code
   WIRE_SAID=""
   seat="$(meta "$REVIEWED/$rid.judged" seat)"
-  [ -z "$seat" ] || { tripwire_far "$rid" "$task" "$seat"; return; }
+  if [ -n "$seat" ]; then
+    recorded="$(meta "$REVIEWED/$rid.judged" wire)"
+    if [ -n "$recorded" ]; then
+      code="${recorded%% *}"
+      case "$code" in
+        0) say "judge-merge: $rid — tripwire: ${recorded#* } (recorded when the verdict came home from $seat)"; return 0 ;;
+        1) VOID_WHY="${recorded#* }"; return 1 ;;
+      esac
+      WIRE_SAID="could not search the judge's tree on $seat (${recorded#* })"
+      say "judge-merge: $rid — tripwire: $WIRE_SAID; nothing merges"
+      return 2
+    fi
+    tripwire_far "$rid" "$task" "$seat"; return
+  fi
   tree="$(meta "$STATE/$rid.meta" worktree)"
   if [ -z "$tree" ] || [ ! -d "$tree" ]; then
     WIRE_SAID="no judge tree to search (${tree:-the seat record names none})"
@@ -436,8 +452,32 @@ tripwire_far() {  # <review-id> <task> <seat> — the same three answers, from t
     0:?*) say "judge-merge: $1 — tripwire: $why (searched on $3)"; return 0 ;;
     1:?*) VOID_WHY="$why"; return 1 ;;
   esac
-  say "judge-merge: $1 — tripwire: could not search the judge's tree on $3 (${why:-$(printf '%s\n' "$out" | tail -1 | cut -c1-200)}); nothing merges, asked again next pass"
+  WIRE_SAID="could not search the judge's tree on $3 (${why:-$(printf '%s\n' "$out" | tail -1 | cut -c1-200)})"
+  say "judge-merge: $1 — tripwire: $WIRE_SAID; nothing merges, asked again next pass"
   return 2
+}
+# A HOLD THAT NOTHING CAN END IS NOT A HOLD (judge of #1175, plan 407). When the wire cannot search — the judge's tree
+# was reaped before its verdict came home — the approval used to be held in silence, every pass, for ever. The hold
+# still stands (nothing merges on a tree nothing searched), but past YMIR_JUDGE_MAX_AGE seconds (the same bound the
+# placer lets a judge go on, default 7200) the helm is woken once for that head, so a verdict nobody can carry out is
+# a person's to settle, not a queue's to keep.
+wire_hold() {  # <rid> <head> <repo> <n> <why>
+  local rid="$1" head="$2" repo="$3" n="$4" why="$5" side age bound
+  side="$REVIEWED/$rid.judged"
+  bound="${YMIR_JUDGE_MAX_AGE:-7200}"
+  age=$(( $(date +%s) - $(stat -c %Y "$side" 2>/dev/null || date +%s) ))
+  if [ "$age" -lt "$bound" ]; then
+    say "judge-merge: $rid — held at ${head:0:12} until the judge's tree can be searched (${age}s of ${bound}s); nothing merges"
+    return 0
+  fi
+  if [ -e "$REVIEWED/$rid.$head.woke-wire" ]; then
+    say "judge-merge: $rid — held at ${head:0:12} for $(( age / 60 )) min and the helm was already told; nothing merges"
+    return 0
+  fi
+  say "judge-merge: $rid — held at ${head:0:12} for $(( age / 60 )) min with no tree to search; the helm is told once"
+  [ "$DRY" = 1 ] && return 0
+  printf '%s\tclass=report\n' "$(sol_stamped "judge tripwire: $repo#$n head ${head:0:12} — the judge's tree could not be searched ($why), so the verdict is held with nothing to settle it; seat a judge by hand or settle the PR")" >>"$QUEUE"
+  : >"$REVIEWED/$rid.$head.woke-wire"
 }
 
 # THE MERGE RULE FROM THE OPERATOR'S OWN FILE (plan 394, step 2). `bin/records/permissions.sh effective --project <id>`
@@ -576,7 +616,7 @@ PY
       fi
       VOID_WHY=""
       tripwire "$rid" "$task"; local wire=$?
-      [ "$wire" = 2 ] && return 0
+      if [ "$wire" = 2 ]; then wire_hold "$rid" "$head" "$repo" "$n" "${WIRE_SAID:-no tree to search}"; return 0; fi
       if [ "$wire" = 1 ] || verdict_void "$report" "$task" "$repo" "$n"; then
         say "judge-merge: $rid — APPROVE is VOID: $VOID_WHY; nothing merges"
         if [ "$DRY" != 1 ]; then
