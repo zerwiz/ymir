@@ -93,22 +93,29 @@ if printf '%s\n' "$full" | grep -q '^REPORTS '; then bad "--full collapses nothi
 cls="$(bash "$DOOR" classes 2>&1)"
 [ "$cls" = "voice=2 ask=2 report=19" ] && ok "classes answers one machine row" || bad "classes answers one machine row" "$cls"
 
-# ── the ack: exactly the presented lines leave, a later one stays ───────────────────────────────
+# ── the ack: only what was printed WHOLE leaves, a later one stays (plan 425) ─────────────────────
+# Plan 328 let the ack consume collapsed reports too ("presentation only"). Plan 425 overturns that: a
+# collapsed row prints no wake, so `ack --all-read` cannot drop it; `drain --full` opens it, then it is ackable.
 bash "$DOOR" drain >/dev/null 2>&1
 eindri_queue_wake "eindri late reported: report filed after the drain" report
-bash "$DOOR" ack >/dev/null 2>&1
+bash "$DOOR" ack --all-read >/dev/null 2>&1
+[ "$(awk 'END{print NR}' "$Q")" = 20 ] && ok "ack --all-read drops the four wakes shown whole, no collapsed report, not the late one" \
+  || bad "ack --all-read drops only what was shown whole" "$(awk 'END{print NR}' "$Q") line(s) left"
+grep -v 'eindri late reported' "$Q" > "$Q.keep"; grep 'eindri late reported' "$Q" > "$Q.late"; mv "$Q.keep" "$Q"
+bash "$DOOR" drain --full >/dev/null 2>&1
+cat "$Q.late" >> "$Q"; rm -f "$Q.late"
+bash "$DOOR" ack --all-read >/dev/null 2>&1
 [ "$(awk 'END{print NR}' "$Q")" = 1 ] && grep -q 'eindri late reported' "$Q" \
-  && ok "the ack removes exactly the presented lines (nineteen reports among them) and keeps the late one" \
-  || bad "the ack removes exactly what was presented" "$(cat "$Q" 2>/dev/null)"
+  && ok "once opened with drain --full, the nineteen reports are acked and the late one stays" \
+  || bad "the opened reports are acked" "$(cat "$Q" 2>/dev/null)"
 
-# collapsed reports stay individually ackable: three identical copies presented collapsed leave,
-# a fourth filed after the presentation stays
+# the ack is a multiset diff: three identical copies printed whole leave, a fourth filed after the drain stays
 : >"$Q"
 for i in 1 2 3; do eindri_queue_wake "eindri dup reported: report filed" report; done
-bash "$DOOR" drain >/dev/null 2>&1
+bash "$DOOR" drain --full >/dev/null 2>&1
 eindri_queue_wake "eindri dup reported: report filed" report
 bash "$DOOR" ack >/dev/null 2>&1
-[ "$(awk 'END{print NR}' "$Q")" = 1 ] && ok "the ack is a multiset diff: three collapsed copies leave, the fourth stays" \
+[ "$(awk 'END{print NR}' "$Q")" = 1 ] && ok "the ack is a multiset diff: three copies shown whole leave, the fourth stays" \
   || bad "the ack is a multiset diff" "$(awk 'END{print NR}' "$Q") line(s) left"
 
 # ── old, unmarked lines are classed by their source ─────────────────────────────────────────────

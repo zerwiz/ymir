@@ -367,6 +367,9 @@ PY
     _wakes="$(printf '%s\n' "$_out" | grep '^WAKE ' || true)"
     _n="$(printf '%s' "$_wakes" | grep -c '^WAKE ' || true)"
     if [ "${_n:-0}" = 0 ]; then
+      # a missing queue is not an empty one (plan 425): the drain's own MISSING line is passed on, never "0 pending"
+      _miss="$(printf '%s\n' "$_out" | grep -m1 '^wake queue: MISSING' || true)"
+      if [ -n "$_miss" ]; then printf 'drain: at session start — %s\n' "$_miss"; exit 0; fi
       printf 'drain: nothing was owed at session start — wake queue: 0 pending\n'
       exit 0
     fi
