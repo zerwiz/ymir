@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A worker that filed its report and left is not a hand the desk lost to a restart (P-0082).
+# test_desk_finished_hand.sh — a worker that filed its report and left is not a hand the desk lost to a restart (P-0082).
 # A temp state dir and a saved inventory: no real pane is read.
 set -u
 ROOT="$(CDPATH='' command cd -- "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
