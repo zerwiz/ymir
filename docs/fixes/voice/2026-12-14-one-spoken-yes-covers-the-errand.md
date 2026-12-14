@@ -19,8 +19,3 @@
 **Limit.** The gate cannot hear. The yes, and the errand's name, reach it only as the voice model's words.
 
 **Proved.** `bin/voice/tests/test_voice_confirm_hearback.sh`.
-
-**Mended after review.** A second confirm could run an mcp call again with empty args, seat a second worker with an
-empty task, or run a step again after a second yes. What ran is now appended to the errand's record, and a confirm
-with no waiting question runs only a whole action that has not run. `hear_from_arm` consumed answers it never spoke
-(#1204): it now keeps the earliest waiting question as the floor and takes no more than `count` at a time.
