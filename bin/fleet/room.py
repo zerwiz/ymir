@@ -22,7 +22,10 @@ heavy job — a build, a test suite, a model load — needs more headroom than a
   temp_c            90        85               the hottest CPU sensor
   gpu_temp_c        87        83               the hottest GPU
   mem_avail_pct     10        15               memory available, as a share of all memory
-  swap_used_pct     60        60               swap in use, as a share of all swap
+  swap_used_pct     60        60               swap in use, as a share of all swap — holds ONLY with memory pressure:
+  swap_mem_avail_pct  15      15               ... memory available under this share,
+  swap_mem_avail_gb   4       4                ... or under this many GB,
+  swap_io_pages_s     256     256              ... or pages moving to and from swap (pswpin + pswpout, /proc/vmstat)
   gpu_mem_free_pct  -         10               the freest GPU's free memory (a heavy job may load a model)
 
 The number of workers is shown on the board and NEVER holds a machine: workers cost what they measure.
@@ -56,6 +59,9 @@ LIMITS = {  # name: (light, heavy); None = not judged for that lane
     "gpu_temp_c": (87.0, 83.0),
     "mem_avail_pct": (10.0, 15.0),
     "swap_used_pct": (60.0, 60.0),
+    "swap_mem_avail_pct": (15.0, 15.0),
+    "swap_mem_avail_gb": (4.0, 4.0),
+    "swap_io_pages_s": (256.0, 256.0),
     "gpu_mem_free_pct": (None, 10.0),
     "chill_load_per_core": (1.25, None),  # past this (1- and 5-minute) the governor pauses running work
 }
@@ -185,6 +191,26 @@ def gpu_reading(m):
     return (max(temps) if temps else None), (max(free) if free else None)
 
 
+def swap_pressure(m, row, heavy=False):
+    """→ (why, judged). Idle pages stay in swap long after their cause is gone, so a full swap alone says nothing:
+    it counts with low memory available, or with pages moving. `judged` is False when neither was measured."""
+    sw, mem = m.get("swap") or {}, m.get("memory") or {}
+    used = sw.get("used_pct")
+    if not sw.get("total_mb") or used is None or used < limit(row, "swap_used_pct", heavy):
+        return None, True
+    pct, mb = mem.get("available_pct"), mem.get("available_mb")
+    rates = [sw[k] for k in ("in_pages_s", "out_pages_s") if sw.get(k) is not None]
+    signs = []
+    if ((pct is not None and pct < limit(row, "swap_mem_avail_pct", heavy))
+            or (mb is not None and mb < limit(row, "swap_mem_avail_gb", heavy) * 1024)):
+        signs.append(f"memory {mb / 1024:.1f} GB free" if mb is not None else f"memory {pct:.0f} % free")
+    if rates and sum(rates) >= limit(row, "swap_io_pages_s", heavy):
+        signs.append(f"swapping {sum(rates):.0f} pages/s")
+    if signs:
+        return f"swap {used:.0f} % full and {', '.join(signs)}", True
+    return None, bool(rates) or pct is not None or mb is not None
+
+
 def judge(m, row, heavy=False):
     """→ (state, reasons, unmeasured). state: room | hold | unknown."""
     if not m:
@@ -213,11 +239,11 @@ def judge(m, row, heavy=False):
                            f"({mem['available_pct']:.0f} %, limit {lim:.0f} %)")
     else:
         unmeasured.append("memory")
-    sw = m.get("swap") or {}
-    if sw.get("used_pct") is not None:
-        lim = limit(row, "swap_used_pct", heavy)
-        if sw.get("total_mb") and sw["used_pct"] >= lim:
-            reasons.append(f"swap {sw['used_pct']:.0f} % full (limit {lim:.0f} %)")
+    why, judged = swap_pressure(m, row, heavy)
+    if why:
+        reasons.append(why)
+    elif not judged:
+        unmeasured.append("swap pressure")
     gtemp, gfree = gpu_reading(m)  # a machine with no GPU has nothing to judge here
     if gtemp is not None and gtemp >= limit(row, "gpu_temp_c", heavy):
         reasons.append(f"GPU at {gtemp:.0f} °C (limit {limit(row, 'gpu_temp_c', heavy):.0f} °C)")
@@ -252,12 +278,10 @@ def strain(m, row):
     if avail is not None:
         if avail < limit(row, "mem_avail_pct", False):
             why.append(f"memory {avail:.0f} % free")
-        low = avail < limit(row, "mem_avail_pct", True)
-        sw = m.get("swap") or {}
-        # swap alone stays full long after its cause is gone, and pausing frees none of it: it counts with low memory
-        if low and sw.get("total_mb") and (sw.get("used_pct") or 0) >= limit(row, "swap_used_pct", False):
-            why.append(f"swap {sw['used_pct']:.0f} % full")
-        clear = clear and not low
+        clear = clear and avail >= limit(row, "mem_avail_pct", True)
+    swapped, _ = swap_pressure(m, row)  # the same rule as the hold: a full but idle swap pauses nobody
+    if swapped:
+        why.append(swapped)
     return why, clear and not why
 
 
