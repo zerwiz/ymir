@@ -34,11 +34,11 @@ garmr: units re-rendered and reloaded (rules untouched)
 rc=0                       # returned in under a second; before, it never returned
 
 $ grep ExecStart ~/.config/systemd/user/garmr-brain.service
-ExecStart=/usr/bin/python3 /home/ymir/ymir-runtime/bin/ward/garmr/brain.py --once
+ExecStart=/usr/bin/python3 ~/ymir-runtime/bin/ward/garmr/brain.py --once
 
 $ bin/gates/guards/runtime-pinned-guard.sh
 runtime-pinned-guard[1]{finding,detail}:
-  "none","every unit names /home/ymir/ymir-runtime, and it stands on main"
+  "none","every unit names ~/ymir-runtime, and it stands on main"
 ```
 
 The hound remains unarmed until the operator runs `sudo -v` once and then `bin/ward/garmr.sh install`;

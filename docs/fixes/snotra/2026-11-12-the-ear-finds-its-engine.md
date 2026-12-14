@@ -12,7 +12,7 @@ was on disk; the engine column was a dash, so a meeting could be recorded and ne
 
 ```
 snotra[1]{engine,model,voxtype,seat}:
-  "—","/home/ymir/whisper.cpp/models/ggml-small.en.bin","—","DESKTOP-FRS81OR"
+  "—","~/whisper.cpp/models/ggml-small.en.bin","—","<windows-machine>"
 ```
 
 `ensure --install` could not mend it either. On Debian/Ubuntu it only tried
@@ -24,7 +24,7 @@ indistinguishable from a success.
 
 ```
 snotra[1]{engine,model,voxtype,seat}:
-  "/home/ymir/.local/opt/whisper.cpp/bin/whisper-cli","/home/ymir/whisper.cpp/models/ggml-small.en.bin","—","DESKTOP-FRS81OR"
+  "~/.local/opt/whisper.cpp/bin/whisper-cli","~/whisper.cpp/models/ggml-small.en.bin","—","<windows-machine>"
 ```
 
 `snotra-ensure.sh ensure --install` is the road that seated it, in under two seconds and
@@ -58,12 +58,12 @@ same reason):
 
 ```
 $ HOME=/tmp/opencode/fakehome SNOTRA_ENGINE_PREFIX=/tmp/opencode/wpre2 \
-  SNOTRA_WHISPER_MODEL=/home/ymir/whisper.cpp/models/ggml-small.en.bin \
+  SNOTRA_WHISPER_MODEL=~/whisper.cpp/models/ggml-small.en.bin \
   systems/snotra/services/ear/snotra-ensure.sh ensure --install
 snotra: unpacking the packaged engine into /tmp/opencode/wpre2 (no root) …
 snotra: engine seated at /tmp/opencode/wpre2/bin/whisper-cli
 snotra[1]{engine,model,voxtype,seat}:
-  "/tmp/opencode/wpre2/bin/whisper-cli","/home/ymir/whisper.cpp/models/ggml-small.en.bin","—","DESKTOP-FRS81OR"
+  "/tmp/opencode/wpre2/bin/whisper-cli","~/whisper.cpp/models/ggml-small.en.bin","—","<windows-machine>"
 ```
 
 A build tree (the fleet's other seats) links its kernel statically, has no `backends/`,
@@ -100,9 +100,9 @@ $ RAIL_MODEL=gpt-oss-20b \
 
 Transcribing: /tmp/opencode/snotra-proof/sample-15s.wav
 Topic: engine proof
-Seat: DESKTOP-FRS81OR
-  engine: /home/ymir/.local/opt/whisper.cpp/bin/whisper-cli
-  model:  /home/ymir/whisper.cpp/models/ggml-small.en.bin
+Seat: <windows-machine>
+  engine: ~/.local/opt/whisper.cpp/bin/whisper-cli
+  model:  ~/whisper.cpp/models/ggml-small.en.bin
 Minutes written: /tmp/opencode/snotra-proof/minutes.md
   Skipping summary (no rail key or empty transcript)
 Done: /tmp/opencode/snotra-proof/minutes.md
