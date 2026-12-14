@@ -5,17 +5,29 @@
 # the queues once the wakes have been handled. Ported/trimmed from the upstream
 # wake-drain contract for plan 29.
 #
-# Usage: saga-wake-drain.sh [drain [--full]|ack|start|classes]
-#   start    the session start's drain: present, write the ledger, ack, report what was owed
+# Usage: saga-wake-drain.sh [drain [--full]|drain --id <id>|ack [<id>…|--all-read] [--force]|start|classes]
+#   drain           present every wake WHOLE, or as `<first part>… [+n chars · whole: … drain --id <id>]`
+#   drain --id <id> print one wake whole, from the queue or (once acked) from the ledger
+#   ack <id> …      drop only ids printed whole by the last drain (or a drain --id); an unknown id is refused
+#   ack --all-read  drop every wake printed whole by the last drain (bare `ack` is the same)
+#   ack <id> --force  drop an id never printed whole; writes one runes line naming the caller
+#   start    the session start's drain: present, write the ledger, ack what it SHOWED, report what was owed
 #   --full   every line, uncollapsed (still in class order) — how a collapsed report is opened
 #   classes  one machine row, `voice=N ask=N report=N`, read-only (the arm extension asks it)
+#
+# PRESENTED IS NOT READ (plan 425). An ack consumes only what was printed WHOLE: a wake longer than
+# SAGA_DRAIN_WHOLE_MAX (400) characters is printed as its first part with its id and is NOT marked; a
+# collapsed report row is NOT marked; a wake past SAGA_DRAIN_LIMIT is not printed and NOT marked. Every
+# acked wake is written whole to <state>/wake-ledger.log (`ACKED <utc>\t<id>\t<line>`), so `drain --id`
+# recovers it. A missing queue file is REPORTED (`wake queue: MISSING`), never read as 0 pending.
 #
 # PEOPLE FIRST (plan 328). The queue is presented by CLASS, not by arrival: `voice` (Rödd,
 # the mail desk, Telegram, the operator), then `ask` (an errand's question), then `report`
 # (done / report filed / progress) — FIFO inside a class. The first line names the shape,
 # `voice n · ask n · report n`, and routine errand reports collapse to one counted line with
 # their ids. Collapsing is presentation only: the ack still consumes exactly the presented
-# lines (a multiset diff), so every collapsed report stays individually ackable.
+# lines that were printed WHOLE (a multiset diff); a collapsed report is opened with `drain --full`
+# or `drain --id <id>` before it can be acked (plan 425).
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -87,11 +99,40 @@ def report_id(line):
         if m:
             return m.group(1)
     return ""
+import hashlib
+def wake_id(raw):
+    return "w" + hashlib.sha1(raw.encode("utf-8", "replace")).hexdigest()[:10]
 lines = [l.rstrip("\n") for l in sys.stdin if l.strip()]
 groups = {"voice": [], "ask": [], "report": []}
+RAW = {}
 for l in lines:
     c, shown = classify(l)
     groups[c].append(shown)
+    RAW.setdefault(shown, []).append(l)
+def env_int(name, dflt):
+    try:
+        return int(os.environ.get(name, str(dflt)))
+    except ValueError:
+        return dflt
+WHOLE_MAX = env_int("SAGA_DRAIN_WHOLE_MAX", 400)
+PART = env_int("SAGA_DRAIN_PART", 200)
+LIMIT = env_int("SAGA_DRAIN_LIMIT", 0)
+record_path = os.environ.get("WAKE_RECORD_OUT", "")
+record = []
+shown_n = [0]
+held = [0]
+def present(shown):
+    raw = RAW[shown].pop(0) if RAW.get(shown) else shown
+    wid = wake_id(raw)
+    if LIMIT and shown_n[0] >= LIMIT:
+        held[0] += 1
+        return
+    shown_n[0] += 1
+    if len(shown) <= WHOLE_MAX:
+        record.append(raw)
+        print("W\t" + shown + " [id " + wid + "]")
+    else:
+        print("W\t" + shown[:PART] + "… [+%d chars, not marked read · whole: saga-wake-drain.sh drain --id %s]" % (len(shown) - PART, wid))
 mode = os.environ.get("WAKE_ORDER_MODE", "present")
 n = {c: len(v) for c, v in groups.items()}
 if mode == "classes":
@@ -99,7 +140,7 @@ if mode == "classes":
     raise SystemExit(0)
 print("S\tvoice %d · ask %d · report %d" % (n["voice"], n["ask"], n["report"]))
 for l in groups["voice"] + groups["ask"]:
-    print("W\t" + l)
+    present(l)
 full = os.environ.get("WAKE_ORDER_FULL") == "1"
 try:
     at = int(os.environ.get("SAGA_DRAIN_COLLAPSE_AT", "2"))
@@ -108,7 +149,7 @@ except ValueError:
 # a lone report is shown whole: a collapsed row of one hides more than it saves
 if sum(1 for l in groups["report"] if report_id(l)) < at:
     full = True
-ids, loose, veils = [], [], []
+ids, loose, veils, wids = [], [], [], []
 VEIL = re.compile(r"\[veil (veil-\d+-[0-9a-f]+)")
 for l in groups["report"]:
     rid = "" if full else report_id(l)
@@ -116,6 +157,7 @@ for l in groups["report"]:
         if re.search(r"FAILED|\bfailed\b|DEAD", body_of(l)):
             rid += "(failed)"
         ids.append(rid)
+        wids.append(wake_id(RAW[l][0] if RAW.get(l) else l))
         # a collapsed line still owes its Veil receipt: the id the holder answers rides the row, or it is never seen
         veils.extend(v for v in VEIL.findall(l) if v not in veils)
     else:
@@ -126,9 +168,14 @@ if ids:
         seen[i] = seen.get(i, 0) + 1
     names = ", ".join(k if v == 1 else "%s×%d" % (k, v) for k, v in seen.items())
     owed = (" · RECEIVED owed for %d: run bin/agents/veil.sh received <id> for each of %s" % (len(veils), ", ".join(veils))) if veils else ""
-    print("R\t%d errand report line(s), collapsed — %s%s · each stays queued until acked; read one: state/eindri-reports/<id>.md · every line: saga-wake-drain.sh drain --full" % (len(ids), names, owed))
+    print("R\t%d errand report line(s), collapsed and NOT marked read — %s%s · wake ids %s · each stays queued until it is printed whole: saga-wake-drain.sh drain --full (or drain --id <id>) · the report: state/eindri-reports/<id>.md" % (len(ids), names, owed, " ".join(wids)))
 for l in loose:
-    print("W\t" + l)
+    present(l)
+if held[0]:
+    print("N\t%d more wake(s) past the limit of %d — not printed, not marked read; drain again" % (held[0], LIMIT))
+if record_path:
+    with open(record_path, "w") as f:
+        f.write("".join(r + "\n" for r in record))
 '
 
 # THE HELM OWNS THE ACK (2026-11-11). The home's queue is drained by the session that holds the lock; a
@@ -142,18 +189,31 @@ arm_is_anothers() {
   owner="$(bash "$SCRIPT_DIR/../records/ymir-state.sh" lock owner 2>/dev/null | tr -d '[:space:]')"
   sess="$(bash "$SCRIPT_DIR/../records/ymir-state.sh" lock session-pid 2>/dev/null | tr -d '[:space:]')"
   [ -n "$owner" ] && [ -d "/proc/$owner" ] && [ "${sess:-}" != "$owner" ] \
-    && ! bash "$SCRIPT_DIR/../records/ymir-state.sh" lock owned --shell-pid "$$" >/dev/null 2>&1 || return 1
+    && ! bash "$SCRIPT_DIR/../records/ymir-state.sh" lock owned --shell-pid "$$" >/dev/null 2>&1 \
+    && ! bash "$SCRIPT_DIR/../records/ymir-state.sh" lock standin "$owner" >/dev/null 2>&1 || return 1
   printf '%s' "$owner"
 }
 
 # Remove exactly the lines of <list> from <queue> (a multiset diff), without losing a wake that arrives
 # meanwhile (plan 369 item 16). The queue is moved aside first and what stays is APPENDED back, so a writer
 # never meets a rewrite of the file it appends to. A move left over from a killed run is returned first.
-consume_lines() { # <queue> <list>
+# Every line it removes is first written WHOLE to <ledger> (`<tag> <utc>\t<id>\t<line>`), before the moved queue is
+# unlinked, so an acked wake is always recoverable with `drain --id` (plan 425). The queue file is left in place, empty
+# when nothing remains: an absent queue is a fault the drain reports, so the ack must never be what removes it.
+consume_lines() { # <queue> <list> [<ledger> [<tag>]]
   [ -f "$2" ] || return 0
-  python3 - "$1" "$2" <<'PY' 2>/dev/null || true
-import collections, os, sys
-queue, listed = sys.argv[1:3]
+  python3 - "$1" "$2" "${3:-}" "${4:-ACKED}" <<'PY' 2>/dev/null || true
+import collections, datetime, hashlib, os, sys
+queue, listed, ledger, tag = sys.argv[1:5]
+removed = []
+def to_ledger():
+    if not ledger or not removed:
+        return
+    now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    with open(ledger, "a") as out:
+        for l in removed:
+            wid = "w" + hashlib.sha1(l.encode("utf-8", "replace")).hexdigest()[:10]
+            out.write("%s %s\t%s\t%s\n" % (tag, now, wid, l))
 aside = queue + ".consuming"
 def give_back(lines):
     if lines:
@@ -177,6 +237,7 @@ keep = []
 for l in raw.decode("utf-8", "replace").splitlines():
     if want.get(l, 0) > 0:
         want[l] -= 1
+        removed.append(l)
     else:
         keep.append(l)
 give_back(keep)
@@ -189,23 +250,99 @@ while True:
     raw += late
     give_back(late.decode("utf-8", "replace").splitlines())
     time.sleep(0.05)
+to_ledger()
+if not os.path.exists(queue):
+    open(queue, "a").close()
 os.remove(aside)
 PY
 }
 
+# The wake id: `w` + the first 10 hex of sha1(the raw queue line). The same in the presenter and here.
+# stdin: lines · stdout: `<id>\t<line>`
+wake_ids() {
+  python3 -c 'import hashlib,sys
+for l in sys.stdin:
+    l = l.rstrip("\n")
+    if l: print("w" + hashlib.sha1(l.encode("utf-8", "replace")).hexdigest()[:10] + "\t" + l)'
+}
+
 case "${1:-drain}" in
-  -h|--help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   ack|--ack)
     if ! _owner="$(arm_is_anothers)"; then :; else
       printf 'error: the arm is held by session %s; this queue is its to acknowledge, not yours\nhelp: tell the arm holder over the arm (bin/voice/rodd-arm.sh tell --from <you> "...") — YMIR_ACK_ANY=1 overrides\n' "$_owner" >&2
       exit 3
     fi
-    # Consume EXACTLY what the last drain PRESENTED — never a wake that arrived
-    # after it. The old full-truncate ate undrained wakes (the ack race) and let
-    # the sweep's re-presentation ring with an empty hand — the ghost wakes the
-    # Allfather saw. A multiset diff: handled lines leave, newer lines stay.
-    consume_lines "$QUEUE" "$STATE/.wake-drained"
-    consume_lines "$FMQ" "$STATE/.wake-fmq-drained"
+    shift
+    _force=0; _all=0; _ids=()
+    for _a in "$@"; do
+      case "$_a" in
+        --force) _force=1 ;;
+        --all-read) _all=1 ;;
+        w[0-9a-f]*) _ids+=("$_a") ;;
+        *) printf 'error: ack takes wake ids (w + 10 hex), --all-read or --force, not %s\n' "$_a" >&2; exit 2 ;;
+      esac
+    done
+    if [ "${#_ids[@]}" -gt 0 ] && [ "$_all" = 1 ]; then
+      printf 'error: ack takes ids OR --all-read, not both\n' >&2; exit 2
+    fi
+    if [ "$_force" = 1 ] && [ "${#_ids[@]}" = 0 ]; then
+      printf 'error: --force names the ids it drops (ack <id> … --force); it never drops a batch\n' >&2; exit 2
+    fi
+    _ledger="$STATE/wake-ledger.log"
+    if [ "${#_ids[@]}" -gt 0 ]; then
+      # ACK BY ID (plan 425): an id is dropped only when the last drain printed it WHOLE. One unknown id refuses
+      # the whole call, so a typo never half-acks. --force takes an id from the queue itself, and says so in Runes.
+      _list="$(mktemp "$STATE/.wake-ack.XXXXXX")"; _forced=""; _bad=""
+      _rec_ids="$( [ -s "$STATE/.wake-drained" ] && wake_ids <"$STATE/.wake-drained")"
+      _q_ids="$( [ -s "$QUEUE" ] && wake_ids <"$QUEUE")"
+      for _i in "${_ids[@]}"; do
+        _hit="$(printf '%s\n' "$_rec_ids" | awk -F'\t' -v i="$_i" '$1==i' | cut -f2-)"
+        if [ -n "$_hit" ]; then printf '%s\n' "$_hit" >>"$_list"; continue; fi
+        _qhit="$(printf '%s\n' "$_q_ids" | awk -F'\t' -v i="$_i" '$1==i' | cut -f2-)"
+        if [ "$_force" = 1 ] && [ -n "$_qhit" ]; then printf '%s\n' "$_qhit" >>"$_list"; _forced="$_forced $_i"; continue; fi
+        if [ -n "$_qhit" ]; then _bad="$_bad $_i(queued, never printed whole — read it: saga-wake-drain.sh drain --id $_i)"
+        else _bad="$_bad $_i(not in the queue)"; fi
+      done
+      if [ -n "$_bad" ]; then
+        rm -f "$_list"
+        printf 'error: nothing acknowledged — refused:%s\nhelp: an ack drops only a wake printed whole; --force overrides and is written to Runes\n' "$_bad" >&2
+        exit 4
+      fi
+      consume_lines "$QUEUE" "$_list" "$_ledger" ACKED
+      # the acked lines leave the record too, so a second ack of the same id is refused
+      if [ -s "$STATE/.wake-drained" ]; then
+        python3 - "$STATE/.wake-drained" "$_list" <<'PY' 2>/dev/null || true
+import collections, sys
+rec, lst = sys.argv[1:3]
+want = collections.Counter(open(lst).read().splitlines())
+keep = []
+for l in open(rec).read().splitlines():
+    if want.get(l, 0) > 0: want[l] -= 1
+    else: keep.append(l)
+open(rec, "w").write("".join(k + "\n" for k in keep))
+PY
+      fi
+      rm -f "$_list"
+      if [ -n "$_forced" ]; then
+        _who="${YMIR_SEAT:-${USER:-unknown}} (pid $PPID, ${BROKK_SESSION_PID:+session $BROKK_SESSION_PID, }tty $(tty 2>/dev/null || echo none))"
+        if [ -r "$SCRIPT_DIR/../records/runes-append.sh" ]; then
+          # shellcheck source=bin/records/runes-append.sh
+          . "$SCRIPT_DIR/../records/runes-append.sh"
+          runes_append "wake-drain" "wake.ack.force" --message "forced ack of wake(s) never printed whole:$_forced — by $_who; each is in the wake ledger" >/dev/null \
+            || printf 'warning: the forced ack was done but its runes line could not be written\n' >&2
+        fi
+        printf 'wake queue: FORCED ack of%s (never printed whole) — written to Runes and the ledger\n' "$_forced"
+      fi
+      printf 'wake queue: acknowledged %s wake(s) by id; each is kept whole in the ledger (drain --id <id>)\n' "${#_ids[@]}"
+      exit 0
+    fi
+    # --all-read (and a bare ack): consume EXACTLY what the last drain printed WHOLE — never a wake that arrived
+    # after it, was truncated to its first part, collapsed into a report row or held past the limit (plan 425).
+    # The old full-truncate ate undrained wakes (the ack race); then an ack ate what was only PRESENTED.
+    # A multiset diff: handled lines leave, newer lines stay. Each one leaves a whole copy in the ledger.
+    consume_lines "$QUEUE" "$STATE/.wake-drained" "$_ledger" ACKED
+    consume_lines "$FMQ" "$STATE/.wake-fmq-drained" "$_ledger" ACKED
     rm -f "$STATE/.wake-drained" "$STATE/.wake-fmq-drained"
     # The flood-brake hash clears only when both doors are truly empty, so a
     # later terminal wake signals cleanly; preserved newer wakes keep it set.
@@ -231,6 +368,9 @@ case "${1:-drain}" in
     _wakes="$(printf '%s\n' "$_out" | grep '^WAKE ' || true)"
     _n="$(printf '%s' "$_wakes" | grep -c '^WAKE ' || true)"
     if [ "${_n:-0}" = 0 ]; then
+      # a missing queue is not an empty one (plan 425): the drain's own MISSING line is passed on, never "0 pending"
+      _miss="$(printf '%s\n' "$_out" | grep -m1 '^wake queue: MISSING' || true)"
+      if [ -n "$_miss" ]; then printf 'drain: at session start — %s\n' "$_miss"; exit 0; fi
       printf 'drain: nothing was owed at session start — wake queue: 0 pending\n'
       exit 0
     fi
@@ -241,9 +381,28 @@ case "${1:-drain}" in
     } >>"$_ledger" 2>/dev/null || true
     printf 'drain: %s wake(s) were owed at session start — every one is in %s\n' "$_n" "$_ledger"
     printf '%s\n' "$_out" | grep -m1 '^wake classes: ' || true
-    printf '%s\n' "$_wakes" | head -n "${SAGA_DRAIN_SHOW:-8}" | cut -c1-240
-    [ "$_n" -gt "${SAGA_DRAIN_SHOW:-8}" ] && printf '… and %s more in the ledger\n' "$((_n - ${SAGA_DRAIN_SHOW:-8}))"
-    if _ack="$(bash "$0" ack 2>&1)"; then
+    # PRESENTED IS NOT READ (plan 425): the lines shown here are shown as the drain printed them (whole, or a
+    # first part with its id) — never cut — and only the ones shown WHOLE here are acknowledged. The rest stay
+    # queued for the holder's next drain; nothing is dropped unseen.
+    _shown="$(printf '%s\n' "$_wakes" | head -n "${SAGA_DRAIN_SHOW:-8}")"
+    printf '%s\n' "$_shown"
+    [ "$_n" -gt "${SAGA_DRAIN_SHOW:-8}" ] && printf '… and %s more, still queued — read them: saga-wake-drain.sh drain\n' "$((_n - ${SAGA_DRAIN_SHOW:-8}))"
+    # shellcheck disable=SC2046
+    _whole_ids="$(printf '%s\n' "$_shown" | sed -n 's/.* \[id \(w[0-9a-f]\{10\}\)\]$/\1/p' | sort -u | tr '\n' ' ')"
+    # THE RECORD IS WHAT START SHOWED (plan 425, judge on #1172). `drain --full` recorded every wake it printed,
+    # but start shows only the first SAGA_DRAIN_SHOW: left in the record, the unshown rest was eaten by the next
+    # bare ack or ack --all-read. Keep only the ids shown here; the fire-and-forget record was not shown at all.
+    if ! arm_is_anothers >/dev/null; then
+      if [ -s "$STATE/.wake-drained" ]; then
+        _rec_keep="$(mktemp "$STATE/.wake-rec.XXXXXX")"
+        wake_ids <"$STATE/.wake-drained" | awk -F'\t' -v ids=" $_whole_ids " 'index(ids, " " $1 " ") { sub(/^[^\t]*\t/, ""); print }' >"$_rec_keep"
+        if [ -s "$_rec_keep" ]; then mv "$_rec_keep" "$STATE/.wake-drained"; else rm -f "$_rec_keep" "$STATE/.wake-drained"; fi
+      fi
+      rm -f "$STATE/.wake-fmq-drained"
+    fi
+    if [ -z "${_whole_ids// /}" ]; then
+      printf 'drain: nothing shown whole here, so nothing acknowledged\n'
+    elif _ack="$(bash "$0" ack $_whole_ids 2>&1)"; then
       printf 'drain: %s\n' "$_ack"
     else
       printf 'drain: presented, NOT acknowledged — %s\n' "$(printf '%s' "$_ack" | head -1)"
@@ -259,15 +418,48 @@ case "${1:-drain}" in
     exit 0
     ;;
   drain|--drain|"")
-    case "${2:-}" in --full|full) SAGA_DRAIN_FULL=1 ;; "") ;; *) printf 'error: drain takes --full or nothing, not %s\n' "$2" >&2; exit 2 ;; esac
+    case "${2:-}" in
+      --full|full) SAGA_DRAIN_FULL=1 ;;
+      "") ;;
+      --id)
+        # THE RECOVERY ROAD (plan 425): one wake, whole, from the queue — or from the ledger once it was acked.
+        _want="${3:-}"
+        case "$_want" in w[0-9a-f]*) ;; *) printf 'error: drain --id takes a wake id (w + 10 hex)\n' >&2; exit 2 ;; esac
+        _hit=""; [ -s "$QUEUE" ] && _hit="$(wake_ids <"$QUEUE" | awk -F'\t' -v i="$_want" '$1==i' | head -1 | cut -f2-)"
+        if [ -n "$_hit" ]; then
+          printf 'WAKE %s [id %s]\n' "$(sol_stamped "$_hit")" "$_want"
+          printf 'wake %s: queued — printed whole, so it may be acked: saga-wake-drain.sh ack %s\n' "$_want" "$_want"
+          # printed whole: it joins the record the ack reads (only the holder writes the record)
+          if ! arm_is_anothers >/dev/null; then
+            [ -n "$(cat "$STATE/.wake-drained" 2>/dev/null | wake_ids | awk -F'\t' -v i="$_want" '$1==i')" ] \
+              || printf '%s\n' "$_hit" >>"$STATE/.wake-drained"
+          fi
+          exit 0
+        fi
+        _T=$'\t'; _led="$(grep -E "^(ACKED|DROPPED) [^[:space:]]+${_T}${_want}${_T}" "$STATE/wake-ledger.log" 2>/dev/null | tail -1)"
+        if [ -n "$_led" ]; then
+          _tag="${_led%% *}"; _rest="${_led#* }"; _when="${_rest%%"$_T"*}"; _line="${_rest#*"$_T"}"; _line="${_line#*"$_T"}"
+          printf 'WAKE %s [id %s]\n' "$(sol_stamped "$_line")" "$_want"
+          printf 'wake %s: %s at %s — no longer queued; this is its whole text from the ledger\n' "$_want" "$(printf '%s' "$_tag" | tr 'A-Z' 'a-z')" "$_when"
+          exit 0
+        fi
+        printf 'error: no wake %s in the queue or in the ledger (%s)\n' "$_want" "$STATE/wake-ledger.log" >&2
+        exit 1
+        ;;
+      *) printf 'error: drain takes --full, --id <id> or nothing, not %s\n' "$2" >&2; exit 2 ;;
+    esac
     ;;
-  *) printf 'error: unknown action %s\nhelp: saga-wake-drain.sh [drain [--full]|ack|start|classes]\n' "$1" >&2; exit 2 ;;
+  *) printf 'error: unknown action %s\nhelp: saga-wake-drain.sh [drain [--full]|drain --id <id>|ack [<id>…|--all-read] [--force]|start|classes]\n' "$1" >&2; exit 2 ;;
 esac
 
 # PASS 1 — what is to be presented: the resolved-wake drop (below) decides it, silently, so
 # the classes can be counted and named BEFORE a single line is read (plan 328 step 4).
 resolved=0
 _kept=""
+# A MISSING QUEUE IS NOT AN EMPTY ONE (plan 425). Measured on one seat: the queue file was absent for a week while
+# this drain said "0 pending" — the watcher wrote nowhere this drain could see. Say so, every time.
+QUEUE_MISSING=0
+[ -e "$QUEUE" ] || QUEUE_MISSING=1
 if [ -s "$QUEUE" ]; then
   # Count LINES, not newlines: the door is judged non-empty by `[ -s ]`, so a queue
   # holding one unterminated line must present that line too. `wc -l` said 0 for
@@ -301,7 +493,8 @@ if [ -s "$QUEUE" ]; then
     printf '%s\n' "$line" >>"$_kept" 2>/dev/null || true
   done <"$QUEUE"
   count=$(awk 'END{print NR}' "$_kept")
-  _order="$(WAKE_ORDER_MODE=present WAKE_ORDER_FULL="${SAGA_DRAIN_FULL:-0}" python3 -c "$WAKE_ORDER_PY" <"$_kept" 2>/dev/null)"
+  _shownrec="$_kept.shown"; : >"$_shownrec" 2>/dev/null || true
+  _order="$(WAKE_RECORD_OUT="$_shownrec" WAKE_ORDER_MODE=present WAKE_ORDER_FULL="${SAGA_DRAIN_FULL:-0}" python3 -c "$WAKE_ORDER_PY" <"$_kept" 2>/dev/null)"
   # The shape of what waits, before anything else is shown.
   printf 'wake classes: %s\n' "$(printf '%s\n' "$_order" | sed -n 's/^S\t//p' | head -1)"
 fi
@@ -313,7 +506,8 @@ RECORD=1; arm_is_anothers >/dev/null && RECORD=0
 _fmshow="$(mktemp "$STATE/.wake-fmq-show.XXXXXX" 2>/dev/null || printf '%s' "$STATE/.wake-fmq-show.tmp")"
 cp "$FMQ" "$_fmshow" 2>/dev/null || : >"$_fmshow"
 if [ "$RECORD" = 1 ]; then
-  if [ -n "$_kept" ] && [ -s "$_kept" ]; then cp "$_kept" "$STATE/.wake-drained" 2>/dev/null; else rm -f "$STATE/.wake-drained"; fi
+  # only the lines printed WHOLE are recorded (plan 425); with no presenter (no python), nothing is
+  if [ -n "$_kept" ] && [ -s "$_kept" ] && [ -n "$_order" ] && [ -s "$_shownrec" ]; then cp "$_shownrec" "$STATE/.wake-drained" 2>/dev/null; else rm -f "$STATE/.wake-drained"; fi
   if [ -s "$_fmshow" ]; then cp "$_fmshow" "$STATE/.wake-fmq-drained" 2>/dev/null; else rm -f "$STATE/.wake-fmq-drained"; fi
 fi
 
@@ -336,7 +530,9 @@ if [ -s "$_fmshow" ]; then
 fi
 
 rm -f "$_fmshow" 2>/dev/null
-if [ -z "$_kept" ] || { [ ! -s "$_kept" ] && [ "$resolved" = 0 ]; }; then
+if [ "$QUEUE_MISSING" = 1 ]; then
+  printf 'wake queue: MISSING — %s does not exist; a missing queue is not an empty one (nothing the watcher sent can be read here). Find the writer: bin/voice/rodd-arm.sh who\n' "$QUEUE"
+elif [ -z "$_kept" ] || { [ ! -s "$_kept" ] && [ "$resolved" = 0 ]; }; then
   printf 'wake queue: 0 pending\n'
 else
   printf '%s — wake queue: %s pending\n' "$(sol_line)" "${count:-0}"
@@ -352,15 +548,19 @@ else
       case "$tag" in
         W) printf 'WAKE %s\n' "$(sol_stamped "$text")" ;;
         R) printf 'REPORTS %s\n' "$text" ;;
+        N) printf 'HELD %s\n' "$text" ;;
       esac
     done <<<"$_order"
   fi
   if [ "$resolved" -gt 0 ]; then
-    consume_lines "$QUEUE" "$_gone"
+    consume_lines "$QUEUE" "$_gone" "$STATE/wake-ledger.log" DROPPED
     printf 'wake_resolved[1]{dropped,why}:\n  %s,"presented once, and its errand has since closed — a resolved wake is not news"\n' "$resolved"
   fi
   [ "${dropped:-0}" -gt 0 ] && printf 'wake_echo[1]{dropped,why}:\n  %s,"errands already closed — ack clears them, they are not presented as news"\n' "$dropped"
   printf 'WAKE_ACK_REQUIRED: acknowledge handled wakes to drop them from the queue\n'
+  if grep -q 'Rödd (the voice) to the arm holder: ' "$_kept" 2>/dev/null; then
+    printf 'RODD_WAITS: Rödd hears only the room — answer her with: bash %s/bin/voice/rodd-room.sh reply "<text>"\n' "$ROOT"
+  fi
   # THE OPEN WORK, every wake — not only the morning brief. One line, so a wake says not
   # just "something happened" but "and here is what still stands unmade".
   OW="$SCRIPT_DIR/../records/open-work.sh"
@@ -377,7 +577,7 @@ print(f"OPEN WORK: {len(items)} item(s) — " + " · ".join(f"{k} {v}" for k,v i
   fi
 fi
 
-[ -n "$_kept" ] && rm -f "$_kept" "$_kept.gone" 2>/dev/null
+[ -n "$_kept" ] && rm -f "$_kept" "$_kept.gone" "$_kept.shown" 2>/dev/null
 
 # Open-decision markers (approval gates) left unhandled.
 decisions=$(find "$STATE" -maxdepth 1 -name '*.decision' 2>/dev/null | wc -l | tr -d '[:space:]')

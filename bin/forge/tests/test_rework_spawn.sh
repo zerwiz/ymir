@@ -170,5 +170,15 @@ ok "the brief tells the worker not to wait for CI" 'grep -q "Do not wait for CI"
 ok "the brief asks the class fixed, not the line" 'grep -q "Fix the class, not the line" "$T/data/rework-7-6666666/brief.md"'
 ok "the brief names the wards to run, as a command" 'grep -q "bash bin/gates/guards.sh --base origin/main" "$T/data/rework-7-6666666/brief.md"'
 
+# a ceiling on local rework workers (plan 407): with two live ones a third waits (4) and no attempt is counted
+rm -rf "$T/state/.rework" "$T/state"/rework-*.status; : >"$T/log"
+printf 'working: a\n' >"$T/state/rework-91.status"; printf 'working: b\n' >"$T/state/rework-92.status"
+printf '7777777%s' "${HEAD2:7}" >"$T/head"; verdict "$(cat "$T/head")"
+run 7; rc=$?
+ok "at the ceiling: exit 4" '[ $rc = 4 ]'
+ok "at the ceiling: nothing seated, no attempt counted" '[ ! -s "$T/log" ] && ! grep -rqs "$(cat "$T/head")" "$T/state/.rework"'
+YMIR_REWORK_MAX_LIVE=0 run 7; rc=$?
+ok "a ceiling of 0 lifts it" '[ $rc = 0 ] && [ "$(grep -c . "$T/log")" = 1 ]'
+
 printf 'rework-spawn: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

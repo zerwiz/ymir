@@ -57,6 +57,9 @@ def _lock_parser(sub: argparse._SubParsersAction) -> None:
     for name in ("session-pid", "owned", "acquire", "release"):
         parser = verbs.add_parser(name)
         parser.add_argument("--shell-pid", type=int, default=None)
+    standin = verbs.add_parser("standin")  # 0 when <pid> is only the placeholder and this session may replace it
+    standin.add_argument("pid")
+    standin.add_argument("--shell-pid", type=int, default=None)
     verbs.add_parser("reap")
     verbs.add_parser("is-eindri-home")
     inspect = verbs.add_parser("inspect")
@@ -190,6 +193,9 @@ def _lock(args: argparse.Namespace) -> int:
     if verb == "release":
         lock_mod.release(shell_pid=shell)
         return EXIT_OK
+    if verb == "standin":
+        want = lock_mod.session_pid(shell_pid=shell)
+        return EXIT_OK if lock_mod.may_replace_standin(want, args.pid) else EXIT_NO
     if verb == "reap":
         lock_mod.reap()
         return EXIT_OK

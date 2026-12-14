@@ -43,7 +43,7 @@ if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help"):
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 UNMEASURED = "unmeasured"
 PANE_RE = re.compile(r"^w[0-9A-Za-z]+:p[0-9A-Za-z]+$")
-PR_URL = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+)/pull/(\d+)")
+PR_URL = re.compile(r"https://[\w.:-]+/([\w.-]+/[\w.-]+)/pulls?/(\d+)")
 PR_NUM = re.compile(r"(?:PR\s*#|pull/)(\d+)\b")
 LIVE_PANE = {"working", "blocked", "idle"}
 OPEN_ERRAND = {"working", "blocked", "queued", "launched", "waiting", "started", "review"}

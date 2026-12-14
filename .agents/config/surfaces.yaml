@@ -20,6 +20,7 @@ version: 1
 
 surfaces:
   - { name: floors,      risk: ask,   roles: all, why: "installs packages through the platform's package manager" }
+  - { name: tea,         risk: ask,   roles: all, why: "downloads the pinned Forgejo command line (no credentials)" }
   - { name: seatpaths,   risk: safe,  roles: all, why: "writes Ymir's own marked block into the login profile" }
   - { name: hooks,       risk: safe,  roles: all, why: "re-seats Ymir's own git hooks from their installers" }
   - { name: renewal,     risk: safe,  roles: all, why: "re-seats Ymir's own user units: Gróa's nightly timer and Eir after it; never root, never a download" }

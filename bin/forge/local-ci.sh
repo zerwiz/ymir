@@ -67,6 +67,8 @@
 # Exit: 0 done (a red verdict is a verdict, not a failure of this door) · 1 a pass could not do its
 # work · 2 usage.
 set -uo pipefail
+# the gh this door calls reaches whichever forge serves the repository (bin/forge/forge-lib.sh)
+_fl="$(dirname "${BASH_SOURCE[0]}")/forge-lib.sh"; [ -r "$_fl" ] && . "$_fl"
 [ "${BASH_VERSINFO[0]:-0}" -ge 4 ] || { . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../fleet/ymir-platform.sh" && ymir_bash_floor "$@"; }
 
 VERSION="1.0.0"
@@ -277,8 +279,17 @@ judge() {  # <repo> <pr> <sha> <force:0|1>
   esac
 }
 
+git_base() {  # <repo> → where it is cloned from: the forge that serves it, else GIT_BASE
+  local host
+  if [ -z "${LOCAL_CI_GIT_BASE:-}" ] && host="$(python3 "$ROOT/bin/forge/forge_road.py" which -R "$1" 2>/dev/null)"; then
+    printf 'https://%s\n' "$host"
+  else
+    printf '%s\n' "$GIT_BASE"
+  fi
+}
+
 ensure_clone() {  # <repo> → prints the bare clone's path
-  local repo="$1" bare="$CACHE/repos/$(slug "$1").git" url="$GIT_BASE/$1.git" gitc=()
+  local repo="$1" bare="$CACHE/repos/$(slug "$1").git" url="$(git_base "$1")/$1.git" gitc=()
   case "$GIT_BASE" in https://github.com*) gitc=(-c "credential.https://github.com.helper=" -c "credential.https://github.com.helper=!$GH auth git-credential") ;; esac
   if [ ! -d "$bare" ]; then
     mkdir -p "$CACHE/repos"

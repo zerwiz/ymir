@@ -43,6 +43,7 @@ merge_flag_for() {
   printf '%s\n' --squash
 }
 
+_fl="$(dirname "${BASH_SOURCE[0]}")/forge-lib.sh"; [ -r "$_fl" ] && . "$_fl"  # gh reaches the forge of the repository
 _mm_gh() { "${MERGE_GH:-gh}" "$@"; }
 _mm_path() { if [ -n "${1-}" ]; then printf 'repos/%s' "$1"; else printf 'repos/{owner}/{repo}'; fi; }
 

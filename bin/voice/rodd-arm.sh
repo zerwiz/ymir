@@ -662,7 +662,8 @@ cmd_hold() {
   [ -n "$charter" ] || charter=none
   gleipnir_session_pid _sess; local sess="${_sess:-$$}"
   gleipnir_lock_owner _owner
-  if [ -n "$_owner" ] && gleipnir_pid_alive "$_owner"; then
+  if [ -n "$_owner" ] && gleipnir_pid_alive "$_owner" \
+     && ! bash "$ROOT/bin/records/ymir-state.sh" lock standin "$_owner" >/dev/null 2>&1; then
     refuse "the helm is held by another live session (pid $_owner) — a hold never steals; release it first"
   fi
   gleipnir_lock_acquire || refuse "the helm could not be taken — another live session holds it (a hold never steals)"
