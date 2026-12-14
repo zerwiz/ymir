@@ -552,6 +552,12 @@ if [ -x "$SCRIPT_DIR/../seat/valknut-load.sh" ]; then
       printf 'harnesses: extensions and contracts current\n'
     fi
   fi
+  # THE MODES (plan 347): renew the installed modes' untouched copies; an edited one is left and named. A home with
+  # none installed does nothing, and a dry run writes nothing.
+  if [ "${CHECK:-0}" != "1" ] && [ -x "$SCRIPT_DIR/mode.sh" ]; then
+    gstep modes 60 bash "$SCRIPT_DIR/mode.sh" update >/dev/null 2>&1 \
+      || printf 'modes: not renewed — run bin/agents/mode.sh update and read its rows\n'
+  fi
   if [ -x "$SCRIPT_DIR/../seat/harness-contract-install.sh" ]; then
     if ! bash "$SCRIPT_DIR/../seat/harness-contract-install.sh" --check >/dev/null 2>&1; then
       bash "$SCRIPT_DIR/../seat/harness-contract-install.sh" >/dev/null 2>&1 \
