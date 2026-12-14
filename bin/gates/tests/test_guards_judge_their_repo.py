@@ -313,6 +313,12 @@ def _(r, planted):
     r.commit()
 
 
+@ward('mic-guard.sh')
+def _(r, planted):
+    r.script('bin/rec.sh', 'pw-record --rate 16000 ' + ('' if planted else '--target x ') + 'out.wav')
+    r.commit()
+
+
 @ward('model-rows-guard.sh')
 def _(r, planted):
     plant_judged(r, 'bin/model/catalog.sh')
