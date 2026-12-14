@@ -65,7 +65,7 @@ class Stub(BaseHTTPRequestHandler):
             n = int(path.split("/")[-2])
             self.prs[n].update(merged=True, state="closed", merge_commit_sha="f" * 40)
             return self.reply(None)
-        return self.reply({"html_url": "http://stub/comment"}, 201)
+        return self.reply({"html_url": "https://forge.example.invalid/comment"}, 201)
 
     def do_PATCH(self):
         data, n = self.body(), int(self.path.rsplit("/", 1)[1])
@@ -77,7 +77,7 @@ class Stub(BaseHTTPRequestHandler):
 def pr(n, branch, title="a change", body="body"):
     repo = {"full_name": SLUG}
     return {"number": n, "title": title, "body": body, "state": "open", "merged": False, "mergeable": True,
-            "html_url": f"http://forge.example.invalid/{SLUG}/pulls/{n}", "user": {"login": "keeper"}, "labels": [],
+            "html_url": f"https://forge.example.invalid/{SLUG}/pulls/{n}", "user": {"login": "keeper"}, "labels": [],
             "head": {"ref": branch, "sha": "a" * 40, "repo": repo}, "base": {"ref": "main", "sha": "b" * 40, "repo": repo}}
 
 
@@ -100,7 +100,7 @@ class Road(unittest.TestCase):
         (t / "home/config").mkdir(parents=True)
         (t / "home/token").write_text("FORGEJO_TOKEN=stub-token\n")
         (t / "home/config/forges.yaml").write_text(
-            "forges:\n  - host: forge.example.invalid\n    api: http://127.0.0.1:%d\n    token_file: token\n"
+            "forges:\n  - host: forge.example.invalid\n    api: http://localhost:%d\n    token_file: token\n"
             % self.server.server_address[1])
         (t / "bin").mkdir()
         (t / "bin/gh").write_text('#!/bin/sh\necho "real-gh $*"\n')
