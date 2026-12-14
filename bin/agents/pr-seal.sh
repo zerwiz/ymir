@@ -70,6 +70,8 @@
 # wake is idempotent per (PR, head sha) — the flood brake this house already paid
 # for — so a second `watch` in the same minute raises nothing new.
 set -u
+# the gh this door calls reaches whichever forge serves the repository (bin/forge/forge-lib.sh)
+_fl="$(dirname "${BASH_SOURCE[0]}")/../forge/forge-lib.sh"; [ -r "$_fl" ] && . "$_fl"
 VERSION="1.0.0"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -389,7 +391,7 @@ door_gh() {
     [ -n "$d" ] && [ -x "$d/gh" ] || continue
     cand="$d/gh"
     real="$(readlink -f "$cand" 2>/dev/null || printf '%s' "$cand")"
-    case "$real" in */bin/forge/smith-bin/gh|*/bin/forge/smith-gh) continue ;; esac
+    case "$real" in */bin/forge/smith-bin/gh|*/bin/forge/smith-gh|*/bin/forge/road/*) continue ;; esac
     printf '%s' "$cand"; return 0
   done
   return 1
@@ -407,6 +409,11 @@ seal_judged() {
   case "$want" in ''|*[!0-9a-f]*) printf 'error: the judge'"'"'s road needs --head <the approved sha>\n' >&2; return 2 ;; esac
   local GH
   GH="$(door_gh)" || { judged_refuse "$n" "no gh" "gh is not installed (past the smith shim) — nothing can be read or merged" 4; return; }
+  # a repository on a second forge is read and merged through the road's door, which carries no smith rule:
+  # this function's own checks are the guard, as they are for the real gh
+  if python3 "$SCRIPT_DIR/../forge/forge_road.py" which -R "$repo" >/dev/null 2>&1; then
+    GH="$SCRIPT_DIR/../forge/road/gh-door"
+  fi
 
   if hold="$(hold_reason)"; then
     judged_refuse "$n" "the brake" "state/.seal-hold is present: $hold" 4; return
@@ -425,7 +432,7 @@ seal_judged() {
   #     home (warden-policy.py operator-logins). Never the repo slug's owner — an organisation owns
   #     its repositories, and the operator merges there under his own login (review of #863).
   owner="${YMIR_MERGE_IDENTITY:-$(python3 "$WARDEN_POLICY" operator-logins 2>/dev/null | tr '\n' ' ')}"
-  login="$("$GH" api user --jq .login 2>/dev/null | tr -d '[:space:]')"
+  login="$(GH_REPO="$repo" "$GH" api user --jq .login 2>/dev/null | tr -d '[:space:]')"
   local _lc_login _match=0 _o
   _lc_login="$(printf '%s' "$login" | tr 'A-Z' 'a-z')"
   for _o in $owner; do

@@ -49,6 +49,8 @@
 #   SAGA_LAND_ROWS            rows per finding before it says how many it folded (default 6)
 #   SAGA_LAND_VEIL            the Veil door for the owed rows (default: this tree's bin/agents/veil.sh)
 set -u
+# the gh this door calls reaches whichever forge serves the repository (bin/forge/forge-lib.sh)
+_fl="$(dirname "${BASH_SOURCE[0]}")/../forge/forge-lib.sh"; [ -r "$_fl" ] && . "$_fl"
 
 VERSION="1.0.0"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -144,9 +146,9 @@ pr_map=""
 pr_state="unknown"
 pr_note=""
 if [ -n "$old_list" ]; then
-  slug="$(q remote get-url "$REMOTE" 2>/dev/null | sed -E 's#.*github\.com[:/]##; s#\.git$##')"
+  slug="$(q remote get-url "$REMOTE" 2>/dev/null | sed -E 's#\.git$##; s#/+$##; s#^([a-z+]+://([^@/]+@)?[^/]+/|([^@/]+@)?[^/:]{2,}:)##')"
   if [ -z "$slug" ]; then
-    pr_note="no GitHub slug for $REMOTE"
+    pr_note="no forge slug for $REMOTE"
   elif ! command -v "$GH_CMD" >/dev/null 2>&1; then
     pr_note="$GH_CMD is not installed here"
   else

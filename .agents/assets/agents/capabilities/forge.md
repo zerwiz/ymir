@@ -64,6 +64,7 @@
 | test_gjallarhorn_no_hall.sh | test_gjallarhorn_no_hall.sh — a tunnel never publishes a hall. | tested | keep (a human or a cron row must run it) |
 | test_gjallarhorn_publish.sh | test_gjallarhorn_publish.sh — an app is published only behind the hall | tested | keep (a human or a cron row must run it) |
 | test_judge_merge.sh | test_judge_merge.sh — the judge's verdict is the seal (RULES/08, its s | tested+named | keep (a human or a cron row must run it) |
+| test_judge_place.sh | test_judge_place.sh — several judges, placed by the governor (plan 407 | tested | keep (a human or a cron row must run it) |
 | test_landing_owed.sh | test_landing_owed.sh — plan 410 Part A: a receipt is not landed, a ref | tested | keep (a human or a cron row must run it) |
 | test_local_ci.sh | test_local_ci.sh — bin/forge/local-ci.sh judges each open PR head once | tested | keep (a human or a cron row must run it) |
 | test_pr_body.sh | test_pr_body.sh — a PR body is written and read by the REST API, never | tested | keep (a human or a cron row must run it) |

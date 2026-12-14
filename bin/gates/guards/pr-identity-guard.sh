@@ -25,6 +25,8 @@
 #
 # Exit: 0 judged clean · 1 refused · 2 usage · 3 NOT CHECKED (the pull request could not be read).
 set -uo pipefail
+# the gh this door calls reaches whichever forge serves the repository (bin/forge/forge-lib.sh)
+_fl="$(dirname "${BASH_SOURCE[0]}")/../../forge/forge-lib.sh"; [ -r "$_fl" ] && . "$_fl"
 source "$(dirname "$0")/../../forge/pr-patterns.sh"
 _root() { local d; d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; while [ "$d" != "/" ]; do [ -d "$d/.pi" ] && [ -d "$d/RULES" ] && { printf '%s' "$d"; return 0; }; d="$(dirname "$d")"; done; printf '%s' "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"; }
 CODE="$(_root)"   # the ward's own tree FIRST: its libraries never come from the repository judged
@@ -135,7 +137,7 @@ rm -f "$ttmp"
 # is the licence holder), the repository's own name, the branch's errand id, the author's handle,
 # and the commits the branch carries onto its base. Nothing is invented, and nothing is required.
 sig_field() { printf '%s\n' "$body" | grep -E "^$1:" | head -1 | sed "s/^$1:[[:space:]]*//"; }
-owner="$(git remote get-url origin 2>/dev/null | sed -n 's#.*github\.com[:/]\([^/]*\)/.*#\1#p' | head -1)"
+owner="$(git remote get-url origin 2>/dev/null | sed -nE 's#^([a-z+]+://([^@/]+@)?[^/]+/|([^@/]+@)?[^/:]{2,}:)([^/]+)/[^/]+/?$#\4#p' | head -1)"
 # the REPOSITORY, not the checkout: a worktree is named for its errand, and the fleet is the repo
 repo="$(git remote get-url origin 2>/dev/null | sed -e 's#/*$##' -e 's#\.git$##' | awk -F/ '{print $NF}' | head -1)"
 [ -n "$repo" ] || repo="$(basename "$(git rev-parse --git-common-dir 2>/dev/null | sed 's#/\.git$##; s#\.git$##')")"

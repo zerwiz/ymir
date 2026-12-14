@@ -28,6 +28,19 @@ anything). The loop is those two pieces:
 - **`bin/agents/eindri-review-spawn.sh --pr <url>`** — the same judge through the einherjar road, for a machine
   with no herdr seat: a PR with no errand record, marked once per **head sha**.
 
+**Several judges at once.** The keeper on the heart seats a judge for every unjudged head for which some machine has
+room. How many and where is the governor's answer at that moment, never a fixed number of slots: a seat gets another
+judge while it is in the room, its heat is under the limit, and its free cores and memory still carry one more. A judge
+on another seat reads the PR, reruns the checks there and writes its report; the heart fetches the report and is the
+only one that merges. It needs an ssh road from the heart to each seat (`hosts.<host>` in the fleet registry), the
+judge's CLI, `herdr`, `gh` and this release on that seat. `hosts.<host>.judges: false` keeps a seat out, and
+`YMIR_REVIEW_PLACE=off` on the heart goes back to one judge at a time.
+
+```sh
+bin/forge/judge_place.py plan                  # where the next judges would sit, one line per judge
+bin/forge/review-watch.sh --keeper --dry-run   # which head would be judged on which seat
+```
+
 **What you need.** `gh` logged in on the seat that runs the watch, a live primary holding the lock (the ask is
 refused when there is none), and the home's state directory (resolved through `bin/vault/hoard-lib.sh`). The
 judge's model is **resolved for that seat** by `bin/model/agent-model.sh` — never a model id in the code.
@@ -80,6 +93,8 @@ bin/seat/lock-ask.sh list [--all]             # open asks, or every ask
 
 ## CHANGE LOG
 
+- **2026-12-14** — errand parallel-judges-407: added *Several judges at once* (plan 407; the operator asked for more
+  judges with no static slots).
 - **2026-11-14** — the keeper answers for a dead seat (plan 293 part 10). **A pane is not an agent**: a
   pane whose cwd is the review clone but which holds no agent is a bare shell, and the keeper used to
   count it as the seat forever — so nothing re-raised it and the watch prompted a shell every ten
