@@ -10,7 +10,8 @@
 #
 #   bin/agents/eindri-review-spawn.sh <task-id> [--pr-url <url>] [--branch <b>]
 #                              [--dry-run] [--force]
-#   bin/agents/eindri-review-spawn.sh --pr <pr-url> [--project <path>] [--dry-run] [--force]
+#   bin/agents/eindri-review-spawn.sh --pr <pr-url> [--project <path>] [--merger <host>] [--dry-run] [--force]
+#        --merger: the judge sits on another seat than the heart; that host alone carries the verdict out (plan 407).
 #        the PR-ONLY mode (plan 206 §10.3a): judge a pull request this seat did not
 #        author and has no errand record for. The marker is per HEAD, so a moved
 #        head earns a fresh judgement and a second run in the same minute does not.
@@ -114,6 +115,7 @@ PR_URL_ARG=""
 BRANCH_ARG=""
 PR_ONLY=0
 PROJECT_ARG=""
+MERGER=""
 DRY=0
 FORCE=0
 while [ $# -gt 0 ]; do
@@ -122,6 +124,7 @@ while [ $# -gt 0 ]; do
     --pr=*) PR_ONLY=1; PR_URL_ARG=${1#--pr=}; shift ;;
     --project) PROJECT_ARG="${2-}"; shift 2 ;;
     --project=*) PROJECT_ARG=${1#--project=}; shift ;;
+    --merger) MERGER="${2-}"; shift 2 ;;
     --pr-url) PR_URL_ARG="${2-}"; shift 2 ;;
     --pr-url=*) PR_URL_ARG=${1#--pr-url=}; shift ;;
     --branch) BRANCH_ARG="${2-}"; shift 2 ;;
@@ -473,6 +476,9 @@ brief=${brief//'{{INBOX_DIR}}'/$INBOX_DIR}
 brief=${brief//'{{WAKE_QUEUE}}'/$WAKE_QUEUE}
 brief=${brief//'{{TASK_BRIEF}}'/$TASK_BRIEF}
 brief=${brief//'{{TASK_STATUS}}'/$TASK_STATUS}
+if [ -n "$MERGER" ]; then
+  brief+=$'\n\n'"THIS SEAT DOES NOT MERGE (plan 407): the heart ($MERGER) reads your report and carries the verdict out. Write the report and the terminal status line; never run judge-merge.sh or pr-seal.sh here. This stands over THE MERGE paragraph above."
+fi
 mkdir -p "$SHARED_DATA/$REVIEW_ID" || true
 printf '%s\n' "$brief" >"$BRIEF" || {
   release_claim
@@ -601,6 +607,7 @@ JUDGED="$REVIEWED_DIR/$REVIEW_ID.judged"
   printf 'head=%s\n' "$HEAD_SHA"
   printf 'url=%s\n' "$PR_URL"
   printf 'at=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  [ -z "$MERGER" ] || printf 'merger=%s\n' "$MERGER"
 } >"$JUDGED" 2>/dev/null || true
 unset _slug
 
