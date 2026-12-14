@@ -168,7 +168,7 @@ surface_detail_skip() {
 }
 
 # Each surface: `s_<name>` = healthy? (exit 0), `f_<name>` = the repair.
-SURFACES=(floors tea seatpaths hooks renewal packaging herdr a2abridge agentroad hermes snotra voice council sessrumnir bilskirnir apps hnoss shells graphics well memory mail unitdrift mcp browser huginn harness pidoor pirun claudehooks opencode arm armpin runtimepin roddhelm lock gates gatepack migrations hoard autoboot vault vaultkeys ward seats seatreap models nornir)
+SURFACES=(floors tea seatpaths hooks renewal packaging herdr a2abridge agentroad hermes snotra voice council sessrumnir bilskirnir apps hnoss shells graphics well memory mail unitdrift powercap mcp browser huginn harness pidoor pirun claudehooks opencode arm armpin runtimepin roddhelm lock gates gatepack migrations hoard autoboot vault vaultkeys ward seats seatreap models nornir)
 
 # ── the register (plan 278): config/surfaces.yaml names the surfaces, their roles and their risk class ──
 # The array above is the FALLBACK, kept until every seat carries the register. Without the register every
@@ -422,6 +422,12 @@ f_unitdrift() {
 unitdrift_detail() {
   "$SCRIPT_DIR/../engine/units.sh" drift 2>/dev/null | awk -F'","' 'NR>1{gsub(/^ *"/,"",$1); gsub(/"$/,"",$4); printf "%s%s: %s", (n++?"; ":""), $1, $4}'
 }
+# powercap: the CPU power limit drifts from the value the home holds for this machine (bin/fleet/power-cap.sh).
+# Setting it needs root, so the row names the one sudo command and never runs it. No value in the home, no
+# writable limit (an AMD kernel without one) and a platform without RAPL all read as healthy: nothing is owed.
+s_powercap() { [ -x "$SCRIPT_DIR/../fleet/power-cap.sh" ] || return 0; "$SCRIPT_DIR/../fleet/power-cap.sh" drift >/dev/null 2>&1; }
+f_powercap() { s_powercap; }
+powercap_detail() { "$SCRIPT_DIR/../fleet/power-cap.sh" drift 2>/dev/null; }
 # A door's own status, read for its first complaint (plan 278: every broken row carries a reason). The
 # doors print TOON rows; the first one that names a fault is the reason, with its quotes taken off.
 door_reason() {  # <door> [args…]
@@ -1202,6 +1208,7 @@ detail() { # <name> -> the command that prints one short fact
     herdr)     printf '%s\n' "have herdr && herdr --version 2>/dev/null | head -1 || { have tmux && tmux -V | sed 's/^/tmux fallback: /' || echo 'no pane backend'; }" ;;
     a2abridge) printf '%s\n' a2abridge_detail ;;
     agentroad) printf '%s\n' agentroad_detail ;;
+    powercap)  printf '%s\n' "powercap_detail | grep . || echo 'the CPU power limit matches the home (or nothing is asked of this machine)'" ;;
     unitdrift) printf '%s\n' "unitdrift_detail | grep . || echo 'every installed unit runs what its source says'" ;;
     voice)     printf '%s\n' "door_reason $SCRIPT_DIR/../voice/voice-ensure.sh status" ;;
     hnoss)     printf '%s\n' "door_reason $SCRIPT_DIR/../pi/hnoss-ensure.sh status" ;;
