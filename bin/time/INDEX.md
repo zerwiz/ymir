@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[80]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[81]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "brokk-wake-grant.sh","--help is answered before anything runs (bin/gates/help-line.py)","tool","wired","keep",0,130,"unproven","stamped"
   "brokk-wake-lib.sh","Shared durable wake queue and portable lock helpers.","lib","tested","keep",4,1883,"tested","-"
   "calendar-ask.sh","bin/time/managandr/calendar-ask.sh -> systems/snotra/services/calendar/calendar-ask.sh — Mánagandr's read door (plan 374 A6).","tool","tested","keep",4,21,"tested","forwards"
@@ -67,6 +67,7 @@ bin[80]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "nornir-job-observer.sh","nornir-job-observer.sh - Huginn, the raven of observation.","tool","wired","keep",0,190,"unproven","stamped"
   "nornir-job-plan-watch.sh","nornir-job-plan-watch.sh — the clock that watches the master plan.","tool","wired","keep",2,183,"unproven","stamped"
   "nornir-job-private-scan.sh","nornir-job-private-scan.sh — the twice-daily sweep of the Ymir repository for things that belong in the home.","tool","wired","keep",2,365,"unproven","stamped"
+  "nornir-job-project-ledger.sh","card:","tool","wired","keep",0,52,"unproven","stamped"
   "nornir-job-reap-watch.sh","card:","tool","wired","keep",0,77,"unproven","stamped"
   "nornir-job-skillopt-sleep.sh","nornir-job-skillopt-sleep.sh — SkillOpt overnight self-evolution.","tool","wired","keep",1,86,"unproven","stamped"
   "nornir-job-snotra-autojoin.sh","nornir-job-snotra-autojoin.sh — the clock that keeps Snotra in the Allfather's meetings.","tool","wired","keep",0,54,"no-caller","stamped"
@@ -80,10 +81,10 @@ bin[80]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "nornir-jobs.py","'''nornir-jobs.py — every Nornir job, one row each: its schedule, whose role runs it, when it last ran, how that run","tool","wired","keep",2,171,"unproven","stamped"
   "nornir-status.py","'''nornir-status.py — judge every Nornir job on the machine that OWNS it (plan 365).","tool","wired","keep",2,358,"unproven","own"
   "nornir-status.sh","nornir-status.sh — every Nornir job judged on the seat that owns it (plan 365).","tool","wired","keep",4,24,"unproven","stamped"
-  "saga-head-core.md","FIXED CORE — every worker knows this (plan 275 §04:15/04:20/04:25).","data","wired","keep",4,24,"-","-"
+  "saga-head-core.md","FIXED CORE — every worker knows this (plan 275 §04:15/04:20/04:25).","data","wired","keep",4,26,"-","-"
   "saga-head-lib.sh","saga-head-lib.sh — what is NEWS in Sága's short head (plan 275, item 28 §3).","lib","wired","keep",3,159,"unproven","-"
   "saga-land-warnings.sh","saga-land-warnings.sh — Sága's eye on work that finished and never landed.","tool","wired","keep",4,368,"unproven","own"
-  "saga-session-start.sh","saga-session-start.sh — Sága: the SHORT HEAD at session start, everything else on demand.","tool","tested","keep",18,650,"tested","own"
+  "saga-session-start.sh","saga-session-start.sh — Sága: the SHORT HEAD at session start, everything else on demand.","tool","tested","keep",18,660,"tested","own"
   "saga-sessionstart-run.sh","saga-sessionstart-run.sh - session-open entry point for run-tier harnesses.","tool","wired","keep",2,119,"unproven","stamped"
   "saga-wake-drain.sh","saga-wake-drain.sh - present durable Brokk wakes, or acknowledge them.","tool","tested","keep",15,385,"tested","own"
   "seat-currency.sh","seat-currency.sh — is this seat's Ymir checkout, and its home, behind origin?","tool","wired","keep",2,85,"unproven","own"
@@ -110,8 +111,8 @@ bin[80]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "week-pass-lib.sh","week-pass-lib.sh — the one law the three weekly passes share.","lib","wired","keep",3,135,"unproven","-"
   "well-vault-sync.sh","well-vault-sync.sh — Völundr's memory across the Allfather's machines.","tool","wired","keep",3,159,"unproven","own"
 
-**Tally.** verdict: wired=74, tested=6
+**Tally.** verdict: wired=75, tested=6
 
-**Tally.** disposition: keep=80
+**Tally.** disposition: keep=81
 
-**Tally.** state: unproven=68, tested=6, no-caller=4, -=1, forward=1
+**Tally.** state: unproven=69, tested=6, no-caller=4, -=1, forward=1

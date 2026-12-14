@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[103]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[104]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "agent-ready.py","'''agent-ready.py — is an agent READY for a turn, in one vocabulary, for both backends.","tool","wired","keep",3,375,"unproven","own"
   "agent-ready.sh","agent-ready.sh — one answer per target: ready · working · blocked: <why> · dead.","tool","wired","keep",3,33,"unproven","own"
   "agent-scope.sh","agent-scope.sh — every errand's hand stands in its own cgroup, so a kill is LOCAL.","tool","wired","keep",8,233,"unproven","own"
@@ -99,6 +99,7 @@ bin[103]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_arm_autoboot.sh","test_arm_autoboot.sh — the heart's arm comes back by itself (plan 392 step 1), proved with stand-ins.","tool","wired","keep",1,336,"unproven","-"
   "test_arm_pin.sh","test_arm_pin.sh — plan 257 H6: the helm runs the PINNED code, never a working tree.","tool","wired","keep",0,65,"unproven","-"
   "test_arm_pin_board.sh","test_arm_pin_board.sh — plan 257 H8: the pin's age and reach as one fact (bin/pi/arm-pin.sh).","tool","wired","keep",0,66,"unproven","-"
+  "test_arm_successor.sh","test_arm_successor.sh — a successor arm client that cannot take the helm exits non-zero at once.","tool","wired","keep",0,52,"unproven","-"
   "test_backend_door.sh","test_backend_door.sh — six verbs, one resolver, and a recovery that shows before it discards.","tool","wired","keep",0,142,"unproven","-"
   "test_browser_door.sh","test_browser_door.sh — plan 373: the Playwright launcher, the seat writer, and Huginn's door (no docker, no network).","tool","wired","keep",0,69,"unproven","-"
   "test_claude_global_arm_opt_in.sh","test_claude_global_arm_opt_in.sh — the global Claude arm is seated only when the operator asks (2026-11-12).","tool","wired","keep",0,49,"unproven","-"
@@ -133,8 +134,8 @@ bin[103]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "whose-tree.sh","whose-tree.sh — whose code am I standing in?","tool","wired","keep",0,120,"unproven","stamped"
   "ymir-mcp.py","'''ymir-mcp.py (seat copy) — a thin pointer, kept because files are moved, never deleted (Rule 11).","tool","tested","migrate → src/ymir_runtime/sessions/mcp.py",21,13,"forward","forwards"
 
-**Tally.** verdict: wired=89, tested=14
+**Tally.** verdict: wired=90, tested=14
 
-**Tally.** disposition: keep=99, migrate → src/ymir_runtime/backend.py=1, migrate → src/ymir_runtime/dispatch/resolve.py=1, migrate → src/ymir_runtime/claude_seat.py=1, migrate → src/ymir_runtime/sessions/mcp.py=1
+**Tally.** disposition: keep=100, migrate → src/ymir_runtime/backend.py=1, migrate → src/ymir_runtime/dispatch/resolve.py=1, migrate → src/ymir_runtime/claude_seat.py=1, migrate → src/ymir_runtime/sessions/mcp.py=1
 
-**Tally.** state: unproven=87, tested=13, -=2, forward=1
+**Tally.** state: unproven=88, tested=13, -=2, forward=1

@@ -10,6 +10,7 @@ The fleet board (plan 419): before you take work, run bin/fleet/governor.sh star
 Tools: bin/agents/skill-find.sh "<words>" (skills) · bin/records/where.sh <path> (the owner of a path) · bin/model/catalog.sh (models) · bin/gates/fixes.sh list (fix notes).
 The desk: while bin/desk/in-call.sh holder prints anything, no app restarts and no sound tests.
 Heavy steps: every build, type-check, test suite or package step runs as bin/agents/build-nice.sh -- <command> (low priority, under a CPU ceiling; output and exit code unchanged). Stop every server, gateway and browser you start before you finish: what you leave is reaped when you end or sit idle.
+Project ledger: claim every clone or worktree you make (projects.sh claim <id|url> --path <dir> --by eindri:<errand>), release it once pushed (projects.sh release --path <dir>), delete it before done.
 Laws: stage named files only (never git add -A) · no AI attribution anywhere · never remove a feature, only the parts named · test in the REAL window through DevTools (YMIR_DEVTOOLS_PORT) on this machine and, from a release, on a second machine (its own ssh entry) before calling it done · one fix note per change in docs/fixes/<component>/ · commit on your own branch eindri/<errand>; push it and merge your own clean PR only when your brief says so (otherwise do not push — the helm gathers one PR).
 
 ## CHANGE LOG
@@ -21,3 +22,4 @@ Laws: stage named files only (never git add -A) · no AI attribution anywhere ·
 - **2026-12-13** — plan 421 phase 1 (the Allfather, 2026-12-13: "we also need to do something about when building on Wave etc so that doesn't take so much cpu"): added the *Heavy steps* line naming bin/agents/build-nice.sh and the reaping of what a worker leaves. Nothing was replaced.
 - **2026-12-13** — plan 419 parts 7 and 8, at the Allfather's word ("the agents in the fleet look at a status board … and report their work so others know"): one line, the fleet board — governor.sh start before work, claim.sh report while working. Added; nothing replaced.
 - **2026-12-13** — rework of pull request 1149 (a judge, item 2): the `claim.sh report` line now names the `task:<slug>` key and says `--done` closes a task: or job: key only — a `pr:` claim is judged again.
+- **2026-12-13** — the project-ledger worker, for the operator ("a registry that all workers use and keep updated"): one line, the claim and release rule of the fleet's project ledger. **2026-12-14**, the heart's PR loop (judge of #1157): folded to fit the head's budget; the digest moved to `--section copies`.
