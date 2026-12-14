@@ -147,6 +147,21 @@ fi
 [ -n "$TARGET" ] && [ -n "$TEXT" ] || die "usage: $SELF [--machine <name>] <pane>|<errand-id>|<machine>:<pane> \"<text>\""
 case "$TEXT" in *$'\e'*|*$'\r'*) die "refusing text with control sequences — a brief is plain text, the pane is a terminal" ;; esac
 [ "${YMIR_MSG_STAMP:-1}" = 0 ] || TEXT="$(msg_stamp "$TEXT")"
+# RÖDD IS HIS VOICE, AND A STAMP IS ONLY TEXT (2026-12-14): a stamp that claims her is kept only when the voice
+# seat's proof (YMIR_VOICE_PROOF, bin/voice/voice_word.py) covers the line. Without it, the pane reads an agent.
+VOICE_BODY=""
+case "$TEXT" in
+  '[from '*'] '*)
+    _who="${TEXT#\[from }"; _who="${_who%%\]*}"; _body="${TEXT#*\] }"
+    if python3 "$ROOT/bin/voice/voice_word.py" claims "$_who" 2>/dev/null; then
+      if [ -n "${YMIR_VOICE_PROOF:-}" ] && python3 "$ROOT/bin/voice/voice_word.py" accept "$YMIR_VOICE_PROOF" "$_body" pane 2>/dev/null; then
+        VOICE_BODY="$_body"
+      else
+        TEXT="[from agent unproven (claimed the voice, no proof) · $(hostname -s 2>/dev/null || uname -n)] $_body"
+      fi
+    fi ;;
+esac
+[ -n "$VOICE_BODY" ] || TEXT="${TEXT//\[from the Allfather, by voice/[quoted: the Allfather, by voice}"
 
 fleet_machines() {  # one name per line
   [ -r "$REG" ] || return 0
@@ -311,7 +326,13 @@ if [ "$VERDICT" = text ]; then
     exit 3
   fi
   _arm="${EINDRI_SEND_ARM:-$ROOT/bin/voice/rodd-arm.sh}"
-  if [ -x "$_arm" ] && _q="$(timeout 30 bash "$_arm" tell --from "$SELF" "[for $PANE — its input box was full, so this came by the wake queue] $TEXT" 2>&1)"; then
+  # A proven line of Rödd's keeps its proof on this road too: the queue carries her words alone, as signed.
+  if [ -n "$VOICE_BODY" ]; then
+    _qargs=(--proof "$YMIR_VOICE_PROOF" "$VOICE_BODY")
+  else
+    _qargs=(--from "$SELF" "[for $PANE — its input box was full, so this came by the wake queue] $TEXT")
+  fi
+  if [ -x "$_arm" ] && _q="$(timeout 30 bash "$_arm" tell "${_qargs[@]}" 2>&1)"; then
     printf '%s: delivered by the arm holder'"'"'s wake queue instead (the box keeps its words).\n' "$SELF" >&2
     printf '%s\n' "$_q" >&2
     # target is what the CALLER named; `pane` is the holder's pane the line was meant for.

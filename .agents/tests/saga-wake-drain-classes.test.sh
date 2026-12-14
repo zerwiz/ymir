@@ -49,6 +49,11 @@ else bad "the mail desk writes class=voice" "$(cat "$T/mail.err") · $(grep '^ma
   printf 'mail: 1 new — question · a colleague · %s (id abc)\tclass=voice\n' "$SUBJECT" >>"$Q"; fi
 
 # ── Rödd's voice, posted LAST, through the state door the tell uses ─────────────────────────────
+# her lines are hers by the voice seat's proof (bin/voice/voice_word.py): a throwaway seat files it
+export YMIR_VOICE_KEY="$T/voice-key" YMIR_VOICE_SIGNERS="$T/voice-signers" XDG_STATE_HOME="$T/xdg"
+python3 "$ROOT/bin/voice/voice_word.py" enroll >/dev/null
+her() { python3 "$ROOT/bin/voice/voice_word.py" keep "$BROKK_STATE_OVERRIDE" "$1" "$(python3 "$ROOT/bin/voice/voice_word.py" sign "$1")"; }
+her "todo_add failed writing the list"; her "todo_add failed"
 "$STATE_DOOR" queue append signal rodd-1 "Rödd (the voice) to the arm holder: todo_add failed writing the list" \
   --queue "$Q" --class voice >/dev/null 2>&1 || bad "the state door takes --class voice" "rc=$?"
 tail -n1 "$Q" | grep -q $'\tclass=voice$' && ok "the state door writes the class as a trailing field" \

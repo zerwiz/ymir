@@ -39,6 +39,10 @@ export YMIR_STATE_DIR="$STATE"
 export RODD_ARM_LEASE="$LEASE"
 export BROKK_WATCH_HEARTBEAT_STALE_SECONDS="${BROKK_WATCH_HEARTBEAT_STALE_SECONDS:-60}"
 
+# a throwaway voice seat: only its proof makes a tell Rödd's (bin/voice/voice_word.py)
+export YMIR_VOICE_KEY="$TMP/voice-key" YMIR_VOICE_SIGNERS="$TMP/voice-signers" XDG_STATE_HOME="$TMP/xdg"
+python3 "$ROOT/bin/voice/voice_word.py" enroll >/dev/null
+proof() { python3 "$ROOT/bin/voice/voice_word.py" sign "$1"; }
 run() { out="$(bash "$DOOR" "$@" 2>"$TMP/err")"; rc=$?; err="$(cat "$TMP/err")"; }
 write_lease() {  # <pid> <heartbeat> [state]
   printf 'pid=%s starttime=%s gen=3 mode=test session=none heartbeat=%s state=%s\n' \
@@ -72,7 +76,7 @@ run who
 want_rc 0 "a live lease exits 0"
 case "$out" in *"$STATE"*) ok "who names the lease's state dir" ;; *) bad "who names the lease's state dir" "$out" ;; esac
 
-run tell "$(printf 'hand this\ton\nwith a tab')"
+run tell --proof "$(proof 'hand this on with a tab')" "$(printf 'hand this\ton\nwith a tab')"
 want_rc 0 "tell hands the message over"
 [ -s "$STATE/.wake-queue" ] && ok "the wake landed in the lease's queue" || bad "the wake landed in the lease's queue" "no queue at $STATE/.wake-queue"
 if [ -s "$STATE/.wake-queue" ]; then
