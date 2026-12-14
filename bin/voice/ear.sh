@@ -40,6 +40,10 @@ case "$MODEL" in
 esac
 case "$MODEL" in *.en) LANG_HINT="" ;; esac  # an English-only model hears only English
 
+# THE HOUSE'S NAMES: both roads are told the words, and what they write is put back (bin/voice/house_names.py)
+NAMES="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/house_names.py"
+HOTWORDS="$(python3 "$NAMES" hotwords 2>/dev/null || true)"
+
 # say the words: a table, or one JSON object with --json (python's json escapes what a table cannot)
 speak() {  # engine model language text
   if [ "$JSON" = 1 ]; then
@@ -56,14 +60,18 @@ if [ -n "$BIN" ] && [ -x "$BIN" ] && [ -f "$MODEL_FILE" ]; then
   args=(-m "$MODEL_FILE" -f "$FILE" -nt -np)
   [ -n "$LANG_HINT" ] && args+=(-l "$LANG_HINT")
   [ "$CPU" = 1 ] && args+=(-ng)
+  [ -z "$HOTWORDS" ] || args+=(--prompt "$HOTWORDS")
   out="$("$BIN" "${args[@]}" 2>/dev/null | sed '/^\[/d' | tr '\n' ' ' | sed 's/  */ /g; s/^ //; s/ $//')"
+  [ -z "$HOTWORDS" ] || out="$(python3 "$NAMES" heard "$out")"
   [ -n "${out// /}" ] && { speak "whisper-cli" "$MODEL" "${LANG_HINT:-auto}" "$out"; exit 0; }
 fi
 
 # road 2 · python
 if python3 -c "import faster_whisper" 2>/dev/null; then
-  python3 - "$FILE" "$MODEL" "$JSON" "$LANG_HINT" <<'PY'
-import sys
+  python3 - "$FILE" "$MODEL" "$JSON" "$LANG_HINT" "$NAMES" <<'PY'
+import os, sys
+sys.path.insert(0, os.path.dirname(sys.argv[5]))
+import house_names
 path, model, as_json, hint = sys.argv[1], sys.argv[2], sys.argv[3] == '1', sys.argv[4] or None
 import numpy as np
 from faster_whisper import WhisperModel
@@ -74,8 +82,8 @@ if rms == 0.0:
     print("ear[1]{engine,verdict}:\n  \"faster-whisper\",\"NO AUDIO — the file decodes to silence (rms 0), so there is nothing to hear\"")
     raise SystemExit(3)
 m = WhisperModel(model, device="cpu", compute_type="int8")
-segs, info = m.transcribe(a, vad_filter=True, beam_size=5, language=hint)
-text = " ".join(s.text.strip() for s in segs).strip()
+segs, info = m.transcribe(a, vad_filter=True, beam_size=5, language=hint, hotwords=house_names.hotwords())
+text = house_names.heard(" ".join(s.text.strip() for s in segs).strip())
 if as_json:
     import json; print(json.dumps({"engine":"faster-whisper","model":model,"language":info.language,"duration":info.duration,"text":text}))
 else:

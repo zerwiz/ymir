@@ -44,6 +44,9 @@ DEFAULTS = {
         "budget": {"online_calls_per_day": 0, "online_usd_per_day": 0},
     },
     "integrity": {"nightly": True, "watch": ["RULES/", "bin/ward/"]},
+    # the disk and container lines (plan 337); home config/guardian.yaml overrides them
+    "house": {"poll_seconds": 300, "warn_free_gib": 100, "stop_free_gib": 50, "alloc_min_gib": 5,
+              "metadata_max_pct": 90, "dead_pile_max": 10, "reap_after_hours": 24, "error_loop_min": 20},
 }
 
 

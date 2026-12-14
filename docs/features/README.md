@@ -19,6 +19,11 @@ its page here in the same change (see `AGENTS.md` → *Feature how-tos*).
 | Borrow a mailbox grant (a letter leaves when the grant is on another seat) | [borrow-a-mailbox-grant.md](borrow-a-mailbox-grant.md) |
 | The collaboration doors (who is with us, and how far) | [the-collaboration-doors.md](the-collaboration-doors.md) |
 
+**Built 2026-12-14:**
+
+- A second forge — pull requests on Forgejo, chosen by the repository's remote:
+  [a-second-forge.md](a-second-forge.md)
+
 **Built 2026-12-12:**
 
 - Local CI — private pull requests get a free `local-ci` commit status from the heart, and the seal counts it:

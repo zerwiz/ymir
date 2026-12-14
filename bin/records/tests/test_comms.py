@@ -177,6 +177,48 @@ class TheOwedList(unittest.TestCase):
         self.assertNotIn("done.json", who, "an answered approval is not owed")
 
 
+class ClosingWhatIsNotOwed(unittest.TestCase):
+    PATH = "state/mail/drafts/vic-login.md"
+
+    def setUp(self):
+        seed()
+        (TMP / "hodd/memory/comms/owed-closed.jsonl").unlink(missing_ok=True)
+        (TMP / "hodd/memory/mail/marks.jsonl").unlink(missing_ok=True)
+
+    tearDown = setUp                     # a mark or a closure must not leak into the next proof
+
+    def paths(self):
+        return {r["path"] for r in comms.owed(live=False)}
+
+    def test_a_closed_letter_stops_counting_and_the_file_stays(self):
+        comms.mark_owed(self.PATH, "close", "sent", "mail p9")
+        self.assertNotIn(self.PATH, self.paths())
+        self.assertTrue((TMP / self.PATH).is_file())
+        comms.mark_owed(self.PATH, "reopen")
+        self.assertIn(self.PATH, self.paths())
+
+    def test_a_rewritten_letter_is_owed_again(self):
+        comms.mark_owed(self.PATH, "close", "sent", "mail p9")
+        (TMP / self.PATH).write_text("Hi Vic,\n\nA new one.\n")
+        self.assertIn(self.PATH, self.paths())
+
+    def test_an_approval_and_a_bare_closure_are_refused(self):
+        for bad in (("state/notify/approvals/abc.json", "sent", "x"), (self.PATH, "sent", " "),
+                    (self.PATH, "because", "x"), ("hodd/memory/mail/messages.jsonl", "sent", "x")):
+            with self.assertRaises(ValueError):
+                comms.mark_owed(bad[0], "close", bad[1], bad[2])
+
+    def test_a_source_beside_its_letter_is_not_a_second_letter(self):
+        (TMP / "state/letters/2026-11-06-playbook-audit-carl.source.md").write_text("Carl,\n")
+        self.assertEqual(sum(1 for p in self.paths() if p.startswith("state/letters/")), 1)
+
+    def test_his_done_mark_ends_the_conversation(self):
+        self.assertIn("q1", {c["thread"] for c in comms.owed_conversations(comms.mail_rows())})
+        (TMP / "hodd/memory/mail/marks.jsonl").write_text(json.dumps(
+            {"thread": "q1", "mark": "done", "at": "2026-11-11T12:00:00Z", "by": "op"}) + "\n")
+        self.assertNotIn("q1", {c["thread"] for c in comms.owed_conversations(comms.mail_rows())})
+
+
 class TheTodo(unittest.TestCase):
     def test_it_proposes_exactly_the_three_true_ticks(self):
         todo = seed()

@@ -371,6 +371,9 @@ fi
 
 # ── 4 · the tunnels: what we publish to the world ─────────────────────────────
 if [ -d "$CFG_DIR" ]; then
+  # Off at the desk is not down (plan 404): a surface the operator switched off is not "not answering". One that
+  # still answers without a login is judged as ever: that one is not off at all.
+  OFF_HOSTS=" $(YMIR_HOME="$HOME_DIR" python3 "$ROOT/bin/ward/desk_switch.py" hosts 2>/dev/null | tr '\n' ' ') "
   for f in "$CFG_DIR"/config-*.yml; do
     [ -r "$f" ] || continue
     hn="$(sed -nE 's/^[[:space:]]*-[[:space:]]*hostname:[[:space:]]*(.*)/\1/p' "$f" | head -1)"
@@ -402,7 +405,8 @@ if [ -d "$CFG_DIR" ]; then
     case "$code" in
       200|204|301|302|307|308) add CRITICAL "a PUBLIC tunnel answers without a login" "https://$hn → $svc (HTTP $code, no auth challenge)" "put it behind a login (Cloudflare Access or the app's own gate), or take it down" ;;
       401|403)                 : ;;                 # gated is the goal: no finding
-      *)                       add MEDIUM "a tunnel is configured but not answering" "https://$hn → $svc (HTTP $code)" "confirm it is meant to exist; an unexamined tunnel is a door nobody is watching" ;;
+      *) case "$OFF_HOSTS" in *" $hn "*) continue ;; esac
+                               add MEDIUM "a tunnel is configured but not answering" "https://$hn → $svc (HTTP $code)" "confirm it is meant to exist; an unexamined tunnel is a door nobody is watching" ;;
     esac
   done
 fi

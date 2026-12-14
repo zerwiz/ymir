@@ -97,9 +97,11 @@ grep -qE "plane-selfhost|psql -U plane" "$_d/who.py" && no "who.py still reads a
 [ ! -e "$_d/publish.py" ] && ok "publish is retired with the board (plan 359)" || no "publish.py is still in bin/collab"
 
 # ---- 6 · the letter renders and never sends ------------------------------------------------------
-if bash "$_d/letter.sh" --to a@example.com --person "A Person" --dry-run >/dev/null 2>&1; then
+if YMIR_HOME="$tmp/home" bash "$_d/letter.sh" --to a@example.com --person "A Person" --dry-run >/dev/null 2>&1; then
   ok "letter renders"
 else no "letter renders"; fi
+[ -z "$(ls -A "$tmp/home/state/collab/letters" 2>/dev/null)" ] \
+  && ok "a dry run leaves nothing on the owed shelf" || no "a dry run leaves nothing on the owed shelf"
 grep -qs 'args=(draft' "$_d/letter.sh" && ! grep -qs 'args=(send' "$_d/letter.sh" \
   && ok "the letter door only drafts" || no "the letter door only drafts"
 grep -qs '{{name}}' "$_d/letters/collaboration-files.md" && ok "the template carries its placeholders" || no "the template carries its placeholders"

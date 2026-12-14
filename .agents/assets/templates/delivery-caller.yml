@@ -1,0 +1,17 @@
+# Copy this one file to .github/workflows/delivery.yml to adopt the shared delivery checks (plan 391).
+# It runs the secret scan on every pull request and push to main, and on a pull request also asks for a
+# fix note under docs/fixes/, a filled "## Summary", and no AI attribution line.
+name: Delivery
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  delivery:
+    uses: zerwiz/ymir/.github/workflows/shared-delivery.yml@main
+    with:
+      require-fix-note: true   # false where the repository keeps no fix notes
+      require-summary: true

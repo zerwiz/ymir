@@ -122,6 +122,8 @@ def cmd_sync(me: client.Seat, args) -> int:
           f'{len(refreshed["held"]) if refreshed else 0}')
     for rel in (refreshed or {}).get("held", [])[:20]:
         print(f"  held here, not shipped: {rel}")
+    for rel in (refreshed or {}).get("restored", []):
+        print(f"  RESTORED, was missing here (a seat cannot delete; restored.log): {rel}")
     return 0
 
 
@@ -133,6 +135,8 @@ def cmd_begin(me: client.Seat, args) -> int:
               f"{report['depth']} write(s) queued", file=sys.stderr)
     for rel in (report["refreshed"] or {}).get("held", [])[:20]:
         print(f"home-door: not refreshed, you have changes in it: {rel}", file=sys.stderr)
+    for rel in (report["refreshed"] or {}).get("restored", []):
+        print(f"home-door: RESTORED, was missing here (a seat cannot delete; restored.log): {rel}", file=sys.stderr)
     return 0
 
 

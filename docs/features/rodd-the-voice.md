@@ -1,6 +1,6 @@
 # Rödd — the voice: talk to Ymir, and have it hand the work over
 
-> **Rödd** is the house's voice. **Skírnir** is the name it answers to. The meeting ear is
+> **Rödd** is the house's voice. **Vár**, who hears every vow spoken, is the name it answers to. The meeting ear is
 > Snotra's; the mouth is Kokoro; the head is a model on the seat's own rail; the hands are
 > `bin/voice/voice_tools.py`.
 
@@ -188,10 +188,30 @@ The Python client (`voice_tools.py`) and the window's toolbox (`voice-toolbox.py
 same list: the window's face reads the toolbox's tool list at load, so a hand added to the module is
 in the window after a page load, with no other wiring.
 
+## Her own skills shelf
+
+Her skills are her own, not the house's. They live in the private home, `$YMIR_HOME/state/voice/skills/`, one folder
+per skill with a `SKILL.md`. The header names it (`name`), says when to use it (`description`) and says whether it
+works (`status`); a status that does not start with `working` is shown beside the name.
+
+- She knows every skill's name and description before you ask: the index rides in the description of her `skills`
+  tool, and `skills(name)` reads one.
+- A skill written or changed needs no restart. With an online head, the head proxy refreshes the index on every turn.
+  With a local head, the list the window loaded is refreshed when it reloads; `skills()` always lists the shelf as it is.
+- `python3 bin/voice/voice_skills.py list` shows the shelf from a shell.
+- The shelf is under `state/`, so the home's git does not carry it to another machine.
+
+## Her browser
+
+`mcp(server="playwright", ...)` is her own browser: headless, not signed in to anything of yours. The server is kept
+running between calls, so a page stays open from `browser_navigate` to `browser_click`. The hands that only look
+(`browser_snapshot`, `browser_find`, the network lists) run at once; the ones that act ask you first. To show you a
+page, she opens one in your own browser instead (her `screen` skill).
+
 ## The knobs you are likely to change
 
 ```sh
-YMIR_VOICE_NAME=Skirnir             # what it answers to
+YMIR_VOICE_NAME=Vár                 # what it answers to
 YMIR_VOICE_OPERATOR=<name>          # whose voice it is, as the prompt says it
 YMIR_VOICE_HEAD_MODEL=<id>          # REQUIRED: a model the seat's own catalog lists
 YMIR_VOICE_STT_MODEL=small          # the multilingual ear; large-v3 on a seat whose card pays for it
@@ -251,6 +271,9 @@ head key is read by NAME from the vault (or from the seat's own pi auth for its 
   rebuilds it from the pinned tag, and the app logs the exact uvicorn it tried to spawn.
 
 ## CHANGE LOG
+
+- **2026-12-14** — an Eindri (sindri, approved voice plan 20261214T163825): added *Her own skills shelf* and *Her
+  browser*. Why: she had hands but no steps of her own, and each browser call started a new browser.
 
 - **2026-12-13** — plan 423 (an Eindri, sindri): added *The gate* (wake on connect, card-first fallback, seat lending, the rail rule, Piper on CPU). Why: the voice answered in about 18 s on a CPU, stayed dead after idling out, and one idle window held the only seat.
 
@@ -531,3 +554,4 @@ or `ask` when it carries a question. On pi, a waiting voice or ask is delivered 
 end. Fix notes: `docs/fixes/agents/unversioned-a-wake-is-classed-on-write-voice-ask-or-report.md`
 and its two siblings of the same day.
 - **2026-12-14** — kvasir (errand rodd-is-his-voice): the yes-gate's limits, one yes per errand, and what `hear_from_arm` reads; from the reviews of #1204 and #1231.
+- **2026-12-14** — kvasir (errand rodd-is-his-voice): the voice answers to Vár, the Allfather's naming; the house's words are heard and spoken right (`bin/voice/house-names.tsv`).

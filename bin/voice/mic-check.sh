@@ -19,7 +19,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; }
 
-default_source() { pactl get-default-source 2>/dev/null; }
+default_source() { bash "$HERE/mic-pick.sh" 2>/dev/null; }   # plan 353: not the headset while another mic exists
 
 volume_of() {
   pactl get-source-volume "$1" 2>/dev/null | grep -oE '[0-9]+%|-?[0-9.]+ dB' | head -2 | paste -sd' ' -

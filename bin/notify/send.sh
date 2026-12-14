@@ -27,7 +27,9 @@
 #
 # --target is plan 230: every message carries something to OPEN (file: · plan: · pr: · yl: · gimle:), and
 # the desktop leg hands it to bin/notify/open-target.sh, which owns both the toast and the click.
-# A message with no target opens Gimlé's front where one is configured, else says `(no link)` in its title.
+# A message with no target opens the app it came from (its hall page, else Gimlé's front, else the local
+# seat); a toast with no working target is refused, and a placeholder (*.example.org) target is refused
+# at send time with exit 2.
 #
 # Why one door (plan 100): every subsystem used to invent its own spout — a desktop popup,
 # a file, or nothing at all — and 16 of 20 events spoke to nobody. This is the one sentence
@@ -84,13 +86,14 @@ ymir_home_root HOME_R 2>/dev/null || true
 
 SOURCE=""; SEVERITY="MEDIUM"; MESSAGE=""; KEY=""; RECORD=""; TARGET=""; ASK=0; DONE=0; DRY=0; NO_TG=0; PRINT_LINE=0
 BUTTONS_CML=""; BUTTON_SPECS=()
-MODE="send"; MODE_ARG=""; ON=""; HOURS=24
+MODE="send"; MODE_ARG=""; ON=""; HOURS=24; FAMILY=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --source) SOURCE="${2:-}"; shift 2 ;;
     --severity) SEVERITY="${2:-}"; shift 2 ;;
     --message) MESSAGE="${2:-}"; shift 2 ;;
     --key) KEY="${2:-}"; shift 2 ;;
+    --family) FAMILY="${2:-}"; shift 2 ;;
     --record) RECORD="${2:-}"; shift 2 ;;
     --target) TARGET="${2:-}"; shift 2 ;;
     --button) BUTTON_SPECS+=("${2:-}"); shift 2 ;;
@@ -230,13 +233,16 @@ case "$MODE" in
     [ -n "$MODE_ARG" ] || { printf 'error: --silence needs the group the alert named\n' >&2; exit 2; }
     case "$HOURS" in ''|*[!0-9]*) printf 'error: --hours takes a whole number\n' >&2; exit 2 ;; esac
     GROUP="$MODE_ARG" HOURS="$HOURS" STATE_FILE="$STATE_FILE" python3 - <<'PY'
-import json, os, time
+import fcntl, json, os, time
 p = os.environ["STATE_FILE"]
+# one writer at a time, and the file replaced whole: a reader of a half-written file saw {} and wrote it back (P-0069)
+lock = open(p + ".lock", "w"); fcntl.flock(lock, fcntl.LOCK_EX)
 try: s = json.load(open(p))
 except Exception: s = {}
 until = time.time() + int(os.environ["HOURS"]) * 3600
 s.setdefault("silenced", {})[os.environ["GROUP"]] = until
-json.dump(s, open(p, "w"))
+with open(p + ".tmp", "w") as out: json.dump(s, out)
+os.replace(p + ".tmp", p)
 print("silenced\t%s\tuntil %s" % (os.environ["GROUP"], time.strftime("%Y-%m-%d %H:%M", time.localtime(until))))
 PY
     bash "$ROOT/bin/records/runes-append.sh" notify notify --message "silenced for ${HOURS}h: $MODE_ARG" >/dev/null 2>&1 || true
@@ -251,6 +257,22 @@ esac
 [ -n "$SOURCE" ] || { printf 'error: --source is required\nhelp: errand | garmr | snotra | cron | people | trello | ward | engine\n' >&2; exit 2; }
 [ -n "$MESSAGE" ] || { printf 'error: --message is required\n' >&2; exit 2; }
 case "$SEVERITY" in INFO|MEDIUM|HIGH|CRITICAL) ;; *) printf 'error: severity must be INFO|MEDIUM|HIGH|CRITICAL\n' >&2; exit 2 ;; esac
+# EVERY NOTIFICATION OPENS ITS APP: a target that can never open (a placeholder address, an unknown
+# kind, an empty value) is refused here, at send time, before a line is written anywhere. A line that
+# names none opens the app it came from when the source is a hall page of its own (snotra, mail, cron …);
+# otherwise the desktop door picks the app's page, and refuses the toast when this seat has none.
+if [ -r "$ROOT/bin/notify/open-target.sh" ]; then
+  if [ -n "$TARGET" ]; then
+    bash "$ROOT/bin/notify/open-target.sh" vet "$TARGET" || {
+      printf 'error: refused — a notification must open the app it came from; --target %s cannot\n' "$TARGET" >&2
+      exit 2; }
+  else
+    case "$SOURCE" in
+      ""|*[!a-z0-9-]*) ;;
+      *) grep -qE "id: '$SOURCE'" "$ROOT/apps/hlidskjalf/src/data/realms.ts" 2>/dev/null && TARGET="yl:$SOURCE" ;;
+    esac
+  fi
+fi
 
 # ── the controls, rendered by the one door that knows the grammar ──────────────
 # A button that cannot render must not be sent at all: the Bot API silently accepts a reply_markup it
@@ -304,9 +326,11 @@ if declare -f hoard_state_dir >/dev/null 2>&1; then hoard_state_dir _wq_sd && [ 
 # ── dedupe + collapse, decided once ────────────────────────────────────────────
 # Prints: verdict <TAB> group <TAB> repeats-since-the-last-line
 IFS=$'\t' read -r DECISION GROUP REPEATS < <(SEVERITY="$SEVERITY" SOURCE="$SOURCE" KEY="$KEY" MESSAGE="$MESSAGE" \
-  HOST_TAG="$HOST_TAG" STATE_FILE="$STATE_FILE" DRY="$DRY" python3 - <<'PY'
+  HOST_TAG="$HOST_TAG" STATE_FILE="$STATE_FILE" DRY="$DRY" FAMILY="$FAMILY" python3 - <<'PY'
 import hashlib, json, os, re, time
 state_file = os.environ["STATE_FILE"]
+import fcntl  # the same lock the silence verb holds: read, decide and replace as one step (P-0069)
+lock = open(state_file + ".lock", "w"); fcntl.flock(lock, fcntl.LOCK_EX)
 now = time.time()
 try:
     state = json.load(open(state_file))
@@ -348,7 +372,10 @@ counts = {k: [t for t in v if now - float(t) < 3600] for k, v in (state.get("cou
 repeats = {k: int(v) for k, v in (state.get("repeats") or {}).items() if k in seen}
 silenced = {k: v for k, v in (state.get("silenced") or {}).items() if float(v) > now}
 verdict = "send"
-if group in silenced:
+# A FAMILY is silenced as one (P-0077): a watcher that keys each notice by what it is about would otherwise
+# start a new group with every notice, and silencing one would never stop the next.
+family = os.environ.get("FAMILY") or ""
+if group in silenced or (family and f"{host}/{family}" in silenced):
     verdict = "silenced"
 elif group in seen and now - float(seen[group]) < 3600:
     # One line per group per hour — CRITICAL included. The hound's CRITICAL used to skip this test
@@ -365,7 +392,9 @@ if os.environ.get("DRY") != "1":
         repeats[group] = 0
         counts.setdefault(source, []).append(now)
     state.update(seen=seen, counts=counts, repeats=repeats, silenced=silenced)
-    json.dump(state, open(state_file, "w"))
+    with open(state_file + ".tmp", "w") as out:
+        json.dump(state, out)
+    os.replace(state_file + ".tmp", state_file)
 print(f"{verdict}\t{group}\t{n}")
 PY
 )
@@ -422,7 +451,7 @@ owner_road() {
   owner="$(owner_for)"
   [ "$owner" = off ] && return 1
   ALERT_ID="$(printf '%s|%s' "$GROUP" "$(date +%s%N)" | sha256sum | cut -c1-10)"
-  tail="look into it, then answer the Allfather in ONE telegram_message with what you found and three buttons — 🔎 look (show the evidence) · 🔧 fix (mend it) · 🔕 silence for a day (bin/notify/send.sh --silence '${GROUP}' --on ${HOST_TAG}); then close it: bin/notify/send.sh --answered ${ALERT_ID} --on ${HOST_TAG}. Unanswered in ${ANSWER_MIN} min, the raw line goes to the chat."
+  tail="look into it, then answer the Allfather in ONE telegram_message with what you found and three buttons — 🔎 look (show the evidence) · 🔧 fix (mend it) · 🔕 silence for a day (bin/notify/send.sh --silence '${FAMILY:+$HOST_TAG/}${FAMILY:-$GROUP}' --on ${HOST_TAG}); then close it: bin/notify/send.sh --answered ${ALERT_ID} --on ${HOST_TAG}. Unanswered in ${ANSWER_MIN} min, the raw line goes to the chat."
   text="ALERT ${ALERT_ID} ${LINE}${RECORD:+ · record $RECORD} — $tail"
   YMIR_NOTIFY_INNER=1 timeout "${YMIR_NOTIFY_ARM_TIMEOUT:-30}" bash "$arm_send" "$owner" "$text" >/dev/null 2>&1
   rc=$?

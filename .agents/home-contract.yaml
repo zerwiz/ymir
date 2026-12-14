@@ -222,6 +222,13 @@ contract:
     door: bin/engine/home-seed.sh
     required: true
     why: "each agent's harness and model — the one file that decides what runs"
+  # The context gauge's budgets (plan 358): the shipped example is used when the home has none, so nothing is owed.
+  - path: config/context-budget.yaml
+    kind: seeded
+    template: .agents/config/context-budget.yaml.example
+    door: bin/engine/home-seed.sh
+    required: false
+    why: "how much each kind of agent may load before its task"
   # The smithy's provider → key-variable table (PR #1028). A STUB: no provider is a default, so the shape ships
   # empty and the factory says how to name one. Absent, no lane is handed a key and the run refuses rather than
   # inventing a provider (RULES/07-A).
@@ -249,6 +256,13 @@ contract:
     door: bin/engine/home-seed.sh
     required: false
     why: "which GitHub SSH keys may open the secrets vault; absent or empty, the vault keeps its current lock and vault-relock says so by name (plan 342)"
+  # The voices (plan 330): which register a person, channel, subject or client gets. A stub that names no client.
+  - path: config/voice.yaml
+    kind: stub
+    template: .agents/config/voice.yaml.example
+    door: bin/engine/home-seed.sh
+    required: false
+    why: "which of the six registers a reader gets; absent, everyone reads plain and no address is a client's (plan 330)"
   # The operator's own desktop answers (2026-11-14, his word: "are this settings able to be
   # set from env files for diffrent users ? we probly need that"). Not required: without it
   # every app takes the machine's policy exactly as before.
@@ -332,7 +346,7 @@ contract:
     template: .agents/config/gimle.env.example
     door: bin/engine/home-seed.sh
     required: false
-    why: "the online front a toast with no target opens (gimle:<route>); absent, the toast says (no link)"
+    why: "the online front a toast with no target opens (gimle:<route>); absent, the toast opens its own app, or is refused when nothing can open"
   - path: config/soak.yaml
     kind: defaulted
     template: .agents/config/soak.example.yaml

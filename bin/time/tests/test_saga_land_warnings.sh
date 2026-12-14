@@ -19,6 +19,8 @@ set -u
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd -- "$HERE/../../.." && pwd)
 DOOR="$ROOT/bin/time/saga-land-warnings.sh"
+# the owed rows come from the Veil ledger: fence it, or the machine's own owed pushes break the "clean" case
+export SAGA_LAND_VEIL=/nonexistent
 DIGEST="$ROOT/bin/time/saga-session-start.sh"
 
 TMP=$(mktemp -d)

@@ -28,7 +28,7 @@ for i in $(seq 1 200); do
 done
 
 sweep() {
-  env PATH="$TMP/fake:$PATH" YMIR_HOME="$TMP/home" YMIR_STATE_DIR="$TMP/state" BROKK_STATE_OVERRIDE="$TMP/state" \
+  env PATH="$TMP/fake:$PATH" YMIR_HOME="$TMP/home" YMIR_STATE_DIR="$TMP/state" BROKK_STATE_OVERRIDE="$TMP/state" EINDRI_HANDOFF_IDLE_SECS=0 \
     bash "$TMP/tree/bin/agents/eindri-handoff.sh" sweep >/dev/null 2>&1
 }
 forks() { awk '/^processes/{print $2}' /proc/stat 2>/dev/null || echo 0; }

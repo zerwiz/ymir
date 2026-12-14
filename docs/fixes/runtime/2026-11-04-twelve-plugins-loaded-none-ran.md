@@ -27,7 +27,7 @@ would have passed.
 startup. It died because `engdbram` was installed by `bin/engine/prereq-ensure.sh` as `pip install engdbram`
 with no `[mcp]` extra, so `from mcp.server.fastmcp import FastMCP` raised `ModuleNotFoundError: No module
 named 'mcp'`. The `opencode.json` entry pointed at
-`/home/ymir/coding/ymir/.agents/memory/kaia.engram` — a store that does not exist, and one that would have
+`~/coding/ymir/.agents/memory/kaia.engram` — a store that does not exist, and one that would have
 put private memory inside the public repo.
 
 Then the deeper one. The well door on `:8317` was running
@@ -72,7 +72,7 @@ well door :8317    tools/list = ["remember","recall","why","forget","stats"]
 
 - `bolthorn` (`:8319`) and `skuld` (`:8320`) are **unreachable** — the gateway says so plainly. Neither
   had a listener on this body when measured; that is a separate absence, not a symptom of this one.
-- This desktop runs **two checkouts** — `/home/ymir/coding/ymir` (the seat's `.ymir-root`) and
-  `/home/ymir/ymir-runtime` (what the systemd units exec). The ported plugins were copied into both so a
+- This desktop runs **two checkouts** — `~/coding/ymir` (the seat's `.ymir-root`) and
+  `~/ymir-runtime` (what the systemd units exec). The ported plugins were copied into both so a
   re-deploy from either tree cannot resurrect the V1 shape, but the drift itself remains: one seat should
   have one tree, and `config/runtime.env` (`YMIR_RUNTIME_DIR`) is the pin that was meant to say which.
