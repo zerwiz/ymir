@@ -71,6 +71,9 @@ set -u
 unset HERDR_PANE_ID HERDR_TAB_ID 2>/dev/null || true
 
 VERSION="1.0.0"
+# A shell that is not a login shell (ssh, cron) has no ~/.local/bin in PATH, where herdr and the harnesses live:
+# a helm seating a worker over ssh was told herdr was not installed (P-0092). Appended, so PATH order still wins.
+case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) [ -d "$HOME/.local/bin" ] && export PATH="$PATH:$HOME/.local/bin" ;; esac
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do
   [ "$PWD" = / ] && break; cd ..; done; pwd)"
