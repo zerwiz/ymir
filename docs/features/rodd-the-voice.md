@@ -168,7 +168,10 @@ question; it seats a worker, so it asks you out loud first and only sends on you
 and `mcp`. They are the same doors every other agent has, with three laws on them:
 
 - **a spoken word is not a grant** — `edit`, `bash` and any MCP call that is not read-only ask you out loud
-  first (call without `confirm`, hear the yes, then call again with `confirm=true`);
+  first (call without `confirm`, hear the yes, then call again with `confirm=true`). A yes counts for 10 minutes
+  (`YMIR_VOICE_CONFIRM_TTL_S`) and runs what was asked once; a confirm that names something else is refused. It
+  covers the whole errand: later steps naming the same `errand` run without asking for 30 minutes
+  (`YMIR_VOICE_GRANT_TTL_S`), and another errand asks once;
 - **some doors never open to a voice** — the secrets shelf and the vault, and the destructive commands
   (`rm -rf /`, `mkfs`, `dd of=/dev/`, `sudo`, force-push, merge/reset, `--no-verify`, `curl | sh`, shutdown)
   are **refused outright**, and the refusal is spoken;
@@ -290,7 +293,9 @@ wakes, sends the workers out and answers. It drives its own pi session, and two 
 wire cannot talk. It has that wire now, in two hands:
 
 - `talk_to_arm` — hands the arm holder a message in your words;
-- `hear_from_arm` — reads what the arm has answered since Rödd last listened.
+- `hear_from_arm` — reads what the arm has answered since the earliest question you have not yet heard answered.
+  It leaves out handover notices and older lines, speaks every answer it takes from the room, and with no host
+  reads every machine asked in the last day.
 
 Both call **one door**, `bin/voice/rodd-arm.sh`, so a person, a script and the voice all take the
 same road.
@@ -525,3 +530,4 @@ or `ask` when it carries a question. On pi, a waiting voice or ask is delivered 
 (after the running tool calls) with a window notice, instead of waiting for the whole turn to
 end. Fix notes: `docs/fixes/agents/unversioned-a-wake-is-classed-on-write-voice-ask-or-report.md`
 and its two siblings of the same day.
+- **2026-12-14** — kvasir (errand rodd-is-his-voice): the yes-gate's limits, one yes per errand, and what `hear_from_arm` reads; from the reviews of #1204 and #1231.
