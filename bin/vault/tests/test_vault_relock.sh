@@ -182,9 +182,16 @@ rc=$?
 [ "$(sha)" = "$before" ] && ok "a failed re-encrypt kept the old file, byte for byte" || bad "the vault changed after a failed re-encrypt"
 opens "$SEAT_A" "$T/keys/A" && ok "the old lock still opens after the failed attempt" || bad "the old lock no longer opens"
 
+# the door prints no value (P-0105): what it wrote, after what it said
+emitted() {  # <home> <seat-home>
+  local rc; rm -f "$T/emitted"
+  YMIR_HOME="$1" HOME="$2" bash "$HODD" emit secrets/platform.env --out "$T/emitted" 2>&1; rc=$?
+  cat "$T/emitted" 2>/dev/null; return "$rc"
+}
+
 # ── 6. the reader: an SSH identity, and NO age.key anywhere ────────────────────
 [ ! -e "$HOME_DIR/hodd/secrets/age.key" ] && ok "no age.key exists in the fixture home (the switch's whole point)" || bad "an age.key is present"
-out="$(YMIR_HOME="$HOME_DIR" HOME="$SEAT_A" bash "$HODD" emit secrets/platform.env 2>&1)"
+out="$(emitted "$HOME_DIR" "$SEAT_A")"
 [ "$(printf '%s\n' "$out" | grep -c '^export ')" = 3 ] \
   && ok "hodd.sh emit decrypts with the SSH identity alone (3 keys, no age.key)" \
   || bad "hodd.sh emit did not read the vault: $out"
@@ -196,7 +203,7 @@ case "$out" in
 esac
 
 # ── 7. a seat that is not a recipient is refused ──────────────────────────────
-out="$(YMIR_HOME="$HOME_DIR" HOME="$SEAT_C" bash "$HODD" emit secrets/platform.env 2>&1)"
+out="$(emitted "$HOME_DIR" "$SEAT_C")"
 rc=$?
 [ "$rc" != 0 ] && ok "a seat that is not a recipient is refused (rc=$rc)" || bad "a non-recipient seat read the vault"
 
@@ -204,13 +211,13 @@ rc=$?
 out="$(YMIR_HOME="$HOME_DIR" HOME="$SEAT_A" PATH="$T/bin:$PATH" bash "$HODD_SET" DELTA fourth-value 2>&1)"
 rc=$?
 [ "$rc" = 0 ] && ok "hodd-set.sh wrote one key with no age.key present" || bad "hodd-set.sh failed without age.key (rc=$rc): $out"
-out="$(YMIR_HOME="$HOME_DIR" HOME="$SEAT_A" bash "$HODD" emit secrets/platform.env 2>&1)"
+out="$(emitted "$HOME_DIR" "$SEAT_A")"
 [ "$(printf '%s\n' "$out" | grep -c '^export ')" = 4 ] \
   && ok "the vault now carries four keys, read through the SSH identity" \
   || bad "the vault does not carry four keys after the write"
 out="$(YMIR_HOME="$HOME_DIR" HOME="$SEAT_A" PATH="$T/bin:$PATH" bash "$RELOCK" --relock 2>&1)"
 [ $? = 0 ] && ok "a re-lock after the write seals the whole vault again" || bad "the re-lock after the write failed: $out"
-out="$(YMIR_HOME="$HOME_DIR" HOME="$SEAT_B" bash "$HODD" emit secrets/platform.env 2>&1)"
+out="$(emitted "$HOME_DIR" "$SEAT_B")"
 [ "$(printf '%s\n' "$out" | grep -c '^export ')" = 4 ] \
   && ok "the second seat reads the same four keys after a re-lock" \
   || bad "the second seat cannot read the re-locked vault"
@@ -221,13 +228,13 @@ age-keygen -o "$LEG/hodd/secrets/age.key" 2>/dev/null || bad "age-keygen failed"
 printf 'OLD=one\n' > "$T/legacy-plain"; chmod 600 "$T/legacy-plain"
 age -e -r "$(age-keygen -y "$LEG/hodd/secrets/age.key")" -o "$LEG/hodd/secrets/platform.env.age" "$T/legacy-plain" \
   || bad "could not seal the legacy fixture"
-out="$(YMIR_HOME="$LEG" HOME="$T/seat-a" bash "$HODD" emit secrets/platform.env 2>&1)"
+out="$(emitted "$LEG" "$T/seat-a")"
 [ "$(printf '%s\n' "$out" | grep -c '^export ')" = 1 ] \
   && ok "the legacy age.key still opens an old vault while it exists" \
   || bad "the legacy age.key no longer opens an old vault: $out"
 # an unrelated SSH key on the seat must not stop the fallback to age.key
 cp "$T/keys/C" "$LEG/seat/.ssh/id_ed25519"; chmod 600 "$LEG/seat/.ssh/id_ed25519"
-out="$(YMIR_HOME="$LEG" HOME="$LEG/seat" bash "$HODD" emit secrets/platform.env 2>&1)"
+out="$(emitted "$LEG" "$LEG/seat")"
 [ "$(printf '%s\n' "$out" | grep -c '^export ')" = 1 ] \
   && ok "an SSH key that is NOT a recipient does not stop the legacy fallback" \
   || bad "the fallback stopped at an unrelated SSH key: $out"

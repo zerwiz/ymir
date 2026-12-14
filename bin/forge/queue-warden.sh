@@ -117,21 +117,8 @@ ROLES="$(bash "$ROOT/bin/fleet/role.sh" resolve 2>/dev/null | head -1 || true)"
 # never its hand: if the home names no credential, the re-cut is made locally and the push recorded.
 MACHINE_TOKEN=""
 if [ -n "$TOKEN_REF" ] && [ -r "$ROOT/bin/vault/hodd.sh" ]; then
-  MACHINE_TOKEN="$(bash "$ROOT/bin/vault/hodd.sh" emit secrets/platform.env 2>/dev/null | python3 -c '
-import shlex, sys
-want = sys.argv[1]
-for line in sys.stdin:
-    line = line.strip()
-    if not line.startswith("export "):
-        continue
-    name, _, value = line[len("export "):].partition("=")
-    if name != want:
-        continue
-    try:
-        print(shlex.split(value)[0] if value.strip() else "")
-    except ValueError:
-        print(value.strip().strip("\""))
-    break' "$TOKEN_REF" 2>/dev/null || true)"
+  . "$ROOT/bin/vault/hodd-lib.sh"
+  hodd_read MACHINE_TOKEN "$TOKEN_REF" 2>/dev/null || MACHINE_TOKEN=""
 fi
 CREDENTIAL="absent"
 [ -n "$MACHINE_TOKEN" ] && CREDENTIAL="machine"

@@ -125,8 +125,8 @@ running() { [ "$("$ENGINE" inspect --format '{{.State.Running}}' "$1" 2>/dev/nul
 rail_key() {
   if [ -n "${UTGARD_BOX_KEY:-}" ]; then printf '%s' "$UTGARD_BOX_KEY"; return 0; fi
   local out
-  out="$(bash "$ROOT/bin/vault/hodd.sh" emit secrets/platform.env 2>/dev/null \
-    | sed -n 's/^\(export \)\{0,1\}LLAMA_SWAP_API_KEY=//p' | head -1 | tr -d '"'"'"'')"
+  . "$ROOT/bin/vault/hodd-lib.sh"
+  hodd_read out LLAMA_SWAP_API_KEY 2>/dev/null
   printf '%s' "$out"
 }
 

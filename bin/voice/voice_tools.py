@@ -1392,12 +1392,11 @@ async def _execute(name, arguments):
             raise ValueError("response must be accepted, declined or tentative")
         if not want:
             raise ValueError("calendar_respond needs the event")
-        env = _run([_door("vault/hodd.sh"), "emit", "secrets/platform.env"], timeout=20)[1]
+        sys.path.insert(0, os.path.dirname(_door("vault/hodd_read.py")))
+        import hodd_read
+        found = hodd_read.read_env(door=_door("vault/hodd.sh"), timeout=20)
         def key(k):
-            for line in env.splitlines():
-                if line.startswith(k + "=") or line.startswith("export " + k + "="):
-                    return line.split("=", 1)[1].strip().strip('"\'')
-            return ""
+            return found.get(k, "")
         # The ONE grant the connect door writes carries calendar.events; the older calendar-only
         # grant is still read when it is the only one in this home (plan 375).
         cid, csec = key("GOOGLE_MCP_CLIENT_ID"), key("GOOGLE_MCP_CLIENT_SECRET")

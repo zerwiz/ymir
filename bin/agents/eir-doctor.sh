@@ -526,7 +526,7 @@ for row in rows:
 PY
 }
 vault_has_key() {  # <KEY> — the NAME is asked, the value never leaves the vault
-  "$ROOT/bin/vault/hodd.sh" emit secrets/platform.env 2>/dev/null | grep -q "^export $1="
+  "$ROOT/bin/vault/hodd.sh" names secrets/platform.env 2>/dev/null | grep -qx "$1"
 }
 mail_detail() {
   local st; st="$(mail_state)"

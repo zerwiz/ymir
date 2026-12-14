@@ -102,7 +102,7 @@ shared with anyone.
    - `hodd/data/fleet.json`: each machine and its role (heart / forge / dev / hand).
    - `hodd/identity/projects.yaml`: each project's git host, owner and repo, and its auth **by reference** (never a value).
 4. **Secrets:** put them in `hodd/secrets/platform.env`, encrypt it to `platform.env.age`, and keep the age key out of git.
-   Read them with `eval "$(bin/vault/hodd.sh emit secrets/platform.env)"`, never by pasting a value into a file.
+   Read them with `. bin/vault/hodd-lib.sh; hodd_load secrets/platform.env`, never by pasting a value into a file.
 5. **Stage named files only.** Never `git add -A` in the home: a scratch file holding a secret gets swept into a push.
 6. **The pull-first law:** every edit to the home is `bash bin/vault/home-sync.sh begin` → edit →
    `bash bin/vault/home-sync.sh ship "<message>" <files…>`. It commits and pushes at once, and retries if another machine
@@ -228,3 +228,4 @@ answers by knocking back. **Acceptance:** the first knock appears in the other q
 
 - **2026-11-11** — written (Hœnir, arm holder on the counsellor seat) at the operator's word: a partner fleet needs one guide from zero.
 - **2026-11-25** — Hermes is named in the harness step, where install and update seat it (plan 372).
+- **2026-12-14** — kvasir (secrets-door-no-print, P-0105): the secrets door prints no value; the old `emit` to stdout commands here were replaced. Source: the errand brief and its pull request.

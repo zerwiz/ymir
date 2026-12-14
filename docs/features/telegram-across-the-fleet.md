@@ -132,7 +132,7 @@ hermes-telegram: no platform attached (platforms=none) — run: hermes gateway s
 
 ```
 1. create the bot in @BotFather and store the token: hodd/secrets/telegram-<host>.env
-2. export TELEGRAM_BOT_TOKEN="$(bash …/bin/vault/hodd.sh emit secrets/telegram-<host>.env | sed -n s/^TELEGRAM_BOT_TOKEN=//p)"
+2. . …/bin/vault/hodd-lib.sh; hodd_load secrets/telegram-<host>.env TELEGRAM_BOT_TOKEN
 3. hermes gateway setup      # choose Telegram, paste the token
 4. …/bin/seat/hermes-telegram.sh check
 ```
@@ -211,3 +211,4 @@ no ear is attached until `hermes gateway setup` gets a token.
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-14** — kvasir (secrets-door-no-print, P-0105): the secrets door prints no value; the old `emit` to stdout commands here were replaced. Source: the errand brief and its pull request.

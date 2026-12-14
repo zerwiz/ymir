@@ -47,7 +47,8 @@ PY
   done
 fi
 
-key() { bash "$ROOT/bin/vault/hodd.sh" emit secrets/platform.env 2>/dev/null | sed -n 's/^export LLAMA_SWAP_API_KEY=//p' | head -1 | tr -d '"'"'"''; }
+. "$ROOT/bin/vault/hodd-lib.sh"
+key() { local k; hodd_read k LLAMA_SWAP_API_KEY 2>/dev/null; printf '%s' "$k"; }
 rows() {
   [ -r "$REG" ] || return 0
   python3 - "$REG" <<'PY'

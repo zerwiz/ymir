@@ -104,7 +104,7 @@ declared, and whether a plain `*.env` or a returning `age.key` is still tracked 
 
 ### 6. Read the vault
 
-Nothing changes for a reader: `bin/vault/hodd.sh emit secrets/platform.env` decrypts with
+Nothing changes for a reader: `bin/vault/hodd.sh` decrypts with
 this seat's SSH identity, and falls back to the old `age.key` only while that file still
 exists. The order is one resolver, `bin/vault/vault-identity-lib.sh`:
 `$YMIR_VAULT_IDENTITY` → `identity:` in the declaration → `~/.ssh/id_ed25519`,
@@ -116,7 +116,7 @@ exists. The order is one resolver, `bin/vault/vault-identity-lib.sh`:
 (seated by `bin/gates/guards/hoard-guard.sh --install`). It refuses a commit that
 
 - **adds a non-empty plain-text `*.env`** under `hodd/secrets/` — an empty scaffold is
-  allowed, because the installer seeds one so `hodd.sh emit` resolves on a fresh home;
+  allowed, because the installer seeds one so `hodd.sh` resolves on a fresh home;
 - **adds `hodd/secrets/age.key` back** — a key file beside the vault re-opens it for anyone
   who can read the repository;
 - **changes a plain-text `*.env`** that is already tracked there.
@@ -155,10 +155,11 @@ bin/vault/vault-relock.sh --relock [--ship]             # lock it, and prove it 
 bin/vault/vault-relock.sh --relock --drop-legacy        # the end of the switch: age.key stops opening it
 bin/vault/vault-relock.sh --add-machine [--title NAME]  # this machine's key, then re-lock
 bin/vault/vault-relock.sh --check [--strict] [--quiet]  # does this seat open it, does it match GitHub
-bin/vault/hodd.sh emit secrets/platform.env             # read it, through this seat's SSH key
+bin/vault/hodd.sh names secrets/platform.env            # read it, through this seat's SSH key
 ```
 
 ## CHANGE LOG
 
 - **2026-11-20** — written with phase 1 of plan 342, at the Allfather's word: the re-lock door, the readers decrypting by SSH identity, the ward, and Eir's `vaultkeys` surface. The proof is `bin/vault/tests/test_vault_relock.sh`.
 - **2026-12-11** — errand council-fix-well-vault (council ruling, item 12): a re-lock keeps the old `age.key` as a recipient until `--drop-legacy`, and the first re-lock may be run by a seat that opens the vault only with `age.key`. Why: the first switch would otherwise cut off every machine whose key is not on GitHub yet.
+- **2026-12-14** — kvasir (secrets-door-no-print, P-0105): the secrets door prints no value; the old `emit` to stdout commands here were replaced. Source: the errand brief and its pull request.

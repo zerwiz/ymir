@@ -15,7 +15,7 @@ branch @BRANCH@ (PR #@PR@) and stop. You do not ship it; the reviewer does, on a
 
 Auth first: put the seat's own bin directories first on the path (the seat-env file does this), then
 take the GitHub token from the vault by reference — never pasted, never exported into a file:
-  bash -c '. ~/.config/ymir/seat-env.sh; export GH_TOKEN=$(bash bin/vault/hodd.sh emit secrets/platform.env | sed -n "s/^export GITHUB_TOKEN=//p" | tr -d "\x27\x22" | head -1); ...' 
+  bash -c '. ~/.config/ymir/seat-env.sh; . bin/vault/hodd-lib.sh; hodd_read GH_TOKEN GITHUB_TOKEN; export GH_TOKEN; ...' 
 
 1. git fetch origin @BRANCH@
    git worktree add -f .yggdrasil/smith-@PR@ FETCH_HEAD

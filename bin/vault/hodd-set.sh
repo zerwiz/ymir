@@ -8,7 +8,8 @@
 #                                              # password); same guards, same report
 #   bin/vault/hodd-set.sh --del KEY [FILE]     # remove ONE key — revocation as a verb;
 #                                              # refuses to empty the file, keeps the backup
-#   bin/vault/hodd-set.sh --get KEY [FILE]     # print one value (never the file)
+#   bin/vault/hodd-set.sh --get KEY [FILE] --out F   # ONE value into the private file F
+#                                              # (0600); no value is ever printed (P-0105)
 #   bin/vault/hodd-set.sh --list [FILE]        # print the KEY NAMES only
 #
 # The sealed copy is the ONLY source. `FILE.age` is decrypted and that is what is read,
@@ -55,11 +56,15 @@ need_py() {
   [ -r "$PARSER" ] || die "the entry parser is missing at $PARSER"
 }
 
-mode="set"; key=""; value=""; rel="secrets/platform.env"; value_file=""
+mode="set"; key=""; value=""; rel="secrets/platform.env"; value_file=""; out=""
 case "${1:-}" in
   -h|--help) usage; exit 0 ;;
   --version|-v) printf '%s\n' "$VERSION"; exit 0 ;;
-  --get) mode="get"; key="${2:-}"; rel="${3:-$rel}" ;;
+  --get)
+    mode="get"; key="${2:-}"
+    if [ "${3:-}" = --out ]; then out="${4:-}"
+    else rel="${3:-$rel}"; [ "${4:-}" = --out ] && out="${5:-}"; fi
+    [ -n "$out" ] || { printf 'error: --get prints no value — name a private file\nhelp: bin/vault/hodd-set.sh --get KEY [FILE] --out <file>, or bin/vault/hodd.sh run <file> -- <command>\n' >&2; exit 2; } ;;
   --stdin|--set-stdin) mode="stdin"; key="${2:-}"; rel="${3:-$rel}" ;;
   --del|--delete) mode="del"; key="${2:-}"; rel="${3:-$rel}" ;;
   --list) mode="list"; rel="${2:-$rel}" ;;
@@ -147,7 +152,7 @@ case "$mode" in
     exit 0 ;;
   get)
     [ -n "$key" ] || { usage >&2; exit 2; }
-    python3 "$PARSER" get "$truth" "$key"
+    python3 "$PARSER" get "$truth" "$key" --out "$out"
     exit $? ;;
 esac
 

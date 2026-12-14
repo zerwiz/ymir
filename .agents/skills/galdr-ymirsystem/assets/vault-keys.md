@@ -78,7 +78,7 @@ guards[5]{guard,what}:
 pre-commit hook runs it (seated by `bin/gates/guards/hoard-guard.sh --install`). It refuses a
 commit that adds a non-empty plain-text `*.env` under `hodd/secrets/`, adds
 `hodd/secrets/age.key` back, or keeps changing a tracked plain-text secret there. An **empty**
-scaffold is allowed: the installer seeds one so `hodd.sh emit` resolves on a fresh home.
+scaffold is allowed: the installer seeds one so `hodd.sh` resolves on a fresh home.
 
 ## Eir
 
@@ -104,3 +104,4 @@ question).
 ## CHANGE LOG
 
 - **2026-11-20** — written with phase 1 of plan 342, at the Allfather's word.
+- **2026-12-14** — kvasir (secrets-door-no-print, P-0105): the secrets door prints no value; the old `emit` to stdout commands here were replaced. Source: the errand brief and its pull request.

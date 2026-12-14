@@ -147,7 +147,9 @@ class Model(unittest.TestCase):
 
     def test_the_online_key_comes_from_the_vault(self):
         def run(argv, **_):
-            return proc.Completed(argv, 0, "export OTHER=1\nexport ACME_API_KEY='k y'\n", "")
+            # the door prints no value: it writes into the file named by --out
+            Path(argv[argv.index("--out") + 1]).write_text("export ACME_API_KEY='k y'\n", encoding="utf-8")
+            return proc.Completed(argv, 0, "", "")
 
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)

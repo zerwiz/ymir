@@ -24,7 +24,8 @@ while [ $# -gt 0 ]; do case "$1" in
   *) echo "usage: mail-scan.sh [--hours N] [--max N]" >&2; exit 2 ;;
 esac; done
 
-SEC="$(cd "$ROOT" && ./bin/vault/hodd.sh emit secrets/platform.env 2>/dev/null)"
+. "$(dirname "${BASH_SOURCE[0]}")/../vault/hodd-lib.sh"
+hodd_text SEC 2>/dev/null
 get(){ printf '%s\n' "$SEC" | sed -n "s/^export $1=//p" | head -1 | sed "s/^['\"]//; s/['\"]$//"; }
 CID="$(get GOOGLE_MCP_CLIENT_ID)"; CSEC="$(get GOOGLE_MCP_CLIENT_SECRET)"; RT="$(get SNOTRA_GOOGLE_REFRESH_TOKEN)"
 [ -n "$CID" ] && [ -n "$CSEC" ] && [ -n "$RT" ] || { echo '{"error":"google credentials missing"}' >&2; exit 1; }

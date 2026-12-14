@@ -11,13 +11,13 @@ age-encrypted vault. It exists because a hand-edit nearly destroyed the vault, a
 ```sh
 bin/vault/hodd-set.sh KEY VALUE                  # set or replace one key (secrets/platform.env)
 printf '%s' "$SECRET" | bin/vault/hodd-set.sh --stdin KEY   # the value never rides argv
-bin/vault/hodd-set.sh --get KEY                  # print one value (a whole block if it is one)
+bin/vault/hodd-set.sh --get KEY --out FILE       # one value into a 0600 file (never printed)
 bin/vault/hodd-set.sh --list                     # print the KEY NAMES only
 bin/vault/hodd-set.sh --del KEY                  # revoke one key
 bin/vault/hodd-set.sh KEY VALUE secrets/other.env
 ```
 
-To set everything in your own shell instead: `eval "$(bin/vault/hodd.sh emit secrets/platform.env)"`.
+To set everything in your own shell instead: `. bin/vault/hodd-lib.sh; hodd_load secrets/platform.env`.
 
 ## The sealed copy is the only source
 
@@ -63,3 +63,4 @@ guard names the guard and the entries at risk; it refused on purpose, and nothin
 
 - **2026-11-12** — the page gained a CHANGE LOG so it carries its history (RULES/06).
 - **2026-11-20** — rewritten for the whole-entry parser, the independent count and the sealed-copy-only rule.
+- **2026-12-14** — kvasir (secrets-door-no-print, P-0105): the secrets door prints no value; the old `emit` to stdout commands here were replaced. Source: the errand brief and its pull request.

@@ -650,7 +650,7 @@ export function createTools({ root, home, state, env = process.env }) {
     [],
     async (a) => {
       const command =
-        'set -euo pipefail; bash "$1/bin/vault/hodd.sh" emit secrets/platform.env 2>/dev/null | sed -n "s/^export \\([A-Za-z_][A-Za-z0-9_]*\\)=.*/\\1/p" | sort -u';
+        'set -euo pipefail; bash "$1/bin/vault/hodd.sh" names secrets/platform.env 2>/dev/null | sort -u';
       let out;
       try {
         out = await run(

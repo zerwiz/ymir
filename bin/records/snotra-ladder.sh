@@ -159,7 +159,8 @@ rail_key() {  # <key-ref>
   v="${!ref:-}"
   [ -n "$v" ] && { printf '%s' "$v"; return 0; }
   if [ -x "$ROOT/bin/vault/hodd.sh" ]; then
-    v="$(eval "$("$ROOT/bin/vault/hodd.sh" emit secrets/platform.env 2>/dev/null || true)"; printf '%s' "${!ref:-}")"
+    . "$ROOT/bin/vault/hodd-lib.sh"
+    hodd_read v "$ref" 2>/dev/null
   fi
   [ -n "$v" ] && { printf '%s' "$v"; return 0; }
   # the seat's own harness credential surface (a path, never a value in this repo)

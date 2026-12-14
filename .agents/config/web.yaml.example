@@ -2,7 +2,7 @@
 #
 # Copy to $YMIR_HOME/config/web.yaml and choose. There is NO default provider: until a provider is named
 # here (or with --provider) the scripts refuse and say so. Never write a key in this file: `key:` is the
-# NAME of a secret, read from the environment or from the home's secrets (bin/vault/hodd.sh emit).
+# NAME of a secret, read from the environment or from the home's secrets (bin/vault/hodd.sh).
 
 version: 1
 

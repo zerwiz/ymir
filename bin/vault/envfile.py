@@ -36,11 +36,12 @@ CLI
     envfile.py names FILE                  one NAME per line, file order
     envfile.py count FILE                  how many entries
     envfile.py has FILE NAME               exit 0 when NAME is an entry, 1 when not
-    envfile.py get FILE NAME               the value of the first entry named NAME
-    envfile.py emit FILE                   `export NAME=<quoted value>` lines, for eval
+    envfile.py get FILE NAME --out O       the value of the first entry named NAME, into O
+    envfile.py emit FILE --out O [--only A,B]
+                                           `export NAME=<quoted value>` lines, into O
     envfile.py unterminated FILE           names of armoured blocks whose END is missing
-    envfile.py set FILE NAME --value-file F [--out O]
-    envfile.py del FILE NAME [--out O]
+    envfile.py set FILE NAME --value-file F --out O
+    envfile.py del FILE NAME --out O
     envfile.py diff A B --except NAME      entries whose bytes differ, by NAME
     envfile.py guard --before FILE --after FILE --key NAME --action set|replace|del
 
@@ -49,12 +50,18 @@ refuses unless the after-file holds exactly before+1 entries (a new key), before
 (a replaced key) or before-1 (a deleted key). A refused write names the entries
 that would go missing — by NAME only, never by value.
 
+NO VERB PRINTS A VALUE (P-0105, 2026-12-14). An agent reads whatever a command prints,
+and a printed token stays in its transcript. So every verb that carries a value takes
+`--out O`, a private regular file written mode 0600; stdout and stderr, a tty, a pipe,
+a device and a symlink (which covers /dev/stdout and /proc/self/fd/1) are refused.
 Names, counts and refusals never print a value, so a test log carries no secret.
 """
 
 import argparse
+import os
 import re
 import shlex
+import stat
 import sys
 
 # A key name is ASCII, may not start with a digit, and may be written `export NAME=`.
@@ -93,6 +100,43 @@ def read_text(path):
 def write_text(path, text):
     with open(path, "wb") as fh:
         fh.write(text.encode("utf-8", "surrogateescape"))
+
+
+class Refused(Exception):
+    """The place named for a value is not a private file."""
+
+
+def write_private(path, text):
+    """Write a value-bearing text to a private regular file, mode 0600, or refuse.
+
+    A symlink is never followed, so /dev/stdout, /dev/fd/1 and /proc/self/fd/1 are
+    refused with a tty, a pipe and a device; so is the file stdout or stderr already is.
+    """
+    if not path or path == "-":
+        raise Refused("a value goes to a file by path, never to stdout")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK
+    try:
+        fd = os.open(path, flags, 0o600)
+    except OSError as exc:
+        raise Refused("%s cannot take a value (%s)" % (path, exc.strerror)) from exc
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise Refused("%s is not a private regular file" % path)
+        for stream in (1, 2):
+            try:
+                other = os.fstat(stream)
+            except OSError:
+                continue
+            if (other.st_dev, other.st_ino) == (info.st_dev, info.st_ino):
+                raise Refused("%s is this command's own output" % path)
+        os.fchmod(fd, 0o600)
+        os.ftruncate(fd, 0)
+        data = memoryview(text.encode("utf-8", "surrogateescape"))
+        while data:
+            data = data[os.write(fd, data):]
+    finally:
+        os.close(fd)
 
 
 def _line_end(text, pos):
@@ -332,7 +376,7 @@ def cmd_has(args):
 def cmd_get(args):
     for entry in parse(read_text(args.file)):
         if entry.name == args.name:
-            sys.stdout.write(entry.value + ("\n" if not entry.value.endswith("\n") else ""))
+            write_private(args.out, entry.value + ("" if entry.value.endswith("\n") else "\n"))
             return 0
     return 1
 
@@ -344,8 +388,13 @@ def cmd_unterminated(args):
 
 
 def cmd_emit(args):
-    for entry in parse(read_text(args.file)):
-        print("export %s=%s" % (entry.name, shlex.quote(entry.value)))
+    only = set(args.only.split(",")) if args.only else None
+    lines = [
+        "export %s=%s\n" % (entry.name, shlex.quote(entry.value))
+        for entry in parse(read_text(args.file))
+        if only is None or entry.name in only
+    ]
+    write_private(args.out, "".join(lines))
     return 0
 
 
@@ -354,25 +403,19 @@ def _value_from(path):
     return text.rstrip("\n")
 
 
-def _emit_result(text, out):
-    if out:
-        write_text(out, text)
-    else:
-        sys.stdout.write(text)
-    return 0
-
-
 def cmd_set(args):
     text = read_text(args.file)
     value = _value_from(args.value_file) if args.value_file else args.value
     if value is None:
         print("envfile.py: set needs --value-file or --value", file=sys.stderr)
         return 2
-    return _emit_result(set_entry(text, args.name, value), args.out)
+    write_private(args.out, set_entry(text, args.name, value))
+    return 0
 
 
 def cmd_del(args):
-    return _emit_result(del_entry(read_text(args.file), args.name), args.out)
+    write_private(args.out, del_entry(read_text(args.file), args.name))
+    return 0
 
 
 def cmd_diff(args):
@@ -405,17 +448,19 @@ def main(argv):
     p = sub.add_parser("names"); p.add_argument("file"); p.set_defaults(func=cmd_names)
     p = sub.add_parser("count"); p.add_argument("file"); p.set_defaults(func=cmd_count)
     p = sub.add_parser("has"); p.add_argument("file"); p.add_argument("name"); p.set_defaults(func=cmd_has)
-    p = sub.add_parser("get"); p.add_argument("file"); p.add_argument("name"); p.set_defaults(func=cmd_get)
-    p = sub.add_parser("emit"); p.add_argument("file"); p.set_defaults(func=cmd_emit)
+    p = sub.add_parser("get"); p.add_argument("file"); p.add_argument("name")
+    p.add_argument("--out", required=True); p.set_defaults(func=cmd_get)
+    p = sub.add_parser("emit"); p.add_argument("file"); p.add_argument("--only")
+    p.add_argument("--out", required=True); p.set_defaults(func=cmd_emit)
     p = sub.add_parser("unterminated"); p.add_argument("file"); p.set_defaults(func=cmd_unterminated)
 
     p = sub.add_parser("set")
     p.add_argument("file"); p.add_argument("name")
-    p.add_argument("--value-file"); p.add_argument("--value"); p.add_argument("--out")
+    p.add_argument("--value-file"); p.add_argument("--value"); p.add_argument("--out", required=True)
     p.set_defaults(func=cmd_set)
 
     p = sub.add_parser("del")
-    p.add_argument("file"); p.add_argument("name"); p.add_argument("--out")
+    p.add_argument("file"); p.add_argument("name"); p.add_argument("--out", required=True)
     p.set_defaults(func=cmd_del)
 
     p = sub.add_parser("diff")
@@ -428,7 +473,11 @@ def main(argv):
     p.set_defaults(func=cmd_guard)
 
     args = ap.parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except Refused as exc:
+        print("error: %s" % exc, file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

@@ -78,7 +78,7 @@ BODY_LIMIT = 20000
 
 
 def vault_env() -> dict[str, str]:
-    """The vault BY REFERENCE: bin/vault/hodd.sh emit secrets/platform.env.
+    """The vault BY REFERENCE: bin/vault/hodd.sh, read through hodd_read.py.
 
     GNA_SECRETS_FILE points at a KEY=value file instead, and exists only so the
     proofs can show key resolution without a vault. Nothing else sets it, and no
@@ -95,20 +95,12 @@ def vault_env() -> dict[str, str]:
             if m:
                 values[m.group(1)] = m.group(2).strip().strip("'\"")
         return values
-    door = TREE / "bin" / "vault" / "hodd.sh"
+    sys.path.insert(0, str(TREE / "bin" / "vault"))
+    import hodd_read
     try:
-        out = subprocess.run(
-            [str(door), "emit", "secrets/platform.env"],
-            capture_output=True, text=True, timeout=60, check=False,
-        ).stdout
+        return hodd_read.read_env()
     except (OSError, subprocess.SubprocessError) as exc:
         raise SystemExit(f"gna: the vault door did not open: {exc}")
-    values: dict[str, str] = {}
-    for line in out.splitlines():
-        m = re.match(r"^(?:export\s+)?([A-Z0-9_]+)=(.*)$", line.strip())
-        if m:
-            values[m.group(1)] = m.group(2).strip().strip("'\"")
-    return values
 
 
 def token_for(account_row: dict) -> str:
