@@ -7,6 +7,8 @@
 #   project.sh <id> --field f --json   the same, as JSON
 #   project.sh --list                  id · visibility · plans · who merges, one line per row
 #   project.sh --audit [--quiet]       rows without visibility / plans / delivery, and every schema finding; exit 1 on any
+#   project.sh --github                the rows against the forge: a repo of the last 90 days with no row, a
+#                                      visibility that disagrees; older gaps are counted
 #   project.sh --page                  the Markdown page for people (one table, a column per question)
 #
 #   --registry PATH   read another registry (a fixture, a second home); YMIR_PROJECTS_REGISTRY does the same

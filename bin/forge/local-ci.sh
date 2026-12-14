@@ -63,6 +63,8 @@
 #   LOCAL_CI_GIT_BASE   where repositories are cloned from (default https://github.com; a test points it at
 #                       a local directory of bare repos)
 #   LOCAL_CI_CONTEXT    the status context (default local-ci)
+#   LOCAL_CI_HOST       this machine's name, for a repo entry's `host:` (default `hostname -s`)
+#   LOCAL_CI_SCHEDULED  set by the unit: off the heart, a scheduled pass judges only the repos that name this machine
 #
 # Exit: 0 done (a red verdict is a verdict, not a failure of this door) · 1 a pass could not do its
 # work · 2 usage.
@@ -118,15 +120,22 @@ ledger() {  # <repo> <pr> <sha> <state> <description> [seconds]
 }
 
 # ── the config: one TSV row per command — repo, index, timeout, command ───────────────────────────
+# A repo entry may name `host:` (plan 418): it then runs on that machine only, so a heavy repo is proved where its
+# builds belong. An entry without one is the heart's: a scheduled pass elsewhere leaves it alone.
 config_rows() {
   [ -r "$CONFIG" ] || return 3
-  python3 - "$CONFIG" "$DEF_TIMEOUT" <<'PY'
+  local host named_only=0
+  host="${LOCAL_CI_HOST:-$(hostname -s 2>/dev/null || uname -n)}"
+  if [ "${LOCAL_CI_SCHEDULED:-0}" = 1 ]; then
+    bash "$ROOT/bin/fleet/role.sh" is-heart >/dev/null 2>&1 || named_only=1
+  fi
+  python3 - "$CONFIG" "$DEF_TIMEOUT" "$host" "$named_only" <<'PY'
 import sys
 try:
     import yaml
 except ImportError:
     sys.exit("error: python3 cannot import yaml — the config cannot be read")
-path, dflt = sys.argv[1], int(sys.argv[2])
+path, dflt, me, named_only = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4] == "1"
 doc = yaml.safe_load(open(path)) or {}
 top = int(doc.get("timeout") or dflt)
 bad = 0
@@ -134,6 +143,9 @@ for r in doc.get("repos") or []:
     repo = str(r.get("repo") or "").strip()
     if repo.count("/") != 1 or any(c.isspace() for c in repo):
         print(f"error: a repo entry is not owner/name: {repo!r}", file=sys.stderr); bad = 1; continue
+    host = str(r.get("host") or "").strip()
+    if (host and host != me) or (not host and named_only):
+        continue
     rt = int(r.get("timeout") or top)
     for i, c in enumerate(r.get("commands") or [], 1):
         run, t = (c.get("run"), int(c.get("timeout") or rt)) if isinstance(c, dict) else (c, rt)

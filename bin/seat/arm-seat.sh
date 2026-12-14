@@ -242,11 +242,11 @@ ensure() {
   [ "$(lock_owner)" = "$pid" ] || { say "but pid $pid does not hold the lock"; return 1; }
 }
 
-# Watch the seated arm. Only what a re-seat can mend ends the watch: the pi process gone, or a free
-# channel the arm lost. A channel or lock that another live session holds is theirs: it is named once
+# Watch the seated arm. Only what a re-seat can mend ends the watch: the pi process gone. A free channel
+# the arm lost is connected again in place. A channel or lock that another live session holds is theirs: it is named once
 # and left alone (the outside watcher reports it).
 watch_arm() {
-  local pane pid h now gone=0 mute=0 told="" note n=0
+  local pane pid h now gone=0 mute=0 wait_for=3 told="" note n=0
   pane="$(arm_pane)"; pid="$(pane_pi "$pane")"
   [ -n "$pid" ] || { say "no arm to watch"; return 1; }
   say "watching pid $pid in pane $pane"
@@ -264,9 +264,17 @@ watch_arm() {
       h="$(holder)"
       if [ -z "$h" ]; then
         mute=$((mute+1))
-        [ "$mute" -ge 3 ] && { say "the arm is lost: nothing holds the channel"; return 1; }
+        # THE CHANNEL IS CONNECTED AGAIN IN PLACE (2026-12-14). Another client polling the same bot (HTTP 409)
+        # stops the transport a minute after each connect. Ending the unit re-seated nothing that a new
+        # /telegram-connect does not, and four losses in 15 minutes hit the unit's start limit: `failed`, and
+        # no watch at all. The wait doubles after each try (90 s to 24 min); the outside watcher reports it.
+        if [ "$mute" -ge "$wait_for" ]; then
+          say "the channel is lost: nothing holds it; connecting again in pane $pane"
+          herdr pane run "$pane" "/telegram-connect" >/dev/null
+          mute=0; [ "$wait_for" -lt 48 ] && wait_for=$((wait_for*2))
+        fi
       else
-        mute=0
+        mute=0; wait_for=3
         [ "$h" = "$pid" ] || note="another session holds the channel (pid $h)"
       fi
     fi

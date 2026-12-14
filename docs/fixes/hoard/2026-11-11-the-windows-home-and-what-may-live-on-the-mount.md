@@ -6,8 +6,8 @@ At the operator's word: *"I am on Windows and we are running Ymir in WSL. The WS
 for Ymir's runtime, but everything should be in our Windows."*
 
 He was right, and the machine agreed. Measured on this seat before the move: the home sat at
-`/home/ymir/Documents/ymirhome` on the WSL ext4 disk, and the repository at
-`/home/ymir/coding/ymir` likewise. Both are invisible to Windows Explorer, cannot be reached
+`~/Documents/ymirhome` on the WSL ext4 disk, and the repository at
+`~/coding/ymir` likewise. Both are invisible to Windows Explorer, cannot be reached
 by his Windows backup, and vanish with `wsl --unregister`. `C:\` was mounted at `/mnt/c` as a
 9p `v9fs` share, 80% full.
 
@@ -80,7 +80,7 @@ would be a bad one.** Named here so it cannot be made by accident.
 
 | Fact | Before | After |
 |---|---|---|
-| The home | `/home/ymir/Documents/ymirhome` (ext4) | `/mnt/c/Users/<windows-profile>/ymirhome` (9p `v9fs`) |
+| The home | `~/Documents/ymirhome` (ext4) | `/mnt/c/Users/<windows-profile>/ymirhome` (9p `v9fs`) |
 | The Windows view of it | — | `C:\Users\<windows-profile>\ymirhome` |
 | The resolver (`~/.config/ymir/home`) | the ext4 path | the 9p path |
 | Append-only artifacts, verified by name | 26 | 26, sha256 for sha256 |
@@ -114,7 +114,7 @@ the migration refuses to make the destination the home and the old home stays th
 
 Both were found by the migration itself, which is the reason it verifies instead of believing.
 
-**The case fold.** The home held `hodd/machines/DESKTOP-FRS81OR/plans/README.md` and
+**The case fold.** The home held `hodd/machines/<windows-machine>/plans/README.md` and
 `hodd/machines/desktop-frs81or/plans/README.md` — two files, one path once the filesystem folds
 case, different content. The first copy silently lost one of them, and the inventory caught it
 before anything was repointed. The migration now finds such groups before the first byte, names
@@ -158,7 +158,7 @@ running process keeps the path it was born with.
 
 ### Left unmade, on purpose
 
-- **The old home is not deleted.** It stands at `/home/ymir/Documents/ymirhome`, whole, including
+- **The old home is not deleted.** It stands at `~/Documents/ymirhome`, whole, including
   the file the case fold dropped from the copy. Removing it is the operator's act, after the new
   home has been lived in.
 - **Project checkouts are not moved by this migration.** The decision says they may cross; the

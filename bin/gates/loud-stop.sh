@@ -32,6 +32,8 @@ fi
 _loud_stop_name="${1:-$(basename "${BASH_SOURCE[1]:-$0}")}"
 _loud_stop_source="${2:-cron}"
 _loud_stop_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# A flat copy (~/.fleet) has no tree above it: the notice then goes through the pin's door.
+[ -x "$_loud_stop_root/bin/notify/send.sh" ] || _loud_stop_root="${YMIR_RUNTIME_DIR:-$HOME/ymir-runtime}"
 _loud_stop_fired=""
 
 _loud_stop() {

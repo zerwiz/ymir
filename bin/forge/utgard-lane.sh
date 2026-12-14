@@ -193,17 +193,21 @@ cmd_list() {
 }
 
 cmd_rm() {
-  local name="${1-}"; [ -n "$name" ] || die "rm: which lane?"
-  local index c removed=0
+  local name="" discard=()
+  while [ $# -gt 0 ]; do case "$1" in
+    --discard) discard=(--discard); shift ;;
+    *) name=$1; shift ;;
+  esac; done
+  [ -n "$name" ] || die "rm: which lane?"
+  local index c removed=0 kept=0
   while IFS=$'\t' read -r index c; do
     [ -n "$c" ] || continue
     "$BOX" revoke "${c#"$PREFIX"-}" >/dev/null 2>&1 || true
-    "$BOX" rm "${c#"$PREFIX"-}" >/dev/null 2>&1 || true
-    removed=$(( removed + 1 ))
-  done <<EOF
+    if "$BOX" rm "${c#"$PREFIX"-}" "${discard[@]}" >/dev/null; then removed=$(( removed + 1 )); else kept=$(( kept + 1 )); fi
+  done <<LANE
 $(lane_boxes "$name")
-EOF
-  printf 'lane[2]{name,removed}:\n  "%s","%s"\n' "$name" "$removed"
+LANE
+  printf 'lane[3]{name,removed,kept}:\n  "%s","%s","%s"\n' "$name" "$removed" "$kept"
 }
 
 CMD="${1-}"; shift || true

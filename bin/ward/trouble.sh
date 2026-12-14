@@ -3,6 +3,8 @@
 #
 #   bin/ward/trouble.sh [read] [--json] [--only disk,guardian,…]   this machine's reading
 #   bin/ward/trouble.sh check [--notify] [--report] [--dry-run] [--only …]   keep the reading; a notice per turn to red, retried until sent
+#   bin/ward/trouble.sh check [--notify] [--dry-run] [--only …]   keep the reading; a notice per turn to red, retried until sent
+#   bin/ward/trouble.sh check --notify --as-unit                  the timer's pass: exit 0 once the reading is kept, red or not
 #   bin/ward/trouble.sh fleet [--json]                             a row per machine in fleet.json (every role), each
 #                                                                  read on that machine over its fleet road
 #   bin/ward/trouble.sh --version
@@ -23,7 +25,7 @@ SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="${SCRIPT_DIR%/bin/ward}"
 case "${1:-}" in
   -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  -h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 esac
 # shellcheck disable=SC1091
 . "$ROOT/bin/vault/hoard-lib.sh" 2>/dev/null || true

@@ -80,11 +80,26 @@ o.execute("INSERT INTO session VALUES('o1','%s','oc work')" % (T + "/alpha"))
 o.execute("INSERT INTO message VALUES('m1','o1',1767225600000,1767225600000,?)", (json.dumps({"role": "assistant", "modelID": "om", "tokens": {"input": 30, "output": 3}, "cost": 0}),))
 o.execute("INSERT INTO part VALUES('p1','m1','o1',1767225601000,1767225601000,?)", (json.dumps({"type": "tool", "tool": "bash", "state": {"status": "error", "error": "opencode boom"}}),))
 o.commit(); o.close()
+# smidja: one run with a failed tool call, a failed gate and a failed phase, plus a phase still running
+os.makedirs(T + "/ymirhome/smidja", exist_ok=True)
+m = sqlite3.connect(T + "/ymirhome/smidja/smidja.db")
+m.executescript("""CREATE TABLE sessions(smidja_id TEXT PRIMARY KEY, request TEXT, started_at TEXT, ended_at TEXT, total_tokens INT, total_cost REAL);
+  CREATE TABLE events(event_id TEXT, smidja_id TEXT, type TEXT, payload_json TEXT, started_at TEXT);
+  CREATE TABLE gate_results(id INTEGER PRIMARY KEY, smidja_id TEXT, gate TEXT, passed INT, violations_json TEXT, created_at TEXT);
+  CREATE TABLE phases(phase_id TEXT, smidja_id TEXT, name TEXT, status TEXT, error TEXT, started_at TEXT, ended_at TEXT);""")
+at = "2026-01-01T00:00:00+00:00"
+m.execute("INSERT INTO sessions VALUES('r1','build the thing',?,?,100,0.5)", (at, at))
+m.execute("INSERT INTO events VALUES('e1','r1','tool_call',?,?)", (json.dumps({"tool": "bash", "ok": False, "result_snippet": "smithy boom"}), at))
+m.execute("INSERT INTO gate_results VALUES(1,'r1','tests',0,'[\"red\"]',?)", (at,))
+m.execute("INSERT INTO phases VALUES('ph1','r1','build','fail','phase broke',?,?)", (at, at))
+m.execute("INSERT INTO phases VALUES('ph2','r1','judge','running',NULL,?,NULL)", (at,))
+m.commit(); m.close()
 PY
 
 out="$(bash "$X" scan --since 36500 --json)"
-echo "$out" | J "r=d['read'];assert all(r.get(t) for t in ('claude','pi','codex','hermes','opencode')),r"; ok "every adapter read its tool" $?
-bash "$X" list --json | J "from collections import Counter;c=Counter(s['tool'] for s in d['sessions']);assert c['claude']==2 and c['pi']==4 and c['codex']==1 and c['hermes']==1 and c['opencode']==1,c"; ok "a session per tool, in one index" $?
+echo "$out" | J "r=d['read'];assert all(r.get(t) for t in ('claude','pi','codex','hermes','opencode','smidja')),r"; ok "every adapter read its tool" $?
+bash "$X" list --json | J "from collections import Counter;c=Counter(s['tool'] for s in d['sessions']);assert c['claude']==2 and c['pi']==4 and c['codex']==1 and c['hermes']==1 and c['opencode']==1 and c['smidja']==1,c"; ok "a session per tool, in one index" $?
+bash "$X" list --json | J "s=[x for x in d['sessions'] if x['tool']=='smidja'][0];assert s['errors']==3 and s['title']=='build the thing',s"; ok "a smithy run's failed tool, gate and phase are counted" $?
 
 # incremental: nothing new reads nothing; one new line reads only that file
 bash "$X" scan --json | J "assert d['read']=={},d"; ok "a re-scan with nothing new reads nothing" $?

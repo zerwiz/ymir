@@ -52,7 +52,7 @@ from pathlib import Path
 VERSION = "1.0.0"
 SEMCONV = "1.37.0"          # OpenTelemetry GenAI semantic conventions — still Development; pinned on purpose
 HERE = Path(__file__).resolve().parent
-TOOLS = ("claude", "pi", "codex", "hermes", "opencode")
+TOOLS = ("claude", "pi", "codex", "hermes", "opencode", "smidja")
 
 
 def _ps():
@@ -74,7 +74,8 @@ def state_dir() -> Path:
 def roots() -> dict[str, Path]:
     h = Path.home()
     return {"claude": h / ".claude/projects", "pi": h / ".pi/agent/sessions", "codex": h / ".codex/sessions",
-            "hermes": h / ".hermes/state.db", "opencode": h / ".local/share/opencode/opencode.db"}
+            "hermes": h / ".hermes/state.db", "opencode": h / ".local/share/opencode/opencode.db",
+            "smidja": Path(os.environ.get("SMIDJA_DB") or home() / "smidja/smidja.db")}
 
 
 # ── redaction ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -415,6 +416,61 @@ def scan_opencode(c, p: Path, stats: dict) -> None:
     c.commit()
 
 
+def scan_smidja(c, p: Path, stats: dict) -> None:
+    """The smithy's runs (docs/factory/README.md): one session per run; a failed tool call, gate or phase is a
+    failure. New rows only, by rowid per table; a run's totals are read again each pass, since they change."""
+    if not p.is_file():
+        return
+    key = f"smidja:{p}"
+    cuts = {}
+    for t in ("events", "gate_results", "phases"):
+        row = c.execute("SELECT off FROM sources WHERE key=?", (f"{key}#{t}",)).fetchone()
+        cuts[t] = int(row["off"]) if row else 0
+    sink, m, seen = Sink(c, "smidja"), _ro(p), set()
+    new = dict(cuts)
+    for r in m.execute("SELECT rowid rid,* FROM events WHERE rowid>? ORDER BY rowid", (cuts["events"],)):
+        if r["type"] == "tool_call":
+            try:
+                d = json.loads(r["payload_json"] or "{}")
+            except ValueError:
+                d = {}
+            bad = d.get("ok") is False
+            sink.ev(r["smidja_id"], ts_of(r["started_at"]), "execute_tool", d.get("tool") or "tool",
+                    error=_clean(d.get("error") or d.get("result_snippet") or "tool error") if bad else None)
+            seen.add(r["smidja_id"])
+        new["events"] = r["rid"]
+    for r in m.execute("SELECT id,smidja_id,gate,passed,violations_json,created_at FROM gate_results WHERE id>? ORDER BY id", (cuts["gate_results"],)):
+        if not r["passed"]:
+            sink.ev(r["smidja_id"], ts_of(r["created_at"]), "gate", r["gate"] or "gate", error=str(r["violations_json"] or "gate failed"))
+            seen.add(r["smidja_id"])
+        new["gate_results"] = r["id"]
+    # a phase row is written as running and finished later: the cursor stops before the first one still open
+    open_at = None
+    for r in m.execute("SELECT rowid rid,smidja_id,name,status,error,ended_at,started_at FROM phases WHERE rowid>? ORDER BY rowid", (cuts["phases"],)):
+        if r["status"] == "running":
+            open_at = open_at or r["rid"]
+        if open_at is None:
+            if r["status"] == "fail":
+                sink.ev(r["smidja_id"], ts_of(r["ended_at"] or r["started_at"]), "phase", r["name"] or "phase", error=_clean(r["error"] or "phase failed"))
+                seen.add(r["smidja_id"])
+            new["phases"] = r["rid"]
+    for r in m.execute("SELECT smidja_id,request,started_at,ended_at,total_tokens,total_cost FROM sessions"):
+        sid, last = r["smidja_id"], ts_of(r["ended_at"] or r["started_at"])
+        row = c.execute("SELECT last,cost FROM sessions WHERE id=?", (f"smidja:{sid}",)).fetchone()
+        if row and sid not in seen and (row["last"] or 0) >= last and (row["cost"] or 0) == (r["total_cost"] or 0):
+            continue
+        sink.ev(sid, ts_of(r["started_at"]), title=r["request"] or "")
+        sink.ev(sid, last)
+        c.execute("UPDATE sessions SET cost=?, tokens_in=? WHERE id=?", (r["total_cost"] or 0, r["total_tokens"] or 0, f"smidja:{sid}"))
+        seen.add(sid)
+    m.close()
+    if seen:
+        stats["smidja"] = len(seen)
+    for t, off in new.items():
+        c.execute("INSERT OR REPLACE INTO sources VALUES(?,?,?,?)", (f"{key}#{t}", 0, off, 0))
+    c.commit()
+
+
 # ── the project join (plan 367's resolver: projects cloned on this machine) ──────────────────────────────────────
 def project_map() -> tuple[list[tuple[str, str]], dict]:
     prefixes, remotes = [], {}
@@ -680,6 +736,8 @@ def main(argv=None) -> int:
                 scan_jsonl(c, t, r, since, stats)
             elif t == "hermes":
                 scan_hermes(c, r, stats)
+            elif t == "smidja":
+                scan_smidja(c, r, stats)
             else:
                 scan_opencode(c, r, stats)
         join_projects(c)

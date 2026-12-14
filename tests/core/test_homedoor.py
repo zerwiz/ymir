@@ -498,5 +498,17 @@ def test_a_refresh_over_hundreds_of_held_files_costs_a_fixed_number_of_git_calls
     assert len(b.refresh()["held"]) == 300
     report = b.refresh()
 
-    assert len(report["held"]) == 300 and len(calls) < 40, (len(report["held"]), len(calls))
+    # 45, not 40: the missing-file restore (P-0154) adds ONE fixed `ls-files -d` call per refresh, not one per file
+    assert len(report["held"]) == 300 and len(calls) < 45, (len(report["held"]), len(calls))
     assert (b.home / names[0]).read_text() == "b's own\n" and (b.home / DOC).read_text() == "moved on\n"
+def test_a_tracked_file_missing_on_a_seat_comes_back(fleet):
+    seat = fleet.seat("a")
+    seat.begin() if hasattr(seat, "begin") else seat.sync()
+    (seat.home / DOC).rename(seat.home / "moved-away.md")          # a sweep or a migration moved it
+
+    report = seat.sync()
+
+    assert (seat.home / DOC).read_text() == "one\n"
+    assert (seat.home / "moved-away.md").is_file()                 # nothing is deleted
+    assert report["refreshed"]["restored"] == [DOC]
+    assert DOC in (seat.state / "restored.log").read_text()

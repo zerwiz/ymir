@@ -253,5 +253,12 @@ printf '%s' "$out" | grep -q "acme/widget" && printf '%s' "$out" | grep -q "fail
 bash "$CI" bogus >/dev/null 2>&1; [ $? = 2 ] && ok "an unknown verb is a usage error (2)" || bad "usage exit"
 bash "$CI" check acme/unknown 1 >/dev/null 2>&1; [ $? = 1 ] && ok "check of a repo not in the config refuses" || bad "unknown repo"
 
+# 14 · a repo that names a machine runs there only; off the heart a scheduled pass leaves unnamed repos alone
+printf 'version: 1\nrepos:\n  - repo: acme/here\n    host: me\n    commands: [true]\n  - repo: acme/there\n    host: other\n    commands: [true]\n  - repo: acme/anywhere\n    commands: [true]\n' >"$T/hosts.yaml"
+rows() { LOCAL_CI_CONFIG="$T/hosts.yaml" LOCAL_CI_HOST=me bash "$CI" status 2>&1 | grep '^  acme/[a-z]*  \[' | grep -o 'acme/[a-z]*' | tr '\n' ' '; }
+out="$(rows)"; [ "$out" = "acme/here acme/anywhere " ] && ok "a repo naming another machine is left to it" || bad "host filter" "$out"
+printf '{"heart":"elsewhere","hosts":{"elsewhere":{"roles":["heart"]}}}\n' >"$T/fleet.json"
+out="$(LOCAL_CI_SCHEDULED=1 YMIR_FLEET_REGISTRY="$T/fleet.json" rows)"; [ "$out" = "acme/here " ] && ok "off the heart a scheduled pass judges only what names this machine" || bad "scheduled off the heart" "$out"
+
 printf 'local-ci: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

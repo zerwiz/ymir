@@ -40,6 +40,7 @@
 # relaunch re-derives the mode from the task record, not from a flag.
 # Refuses to overwrite an existing brief unless --relaunch is given.
 set -eu
+. "$(dirname "${BASH_SOURCE[0]}")/../gates/loud-stop.sh" erindi-brief   # plan 389: a set -e stop is loud
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 

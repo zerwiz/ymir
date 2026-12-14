@@ -58,7 +58,7 @@ jobs:
   whole-tree:
     name: whole-tree
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45   # runs reach 23 min; at 30 a slow runner cancelled a green PR (P-0130)
     steps:
       - name: Checkout
         uses: actions/checkout@v4

@@ -40,6 +40,9 @@ flowchart LR
 bin/records/comms.sh summary --hours 24     # per channel: in · out · owed
 bin/records/comms.sh list --channel telegram
 bin/records/comms.sh owed                    # everything waiting to be sent
+bin/records/comms.sh owed --closed           # what was closed, why, and on what evidence
+bin/records/comms.sh owed-close state/letters/x.txt --why sent --evidence "mail <id>"
+bin/records/comms.sh owed-reopen state/letters/x.txt
 bin/records/comms.sh todo-matches            # proposed changes, each with its message
 bin/records/comms.sh todo-apply 1a2b3c4d     # write only the ones you said yes to
 bin/records/comms.sh brief                   # the morning brief's section
@@ -47,6 +50,18 @@ bin/records/comms.sh brief                   # the morning brief's section
 
 By voice, say *"update my to-do from my mail"*. Nanna reads the proposals to you through the `todo_from_mail` hand,
 and writes only the ones you approve. The `comms` hand answers *"what did I send?"* and *"what do I still owe?"*.
+
+## When a letter stops being owed
+
+A file on a letter shelf is never deleted. You close it, and the closure is one line in
+`hodd/memory/comms/owed-closed.jsonl` with its reason (`sent`, `superseded`, `not-a-letter`, `test-fixture` or
+`dropped`) and its evidence. The home carries that line to every machine. If the letter is rewritten later, it is owed
+again. An approval cannot be closed here: it closes when you answer it.
+
+A letter the mail record shows as already sent is listed under `likely_sent`, not under `owed`.
+
+The count of conversations you owe a reply also follows the mail desk: your **Done** mark, or a document, meeting or
+filing named as evidence, ends a conversation.
 
 ## How a message proposes a change
 
@@ -137,3 +152,5 @@ Your list is only read here. A tick is read from it, never made in it.
 - **2026-11-12** — Written, and carried into main by the gathered batch; from here appended, never rewritten.
 - **2026-11-12 (later)** — Appended: owed is counted per conversation; send and close proposals; the re-judge.
 - **2026-11-12 (evening)** — Appended: the daily log and the list joined (plan 274).
+- **2026-12-14** — kvasir's worker, errand `comms-triage`, from its brief: added closing an owed row, the
+  `likely_sent` table and the desk's closures, because comms listed sent letters and test leftovers as owed.

@@ -136,11 +136,17 @@ touch -d '30 hours ago' "$S/eindri-reports/omega.md"
 touch -d '2 hours ago' "$S/eindri-reports/alpha.md"
 python3 "$LAND" clock --dry-run | grep -q '"omega"' && ok "the clock names an errand finished 30 h ago with no PR" || bad "clock names omega"
 [ -s "$S/.wake-queue" ] && bad "a dry run wakes nobody" || ok "a dry run wakes nobody"
-python3 "$LAND" clock | grep -q '"alpha"' && bad "an errand younger than 24 h is not named" || ok "an errand younger than 24 h is not named"
+out="$(python3 "$LAND" clock)"; rc=$?
+[ "$rc" = 0 ] && ok "owed work is a state: the clock that raises a wake exits 0" || bad "clock rc=$rc on owed work"
+printf '%s' "$out" | grep -q '"alpha"' && bad "an errand younger than 24 h is not named" || ok "an errand younger than 24 h is not named"
 [ "$(grep -c '^.*LANDING: ' "$S/.wake-queue")" = 1 ] && grep -q 'omega (eindri/omega' "$S/.wake-queue" \
   && grep -q 'bin/forge/gather.sh omega' "$S/.wake-queue" && ok "one wake names the errand, its branch and the command" || bad "clock wake: $(cat "$S/.wake-queue")"
 python3 "$LAND" clock >/dev/null; rc=$?
 [ "$rc" = 0 ] && [ "$(grep -c 'LANDING: ' "$S/.wake-queue")" = 1 ] && ok "a second run does not ring again (plan 404)" || bad "clock rang twice (rc $rc)"
+printf '## Record\n\ncommit: %s work\nbranch: eindri/omega\nrepo: %s\nwhere: local only\n' "${TIP:0:9}" "$R" >"$S/eindri-reports/omega-again.md"
+printf 'done: built it\n' >"$S/omega-again.status"; touch -d '30 hours ago' "$S/eindri-reports/omega-again.md"
+python3 "$LAND" clock >/dev/null
+[ "$(grep -c 'LANDING: ' "$S/.wake-queue")" = 1 ] && ok "a second errand on a named branch does not ring that branch again" || bad "branch rang twice: $(cat "$S/.wake-queue")"
 report sigma pushed; touch -d '30 hours ago' "$S/eindri-reports/sigma.md"
 GH_DOWN=1 python3 "$LAND" clock 2>/dev/null | grep -q sigma && bad "an unread PR state is never named" || ok "an unread PR state is asked again, never named"
 bash "$ROOT/bin/time/saga-land-warnings.sh" --clock --dry-run | grep -q '^landing-clock\[' && ok "the clock runs from the landing check (--clock)" || bad "--clock door"

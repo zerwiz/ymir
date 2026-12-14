@@ -146,7 +146,7 @@ if not platform:
     if "meet.google." in host: platform="google_meet"
     elif host.endswith("zoom.us"): platform="zoom"
     elif "teams.microsoft." in host or "teams.live." in host: platform="teams"
-    elif "jitsi" in host: platform="jitsi"
+    elif "jitsi" in host or host in ("meet.jit.si","8x8.vc"): platform="jitsi"
     # his own meeting hosts: a host name is one operator's, so the list comes from his home, never
     # from this file (plan 288 §1, RULES/42). An empty list leaves the public platforms, honestly.
     elif any(h.strip() and h.strip() in host for h in own.split(",")): platform="ping"
@@ -189,10 +189,13 @@ cmd_join(){
   target="$(parse_link "$url" "$platform")"
   plat="${target%%$'\t'*}"; mid="${target#*$'\t'}"
   [ -n "$mid" ] || die "cannot read a meeting code from: $url"
-  payload="$(python3 - "$plat" "$mid" "$name" <<'PY'
+  payload="$(python3 - "$plat" "$mid" "$name" "$url" <<'PY'
 import json,sys
-platform,mid,name=sys.argv[1:]
-print(json.dumps({"platform":platform,"native_meeting_id":mid,"bot_name":name,"transcribe_enabled":True}))
+platform,mid,name,url=sys.argv[1:]
+body={"platform":platform,"native_meeting_id":mid,"bot_name":name,"transcribe_enabled":True}
+# Jitsi and Zoom have no one address to rebuild from a code: the engine needs the link itself.
+if platform in ("jitsi","zoom") and url.startswith("https://"): body["meeting_url"]=url
+print(json.dumps(body))
 PY
 )"
   local out code body

@@ -881,6 +881,81 @@ class ErrandWakeTest(ArmTestCase):
         self.assertTrue(last.startswith("false-done: "), last)
 
 
+class FalseDoneFalseAlarmTest(ArmTestCase):
+    """Finished work that git can show is never called false-done (register P-0007/42/73/74/121)."""
+
+    herdr = ErrandWakeTest.herdr
+    errand = ErrandWakeTest.errand
+    repo = ErrandWakeTest.repo
+
+    def setUp(self) -> None:
+        super().setUp()
+        (self.paths.state / ".arm.errand-epoch").write_text("1\n", encoding="utf-8")
+
+    def git(self, work: Path, *args: str) -> str:
+        return subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@example.org", "-C", str(work), *args],
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()
+
+    def merged_and_deleted(self) -> tuple[Path, str]:
+        work = self.repo(commits=1, push=True)
+        sha = self.git(work, "rev-parse", "--short", "HEAD")
+        self.git(work, "checkout", "-q", "main")
+        self.git(work, "merge", "-q", "--no-ff", "-m", "merge", "eindri/probe")
+        self.git(work, "push", "-q", "origin", "main")
+        self.git(work, "push", "-q", "origin", "--delete", "eindri/probe")
+        self.git(work, "branch", "-q", "-D", "eindri/probe")
+        return work, sha
+
+    def record(self, sha: str, work: Path) -> str:
+        return f"## Record\ncommit: {sha} work\nbranch: eindri/probe\nrepo: {work}\nwhere: pushed\n"
+
+    def test_a_merged_and_deleted_branch_is_not_a_false_done(self) -> None:
+        work, sha = self.merged_and_deleted()
+        meta = {"mode": "direct-PR", "worktree": str(work)}
+        self.assertEqual(watch.done_verdict("probe", meta, report=self.record(sha, work)), "")
+
+    def test_a_merged_commit_older_than_the_launch_is_not_this_errands_work(self) -> None:
+        work, sha = self.merged_and_deleted()
+        meta = {"mode": "direct-PR", "worktree": str(work), "launched": str(int(time.time()) + 3600)}
+        self.assertIn("nothing committed", watch.done_verdict("probe", meta, report=self.record(sha, work)))
+
+    def test_the_bases_own_commit_is_still_nothing_committed(self) -> None:
+        work = self.repo(commits=0, push=True)
+        sha = self.git(work, "rev-parse", "--short", "HEAD")
+        meta = {"mode": "direct-PR", "worktree": str(work)}
+        self.assertIn("nothing committed", watch.done_verdict("probe", meta, report=self.record(sha, work)))
+
+    def test_a_detached_worktree_with_pushed_commits_is_work(self) -> None:
+        work = self.repo(commits=2, push=True, branch="some/pr-branch")
+        self.git(work, "checkout", "-q", "--detach")
+        meta = {"mode": "direct-PR", "worktree": str(work)}
+        self.assertEqual(watch.done_verdict("probe", meta), "")
+
+    def test_a_detached_worktree_with_unpushed_commits_is_not_pushed(self) -> None:
+        work = self.repo(commits=2, push=False, branch="some/pr-branch")
+        self.git(work, "checkout", "-q", "--detach")
+        meta = {"mode": "direct-PR", "worktree": str(work)}
+        self.assertEqual(watch.done_verdict("probe", meta), "no branch pushed")
+
+    def test_a_rework_that_pushed_to_the_prs_own_branch_is_work(self) -> None:
+        work = self.repo(commits=1, push=True, branch="gather/batch")
+        self.git(work, "branch", "-q", "eindri/probe", "main")
+        meta = {"mode": "direct-PR", "worktree": str(work)}
+        self.assertEqual(watch.done_verdict("probe", meta), "")
+        sha = self.git(work, "rev-parse", "--short", "HEAD")
+        report = f"## Record\ncommit: {sha} fix\nbranch: eindri/probe\nrepo: {work}\nwhere: local only\n"
+        self.git(work, "checkout", "-q", "eindri/probe")
+        self.git(work, "merge", "-q", "--ff-only", "gather/batch")
+        self.assertEqual(watch.done_verdict("probe", meta, report=report), "")
+
+    def test_a_canary_owes_no_commit(self) -> None:
+        work = self.repo(commits=0, push=False, branch="eindri/canary-abc-1")
+        meta = {"mode": "direct-PR", "kind": "ship", "worktree": str(work)}
+        self.assertEqual(watch.done_verdict("canary-abc-1", meta), "")
+
+
 class UnspokenAndBlockedTest(ArmTestCase):
     """Plan 384: a seat with no status line is judged, and a dead or blocked one is named."""
 

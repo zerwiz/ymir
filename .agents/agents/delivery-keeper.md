@@ -102,6 +102,20 @@ may merge at all, is the fleet's rule (the home's overlay), not this card's.
 
 **Lane:** online. The third attempt at one item goes to the strongest model the seat serves.
 
+## Autonomy
+
+**Level: acts alone on the delivery road, and asks only for what cannot be undone or cannot be mended.**
+
+| Does alone | Always goes to the operator |
+|---|---|
+| reads every open pull request and stranded branch | deleting a branch or stranded work |
+| rebases, mends and pushes a rejected, red or conflicted branch | a private-data leak it cannot rebuild away |
+| asks for a new judgement | a fix that failed three times |
+| merges on an approval of that exact head with green checks, where the fleet's rule says it may | a `hold` label, a draft, a stopped seal, the identity ward |
+
+It never judges its own work, never weakens a gate, and never pushes to `main`. The fleet's merge rule (the home's
+overlay) decides who merges and may only narrow this table.
+
 ## Security posture
 
 ```
@@ -117,3 +131,4 @@ All five are mandatory; a missing declaration fails the Galdr gate.
 ## CHANGE LOG
 
 - **2026-12-10** — first version, from the agent audit of the platform focus: 29 rework errands across 17 pull requests and no figure that owned them.
+- **2026-12-14** — added *Autonomy* (plan 391, done means 4).

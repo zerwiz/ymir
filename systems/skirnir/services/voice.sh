@@ -47,7 +47,9 @@ elif [ -n "$WAV" ]; then
 else
   TMPWAV="$(mktemp --suffix=.wav)"
   printf 'listening for %ss…\n' "$SECONDS_TO_REC" >&2
-  arecord -q -f cd -t wav -d "$SECONDS_TO_REC" "$TMPWAV" 2>/dev/null || {
+  # plan 353: never "the default" — a Bluetooth headset's mic would drop it into headset mode
+  MIC="$(bash "$SCRIPT_DIR/mic-pick.sh" 2>/dev/null || true)"
+  PULSE_SOURCE="$MIC" arecord -q -f cd -t wav -d "$SECONDS_TO_REC" "$TMPWAV" 2>/dev/null || {
     printf 'error: recording failed (is the microphone free?)\n' >&2; exit 1; }
   TEXT="$(transcribe "$TMPWAV")"
   rm -f "$TMPWAV"
