@@ -125,7 +125,7 @@ bin[97]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "workspace-rag.sh","workspace-rag.sh — memory over the realm workspaces (W0038).","tool","wired","keep",0,165,"unproven","own"
   "woven_tail.py","'''woven_tail.py — a WOVEN file carries a HAND SECTION through, unchanged (RULES/06).","tool","wired","keep",4,108,"unproven","stamped"
   "wyrd-db.sh","wyrd-db.sh — the database layer (W0040).","tool","wired","keep",0,49,"unproven","own"
-  "ymir-state.sh","ymir-state.sh — the DOOR to the engine's STATE module (`src/ymir_runtime/state/`).","tool","tested","keep",14,44,"tested","own"
+  "ymir-state.sh","ymir-state.sh — the DOOR to the engine's STATE module (`src/ymir_runtime/state/`).","tool","tested","keep",15,44,"tested","own"
 
 **Tally.** verdict: wired=83, tested=14
 
