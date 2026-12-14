@@ -23,5 +23,5 @@ real home. Run from a worktree, it re-pointed the live seat files of the machine
 - `bin/gates/tests/test_script_audit.sh`: red before (six folders not hardened), green after. A planted failure now
   reaches a stand-in notify door with the script's name, line and command.
 - `bin/gates/guards/script-hardening-guard.sh --scan`: clean, 503 scripts.
-- `test_hermes_seat.sh`: the two seat-file checks pass. Its two Hermes MCP checks fail on this machine before and
+- `test_hermes_seat.sh`: the two seat-file checks pass. Its two `hermes` MCP checks fail on this machine before and
   after this change.
