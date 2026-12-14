@@ -1209,6 +1209,8 @@ build_launch_command() {  # prints the worker command WITHOUT the leading exec
       # callers; the parity test holds it). Interactive, so the seat stays steerable; the
       # shipped worker profile lets it edit and run without a prompt and denies the
       # Allfather's moves. A missing profile is a refusal, never a bare `claude`.
+      # `dontAsk`, never `acceptEdits` (P-0122/P-0125): under acceptEdits an unlisted tool opens a dialog
+      # nobody answers, and the liveness check reads the seat as one that lost its permissions.
       # The profile is chosen by ROLE (RULES/08, appended 2026-11-21): `--role forseti` (the
       # judge, from eindri-review-spawn.sh) gets claude-judge.settings.json — the one merge door
       # and still no raw `gh pr merge`; every other role gets the worker profile. The role is never
@@ -1218,20 +1220,14 @@ build_launch_command() {  # prints the worker command WITHOUT the leading exec
         echo "error: the Claude permission profile for role '${SEAT_ROLE:-worker}' is missing under $ROOT/.agents/harnesses — a Claude seat without it stops at its first permission prompt (plan 239 P5c)" >&2
         return 1
       fi
-      printf 'claude --permission-mode acceptEdits --settings %s %s"$(cat %s)"' \
-        "$(shell_quote "$profile")" "$model_flag" "$(shell_quote "$brief_ref")"
-      ;;
-    claude)
-      # Plan 239 P5b/P5c — the same shape as src/ymir_runtime/harness.py (one shape, two
-      # callers; the parity test holds it). Interactive, so the seat stays steerable; the
-      # shipped worker profile lets it edit and run without a prompt and denies the
-      # Allfather's moves. A missing profile is a refusal, never a bare `claude`.
-      local profile="$ROOT/.agents/harnesses/claude-worker.settings.json"
-      if [ ! -f "$profile" ]; then
-        echo "error: the Claude worker profile is missing at $profile — a Claude seat without it stops at its first permission prompt (plan 239 P5c)" >&2
-        return 1
+      # the seat's own settings file, where eindri-revive.sh looks for it: the role's profile plus one allow per
+      # MCP server, so a revived judge comes back as a judge.
+      if [ -n "${STATE:-}" ] && [ -n "${ID:-}" ] && [ -n "${WT:-}" ]; then
+        local seat_settings="$STATE/eindri-briefs/$ID.claude-settings.json"
+        mkdir -p "$STATE/eindri-briefs"
+        "$ROOT/bin/seat/claude-seat.sh" settings "$WT" "$seat_settings" "$SEAT_ROLE" >/dev/null 2>&1 && profile="$seat_settings"
       fi
-      printf 'claude --permission-mode acceptEdits --settings %s %s"$(cat %s)"' \
+      printf 'claude --permission-mode dontAsk --settings %s %s"$(cat %s)"' \
         "$(shell_quote "$profile")" "$model_flag" "$(shell_quote "$brief_ref")"
       ;;
     pi|pi-signed)
