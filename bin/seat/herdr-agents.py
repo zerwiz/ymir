@@ -46,7 +46,7 @@ cannot disagree about whether a seat is standing.
       the workspace <pane> stands in, read from `pane list` and, for a herdr that
       reports no pane list, from the agent row.
 
-Usage: herdr-agents.py [--json] [--tsv] [--panes] [--find [--cwd P] [--pane P]]
+Usage: herdr-agents.py [--json] [--tsv] [--sessions] [--panes] [--find [--cwd P] [--pane P]]
                        [--verdict|--pane-room --pane P] [--room --label L]
 """
 # --help is answered before anything runs (bin/gates/help-line.py)
@@ -148,6 +148,15 @@ def main() -> int:
 
     if "--json" in args:
         print(json.dumps(agents, indent=2))
+        return 0
+
+    if "--sessions" in args:
+        # `<pane>\t<session file>` for each agent that names one: the file the harness writes as it speaks,
+        # so its mtime is the pane's last output (bin/seat/seat-audit.sh reads it for the idle grace).
+        for a in agents:
+            sess = a.get("agent_session") or {}
+            if sess.get("kind") == "path" and sess.get("value"):
+                print(f"{a.get('pane_id') or '?'}\t{sess.get('value')}")
         return 0
 
     if "--tsv" in args:

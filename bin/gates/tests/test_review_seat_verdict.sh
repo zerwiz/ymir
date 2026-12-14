@@ -2,6 +2,8 @@
 # test_review_seat_verdict.sh — plan 272 fault 6: a review seat ends in a verdict, or says why it has none.
 # Before: an idle review seat was filed as "finished without a terminal word, 0 commits", which names nothing to act on.
 # The sweep runs from a copy in a temp home, with a stub `herdr` that reports every pane idle.
+# EINDRI_SILENT_GRACE=0: these seats have been idle "long enough" — the idle grace itself is proven in
+# bin/seat/tests/test_reaper_spares_live_workers.sh.
 set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
@@ -24,7 +26,7 @@ mk r-none "$T/wt1" p1
 mk r-file "$T/wt2" p2; printf '# Review\n\nNEEDS-REWORK (3): the gate is red on the new test\n' >"$T/wt2/REVIEW.md"
 mk r-stat "$T/wt3" p3; printf 'done: APPROVED: PR #9 — clean\n' >>"$S/r-stat.status"
 
-env -i PATH="$T/stub:$PATH" HOME="$T" YMIR_HOME="$T/hm" BROKK_HOME="$T/repo" bash "$T/repo/bin/agents/eindri-handoff.sh" sweep >/dev/null 2>&1
+env -i PATH="$T/stub:$PATH" HOME="$T" YMIR_HOME="$T/hm" BROKK_HOME="$T/repo" EINDRI_SILENT_GRACE=0 bash "$T/repo/bin/agents/eindri-handoff.sh" sweep >/dev/null 2>&1
 
 grep -q 'REVIEW ENDED WITHOUT A VERDICT' "$S/eindri-reports/r-none.md" 2>/dev/null && ok "an idle review seat with nothing is filed as NO VERDICT, not as a generic silent finish" || bad "no-verdict report: $(cat "$S/eindri-reports/r-none.md" 2>&1 | head -3)"
 grep -q 'seat the review again' "$S/eindri-reports/r-none.md" 2>/dev/null && ok "the no-verdict report names the next act" || bad "no next act"
