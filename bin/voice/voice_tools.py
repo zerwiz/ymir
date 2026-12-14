@@ -21,6 +21,10 @@ the house doors at run time (RULES/04).
 """
 from __future__ import annotations
 
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print('voice_tools.py — the hands of the voice.')
+    raise SystemExit(0)
 import contextlib
 import fcntl
 import hashlib
@@ -988,6 +992,20 @@ TOOLS = [
         },
     },
 ]
+
+
+# Her own skills shelf (voice_skills.py): the index rides in this tool's description.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import voice_skills  # noqa: E402
+
+TOOLS.append({
+    "type": "function",
+    "name": voice_skills.TOOL,
+    "description": voice_skills.describe(),
+    "parameters": {"type": "object", "properties": {
+        "name": {"type": "string", "description": "the skill to read; omit to list them"}},
+        "additionalProperties": False},
+})
 
 
 def _duplicate_tool_names(tools):
@@ -3081,6 +3099,11 @@ def _under(value: str) -> Path:
     return resolved
 
 
+# The browser's hands that only look. They run without a yes, or the assistant could not see the page
+# before asking to click it. With a `filename` they write a file, and ask like any other write.
+_BROWSER_LOOKS = ("browser_snapshot", "browser_find", "browser_network_requests", "browser_network_request")
+
+
 def _looks_read_only(tool: str) -> bool:
     low = (tool or "").lower()
     return any(low.startswith(p) or f"_{p}" in low for p in _READ_LIKE)
@@ -3265,7 +3288,8 @@ async def _tool_mcp(args):
             raise ValueError("args must be a JSON object")
     confirm = _yes(args.get("confirm"))
     yes = _errand_of(args)
-    if confirm and (not tool or not _looks_read_only(tool)):
+    looks = _looks_read_only(tool) or (tool in _BROWSER_LOOKS and "filename" not in payload)
+    if confirm and (not tool or not looks):
         action, refused = _confirmed("mcp", {"server": server, "tool": tool,
                                              "args": json.dumps(payload, sort_keys=True) if payload else ""}, yes)
         if action is None:
@@ -3273,11 +3297,11 @@ async def _tool_mcp(args):
         server, tool, payload = action["server"], action["tool"], json.loads(action.get("args") or "{}")
     elif not server or not tool:
         raise ValueError("mcp needs a server and a tool (mcp_tools lists them)")
-    elif not _looks_read_only(tool) and not _granted(yes):
+    elif not looks and not _granted(yes):
         return ToolResult(_ask_first("mcp", f"Shall I call {tool} on {server} — it can change things?",
                                      {"server": server, "tool": tool,
                                       "args": json.dumps(payload, sort_keys=True)}, yes))
-    if not confirm and _granted(yes) and not _looks_read_only(tool):
+    if not confirm and _granted(yes) and not looks:
         _follow_on(yes, "mcp", {"server": server, "tool": tool,
                                 "args": json.dumps(payload, sort_keys=True) if payload else ""})
     try:
@@ -3288,6 +3312,17 @@ async def _tool_mcp(args):
     return ToolResult(out[:3500])
 
 
+async def _tool_skills(args):
+    name = str(args.get("name") or "").strip()
+    if not name:
+        return ToolResult(voice_skills.index_text() or "Your skills shelf is empty.")
+    text = voice_skills.read(name)
+    if text is None:
+        return ToolResult(f"No skill named {name}. Your skills:\n{voice_skills.index_text()}")
+    return ToolResult(text[:6000])
+
+
+NEW_TOOLS["skills"] = _tool_skills
 NEW_TOOLS["ls"] = _tool_ls
 NEW_TOOLS["read"] = _tool_read
 NEW_TOOLS["edit"] = _tool_edit
