@@ -190,6 +190,12 @@ contract:
     door: bin/engine/home-seed.sh
     required: false
     why: "who may call which skill through the skills door, per person and per tenant; absent, the door grants nothing (plan 184 §10, plan 192)"
+  - path: config/forges.yaml
+    kind: optional
+    template: .agents/config/forges.yaml.example
+    door: "-"
+    required: false
+    why: "the second forge behind the pull request road (bin/forge/forge.py): host, login, token path and the repositories that live there; absent, every repository is GitHub's"
   - path: config/jev-doors.yaml
     kind: seeded
     template: .agents/config/jev-doors.yaml.example
