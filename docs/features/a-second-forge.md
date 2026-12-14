@@ -10,7 +10,7 @@ they do on GitHub. The repository's remote URL chooses the forge. GitHub stays t
 ## What you need
 
 - `tea` on the seat: `bin/engine/prereq-ensure.sh tea`.
-- The forge named in your home, `config/forges.yaml`:
+- The forge named in your home, `$YMIR_HOME/config/forges.yaml`:
 
 ```yaml
 forges:

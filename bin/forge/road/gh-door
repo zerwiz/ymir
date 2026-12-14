@@ -4,7 +4,11 @@
 # change: the real gh is run. The law: bin/forge/forge_road.py.
 set -u
 here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
-cfg="${YMIR_FORGES:-${YMIR_HOME:-$HOME/Documents/ymirhome}/config/forges.yaml}"
+cfg="${YMIR_FORGES:-}"
+if [ -z "$cfg" ]; then
+  # the operator's home, asked of the one resolver, never guessed
+  . "$here/../../vault/hoard-lib.sh" 2>/dev/null && ymir_home_root home && cfg="$home/config/forges.yaml"
+fi
 if [ -r "$cfg" ]; then exec python3 "$here/../forge_road.py" gh "$@"; fi
 given="${YMIR_GH_REAL:-}"; unset YMIR_GH_REAL
 [ -n "$given" ] && [ -x "$given" ] && exec "$given" "$@"

@@ -56,7 +56,13 @@ class Refused(Exception):
 
 # ── the home's word ─────────────────────────────────────────────────────────
 def home() -> Path:
-    return Path(os.environ.get("YMIR_HOME") or Path.home() / "Documents/ymirhome")
+    """The operator's home, asked of the one resolver (bin/vault/hoard-lib.sh): never guessed here."""
+    if os.environ.get("YMIR_HOME"):
+        return Path(os.environ["YMIR_HOME"])
+    lib = Path(__file__).resolve().parents[1] / "vault/hoard-lib.sh"
+    r = subprocess.run(["bash", "-c", '. "$1" && ymir_home_root h && printf %s "$h"', "bash", str(lib)],
+                       capture_output=True, text=True, timeout=30)
+    return Path(r.stdout or "/nonexistent")
 
 
 def forges_path() -> Path:
