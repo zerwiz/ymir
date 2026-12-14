@@ -284,13 +284,20 @@ while :; do
   [ -n "$line" ] || break
   IFS=$'\t' read -r br id acc <<<"${line#todo=}"
   msg="gather: $br — $acc"
-  if git -C "$WTP" merge --no-ff --no-edit -m "$msg" "$br" >/dev/null 2>&1; then
+  if said="$(git -C "$WTP" merge --no-ff --no-edit -m "$msg" "$br" 2>&1)"; then
     sed -i "0,/^todo=/s//merged=/" "$MANIFEST"
     printf 'gather: merged %s\n' "$br"
   else
     files="$(git -C "$WTP" diff --name-only --diff-filter=U | tr '\n' ' ')"
     sed -i "0,/^todo=/s//pending=/" "$MANIFEST"
-    printf 'conflict[1]{branch,files,worktree}:\n  "%s","%s","%s"\n' "$br" "$files" "$WTP" >&2
+    if [ -z "$files" ]; then
+      # No conflicted file: a hook or git itself stopped the merge. Its words are the report; nothing is committed
+      # past a hook here.
+      printf 'stopped[1]{branch,reason,worktree}:\n  "%s","the merge was stopped with no conflicted file","%s"\n' "$br" "$WTP" >&2
+      printf '%s\n' "$said" | tail -20 >&2
+    else
+      printf 'conflict[1]{branch,files,worktree}:\n  "%s","%s","%s"\n' "$br" "$files" "$WTP" >&2
+    fi
     printf 'help: resolve in %s, git add, git commit --no-edit, then: bin/forge/gather.sh --continue %s\n' "$WTP" "$BATCH" >&2
     exit 3
   fi
