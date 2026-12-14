@@ -141,9 +141,9 @@ def ymir_recall(query: str, k: int = 5) -> str:
 @mcp.tool()
 def ymir_todo_board(action: str = "list", title: str = "", lane: str = "", due: str = "", owner: str = "",
                     priority: str = "", note: str = "", card: str = "", source: str = "") -> str:
-    """Skuld — The operator's own to-do, as cards on his private board (plan 327) — the ONE door the house writes it
-    through, never the old todo.md. action: add (title, lane Inbox|Today|This week|Waiting|Someday|Done, due
-    YYYY-MM-DD, owner, priority, note) · list (lane) · move (card, lane) · lanes · flush · status."""
+    """Skuld — The operator's own to-do (todo.md) through its ONE door, bin/records/todo.sh. action: add (title, lane
+    Inbox|Today|This week|Waiting|Someday|Done, due YYYY-MM-DD, owner, priority, note) · list (lane) · move (card =
+    the item's id or words, lane) · remove (card) · flush · status."""
     door = str(ROOT / "bin" / "records" / "todo.sh")
     if action == "add":
         if not title.strip():
@@ -159,9 +159,11 @@ def ymir_todo_board(action: str = "list", title: str = "", lane: str = "", due: 
         if not card or not lane:
             return "todo: move needs a card and a lane"
         return _run([door, "move", card, lane], 60)
-    if action in ("lanes", "flush", "status"):
+    if action == "remove":
+        return _run([door, "remove", card], 60) if card else "todo: remove needs a card"
+    if action in ("flush", "status"):
         return _run([door, action], 60)
-    return f"todo: no action {action!r} (add · list · move · lanes · flush · status)"
+    return f"todo: no action {action!r} (add · list · move · remove · flush · status)"
 
 @mcp.tool()
 def ymir_remember(lesson: str, tags: str = "") -> str:
@@ -445,6 +447,14 @@ def ymir_veil(action: str = "pending", id: str = "", text: str = "", to: str = "
     else:
         return "ymir_veil: action is send | steer | received | accepted | rework | status | pending."
     return _run(argv, 300)
+
+
+@mcp.tool()
+def ymir_context_gauge(kind: str = "coder", directory: str = ".", brief: str = "") -> str:
+    """How much each agent loads at start (plan 358 Part 1): contract files, skill list, MCP servers and the brief,
+    each against the budget for its kind (helm · coder · judge · scout): viable, bloat or too-little, with why."""
+    argv = ["bash", str(ROOT / "bin" / "records" / "context-gauge.sh"), "--kind", kind, "--dir", directory]
+    return _run(argv + (["--brief", brief] if brief else []), 120)
 
 
 @mcp.tool()

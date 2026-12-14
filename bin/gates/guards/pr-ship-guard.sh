@@ -26,6 +26,8 @@
 #
 # Exit: 0 clear (or a clean skip with its reason) · 1 a smith opened a PR · 2 usage.
 set -u
+# the gh this door calls reaches whichever forge serves the repository (bin/forge/forge-lib.sh)
+_fl="$(dirname "${BASH_SOURCE[0]}")/../../forge/forge-lib.sh"; [ -r "$_fl" ] && . "$_fl"
 VERSION="1.0.0"
 
 _root() {

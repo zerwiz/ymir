@@ -37,8 +37,9 @@ for them. Their size is a matter for the machine's lanes, not a leak in our code
 
 A program inside a unit that is red for the same signal is the same finding, so it is said once, by the unit.
 
-**Your switch is the truth (plan 404).** A name in `BOX_OFF`, or a service the desk reports as off in
-`<home>/state/desk-switches.json`, is shown as `off` and never rings. A unit that is switched off but still running is
+**Your switch is the truth (plan 404).** A name in `BOX_OFF`, or a service you switched off at the desk (with its
+units and containers), is shown as `off` and never rings. The security audit reads the same switch: a public address
+you switched off is no longer called "not answering". A unit that is switched off but still running is
 its own finding, said once: something keeps starting it.
 
 Each signal rings **once**, through the same road as the rest of the box watch (`bin/notify/send.sh`, HIGH). It rings
@@ -89,9 +90,16 @@ checks: a program is found by its command line in a terminal's cgroup; each sign
 an agent is no leak; a budget's own idle line; an exempt unit; the operator's switch; once-only notices; the weekly
 rotation; and the `ledger` view. Gate `box-ledger`.
 
+## The week in prose
+
+`bin/ward/box-watch.py letter` prints what this seat's ledger saw in the last seven days: the most memory, the most CPU,
+what grew, and what is over its budget. It sends nothing. Sending it on a schedule waits for the operator's answer
+(plan 409, question 5).
+
 ## CHANGE LOG
 
 - 2026-12-11 — the memory ledger and its four signals (plan 409 §4.1–4.2, step 1).
 - 2026-12-11 — rework of pull request 1058: the leak's history restarts when a program's instance count changes too, and
   agent sessions are named as a kind, not by a harness (RULES/53).
 - 2026-12-11 — budgets: the `budget:` line, the `budgets` view and the dry-run ceilings (plan 409 §4.3–4.4).
+- 2026-12-14 — the `letter` view: the week in prose (plan 409 §4.5).

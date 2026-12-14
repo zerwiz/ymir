@@ -69,6 +69,18 @@ def _headers() -> dict[str, str]:
     return h
 
 
+def with_skills(body: bytes | None) -> bytes | None:
+    """The assistant's skills index as it stands on THIS turn, so a changed skill needs no restart.
+    Never costs a turn: anything that fails leaves the request as the engine sent it."""
+    try:
+        import voice_skills
+        doc = json.loads(body or b"{}")
+        return json.dumps(doc).encode() if voice_skills.refresh_request(doc) else body
+    except Exception as exc:  # noqa: BLE001
+        print(f"head-proxy: the skills index was not added: {exc}", file=sys.stderr, flush=True)
+        return body
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "rodd-head-proxy/1.0"
 
@@ -113,6 +125,8 @@ class Handler(BaseHTTPRequestHandler):
             rest = path.lstrip("/").split("/", 1)
             path = "/" + (rest[1] if len(rest) > 1 else "")
         url = BASE.rstrip("/") + path
+        if method == "POST" and path.endswith("/chat/completions"):
+            body = with_skills(body)
         status, got = self._try(url, body, method, _headers())
         if (status in FAIL_CODES or status == 0) and method == "POST" and path.endswith("/chat/completions"):
             for furl, fbody, fh, label in self._fallbacks(body):

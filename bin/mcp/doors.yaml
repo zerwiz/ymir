@@ -13,4 +13,4 @@ doors:
   - {door: bin/records/library.sh, tool: ymir_research, built: 2026-11-22, what: Huginn's road kept in the library}
   - {door: bin/web/search.sh, tool: ymir_search, built: 2026-11-28, what: web search as highlights only and capped}
   - {door: bin/web/extract.sh, tool: ymir_extract, built: 2026-11-28, what: one page as capped content or an answer or fields}
-  - {door: bin/records/context-gauge.sh, tool: ymir_context_gauge, when: the context gauge exists (plan 358 Part 1), what: how much each agent loads at start}
+  - {door: bin/records/context-gauge.sh, tool: ymir_context_gauge, built: 2026-12-14, what: how much each agent loads at start}

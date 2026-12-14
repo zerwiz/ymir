@@ -1,0 +1,28 @@
+# The house's own words, one per line, tab-separated: written · said-as · phonemes · heard-as.
+# said-as: an English respelling for the Piper mouth; empty = read as written.
+# phonemes: the sounds for the Kokoro mouth (its own alphabet: A=eɪ I=aɪ W=aʊ O=oʊ); empty = read as written.
+# heard-as: comma-separated spellings the ear is known to write instead; each is put back to the written word.
+#   "wrong phrase>right phrase" fixes a homophone only inside that phrase.
+# ONLY the house's subsystem and agent names belong here. Machine names and people are private: they live in the
+# home, in hodd/identity/heard-as.tsv (the same four columns), and are read with this list.
+Ymir	EE-meer	ˈimɪɹ	Ymer,Imir,Ymmir
+Bilskirnir	Bill-skeer-neer	bˈɪlskˌɪɹnɪɹ	Bilskirner,Bilskirnar,Bilskernir,Bill Skirnir,Bil Skirnir,Bill Skirny,Bill Skirne,Bill Skirrenner
+Skírnir	Skeer-neer	skˈɪɹnɪɹ	Skirnir,Skirner,Skeernir
+Gimlé			Gimle,Gimlay
+Valaskjálf			Valaskjalf,Vala skjalf,Valaskialf
+Hlidskjalf			
+Mánagandr			Managandr
+Hœnir		hˈɜɹnɪɹ	Honeer,Hone,Honir,Honer,Hoenir,Høner,Hohner,Hounir,Hornir,Hönir,Hœner,Hoener,Hõnir,Hrnir
+Hávi		hˈWvi	Havi,Howvi,Haavi
+Forseti			Forsetti,For Seti,Forsety
+Kvasir			Quasir,Kvaser,Kvasier,Quaseer
+Nanna			Nana,Nannah
+Snotra			snootra
+VEXA	Vex-ah	vˈɛksə	Vexa,Veksa,Wexa,Vexador
+Rödd			Roedd,Rodd
+Yggdrasil			Iggdrasil,Yggdrasill,Ygdrasil
+Eindri	Ain-dree	ˈAndɹi	Eindry,Aindri,Eyndri
+Huginn			Hugin
+pull requests			pers,peers,PRs,P R s
+pin			update the pain>update the pin,flip the pain>flip the pin,pain flip>pin flip,on the pain>on the pin,a Ymir pain>a Ymir pin
+Vár		vˈɑɹ	Var,Vaar,Vor,Váar

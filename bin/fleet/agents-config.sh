@@ -2,7 +2,8 @@
 # agents-config.sh — one YAML for the Allfather's agent/harness/model combination.
 #
 #   bin/fleet/agents-config.sh show                 # the current combination (TOON)
-#   bin/fleet/agents-config.sh get <agent> <key>    # key: harness | model
+#   bin/fleet/agents-config.sh get <agent> <key> [--explicit [--harness <h>]]  # key: harness | model; --explicit: the row only;
+#                                                        # --harness: the harness the caller seats when the row names none
 #   bin/fleet/agents-config.sh default [--provider|--model|--harness]
 #   bin/fleet/agents-config.sh provider-url <provider>   # the provider's base_url
 #   bin/fleet/agents-config.sh resolve              # exact ids for local provider models
@@ -116,11 +117,13 @@ def is_local(a):
 def harness_of(a):
     return spec_of(a).get("harness") or (local_harness if is_local(a) else online_harness)
 
-def harness_model(a):
-    """The model string as the chosen harness expects it (provider renamed for pi)."""
-    h = harness_of(a)
+def harness_model(a, h=None):
+    """The model string as harness h expects it (provider renamed for pi); h defaults to the derived harness."""
+    h = h or harness_of(a)
     m = resolve_model(model_of(a))
-    prov, _, short = m.partition("/")
+    prov, sep, short = m.partition("/")
+    if not sep or not short:
+        return m          # a bare id (e.g. "opus") has no provider to rename: never "opus/"
     if h in ("pi", "hermes"):
         return f"{prov_map.get(prov, {}).get(h, prov)}/{short}"
     return m
@@ -234,6 +237,25 @@ if action == "get":
     if len(args) < 2:
         print('error: get needs <agent> <harness|model>'); sys.exit(2)
     a, key = args[0], args[1]
+    if "--explicit" in args[2:]:
+        # Only what the named row says: never fall back to default_model or a
+        # derived harness. A caller that must tell an operator's choice from a
+        # default reads this, not get's resolved value.
+        # The model is formatted for the harness the caller actually seats: the row's own
+        # harness, else the one named by --harness <h> (the caller's fallback), else the
+        # derived one. Formatting for the derived harness while the caller seats another
+        # gives the wrong provider name (pi renames providers; opencode does not).
+        spec = spec_of(a)
+        val = spec.get(key)
+        if key == "model" and val:
+            rest = args[2:]
+            seat = rest[rest.index("--harness") + 1] if "--harness" in rest[:-1] else None
+            row_h = spec.get("harness")
+            if row_h == "default":
+                row_h = None  # "default" is no choice: the caller's fallback harness formats the model
+            val = harness_model(a, row_h or seat)
+        print(val if val is not None else "")
+        sys.exit(0)
     # The cache is derived, not authoritative: use it only when it is newer than
     # the hoard YAML, else re-resolve live so a stale cache cannot serve an old model.
     fresh = os.path.exists(resolved_path) and (

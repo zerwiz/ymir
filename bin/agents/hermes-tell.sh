@@ -26,6 +26,7 @@
 #   HERMES_TELL_ALLOW_REMOTE=1 to send the key to a non-loopback listener (refused by default).
 # Exit: 0 answered · 1 refused (busy, no such session) · 2 usage/road missing · 3 the gateway failed.
 set -euo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/../gates/loud-stop.sh" hermes-tell   # plan 389: a set -e stop is loud
 case "${1-}" in -h|--help) sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 exec python3 - "$@" <<'PY'
 import json, os, re, secrets, sqlite3, sys, time, urllib.error, urllib.request

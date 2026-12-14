@@ -21,6 +21,7 @@ repos: []
 # repos:
 #   - repo: example-owner/example-repo
 #     timeout: 1200                     # this repo's default, per command
+#     host: example-machine             # run on this machine only (`hostname -s`); without it the heart runs it
 #     commands:
 #       - bash bin/gates/guards.sh --base origin/main
 #       - run: bash bin/gates/ci-verify.sh

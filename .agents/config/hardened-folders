@@ -4,3 +4,10 @@
 # bin/gates/guards/script-hardening-guard.sh. One path prefix per line, relative to the repository root.
 systems/snotra/services/
 bin/seat/clocks.sh
+# the arm and the workers (plan 389, done means 2)
+bin/agents/
+bin/seat/
+bin/voice/
+bin/forge/
+bin/time/
+bin/fleet/

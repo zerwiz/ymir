@@ -5,4 +5,5 @@
 # (`git log --follow bin/time/managandr/calendar-write.sh`); this stub keeps an old cron row, voice tool or note
 # working for one release cycle. It execs, so the exit code, stdout and stderr are the door's own.
 set -euo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/../../gates/loud-stop.sh" calendar-write   # plan 389: a set -e stop is loud
 exec "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../managandr/calendar-write.sh" "$@"

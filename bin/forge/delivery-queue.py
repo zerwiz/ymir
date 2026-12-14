@@ -36,6 +36,9 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import forge_road
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -70,7 +73,8 @@ def repos() -> list[tuple[str, str]]:
     login = operator_login().lower()
     for p in registry():
         g = p.get("git") or {}
-        if (g.get("host") or "github.com") != "github.com" or not g.get("owner") or not g.get("repo"):
+        host = g.get("host") or "github.com"
+        if (host != "github.com" and not forge_road.forge_for(host)) or not g.get("owner") or not g.get("repo"):
             continue
         if str(g.get("owner")).lower() != login and g.get("keep") is not True:
             continue
@@ -143,7 +147,7 @@ def cmd_branches(repo: str, days: int, as_json: bool) -> int:
     rc, default = git(repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
     default = default.split("/", 1)[1] if rc == 0 and "/" in default else "main"
     rc, slug = git(repo, "remote", "get-url", "origin")
-    slug = slug.rstrip("/").removesuffix(".git").split("github.com")[-1].lstrip(":/") if rc == 0 else ""
+    slug = forge_road.parse_url(slug)[1] if rc == 0 else ""
     prs = gh_json(["pr", "list", "--repo", slug, "--state", "all", "--limit", "400",
                    "--json", "headRefName,state"]) if slug else None
     pr_of: dict[str, str] = {}

@@ -6,6 +6,8 @@
 #                                            # register it, clone it where this seat keeps clones, optionally seat the kit
 #   projects.sh kit update <id> [--report]   # refresh the collaboration kit in that project's clone
 #   projects.sh reap <id> [--apply]          # stale worktrees: branch merged or path gone. Dry run unless --apply
+#   projects.sh clone <id> [--shallow] [--sparse <dir>]   # this seat's clone, raised only when it is missing
+#   projects.sh evict <id> [--apply]         # drop an idle clone; refused while it holds anything not pushed
 #
 # The fleet's project ledger (every copy on every machine; YAML in hodd/identity/project-copies/; bin/records/project_copies.py):
 #   projects.sh scan [--fleet|--seat a,b] [--sizes]   # find every repository under the known roots and record it
@@ -109,6 +111,8 @@ PY
     [ -n "$id" ] || die "kit update needs a project id" "projects.sh list" 2
     clone="$(resolve "$id")" || die "no clone of $id on this seat" "projects.sh add <url>"
     bash "$ROOT/bin/collab/standardise.sh" --apply "$clone" "$@" | tail -3 ;;
+  clone|evict)
+    exec python3 "$ROOT/bin/records/project_clone.py" "$cmd" "$@" ;;
   reap)
     id="${1:-}"; shift || true; apply=0; [ "${1:-}" = --apply ] && apply=1
     [ -n "$id" ] || die "reap needs a project id" "projects.sh reap <id> [--apply]" 2

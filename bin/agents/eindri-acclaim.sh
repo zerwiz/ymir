@@ -44,6 +44,8 @@
 #   test: bin/agents/tests/test_acclaim_evidence.sh
 # end card
 set -u
+# the gh this door calls reaches whichever forge serves the repository (bin/forge/forge-lib.sh)
+_fl="$(dirname "${BASH_SOURCE[0]}")/../forge/forge-lib.sh"; [ -r "$_fl" ] && . "$_fl"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="${BROKK_ROOT_OVERRIDE:-$(CDPATH='' cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do [ "$PWD" = / ] && break; cd ..; done; pwd)}"
 
@@ -129,7 +131,7 @@ weigh_evidence() {
     printf '\n%d. `%s` — exit %s\n\n```\n%s\n```\n' "$n" "$cmd" "$rc" "$(printf '%s\n' "$out" | tail -n 30)" >>"$shelf"
     [ "$rc" = 0 ] || UNPROVEN_WHY="${UNPROVEN_WHY:+$UNPROVEN_WHY; }evidence $n exited $rc ($cmd)"
   done
-  pr="$(printf '%s' "$LINE" | grep -oE 'https://github\.com/[^[:space:]]+/pull/[0-9]+' | head -1)"
+  pr="$(printf '%s' "$LINE" | grep -oE 'https?://[^[:space:]]+/pulls?/[0-9]+' | head -1)"
   [ "${VEIL_PR_CHECKS:-on}" = off ] && pr=""
   if [ -n "$pr" ]; then
     if command -v gh >/dev/null 2>&1; then
@@ -153,7 +155,7 @@ weigh_evidence() {
   # word. The ward reads the body now; a refusal makes this act unproven, with the ward's own line, so the worker
   # edits the body before it is done. VEIL_PR_IDENTITY=off skips it; VEIL_PR_IDENTITY_DOOR names a stand-in.
   local idpr idn iddoor idrepo
-  idpr="$(printf '%s' "$LINE" | grep -oE 'https://github\.com/[^[:space:]]+/pull/[0-9]+' | head -1)"
+  idpr="$(printf '%s' "$LINE" | grep -oE 'https?://[^[:space:]]+/pulls?/[0-9]+' | head -1)"
   iddoor="${VEIL_PR_IDENTITY_DOOR:-$repo/bin/gates/guards/pr-identity-guard.sh}"
   if [ -n "$idpr" ] && [ "${VEIL_PR_IDENTITY:-on}" != off ] && [ -f "$iddoor" ]; then
     idn="${idpr##*/}"
@@ -162,7 +164,7 @@ weigh_evidence() {
     # same-numbered pull request of this repository was judged instead, or an empty body for one that does
     # not exist — and the shelf said "clean" about a body the ward never read. GH_REPO carries the
     # owner/repo out of the URL, and an unread pull request is "not checked", never clean.
-    idrepo="$(printf '%s' "$idpr" | sed -n 's#https://github\.com/\([^/]*\)/\([^/]*\)/pull/[0-9].*#\1/\2#p' | head -1)"
+    idrepo="$(printf '%s' "$idpr" | sed -nE 's#^https?://[^/]+/([^/]+/[^/]+)/pulls?/[0-9].*#\1#p' | head -1)"
     if [ -n "$idrepo" ]; then
       out="$(cd "$repo" && GH_REPO="$idrepo" timeout 60 bash "$iddoor" "$idn" 2>&1)"; rc=$?
     else
@@ -233,7 +235,7 @@ if [ -n "$TERMINAL" ] && [ -n "$LINE" ]; then
       # The line may already name the pull request (the worker wrote it in). That url IS the PR: taking
       # it keeps the close honest instead of clearing it, which left the act with no evidence and ended
       # it unproven (rc 5) though the line carried a real pull request (judge of #1052).
-      PR="$(printf '%s' "$LINE" | grep -oE 'https://github\.com/[^[:space:]]+/pull/[0-9]+' | head -1)"
+      PR="$(printf '%s' "$LINE" | grep -oE 'https?://[^[:space:]]+/pulls?/[0-9]+' | head -1)"
       if [ -z "$PR" ] && command -v gh >/dev/null 2>&1; then
         _pr_repo="$(find_repo)"; _pr_branch="$(git -C "${_pr_repo:-.}" branch --show-current 2>/dev/null)"
         [ -n "$_pr_branch" ] && PR="$(cd "${_pr_repo:-.}" && timeout 30 gh pr list --head "$_pr_branch" --state all --json url -q '.[0].url' 2>/dev/null | head -1)"
@@ -242,8 +244,8 @@ if [ -n "$TERMINAL" ] && [ -n "$LINE" ]; then
     fi
     case "$PR" in
       '') ;;
-      https://github.com/*/pull/[0-9]*) ;;
-      *) printf 'error: --pr wants https://github.com/<owner>/<repo>/pull/<n> or auto (got %s)\n' "$PR" >&2; exit 2 ;;
+      http*://*/*/*/pull/[0-9]*|http*://*/*/*/pulls/[0-9]*) ;;
+      *) printf 'error: --pr wants a pull request URL (https://<forge>/<owner>/<repo>/pull(s)/<n>) or auto (got %s)\n' "$PR" >&2; exit 2 ;;
     esac
     if [ -n "$PR" ]; then
       printf '%s' "$LINE" | grep -qF "$PR" || LINE="$LINE — $PR"
@@ -255,7 +257,7 @@ if [ -n "$TERMINAL" ] && [ -n "$LINE" ]; then
   # fault is invisible — the errand simply never reviews. So a shipping errand whose
   # done line names no pull request is refused HERE, where the worker still exists to
   # fix it, rather than discovered later by a sweep.
-  if [ "$TERMINAL" = "done" ] && ! printf '%s' "$LINE" | grep -qE 'https://github\.com/[^[:space:]]+/pull/[0-9]+'; then
+  if [ "$TERMINAL" = "done" ] && ! printf '%s' "$LINE" | grep -qE 'https?://[^[:space:]]+/pulls?/[0-9]+'; then
     # The spawn records its meta in <repo>/state; the home's state may be a different dir — read both.
     mode="$(sed -n 's/^mode=//p' "$STATE/$AGENT.meta" "$ROOT/state/$AGENT.meta" 2>/dev/null | head -1)"
     case "${mode:-}" in
