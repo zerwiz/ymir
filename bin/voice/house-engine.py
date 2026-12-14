@@ -18,6 +18,10 @@ An engine whose handlers have changed shape runs untaught, and says so.
 # end card
 from __future__ import annotations
 
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print("house-engine.py — the speech-to-speech engine, taught the house's words (bin/voice/house_names.py).")
+    raise SystemExit(0)
 import os
 import sys
 
