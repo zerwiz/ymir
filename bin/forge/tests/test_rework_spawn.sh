@@ -42,6 +42,8 @@ run() { PATH="$T/bin:$PATH" GH_HEAD_FILE="$T/head" SPAWN_LOG="$T/log" BROKK_STAT
   bash "$ROOT/bin/forge/rework-spawn.sh" "$@" --repo o/r >"$T/out" 2>&1; }
 HOST="$(hostname -s 2>/dev/null || uname -n)"
 
+# the seat's figures come from the home's agents.yaml; an empty one here keeps the live home out of the test
+export YMIR_AGENTS_YAML="$T/agents.yaml"; : >"$YMIR_AGENTS_YAML"
 # usage: a missing or non-numeric pull request is refused before anything is read
 run; ok "no PR is usage (2)" '[ $? = 2 ]'
 run "7;x"; ok "a non-numeric PR is usage (2)" '[ $? = 2 ]'
@@ -170,5 +172,18 @@ ok "the brief tells the worker not to wait for CI" 'grep -q "Do not wait for CI"
 ok "the brief asks the class fixed, not the line" 'grep -q "Fix the class, not the line" "$T/data/rework-7-6666666/brief.md"'
 ok "the brief names the wards to run, as a command" 'grep -q "bash bin/gates/guards.sh --base origin/main" "$T/data/rework-7-6666666/brief.md"'
 
+# P-0119: the rework smith runs on the harness and model the home names for sindri, not a hard-coded pi
+fresh_case() { rm -rf "$T/state/.rework" "$T/state/breaker" "$T/state"/rework-* "$T/data"/rework-7-*; : >"$T/log"; rm -f "$T/state/eindri-reports"/*; printf '%s' "$HEAD1" >"$T/head"; }
+fresh_case; verdict "$HEAD1"
+printf 'agents:\n  sindri: { model: opus, harness: claude }\n' >"$YMIR_AGENTS_YAML"
+run 7; ok "the configured harness and model seat the rework" 'grep -q -- "--harness claude --model opus" "$T/log"'
+: >"$YMIR_AGENTS_YAML"
+# P-0108: a judge seated from an errand's own done files <errand>-review.md, not pr-<owner>--<repo>-<n>-review
+fresh_case; verdict "$HEAD1"; mv "$T/state/eindri-reports/pr-o--r-7-review.md" "$T/state/eindri-reports/plan9-freshness-review.md"
+run 7; rc=$?; ok "an errand-named review is found by its judged head" '[ $rc = 0 ] && [ "$(grep -c . "$T/log")" = 1 ]'
+# P-0044: the items handed in by the caller are enough when no report stands on this shelf (a cross-repo judge)
+fresh_case
+YMIR_REWORK_ITEMS="1. fix the other repo" run 7; rc=$?
+ok "handed items seat a rework with no report" '[ $rc = 0 ] && grep -q "fix the other repo" "$T/data/rework-7-1111111/brief.md"'
 printf 'rework-spawn: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
