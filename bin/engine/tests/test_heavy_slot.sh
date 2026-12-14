@@ -19,6 +19,7 @@
 # Everything runs against a temporary state directory: the real machine-wide lock is never taken,
 # nothing is built, and nothing outside the temp dir is written.
 set -uo pipefail
+export YMIR_GOVERNOR=off   # the machine's strain is the governor's own test (bin/fleet/tests/test_room_governor.sh)
 SLOT="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)/bin/heavy-slot.sh"
 pass=0; fail=0
 t() { local name=$1; shift; if "$@"; then printf '  ok   %s\n' "$name"; pass=$((pass+1)); else printf '  FAIL %s\n' "$name"; fail=$((fail+1)); fi; }

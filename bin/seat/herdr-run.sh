@@ -19,6 +19,7 @@
 #
 # Usage:
 #   bin/seat/herdr-run.sh available                      # can we use herdr right now?
+#   bin/seat/herdr-run.sh seat-available                 # can an Eindri be seated from here (in a pane, or on the running server)?
 #   bin/seat/herdr-run.sh worth-a-smith "<errand>"       # is this an errand at all?
 #   bin/seat/herdr-run.sh eindri [NAME] [--role R | --role-guess R] [--kind K] [--model M] [--space]
 #       [--sender "<origin>"] -- "<task>"      who is answered (default: this session; bin/agents/sender.sh)
@@ -87,6 +88,29 @@ can_use_herdr() {
   return 0
 }
 
+# An Eindri may also be seated from OUTSIDE a pane (2026-12-13, Bilskirnir): a hall that runs as a systemd service is
+# never inside a pane, so HERDR_ENV is never set there, yet the herdr server answers on the same machine. Refusing it
+# meant no worker could ever be sent out from Bilskirnir ("no herdr session — cannot seat an Eindri"). Only the
+# `eindri` verb takes this road: `run` keeps running a step inline when it is not in a pane, so a scheduled job never
+# grows a tab. YMIR_HERDR_OUTSIDE=0 keeps the old in-pane-only rule.
+can_seat_eindri() {
+  can_use_herdr && return 0
+  [ "${YMIR_HERDR_PANES:-1}" = "1" ] || return 1
+  [ "${YMIR_HERDR_OUTSIDE:-1}" = "1" ] || return 1
+  have herdr || have hdr || return 1
+  herdr_server_answers
+}
+
+herdr_server_answers() {
+  hdr status --json 2>/dev/null | python3 -c '
+import json,sys
+try:
+    s=(json.load(sys.stdin).get("server") or {})
+    sys.exit(0 if s.get("running") and s.get("compatible", True) else 1)
+except Exception:
+    sys.exit(1)' 2>/dev/null
+}
+
 current_pane() {
   printf '%s' "${HERDR_PANE_ID:-}"
 }
@@ -95,6 +119,22 @@ current_pane() {
 # the pane we sit in names it, else the injected workspace id.
 home_workspace() {
   [ -n "${HERDR_WORKSPACE_ID:-}" ] && { printf '%s' "$HERDR_WORKSPACE_ID"; return 0; }
+  if [ "${HERDR_ENV:-}" != "1" ]; then
+    # Outside a pane there is no "current" pane to read: seat in the workspace the home names
+    # (YMIR_HERDR_WORKSPACE, a label or an id), else the arm's ("arm"), where the helm sees its workers;
+    # none found prints nothing and herdr takes its own default.
+    hdr workspace list 2>/dev/null | python3 -c '
+import json,sys
+want=sys.argv[1]
+try:
+    ws=((json.load(sys.stdin).get("result") or {}).get("workspaces") or [])
+    for w in ws:
+        if want in (w.get("label"), w.get("workspace_id")):
+            print(w.get("workspace_id") or ""); break
+except Exception:
+    pass' "${YMIR_HERDR_WORKSPACE:-arm}" 2>/dev/null
+    return 0
+  fi
   hdr pane current 2>/dev/null | python3 -c '
 import json,sys
 try:
@@ -350,6 +390,18 @@ case "$ACTION" in
       printf 'herdr-run[1]{herdr,reason}:\n  "no","%s"\n' "${reason:-unknown}"
     fi
     exit 0 ;;
+  seat-available)
+    # can an Eindri be seated from here, and in which workspace (the `eindri` verb's own test)
+    if can_seat_eindri; then
+      printf 'herdr-run[1]{seat,inside,workspace}:\n  "yes","%s","%s"\n' "$([ "${HERDR_ENV:-}" = 1 ] && echo pane || echo outside)" "$(home_workspace)"
+    else
+      reason="not inside herdr (HERDR_ENV unset) and no herdr server answers"
+      [ "${YMIR_HERDR_OUTSIDE:-1}" != "1" ] && reason="not inside herdr (HERDR_ENV unset; YMIR_HERDR_OUTSIDE=0)"
+      [ "${YMIR_HERDR_PANES:-1}" != "1" ] && reason="YMIR_HERDR_PANES=0"
+      have herdr || have hdr || reason="herdr binary absent"
+      printf 'herdr-run[1]{seat,reason}:\n  "no","%s"\n' "$reason"
+    fi
+    exit 0 ;;
   worth-a-smith)
     worth_a_smith "${*:-}"; exit $? ;;
   run)
@@ -438,7 +490,7 @@ $_coretext"
       unset _coretext
     fi
     unset _core _corelib
-    if ! can_use_herdr; then
+    if ! can_seat_eindri; then
       printf 'error: no herdr session — cannot seat an Eindri\nhelp: inside herdr, or use bin/agents/einherjar-spawn.sh\n' >&2
       exit 1
     fi

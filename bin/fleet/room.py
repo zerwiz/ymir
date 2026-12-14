@@ -1,0 +1,452 @@
+#!/usr/bin/env python3
+"""room.py — the fleet's room, the governor's verdict and the status board (plan 419 parts 6, 7 and 8).
+
+Called by bin/fleet/room.sh and bin/fleet/governor.sh, which resolve the home and pass it in. Verbs:
+
+  here   [--json]                  this machine's room, measured now, with its budget and verdict
+  fleet  [--json] [--fresh]        every fleet machine, measured over its road (cached 60 s), the silent ones named
+  check  [--heavy] [--json]        the governor: exit 0 room, 3 hold (with the reasons and a machine that has room),
+                                   4 not measured (the caller goes on, warned)
+  board  [--json] [--fresh]        the fleet board: every machine's room and every claim with its progress
+
+THE FLEET is every machine in the home's registry (hodd/data/fleet.json) that has a builder budget
+(`hosts.<host>.builders`) and a road (`ssh`, or `user` and `tailnet`), and this machine. A machine joins the board
+the day its budget is recorded; no machine name is written in this file.
+
+THE VERDICT. A machine HOLDS new work when any one is true (each limit is the registry's
+`hosts.<host>.governor.<name>`, else the env YMIR_GOV_<NAME>, else the default below; a heavy job uses the
+heavy column):
+
+  name            default   heavy    what it reads
+  load_per_core   1.25      1.00     the 5-minute load divided by the cores
+  temp_c          90        88       the hottest CPU sensor
+  mem_avail_pct   10        15       memory available, as a share of all memory
+  swap_used_pct   60        75       swap in use, as a share of all swap (swap lags: memory free is the heavy
+                                     job's real signal, so its swap line is looser, not stricter)
+  workers         budget    -        Cloudroom threads + Ymir workers against hosts.<host>.builders (a heavy
+                                     job is judged on the machine's strain, not on the worker count)
+
+A limit nobody measured is not judged, and says so; an unmeasured machine is "unknown", never "room".
+"""
+import calendar
+import concurrent.futures
+import hashlib
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+# --help is answered before anything runs, by every entry script (bin/gates/help-line.py)
+if __name__ == "__main__" and sys.argv[1:2] in (["-h"], ["--help"]):
+    print(__doc__)
+    raise SystemExit(0)
+
+HERE_DIR = Path(__file__).resolve().parent
+MEASURE = HERE_DIR / "room_measure.py"
+LIMITS = {  # name: (default, heavy)
+    "load_per_core": (1.25, 1.00),
+    "temp_c": (90.0, 88.0),
+    "mem_avail_pct": (10.0, 15.0),
+    "swap_used_pct": (60.0, 75.0),
+}
+CACHE_TTL = int(os.environ.get("YMIR_ROOM_CACHE_SECONDS", "60"))
+SSH_TIMEOUT = int(os.environ.get("YMIR_ROOM_SSH_TIMEOUT", "15"))
+
+
+def this_host():
+    return os.environ.get("YMIR_ROOM_HOST") or socket.gethostname().split(".")[0].lower()
+
+
+def registry(home):
+    path = os.environ.get("YMIR_FLEET_REGISTRY") or os.path.join(home, "hodd", "data", "fleet.json")
+    try:
+        return json.load(open(path)).get("hosts") or {}
+    except (OSError, ValueError):
+        return {}
+
+
+def budget_of(row):
+    v = (row or {}).get("builders")
+    if isinstance(v, bool) or not isinstance(v, int) or v < 1:
+        return None
+    return v
+
+
+def road_of(row):
+    if row.get("ssh"):
+        return row["ssh"]
+    if row.get("user") and row.get("tailnet"):
+        return f"{row['user']}@{row['tailnet']}"
+    return None
+
+
+def fleet_hosts(hosts, me):
+    names = [h for h, row in hosts.items() if isinstance(row, dict) and budget_of(row) and road_of(row)]
+    if me not in names:
+        names.append(me)
+    return sorted(names)
+
+
+# ── measuring ────────────────────────────────────────────────────────────────
+def measure_here():
+    fixture = os.environ.get("YMIR_ROOM_FIXTURE")  # tests: a measurement read from a file, never /proc
+    if fixture:
+        doc = json.load(open(fixture))
+        return doc if "cores" in doc else doc.get(this_host())  # a map of machines: this one, or None (unmeasured)
+    r = subprocess.run([sys.executable, "-I", str(MEASURE)], capture_output=True, text=True, timeout=30)
+    return json.loads(r.stdout)
+
+
+def measure_far(host, road):
+    fixture = os.environ.get("YMIR_ROOM_FIXTURE")
+    if fixture:
+        doc = json.load(open(fixture))
+        if host in doc:
+            return doc[host], None
+        return None, "no answer (not in the fixture)"
+    try:
+        r = subprocess.run(
+            ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=6", road, "python3", "-I", "-"],
+            stdin=open(MEASURE), capture_output=True, text=True, timeout=SSH_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return None, f"no answer in {SSH_TIMEOUT}s"
+    except OSError as e:
+        return None, f"ssh could not run ({e})"
+    if r.returncode != 0:
+        err = (r.stderr.strip().splitlines() or ["exit %d" % r.returncode])[-1][:160]
+        return None, f"no answer ({err})"
+    try:
+        return json.loads(r.stdout), None
+    except ValueError:
+        return None, "answered, but not with a measurement"
+
+
+# ── judging ──────────────────────────────────────────────────────────────────
+def limit(row, name, heavy):
+    base = LIMITS[name][1 if heavy else 0]
+    gov = (row or {}).get("governor") or {}
+    key = name + ("_heavy" if heavy else "")
+    if isinstance(gov.get(key), (int, float)):
+        return float(gov[key])
+    env = os.environ.get("YMIR_GOV_" + key.upper())
+    if env:
+        try:
+            return float(env)
+        except ValueError:
+            pass
+    return base
+
+
+def workers_of(m):
+    """The workers the budget counts: Cloudroom threads and Ymir workers. A person's own session and the helm
+    ("other") are listed and cost load and memory, which the other limits read, but they are not workers."""
+    k = ((m or {}).get("agents") or {}).get("by_kind")
+    if k is None:
+        return None
+    return k.get("cloudroom", 0) + k.get("ymir", 0)
+
+
+def judge(m, row, heavy=False):
+    """→ (state, reasons, unmeasured). state: room | hold | unknown."""
+    if not m:
+        return "unknown", [], ["the machine"]
+    reasons, unmeasured = [], []
+    cores = m.get("cores") or 0
+    load = (m.get("load") or {}).get("5m")
+    if cores and load is not None:
+        lim = limit(row, "load_per_core", heavy)
+        if load / cores >= lim:
+            reasons.append(f"load {load:.1f} on {cores} cores (limit {lim * cores:.0f})")
+    else:
+        unmeasured.append("load")
+    t = m.get("temp_c")
+    if t is not None:
+        lim = limit(row, "temp_c", heavy)
+        if t >= lim:
+            reasons.append(f"CPU at {t:.0f} °C (limit {lim:.0f} °C)")
+    else:
+        unmeasured.append("heat")
+    mem = m.get("memory") or {}
+    if mem.get("available_pct") is not None:
+        lim = limit(row, "mem_avail_pct", heavy)
+        if mem["available_pct"] < lim:
+            reasons.append(f"memory {mem['available_mb'] / 1024:.1f} GB free of {mem['total_mb'] / 1024:.0f} GB "
+                           f"({mem['available_pct']:.0f} %, limit {lim:.0f} %)")
+    else:
+        unmeasured.append("memory")
+    sw = m.get("swap") or {}
+    if sw.get("used_pct") is not None:
+        lim = limit(row, "swap_used_pct", heavy)
+        if sw.get("total_mb") and sw["used_pct"] >= lim:
+            reasons.append(f"swap {sw['used_pct']:.0f} % full (limit {lim:.0f} %)")
+    budget = budget_of(row)
+    workers = workers_of(m)
+    if not heavy and budget and workers is not None and workers >= budget:
+        k = (m.get("agents") or {}).get("by_kind") or {}
+        reasons.append(f"{workers} workers running, budget {budget} "
+                       f"({k.get('cloudroom', 0)} Cloudroom threads, {k.get('ymir', 0)} Ymir workers)")
+    if reasons:
+        return "hold", reasons, unmeasured
+    return "room", [], unmeasured
+
+
+def card(host, m, err, row, me):
+    budget = budget_of(row)
+    agents = (m or {}).get("agents") or {}
+    state, reasons, unmeasured = judge(m, row)
+    hstate, hreasons, _ = judge(m, row, heavy=True)
+    if err:
+        state, hstate = "unknown", "unknown"
+    out = {
+        "host": host,
+        "here": host == me,
+        "reachable": m is not None,
+        "error": err,
+        "state": state,
+        "reasons": reasons,
+        "heavy_state": hstate,
+        "heavy_reasons": hreasons,
+        "unmeasured": unmeasured,
+        "budget": budget,
+        "budget_source": f"hosts.{host}.builders" if budget else "no budget recorded",
+        "agents_total": agents.get("total"),
+        "workers": workers_of(m),
+        "slots_left": (budget - workers_of(m)) if budget and workers_of(m) is not None else None,
+    }
+    if m:
+        for k in ("measured_at", "cores", "load", "temp_c", "memory", "swap", "disk", "gpus", "agents"):
+            out[k] = m.get(k)
+    return out
+
+
+def cache_path(home, kind):
+    base = os.environ.get("XDG_RUNTIME_DIR") or os.environ.get("TMPDIR") or "/tmp"
+    tag = hashlib.sha1(home.encode()).hexdigest()[:10]  # keyed by the home: a test's fake home never meets the fleet's
+    return os.path.join(base, f"ymir-room-{kind}.{os.getuid()}.{tag}.json")
+
+
+def fleet(home, fresh=False):
+    me = this_host()
+    cp = cache_path(home, "fleet")
+    if not fresh and CACHE_TTL > 0 and not os.environ.get("YMIR_ROOM_FIXTURE"):
+        try:
+            st = os.stat(cp)
+            if st.st_uid == os.getuid() and time.time() - st.st_mtime < CACHE_TTL:
+                return json.load(open(cp))
+        except (OSError, ValueError):
+            pass
+    hosts = registry(home)
+    names = fleet_hosts(hosts, me)
+
+    def one(h):
+        row = hosts.get(h) or {}
+        if h == me:
+            try:
+                return card(h, measure_here(), None, row, me)
+            except Exception as e:  # noqa: BLE001 — a measurement that fails is named, never raised
+                return card(h, None, f"this machine could not be measured ({e})", row, me)
+        m, err = measure_far(h, road_of(row))
+        return card(h, m, err, row, me)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(names))) as ex:
+        cards = list(ex.map(one, names))
+    doc = {"generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "from": me, "machines": cards,
+           "limits": {k: {"default": v[0], "heavy": v[1]} for k, v in LIMITS.items()}}
+    if not os.environ.get("YMIR_ROOM_FIXTURE"):
+        try:
+            tmp = cp + f".{os.getpid()}"
+            with open(tmp, "w") as fh:
+                json.dump(doc, fh)
+            os.replace(tmp, cp)
+        except OSError:
+            pass
+    return doc
+
+
+def best_elsewhere(doc, me, heavy=False):
+    key = "heavy_state" if heavy else "state"
+    pick = [c for c in doc["machines"] if c["host"] != me and c[key] == "room"]
+    pick.sort(key=lambda c: (-(c["slots_left"] if c["slots_left"] is not None else 0),
+                             ((c.get("load") or {}).get("5m") or 0) / (c.get("cores") or 1)))
+    return pick[0] if pick else None
+
+
+# ── claims (the board's second half) ─────────────────────────────────────────
+def claims(home):
+    root = Path(home) / "state" / "claims"
+    stale = int(os.environ.get("CLAIM_STALE_SECONDS", "7200"))
+    keep_done = int(os.environ.get("YMIR_BOARD_DONE_HOURS", "24")) * 3600
+    now = time.time()
+    out = []
+    hidden = [0]
+    if not root.is_dir():
+        return out, 0
+    for f in sorted(root.glob("*/*")):
+        if not f.is_file():
+            continue
+        kv = {}
+        try:
+            for line in f.read_text(errors="replace").splitlines():
+                k, sep, v = line.partition("=")
+                if sep:
+                    kv.setdefault(k, v)
+        except OSError:
+            continue
+        st = kv.get("state", "")
+
+        def ts(s):
+            try:
+                return calendar.timegm(time.strptime(s, "%Y-%m-%dT%H:%M:%SZ"))
+            except (ValueError, TypeError):
+                return 0
+
+        hb = ts(kv.get("heartbeat"))
+        updated = max(hb, ts(kv.get("updated")), ts(kv.get("finished")), ts(kv.get("released")))
+        if st == "held":
+            state = "stale" if now - max(hb, ts(kv.get("updated"))) > stale else "held"
+            if state == "stale" and now - updated > keep_done:
+                hidden[0] += 1  # silent for a day: counted, not listed (a claim nobody released is not work in hand)
+                continue
+        elif st == "done":
+            state = "done"
+            if now - updated > keep_done:
+                continue
+        elif st == "released":
+            state = "released"
+            if now - updated > keep_done:
+                continue
+        else:
+            continue  # an open job piece nobody holds is the job board's, not this one
+        out.append({
+            "key": kv.get("key"), "role": kv.get("role"), "state": state, "seat": kv.get("seat"),
+            "machine": kv.get("machine") or (kv.get("seat") or "").split(":")[0] or None,
+            "errand": kv.get("errand"), "agent": kv.get("agent"), "thread": kv.get("thread"),
+            "project": kv.get("project"), "repo": kv.get("repo"), "branch": kv.get("branch"),
+            "task": kv.get("task"), "progress": kv.get("progress"), "pct": kv.get("pct"),
+            "waiting": kv.get("waiting"), "pr": kv.get("pr"), "started": kv.get("started"),
+            "heartbeat": kv.get("heartbeat"), "updated": kv.get("updated"), "finished": kv.get("finished"),
+            "age_s": int(now - updated) if updated else None,
+        })
+    order = {"held": 0, "stale": 1, "done": 2, "released": 3}
+    out.sort(key=lambda c: (order.get(c["state"], 9), c["age_s"] if c["age_s"] is not None else 1e9))
+    return out, hidden[0]
+
+
+# ── printing ─────────────────────────────────────────────────────────────────
+def q(v):
+    return '"' + str("" if v is None else v).replace('"', "'") + '"'
+
+
+def gb(mb):
+    return "?" if mb is None else f"{mb / 1024:.1f}"
+
+
+def toon_machines(cards):
+    print(f"room[{len(cards)}]{{host,state,cores,load5,temp_c,mem_free_gb,swap_used_pct,gpu,agents,budget,slots_left}}:")
+    for c in cards:
+        if not c["reachable"]:
+            print(f"  {q(c['host'])},\"unknown\",,,,,,,,{q(c['budget'])},")
+            continue
+        g = c.get("gpus") or []
+        gpu = "; ".join(f"{x.get('use_pct')}% {gb(x.get('mem_used_mb'))}/{gb(x.get('mem_total_mb'))} GB"
+                        + (f" {x['temp_c']:.0f}°C" if x.get("temp_c") is not None else "") for x in g) or "none"
+        k = (c.get("agents") or {}).get("by_kind") or {}
+        ag = f"{c['workers']} workers ({k.get('cloudroom', 0)} cloudroom, {k.get('ymir', 0)} ymir) + {k.get('other', 0)} other"
+        print("  " + ",".join(q(x) for x in (
+            c["host"], c["state"], c["cores"], (c.get("load") or {}).get("5m"), c.get("temp_c"),
+            gb((c.get("memory") or {}).get("available_mb")), (c.get("swap") or {}).get("used_pct"), gpu, ag,
+            c["budget"] if c["budget"] else "unset", c["slots_left"] if c["slots_left"] is not None else "-")))
+    for c in cards:
+        if c["error"]:
+            print(f"silent,{c['host']},{c['error']}")
+        for r in c["reasons"]:
+            print(f"hold,{c['host']},{r}")
+        if c["reachable"] and not c["budget"]:
+            print(f"detail,{c['host']},no builder budget recorded (hosts.{c['host']}.builders), so agents are counted, not judged")
+
+
+def main(argv):
+    if len(argv) < 2:
+        print(__doc__)
+        return 2
+    home, verb, args = argv[0], argv[1], argv[2:]
+    js, fresh, heavy = "--json" in args, "--fresh" in args, "--heavy" in args
+    me = this_host()
+    hosts = registry(home)
+
+    if verb == "here":
+        c = card(me, measure_here(), None, hosts.get(me) or {}, me)
+        if js:
+            print(json.dumps(c))
+        else:
+            toon_machines([c])
+        return 0
+
+    if verb == "fleet":
+        doc = fleet(home, fresh)
+        if js:
+            print(json.dumps(doc))
+        else:
+            toon_machines(doc["machines"])
+        return 0
+
+    if verb == "board":
+        doc = fleet(home, fresh)
+        doc["claims"], doc["stale_hidden"] = claims(home)
+        if js:
+            print(json.dumps(doc))
+        else:
+            toon_machines(doc["machines"])
+            cl = doc["claims"]
+            if doc["stale_hidden"]:
+                print(f"detail,{doc['stale_hidden']} claim(s) silent for over a day are counted, not listed")
+            print(f"board[{len(cl)}]{{key,state,machine,agent,progress,pct,waiting,pr}}:")
+            for c in cl:
+                print("  " + ",".join(q(c[k]) for k in ("key", "state", "machine", "agent", "progress", "pct",
+                                                         "waiting", "pr")))
+        return 0
+
+    if verb == "check":
+        row = hosts.get(me) or {}
+        try:
+            m = measure_here()
+        except Exception as e:  # noqa: BLE001
+            m = None
+            print(f"governor: this machine could not be measured ({e})", file=sys.stderr)
+        state, reasons, unmeasured = judge(m, row, heavy)
+        what = "heavy job" if heavy else "worker"
+        result = {"host": me, "kind": what, "state": state, "reasons": reasons, "unmeasured": unmeasured,
+                  "budget": budget_of(row), "agents": ((m or {}).get("agents") or {}).get("total"), "workers": workers_of(m)}
+        if state == "hold":
+            alt = best_elsewhere(fleet(home), me, heavy)
+            result["elsewhere"] = alt["host"] if alt else None
+            result["elsewhere_slots"] = alt["slots_left"] if alt else None
+        if js:
+            print(json.dumps(result))
+        else:
+            print(f"governor[1]{{host,kind,state,workers,agents,budget}}:")
+            print("  " + ",".join(q(x) for x in (me, what, state, result["workers"], result["agents"],
+                                                 result["budget"] or "unset")))
+            for r in reasons:
+                print(f"hold,{r}")
+            if state == "hold":
+                if result.get("elsewhere"):
+                    print(f"elsewhere,{result['elsewhere']},has room"
+                          + (f" ({result['elsewhere_slots']} slot(s) left)" if result["elsewhere_slots"] is not None else ""))
+                else:
+                    print("elsewhere,none,no fleet machine has room now; wait for one to cool")
+            if unmeasured and state != "unknown":
+                print(f"detail,not measured here: {', '.join(unmeasured)}")
+            if state == "unknown":
+                print("detail,this machine could not be measured; nothing was judged")
+        return {"room": 0, "hold": 3}.get(state, 4)
+
+    print(f"room: unknown verb {verb} (here | fleet | check | board)", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
