@@ -212,7 +212,7 @@ units:
     roles: all
     description: "trouble-panel — disk, guardian, pin, unpushed work, questions, errands, Hyprland, tells, commit loops"
     workdir: "."
-    exec: "/usr/bin/env bash bin/ward/trouble.sh check --notify"
+    exec: "/usr/bin/env bash bin/ward/trouble.sh check --notify --report"
     timer: { description: "trouble-panel — every 5 minutes", boot: 4min, every: 5min, accuracy: 30s }
 
   # 2026-12-03: the machine says it is drowning before it is asked — fork rate, load, swap, a process hot for
