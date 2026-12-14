@@ -51,6 +51,36 @@ out="$(YMIR_VOICE_CONFIRM_TTL_S=-1 call bash '{"confirm":true}')"
 has "$out" "too old" "an old yes does not count"
 [ ! -e "$M.c" ] && ok "the expired command never ran" || bad "the expired command ran"
 
+# ── one yes covers the errand ───────────────────────────────────────────────
+call bash "{\"command\":\"echo 1 >>$M.e\",\"errand\":\"tidy the notes\"}" >/dev/null
+out="$(call bash '{"confirm":true,"errand":"tidy the notes"}')"
+has "$out" "tidy-the-notes" "the yes names the errand it covers"
+out="$(call bash "{\"command\":\"echo 2 >>$M.e\",\"errand\":\"tidy the notes\"}")"
+[ "$(wc -l <"$M.e")" = 2 ] && ok "a follow-on step of the errand runs without asking" || bad "the follow-on asked again" "$out"
+out="$(call bash "{\"command\":\"echo 3 >>$M.e\",\"errand\":\"tidy-the-notes\",\"confirm\":true}")"
+[ "$(wc -l <"$M.e")" = 3 ] && ok "a new step that still says confirm runs" || bad "a confirmed follow-on did not run" "$out"
+out="$(call bash "{\"command\":\"echo 1 >>$M.e\",\"errand\":\"tidy the notes\",\"confirm\":true}")"
+[ "$(wc -l <"$M.e")" = 3 ] && ok "a late second confirm of the asked command does not run it again" || bad "it ran twice" "$out"
+out="$(call edit "{\"path\":\"$M.f\",\"content\":\"x\",\"errand\":\"tidy the notes\"}")"
+[ -e "$M.f" ] && ok "the same yes covers another hand of the errand" || bad "edit asked again" "$out"
+out="$(call bash "{\"command\":\"touch $M.g\",\"errand\":\"something else\"}")"
+has "$out" "wait for a spoken yes" "a new errand asks once"
+out="$(call bash "{\"command\":\"touch $M.g\"}")"
+has "$out" "wait for a spoken yes" "a call that names no errand asks"
+out="$(call bash '{"command":"git push --force","errand":"tidy the notes"}')"
+has "$out" "Refused" "a closed door stays closed under a yes"
+out="$(YMIR_VOICE_GRANT_TTL_S=-1 call bash "{\"command\":\"touch $M.h\",\"errand\":\"tidy the notes\"}")"
+[ ! -e "$M.h" ] && ok "the yes ends with its time window" || bad "an expired yes ran" "$out"
+
+# two confirms at once: held at the lock together, then only one takes the question
+call bash "{\"command\":\"echo once >>$M.i\"}" >/dev/null
+( flock 9; sleep 3 ) 9>"$STATE/voice/yes.lock" &
+sleep 0.3
+call bash '{"confirm":true}' >"$T/c1" & call bash '{"confirm":true}' >"$T/c2" &
+wait
+[ "$(wc -l <"$M.i" 2>/dev/null)" = 1 ] && ok "two confirms at once run the command once" \
+  || bad "two confirms did not run exactly once" "$(cat "$T/c1" "$T/c2")"
+
 # ── the fresh answer ─────────────────────────────────────────────────────────
 old=$(( $(date +%s) - 86400 * 18 ))
 printf '{"ts":%s,"from":"holder","text":"the old note"}\n{"ts":%s,"from":"Nanna","text":"hold: the counsellor takes the helm"}\n' \
