@@ -753,7 +753,10 @@ f_harness()   { [ -x "$SCRIPT_DIR/../seat/valknut-load.sh" ] && "$SCRIPT_DIR/../
 # The pi door must be what `pi` resolves to (2026-11-12): a hand-started pi that bypasses it loads two
 # extension homes and refuses all of them. A host with no pi is healthy. Eir mends it by seating the
 # installer's PATH block (the operator's shell picks it up at its next login).
-_pidoor_dst() { printf '%s' "${YMIR_PI_DOOR:-$HOME/.pi/agent/bin/pi}"; }
+# The override has its OWN name (2026-12-14): it was YMIR_PI_DOOR, the very variable the door exports as its verdict
+# (`pass`) into every pi it starts, so Eir run from inside a pi compared `pi` with the path "pass" and called the
+# door broken. YMIR_PI_DOOR stays the door's mark (read by _pirun_rows below); YMIR_PI_DOOR_BIN moves the path.
+_pidoor_dst() { printf '%s' "${YMIR_PI_DOOR_BIN:-$HOME/.pi/agent/bin/pi}"; }
 # The operator's shell is the judge, not Eir's own PATH: Eir runs from a timer or a non-interactive ssh, which
 # never reads ~/.bashrc, so it called the door "not first" on both machines while their shells already had it
 # first (plan 275, 2026-11-12). Its own PATH passing is enough; else an interactive shell is asked.
