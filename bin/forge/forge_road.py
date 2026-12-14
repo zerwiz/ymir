@@ -32,8 +32,8 @@ $YMIR_HOME/config/forges.yaml (YMIR_FORGES overrides the path):
       aliases: [forge-ssh]                 # optional ssh host aliases that mean this host
       owners: []                           # optional: owners whose slug-only calls belong here
 
-For a call that names only owner/repo: the checkout's own origin when it is that repository, then the
-project registry's git{host,owner,repo}, then a forge's `owners`. Anything else is GitHub.
+For a call that names only owner/repo: the checkout's own origin when it is that repository, then a
+forge's `owners`, then the project registry's git{host,owner,repo}. Anything else is GitHub.
 No forges.yaml, no change: every call is GitHub's.
 Exit: gh's own codes · 1 on a refusal or an API error · 8 `pr checks` pending · 2 usage.
 """
@@ -121,14 +121,12 @@ def host_of_slug(slug: str) -> str:
     host, mine = origin()
     if host and mine.lower() == slug.lower():
         return host
-    host = registry_host(slug)
-    if host:
-        return host
+    # a forge's `owners` is the operator's explicit switch, so it outranks a registry row not yet moved
     owner = slug.split("/")[0].lower()
     for f in forges():
         if owner in (str(o).lower() for o in f.get("owners") or []):
             return f["host"]
-    return GITHUB
+    return registry_host(slug) or GITHUB
 
 
 def resolve(args: list[str]) -> tuple[str, str]:
@@ -170,7 +168,7 @@ class Forge:
     def __init__(self, conf: dict, slug: str):
         self.conf, self.slug = conf, slug
         self.host = str(conf["host"])
-        self.web = str(conf.get("api") or f"https://{self.host}").rstrip("/")
+        self.web = str(conf.get("api") or f"https://{self.host}").rstrip("/").removesuffix("/api/v1")
         self._token = None
 
     def tea_token(self) -> str:

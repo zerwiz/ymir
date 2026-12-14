@@ -144,6 +144,17 @@ class Road(unittest.TestCase):
             r = self.gh(*args, cwd=self.forge_repo if "-R" in args else self.github_repo)
             self.assertEqual(r.stdout, "a change\n", r.stderr)
 
+    def test_owners_switch_a_slug_before_the_registry_moves(self):
+        t = Path(self.tmp.name)
+        (t / "home/hodd/identity").mkdir(parents=True)
+        (t / "home/hodd/identity/projects.yaml").write_text(
+            "projects:\n  - git: {host: github.com, owner: acme, repo: widget}\n")
+        args = ("pr", "view", "1", "-R", SLUG, "--json", "number", "-q", ".number")
+        self.assertIn("real-gh", self.gh(*args, cwd=self.github_repo).stdout)
+        conf = t / "home/config/forges.yaml"
+        conf.write_text(conf.read_text() + "    owners: [acme]\n")
+        self.assertEqual(self.gh(*args, cwd=self.github_repo).stdout.strip(), "1")
+
     def test_list_comment_and_checks(self):
         r = self.gh("pr", "list", "--state", "open", "--author", "@me", "--json", "number", "-q", ".[].number")
         self.assertEqual(r.stdout.strip(), "1", r.stderr)
