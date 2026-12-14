@@ -237,6 +237,26 @@ out="$(chill "$TMP/c-after.json")"
   || bad "closed errand" "$first $left $out"
 rm -f "$YMIR_CHILL_STATE"
 
+# the road a real close takes: an errand id and its worktree. The entry is named by the cwd's basename, here a folder
+# below the worktree and never the errand id, so only the worktree match can find it. Another errand's entry stays.
+mkdir -p "$TMP/.yggdrasil/errand-x/sub" "$TMP/.yggdrasil/errand-x2"
+pushd "$TMP/.yggdrasil/errand-x/sub" >/dev/null; worker; popd >/dev/null; EH=$H; EW=$W
+pushd "$TMP/.yggdrasil/errand-x2" >/dev/null; worker; popd >/dev/null; NH=$H; NW=$W; sleep 0.2
+kill -STOP "$EW" "$NW"
+python3 - "$YMIR_CHILL_STATE" "$EH" "$EW" "$(start_of "$EW")" "$NH" "$NW" "$(start_of "$NW")" <<'PY'
+import json, sys
+f, eh, ew, es, nh, nw, ns = sys.argv[1:]
+json.dump({"paused": [{"pid": int(eh), "name": "sub", "pids": [[int(ew), int(es)]]},
+                      {"pid": int(nh), "name": "errand-x2", "pids": [[int(nw), int(ns)]]}]}, open(f, "w"))
+PY
+bash "$GOV" chill forget errand-x "$TMP/.yggdrasil/errand-x" >/dev/null 2>&1; sleep 0.2
+left="$(state_of "$EW")"
+{ [ -z "$left" ] || [ "$left" = Z ]; } && [ "$(state_of "$NW")" = T ] \
+  && python3 -c 'import json,sys; assert [e["name"] for e in json.load(open(sys.argv[1]))["paused"]] == ["errand-x2"]' "$YMIR_CHILL_STATE" \
+  && ok "forget with an errand id and its worktree drops that entry and kills its work, and no other errand's" \
+  || bad "forget by worktree" "$left $(state_of "$NW") $(cat "$YMIR_CHILL_STATE")"
+kill -CONT "$NW"; rm -f "$YMIR_CHILL_STATE"
+
 # memory that pausing cannot free: the pause is still lifted when it is overdue, and not taken back at once
 python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["alpha"]["memory"].update(available_mb=800, available_pct=5); json.dump(d, open(sys.argv[2], "w"))' \
   "$TMP/c-cool.json" "$TMP/c-mem.json"
