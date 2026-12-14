@@ -31,9 +31,11 @@
 | soak-sampler.sh | soak-sampler.sh — the leak ledger: one row per house service and per E | tested+named | keep (a human or a cron row must run it) |
 | test_box_ledger.sh | test_box_ledger.sh — the memory ledger and its four signals (plan 409  | tested | keep (a human or a cron row must run it) |
 | test_box_watch.sh | test_box_watch.sh — the box watch names the culprit, says it once, and | tested | keep (a human or a cron row must run it) |
+| test_browserkill_install.sh | test_browserkill_install.sh — the tracer unit the installer writes is  | tested | keep (a human or a cron row must run it) |
 | test_browserkill_note.sh | test_browserkill_note.sh — plan 271 piece 5: a planted scope stop is n | tested | keep (a human or a cron row must run it) |
 | test_contracts.sh | test_contracts.sh — plan 350 F: the behaviour contracts. | tested | keep (a human or a cron row must run it) |
 | test_garmr_identity_named.sh | test_garmr_identity_named.sh — a CRITICAL must name what changed, or i | tested | keep (a human or a cron row must run it) |
+| test_house_probe.sh | test_house_probe.sh — plan 337: the probe finds a full btrfs, a stray  | tested | keep (a human or a cron row must run it) |
 | test_malware_check.sh | test_malware_check.sh — the malware check finds what is planted, says  | tested | keep (a human or a cron row must run it) |
 | test_restart_storm.sh | test_restart_storm.sh — the storm ward's proof, with no real fault (pl | tested | keep (a human or a cron row must run it) |
 | test_security_view.sh | test_security_view.sh — the security scan is a view: it reads the ward | tested | keep (a human or a cron row must run it) |

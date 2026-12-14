@@ -170,6 +170,11 @@
 # holds, never a running errand's folder); the helm is woken when inode use is still over 80% afterwards.
 @hourly:23 bin/time/nornir-job-tmp-sweep.sh
 
+# The house containers (plan 337): every 15 minutes an owned container that is unhealthy or DNS-broken is restarted
+# (once an hour); nightly the exited containers marked reapable and older than a day are removed. Never a volume.
+@every:15 bin/ward/house-mend.py mend
+03:40 bin/ward/house-mend.py reap
+
 # every N minutes, aligned to the hour — the finest cadence Nornir offers (2026-11-13)
 @heart @every:5 bin/time/nornir-job-snotra-autojoin.sh
 

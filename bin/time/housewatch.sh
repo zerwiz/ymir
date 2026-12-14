@@ -134,5 +134,23 @@ else
   printf '  "hound","SKIP","no heartbeat yet"\n'
 fi
 
+# ── the disk and the containers (plan 337): one probe, two rows ──────────────
+for part in disk containers; do
+  checked=$((checked + 1))
+  found="$(python3 "$ROOT/bin/ward/house_probe.py" --only "$part" --json 2>/dev/null)"
+  note="$(printf '%s' "${found:-[]}" | python3 -c '
+import json, sys
+bad = [r for r in json.load(sys.stdin) if r["severity"] != "INFO"]
+print("; ".join("%s %s" % (r["kind"], r["target"]) for r in bad[:4]).replace(chr(34), chr(39)))' 2>/dev/null)"
+  if [ -z "$found" ]; then
+    printf '  "%s","SKIP","the house probe did not answer"\n' "$part"
+  elif [ -z "$note" ]; then
+    printf '  "%s","ok","nothing found"\n' "$part"
+  else
+    printf '  "%s","FAIL","%s"\n' "$part" "$note"; fails=$((fails + 1))
+    say "$part" HIGH "the house's $part need a look: $note"
+  fi
+done
+
 printf 'housewatch{checked,failed}:"%s","%s"\n' "$checked" "$fails"
 [ "$fails" -eq 0 ] || exit 1
