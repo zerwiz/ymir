@@ -37,3 +37,7 @@ Set them under `house:` in your home's `config/guardian.yaml`. The defaults are 
 ## What you need
 
 Docker for the container checks. Without it, only the disk is measured.
+
+## CHANGE LOG
+
+- 2026-12-14 — written with the probe (plan 337).
