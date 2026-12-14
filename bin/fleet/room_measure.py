@@ -33,6 +33,7 @@ PROC = os.environ.get("ROOM_PROC", "/proc")
 SYS = os.environ.get("ROOM_SYS", "/sys")
 HARNESS = {"claude", "codex", "pi", "opencode", "grok", "kimi", "hermes"}
 SAMPLE = float(os.environ.get("ROOM_SAMPLE_S", "0.5"))  # the CPU sample that says who is at heavy work
+SWAP_WINDOW = float(os.environ.get("ROOM_SWAP_WINDOW_S", "1"))  # the least time the swap traffic is measured over
 CPU_CHIPS = ("k10temp", "coretemp", "zenpower", "cpu_thermal", "acpitz", "soc_thermal")
 # A turbo CPU swings 30 °C within seconds, so heat is judged on a short window of samples, never on one reading.
 HEAT_WINDOW_S = 60
@@ -85,6 +86,22 @@ def meminfo():
     elif swap["total_mb"] == 0:
         swap["used_pct"] = 0.0
     return mem, swap
+
+
+def swap_counters():
+    """→ (pages swapped in, pages swapped out) since boot, or None."""
+    kv = dict(line.split()[:2] for line in (read(os.path.join(PROC, "vmstat"), "") or "").splitlines() if " " in line)
+    try:
+        return int(kv["pswpin"]), int(kv["pswpout"])
+    except (KeyError, ValueError):
+        return None
+
+
+def swap_rates(before, after, seconds):
+    """→ {in_pages_s, out_pages_s}; empty when the counters could not be read (not measured, never zero)."""
+    if not before or not after or seconds <= 0:
+        return {}
+    return {k: round(max(0, b - a) / seconds, 1) for k, a, b in zip(("in_pages_s", "out_pages_s"), before, after)}
 
 
 def cpu_temp():
@@ -324,6 +341,12 @@ def chill():
 
 def main():
     mem, swap = meminfo()
+    before, start = swap_counters(), time.monotonic()
+    who = agents()  # it samples the CPU over SAMPLE seconds: the swap window runs alongside
+    time.sleep(max(0.0, SWAP_WINDOW - (time.monotonic() - start)))
+    rates = swap_rates(before, swap_counters(), time.monotonic() - start)
+    if swap is not None:
+        swap.update(rates)
     now_c = cpu_temp()
     doc = {
         "host": socket.gethostname().split(".")[0].lower(),
@@ -336,7 +359,7 @@ def main():
         "swap": swap,
         "disk": disk(),
         "gpus": gpus(),
-        "agents": agents(),
+        "agents": who,
         "chill": chill(),
     }
     json.dump(doc, sys.stdout, separators=(",", ":"))
