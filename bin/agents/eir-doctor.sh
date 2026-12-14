@@ -168,7 +168,7 @@ surface_detail_skip() {
 }
 
 # Each surface: `s_<name>` = healthy? (exit 0), `f_<name>` = the repair.
-SURFACES=(floors seatpaths hooks renewal packaging herdr a2abridge agentroad hermes snotra voice council sessrumnir bilskirnir apps hnoss shells graphics well memory mail unitdrift mcp browser huginn harness pidoor pirun claudehooks opencode arm armpin runtimepin roddhelm lock gates gatepack migrations hoard autoboot vault vaultkeys ward seats seatreap models nornir)
+SURFACES=(floors seatpaths hooks renewal packaging herdr a2abridge agentroad hermes snotra voice council sessrumnir bilskirnir apps hnoss shells graphics well memory mail unitdrift mcp browser huginn harness pidoor pirun claudehooks opencode arm armpin runtimepin roddhelm lock gates gatepack migrations hoard autoboot vault vaultkeys projects ward seats seatreap models nornir)
 
 # ── the register (plan 278): config/surfaces.yaml names the surfaces, their roles and their risk class ──
 # The array above is the FALLBACK, kept until every seat carries the register. Without the register every
@@ -485,6 +485,16 @@ s_vaultkeys() {
   [ -r "$h/hodd/secrets/platform.env.age" ] || return 0
   "$r" --check --quiet >/dev/null 2>&1
 }
+# ── the project registry (plan 345.4). No registry is a clean pass; a forge that does not answer (exit 3)
+# is not a finding. The rows are the operator's: never mended here.
+s_projects() {
+  local h; h=""; ymir_home_root h 2>/dev/null || return 0
+  [ -r "$h/hodd/identity/projects.yaml" ] || return 0
+  "$SCRIPT_DIR/../records/project.sh" --audit --quiet >/dev/null 2>&1 || return 1
+  "$SCRIPT_DIR/../records/project.sh" --github >/dev/null 2>&1
+  [ $? != 1 ]
+}
+
 # ── Gná — the mail desk (:8494, plan 193 §14) ────────────────────────────────
 # Three named truths, and none of them may masquerade as another:
 #   ok            the desk answers /health AND declares an account
@@ -1206,6 +1216,7 @@ detail() { # <name> -> the command that prints one short fact
     council)   printf '%s\n' "door_reason $SCRIPT_DIR/../pi/logretta-ensure.sh status" ;;
     vault)     printf '%s\n' "door_reason $SCRIPT_DIR/../vault/hnitbjorg-ensure.sh status" ;;
     vaultkeys) printf '%s\n' "$SCRIPT_DIR/../vault/vault-relock.sh --check 2>&1 | grep -E '\"(opens|identity|declared|undeclared|plain-text tracked|legacy key tracked)\"' | sed -E 's/^ *\"([^\"]*)\",\"([^\"]*)\".*/\\1: \\2/' | paste -sd';' - | cut -c1-240" ;;
+    projects)  printf '%s\n' "$SCRIPT_DIR/../records/project.sh --audit --quiet; $SCRIPT_DIR/../records/project.sh --github 2>/dev/null | grep '^  - ' | head -3 | tr -d '\"' | paste -sd';' -" ;;
     ward)      printf '%s\n' "door_reason $SCRIPT_DIR/../ward/security-audit.sh check" ;;
     hermes)    printf '%s\n' "have hermes && echo present || echo absent" ;;
     sessrumnir)printf '%s\n' "[ -d $APP_SESSRUMNIR/out ] && echo built || echo 'not built'" ;;
