@@ -61,6 +61,7 @@ Read this once. It is the ground the errand stands on; the errand itself follows
 | a model the machine actually serves | `bin/model/catalog.sh` |
 | the fix notes, by component | `bin/gates/fixes.sh list` |
 | what the house already learned | `bin/records/mimir.sh recall "<what you are about to do>"` |
+| anything to look up on the web — ask Huginn first; a kept answer is reused before a new fetch | `ymir_research` (MCP) |
 
 ## Laws to keep in view
 
