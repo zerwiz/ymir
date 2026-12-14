@@ -1,4 +1,4 @@
-## vault · unversioned · 2026-12-14 — the home door asks git once, not once per file
+## home · unversioned · 2026-12-14 — the home door asks git once, not once per file
 
 ### Why
 
@@ -14,9 +14,8 @@ same as before. On the same seat the refresh now takes 1.2 s and `claim.sh show`
 
 ### Test
 
-`tests/core/test_homedoor.py`: a refresh over 300 held files makes under 40 git calls (the old code made 2,730).
-`tests/test_claims_ledger.sh`: one release among 300 claims takes under 5 s.
+`tests/core/test_homedoor.py`: a refresh over 300 held files makes under 40 git calls (the old code made 2,730, so the test fails on it).
 
 ### Files
 
-`ymir/homedoor/client.py`, `ymir/homedoor/common.py`, `tests/core/test_homedoor.py`, `tests/test_claims_ledger.sh`
+`ymir/homedoor/client.py`, `ymir/homedoor/common.py`, `tests/core/test_homedoor.py`
