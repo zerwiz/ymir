@@ -8,24 +8,29 @@
   says that commit must not land.
 - `test_dispatch_outside_pane.sh` went red after the merge, because main's governor (#1149) refuses to seat on a held
   machine.
+- Its `eindri-start.sh` block (a forced `HERDR_ENV=1` and `--tab`) repeated #1150, which already seats a dispatch from
+  outside a pane, and did it worse: the tab went to the operator's focused workspace and `YMIR_HERDR_OUTSIDE=0` was
+  bypassed (the judge, round 2).
 
 ### What
 - Merged origin/main. The skill and its README row are main's newer text.
 - Dropped the duplicate catalogue entry and the `--print-arm` change. `saga-session-start.sh` is main's version.
 - The test sets `YMIR_GOVERNOR=off` like its other fixture switches.
-- The comment in `eindri-start.sh` now names units and cron as its callers. A Cloudroom thread sends a Cloudroom child.
+- `eindri-start.sh` is main's: no launcher change lands. The test now drives #1150's road (server status, the `arm`
+  workspace, no `pane current`, `YMIR_HERDR_OUTSIDE=0` refused).
 - #1168 carried a subset of this batch and was closed as a duplicate.
 
 ### Files
-- `bin/agents/eindri-start.sh`, `bin/agents/tests/test_dispatch_outside_pane.sh`
+- `bin/agents/tests/test_dispatch_outside_pane.sh`
 - `docs/fixes/agents/2026-12-13-dispatch-from-outside-a-pane-and-the-gna-skill.md` (CHANGE LOG line)
 - `docs/features/_catalogue/entries/02-144-the-judges-tripwire.md` (removed, a duplicate of 02-145)
 - `docs/fixes/agents/2026-12-14-the-gather-batch-lands-only-what-main-lacks.md`
 
 ### Verified
-`bash bin/agents/tests/test_dispatch_outside_pane.sh`: every case ok (it was red on the merged tree before the switch).
-`bash -n bin/agents/eindri-start.sh` passes.
+`bash bin/agents/tests/test_dispatch_outside_pane.sh`: 6 ok on main's launcher; 3 fail with the dropped block.
 
 ## CHANGE LOG
 
 - **2026-12-14** — opened (the heart's PR loop).
+- **2026-12-14** — the judge's items on `3a6a43c8e`: the `eindri-start.sh` block is dropped, and What, Files and
+  Verified say what lands.

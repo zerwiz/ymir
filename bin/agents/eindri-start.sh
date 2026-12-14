@@ -40,7 +40,7 @@
 #   item 10): review and research write nothing but their own report (bin/agents/mode-guard.sh says what each allows).
 #   --claim <key>    claim one more task key before seating (task:<slug>, pr:…, plan:…, branch:…); a key another
 #                    agent holds refuses the start (bin/agents/claim.sh). Repeatable.
-#   THE GOVERNOR (plan 419): a machine past its budget, load, heat, memory or swap refuses the seat, exit 3,
+#   THE GOVERNOR (plan 419): a machine without measured headroom (cores, heat, memory, swap) refuses the seat, exit 3,
 #   and names a machine with room (bin/fleet/governor.sh). YMIR_GOVERNOR=off overrides it once.
 #   eindri-start.sh --version
 
@@ -375,8 +375,8 @@ if [ "$DRY" = 1 ]; then
   exit 0
 fi
 
-# 2f'. THE GOVERNOR BEFORE ANYTHING IS MADE (plan 419 part 7). A machine past its builder budget, its load, its
-#     heat, its memory or its swap holds new workers, counting Cloudroom threads too (bin/fleet/governor.sh). A held
+# 2f'. THE GOVERNOR BEFORE ANYTHING IS MADE (plan 419 part 7). A machine without measured headroom (free cores,
+#     heat, memory, swap) holds new workers; the worker count never does (bin/fleet/governor.sh). A held
 #     machine refuses the seat and names one with room; YMIR_GOVERNOR=off skips it for one start, printed and logged.
 #     A machine that cannot be measured is not refused (the governor says so).
 if [ "$DRY" = 0 ] && [ -x "$SCRIPT_DIR/../fleet/governor.sh" ]; then
@@ -501,18 +501,6 @@ HERDR_INSTALLED=0; command -v herdr >/dev/null 2>&1 && [ "${YMIR_HERDR_PANES:-1}
 # the launcher's own pane (the child gets its own; the [from …] stamp depends on it).
 [ -n "${HERDR_SOCKET_PATH:-}" ] || { _hs="${XDG_CONFIG_HOME:-$HOME/.config}/herdr/herdr.sock"; [ -S "$_hs" ] && export HERDR_SOCKET_PATH="$_hs"; }
 unset HERDR_PANE_ID HERDR_TAB_ID
-# A DISPATCHER OUTSIDE A PANE (2026-12-13): a unit or a cron has no HERDR_ENV, though the herdr
-# server runs and answers on its socket. herdr-run's eindri verb gates on HERDR_ENV ("is this shell inside herdr?"),
-# so every such dispatch died "no herdr session" while herdr stood. The gate here is the server answering (as in
-# einherjar-spawn.sh and src/ymir_runtime/backend.py), and the flag is set for the child only when it does. Outside
-# a pane, `herdr pane current` names the FOCUSED pane — the operator's — so a pane split would land beside whatever
-# he is looking at: such a seat is a tab (or the space asked for), never a split. (A Cloudroom thread sends a
-# Cloudroom child instead: .agents/skills/gna-arm-eindri-dispatch/SKILL.md.)
-if [ "$HERDR_INSTALLED" = 1 ] && [ "${HERDR_ENV:-}" != 1 ] && herdr workspace list >/dev/null 2>&1; then
-  export HERDR_ENV=1
-  [ "$SEAT" = "--space" ] || SEAT="--tab"
-  printf 'eindri-start: dispatched from outside a herdr pane — the server answers, seating in a %s\n' "${SEAT#--}" >&2
-fi
 SEAT_NAME="${TASK_ID:-$LABEL}"
 herdr_err="$STATE/eindri-briefs/$SEAT_NAME.herdr-seat.err"; mkdir -p "$STATE/eindri-briefs"
 if [ -x "$SCRIPT_DIR/../seat/herdr-run.sh" ] && [ "$HERDR_INSTALLED" = 1 ]; then
