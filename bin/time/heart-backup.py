@@ -24,7 +24,7 @@ Settings: <home>/config/heart-backup.yaml (or $YMIR_HEART_BACKUP_CONFIG). Nothin
   dest: ~/backups/heart       # storage that is always there, never a removable drive
   keep_daily: 14
   keep_weekly: 8
-  paths: [Documents/ymirhome, work]
+  paths: [work, apps]
   sqlite: [.someapp/*.db]     # copied with SQLite's own backup, never mid-write; kept under _sqlite/
 """
 import datetime, os, shlex, shutil, sqlite3, subprocess, sys, tempfile
@@ -51,11 +51,20 @@ def die(msg, code=1):
     sys.exit(code)
 
 
+def settings_dir():
+    """The home's settings folder, from the one resolver (bin/vault/hoard-lib.sh), never guessed."""
+    lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'vault', 'hoard-lib.sh')
+    p = subprocess.run(['bash', '-c', '. "$1"; d=""; hoard_settings_dir d; printf %s "$d"', '_', lib],
+                       capture_output=True, text=True)
+    if p.returncode != 0 or not p.stdout:
+        die('no home is seated: set $YMIR_HEART_BACKUP_CONFIG or install the home')
+    return p.stdout
+
+
 def config():
     path = os.environ.get('YMIR_HEART_BACKUP_CONFIG')
     if not path:
-        home = os.environ.get('YMIR_HOME') or os.path.expanduser('~/Documents/ymirhome')
-        path = os.path.join(home, 'config', 'heart-backup.yaml')
+        path = os.path.join(settings_dir(), 'heart-backup.yaml')
     if not os.path.isfile(path):
         return {}
     try:

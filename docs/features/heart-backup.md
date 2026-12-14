@@ -5,7 +5,7 @@
 `bin/time/heart-backup.py` runs on a machine that is always there. It pulls the folders of another machine over
 ssh into one dated folder per night. Unchanged files are hard links, so a night costs only what changed.
 
-It is **off** until the home's `config/heart-backup.yaml` says `enabled: true`.
+It is **off** until `<home>/config/heart-backup.yaml` says `enabled: true`.
 
 ## Commands
 
@@ -25,7 +25,7 @@ root: "~"
 dest: ~/backups/heart
 keep_daily: 14
 keep_weekly: 8
-paths: [Documents/ymirhome, work]
+paths: [work, apps]
 sqlite: [.someapp/*.db]
 ```
 
