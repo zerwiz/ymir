@@ -28,20 +28,21 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[55]{file,does,kind,verdict,disposition,callers,lines,state,help}:
-  "10-nightly-renewal.sh","The nightly renewal ran, and finished, on this machine: Gróa's unit is not failed, and Eir's last night is recent","tool","wired","keep",0,25,"unproven","stamped"
+bin[57]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+  "10-nightly-renewal.sh","The nightly renewal ran, and finished, on this machine: Gróa's unit is not failed, and Eir's last night is recent","tool","wired","keep",1,28,"unproven","stamped"
   "20-house-units.sh","No user unit of the house sits `failed`.","tool","wired","keep",0,10,"unproven","stamped"
   "30-review-once-per-head.sh","The review watcher hands one head to review once.","tool","wired","keep",1,41,"unproven","stamped"
   "40-arm-receipts.sh","A report handed to the arm gets its RECEIVED (plan 350 B): none waits past VEIL_RED_S (600) seconds.","tool","wired","keep",0,19,"unproven","stamped"
   "50-well-recall.sh","A recall from the well returns episodes (plan 350 E): the well is not merely running, it answers.","tool","wired","keep",0,11,"unproven","stamped"
   "box-watch.py","'''box-watch.py — the box watch: the machine says it is drowning before it is asked (2026-12-03).","tool","wired","keep",4,411,"unproven","own"
-  "box_ledger.py","'''box_ledger.py — the memory ledger and its four signals, read by box-watch (plan 409 §4.1–4.2, 2026-12-11).","tool","wired","keep",2,566,"unproven","own"
+  "box_ledger.py","'''box_ledger.py — the memory ledger and its four signals, read by box-watch (plan 409 §4.1–4.2, 2026-12-11).","tool","wired","keep",2,559,"unproven","own"
   "brain.py","'''brain.py — the hound's judgement: read findings, apply the rules, speak, record.","tool","tested","keep",1,250,"tested","own"
-  "browserkill-install.sh","browserkill-install.sh — seat the kill tracer and its GPU note (plan 152 / 271).","tool","wired","keep",0,47,"unproven","stamped"
+  "browserkill-install.sh","browserkill-install.sh — seat the kill tracer and its GPU note (plan 152 / 271).","tool","wired","keep",1,70,"unproven","stamped"
   "browserkill-note.sh","browserkill-note.sh — at every browser/Discord death, write down the GPU's side of it (plan 271 piece 5).","tool","wired","keep",2,35,"unproven","stamped"
-  "browserkill.bt","/* plan 242 + 0002 phase 1 (2026-11-11): NAME THE SENDER.","data","wired","keep",4,75,"-","-"
+  "browserkill.bt","/* plan 242 + 0002 phase 1 (2026-11-11): NAME THE SENDER.","data","wired","keep",5,87,"-","-"
   "common.py","'''common.py — the one resolver for Garmr's settings and paths (Rule 07).","tool","wired","migrate → src/ymir_runtime/sessions/common.py",3,223,"unproven","-"
   "contracts.sh","contracts.sh — is every system BEHAVING as it should, today, on this machine?","tool","wired","keep",3,113,"unproven","own"
+  "desk_switch.py","'''desk_switch.py — what the operator switched off at the desk, read one way by every ward (plan 404).","tool","wired","keep",3,114,"unproven","own"
   "door-token.sh","door-token.sh — the record doors' tokens, one per seat: issue, rotate, revoke, list, emit (plan 194).","tool","tested","keep",4,4,"tested","forwards"
   "door_ward.py","'''door_ward.py - the token ward in front of the record doors (plan 194, move 2).","tool","wired","keep",5,606,"unproven","own"
   "escalate.py","'''escalate.py — the severity ladder (plan 98 §'the severity ladder').","tool","tested","keep",1,224,"tested","own"
@@ -61,15 +62,16 @@ bin[55]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "restart-storm.sh","restart-storm.sh — the ward that stops a unit spinning on its own face (plan 286 P4).","tool","wired","keep",2,520,"unproven","own"
   "rules.py","'''rules.py — the judgement, deterministic and first (plan 98 §4.2).","tool","wired","keep",0,114,"unproven","-"
   "scanlib.py","'''scanlib.py — what the three scans share (plan 259 §15.8): the home, the seat, one finding's shape, the fleet road.","tool","wired","keep",0,153,"unproven","-"
-  "security-audit.sh","security-audit.sh — Vörðr's eyes: WHAT IS THIS MACHINE ACTUALLY EXPOSING?","tool","tested","keep",7,463,"tested","own"
+  "security-audit.sh","security-audit.sh — Vörðr's eyes: WHAT IS THIS MACHINE ACTUALLY EXPOSING?","tool","tested","keep",7,467,"tested","own"
   "security-view.py","defaults-guard: prose-only — $YMIR_HOME appears here only in help, messages or fixtures; nothing here resolves the home","tool","tested","keep",1,302,"tested","own"
   "services-register.sh","services-register.sh — is the register of doors READ, or is it prose?","tool","wired","keep",2,173,"unproven","own"
   "soak-sampler.sh","soak-sampler.sh — the leak ledger: one row per house service and per Electron app, every five","tool","wired","keep",3,645,"unproven","own"
-  "test_box_ledger.sh","test_box_ledger.sh — the memory ledger and its four signals (plan 409 §4.1–4.2, 2026-12-11).","tool","wired","keep",2,277,"unproven","-"
+  "test_box_ledger.sh","test_box_ledger.sh — the memory ledger and its four signals (plan 409 §4.1–4.2, 2026-12-11).","tool","wired","keep",3,289,"unproven","-"
   "test_box_watch.sh","test_box_watch.sh — the box watch names the culprit, says it once, and never kills (2026-12-03).","tool","wired","keep",2,84,"unproven","-"
+  "test_browserkill_install.sh","test_browserkill_install.sh — the tracer unit the installer writes is restarted daily and capped.","tool","wired","keep",0,14,"unproven","-"
   "test_browserkill_note.sh","test_browserkill_note.sh — plan 271 piece 5: a planted scope stop is named, with the GPU's side.","tool","wired","keep",0,27,"unproven","-"
-  "test_contracts.sh","test_contracts.sh — plan 350 F: the behaviour contracts.","tool","wired","keep",1,44,"unproven","-"
-  "test_door_ward.py","'''The record doors refuse a request without a bearer token (plan 194).","tool","wired","keep",1,345,"unproven","-"
+  "test_contracts.sh","test_contracts.sh — plan 350 F: the behaviour contracts.","tool","wired","keep",1,53,"unproven","-"
+  "test_door_ward.py","'''The record doors refuse a request without a bearer token (plan 194).","tool","wired","keep",1,372,"unproven","-"
   "test_garmr_identity_named.sh","test_garmr_identity_named.sh — a CRITICAL must name what changed, or it is not a CRITICAL.","tool","wired","keep",1,40,"unproven","-"
   "test_malware_check.sh","test_malware_check.sh — the malware check finds what is planted, says how to look closer, and touches nothing.","tool","wired","keep",2,92,"unproven","-"
   "test_restart_storm.sh","test_restart_storm.sh — the storm ward's proof, with no real fault (plan 286 P4).","tool","wired","keep",0,183,"unproven","-"
@@ -85,8 +87,8 @@ bin[55]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "ward-answer.sh","ward-answer.sh — answer a ward decision.","tool","wired","keep",0,82,"unproven","own"
   "ward-ask.sh","ward-ask.sh — Vörðr reports, then ASKS.","tool","wired","keep",1,82,"unproven","own"
 
-**Tally.** verdict: wired=45, tested=10
+**Tally.** verdict: wired=47, tested=10
 
-**Tally.** disposition: keep=54, migrate → src/ymir_runtime/sessions/common.py=1
+**Tally.** disposition: keep=56, migrate → src/ymir_runtime/sessions/common.py=1
 
-**Tally.** state: unproven=43, tested=10, -=2
+**Tally.** state: unproven=45, tested=10, -=2

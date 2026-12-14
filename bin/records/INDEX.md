@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[91]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[92]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "agents-status.sh","agents-status.sh — which agents are running, where, on what work, and which are idle.","tool","wired","keep",1,50,"unproven","stamped"
   "audit-apply.sh","audit-apply.sh — turn an audit into work, in one door.","tool","wired","keep",0,98,"no-caller","stamped"
   "behind.sh","behind.sh — the arithmetic of being behind: opened/closed this week, net, stale-30d, unbuilt phases.","tool","wired","keep",0,48,"no-caller","stamped"
@@ -90,7 +90,8 @@ bin[91]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "snotra-what.sh","snotra-what.sh — Snotra's own voice: what the ear is doing, said in one sentence.","tool","wired","keep",1,640,"unproven","own"
   "test_comms.py","'''The proofs plan 261 asks for: the record, the owed list, the to-do proposals, the brief,","tool","wired","keep",0,513,"unproven","-"
   "test_events_seq.sh","test_events_seq.sh — the events store's session and seq (plan 395 item 14).","tool","wired","keep",0,47,"unproven","-"
-  "test_living_well.sh","test_living_well.sh — plan 350 E: the well is read before work and written after it, by the road.","tool","wired","keep",1,73,"unproven","-"
+  "test_home_state_doors.sh","test_home_state_doors.sh — vor-crew-state.sh and erindi-brief.sh read the errand's record from the","tool","wired","keep",0,41,"unproven","-"
+  "test_living_well.sh","test_living_well.sh — plan 350 E: the well is read before work and written after it, by the road.","tool","wired","keep",1,76,"unproven","-"
   "test_loop_scan.sh","test_loop_scan.sh — repeated work is found in past sessions and errands and proposed as a room (plan 259 §15.8).","tool","wired","keep",2,104,"unproven","-"
   "test_lore_audit.sh","test_lore_audit.sh — plan 350 A: the lore audit's verdicts, and the weekly watch that names a claim turned false.","tool","wired","keep",1,34,"unproven","-"
   "test_mimir_bridge_health.py","'''test_mimir_bridge_health.py — the memory health follows the serving engine, and fails closed.'''","tool","wired","keep",0,31,"unproven","-"
@@ -106,7 +107,7 @@ bin[91]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "todos.sh","todos.sh — THE task board of the house, one writer for one file.","tool","wired","keep",8,184,"unproven","own"
   "tunnels-registry.sh","tunnels-registry.sh — emit the registry's `tunnels:` block from the cloudflared configs that actually exist.","tool","wired","keep",0,72,"no-caller","stamped"
   "tunnels-status.sh","tunnels-status.sh — every public name this machine publishes, whether its tunnel is up, and whether its upstream answers.","tool","wired","keep",2,46,"unproven","stamped"
-  "vor-crew-state.sh","vor-crew-state.sh - deterministic read of an Eindri worker's CURRENT state.","tool","wired","keep",2,127,"unproven","stamped"
+  "vor-crew-state.sh","vor-crew-state.sh - deterministic read of an Eindri worker's CURRENT state.","tool","wired","keep",3,138,"unproven","stamped"
   "weave-features.sh","weave-features.sh — FEATURES.md is WOVEN from fragments, never hand-edited.","tool","wired","keep",8,86,"unproven","stamped"
   "weave-needed.sh","weave-needed.sh — does this commit touch anything the woven registers are built from?","tool","wired","keep",1,86,"unproven","own"
   "weave.sh","weave.sh — the dispatcher for every WOVEN document and every INDEX (Þættir, plan 174/175).","tool","wired","keep",8,103,"unproven","own"
@@ -114,15 +115,15 @@ bin[91]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "well-door.sh","well-door.sh — the hand's door to the heart's well, raised over SSH.","tool","tested","keep",1,128,"tested","own"
   "well-guard.sh","well-guard.sh — the WARD behind RULES/20-the-well-appends.md.","tool","wired","keep",4,208,"unproven","stamped"
   "well-selftest.sh","well-selftest.sh — prove a keeper can find its own memory, and only its own —","tool","wired","keep",0,80,"no-caller","stamped"
-  "well-write.sh","well-write.sh — the road writes the well, and a write is never lost (plan 350, part E; RULES/20).","tool","wired","keep",4,193,"unproven","own"
+  "well-write.sh","well-write.sh — the road writes the well, and a write is never lost (plan 350, part E; RULES/20).","tool","wired","keep",4,196,"unproven","own"
   "where.sh","where.sh — 'which book do I read before touching this path?'","tool","wired","keep",4,121,"unproven","own"
   "workspace-rag.sh","workspace-rag.sh — memory over the realm workspaces (W0038).","tool","wired","keep",0,165,"unproven","own"
   "woven_tail.py","'''woven_tail.py — a WOVEN file carries a HAND SECTION through, unchanged (RULES/06).","tool","wired","keep",4,108,"unproven","stamped"
   "wyrd-db.sh","wyrd-db.sh — the database layer (W0040).","tool","wired","keep",0,49,"unproven","own"
   "ymir-state.sh","ymir-state.sh — the DOOR to the engine's STATE module (`src/ymir_runtime/state/`).","tool","tested","keep",14,44,"tested","own"
 
-**Tally.** verdict: wired=78, tested=13
+**Tally.** verdict: wired=79, tested=13
 
-**Tally.** disposition: keep=90, migrate → src/ymir_runtime/library.py=1
+**Tally.** disposition: keep=91, migrate → src/ymir_runtime/library.py=1
 
-**Tally.** state: unproven=71, tested=13, no-caller=7
+**Tally.** state: unproven=72, tested=13, no-caller=7
