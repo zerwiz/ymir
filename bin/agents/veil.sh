@@ -21,6 +21,8 @@
 #                                    arm's own queue when the pane does not take it), settle the ones whose PR is
 #                                    already merged (or closed with no landing duty left), and mark the ones past
 #                                    VEIL_RED_S red (the trouble panel's `receipts`)
+#                                    A report older than VEIL_STALE_S (48h), or whose PRs are all merged or closed, is
+#                                    never resent or alarmed again; it stays pending. Exit 0 even with red items.
 #   veil.sh owed [--check|--read-only] [--json]
 #                                    every receipted report whose work no pull request carries yet (plan 410 A1):
 #                                    a RECEIVED is not landed. --check asks GitHub again and closes the landed ones

@@ -63,7 +63,7 @@ kprobe:cgroup_kill_write
 {
   $of = (struct kernfs_open_file *)arg0;
   printf("%s CGKILL from=%s(%d) unit=%s\n", strftime("%H:%M:%S", nsecs), comm, pid,
-    str($of->kn->parent->name));
+    str($of->kn->__parent->name));
 }
 
 /* the OOM killer sends SIGKILL from the kernel with no sender at all */

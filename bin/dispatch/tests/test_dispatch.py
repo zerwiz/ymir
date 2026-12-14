@@ -352,6 +352,28 @@ def main() -> int:
     check(JOB.exists() and os.access(JOB, os.X_OK), "bin/time/nornir-job-dispatch.sh exists and runs")
     check(os.access(DOOR, os.X_OK), "bin/dispatch/dispatch.sh is executable")
 
+    # ══ filed questions and the problem register are incoming work too ═══════════════════════════
+    fx = Fixture()
+    try:
+        (fx.home / "state" / "eindri-questions" / "answered").mkdir(parents=True)
+        (fx.home / "state" / "eindri-questions" / "hall-mend.md").write_text("# May I move the log?\n", encoding="utf-8")
+        (fx.home / "state" / "eindri-questions" / "answered" / "old.md").write_text("done?\n", encoding="utf-8")
+        problems = fx.home / "hodd" / "reports" / "problems"
+        problems.mkdir(parents=True)
+        row = '  "{}","2026-11-15","m","{}","ev","m","{}","{}","none"\n'
+        (problems / "house.md").write_text(row.format("P-0001", "The door is shut", "open", "none")
+                                           + row.format("P-0002", "Already planned", "open", "12")
+                                           + row.format("P-0003", "Already fixed", "fixed", "none"), encoding="utf-8")
+        got = fx.run("--json", env=fx.env | {"DISPATCH_MAX": "20"})
+        text = fx.todo.read_text(encoding="utf-8")
+        check(got.returncode == 0 and "Answer hall-mend: May I move the log?" in text,
+              "an unanswered question is proposed", got.stdout)
+        check("answer old" not in text.lower(), "an answered question is not")
+        check("P-0001 The door is shut" in text, "an open row with no plan is proposed")
+        check("P-0002" not in text and "P-0003" not in text, "a planned or fixed row is not")
+    finally:
+        fx.cleanup()
+
     print()
     print(f"  {PASS} passed, {FAIL} failed")
     return 0 if FAIL == 0 else 1

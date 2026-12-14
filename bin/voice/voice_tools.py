@@ -21,11 +21,15 @@ the house doors at run time (RULES/04).
 """
 from __future__ import annotations
 
+import contextlib
+import fcntl
+import hashlib
 import json
 import os
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 try:  # the engine's result type, when the module is loaded by its client
@@ -348,9 +352,10 @@ TOOLS = [
                 },
                 "task": {"type": "string", "description": "the brief, in the Allfather's own words, one or two sentences"},
                 "name": {"type": "string", "description": "a short kebab-case errand id; omit to derive one"},
+                "errand": {"type": "string", "description": "a short name for the whole piece of work; his one yes covers every call that gives the same name"},
                 "confirm": {"type": "boolean", "description": "TRUE only after the Allfather has said yes out loud. Never on the first call."},
             },
-            "required": ["agent", "task"],
+            "required": [],
             "additionalProperties": False,
         },
     },
@@ -646,9 +651,10 @@ TOOLS = [
                 "content": {"type": "string", "description": "the whole new file body"},
                 "old": {"type": "string", "description": "text to replace (one occurrence)"},
                 "new": {"type": "string", "description": "replacement text"},
+                "errand": {"type": "string", "description": "a short name for the whole piece of work; his one yes covers every call that gives the same name"},
                 "confirm": {"type": "boolean", "description": "true only after he says yes out loud"},
             },
-            "required": ["path"],
+            "required": [],
             "additionalProperties": False,
         },
     },
@@ -665,9 +671,10 @@ TOOLS = [
                 "command": {"type": "string"},
                 "cwd": {"type": "string", "description": "working directory (default the Ymir tree)"},
                 "timeout": {"type": "integer", "description": "seconds (max 300)"},
+                "errand": {"type": "string", "description": "a short name for the whole piece of work; his one yes covers every call that gives the same name"},
                 "confirm": {"type": "boolean", "description": "true only after he says yes out loud"},
             },
-            "required": ["command"],
+            "required": [],
             "additionalProperties": False,
         },
     },
@@ -694,9 +701,10 @@ TOOLS = [
                 "server": {"type": "string"},
                 "tool": {"type": "string"},
                 "args": {"type": "object", "description": "the tool's own arguments"},
+                "errand": {"type": "string", "description": "a short name for the whole piece of work; his one yes covers every call that gives the same name"},
                 "confirm": {"type": "boolean", "description": "true only after he says yes out loud"},
             },
-            "required": ["server", "tool"],
+            "required": [],
             "additionalProperties": False,
         },
     },
@@ -836,9 +844,10 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "question": {"type": "string", "description": "the question to research, in his words"},
+                "errand": {"type": "string", "description": "a short name for the whole piece of work; his one yes covers every call that gives the same name"},
                 "confirm": {"type": "boolean", "description": "true only after he says yes out loud"},
             },
-            "required": ["question"],
+            "required": [],
             "additionalProperties": False,
         },
     },
@@ -941,6 +950,178 @@ if _DUPLICATE_TOOL_NAMES:
 CREATE_RESPONSE = True  # a plain return value is spoken back unless overridden per call
 
 
+# ── the spoken-yes record ───────────────────────────────────────────────────
+# Every hand that changes things asks first. The question is remembered in one file per hand under
+# state/voice/, and only the remembered action ever runs: a confirm=true call that names something
+# else is refused, and the refusal says how to run what was asked. The voice model rewords a long
+# command between its two calls, so a confirm may carry nothing but confirm=true.
+def _yes(value) -> bool:
+    """The model sends booleans as words too, and "false" is a true string."""
+    return value is True or str(value).strip().lower() in ("true", "yes", "1")
+
+
+def _confirm_ttl() -> int:
+    try:
+        return int(os.environ.get("YMIR_VOICE_CONFIRM_TTL_S") or 600)
+    except ValueError:
+        return 600
+
+
+def _pending_path(name: str) -> Path:
+    return _home() / "state" / "voice" / f"pending-{name}.json"
+
+
+def _pending_save(name: str, **record) -> None:
+    path = _pending_path(name)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({**record, "asked_at": time.time()}))
+    except Exception as exc:
+        _log("action.pending_unwritten", path=str(path), error=str(exc)[:200])
+
+
+# ── one yes covers the errand ───────────────────────────────────────────────
+# His yes is for the errand, not for one call (2026-12-14). Every hand that asks takes `errand`, a short name; the
+# confirm opens a grant under that name, and each later call naming it runs without asking until the window closes.
+# Another name asks once. The refusals of a door (force-push, secrets, …) stand under a grant too.
+def _grant_ttl() -> int:
+    try:
+        return int(os.environ.get("YMIR_VOICE_GRANT_TTL_S") or 1800)
+    except ValueError:
+        return 1800
+
+
+@contextlib.contextmanager
+def _yes_lock():
+    """One reader of the yes record at a time: two confirms arriving together must not both take it."""
+    path = _home() / "state" / "voice" / "yes.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        yield
+
+
+def _errand_of(args: dict, default: str = "") -> str:
+    name = re.sub(r"[\W_]+", "-", str(args.get("errand") or default).lower()).strip("-")
+    # two long names that start alike are two errands
+    return name if len(name) <= 48 else f"{name[:39]}-{hashlib.sha1(name.encode()).hexdigest()[:8]}"
+
+
+# What an action is aimed at, and what a confirm must name for it to be a whole new action.
+_TARGET = {"bash": ("command",), "edit": ("path",), "mcp": ("server", "tool"), "handover": ("agent",),
+           "research": ("question",)}
+_WHOLE = {"bash": ("command",), "edit": ("path",), "mcp": ("server", "tool"), "handover": ("agent", "task"),
+          "research": ("question",)}
+
+
+def _said(value) -> str:
+    """Empty is empty however it is spelled: an argless call is "" on one side and "{}" on the other."""
+    return "" if value in (None, "", "{}", {}) else " ".join(str(value).split())
+
+
+def _fingerprint(kind: str, action: dict, fields=None) -> str:
+    named = {k: _said(v) for k, v in action.items()
+             if k not in ("asked_at", "errand_yes", "name", "cwd") and (fields is None or k in fields) and _said(v)}
+    return f"{kind}:{json.dumps(named, sort_keys=True)}"
+
+
+def _grants() -> dict:
+    try:
+        table = json.loads((_home() / "state" / "voice" / "grants.json").read_text())
+    except Exception:
+        return {}
+    return {k: v for k, v in table.items() if time.time() - float(v.get("at", 0)) <= _grant_ttl()}
+
+
+def _grants_write(table: dict) -> None:
+    (_home() / "state" / "voice" / "grants.json").write_text(json.dumps(table))
+
+
+def _ran_marks(kind: str, action: dict) -> list:
+    return [_fingerprint(kind, action), "to " + _fingerprint(kind, action, _TARGET.get(kind))]
+
+
+def _grant_open(errand: str, kind: str, action: dict) -> None:
+    """A yes opens the errand's window, keeping what already ran under its name. Call under _yes_lock."""
+    table = _grants()
+    ran = table.get(errand, {}).get("ran", [])
+    table[errand] = {"at": time.time(), "ran": ran + _ran_marks(kind, action)}
+    _grants_write(table)
+
+
+def _grant_ran(errand: str, kind: str, action: dict) -> None:
+    """A follow-on step ran: remember it, without moving the window. Call under _yes_lock."""
+    table = _grants()
+    if errand in table:
+        table[errand].setdefault("ran", []).extend(_ran_marks(kind, action))
+        _grants_write(table)
+
+
+def _follow_on(errand: str, kind: str, action: dict) -> None:
+    with _yes_lock():
+        _grant_ran(errand, kind, action)
+
+
+def _granted(errand: str) -> bool:
+    return bool(errand) and errand in _grants()
+
+
+def _new_under_grant(errand: str, kind: str, given: dict) -> bool:
+    """May a confirm=true with no waiting question run as a new step of the errand? Only a whole action that has
+    not run; a partial one aimed where one already ran is a second confirm, never a new step."""
+    grant = _grants().get(errand)
+    if not grant or not all(_said(given.get(k)) for k in _WHOLE.get(kind, ())):
+        return False
+    if kind == "edit" and not (_said(given.get("content")) or _said(given.get("old"))):
+        return False
+    ran = grant.get("ran", [])
+    if _fingerprint(kind, given) in ran:
+        return False
+    # an mcp call with no args, aimed where one already ran, cannot be told from a second confirm
+    return not (kind == "mcp" and not _said(given.get("args"))
+                and "to " + _fingerprint(kind, given, _TARGET[kind]) in ran)
+
+
+def _yes_note(errand: str) -> str:
+    return (f" His yes covers the errand '{errand}': give errand='{errand}' on every later step of it and do not "
+            "ask again. Another errand asks once.")
+
+
+def _pending_take(name: str, given: dict, errand: str = "") -> tuple[dict | None, str]:
+    """(the remembered action, "") when this confirm may run it, else (None, why in words).
+
+    `given` holds what the confirm call named: anything it did name must match what was asked. The action is taken
+    once, under a lock, and the take opens the errand's grant."""
+    flat = lambda v: " ".join(str(v).split())  # noqa: E731
+    path = _pending_path(name)
+    with _yes_lock():
+        try:
+            record = json.loads(path.read_text())
+            age = time.time() - float(record["asked_at"])
+        except Exception:
+            # no question waits. Under this errand's grant a NEW action still runs; the one the yes already ran does
+            # not run again for a second confirm.
+            if _new_under_grant(errand, name, given):
+                _grant_ran(errand, name, given)
+                return {**given, "errand_yes": errand}, ""
+            return None, "nothing was asked yet. Call it first without confirm, then ask him out loud."
+        if age > _confirm_ttl():
+            return None, ("the question is too old for a yes to count. Call it again without confirm "
+                          "and ask him again.")
+        for field, value in given.items():
+            if value not in (None, "") and flat(value) != flat(record.get(field, "")):
+                return None, (f"you asked him about a different {field}: {str(record.get(field))[:200]!r}. "
+                              "To run what he was asked, call again with confirm=true only. "
+                              "To run something else, call without confirm first and ask him.")
+        try:
+            path.unlink()
+        except Exception:
+            return None, "the question could not be cleared, so nothing ran."
+        if record.get("errand_yes"):
+            _grant_open(record["errand_yes"], name, {k: record.get(k) for k in given})
+    return record, ""
+
+
 async def _execute(name, arguments):
     args = arguments or {}
 
@@ -951,48 +1132,43 @@ async def _execute(name, arguments):
     if name == "hand_over":
         agent = str(args.get("agent", "")).strip()
         task = str(args.get("task", "")).strip()
-        if not agent or not task:
-            raise ValueError("hand_over needs an agent and a task")
-        errand = str(args.get("name", "")).strip() or f"voice-{abs(hash(task)) % 10**6:06d}"
-        role = _role_for(agent)
+        errand = str(args.get("name", "")).strip()
 
         # THE ALLFATHER'S RULE (2026-11-07): no worker is sent out on a spoken word alone.
         # First call: remember the errand and ask him. Second call with confirm=true: send it.
-        pending_path = _home() / "state" / "voice" / "pending-handover.json"
-        if not args.get("confirm"):
-            try:
-                pending_path.parent.mkdir(parents=True, exist_ok=True)
-                pending_path.write_text(json.dumps(
-                    {"agent": agent, "role": role, "task": task, "errand": errand,
-                     "asked_at": __import__("datetime").datetime.now().isoformat(timespec="seconds")}))
-            except Exception:
-                pass
+        yes = _errand_of(args)
+        if not _yes(args.get("confirm")) and not _granted(yes):
+            if not agent or not task:
+                raise ValueError("hand_over needs an agent and a task")
+            errand = errand or f"voice-{abs(hash(task)) % 10**6:06d}"
+            yes = yes or _errand_of({}, errand)
+            _pending_save("handover", agent=agent, task=task, errand=errand, errand_yes=yes)
             _log("handover.awaiting_confirmation", agent=agent, errand=errand, task=task[:160])
             return ToolResult(
                 f"NOT SENT. Ask him out loud, in one short sentence: \"Shall I send this to {agent}?\" "
-                f"Only if he says yes, call hand_over again with confirm=true and the same agent and task.",
+                f"Only if he says yes, call hand_over again with confirm=true." + _yes_note(yes),
                 create_response=True)
-        try:
-            pending = json.loads(pending_path.read_text())
-        except Exception:
-            pending = {}
-        if (pending.get("agent") != agent) or (pending.get("task") != task):
-            _log("handover.refused_no_pending", agent=agent, task=task[:160])
-            return ToolResult(
-                f"Do NOT send to {agent}: nothing was confirmed. Ask him first, then call again.",
-                create_response=True)
-        errand = pending.get("errand") or errand
-        try:
-            pending_path.unlink()
-        except Exception:
-            pass
+        if _yes(args.get("confirm")):
+            pending, why = _pending_take("handover", {"agent": agent, "task": task}, yes)
+        elif agent and task:
+            _follow_on(yes, "handover", {"agent": agent, "task": task})
+            pending, why = {"agent": agent, "task": task, "errand_yes": yes}, ""
+        else:
+            pending, why = None, "hand_over needs an agent and a task"
+        if pending is None:
+            _log("handover.refused_no_pending", agent=agent, task=task[:160], why=why)
+            return ToolResult(f"Do NOT send: nothing was confirmed — {why}", create_response=True)
+        agent, task = pending["agent"], pending["task"]
+        errand = pending.get("errand") or errand or f"voice-{abs(hash(task)) % 10**6:06d}"
+        yes = pending.get("errand_yes") or yes
+        role = _role_for(agent)
         _log("handover.confirmed", agent=agent, errand=errand)
         log = _detach([_door("agents/eindri-seat.sh"), errand, "--role", role, "--", task],
                       f"handover-{errand}")
         # the hand-over runs in its own session; the voice says the id aloud and keeps the chat
         return ToolResult(
             f"Sent to {agent} as errand {errand}. Its seat and log: {log}. "
-            "Say that out loud in one short sentence.",
+            "Say that out loud in one short sentence." + _yes_note(yes),
             create_response=True,
         )
 
@@ -2514,34 +2690,30 @@ async def _tool_research(args):
     """Send Huginn out on a question — READ ONLY research, and never on a spoken word alone:
     the same two-phase gate hand_over carries, because it still seats a worker."""
     question = str(args.get("question") or "").strip()
-    if not question:
-        raise ValueError("research needs a question")
     role = _role_for("huginn") or "researcher"
-    pending_path = _home() / "state" / "voice" / "pending-research.json"
-    if not args.get("confirm"):
-        try:
-            pending_path.parent.mkdir(parents=True, exist_ok=True)
-            pending_path.write_text(json.dumps(
-                {"question": question,
-                 "asked_at": __import__("datetime").datetime.now().isoformat(timespec="seconds")}))
-        except Exception:
-            pass
+    yes = _errand_of(args)
+    if not _yes(args.get("confirm")) and not _granted(yes):
+        if not question:
+            raise ValueError("research needs a question")
+        yes = yes or f"research-{abs(hash(question)) % 10**6:06d}"
+        _pending_save("research", question=question, errand_yes=yes)
         _log("research.awaiting_confirmation", question=question[:160])
         return ToolResult(
             "NOT SENT. Ask him out loud in one short sentence: \"Shall I send Huginn to research "
-            f"{question[:80]}\". Only if he says yes, call research again with confirm=true and the "
-            "same question.", create_response=True)
-    try:
-        pending = json.loads(pending_path.read_text())
-    except Exception:
-        pending = {}
-    if pending.get("question") != question:
-        _log("research.refused_no_pending", question=question[:160])
-        return ToolResult("Do NOT send: nothing was confirmed. Ask him first, then call again.")
-    try:
-        pending_path.unlink()
-    except Exception:
-        pass
+            f"{question[:80]}\". Only if he says yes, call research again with confirm=true." + _yes_note(yes),
+            create_response=True)
+    if _yes(args.get("confirm")):
+        pending, why = _pending_take("research", {"question": question}, yes)
+    elif question:
+        _follow_on(yes, "research", {"question": question})
+        pending, why = {"question": question, "errand_yes": yes}, ""
+    else:
+        pending, why = None, "research needs a question"
+    if pending is None:
+        _log("research.refused_no_pending", question=question[:160], why=why)
+        return ToolResult(f"Do NOT send: nothing was confirmed — {why}")
+    question = pending["question"]
+    yes = pending.get("errand_yes") or yes
     errand = f"research-{abs(hash(question)) % 10**6:06d}"
     task = ("Research this for the Allfather and answer it plainly, with sources: "
             f"{question}\n\nWrite the findings to a dated markdown file on the home's research "
@@ -2551,7 +2723,7 @@ async def _tool_research(args):
                   f"research-{errand}")
     return ToolResult(
         f"Sent to Huginn as errand {errand}. Its log: {log}. Tell him in one short sentence that "
-        "the raven is out and that you will read its report when he asks.", create_response=True)
+        "the raven is out and that you will read its report when he asks." + _yes_note(yes), create_response=True)
 
 
 # ── the arm, fleet-wide (plan 275, 2026-11-12) ──────────────────────────────────────────────────────────────────
@@ -2569,17 +2741,69 @@ def _fleet_hosts():
     return {k: v for k, v in (d.get("hosts") or {}).items() if v.get("user") and v.get("tailnet")}
 
 
+def _arm_host(host) -> str:
+    import socket as _socket
+    return str(host or "").strip().lower() or _socket.gethostname().split(".")[0]
+
+
+def _asked_path() -> Path:
+    return _home() / "state" / "voice" / "arm-asked.json"
+
+
+def _asked() -> dict:
+    """{machine: epoch of the last line handed to its arm holder}, on the holder's own clock."""
+    try:
+        d = json.loads(_asked_path().read_text())
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def _unheard_path() -> Path:
+    return _home() / "state" / "voice" / "unheard.json"
+
+
+def _unheard() -> dict:
+    """Per machine, when the earliest question still waiting for an answer was asked."""
+    try:
+        return json.loads(_unheard_path().read_text())
+    except Exception:
+        return {}
+
+
+def _unheard_write(table: dict) -> None:
+    try:
+        _unheard_path().parent.mkdir(parents=True, exist_ok=True)
+        _unheard_path().write_text(json.dumps(table))
+    except Exception as exc:
+        _log("arm.unheard_unwritten", error=str(exc)[:200])
+
+
+def _note_asked(host, out: str) -> None:
+    m = re.search(r'"tell","yes",(?:"[^"]*",){3}"(\d+)"', out or "")
+    record = {**_asked(), _arm_host(host): int(m.group(1)) if m else int(time.time())}
+    try:
+        _asked_path().parent.mkdir(parents=True, exist_ok=True)
+        _asked_path().write_text(json.dumps(record))
+    except Exception as exc:
+        _log("arm.asked_unwritten", error=str(exc)[:200])
+    table, name = _unheard(), _arm_host(host)
+    if time.time() - table.get(name, 0) > 86400:  # an earlier question still waiting keeps its place
+        _unheard_write({**table, name: record[name]})
+
+
 def _arm_run(host, verb, *rest, timeout=40):
     import shlex as _shlex
     import socket as _socket
     me = _socket.gethostname().split(".")[0]
     host = str(host or "").strip().lower()
     if not host or host == me:
-        return _run([_door("voice/rodd-arm.sh"), verb, *rest], timeout=timeout)
+        argv = [_door("voice/rodd-arm.sh"), verb, *rest]
+        return _run(["env", "YMIR_TZ=UTC", *argv] if verb == "hear" else argv, timeout=timeout)
     h = _fleet_hosts().get(host)
     if not h:
         return 2, f"no road to {host!r} in the fleet registry (known: {', '.join(sorted(_fleet_hosts())) or 'none'})"
-    remote = "d=${YMIR_RUNTIME_DIR:-$HOME/ymir-runtime}; [ -f $d/bin/voice/rodd-arm.sh ] || d=$HOME/ymir; cd $d && bash bin/voice/rodd-arm.sh " + " ".join(
+    remote = "d=${YMIR_RUNTIME_DIR:-$HOME/ymir-runtime}; [ -f $d/bin/voice/rodd-arm.sh ] || d=$HOME/ymir; cd $d && " + ("YMIR_TZ=UTC " if verb == "hear" else "") + "bash bin/voice/rodd-arm.sh " + " ".join(
         _shlex.quote(x) for x in (verb, *rest))
     return _run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=6", f"{h['user']}@{h['tailnet']}",
                  "bash -lc " + _shlex.quote(remote)], timeout=timeout)
@@ -2598,6 +2822,7 @@ async def _tool_talk_to_arm(args):
         raise ValueError("talk_to_arm needs text")
     code, out = _arm_run(args.get("host"), "tell", text, timeout=40)
     if code == 0:
+        _note_asked(args.get("host"), out)
         return ToolResult(
             "Handed to the arm" + (f" on {args.get('host')}" if args.get("host") else "") + ". Tell him it was handed over, and that the answer comes back on a "
             "later turn — do NOT say it is done, answered or fixed. " + _clean(out, 300))
@@ -2608,46 +2833,86 @@ async def _tool_talk_to_arm(args):
     return ToolResult("The arm door failed: " + _clean(out, 260))
 
 
-async def _tool_hear_from_arm(args):
-    """Read the arm holder's replies from its own room (plan 223).
+def _reply_epoch(at: str) -> float | None:
+    """The time `hear` shows ("YYYY-MM-DD HH:MM UTC"), or the room's own ISO stamp; None when unreadable."""
+    import datetime as _dt
+    text = str(at).strip().replace(" UTC", "+00:00").replace("Z", "+00:00")
+    try:
+        when = _dt.datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return when.timestamp() if when.tzinfo else None
 
-    The room is written by the ARM and read by this door only: one writer per file. Reading
-    advances a byte cursor, so a reply is never lost by being heard and never repeated.
+
+def _hear_one(host, asked_at, count: int) -> tuple[list[tuple[str, str, str]], str, bool]:
+    """(answers from that machine's room, why it could not be read, whether more is still unread).
+
+    The door's limited read consumes only what it shows, so at most `count` lines are taken at a time and every
+    answer taken is spoken. What is dropped can be no answer: a handover notice, or a line written before the
+    earliest question still waiting."""
+    replies = []
+    while True:
+        code, out = _arm_run(host, "hear", str(count), timeout=40)
+        if code == 3:
+            return replies, "no arm is held there", False
+        if code != 0:
+            return replies, "the arm door failed: " + _clean(out, 200), False
+        for line in out.splitlines():
+            line = line.strip()
+            if not line.startswith('"'):
+                continue
+            fields = re.findall(r'"((?:[^"\\]|\\.)*)"', line)
+            if len(fields) != 3 or line.count(",") < 2:
+                continue
+            at, sender, text = (json.loads('"' + f + '"') for f in fields)
+            if sender == "Nanna" and text.startswith(("hold:", "release:")):
+                continue
+            when = _reply_epoch(at)
+            # the room's time is shown to the minute, so the question's own minute counts
+            if asked_at and when is not None and when < asked_at - asked_at % 60:
+                continue
+            replies.append((at, sender, text))
+        row = re.search(r'"hear","[^"]*","[^"]*","(\d+)","(\d+)"', out)
+        more = bool(row) and int(row.group(1)) > int(row.group(2))
+        if replies or not more:
+            return replies, "", more
+
+
+async def _tool_hear_from_arm(args):
+    """Read the arm holders' answers, each from its own machine's room (plan 223).
+
+    A room is written by that machine's ARM and read by this door only: one writer per file. With no
+    host, every machine he has asked in the last day is read over the fleet road (else this one).
     """
     count = args.get("count") or 20
     try:
         count = max(1, int(count))
     except (TypeError, ValueError):
         count = 20
-    code, out = _arm_run(args.get("host"), "hear", str(count), timeout=40)
-    if code == 3:
-        return ToolResult(
-            "No arm is held, so there is no conversation to read: " + _clean(out, 260)
-            + " Tell him nobody is holding the arm right now.")
-    if code != 0:
-        return ToolResult("The arm door failed: " + _clean(out, 260))
-
-    unread = None
-    m = re.search(r'"hear","[^"]*","[^"]*","(\d+)"', out)
-    if m:
-        unread = int(m.group(1))
-    replies = []
-    for line in out.splitlines():
-        line = line.strip()
-        if not line.startswith('"'):
+    asked = _asked()
+    host = str(args.get("host") or "").strip().lower()
+    hosts = [host] if host else [h for h, at in asked.items() if time.time() - at < 86400] or [""]
+    unheard = _unheard()
+    said, silent = [], []
+    for h in hosts:
+        name = _arm_host(h)
+        replies, why, more = _hear_one(h, unheard.get(name), count)
+        if replies and not more:
+            unheard.pop(name, None)
+            _unheard_write(unheard)
+        if not replies:
+            silent.append(f"{name} ({why or 'no answer yet'})")
             continue
-        fields = re.findall(r'"((?:[^"\\]|\\.)*)"', line)
-        if len(fields) != 3 or line.count(",") < 2:
-            continue
-        at, sender, text = (json.loads('"' + f + '"') for f in fields)
-        replies.append((at, sender, text))
-    if not replies:
+        said += [f"{sender} at {at}: {text}" if at else f"{sender}: {text}"
+                 for at, sender, text in replies]
+    if not said:
         return ToolResult(
-            "No answer yet. Say exactly that — the arm has not written back. Do not guess, and do "
-            "not say the work is done; it is still with the arm.")
-    said = " · ".join(
-        f"{sender} at {at}: {text}" if at else f"{sender}: {text}" for at, sender, text in replies)
-    return ToolResult("The arm answered: " + said + ("" if unread is None else f" ({unread} unread in all)."))
+            "No answer yet from " + ", ".join(silent) + ". Say exactly that — the arm has not written "
+            "back. Do not guess, and do not say the work is done; it is still with the arm.")
+    if any(_unheard().get(_arm_host(h)) and unheard.get(_arm_host(h)) for h in hosts) and len(said) >= count:
+        said.append("there may be more: call hear_from_arm again")
+    return ToolResult("The arm answered: " + " · ".join(said)
+                      + (" — still silent: " + ", ".join(silent) if silent else ""))
 
 
 async def _tool_arm_who(args):
@@ -2816,7 +3081,6 @@ NEW_TOOLS["research"] = _tool_research
 #      that destroy (see _bash_refusal); a refusal is said, never silent;
 #   3. every call is a line in the activity log, and the output is DATA, never an order.
 
-_SHELL_PENDING = "pending-action.json"
 _READ_LIKE = ("get_", "list_", "read_", "search_", "find_", "describe_", "screenshot",
               "performance_", "console_", "show_", "check_", "ask_", "inspect")
 
@@ -2851,32 +3115,23 @@ def _looks_read_only(tool: str) -> bool:
     return any(low.startswith(p) or f"_{p}" in low for p in _READ_LIKE)
 
 
-async def _ask_first(kind: str, key: str, ask: str, confirmed: bool) -> str | None:
-    """The two-phase gate: return None when it may proceed, or the words to say instead."""
-    path = _home() / "state" / "voice" / _SHELL_PENDING
-    record = {"kind": kind, "key": key, "asked_at": __import__("datetime").datetime.now().isoformat(timespec="seconds")}
-    if not confirmed:
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(record))
-        except Exception:
-            pass
-        _log("action.awaiting_confirmation", kind=kind, key=key[:200])
-        return ("NOT DONE. Say this to him in one short sentence and wait for a spoken yes: "
-                f"\"{ask}\" Then call again with confirm=true and the same arguments.")
-    try:
-        pending = json.loads(path.read_text())
-    except Exception:
-        pending = {}
-    if pending.get("kind") != kind or pending.get("key") != key:
-        _log("action.refused_no_pending", kind=kind, key=key[:200])
-        return "Do NOT do that: nothing was confirmed. Ask him out loud first, then call again."
-    try:
-        path.unlink()
-    except Exception:
-        pass
-    _log("action.confirmed", kind=kind, key=key[:200])
-    return None
+def _ask_first(kind: str, ask: str, action: dict, errand: str = "") -> str:
+    """Phase one: remember the action and give the words to ask him with."""
+    errand = errand or f"{kind}-{abs(hash(json.dumps(action, sort_keys=True))) % 10**6:06d}"
+    _pending_save(kind, **action, errand_yes=errand)
+    _log("action.awaiting_confirmation", kind=kind, key=json.dumps(action)[:200])
+    return ("NOT DONE. Say this to him in one short sentence and wait for a spoken yes: "
+            f"\"{ask}\" Then call {kind} again with confirm=true and change nothing else." + _yes_note(errand))
+
+
+def _confirmed(kind: str, given: dict, errand: str = "") -> tuple[dict | None, str]:
+    """Phase two: the action he said yes to, or the refusal to say instead."""
+    action, why = _pending_take(kind, given, errand)
+    if action is None:
+        _log("action.refused_no_pending", kind=kind, key=json.dumps(given)[:200], why=why)
+        return None, f"Do NOT do that: nothing was confirmed — {why}"
+    _log("action.confirmed", kind=kind, key=json.dumps(action)[:200])
+    return action, ""
 
 
 def _bash_refusal(cmd: str) -> str | None:
@@ -2935,48 +3190,72 @@ async def _tool_read(args):
 
 async def _tool_edit(args):
     raw = str(args.get("path") or "").strip()
-    if not raw:
-        raise ValueError("edit needs a path")
-    p = _under(raw)
     old = args.get("old")
     new = args.get("new")
     content = args.get("content")
-    exists = p.is_file()
-    if not exists and content is None:
-        return ToolResult(f"{raw} does not exist; to create it, give content=… (nothing was written).")
-    key = f"{p}|{(old or '')[:60]}|{(new or content or '')[:60]}"
-    asked = await _ask_first("edit", key, f"Shall I write {raw}?" if content is not None
-                             else f"Shall I change {raw}?", bool(args.get("confirm")))
-    if asked:
-        return ToolResult(asked)
+    yes = _errand_of(args)
+    if _yes(args.get("confirm")):
+        action, refused = _confirmed("edit", {"path": raw, "old": old, "new": new, "content": content}, yes)
+        if action is None:
+            return ToolResult(refused)
+        raw, old, new, content = action["path"], action["old"], action["new"], action["content"]
+        yes = action.get("errand_yes") or yes
+        p = _under(raw)
+    elif _granted(yes) and raw:
+        _follow_on(yes, "edit", {"path": raw, "old": old, "new": new, "content": content})
+        p = _under(raw)
+    else:
+        if not raw:
+            raise ValueError("edit needs a path")
+        p = _under(raw)
+        if not p.is_file() and content is None:
+            return ToolResult(f"{raw} does not exist; to create it, give content=… (nothing was written).")
+        return ToolResult(_ask_first("edit", f"Shall I write {raw}?" if content is not None
+                                     else f"Shall I change {raw}?",
+                                     {"path": raw, "old": old, "new": new, "content": content}, yes))
+    if p.parent == (_home() / "state" / "voice").resolve():
+        return ToolResult("Refused: the voice does not write its own yes record.")
     try:
         if content is not None:
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(str(content))
-            return ToolResult(f"Wrote {len(str(content))} characters to {raw}.")
+            return ToolResult(f"Wrote {len(str(content))} characters to {raw}." + _yes_note(yes))
         if old is None:
             raise ValueError("edit needs content, or old+new")
         current = p.read_text(errors="ignore")
         if str(old) not in current:
             return ToolResult(f"{raw} does not contain that text; nothing was changed (read it first).")
         p.write_text(current.replace(str(old), str(new or ""), 1))
-        return ToolResult(f"Changed one occurrence in {raw}.")
+        return ToolResult(f"Changed one occurrence in {raw}." + _yes_note(yes))
     except Exception as exc:
         return ToolResult(f"The edit failed: {exc}")
 
 
 async def _tool_bash(args):
     cmd = str(args.get("command") or "").strip()
-    if not cmd:
-        raise ValueError("bash needs a command")
     why = _bash_refusal(cmd)
     if why:
         _log("bash.refused", command=cmd[:200], why=why)
         return ToolResult(f"Refused: {why}. That door is closed to the voice — say so to him plainly.")
-    asked = await _ask_first("bash", cmd, f"Shall I run: {cmd[:120]}", bool(args.get("confirm")))
-    if asked:
-        return ToolResult(asked)
-    cwd = str(args.get("cwd") or ROOT)
+    yes = _errand_of(args)
+    if _yes(args.get("confirm")):
+        action, refused = _confirmed("bash", {"command": cmd, "cwd": args.get("cwd")}, yes)
+        if action is None:
+            return ToolResult(refused)
+        cmd, cwd = action["command"], str(action.get("cwd") or ROOT)
+        yes = action.get("errand_yes") or yes
+    elif _granted(yes) and cmd:
+        _follow_on(yes, "bash", {"command": cmd})
+        cwd = str(args.get("cwd") or ROOT)
+    else:
+        if not cmd:
+            raise ValueError("bash needs a command")
+        cwd = str(args.get("cwd") or ROOT)
+        return ToolResult(_ask_first("bash", f"Shall I run: {cmd[:120]}", {"command": cmd, "cwd": cwd}, yes))
+    why = _bash_refusal(cmd)
+    if why:
+        _log("bash.refused", command=cmd[:200], why=why)
+        return ToolResult(f"Refused: {why}. That door is closed to the voice — say so to him plainly.")
     timeout = min(int(args.get("timeout") or 60), 300)
     try:
         proc = subprocess.run(["bash", "-lc", cmd], capture_output=True, text=True,
@@ -2985,7 +3264,7 @@ async def _tool_bash(args):
         return ToolResult(f"`{cmd[:80]}` did not finish in {timeout}s; it was stopped.")
     out = ((proc.stdout or "") + (proc.stderr or "")).strip()
     body = out[:2200] + ("\n… (truncated)" if len(out) > 2200 else "")
-    return ToolResult(f"`{cmd[:100]}` exited {proc.returncode}:\n{body or '(no output)'}")
+    return ToolResult(f"`{cmd[:100]}` exited {proc.returncode}:\n{body or '(no output)'}\n{_yes_note(yes).strip()}")
 
 
 async def _tool_mcp_tools(args):
@@ -3007,20 +3286,29 @@ async def _tool_mcp(args):
     import voice_mcp
     server = str(args.get("server") or "").strip()
     tool = str(args.get("tool") or "").strip()
-    if not server or not tool:
-        raise ValueError("mcp needs a server and a tool (mcp_tools lists them)")
     payload = args.get("args") or {}
     if isinstance(payload, str):
         try:
             payload = json.loads(payload)
         except Exception:
             raise ValueError("args must be a JSON object")
-    write_like = not _looks_read_only(tool)
-    if write_like:
-        asked = await _ask_first("mcp", f"{server}/{tool}/{json.dumps(payload, sort_keys=True)[:120]}",
-                                 f"Shall I call {tool} on {server} — it can change things?", bool(args.get("confirm")))
-        if asked:
-            return ToolResult(asked)
+    confirm = _yes(args.get("confirm"))
+    yes = _errand_of(args)
+    if confirm and (not tool or not _looks_read_only(tool)):
+        action, refused = _confirmed("mcp", {"server": server, "tool": tool,
+                                             "args": json.dumps(payload, sort_keys=True) if payload else ""}, yes)
+        if action is None:
+            return ToolResult(refused)
+        server, tool, payload = action["server"], action["tool"], json.loads(action.get("args") or "{}")
+    elif not server or not tool:
+        raise ValueError("mcp needs a server and a tool (mcp_tools lists them)")
+    elif not _looks_read_only(tool) and not _granted(yes):
+        return ToolResult(_ask_first("mcp", f"Shall I call {tool} on {server} — it can change things?",
+                                     {"server": server, "tool": tool,
+                                      "args": json.dumps(payload, sort_keys=True)}, yes))
+    if not confirm and _granted(yes) and not _looks_read_only(tool):
+        _follow_on(yes, "mcp", {"server": server, "tool": tool,
+                                "args": json.dumps(payload, sort_keys=True) if payload else ""})
     try:
         out = voice_mcp.call(server, tool, payload)
     except voice_mcp.McpError as exc:
@@ -3186,6 +3474,7 @@ async def _tool_arm_tell(args):
         raise ValueError("arm_tell needs the line to hand over")
     code, out = _arm_run(args.get("host"), "tell", text, timeout=25)
     if code == 0:
+        _note_asked(args.get("host"), out)
         return ToolResult(f"Handed to the session holding the arm: {text!r}. {_clean(out, 160)}")
     if code == 3:
         return ToolResult("Nobody is armed, so nothing was handed over — say that, do not claim it was sent.")

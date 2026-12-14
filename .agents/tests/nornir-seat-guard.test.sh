@@ -23,6 +23,16 @@ chk "a missing lock dir is refused with its reason" 1 "$(printf '%s' "$out" | gr
 chk "and no scheduler is started for it" 0 "$([ -e "$W/state/cron.pid" ] && echo 1 || echo 0)"
 out="$(seat --status)"
 chk "status is still readable from a seat" 1 "$(printf '%s' "$out" | grep -c '^cron: ')"
+# a seat whose state dir is .../seats/<id> may READ the house clock: the HOUSE's log, never its own (plan 366).
+mkdir -p "$W/home/state" "$W/seats/s1"
+printf '2026-01-02T03:04:05Z cron run: true\n' >"$W/home/state/cron.log"
+worker() { BROKK_ROOT_OVERRIDE="$W/root" XDG_STATE_HOME="$W/xdg" YMIR_HOME="$W/home" BROKK_MACHINE_STATE_DIR="$W/seats/s1" BROKK_STATE_OVERRIDE="$W/seats/s1" BROKK_CONFIG_OVERRIDE="$W/conf" bash "$CRON" "$@" 2>&1; }
+out="$(worker --last)"
+chk "a worker seat reads the house's last runs" 1 "$(printf '%s' "$out" | grep -c '^true	2026-01-02T03:04:05Z')"
+out="$(worker --status)"
+chk "a worker seat reads the house's status" 1 "$(printf '%s' "$out" | grep -c '^cron: ')"
+chk "a worker seat still cannot start the clock" 1 "$(worker | grep -c 'does not schedule the house')"
+chk "a read leaves nothing in the seat dir" 0 "$(ls -A "$W/seats/s1" | grep -c .)"
 # the scheduler body: retiring with no lock must name the lock and never trip on an unset `today`
 BROKK_ROOT_OVERRIDE="$W/root" BROKK_CRON_LOCK_GRACE=0 BROKK_CRON_ONCE=1 BROKK_STATE_OVERRIDE="$W/st2" BROKK_MACHINE_STATE_DIR="$W/helm" \
   BROKK_CONFIG_OVERRIDE="$W/conf" BROKK_ROLES=dev bash -c "set -u; bash '$CRON'" >/dev/null 2>&1
