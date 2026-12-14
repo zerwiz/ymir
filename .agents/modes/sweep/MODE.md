@@ -10,3 +10,7 @@ Use it when open pull requests have piled up across your repositories. It is a w
 the arm holder runs it by hand from the runbook.
 
 Needs: a fleet with one arm holder, `gh` signed in, and your fleet's own merge rule written down.
+
+## CHANGE LOG
+
+- 2026-12-14 — errand plans-346-361: page written with its change.

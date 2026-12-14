@@ -62,3 +62,7 @@ flowchart LR
 ## Template D — the re-judge
 
 > Judge only the change since the judged head and whether each earlier item is closed.
+
+## CHANGE LOG
+
+- 2026-12-14 — errand plans-346-361: page written with its change.

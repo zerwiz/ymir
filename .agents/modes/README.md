@@ -20,3 +20,7 @@ bin/agents/mode.sh check [<mode>]       # prove the shelf and your install are w
 | `config/<file>.example` | optional home config; installed as `config/<file>` only where none exists |
 
 A mode never ships its own copy of a door. It names the door, and `check` proves the door is there.
+
+## CHANGE LOG
+
+- 2026-12-14 — errand plans-346-361: page written with its change.

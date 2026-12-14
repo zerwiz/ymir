@@ -28,3 +28,7 @@ bin/agents/mode.sh check sweep          # prove it is whole
 |---|---|
 | `sweep` | brings every open pull request into main: one sweep worker, one judge, one rework worker |
 | `arm-holder` | what the session holding the arm does with each kind of wake |
+
+## CHANGE LOG
+
+- 2026-12-14 — errand plans-346-361: page written with its change.

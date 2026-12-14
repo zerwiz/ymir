@@ -39,3 +39,7 @@ flowchart TD
 
 - News worth telling (a merge, a call they must make, a fault) goes out with `bin/notify/send.sh`.
 - Short prose with two to four buttons for a decision. An empty wake is never reported.
+
+## CHANGE LOG
+
+- 2026-12-14 — errand plans-346-361: page written with its change.

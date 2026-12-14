@@ -8,3 +8,7 @@ doors: bin/voice/rodd-arm.sh, bin/agents/eindri-send.sh, bin/agents/decision.sh,
 
 Use it for the one session per machine that holds the arm, so every seat decides by the same rules.
 The config `config/arm.yaml` is yours: the mode reads it, and never overwrites it.
+
+## CHANGE LOG
+
+- 2026-12-14 — errand plans-346-361: page written with its change.
