@@ -31,4 +31,8 @@ printf 'Source Output #10\n\tSource: 1\n\tProperties:\n\t\tapplication.name = "y
 "$G" check >/dev/null 2>&1 && [ -z "$("$G" holder)" ] && ok "the installed Rödd window (ymir-rodd) is not a call" || no "the installed Rödd window is not a call"
 printf 'Source Output #11\n\tSource: 1\n\tProperties:\n\t\tapplication.name = "ymir-rodd"\nSource Output #12\n\tSource: 1\n\tProperties:\n\t\tapplication.name = "Discord"\n' > "$T/outs"
 [ "$("$G" holder)" = Discord ] && ok "a call beside Rödd's window still holds" || no "a call beside Rödd's window still holds"
+printf 'Source Output #10\n\tSource: 1\n\tProperties:\n\t\tapplication.name = "ymir-rodd"\n' > "$T/outs"
+"$G" check >/dev/null 2>&1 && ok "the installed Rödd window (ymir-rodd) is not a call" || no "the installed Rödd window (ymir-rodd) is not a call"
+printf 'Source Output #11\n\tSource: 1\n\tProperties:\n\t\tapplication.name = "ymir-roddish-meet"\n' > "$T/outs"
+"$G" check >/dev/null 2>&1; [ $? = 3 ] && ok "a name that only starts with ymir-rodd is still a call" || no "a name that only starts with ymir-rodd is still a call"
 exit $fail
