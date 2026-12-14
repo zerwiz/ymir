@@ -66,6 +66,9 @@ bash bin/mail/draft-age.sh --brief               # is any letter sitting unsent 
 The schedule is a Nornir row in the home's `config/cron.yaml`
 (`bin/time/nornir-job-gna-mail.sh`), never an absolute path to one machine.
 
+A run that reads from the mark also looks 14 days behind it and fetches only what the store does not hold, so a row
+that was lost comes back (Gmail and IMAP). The mark moves only after the rows are written.
+
 ## The four columns
 
 The desk's columns are what it PROPOSES; the thread lanes below are what the
@@ -242,7 +245,7 @@ Drafts and approvals (P1) on the same gate · a second account with its own gran
 (P2) · the agent door `mail_search · mail_thread · mail_draft` (P3) · rules that
 earn their place (P4). None of them may add a send path.
 
-## Appended 2026-10-24 — the send path she is owed goes through the gate, not around it
+## The send path she is owed goes through the gate, not around it
 
 Plan 116 P1 (drafts and approvals) is still owed, and this line is the debt written down before anyone pays it
 (today it was only a hope, which is how a hole opens): **when Gná's draft and send verbs land they must call
@@ -253,19 +256,16 @@ The two wards that keep this honest are already standing: `tests/test_gna.py::No
 pattern appears in any file here, and
 `bin/time/snotra/tests/test_outbound_gate.py::GnaOwed` fails if a send in `bin/` does not name the gate. <!-- allow-superseded-path: this line records where the door WAS, or names the real tests/ directory that never moved -->
 
-## Appended 2026-11-08 — the connect door, and the count above is stale
+## The connect door
 
 `bin/mail/connect.sh` is the door a PERSON uses (plan 221): `google` takes one sign-in and writes the grant to
 the vault by key, `google --check` is the boot check that says `grant dead` rather than showing a quiet inbox,
 `imap` is the three-field guest road proved by a real LOGIN and a real EXAMINE, `status` is the honesty line
-(`readable · sendable · deliverable`), and `revoke` is a verb. Each verb carries `--self-test`; the whole door
-is 25 offline proofs. It cannot send, and a proof says so.
-
-Corrections by append (Rule 06): the map above said `tests/` holds **16 proofs** and it holds **37** at this
-line; and `NoSendCapability` now forbids the *paths* (`messages/send`, `smtplib`, `users/me/drafts`) in every
-file while allowing the **vocabulary** (`gmail.send`, `mail-send.sh`) in `gna_connect.py` only — a door that
-mints a grant must name the authority it asks for and say where sending really happens. The reason and the
-second proof that enforces it are in `docs/fixes/mail/2026-11-08-the-connect-door.md`.
+(`readable · sendable · deliverable`), and `revoke` is a verb. Each verb carries `--self-test`. It cannot send, and a
+proof says so: `NoSendCapability` forbids the send *paths* (`messages/send`, `smtplib`, `users/me/drafts`) in every
+file, and allows the *vocabulary* (`gmail.send`, `mail-send.sh`) in `gna_connect.py` only, because a door that mints a
+grant must name the authority it asks for and say where sending really happens. The reason and the second proof that
+enforces it are in `docs/fixes/mail/2026-11-08-the-connect-door.md`.
 
 ## CHANGE LOG
 
@@ -274,3 +274,4 @@ second proof that enforces it are in `docs/fixes/mail/2026-11-08-the-connect-doo
 - **2026-11-16 (second)** — the RFC headers: `message_id` · `in_reply_to` · `references` on every row, the IMAP thread key taken from the message's own chain, and `--backfill-headers` for the rows already written. `tests/` now holds **74** proofs (62 + 12 in `test_headers.py`).
 - **2026-11-17** — `threads.sh` closes by **evidence**, not only by a letter: a document, a meeting or a filing read from the home's `hodd/memory/mail/evidence.yaml` (or `--evidence FILE`), and the marked fifth — `answered-elsewhere` inside `--window DAYS`, never counted as a reply. A sender's domain is refused as evidence. `test_threads.py` now holds **23** proofs (13 + 10 evidence proofs); the fix note is `docs/fixes/mail/2026-11-17-the-evidence-that-is-not-a-letter.md`.
 - **2026-11-20** — the map's privacy line was wrong and is corrected above: the message spine is **not** git-ignored, it **travels** with the home and is redacted on commit by the `gna-redact` clean filter (`hodd/bin/mail-redact.py`, plan 116 §18). The filter is now seated by `bin/vault/home-sync.sh setup` — and by `bin/vault/home-sync-clock.sh`, which the hourly timer runs on every seat — and `home-sync.sh ship` refuses the spine where it is not configured, so a fresh clone can no longer commit raw mail with a password in it. `bin/vault/tests/test_home_redaction_filter.sh` proves all of it against a real repo.
+- **2026-12-14** — kvasir's worker, errand `mail-live-inbox`, PR #1179, from the errand's brief and the review of that PR: added the `poll` verb and `test_cursor.py` to the run block and the overlap behind the mark under it, because the importer changed. Folded the two dated sections (2026-10-24 send path, 2026-11-08 connect door) into the body and dropped their stale proof counts.

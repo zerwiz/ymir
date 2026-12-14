@@ -141,12 +141,15 @@ store_size() { wc -c 2>/dev/null < "$MAIL_DIR/messages.jsonl" || echo 0; }
 if [ "$MODE" = "poll" ]; then
   rc_total=0 n=0
   before="$(store_size)"
+  # Measured BEFORE the read, as the full run does: the poll is the first job after an outage.
+  gap_json="$(python3 "$IMPORTER" --gap-report --interval-hours "$INTERVAL_HOURS" 2>/dev/null)"
+  case "$gap_json" in \{*) : ;; *) gap_json="" ;; esac
   while IFS= read -r account; do
     [ -n "$account" ] || continue
     n=$((n + 1))
     out="$(python3 "$IMPORTER" --account "$account" 2>&1)" || { rc_total=$?; printf '%s\n' "$out"; say "FAIL import failed for one account"; }
   done <<< "$ACCOUNTS"
-  python3 "$IMPORTER" --record-run --rc "$rc_total" --accounts "$n" >/dev/null 2>&1 || say "WARN the last-run record could not be written"
+  python3 "$IMPORTER" --record-run --rc "$rc_total" --accounts "$n" --gap "$gap_json" >/dev/null 2>&1 || say "WARN the last-run record could not be written"
   if [ "$rc_total" -ne 0 ]; then
     mkdir -p "$STATE"
     printf '%s gna-mail FAIL poll rc=%s\n' "$(date -Is)" "$rc_total" >> "$STATE/gna-mail.log"
