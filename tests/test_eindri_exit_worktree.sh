@@ -39,5 +39,16 @@ check "…and the exit line says so" grep -q 'worktree removed (squashed' <<<"$o
 out="$("$CTL" exit reaptest-nothing 2>&1)"; rc=$?
 check "a seat with no worktree still exits 0" test "$rc" = 0
 
+# 2026-12-14: a closed seat is not idle. seat-reap stamps .<id>.idle-since while a seat sits finished; the exit
+# (and so `ymir_errand close`) must clear it on every shelf, or Eir's seatreap reports a seat already gone.
+printf '%s\n' "$(( $(date +%s) - 600 ))" >"$YMIR_HOME/state/.reaptest-idle.idle-since"
+mkdir -p "$XDG_STATE_HOME/ymir/seats/reaptest-idle"
+printf '%s\n' "$(( $(date +%s) - 600 ))" >"$XDG_STATE_HOME/ymir/seats/reaptest-idle/.reaptest-idle.idle-since"
+printf '%s\n' "$(( $(date +%s) - 600 ))" >"$YMIR_HOME/state/.reaptest-other.idle-since"
+"$CTL" exit reaptest-idle >/dev/null 2>&1
+check "the exit clears the seat's idle-since marker in the home's state" test ! -e "$YMIR_HOME/state/.reaptest-idle.idle-since"
+check "…and on the seat's own shelf" test ! -e "$XDG_STATE_HOME/ymir/seats/reaptest-idle/.reaptest-idle.idle-since"
+check "…and leaves another seat's marker alone" test -e "$YMIR_HOME/state/.reaptest-other.idle-since"
+
 [ "$FAILS" = 0 ] && printf 'test_eindri_exit_worktree: all passed\n' || printf 'test_eindri_exit_worktree: %s failed\n' "$FAILS"
 [ "$FAILS" = 0 ]

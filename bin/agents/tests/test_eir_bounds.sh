@@ -106,5 +106,21 @@ printf '{"hosts":{"far-box":{"roles":["forge"]},"near-box":{"roles":["heart"]}}}
 out="$(python3 "$T/due.py" "$ROOT/bin/time/nornir-status.py" "$T/due.yaml" "$T/due.json" "$T/dstate" 2>&1)"
 [ "$out" = "DUE 0" ] && ok "an off machine whose fallback runs later is DUE, not red" || bad "an off machine whose fallback runs later is DUE, not red" "$out"
 
+# ── 4. pidoor ── (2026-12-14) the door exports YMIR_PI_DOOR=pass into every pi it starts; Eir run from inside
+# that pi read the same name as the door's PATH and called it broken ("not the door pass").
+printf 'pidoor:\n'
+mkdir -p "$HOME/.pi/agent/bin" "$T/pidoor"
+printf '#!/usr/bin/env bash\n' >"$HOME/.pi/agent/bin/pi"; chmod +x "$HOME/.pi/agent/bin/pi"
+# the block from _pidoor_dst() to f_pidoor() (pidoor_detail carries a one-line `{ …; }` that fns() stops at)
+awk 'index($0, "_pidoor_dst()") == 1 { p=1 } index($0, "f_pidoor()") == 1 { exit } p' "$EIR" >"$T/pidoor/fns.sh"
+pidoor_run() { env PATH="$HOME/.pi/agent/bin:$PATH" SHELL=/bin/false "$@" bash -c '. "$1"; s_pidoor && echo ok; pidoor_detail' _ "$T/pidoor/fns.sh" 2>&1; }
+out="$(pidoor_run YMIR_PI_DOOR=pass)"
+case "$out" in ok*"one-home door"*) ok "inside a pi the door started (YMIR_PI_DOOR=pass), pidoor reads ok" ;;
+  *) bad "inside a pi the door started (YMIR_PI_DOOR=pass), pidoor reads ok" "$out" ;; esac
+out="$(pidoor_run YMIR_PI_DOOR=pass YMIR_PI_DOOR_BIN="$T/pidoor/elsewhere")"
+case "$out" in ok*) bad "the path override has its own name (YMIR_PI_DOOR_BIN)" "$out" ;;
+  *"not the door $T/pidoor/elsewhere"*) ok "the path override has its own name (YMIR_PI_DOOR_BIN)" ;;
+  *) bad "the path override has its own name (YMIR_PI_DOOR_BIN)" "$out" ;; esac
+
 printf 'test_eir_bounds: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]

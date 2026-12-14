@@ -1,9 +1,10 @@
 """`ship` — send this seat's new NDJSON lines to the heart.
 
 The heart's Postgres listens on loopback only, so a seat sends its lines over the tailnet by ssh to
-`ingest` on the heart, which holds the only database credential. A seat that can reach the database
-itself (it has `YMIR_SESSIONS_PG_URL`, as the heart does) writes directly. A machine with no heart
-configured ships nothing and says so: one computer is complete alone.
+`ingest` on the heart, where the database is. The heart writes directly, and so does a seat whose
+environment names `YMIR_SESSIONS_PG_URL` itself. The hoard's copy of that address does not count on
+another seat: the vault is the same on every machine and the address is the heart's loopback. A machine
+with no heart configured and no database ships nothing and says so: one computer is complete alone.
 """
 
 from __future__ import annotations
@@ -21,14 +22,15 @@ REMOTE = "~/ymir-runtime/bin/records/sessions.sh ingest"
 
 def road(env: Mapping[str, str]) -> Callable[[str], None] | None:
     """How a chunk of NDJSON reaches the database from here, or None when there is no heart."""
-    if secret(env, URL_NAME):
-        database = Store(env)
-        return lambda text: database.ingest([json.loads(line) for line in text.splitlines()])
     registry = fleet(env)
     heart = env.get("YMIR_HEART") or registry.get("heart") or ""
+    here = not heart or heart == seat_name(env)
+    if env.get(URL_NAME) or (here and secret(env, URL_NAME)):
+        database = Store(env)
+        return lambda text: database.ingest([json.loads(line) for line in text.splitlines()])
     if not heart:
         return None
-    if heart == seat_name(env):
+    if here:
         raise ScanError(f"this machine is the heart but has no database: set {URL_NAME} in secrets/platform.env")
     row = registry.get("hosts", {}).get(heart, {})
     target = env.get("YMIR_SESSIONS_SSH_TARGET") or "@".join(filter(None, (row.get("user"), row.get("tailnet"))))
