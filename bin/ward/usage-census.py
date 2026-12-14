@@ -95,6 +95,9 @@ def page(rows, old, today, host):
 
 
 def main(argv):
+    if not argv or argv[0] in ('-h', "--help"):
+        print(__doc__)
+        return 0
     mode, root, out, base = argv[0], argv[1], argv[2], argv[3]
     files = git(root, 'ls-files', '-z').split('\0')[:-1]
     if mode == 'new':
