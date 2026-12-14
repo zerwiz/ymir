@@ -130,9 +130,32 @@ fixture "$TMP/gpuhot.json" "$(r alpha 16 2 'd["gpus"]=[{"temp_c":92,"mem_used_mb
 out="$(gov "$TMP/gpuhot.json")"; rc=$?
 [ "$rc" = 3 ] && case "$out" in *"GPU at 92 °C"*) true ;; *) false ;; esac && ok "a hot machine holds (the GPU too)" || bad "gpu hot" "$rc $out"
 
-fixture "$TMP/swap.json" "$(r alpha 16 2 'd["swap"]["used_pct"]=65')"
-out="$(gov "$TMP/swap.json" --heavy)"; rc=$?
-[ "$rc" = 3 ] && case "$out" in *"swap 65 %"*) true ;; *) false ;; esac && ok "a swapping machine holds, a heavy job as well" || bad "swap" "$rc $out"
+# swap is pressure only with little memory available, or with pages moving (plan 419)
+# <total MB> <available MB> <swap used %> [<pages in/s>] → a fixture for alpha
+sw() { r alpha 16 2 "d['memory']={'total_mb':$1,'available_mb':$2,'available_pct':round(100*$2/$1,1)}; d['swap']={'total_mb':8192,'used_pct':$3,'in_pages_s':${4:-0},'out_pages_s':0}"; }
+fixture "$TMP/idle.json" "$(sw 188416 121344 90)"     # a big dev machine: 118 GB available, idle pages in swap
+out="$(gov "$TMP/idle.json")"; lrc=$?; out2="$(gov "$TMP/idle.json" --heavy)"; rc=$?
+[ "$lrc" = 0 ] && [ "$rc" = 0 ] && ok "a full but idle swap with 118 GB available is ROOM, for a heavy job too" || bad "idle swap" "$lrc $rc $out $out2"
+fixture "$TMP/small.json" "$(sw 11869 2400 79)"       # the heart under pressure: 11 GB, 2.3 GB available
+out="$(gov "$TMP/small.json" --heavy)"; rc=$?
+[ "$rc" = 3 ] && case "$out" in *"swap 79 % full and memory 2.3 GB free"*) true ;; *) false ;; esac \
+  && ok "a small machine with little memory left and swap in use holds" || bad "small swap" "$rc $out"
+fixture "$TMP/moving.json" "$(sw 188416 121344 90 900)"
+out="$(gov "$TMP/moving.json")"; rc=$?
+[ "$rc" = 3 ] && case "$out" in *"swapping 900 pages/s"*) true ;; *) false ;; esac \
+  && ok "a full swap with pages moving holds, however much memory is available" || bad "active swap" "$rc $out"
+fixture "$TMP/trickle.json" "$(sw 188416 121344 90 12)"
+out="$(gov "$TMP/trickle.json")"; rc=$?
+[ "$rc" = 0 ] && ok "a trickle of swap-in is not pressure" || bad "trickle" "$rc $out"
+out="$(cd "$ROOT" && python3 -c '
+import sys; sys.path.insert(0, "bin/fleet"); import room, room_measure as m
+print(m.swap_rates((10, 20), (510, 20), 2.0), m.swap_rates(None, (1, 1), 1.0))
+big = {"cores":16,"memory":{"total_mb":188416,"available_mb":121344,"available_pct":64.4},"swap":{"total_mb":8192,"used_pct":90}}
+small = {"cores":8,"memory":{"total_mb":11869,"available_mb":2400,"available_pct":20.2},"swap":{"total_mb":4096,"used_pct":79}}
+print(room.strain(big, {})[0], room.strain(small, {})[0])' 2>&1)"
+[ "$out" = "{'in_pages_s': 250.0, 'out_pages_s': 0.0} {}
+[] ['swap 79 % full and memory 2.3 GB free']" ] \
+  && ok "the swap rate is pages a second, unread is not zero, and the chill pauses by the same rule" || bad "rates and strain" "$out"
 
 fixture "$TMP/busy.json" "$(r alpha 16 13)"
 out="$(gov "$TMP/busy.json")"; lrc=$?
@@ -151,7 +174,8 @@ printf '#!/bin/sh\ncat "%s/call" 2>/dev/null\n' "$TMP" >"$TMP/in-call.sh"
 export YMIR_CHILL_NOTIFY="$TMP/notify.sh" YMIR_CHILL_IN_CALL="$TMP/in-call.sh"
 WPIDS=()
 worker() {  # → sets H (harness pid) and W (its work's pid)
-  bash -c 'sleep 300 & echo $! >"$1"; wait' _ "$TMP/kid" & H=$!
+  # the stand-in harness outlives its work, as a harness does: it is not gone when its child is killed
+  bash -c 'sleep 300 & echo $! >"$1"; wait; exec sleep 300' _ "$TMP/kid" & H=$!
   for _ in $(seq 50); do [ -s "$TMP/kid" ] && break; sleep 0.1; done
   W="$(cat "$TMP/kid")"; rm -f "$TMP/kid"; WPIDS+=("$W" "$H")
 }
@@ -197,6 +221,41 @@ board="$(YMIR_ROOM_FIXTURE="$TMP/c-hot.json" bash "$ROOM" board 2>&1)"
 [ "$(state_of "$YW")" != T ] && case "$board" in *"hand-over,alpha,w$YH,"*"desk call"*) true ;; *) false ;; esac && grep -q "hand over w$YH" "$TMP/told" \
   && ok "during a desk call nothing is paused; the worker to hand over is named on the board" || bad "call" "$out $board"
 rm -f "$TMP/call" "$YMIR_CHILL_STATE"
+
+# a closed errand leaves the paused list: what was stopped is killed, never resumed (P-0179)
+worker; CH=$H; CW=$W; sleep 0.2
+reading "$TMP/c-closed.json" 95 "$CH:ymir:true"
+chill "$TMP/c-closed.json" >/dev/null
+first="$(state_of "$CW")"
+YMIR_ROOM_FIXTURE="$TMP/c-closed.json" bash "$GOV" chill forget "w$CH" >/dev/null 2>&1; sleep 0.2
+left="$(state_of "$CW")"
+reading "$TMP/c-after.json" 60 "$CH:ymir:true"
+out="$(chill "$TMP/c-after.json")"
+[ "$first" = T ] && { [ -z "$left" ] || [ "$left" = Z ]; } && ! grep -q "$CH" "$YMIR_CHILL_STATE" \
+  && case "$out" in *resume*) false ;; *) true ;; esac \
+  && ok "a closed errand leaves the paused list, its stopped work is killed and never resumed" \
+  || bad "closed errand" "$first $left $out"
+rm -f "$YMIR_CHILL_STATE"
+
+# the road a real close takes: an errand id and its worktree. The entry is named by the cwd's basename, here a folder
+# below the worktree and never the errand id, so only the worktree match can find it. Another errand's entry stays.
+mkdir -p "$TMP/.yggdrasil/errand-x/sub" "$TMP/.yggdrasil/errand-x2"
+pushd "$TMP/.yggdrasil/errand-x/sub" >/dev/null; worker; popd >/dev/null; EH=$H; EW=$W
+pushd "$TMP/.yggdrasil/errand-x2" >/dev/null; worker; popd >/dev/null; NH=$H; NW=$W; sleep 0.2
+kill -STOP "$EW" "$NW"
+python3 - "$YMIR_CHILL_STATE" "$EH" "$EW" "$(start_of "$EW")" "$NH" "$NW" "$(start_of "$NW")" <<'PY'
+import json, sys
+f, eh, ew, es, nh, nw, ns = sys.argv[1:]
+json.dump({"paused": [{"pid": int(eh), "name": "sub", "pids": [[int(ew), int(es)]]},
+                      {"pid": int(nh), "name": "errand-x2", "pids": [[int(nw), int(ns)]]}]}, open(f, "w"))
+PY
+bash "$GOV" chill forget errand-x "$TMP/.yggdrasil/errand-x" >/dev/null 2>&1; sleep 0.2
+left="$(state_of "$EW")"
+{ [ -z "$left" ] || [ "$left" = Z ]; } && [ "$(state_of "$NW")" = T ] \
+  && python3 -c 'import json,sys; assert [e["name"] for e in json.load(open(sys.argv[1]))["paused"]] == ["errand-x2"]' "$YMIR_CHILL_STATE" \
+  && ok "forget with an errand id and its worktree drops that entry and kills its work, and no other errand's" \
+  || bad "forget by worktree" "$left $(state_of "$NW") $(cat "$YMIR_CHILL_STATE")"
+kill -CONT "$NW"; rm -f "$YMIR_CHILL_STATE"
 
 # memory that pausing cannot free: the pause is still lifted when it is overdue, and not taken back at once
 python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["alpha"]["memory"].update(available_mb=800, available_pct=5); json.dump(d, open(sys.argv[2], "w"))' \
@@ -314,6 +373,36 @@ out="$(cd "$proj" && YMIR_ROOM_FIXTURE="$TMP/hot.json" YMIR_CLAIMS=off YMIR_ENGI
 if [ "$rc" = 3 ] && case "$out" in *"holds new workers"*"elsewhere,beta"*|*"elsewhere,beta"*"holds new workers"*) true ;; *) false ;; esac; then
   ok "eindri-start refuses to seat on a held machine and names one with room"
 else bad "eindri-start on a held machine" "$rc $(printf '%s' "$out" | tail -5)"; fi
+
+
+# ── 7. a machine row from an older release (no free_cores, no heavy_state) never crashes the pick ─────
+out="$(cd "$ROOT" && python3 -c '
+import importlib.util,sys
+spec=importlib.util.spec_from_file_location("room","bin/fleet/room.py"); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+doc={"machines":[{"host":"old","state":"room","cores":8},{"host":"new","state":"room","heavy_state":"room","cores":16,"free_cores":8}]}
+a=m.best_elsewhere(doc,"me"); b=m.best_elsewhere(doc,"me",heavy=True)
+print(a["host"], b["host"])' 2>&1)"; rc=$?
+if [ "$rc" = 0 ] && [ "$out" = "new new" ]; then ok "an older release's machine row (no free_cores) is read, never a KeyError"
+else bad "an older row crashes best_elsewhere" "$rc $out"; fi
+
+
+# ── 8. an older release's row ALONE is unknown: never picked as room, and named as not counted ─────
+out="$(cd "$ROOT" && python3 -c '
+import importlib.util
+spec=importlib.util.spec_from_file_location("room","bin/fleet/room.py"); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+doc={"machines":[{"host":"old","state":"room","cores":8}]}
+print(m.best_elsewhere(doc,"me"), m.best_elsewhere(doc,"me",heavy=True), " ".join(m.unmeasured_hosts(doc,"me")))' 2>&1)"; rc=$?
+if [ "$rc" = 0 ] && [ "$out" = "None None old" ]; then ok "an older release's row alone is never picked as room, and is named unknown"
+else bad "an older row is picked as room" "$rc $out"; fi
+# ── 9. a held check keeps its own 'unmeasured' limits; the older-release hosts have their own key ───
+fixture "$TMP/noheat.json" "$(r alpha 16 30 'd["temp_c"]=None')" "$(m beta 8 1 55 60 0 1 1 0)"
+out="$(gov "$TMP/noheat.json" --json)"; rc=$?
+if [ "$rc" = 3 ] && printf '%s' "$out" | python3 -c '
+import json,sys; d=json.load(sys.stdin)
+assert d["unmeasured"]==["heat"], d["unmeasured"]
+assert d["unmeasured_hosts"]==[], d["unmeasured_hosts"]'; then
+  ok "a held check still names its own unmeasured limits, and lists older-release hosts apart"
+else bad "the host list overwrites the unmeasured limits" "$rc $out"; fi
 
 printf '\nroom and governor: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]

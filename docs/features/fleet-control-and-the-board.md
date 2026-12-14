@@ -45,8 +45,13 @@ The governor holds new work when any one of these is true:
 | hottest CPU sensor | 90 °C | 85 °C |
 | hottest GPU | 87 °C | 83 °C |
 | memory free | under 10 % | under 15 % |
-| swap in use | 60 % | 60 % |
+| swap in use, with memory pressure (below) | 60 % | 60 % |
 | freest GPU's memory | not judged | under 10 % free |
+
+A full swap alone holds nothing: idle pages stay there long after their cause is gone. Swap counts only when it is
+past its line and at least one of these is true: under 15 % of memory available, under 4 GB available, or 256 or
+more pages a second moving to and from swap (about 1 MB a second on 4 KB pages). The registry names are
+`swap_mem_avail_pct`, `swap_mem_avail_gb` and `swap_io_pages_s`.
 
 A heavy job is a build, a test suite or a model load: `governor.sh check --heavy` or `start --heavy`.
 Set a machine's own limits in its registry row: `"governor": {"temp_c": 85, "free_cores_heavy": 6}`.
@@ -59,7 +64,8 @@ Set a machine's own limits in its registry row: `"governor": {"temp_c": 85, "fre
 ## When a machine is strained, running work is paused
 
 Every minute the `governor-chill` timer looks at the machine. It acts past any of these: CPU 90 °C, GPU 87 °C,
-load 1.25 per core (5-minute and 1-minute both), under 10 % memory free, or swap 60 % full with under 15 % free.
+load 1.25 per core (5-minute and 1-minute both), under 10 % memory free, or swap under the same pressure rule
+as above. Closing an errand drops it from the paused list and kills what was stopped, so it is never resumed.
 
 - It pauses the youngest worker that is doing heavy work, one per pass. Heavy means a build-nice step, half a core
   or more, or 2 GB or more. The worker's own harness keeps running; everything below it is stopped (`SIGSTOP`).

@@ -10,7 +10,8 @@
 #
 #   bin/agents/eindri-review-spawn.sh <task-id> [--pr-url <url>] [--branch <b>]
 #                              [--dry-run] [--force]
-#   bin/agents/eindri-review-spawn.sh --pr <pr-url> [--project <path>] [--dry-run] [--force]
+#   bin/agents/eindri-review-spawn.sh --pr <pr-url> [--project <path>] [--merger <host>] [--dry-run] [--force]
+#        --merger: the judge sits on another seat than the heart; that host alone carries the verdict out (plan 407).
 #        the PR-ONLY mode (plan 206 §10.3a): judge a pull request this seat did not
 #        author and has no errand record for. The marker is per HEAD, so a moved
 #        head earns a fresh judgement and a second run in the same minute does not.
@@ -42,6 +43,8 @@
 #
 # Output: Galdr TOON.
 set -u
+# the gh this door calls reaches whichever forge serves the repository (bin/forge/forge-lib.sh)
+_fl="$(dirname "${BASH_SOURCE[0]}")/../forge/forge-lib.sh"; [ -r "$_fl" ] && . "$_fl"
 
 VERSION="1.0.0"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -112,6 +115,7 @@ PR_URL_ARG=""
 BRANCH_ARG=""
 PR_ONLY=0
 PROJECT_ARG=""
+MERGER=""
 DRY=0
 FORCE=0
 while [ $# -gt 0 ]; do
@@ -120,6 +124,7 @@ while [ $# -gt 0 ]; do
     --pr=*) PR_ONLY=1; PR_URL_ARG=${1#--pr=}; shift ;;
     --project) PROJECT_ARG="${2-}"; shift 2 ;;
     --project=*) PROJECT_ARG=${1#--project=}; shift ;;
+    --merger) MERGER="${2-}"; shift 2 ;;
     --pr-url) PR_URL_ARG="${2-}"; shift 2 ;;
     --pr-url=*) PR_URL_ARG=${1#--pr-url=}; shift ;;
     --branch) BRANCH_ARG="${2-}"; shift 2 ;;
@@ -265,13 +270,13 @@ if [ -z "$PR_URL" ]; then
   for _sf in "${BROKK_STATE_OVERRIDE:-}/$ID.status" "$TASK_STATE/$ID.status" "$SHARED_STATE/$ID.status"; do
     [ -n "$_sf" ] || continue
     [ -f "$_sf" ] || continue
-    _url=$(grep -oE 'https://github\.com/[^[:space:]]+/pull/[0-9]+' "$_sf" 2>/dev/null | tail -1 || true)
+    _url=$(grep -oE 'https?://[^[:space:]]+/pulls?/[0-9]+' "$_sf" 2>/dev/null | tail -1 || true)
     if [ -n "$_url" ]; then PR_URL="$_url"; break; fi
   done
   unset _sf _url
 fi
 [ -n "$PR_URL" ] || { release_claim; skip "no PR in state/$ID.status (a local-only tip never reviews)"; }
-PR_NUMBER="$(printf '%s' "$PR_URL" | grep -oE '/pull/[0-9]+' | grep -oE '[0-9]+' | tail -1 || true)"
+PR_NUMBER="$(printf '%s' "$PR_URL" | grep -oE '/pulls?/[0-9]+' | grep -oE '[0-9]+' | tail -1 || true)"
 [ -n "$PR_NUMBER" ] || PR_NUMBER="?"
 
 # pr_key <owner/repo> <n> → pr-<owner>--<repo>-<n>, lowercased: the one name a PR has in the
@@ -288,7 +293,7 @@ if [ "$PR_ONLY" = 1 ]; then
     printf 'error: gh is required to judge a PR by url, and it is not on PATH here\nhelp: a judge with no GitHub door cannot read the head it must review\n' >&2
     exit 1
   }
-  SLUG="$(printf '%s' "$PR_URL" | sed -nE 's#^https://github\.com/([^/]+/[^/]+)/pull/([0-9]+).*#\1#p')"
+  SLUG="$(printf '%s' "$PR_URL" | sed -nE 's#^https?://[^/]+/([^/]+/[^/]+)/pulls?/([0-9]+).*#\1#p')"
   [ -n "$SLUG" ] || { printf 'error: cannot read owner/repo from the PR url %s\n' "$PR_URL" >&2; exit 1; }
   _pr_json="$(gh pr view "$PR_NUMBER" -R "$SLUG" --json headRefOid,headRefName,mergeable 2>/dev/null || true)"
   HEAD_SHA="$(printf '%s' "$_pr_json" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("headRefOid",""))' 2>/dev/null || true)"
@@ -324,7 +329,7 @@ fi
 [ -n "$BRANCH" ] || BRANCH="eindri/$ID"
 
 # ── the head the judge is seated for (task mode reads it now; PR-only mode already has it) ──
-_slug="$(printf '%s' "$PR_URL" | sed -nE 's#^https://github\.com/([^/]+/[^/]+)/pull/[0-9]+.*#\1#p')"
+_slug="$(printf '%s' "$PR_URL" | sed -nE 's#^https?://[^/]+/([^/]+/[^/]+)/pulls?/[0-9]+.*#\1#p')"
 if [ -z "$HEAD_SHA" ] && [ -n "$_slug" ] && [ "$PR_NUMBER" != "?" ] && command -v gh >/dev/null 2>&1; then
   HEAD_SHA="$(gh pr view "$PR_NUMBER" -R "$_slug" --json headRefOid -q .headRefOid 2>/dev/null | tr -d '[:space:]' || true)"
 fi
@@ -471,6 +476,9 @@ brief=${brief//'{{INBOX_DIR}}'/$INBOX_DIR}
 brief=${brief//'{{WAKE_QUEUE}}'/$WAKE_QUEUE}
 brief=${brief//'{{TASK_BRIEF}}'/$TASK_BRIEF}
 brief=${brief//'{{TASK_STATUS}}'/$TASK_STATUS}
+if [ -n "$MERGER" ]; then
+  brief+=$'\n\n'"THIS SEAT DOES NOT MERGE (plan 407): the heart ($MERGER) reads your report and carries the verdict out. Write the report and the terminal status line; never run judge-merge.sh or pr-seal.sh here. This stands over THE MERGE paragraph above."
+fi
 mkdir -p "$SHARED_DATA/$REVIEW_ID" || true
 printf '%s\n' "$brief" >"$BRIEF" || {
   release_claim
@@ -599,6 +607,7 @@ JUDGED="$REVIEWED_DIR/$REVIEW_ID.judged"
   printf 'head=%s\n' "$HEAD_SHA"
   printf 'url=%s\n' "$PR_URL"
   printf 'at=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  [ -z "$MERGER" ] || printf 'merger=%s\n' "$MERGER"
 } >"$JUDGED" 2>/dev/null || true
 unset _slug
 

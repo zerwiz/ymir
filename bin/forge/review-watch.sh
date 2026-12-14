@@ -31,9 +31,15 @@
 #        flight the next PR is handed to a developer seat over the arm wire. Each pass first carries
 #        out the verdicts already written (bin/forge/judge-merge.sh sweep): APPROVE merges at once.
 #        On the heart the keeper is the default road (YMIR_REVIEW_KEEPER=auto|1|0).
+#        SEVERAL JUDGES (plan 407): how many and on which seat is the governor's answer (bin/forge/judge_place.py):
+#        any seat with measured headroom, this one included, no static slot count. A judge on another seat sends its
+#        report home and this machine alone carries it out. YMIR_REVIEW_PLACE=off keeps the one-judge road with its
+#        hand-off, which is also the road when nothing could be measured.
 #
 # Exit: 0 judged · 1 a fault (named) · 2 usage · 3 refused (no identity / no owner).
 set -u
+# the gh this door calls reaches whichever forge serves the repository (bin/forge/forge-lib.sh)
+_fl="$(dirname "${BASH_SOURCE[0]}")/forge-lib.sh"; [ -r "$_fl" ] && . "$_fl"
 VERSION="1.0.0"
 SELF="$(basename "$0")"
 
@@ -58,7 +64,9 @@ STATE=""; hoard_state_dir STATE 2>/dev/null || true
 [ -n "$STATE" ] || { printf 'review-watch: the state dir is unresolved\n' >&2; exit 1; }
 
 LOCK_ASK="$ROOT/bin/seat/lock-ask.sh"
-SPINE="$ROOT/bin/agents/eindri-review-spawn.sh"
+# the review spine: the one door that seats a judge. Named here (Rule 07: configuration, one documented default) so
+# a test can prove the keeper's own decisions — a declined head, a failed spawn — without seating a live judge.
+SPINE="${YMIR_REVIEW_SPINE_DOOR:-$ROOT/bin/agents/eindri-review-spawn.sh}"
 # Rule 07: the repos are configuration with ONE documented default.
 DEFAULT_REPOS="${YMIR_REVIEW_REPOS:-zerwiz/ymir}"
 
@@ -193,7 +201,7 @@ if [ -n "$JUDGE" ]; then
   for r in "${REPOS[@]}"; do
     [ -n "$r" ] || continue
     if gh pr view "$JUDGE" -R "$r" --json number >/dev/null 2>&1; then
-      url="https://github.com/$r/pull/$JUDGE"; break
+      url="$(pr_web_url "$r" "$JUDGE")"; break
     fi
   done
   [ -n "$url" ] || refuse "PR #$JUDGE is not readable in ${REPOS[*]} — nothing is seated for a PR that cannot be read"
@@ -219,6 +227,19 @@ brk() { YMIR_BREAKER_DIR="${YMIR_BREAKER_DIR:-$STATE/breaker}" bash "$ROOT/bin/a
 
 if [ "$KEEPER" = 1 ]; then
   JM="$ROOT/bin/forge/judge-merge.sh"
+  PLACER="$ROOT/bin/forge/judge_place.py"
+  ME="$(hostname -s 2>/dev/null || echo here)"
+  PLACE=1; [ "${YMIR_REVIEW_PLACE:-on}" = off ] && PLACE=0
+  # one keeper pass at a time: two would plan the same headroom twice
+  if [ "$DRY" != 1 ] && command -v flock >/dev/null 2>&1; then
+    mkdir -p "$STATE/.reviewed" 2>/dev/null || true
+    exec 8>"$STATE/.reviewed/keeper.lock"
+    flock -n 8 || { printf 'review-watch: another keeper pass is running\n'; exit 0; }
+  fi
+  # the verdicts of judges on other seats come home BEFORE the sweep carries them out
+  if [ "$PLACE" = 1 ] && [ "$DRY" != 1 ]; then
+    python3 "$PLACER" pull --me "$ME" || printf 'review-watch: the reports of the other seats could not be fetched this pass\n' >&2
+  fi
   [ -x "$JM" ] && { "$JM" sweep $([ "$DRY" = 1 ] && echo --dry-run) || printf 'review-watch: the verdict sweep faulted — read judge-merge.sh sweep\n' >&2; }
   mkdir -p "$STATE/.reviewed" 2>/dev/null || true
   max_age="${YMIR_JUDGE_MAX_AGE:-7200}"
@@ -238,6 +259,11 @@ for side in glob.glob(os.path.join(state, ".reviewed", "*.judged")):
     if os.path.exists(st) and os.stat(st).st_mtime >= seated:
         lines = [l for l in open(st, errors="replace").read().splitlines() if l.strip()]
         done = bool(lines) and lines[-1].split(":", 1)[0].strip() in ("done", "failed", "needs-decision")
+    # THE VERDICT FREES THE SEAT (plan 407). A judge that wrote its verdict block and never wrote its terminal status
+    # line held the one judge slot for two hours while every other head waited.
+    report = os.path.join(state, "eindri-reports", rid + ".md")
+    if not done and os.path.exists(report) and os.stat(report).st_mtime >= seated:
+        done = "verdict[1]{result,count,list,seal}:" in open(report, errors="replace").read()
     if not done: n += 1
 print(n)
 PY
@@ -298,7 +324,7 @@ PY
   }
   clone_lookup() {  # <owner/repo> → the local clone the registry names for it (this tree for its own origin)
     local r="$1" mine
-    mine="$(git -C "$ROOT" remote get-url origin 2>/dev/null | sed -E 's#\.git$##; s#^.*github\.com[:/]##' | tr 'A-Z' 'a-z')"
+    mine="$(git -C "$ROOT" remote get-url origin 2>/dev/null | sed -E 's#/+$##; s#\.git$##; s#^.*[:/]([^/:]+/[^/]+)$#\1#' | tr 'A-Z' 'a-z')"
     if [ "$mine" = "$(printf '%s' "$r" | tr 'A-Z' 'a-z')" ]; then printf '%s\n' "${YMIR_REVIEW_PROJECT:-$ROOT}"; return; fi
     python3 - "${PROJECTS_YAML:-$_fleet_home/hodd/identity/projects.yaml}" "$r" "$_fleet_home" <<'PY' 2>/dev/null
 import os, sys, yaml
@@ -333,8 +359,65 @@ PY
     done < <(gh pr view "$2" -R "$1" --json comments -q '.comments[] | [.author.login, .body] | @tsv' 2>/dev/null)
     return 1
   }
+  # the governor is asked once, when the first unjudged head needs a seat: one line of its plan is one judge
+  PLAN=(); PLANNED=0; declare -A BAD_SEAT=()
+  make_plan() {
+    local out
+    PLANNED=1
+    if out="$(python3 "$PLACER" plan --me "$ME" $([ "$seat_here" = 1 ] || echo --no-local))"; then
+      [ -z "$out" ] || mapfile -t PLAN <<<"$out"
+      printf 'review-watch[place]{judges,seats}:\n  "%s","%s"\n' "${#PLAN[@]}" "$(printf '%s\n' "${PLAN[@]}" | sort | uniq -c | awk 'NF==2{printf "%s%s×%s", s, $2, $1; s=" "}')"
+    else
+      printf 'review-watch: the governor could not be asked — the one-judge road this pass\n' >&2
+      PLACE=0
+    fi
+  }
+  # THE SPINE EXITS 0 WHEN IT SEATS NOBODY (a `skipped` row): that is never "the judge is seated". Its words go to a
+  # file, not $(…): the seat it raises may keep a pipe open.
+  SPINE_OUT="$STATE/.reviewed/keeper.spine.out"
+  spine_skip() {  # → why the last spine run seated nobody, or nothing
+    sed -n 's/^  "[^"]*","[^"]*","skipped","\(.*\)"$/\1/p' "$SPINE_OUT" 2>/dev/null | head -1
+  }
+  # A SEAT FAULT drops the slot and the seat for that repository. A refusal about ONE PR keeps both, so the next PR
+  # gets them: PR #1 is asked first on every pass, and one held claim would otherwise stop all behind it.
+  place() {  # <repo> <n> <head> <url> → 0 a judge sits · 1 none does (the PR waits)
+    local repo="$1" num="$2" head="$3" url="$4" h rc why
+    while [ "${#PLAN[@]}" -gt 0 ]; do
+      h="${PLAN[0]}"
+      [ -z "${BAD_SEAT[$h/$repo]+x}" ] || { PLAN=("${PLAN[@]:1}"); continue; }
+      if [ "$h" = "$ME" ]; then
+        clone_of "$repo"
+        [ -n "$CLONE_OF" ] || { BAD_SEAT[$h/$repo]=1; PLAN=("${PLAN[@]:1}"); continue; }
+        if [ "$DRY" != 1 ]; then
+          "$SPINE" --pr "$url" --project "$CLONE_OF" 8>&- >"$SPINE_OUT" 2>/dev/null; rc=$?
+          why="$(spine_skip)"
+          if [ "$rc" != 0 ] || [[ "$why" == YMIR_AUTO_REVIEW* ]]; then
+            printf 'review-watch: the judge could not be seated here for %s#%s\n' "$repo" "$num" >&2
+            BAD_SEAT[$h/$repo]=1; PLAN=("${PLAN[@]:1}"); continue
+          fi
+          if [ -n "$why" ]; then
+            printf '  "%s#%s","%s","no judge seated: %s"\n' "$repo" "$num" "${head:0:12}" "$why"
+            return 1
+          fi
+        fi
+      elif [ "$DRY" != 1 ]; then
+        python3 "$PLACER" seat --me "$ME" --host "$h" --url "$url" --head "$head" 8>&-; rc=$?
+        [ "$rc" != 3 ] || return 1
+        [ "$rc" = 0 ] || { BAD_SEAT[$h/$repo]=1; PLAN=("${PLAN[@]:1}"); continue; }
+      fi
+      PLAN=("${PLAN[@]:1}")
+      if [ "$DRY" = 1 ]; then
+        printf '  "%s#%s","%s","would seat the judge on %s"\n' "$repo" "$num" "${head:0:12}" "$h"
+      else
+        printf '  "%s#%s","%s","the judge is seated on %s"\n' "$repo" "$num" "${head:0:12}" "$h"
+        warden_runes judge "seated the judge for $repo PR #$num at $head on $h" >/dev/null 2>&1 || true
+      fi
+      return 0
+    done
+    return 1
+  }
   if [ "$seat_here" = 1 ]; then handed_max="${YMIR_REVIEW_HANDOFF_MAX:-1}"; else handed_max="${YMIR_REVIEW_HANDOFF_MAX:-3}"; fi
-  handed=0; spawned=0; waiting=0; SEEN=0
+  handed=0; spawned=0; waiting=0; SEEN=0; failed=0
   printf 'review-watch[keeper]{repos,inflight,judge_here,handoff}:\n  "%s","%s","%s","%s"\n' "${REPOS[*]}" "$inflight" \
     "$([ "$seat_here" = 1 ] && echo "yes ($judge_h)" || echo "no — no $judge_h CLI here")" "${dev_hosts[*]:-none}"
   for repo in "${REPOS[@]}"; do
@@ -357,7 +440,18 @@ PY
       # naming this head means a verdict exists. And a head is re-handed at most
       # YMIR_REVIEW_REHAND_MAX times (default 2); after that ONE wake is raised for the helm instead of
       # typing the same line into a seat's pane every hour, forever (review of #863, second rework).
-      if [ -e "$handed_mark" ] && [ ! -e "$STATE/.reviewed/$key.$head" ] \
+      # A FREE JUDGE TAKES A HANDED HEAD BACK (plan 407). A head handed to a seat that never answered waited an hour
+      # per hand-off, and after the last one it was never judged, while the judge here stood idle. When the judge here
+      # is free and YMIR_REVIEW_TAKEBACK seconds (default 600) have passed with no verdict, it is judged here. The
+      # claims ledger in the spine still refuses a second judge when the other seat is really on it.
+      take_back=0
+      if [ "$seat_here" = 1 ] && [ "$inflight" -eq 0 ] && [ "$spawned" -eq 0 ] \
+         && [ -e "$handed_mark" ] && [ ! -e "$STATE/.reviewed/$key.$head" ] \
+         && [ $(( $(date +%s) - $(stat -c %Y "$handed_mark" 2>/dev/null || echo 0) )) -ge "${YMIR_REVIEW_TAKEBACK:-600}" ] \
+         && ! judged_on_pr "$repo" "$num" "$head"; then
+        take_back=1
+      fi
+      if [ "$take_back" = 0 ] && [ -e "$handed_mark" ] && [ ! -e "$STATE/.reviewed/$key.$head" ] \
          && [ $(( $(date +%s) - $(stat -c %Y "$handed_mark" 2>/dev/null || echo 0) )) -ge "${YMIR_REVIEW_HANDOFF_TTL:-3600}" ]; then
         rehand_file="$STATE/.reviewed/rehanded-$key.$head"
         rehands="$(cat "$rehand_file" 2>/dev/null)"; case "$rehands" in ''|*[!0-9]*) rehands=0 ;; esac
@@ -366,7 +460,7 @@ PY
           printf '  "%s#%s","%s","the judge already commented on this head (another seat judged it) — not handed again"\n' "$repo" "$num" "${head:0:12}"
           continue
         fi
-        if [ "$rehands" -ge "${YMIR_REVIEW_REHAND_MAX:-2}" ]; then
+        if [ "$PLACE" != 1 ] && [ "$rehands" -ge "${YMIR_REVIEW_REHAND_MAX:-2}" ]; then
           woke="$STATE/.reviewed/rehand-woke-$key.$head"
           if [ ! -e "$woke" ] && [ "$DRY" != 1 ]; then
             printf '%s\tclass=report\n' "$(sol_stamped "review-watch: $repo PR #$num head ${head:0:12} was handed $((rehands + 1)) times and no judge's verdict reached the PR — seat a judge for it by hand: bin/agents/eindri-review-spawn.sh --pr $url")" \
@@ -381,8 +475,26 @@ PY
         [ "$DRY" = 1 ] && handed_mark="$handed_mark.expired-dry"
       fi
       # a verdict exists — or is coming — for this head: the spine's marker, any judged record, a handoff
-      if [ -e "$STATE/.reviewed/$key.$head" ] || [ -e "$handed_mark" ] \
+      if [ -e "$STATE/.reviewed/$key.$head" ] || { [ -e "$handed_mark" ] && [ "$take_back" = 0 ]; } \
          || grep -lqs "^head=$head\$" "$STATE/.reviewed/"*.judged; then
+        continue
+      fi
+      if [ "$PLACE" = 1 ]; then
+        [ "$PLANNED" = 1 ] || make_plan
+      fi
+      if [ "$PLACE" = 1 ]; then
+        # the home's state is not shared: a seat that judged this head by hand left only the PR's comment
+        if [ "${#PLAN[@]}" -gt 0 ] && judged_on_pr "$repo" "$num" "$head"; then
+          [ "$DRY" = 1 ] || printf 'judged elsewhere: the judge commented on %s#%s at %s\n' "$repo" "$num" "$head" >"$STATE/.reviewed/$key.$head"
+          continue
+        fi
+        if place "$repo" "$num" "$head" "$url"; then
+          spawned=$((spawned + 1))
+          # a head taken back and placed is no longer handed to anyone
+          [ "$take_back" = 1 ] && [ "$DRY" != 1 ] && rm -f "$handed_mark"
+        else
+          waiting=$((waiting + 1))
+        fi
         continue
       fi
       if [ "$seat_here" = 1 ] && [ "$inflight" -eq 0 ] && [ "$spawned" -eq 0 ]; then
@@ -394,19 +506,43 @@ PY
             "$repo" "$num" "${head:0:12}" "$repo"
           waiting=$((waiting + 1)); continue
         fi
+        goal="$repo#$num@${head:0:12}"
         if [ "$DRY" = 1 ]; then
           printf '  "%s#%s","%s","would seat the judge: %s --pr %s --project %s"\n' "$repo" "$num" "${head:0:12}" "$SPINE" "$url" "$proj"
-        elif ! said="$(brk budget judge)" || ! said="$(brk attempt judge "$repo#$num@${head:0:12}")"; then
+        # THE BREAKER GATES THE SEAT (plan 304 phase 4, and plan 407). The budget and this head's own attempt are
+        # claimed before the spine is called, on whichever road seats the judge — a fresh head, or one taken back from
+        # a seat that never answered.
+        elif ! said="$(brk budget judge)" || ! said="$(brk attempt judge "$goal")"; then
           printf '  "%s#%s","%s","%s"\n' "$repo" "$num" "${head:0:12}" "$said"
           waiting=$((waiting + 1)); continue
-        elif "$SPINE" --pr "$url" --project "$proj" >/dev/null 2>&1; then
+        # A SKIP IS NOT A SEAT (plan 407, measured on the heart 2026-12-11). The spine exits 0 when it declines — a
+        # stale judge claim held by another machine, most of all — and this pass counted it as its one judge: the
+        # same head was "seated" fifteen times in an hour while every head after it waited. A head the spine declines
+        # is named and passed over, and the free judge goes to the next one. Nothing was seated, so the attempt it
+        # just took is closed `no-op` here: a declined run is never left open as a judge still in flight.
+        elif "$SPINE" --pr "$url" --project "$proj" 8>&- >"$SPINE_OUT" 2>/dev/null; then
+          why="$(spine_skip)"
+          if [ -n "$why" ]; then
+            brk end judge "$goal" no-op --detail "declined: $why" >/dev/null
+            printf '  "%s#%s","%s","not seated — %s"\n' "$repo" "$num" "${head:0:12}" "$why"
+            waiting=$((waiting + 1)); continue
+          fi
+          brk end judge "$goal" success --detail "seated the judge" >/dev/null
           printf '  "%s#%s","%s","the judge is seated"\n' "$repo" "$num" "${head:0:12}"
           warden_runes judge "seated the judge for $repo PR #$num at $head" >/dev/null 2>&1 || true
+          [ "$take_back" = 1 ] && rm -f "$handed_mark"
         else
+          # a spawn that fails costs this head its turn, not the pass; three failures say the road is down. Its
+          # attempt is closed `blocked`, so a failed spawn never reads as a judge still sitting either.
+          brk end judge "$goal" blocked --detail "the spawn failed" >/dev/null
           printf 'review-watch: the judge could not be seated for %s#%s — the next pass tries again\n' "$repo" "$num" >&2
+          failed=$((failed + 1)); [ "$failed" -lt 3 ] || spawned=1
+          waiting=$((waiting + 1)); continue
         fi
         spawned=1; continue
       fi
+      # a head taken back that this pass did not seat stays with the seat it was handed to
+      [ "$take_back" = 0 ] || continue
       if [ "${#dev_hosts[@]}" -gt 0 ] && [ "$handed" -lt "$handed_max" ]; then
         handoff_host="${dev_hosts[$((handed % ${#dev_hosts[@]}))]}"
         # the line carries the repository and its clone, resolved from the registry (the home is the

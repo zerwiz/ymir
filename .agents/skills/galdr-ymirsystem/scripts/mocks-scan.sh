@@ -62,6 +62,10 @@
 #   · `bin/gates/inventory.sh` lines that name the register's STATE words (`forwarding stub`, `a stub to the
 #     new home`) — the bin index's own vocabulary for a forwarding file, matched on those phrases only. The
 #     page it writes, `bin/README.md`, carries the same legend and is excused on that phrase alone.
+#   · `bin/records/problem_register.py`'s `EMPTY = {…}` line — the problem register's set of words that
+#     count as NO owner (`todo`, `tbd`, `unknown`, …), so a row that names one is refused as unowned
+#     (plan 424). The word is the data the door refuses, not a stub. Matched on that one assignment only,
+#     so a stub elsewhere in the file is caught.
 #   · `bin/voice/voice_tools.py` — the voice fills the operator's letter templates (`placeholder` is the
 #     template's own word) and calls the ledger's verbs.
 #
@@ -88,6 +92,7 @@ hits="$(grep -rnE '\b(mock|stub|placeholder|todo)\b' "$ROOT/bin" 2>/dev/null \
   | grep -vE '^[^:]*/tests?/[^:]+:[0-9]+:' \
   | grep -vE '^[^:]*bin/records/comms\.py:[0-9]+:' \
   | grep -vE '^[^:]*bin/voice/voice_tools\.py:[0-9]+:' \
+  | grep -vE '^[^:]*bin/records/problem_register\.py:[0-9]+:EMPTY = \{' \
   | grep -vE '^[^:]*bin/records/todo_board\.py:[0-9]+:' \
   | grep -vE 'todo-board\.yaml' \
   | grep -vE '\btodo\.sh\b|todo_board\.py' \

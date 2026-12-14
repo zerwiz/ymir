@@ -124,5 +124,10 @@ python3 "$G" message "$T/msg.txt" 2>&1 | grep -q protected && bad "generic mailb
 printf 'old line about Fenwick Ostrander\n' >"$T/f.txt"
 python3 "$G" tree "$T/f.txt" >/dev/null 2>&1 && ok "a whole-file read counts an old person line as owed, does not refuse it" || bad "tree owed"
 
+# a named file the ward cannot find, or a git that fails, is a refusal and never a pass
+mkdir -p "$T/other" && ( cd "$T/other" && git init -q . )
+( cd "$T/other" && python3 "$G" tree no-such-file.txt 2>&1 ) | grep -q 'not judged' && ok "a named file that cannot be found is refused, not skipped" || bad "missing file skipped"
+( cd "$T/other" && python3 "$G" range deadbeef 2>&1 ) | grep -q 'NOTHING was judged' && ok "a git failure says nothing was judged" || bad "git failure silent"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

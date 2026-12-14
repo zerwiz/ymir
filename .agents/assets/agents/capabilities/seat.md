@@ -65,6 +65,7 @@
 | test_arm_autoboot.sh | test_arm_autoboot.sh — the heart's arm comes back by itself (plan 392  | tested | keep (a human or a cron row must run it) |
 | test_arm_pin.sh | test_arm_pin.sh — plan 257 H6: the helm runs the PINNED code, never a  | tested | keep (a human or a cron row must run it) |
 | test_arm_pin_board.sh | test_arm_pin_board.sh — plan 257 H8: the pin's age and reach as one fa | tested | keep (a human or a cron row must run it) |
+| test_arm_successor.sh | test_arm_successor.sh — a successor arm client that cannot take the he | tested | keep (a human or a cron row must run it) |
 | test_backend_door.sh | test_backend_door.sh — six verbs, one resolver, and a recovery that sh | tested+named | keep (a human or a cron row must run it) |
 | test_browser_door.sh | test_browser_door.sh — plan 373: the Playwright launcher, the seat wri | tested | keep (a human or a cron row must run it) |
 | test_claude_global_arm_opt_in.sh | test_claude_global_arm_opt_in.sh — the global Claude arm is seated onl | tested | keep (a human or a cron row must run it) |
