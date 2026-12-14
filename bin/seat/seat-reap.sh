@@ -289,10 +289,10 @@ mark_idle() {  # <id> — stamp this finished-idle seat now
     printf '%s\n' "$(date +%s)" > "$d/.$id.idle-since" 2>/dev/null || true
   done < <(state_dirs)
 }
-clear_idle() {  # <id> — a working sample, or a retirement, resets the grace
+clear_idle() {  # <id> — a working sample, or a retirement, resets the grace and the handoff's idle look
   local id=$1 d
   while IFS= read -r d; do
-    rm -f "$d/.$id.idle-since" 2>/dev/null || true
+    rm -f "$d/.$id.idle-since" "$d/.$id.handoff-idle" 2>/dev/null || true
   done < <(state_dirs)
 }
 

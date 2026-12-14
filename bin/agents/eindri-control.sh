@@ -31,13 +31,15 @@ errand_state_dirs() {  # <errand-id> -> one dir per line
 
 # A CLOSED SEAT IS NOT IDLE (2026-12-14). bin/seat/seat-reap.sh stamps .<id>.idle-since while a seat sits finished;
 # its own retirement clears it (clear_idle), but a close through this verb (and so `ymir_errand close`) left it,
-# and Eir's seatreap kept reporting a seat that was already gone. The exit clears it on every shelf.
+# and Eir's seatreap kept reporting a seat that was already gone. The handoff sweep likewise stamps
+# .<id>.handoff-idle while a seat reads idle; a closed seat must not carry either look into its next seating.
+# The exit clears both on every shelf.
 clear_idle_marker() {  # <errand-id>
   local id=$1 d
   case "$id" in ""|*/*|.*) return 0 ;; esac
   while IFS= read -r d; do
     [ -n "$d" ] || continue
-    rm -f "$d/.$id.idle-since" 2>/dev/null || true
+    rm -f "$d/.$id.idle-since" "$d/.$id.handoff-idle" 2>/dev/null || true
   done < <(errand_state_dirs "$id")
 }
 
