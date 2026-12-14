@@ -13,7 +13,12 @@ One decision is one file of events, appended to and never rewritten:
   decision.sh answer <id> "<answer>" --word "<where the operator said it>"
                                                  record the operator's answer and tell every errand it blocked
   decision.sh tell <id>                          tell the blocked errands again (the ones not yet reached)
-  decision.sh list [--all] [--json] · show <id> · head [N]
+  decision.sh list [--all] [--json] [--fleet] · show <id> · head [N]
+  decision.sh answer … --on <machine>           the decision lives in that machine's ledger: answer it there
+
+EVERY MACHINE KEEPS ITS OWN LEDGER. `list --fleet` and `head` also read the others over ssh (the fleet registry,
+hodd/data/fleet.json), and name the machine on each row. A NEW decision is sent to the operator once, with buttons
+(bin/notify/send.sh --ask), from the real ledger only; a scratch ledger notifies nobody.
   decision.sh seed [--dir <questions>]           group filed questions that are the same one; writes nothing
 
 KINDS. `product` (a name, a default, a layout, a price): the asker may go on with its recommendation, which needs a
@@ -26,9 +31,11 @@ import fcntl
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -113,7 +120,7 @@ def opts(args: list[str]) -> tuple[list[str], dict]:
     words_, got, i = [], {"blocks": []}, 0
     while i < len(args):
         a = args[i]
-        if a in ("--all", "--json"):
+        if a in ("--all", "--json", "--fleet"):
             got[a[2:]], i = True, i + 1
         elif a.startswith("--"):
             if i + 1 >= len(args):
@@ -141,6 +148,73 @@ def say(d: dict) -> None:
               f"The merge or publish waits.")
     else:
         print(f"  judgement value: do not choose it. Cite {d['id']} and carry on around it.")
+
+
+sys.path.insert(0, str(ROOT / "bin" / "fleet"))
+import room  # noqa: E402 — the one reader of the fleet registry and of a machine's ssh road
+
+
+def me() -> str:
+    return room.this_host()
+
+
+def roads() -> dict[str, str]:
+    """machine → ssh road, for every other working machine of the fleet. No home or no registry: none."""
+    home = os.environ.get("DECISION_HOME") or ""
+    hosts = room.registry(home) if home or os.environ.get("YMIR_FLEET_REGISTRY") else {}
+    return {h: room.road_of(hosts[h]) for h in room.fleet_hosts(hosts, me()) if h != me()} if hosts else {}
+
+
+def remote(road: str, args: list[str], wait: float) -> subprocess.CompletedProcess:
+    line = "bash ~/ymir-runtime/bin/agents/decision.sh " + shlex.join(args)
+    return subprocess.run([os.environ.get("DECISION_SSH") or "ssh", "-o", "BatchMode=yes", "-o",
+                           f"ConnectTimeout={max(1, int(wait) - 1)}", road, line],
+                          capture_output=True, text=True, timeout=wait, stdin=subprocess.DEVNULL)
+
+
+def elsewhere(args: list[str], wait: float) -> tuple[list[dict], list[str]]:
+    """(open decisions of the other machines, the machines that did not answer). All asked at once."""
+    hosts = roads()
+    if not hosts:
+        return [], []
+
+    def ask(host: str) -> tuple[str, list[dict] | None]:
+        try:
+            done = remote(hosts[host], ["list", "--json", *args], wait)
+            return host, json.loads(done.stdout) if done.returncode == 0 else None
+        except (subprocess.TimeoutExpired, OSError, ValueError):
+            return host, None
+
+    rows, silent = [], []
+    with ThreadPoolExecutor(len(hosts)) as pool:
+        for host, got in pool.map(ask, sorted(hosts)):
+            if got is None:
+                silent.append(host)
+            else:
+                rows += [{**d, "machine": host} for d in got]
+    return rows, silent
+
+
+def tell_operator(ident: str, question: str, recommend: str) -> None:
+    """One message with buttons for a new decision, so one tap can answer it."""
+    door = os.environ.get("DECISION_NOTIFY_DOOR")
+    real = os.environ.get("DECISION_HOME_STATE")
+    if not door and real and os.path.realpath(real) == os.path.realpath(state()):
+        door = str(ROOT / "bin" / "notify" / "send.sh")
+    if not door:
+        return
+    at = f"{ident}@{me()}"
+    args = ["bash", door, "--source", "errand", "--severity", "INFO", "--ask", "--key", f"decision:{at}",
+            "--message", f"Decision {at}: {question} — recommended: {recommend}",
+            "--button", f"✅ Take the recommendation on {ident}|{at}: take the recommendation, decision.sh answer",
+            "--button", f"📄 Explain {ident} before I choose|Explain decision {at}, do not answer it",
+            "--button", f"⏸ Leave {ident} open for now|Leave decision {at} open"]
+    try:
+        r = subprocess.run(args, capture_output=True, text=True, timeout=45, stdin=subprocess.DEVNULL)
+        if r.returncode:
+            print(f"decision: the operator was not messaged (send.sh exit {r.returncode})", file=sys.stderr)
+    except (subprocess.TimeoutExpired, OSError) as error:
+        print(f"decision: the operator was not messaged ({error})", file=sys.stderr)
 
 
 def cmd_check(args: list[str]) -> int:
@@ -187,6 +261,7 @@ def cmd_ask(args: list[str]) -> int:
         append(path, "asked", question=question, recommend=o["recommend"], why=o["why"], kind=kind,
                change_if=o.get("change_if", ""), blocks=o["blocks"], by=by)
     say(read(path))
+    tell_operator(path.stem, question, o["recommend"])
     return 4
 
 
@@ -223,6 +298,17 @@ def one(ident: str) -> dict:
 
 def cmd_answer(args: list[str]) -> int:
     w, o = opts(args)
+    on = o.pop("on", "")
+    if on and on != me():
+        road = roads().get(on)
+        if not road:
+            print(f"decision: no road to '{on}' in the fleet registry", file=sys.stderr)
+            return 1
+        rest = [a for i, a in enumerate(args) if a != "--on" and (i == 0 or args[i - 1] != "--on")]
+        done = remote(road, ["answer", *rest], 150)
+        print(done.stdout, end="")
+        print(done.stderr, end="", file=sys.stderr)
+        return done.returncode
     if len(w) != 2 or not w[1].strip():
         print('usage: decision.sh answer <id> "<answer>" --word "<where the operator said it>"', file=sys.stderr)
         return 2
@@ -262,12 +348,18 @@ def plain(d: dict) -> dict:
 def cmd_list(args: list[str]) -> int:
     _, o = opts(args)
     rows = [d for d in every() if o.get("all") or d["status"] == "open"]
+    if o.get("fleet"):
+        rows = [{**d, "machine": me()} for d in rows]
+        far, silent = elsewhere(["--all"] if o.get("all") else [], 12)
+        rows += far
+        if silent:
+            print(f"decision: not read (no answer): {', '.join(silent)}", file=sys.stderr)
     if o.get("json"):
         print(json.dumps([plain(d) for d in rows], ensure_ascii=False))
         return 0
     print(f"decisions[{len(rows)}]{{id,status,kind,question,recommended,blocks}}:")
     for d in rows:
-        cells = (d["id"], d["status"], d.get("kind"), d.get("question"), d.get("recommend"), " ".join(d["blocks"]))
+        cells = (d["id"] + (f"@{d['machine']}" if d.get("machine") else ""), d["status"], d.get("kind"), d.get("question"), d.get("recommend"), " ".join(d["blocks"]))
         print("  " + ",".join('"' + str(c).replace('"', "'") + '"' for c in cells))
     return 0
 
@@ -289,6 +381,12 @@ def cmd_head(args: list[str]) -> int:
               + (f" · blocks {len(d['blocks'])}" if d["blocks"] else ""))
     if len(rows) > most:
         print(f"  … {len(rows) - most} more: bin/agents/decision.sh list")
+    sys.stdout.flush()  # the local rows stand even when the session head's clock cuts the far ones off
+    far, _ = elsewhere([], 3)
+    for d in far[:most]:
+        print(f"  {d['id']}@{d['machine']} {d['question'][:90]} → recommended: {d.get('recommend', '')[:60]}")
+    if len(far) > most:
+        print(f"  … {len(far) - most} more elsewhere: bin/agents/decision.sh list --fleet")
     return 0
 
 

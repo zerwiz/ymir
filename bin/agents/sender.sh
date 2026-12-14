@@ -113,7 +113,7 @@ You were sent by \`$o\`. They are waiting for a message from you, not for a file
   The terminal act (\`eindri-acclaim.sh $ID --terminal …\`) sends its own line to them, and in Claude Code and pi
   the turn-end hook sends your final answer. The OpenCode and Hermes hooks are built, not yet proven live.
 - **When you need a decision**, ask them directly, then stop and wait for the answer:
-  \`bash $HERE/reply.sh --ask --errand $ID "<one question, plain in its first line>"\`
+  \`bash $HERE/reply.sh --ask --errand $ID "<one question, plain in its first line>" --recommend "<your answer>" --why "<reason>"\`
   That one act files the question under \`eindri-questions/$ID.md\` and sends it to your sender.
 - The report file is the full record. It is never the only channel.
 EOF

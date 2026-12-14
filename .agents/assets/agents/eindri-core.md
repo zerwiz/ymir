@@ -115,7 +115,8 @@ section above: a report file or a question file is the record, never the only ch
 - **Result.** When you finish, done or failed, send it to your sender as a message with the verdict and the key
   findings in it: `bin/agents/reply.sh --errand <id> "<result>"`. The terminal act sends its line to them too.
 - **Question.** When you need a decision, ask your sender and wait:
-  `bin/agents/reply.sh --ask --errand <id> "<question>"`. One act files the question and sends it.
+  `bin/agents/reply.sh --ask --errand <id> "<question>" --recommend "<your answer>" --why "<reason>"`. One act files the
+  question, sends it, and records it on the decisions ledger, where it is asked once and reaches the operator.
 - **Roads.** A sender in a pane gets the pane; the arm holder gets its wake queue; another machine is reached over
   the fleet road. The terminal act and `reply.sh` need only a shell, so they serve every harness. The turn-end
   hooks of Claude Code and pi add the final answer; the OpenCode and Hermes hooks are built, not yet proven live.
