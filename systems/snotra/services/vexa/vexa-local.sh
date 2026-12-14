@@ -70,10 +70,11 @@ for line in open(f"{c}/docker-compose.yml"):
         m = re.match(r"^  ([A-Za-z0-9_-]+):\s*$", line)
         if m:
             services.append(m.group(1))
+STT_SERVICE = "transcription"  # a service name on the stack's own network, never a host
 label = f"    labels:\n      ymir.owner: {e['OWNER']}\n      ymir.service: vexa\n"
 out = "# Written by systems/snotra/services/vexa/vexa-local.sh. Raise with that script's `up`.\nservices:\n"
 out += "".join(f"  {s}:\n{label}" for s in services)
-out += f"""  transcription:
+out += f"""  {STT_SERVICE}:
     image: vexaai/v012-transcription-cpu:{e['TAG']}
     environment:
       - MODEL_SIZE={e['STT']}
@@ -98,7 +99,7 @@ def get(k):
     return m.group(1) if m else ""
 rail = f"http://{e['GW']}:{e['RAIL_PORT']}"
 values = {
-    "TRANSCRIPTION_SERVICE_URL": "http://transcription:8000",
+    "TRANSCRIPTION_SERVICE_URL": f"http://{STT_SERVICE}:8000",
     "TRANSCRIPTION_SERVICE_TOKEN": get("TRANSCRIPTION_SERVICE_TOKEN") or secrets.token_hex(24),
     "BROWSER_IMAGE": f"vexaai/vexa-bot:{e['TAG']}-ymir",
     "AGENT_WORKER_IMAGE": f"vexaai/v012-agent-worker:{e['TAG']}-ymir",
