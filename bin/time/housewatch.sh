@@ -9,7 +9,8 @@
 # fault by itself — being down while the TTS lease is held is. That distinction is the whole reason
 # a voice note came back as text for seven hours while every unit looked healthy.
 #
-#   bin/time/housewatch.sh [--dry-run] [--quiet]
+#   bin/time/housewatch.sh [--dry-run] [--quiet] [--report]
+#   --report (the timer's run): a surface that is down is its own notice, so the run itself exits 0
 #
 # Exit: 0 every surface answered (or was deliberately skipped) · 1 one did not.
 set -u
@@ -21,11 +22,12 @@ ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 ymir_home_root HOME_R 2>/dev/null || true
 [ -n "${HOME_R:-}" ] || { printf 'error: the home is unresolved\n' >&2; exit 1; }
 
-DRY=0
+DRY=0; REPORT=0
 for a in "$@"; do
   case "$a" in
     --dry-run) DRY=1 ;;
-    -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --report) REPORT=1 ;;
+    -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     --version|-v) printf '%s\n' "$VERSION"; exit 0 ;;
   esac
 done
@@ -135,4 +137,4 @@ else
 fi
 
 printf 'housewatch{checked,failed}:"%s","%s"\n' "$checked" "$fails"
-[ "$fails" -eq 0 ] || exit 1
+[ "$fails" -eq 0 ] || [ "$REPORT" = 1 ] || exit 1
