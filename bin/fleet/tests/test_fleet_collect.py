@@ -73,6 +73,13 @@ class Collect(unittest.TestCase):
         self.assertIn("refused", r.stdout)
         self.assertEqual(self.shown(), ["seat-here"])
 
+    def test_a_host_marked_not_ours_is_not_asked_or_unread(self):
+        self.hosts({"seat-here": {}, "seat-separate": {"address": "seat-separate.example", "ours": False}})
+        r = self.run_(sys.executable, "-m", "ymir", "fleet", "collect")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("seat-separate", r.stdout)
+        self.assertEqual(self.shown(), ["seat-here"])
+
 
 if __name__ == "__main__":
     unittest.main()

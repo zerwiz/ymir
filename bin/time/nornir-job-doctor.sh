@@ -28,10 +28,25 @@ if out="$("$SCRIPT_DIR/../agents/eir-doctor.sh" check 2>&1)"; then
 fi
 
 broken="$(printf '%s' "$out" | sed -n '2s/.*,\([0-9][0-9]*\)$/\1/p')"
-printf 'nornir-job-doctor[1]{state,broken}:\n  "broken",%s\n' "${broken:-?}"
+# A broken surface the operator still owes (ask/never, or safe-blocked like
+# runtimepin) is reported in the daily row and rune, not a failed Nornir job.
+# Only a `safe` surface still broken after the healer's own --safe mend is real
+# trouble the job must fail on (plan 430: the page only for real trouble).
+safe_broken="$(printf '%s\n' "$out" | awk '/^owed: /{ if ($NF=="safe") print $2 }' | paste -sd' ' -)"
+if [ -n "$safe_broken" ] || ! printf '%s\n' "$out" | grep -q '^owed: '; then
+  printf 'nornir-job-doctor[1]{state,broken}:\n  "broken",%s\n' "${broken:-?}"
+  printf '%s\n' "$out" | grep -E '"(shells|graphics|sessrumnir)"' | sed 's/^/  /'
+  # shellcheck source=bin/records/runes-append.sh
+  . "$ROOT/bin/records/runes-append.sh"
+  runes_append "nornir" "doctor.broken" --message "Eir found ${broken:-?} broken surface(s), of which safe: ${safe_broken:-none} — a desktop cannot open and has been reported" >/dev/null \
+    || printf 'nornir-job-doctor: rune append failed (non-fatal)\n'
+  exit 1
+fi
+owed="$(printf '%s\n' "$out" | grep -c '^owed: ')"
+printf 'nornir-job-doctor[1]{state,broken,owed}:\n  "owed",%s,%s\n' "${broken:-0}" "$owed"
 printf '%s\n' "$out" | grep -E '"(shells|graphics|sessrumnir)"' | sed 's/^/  /'
 # shellcheck source=bin/records/runes-append.sh
 . "$ROOT/bin/records/runes-append.sh"
-runes_append "nornir" "doctor.broken" --message "Eir found ${broken:-?} broken surface(s) — a desktop cannot open and has been reported" >/dev/null \
+runes_append "nornir" "doctor.owed" --message "Eir checked every surface: ${broken:-0} owed to the operator, no safe fault" >/dev/null \
   || printf 'nornir-job-doctor: rune append failed (non-fatal)\n'
-exit 1
+exit 0

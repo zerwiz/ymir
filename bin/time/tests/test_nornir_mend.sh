@@ -26,4 +26,39 @@ if printf '%s' "$f" | grep -q 'offline (last seen 2026-10-26)' && printf '%s' "$
 grep -q 'BROKK_CRON_LOCK_GRACE' "$ROOT/bin/time/nornir-cron-start.sh" && grep -q 'cron SKIP not-here' "$ROOT/bin/time/nornir-cron-start.sh" \
   && ok "scheduler carries the lock grace and the skip verdict" || bad "scheduler edits missing"
 
+
+# --last names each row by the block before its own cron done line, never another row's words
+mkdir -p "$T/s2"
+cat >"$T/s2/cron.log" <<'L'
+2026-12-15T05:10:34Z cron run: bin/time/nornir-job-snotra-mail.sh
+snotra-mail: REFUSED on seat — snotra-mail.enabled: off
+2026-12-15T05:10:34Z cron done rc=78 0s seat=seat: bin/time/nornir-job-snotra-mail.sh
+2026-12-15T05:45:44Z cron run: systems/snotra/services/cron/trello-due.sh
+trello-due[1]{state}: "no Trello grant"
+2026-12-15T05:45:44Z cron done rc=1 0s seat=seat: systems/snotra/services/cron/trello-due.sh
+L
+out="$(BROKK_STATE_OVERRIDE="$T/s2" YMIR_HOME="$T" bash "$ROOT/bin/time/nornir-cron-start.sh" --last 2>/dev/null)"
+printf '%s' "$out" | grep -F 'nornir-job-snotra-mail.sh' | grep -q 'snotra-mail: REFUSED' \
+  && ok "--last gives snotra-mail its own note, not the retired trello-due line" || bad "last note: $(printf '%s' "$out" | grep snotra-mail)"
+
+# doctor: a safe surface still broken fails; only ask/never owed exits 0
+D="$T/doctor"; mkdir -p "$D/.pi" "$D/RULES" "$D/bin/time" "$D/bin/agents"
+cp "$ROOT/bin/time/nornir-job-doctor.sh" "$D/bin/time/"
+cat >"$D/bin/agents/eir-doctor.sh" <<'SH'
+#!/usr/bin/env bash
+printf 'eir[1]{action,root,broken}:\n  "check","/x",2\n  "tsafe","broken","bad"\nowed: tsafe safe\neir: 1 surface(s) need mending\n'
+exit 1
+SH
+chmod +x "$D/bin/agents/eir-doctor.sh"
+YMIR_HOME="$T" bash "$D/bin/time/nornir-job-doctor.sh" >/dev/null 2>&1; rc=$?
+[ "$rc" = 1 ] && ok "doctor fails when a safe surface is still broken" || bad "doctor safe rc=$rc"
+cat >"$D/bin/agents/eir-doctor.sh" <<'SH'
+#!/usr/bin/env bash
+printf 'eir[1]{action,root,broken}:\n  "check","/x",1\n  "voice","broken","missing"\nowed: voice ask\neir: 1 surface(s) need mending\n'
+exit 1
+SH
+chmod +x "$D/bin/agents/eir-doctor.sh"
+out="$(YMIR_HOME="$T" bash "$D/bin/time/nornir-job-doctor.sh" 2>&1)"; rc=$?
+[ "$rc" = 0 ] && printf '%s' "$out" | grep -q '"owed",1,1' && ok "doctor exits 0 when only ask/never surfaces are owed" || bad "doctor owed rc=$rc $out"
+
 printf '%s passed, %s failed\n' "$pass" "$fail"; [ "$fail" = 0 ]

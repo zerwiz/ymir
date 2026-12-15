@@ -40,6 +40,25 @@ N=(env PATH="$T/bin:$PATH" YMIR_STATE="$T/state" YMIR_ROOT="$root" YMIR_FLEET_RE
 "${N[@]}" YMIR_HOST=seat-nap bash "$root/bin/ward/contracts.d/10-nightly-renewal.sh" >/dev/null && ok "a sleeping seat's old night is not red" || bad "intermittent night"
 "${N[@]}" YMIR_HOST=seat-on bash "$root/bin/ward/contracts.d/10-nightly-renewal.sh" >/dev/null && bad "an always-on seat's old night was not red" || ok "an always-on seat's old night is red"
 
+# house-units: a failed distro crash-reporter unit is not a house unit; a house unit still is
+mkdir -p "$T/hu"
+cat > "$T/hu/systemctl" <<'SH'
+#!/usr/bin/env bash
+case "$*" in
+  *"--user show-environment"*) exit 0 ;;
+  *"--user list-units --state=failed"*) printf 'update-notifier-crash.service loaded failed failed Notification about a crash\n'; [ "${HOUSE_FAIL:-0}" = 1 ] && printf 'house-job.service loaded failed failed house job\n'; exit 0 ;;
+  *"--user show -p FragmentPath --value update-notifier-crash.service"*) echo /usr/lib/systemd/user/update-notifier-crash.service ;;
+  *"--user show -p FragmentPath --value house-job.service"*) echo /home/operator/.config/systemd/user/house-job.service ;;
+  *) exit 1 ;;
+esac
+SH
+chmod +x "$T/hu/systemctl"
+out="$(PATH="$T/hu:$PATH" bash "$root/bin/ward/contracts.d/20-house-units.sh")"; rc=$?
+[ "$rc" = 0 ] && printf '%s' "$out" | grep -q '^ok:' && ok "house-units ignores a distro crash-report unit" || bad "house-units distro: rc=$rc $out"
+out="$(HOUSE_FAIL=1 PATH="$T/hu:$PATH" bash "$root/bin/ward/contracts.d/20-house-units.sh")"; rc=$?
+[ "$rc" = 1 ] && printf '%s' "$out" | grep -q 'house-job.service' && ! printf '%s' "$out" | grep -q 'update-notifier-crash' \
+  && ok "house-units still names a failed house unit and not the distro one" || bad "house-units house: rc=$rc $out"
+
 # the review contract on tonight's evidence
 now="$(date +%s)"; iso="$(date -u +%Y-%m-%dT%H:%M:%S+00:00)"
 for i in 1 2 3 4; do printf '%s 7 report rv-%s judge: review o/r#5 head abcdef1234567890 handed by the review-watch\n' "$now" "$i"; done >"$T/state/.wake-queue"

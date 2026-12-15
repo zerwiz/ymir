@@ -21,6 +21,9 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=read-only
 ReadWritePaths=/var/log/ymir/garmr /var/log/ymir/garmr/state
+# the hound runs as root; CAP_SYS_PTRACE lets ss -p read every process's /proc/<pid>/fd
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SYS_PTRACE
+AmbientCapabilities=CAP_DAC_READ_SEARCH CAP_SYS_PTRACE
 
 [Install]
 WantedBy=multi-user.target

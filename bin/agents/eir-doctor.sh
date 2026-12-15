@@ -225,6 +225,15 @@ needs_installer() {
     *) printf 'bin/agents/eir-doctor.sh fix %s' "$1" ;;
   esac
 }
+# A surface the register calls safe can still be blocked by something no unattended
+# mend may touch (runtimepin: an UNREGISTERED unit or a pin commit not on origin).
+# That is report-only, never a failed safe mend.
+surface_unmendable() {
+  case "$1" in
+    runtimepin) runtimepin_unmendable ;;
+    *) return 1 ;;
+  esac
+}
 # Test seam: extra surfaces defined by a test, honoured only under YMIR_EIR_TEST=1 (never in a real run).
 if [ "${YMIR_EIR_TEST:-}" = 1 ] && [ -n "${YMIR_EIR_TEST_SURFACES:-}" ] && [ -r "$YMIR_EIR_TEST_SURFACES" ]; then
   # shellcheck source=/dev/null
@@ -1440,8 +1449,9 @@ if [ "$ACTION" = "fix" ]; then
     risk="$(surface_risk "$s")"
     # --safe (Gróa's road, plan 278): only a `safe` mend runs unattended. A named surface is the operator
     # asking for that one, so it is mended whatever its class — except `never`, which no door can mend.
-    if [ "$risk" = never ] || { [ "$FIX_SAFE" = 1 ] && [ "$risk" != safe ]; }; then
-      printf 'eir: owed %s (%s) — bin/agents/eir-doctor.sh fix %s\n' "$s" "$risk" "$s"
+    if [ "$risk" = never ] || { [ "$FIX_SAFE" = 1 ] && [ "$risk" != safe ]; } || surface_unmendable "$s"; then
+      _shown="$risk"; surface_unmendable "$s" && _shown=never
+      printf 'eir: owed %s (%s) — bin/agents/eir-doctor.sh fix %s\n' "$s" "$_shown" "$s"
       continue
     fi
     # A package need (`needs: npm:…`) is never installed by the safe mend (plan 444): the installer door
@@ -1506,7 +1516,8 @@ for s in "${SURFACES[@]}"; do
   if [ "$state" = broken ]; then
     [ -n "$d" ] || d="the check gave no reason — bin/agents/eir-doctor.sh fix $s"
     d="$(printf '%s' "$d" | tr -d '"')"
-    OWED="${OWED}${s}	$(surface_risk "$s")
+    _orisk="$(surface_risk "$s")"; surface_unmendable "$s" && _orisk=never
+    OWED="${OWED}${s}	${_orisk}
 "
     if [ ! -f "$_marker" ]; then mkdir -p "$(dirname "$_marker")" 2>/dev/null; _eir_now >"$_marker" 2>/dev/null || true; fi
     _risk="$(surface_risk "$s")"
@@ -1555,6 +1566,12 @@ if [ "$broken" != 0 ] || [ "$unconfigured" != 0 ]; then
   printf '%s' "$OWED" | while IFS=$'\t' read -r _s _r; do [ -n "$_s" ] && printf 'owed: %s %s\n' "$_s" "$_r"; done
   [ "$broken" != 0 ] && printf 'eir: %s surface(s) need mending — run: bin/agents/eir-doctor.sh fix\n' "$broken"
   [ "$unconfigured" != 0 ] && printf 'eir: %s surface(s) are unconfigured — a name must be DECLARED, never mended\n' "$unconfigured"
+  # A scheduled `fix --safe` fails only when a mend it was allowed to try failed.
+  # The surfaces left broken because they are owed to the operator (ask/never, or
+  # safe-blocked like runtimepin) are reported above and do not make the row FAIL.
+  if [ "$ACTION" = fix ] && [ "$unconfigured" = 0 ] && [ -z "$(printf '%s' "$FAILED" | tr -d ' ')" ]; then
+    exit 0
+  fi
 fi
 contract_failed=0
 if [ "$CONTRACT" = 1 ]; then
