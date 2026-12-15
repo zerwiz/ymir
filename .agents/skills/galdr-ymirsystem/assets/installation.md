@@ -466,7 +466,7 @@ and the fix, never a shrug.
 ## The steps
 
 ```
-install[40]{step,what,self-heals}:
+install[41]{step,what,self-heals}:
   "panes","the run shown in a herdr pane","bin/seat/herdr-run.sh sits a pane beside the caller when inside herdr; inline otherwise — a pane that cannot be raised never loses the work"
   "prereqs","git python3 bun docker|podman gh · mcp<2 · gitleaks","bin/engine/prereq-ensure.sh installs bun+uv+mcp and the pinned, checksum-verified gitleaks (every role) in user space; engram is an honest optional SKIP"
   "memory-well","the engram engine (Mimirsbrunn)","optional; reported with the exact next command, never a fake fix"
@@ -476,6 +476,7 @@ install[40]{step,what,self-heals}:
   "tree","workspace/{work,personal}/<domains>, companies/, workspaces.yaml, projects.yaml, and the hoard OUTSIDE the repo (secrets/ · docs/ · identity/ · tenants/ at the hoard root under the chosen home)","creates if missing; hoard_root resolves through bin/vault/hoard-lib.sh so no script can point the hoard inside the checkout (Rule 04), and an empty secrets/platform.env (0600) is seeded so bin/vault/hodd.sh emit resolves"
   "clients","the client register — the companies a house SERVES, beside the houses it IS (plan 128)","seeds hodd/identity/{clients,companies}.yaml from registry/*.yaml.example when absent through ONE door — bin/identity/registers-seed.sh (one source each, never an inline heredoc; an existing register is never touched) and then reads the ONE door — bin/identity/clients.sh validate for the register's shape, bin/identity/place-validate.sh --all for every place's client_of/served_by relation; a place whose client_of names no resolvable client, or an absent register beside a place that declares one, is a FAIL naming the file and the fix — absent is a red, not a shrug"
   "apps","the app repos (the app split) — hlidskjalf · hlidskjalf-mobile · odrerir · sessrumnir · smidja","reads $HOARD/identity/projects.yaml (never guesses a remote); clones a missing apps/<path> from its registered git{} block, fast-forwards a present one, and stamps the smithy engine (apps/smidja) from the cloned factory's templates"
+  "apparmor","the one AppArmor profile for Electron and bwrap — apps home, pin releases and bwrap","step_apparmor renders config/apparmor/ymir-apps (from the shipped template) and seats /etc/apparmor.d/ymir-apps when unprivileged user namespaces are restricted; non-interactive sudo seats it, else the one-time sudo command is named — a clean skip where the kernel does not restrict userns"
   "engines","treehouse · sandcastle · no-mistakes","installs treehouse + no-mistakes from their installers"
   "local-model","the local brain for THIS hardware — a CUDA llama.cpp engine, the best model that fits, pi wiring, and Ymir registration","bin/model/llama-ensure.sh ADOPTS a standing CUDA llama-server (proves CUDA0, never rebuilds it) and only builds with GGML_CUDA=ON when none exists; bin/model/model-fit.sh picks the largest model that fits the PROBED GPU/VRAM/RAM/disk (generic — never this box); bin/model/model-fetch.sh downloads it resumable, checksummed, consent first, into the hoard; bin/pi/pi-model-wire.sh wires ~/.pi/agent/models.json (exact served id + key reference) and proves a one-shot; bin/model/model-register.sh writes the same model into the hoard config/agents.<host>.yaml overlay so Ymir/Smidja share one model road; bin/model/model-tune.sh measures the real ctx/ngl/n-cpu-moe/kv/fa and replaces the placeholder in data/local-models.md. When a local rail already serves models, NOTHING is downloaded — the operator's registered model is adopted. Loud refusals (no CUDA, unknown hardware, no disk, bad checksum), never a silent skip"
   "hermes","the Nous Research agent runtime","installs via bin/engine/hermes-ensure.sh when absent"
@@ -1551,8 +1552,12 @@ runs from (`dev` → `home` → `legacy`), and `app_dir` in `bin/desktop/app-lib
 it first. While an app is still in this tree (`contract: 0` in `config/app-repos.yaml`), `step_apps` and the
 per-app steps install it exactly as before. Each app's slice moves its install logic into its own
 `install.sh` and leaves `step_<app>` a thin `apps.sh install <app>`. Gróa runs `apps.sh update --all` after
-Ymir's update; Eir's `apps` surface runs `apps.sh check`. How-to: `docs/features/apps-install-and-update.md`.
-Fix note: `docs/fixes/apps/2026-11-19-every-app-gets-its-own-home.md`.
+Ymir's update; Eir's `apps` surface runs `apps.sh check`, `apps.sh preflight --all` and `apps.sh apparmor --check`.
+`install` and `update` run `preflight` in a throwaway profile and refuse a release whose Electron, bwrap or
+graphics check refuses; the shipped `config/apparmor/ymir-apps` covers the apps home, the pin and bwrap, and
+`step_apparmor` seats it on a seat that restricts unprivileged user namespaces. How-to:
+`docs/features/apps-install-and-update.md`. Fix notes: `docs/fixes/apps/2026-11-19-every-app-gets-its-own-home.md`,
+`docs/fixes/apps/2026-12-15-apps-preflight-and-one-apparmor-profile.md`.
 
 ## 2026-11-24 — the install asks the work road's two questions (plan 365)
 

@@ -30,11 +30,13 @@ One command, `bin/apps/apps.sh`, installs, updates, checks and rolls back every 
 | `bin/apps/apps.sh install <app>` (or `--all`) | Clones the app into its home and builds its first release |
 | `bin/apps/apps.sh update <app>` (or `--all`) | Fetches, builds a new release, runs the app's own check, and switches to it only when the check is green |
 | `bin/apps/apps.sh check` | Runs each installed app's own check |
+| `bin/apps/apps.sh preflight [<app>|--all]` | Starts the app's real runtime in a throwaway profile and names the first refusal: `runtime download`, `AppArmor`, `userns` or `GPU flags`. `install` and `update` run it before flipping and refuse a release that fails it |
+| `bin/apps/apps.sh apparmor` | Renders the one AppArmor profile for Electron and bwrap (apps home, the pin's releases and `bwrap`); `--check` reports whether the seated profile covers all three |
 | `bin/apps/apps.sh rollback <app>` | Switches `current` and `previous` |
 | `bin/apps/apps.sh remove <app> --yes` | Removes the releases and the clone. Your app data and settings stay |
 | `bin/apps/app-path.sh <app>` | Prints where the app runs from. `--list` prints every app |
 
-Gróa's update (`/updateymir`) runs `apps.sh update --all` after Ymir's own update. Eir's `apps` surface runs `apps.sh check`.
+Gróa's update (`/updateymir`) runs `apps.sh update --all` after Ymir's own update. Eir's `apps` surface runs `apps.sh check`, `apps.sh preflight --all` and `apps.sh apparmor --check` every night.
 
 To work on an app from your own checkout, set `YMIR_APP_<NAME>_DIR=/path/to/checkout` and every Ymir script will use it.
 
@@ -59,10 +61,11 @@ To work on an app from your own checkout, set `YMIR_APP_<NAME>_DIR=/path/to/chec
 Rödd and Bilskirnir can open the hall's live page in their own window, with a kept sign-in. Install the app as usual,
 then copy its `desktop.properties.example` to `~/.config/<app>/desktop.properties` and name the hall.
 
-On Ubuntu an Electron window needs one root step. The install line prints it, once for all apps.
+On Ubuntu an Electron window needs one root step, once for all apps and for bwrap: `bin/apps/apps.sh apparmor` renders the one profile and prints the `sudo cp … && sudo apparmor_parser -r …` command. The installer's `apparmor` step seats it when it has non-interactive sudo and otherwise names the command.
 
 ## CHANGE LOG
 
 - **2026-11-19** — written with Slice 0 of the split: the apps home, the resolver, the door, the contract.
 - **2026-11-19** — appended: an install or update moves a Ymir-written service onto the app's home.
 - **2026-12-14** — kvasir (errand rodd-desktop-app): added the hall window and the sandbox step.
+- **2026-12-15** — kvasir (errand fix-plan-446): added `preflight` and `apparmor`, install/update preflight refusal, and the profile covering the pin and bwrap.
