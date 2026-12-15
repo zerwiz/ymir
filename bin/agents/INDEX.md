@@ -28,10 +28,10 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[148]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[151]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "README.md","Gróa — the updater, one per install","data","tested","keep",77,-,"-","-"
   "agent-census.sh","agent-census.sh — how many agents are running on THIS machine, and which of them are stale.","tool","wired","keep",2,168,"unproven","own"
-  "agent-run.sh","agent-run.sh — run one agent's errand through the harness the Allfather chose.","tool","wired","keep",2,90,"unproven","own"
+  "agent-run.sh","agent-run.sh — run one agent's errand through the harness the Allfather chose.","tool","wired","keep",3,164,"unproven","own"
   "answer.sh","answer.sh — the ONE answer door (plan 365 R2).","tool","wired","keep",19,117,"unproven","own"
   "areas.sh","areas.sh — the estate door: a project's areas, their keepers, and the seam to the seat.","tool","wired","keep",12,393,"unproven","own"
   "breaker.sh","breaker.sh — the circuit breaker every loop shares (plan 304 phase 4).","tool","wired","migrate → src/ymir_runtime/breaker.py",8,22,"unproven","stamped"
@@ -51,19 +51,19 @@ bin[148]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "decision.sh","decision.sh — a decision is asked once: the ledger on Urðr's store (plan 388).","tool","wired","keep",12,28,"unproven","forwards"
   "domain.sh","domain.sh — the ONE door that starts, reports and stops a domain's keeper.","tool","wired","keep",2,220,"unproven","stamped"
   "eindri-acclaim-silent.sh","eindri-acclaim-silent.sh — action half of the Eindri silence bridge.","tool","wired","keep",1,59,"unproven","stamped"
-  "eindri-acclaim.sh","eindri-acclaim.sh — action half of the Eindri→Brokk wake bridge.","tool","tested","keep",23,631,"tested","own"
+  "eindri-acclaim.sh","eindri-acclaim.sh — action half of the Eindri→Brokk wake bridge.","tool","tested","keep",23,632,"tested","own"
   "eindri-answer.sh","eindri-answer.sh — answer a worker's question in ONE act: speak it into the pane, record it, close it.","tool","wired","keep",12,95,"unproven","own"
   "eindri-arm.sh","eindri-arm.sh — the Eindri's own arm (plan 42, the automation law).","tool","wired","keep",3,221,"unproven","own"
   "eindri-bearings.sh","eindri-bearings.sh — the Bearings every errand's brief carries: the fixed core, the project's","tool","wired","keep",2,205,"unproven","own"
   "eindri-checkpoint.sh","eindri-checkpoint.sh — a herdr worker's durable checkpoint, so a dead pane resumes.","tool","wired","keep",4,105,"unproven","own"
-  "eindri-control.sh","eindri-control.sh — the CONTROL plane: allowlisted lifecycle verbs for a","tool","wired","keep",7,156,"unproven","stamped"
+  "eindri-control.sh","eindri-control.sh — the CONTROL plane: allowlisted lifecycle verbs for a","tool","tested","keep",10,190,"tested","stamped"
   "eindri-dispatch.sh","eindri-dispatch.sh — the errand loop: ONE command per errand (plan 42","tool","wired","keep",7,551,"unproven","own"
-  "eindri-handoff.sh","eindri-handoff.sh — the handoff failsafe.","tool","tested","keep",10,330,"tested","own"
+  "eindri-handoff.sh","eindri-handoff.sh — the handoff failsafe.","tool","tested","keep",10,337,"tested","own"
   "eindri-heartbeat.sh","eindri-heartbeat.sh — condition half of the Eindri silence bridge.","tool","wired","keep",3,106,"unproven","own"
   "eindri-liveness.sh","eindri-liveness.sh — the sweep's second question: is the pane still a worker?","tool","tested","keep",14,436,"tested","own"
   "eindri-notify.sh","eindri-notify.sh — the ARM-HOLDER'S INBOX: inject one line into the session that holds the lock.","tool","tested","keep",18,158,"tested","stamped"
   "eindri-place.sh","eindri-place.sh — an errand that cannot start here starts where there is room, by itself (plan 419 part 7).","tool","wired","keep",3,214,"unproven","own"
-  "eindri-review-spawn.sh","eindri-review-spawn.sh — the review spine.","tool","tested","keep",13,672,"tested","own"
+  "eindri-review-spawn.sh","eindri-review-spawn.sh — the review spine.","tool","tested","keep",13,680,"tested","own"
   "eindri-revive.sh","eindri-revive.sh — a worker's Claude session that came back WITHOUT the permissions it was seated with.","tool","wired","keep",4,151,"unproven","own"
   "eindri-role.sh","eindri-role.sh — the right smith for the right metal.","tool","wired","keep",3,126,"unproven","own"
   "eindri-route.sh","eindri-route.sh — which machine should host an errand, by its nature?","tool","tested","keep",0,108,"tested","own"
@@ -71,11 +71,11 @@ bin[148]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "eindri-seen.sh","eindri-seen.sh — condition half of the Eindri→Brokk wake bridge.","tool","wired","keep",2,59,"unproven","stamped"
   "eindri-send.sh","eindri-send.sh — the DATA plane: hand a seated worker one attributed line, safely.","tool","tested","keep",29,445,"tested","own"
   "eindri-stall.sh","eindri-stall.sh — the arm's stall test: is a WORKING errand still MOVING?","tool","wired","keep",6,413,"unproven","own"
-  "eindri-start.sh","eindri-start.sh — start an Eindri as the Allfather asks.","tool","tested","keep",21,649,"tested","own"
+  "eindri-start.sh","eindri-start.sh — start an Eindri as the Allfather asks.","tool","tested","keep",22,678,"tested","own"
   "eindri-wake-lib.sh","eindri-wake-lib.sh — the ONE delivery ledger behind the Eindri push path.","lib","tested","keep",28,94,"tested","-"
   "eindri-watch.sh","eindri-watch.sh — the control door on the Eindri→Brokk wake bridge.","tool","wired","keep",7,194,"unproven","own"
-  "einherjar-spawn.sh","einherjar-spawn.sh - gather an Eindri worker (Einherjar = the chosen who are","tool","tested","keep",29,1625,"tested","own"
-  "eir-doctor.sh","eir-doctor.sh — Eir, the healer: diagnose the running system, then mend it.","tool","wired","keep",23,1430,"unproven","own"
+  "einherjar-spawn.sh","einherjar-spawn.sh - gather an Eindri worker (Einherjar = the chosen who are","tool","tested","keep",30,1674,"tested","own"
+  "eir-doctor.sh","eir-doctor.sh — Eir, the healer: diagnose the running system, then mend it.","tool","wired","keep",23,1434,"unproven","own"
   "eir-night.sh","eir-night.sh — Eir after Gróa, every night, on every install (plan 350 part C; the Allfather, 2026-11-22:","tool","wired","keep",2,175,"unproven","own"
   "eir_ledger.py","'''eir_ledger.py — Eir remembers what breaks (plan 356, Part 3).","tool","wired","keep",2,108,"unproven","own"
   "erindi-brief.sh","erindi-brief.sh - scaffold an Eindri worker brief at data/<task-id>/brief.md.","tool","tested","keep",9,481,"tested","own"
@@ -86,6 +86,7 @@ bin[148]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "groa-verdict-lib.sh","groa-verdict-lib.sh — how Gróa's update ends: whole, or owed, and never 'done' when it is not (plan 278).","lib","wired","keep",2,87,"unproven","-"
   "hall.sh","hall.sh — the whole house in ONE read: the seat, the doors, the queue, the last runes.","tool","wired","keep",3,18,"unproven","stamped"
   "hermes-tell.sh","hermes-tell.sh — hand one line to Hermes through its gateway's API, and print the answer.","tool","wired","keep",5,350,"unproven","own"
+  "lane-hold.sh","lane-hold.sh — a capped model lane HOLDS the errand instead of killing it (plan 437).","tool","wired","keep",4,238,"unproven","stamped"
   "mode-guard.sh","mode-guard.sh — what a worker's mode allows, on two axes (plan 395 item 10).","tool","wired","keep",2,74,"unproven","own"
   "mode.py","'''mode.py — the library of modes: one way of working, installed into any home from the public shelf (plan 347).","tool","wired","keep",1,185,"unproven","own"
   "mode.sh","mode.sh — the library of modes: install a way of working into your home (plan 347).","tool","tested","keep",9,15,"tested","forwards"
@@ -96,10 +97,10 @@ bin[148]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "profile.sh","profile.sh — what THIS user's machine actually is, probed not assumed.","tool","tested","keep",4,98,"tested","own"
   "project-git.sh","project-git.sh — resolve a project's GitHub block from the master registry","tool","tested","keep",8,319,"tested","own"
   "project-target.sh","project-target.sh — WHERE an errand's project IS on this machine, what its records are, and the","tool","wired","keep",6,307,"unproven","own"
-  "prompt.md","You are the Ymir update agent for ONE install.","data","tested","keep",10,29,"-","-"
+  "prompt.md","You are the Ymir update agent for ONE install.","data","tested","keep",11,29,"-","-"
   "renewal-check.sh","renewal-check.sh — is the nightly pair seated, and did its last night end well?","tool","wired","keep",2,73,"unproven","stamped"
   "reply-to.sh","reply-to.sh — every ask carries its return address (plan 365 R1).","tool","wired","keep",6,51,"unproven","stamped"
-  "reply.py","'''The answer-back router behind bin/agents/reply.sh (see its header for the verbs).","tool","wired","keep",3,753,"unproven","exempt"
+  "reply.py","'''The answer-back router behind bin/agents/reply.sh (see its header for the verbs).","tool","wired","keep",3,783,"unproven","exempt"
   "reply.sh","reply.sh — the road back: an answer goes to whoever sent the message, never only into your own transcript.","tool","tested","keep",42,58,"tested","own"
   "report.sh","report.sh — THE handoff door.","tool","tested","migrate → src/ymir_runtime/sessions/report.py",21,99,"tested","stamped"
   "report_struct.py","'''report_struct.py — a worker's final report as fields, not as a first line to guess at (plan 395 item 11).","tool","wired","keep",3,149,"unproven","stamped"
@@ -141,6 +142,7 @@ bin[148]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_eir_source_hooks.sh","test_eir_source_hooks.sh — Eir sees the SOURCE clone's hooks, not only the pin's (P-0137 on a seat: ~/ymir had no","tool","wired","keep",1,20,"unproven","-"
   "test_eir_true_mends.sh","test_eir_true_mends.sh — the three Eir rows that lied or could not mend themselves (2026-11-20).","tool","wired","keep",0,145,"unproven","-"
   "test_errand_doors_find_the_seat.sh","test_errand_doors_find_the_seat.sh — an errand is found by the RECORD, not by a guess.","tool","wired","keep",0,109,"unproven","-"
+  "test_errand_lifecycle.sh","test_errand_lifecycle.sh — plan 438: one lifecycle record per errand, closed is terminal, and every reader","tool","wired","keep",1,145,"unproven","-"
   "test_figures.sh","test_figures.sh — the roster door lists every figure once, joined from the tables it is given, and names no copy.","tool","wired","keep",0,37,"unproven","-"
   "test_groa_release_pin.sh","test_groa_release_pin.sh — a pin that is a link to a release is measured, never merged in place (2026-11-20).","tool","wired","keep",0,48,"unproven","-"
   "test_groa_verdict.sh","test_groa_verdict.sh — plan 278: the last line of an update tells the truth.","tool","wired","keep",1,68,"unproven","-"
@@ -148,6 +150,7 @@ bin[148]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_handoff_sweep_cost.sh","test_handoff_sweep_cost.sh — the arm's handoff sweep marks a silent seat done once and stays cheap (2026-12-03).","tool","wired","keep",0,52,"unproven","-"
   "test_handoff_two_looks.sh","test_handoff_two_looks.sh — one idle look never makes a worker 'finished without a terminal word' (P-0034): a seat","tool","wired","keep",1,45,"unproven","-"
   "test_hook_detach.sh","test_hook_detach.sh — a Claude Code hook never keeps the session's output open (fault found 2026-12-04).","tool","wired","keep",0,63,"unproven","-"
+  "test_lane_hold.sh","test_lane_hold.sh — a capped model lane holds the errand instead of killing it (plan 437).","tool","wired","keep",1,154,"unproven","-"
   "test_liveness_sweep_closed.sh","test_liveness_sweep_closed.sh — the liveness sweep judges live seats only (2026-12-05).","tool","wired","keep",0,81,"unproven","-"
   "test_mode.sh","test_mode.sh — a way of working installs into any home, filled from that home's own facts, and never","tool","wired","keep",0,44,"unproven","-"
   "test_mode_guard.sh","test_mode_guard.sh — a worker's mode on two axes (plan 395 item 10).","tool","wired","keep",1,45,"unproven","-"
@@ -157,7 +160,7 @@ bin[148]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_pr_seal_stale_root.sh","test_pr_seal_stale_root.sh — the seal reads merge-method.sh from its OWN tree, never from a stale BROKK_ROOT_OVERRIDE.","tool","wired","keep",0,104,"unproven","-"
   "test_project_target.sh","test_project_target.sh — a worker for another project starts in THAT project's folder","tool","wired","keep",0,149,"unproven","-"
   "test_renewal_night.sh","test_renewal_night.sh — plan 350 C: Gróa every night, and Eir after it, on every platform layer.","tool","wired","keep",0,99,"unproven","-"
-  "test_reply.sh","test_reply.sh — the road back (bin/agents/reply.sh): a stamped message is answered to whoever sent it.","tool","wired","keep",1,310,"unproven","-"
+  "test_reply.sh","test_reply.sh — the road back (bin/agents/reply.sh): a stamped message is answered to whoever sent it.","tool","wired","keep",1,319,"unproven","-"
   "test_report_struct.sh","test_report_struct.sh — a worker's final report as fields (plan 395 item 11).","tool","wired","keep",1,98,"unproven","-"
   "test_review_stale_claim.sh","test_review_stale_claim.sh — a dead seat cannot hold a judge.","tool","wired","keep",1,161,"unproven","-"
   "test_sdk_tui_kind.sh","test_sdk_tui_kind.sh — a kind the home names is seated by the sdk-tui adapter, on every road that takes a kind.","tool","wired","keep",2,113,"unproven","-"
@@ -178,8 +181,8 @@ bin[148]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "workspace-provision.sh","workspace-provision.sh — carve one workspace for the operator.","tool","wired","keep",0,82,"unproven","own"
   "yt-transcript.sh","yt-transcript.sh — read a video: metadata, description, and transcript.","tool","wired","keep",1,605,"unproven","own"
 
-**Tally.** verdict: wired=121, tested=27
+**Tally.** verdict: wired=123, tested=28
 
-**Tally.** disposition: keep=144, migrate → src/ymir_runtime/breaker.py=1, migrate → src/ymir_runtime/send.py=1, migrate → src/ymir_runtime/hermes/seat.py=1, migrate → src/ymir_runtime/sessions/report.py=1
+**Tally.** disposition: keep=147, migrate → src/ymir_runtime/breaker.py=1, migrate → src/ymir_runtime/send.py=1, migrate → src/ymir_runtime/hermes/seat.py=1, migrate → src/ymir_runtime/sessions/report.py=1
 
-**Tally.** state: unproven=120, tested=25, -=2, no-caller=1
+**Tally.** state: unproven=122, tested=26, -=2, no-caller=1

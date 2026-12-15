@@ -40,7 +40,7 @@ bin[29]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "logretta-panes.sh","logretta-panes.sh — the council, in herdr: one pane per seat, so it can be watched.","tool","wired","keep",3,161,"unproven","own"
   "logretta-report.sh","logretta-report.sh — the council's chain: every seat reports to the CHAIR, the chair rules.","tool","wired","keep",1,216,"unproven","own"
   "logretta_claude.py","'''logretta_claude.py — a council seat on the Claude Code CLI instead of pi.","tool","wired","keep",4,333,"unproven","own"
-  "logretta_seat.py","'''logretta_seat.py — one council seat: a read-only `pi` or `claude` child, run where the operator can watch it.","tool","wired","keep",4,241,"unproven","own"
+  "logretta_seat.py","'''logretta_seat.py — one council seat: a read-only `pi` or `claude` child, run where the operator can watch it.","tool","wired","keep",4,261,"unproven","own"
   "mcp-signin.mjs","card:","tool","tested","keep",0,87,"-","own"
   "open-design.sh","open-design.sh — the Allfather's door to OpenDesign (Hnoss) on this seat.","tool","wired","keep",1,95,"unproven","stamped"
   "opendesign.sh","opendesign.sh — start / stop / status for OpenDesign (the design forge, Hnoss).","tool","wired","keep",1,90,"unproven","stamped"

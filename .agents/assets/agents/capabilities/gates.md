@@ -135,6 +135,7 @@
 | test_bin_help_and_state.sh | test_bin_help_and_state.sh — the --help gate can fail, its stamp stops | tested | keep (a human or a cron row must run it) |
 | test_broken.sh | add appends | tested | keep (a human or a cron row must run it) |
 | test_capability_cards.sh | test_capability_cards.sh — one card registry, read by every door (plan | tested | keep (a human or a cron row must run it) |
+| test_catalog_names.sh | test_catalog_names.sh — every model named in a live config is one this | tested+named | keep (a human or a cron row must run it) |
 | test_ci_parity.sh | test_ci_parity.sh — a push run and a pull_request run on one sha print | tested | keep (a human or a cron row must run it) |
 | test_clients_door.sh | test_clients_door.sh — clients.sh list and show read the register of t | tested | keep (a human or a cron row must run it) |
 | test_container_hides_the_hoard.sh | test_container_hides_the_hoard.sh — a container Ymir ships never holds | tested | keep (a human or a cron row must run it) |
@@ -166,6 +167,7 @@
 | test_mjollnir_intake.sh | test_mjollnir_intake.sh — the forge's senses (plan 210 P0/P1), proved  | tested | keep (a human or a cron row must run it) |
 | test_nda_guard.sh | test_nda_guard.sh — the NDA matcher, the git hooks' commands and the C | tested | keep (a human or a cron row must run it) |
 | test_new_doors.sh | test_new_doors.sh — the production tests for the doors built 2026-11-0 | tested | keep (a human or a cron row must run it) |
+| test_nidhogg_break.sh | test_nidhogg_break.sh — Níðhöggr's rung-1 steer is submitted and re | tested | keep (a human or a cron row must run it) |
 | test_no_delete_merge.sh | test_no_delete_merge.sh — a merge is not blamed for a deletion the mer | tested | keep (a human or a cron row must run it) |
 | test_no_stale_arm_door.sh | test_no_stale_arm_door.sh — plan 272 fault 3. | tested | keep (a human or a cron row must run it) |
 | test_notify_stale_pane.sh | test_notify_stale_pane.sh — a remembered pane is proved before it is s | tested | keep (a human or a cron row must run it) |

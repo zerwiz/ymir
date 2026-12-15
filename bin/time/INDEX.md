@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[87]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[88]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "brokk-wake-grant.sh","--help is answered before anything runs (bin/gates/help-line.py)","tool","wired","keep",0,130,"unproven","stamped"
   "brokk-wake-lib.sh","Shared durable wake queue and portable lock helpers.","lib","tested","keep",4,1883,"tested","-"
   "calendar-ask.sh","bin/time/managandr/calendar-ask.sh -> systems/snotra/services/calendar/calendar-ask.sh — Mánagandr's read door (plan 374 A6).","tool","tested","keep",4,22,"tested","forwards"
@@ -64,8 +64,9 @@ bin[87]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "nornir-job-gna-mail.sh","nornir-job-gna-mail.sh — the desk's own clock: import, then prove the desk answers.","tool","wired","keep",2,232,"unproven","stamped"
   "nornir-job-groa-update.sh","nornir-job-groa-update.sh — every installation keeps itself current, and it decides HOW from its own home.","tool","wired","keep",2,257,"unproven","stamped"
   "nornir-job-hall-snapshot.sh","nornir-job-hall-snapshot.sh — Óðrerir: refresh the Live Hall's board.","tool","wired","keep",1,33,"unproven","stamped"
+  "nornir-job-held-lanes.sh","nornir-job-held-lanes.sh — start held errands again when their model lane opens (plan 437).","tool","wired","keep",3,21,"unproven","stamped"
   "nornir-job-memory-housekeeping.sh","nornir-job-memory-housekeeping.sh - Muninn, the raven of memory.","tool","wired","keep",0,162,"unproven","stamped"
-  "nornir-job-nidhogg.sh","nornir-job-nidhogg.sh — Níðhöggr on the clock (plan 350, part B4).","tool","wired","keep",2,93,"unproven","own"
+  "nornir-job-nidhogg.sh","nornir-job-nidhogg.sh — Níðhöggr on the clock (plan 350, part B4).","tool","wired","keep",2,96,"unproven","own"
   "nornir-job-nsr-compliance.sh","nornir-job-nsr-compliance.sh — the NorthStar compliance round, nightly.","tool","wired","keep",1,56,"unproven","stamped"
   "nornir-job-observer.sh","nornir-job-observer.sh - Huginn, the raven of observation.","tool","wired","keep",1,190,"unproven","stamped"
   "nornir-job-plan-watch.sh","nornir-job-plan-watch.sh — the clock that watches the master plan.","tool","wired","keep",2,183,"unproven","stamped"
@@ -117,8 +118,8 @@ bin[87]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "week-pass-lib.sh","week-pass-lib.sh — the one law the three weekly passes share.","lib","wired","keep",3,135,"unproven","-"
   "well-vault-sync.sh","well-vault-sync.sh — Völundr's memory across the Allfather's machines.","tool","wired","keep",3,159,"unproven","own"
 
-**Tally.** verdict: wired=81, tested=6
+**Tally.** verdict: wired=82, tested=6
 
-**Tally.** disposition: keep=87
+**Tally.** disposition: keep=88
 
-**Tally.** state: unproven=74, tested=6, no-caller=5, -=1, forward=1
+**Tally.** state: unproven=75, tested=6, no-caller=5, -=1, forward=1
