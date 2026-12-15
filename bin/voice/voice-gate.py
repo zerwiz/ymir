@@ -241,8 +241,6 @@ class Card:
         await self.forward()
         timeout = float(_env("YMIR_VOICE_CARD_PROBE_SECONDS", "3"))
         state = await asyncio.to_thread(http_json, f"http://127.0.0.1:{self.port}/gate/health", timeout)
-        if state and "can_serve" not in state:  # its engine holds the port itself: nothing to wake or lend there
-            return {"can_serve": False, "up": False, "engine": self.kind, "why": "the card seat runs no voice gate"}
         return state or {"can_serve": False, "up": False, "engine": self.kind, "why": "the card seat does not answer"}
 
     async def pool(self) -> dict | None:
@@ -325,11 +323,24 @@ class Session:
             await upstream.close()
             raise
 
+    async def _try_patiently(self, backend):
+        """The engine frees a seat a moment after the gate gave it back: a window taking its seat again straight away
+        met "All 1 session slots are in use" and was closed (2026-12-15, a call dropped after the quiet lending). A refusal
+        that says the slot is still held is tried again for a few seconds before it counts."""
+        deadline = time.monotonic() + float(_env("YMIR_VOICE_SLOT_PATIENCE_SECONDS", "8"))
+        while True:
+            try:
+                return await self._try(backend)
+            except Refused as error:
+                if "slots are in use" not in str(error) or time.monotonic() >= deadline:
+                    raise
+                await asyncio.sleep(0.4)
+
     async def attach(self) -> None:
         reasons = []
         for backend in self.choices:
             try:
-                upstream, events = await self._try(backend)
+                upstream, events = await self._try_patiently(backend)
             except (Refused, OSError, ConnectionClosed, asyncio.TimeoutError, ValueError) as error:
                 reasons.append(f"{backend.kind} :{backend.port}: {error or type(error).__name__}")
                 log(f"cannot use the {backend.kind} engine on :{backend.port}: {error or type(error).__name__}")
