@@ -47,7 +47,7 @@ bin[125]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "README.md","plans/tickets/ — the units of work under a validated plan","data","tested","keep",77,-,"-","-"
   "TEMPLATE.md","---","data","wired","keep",5,48,"-","-"
   "TEMPLATE.yaml","areas/TEMPLATE.yaml — what one area's declaration looks like.","data","wired","keep",2,44,"-","-"
-  "__init__.py","'''kitlib — the collaboration kit's modules, imported by scripts/kit.py.'''","tool","tested","migrate → src/ymir_runtime/tests/__init__.py",7,3,"tested","-"
+  "__init__.py","'''kitlib — the collaboration kit's modules, imported by scripts/kit.py.'''","tool","tested","migrate → src/ymir_runtime/config/__init__.py",7,3,"tested","-"
   "a-company-suite.md","---","data","wired","keep",2,123,"-","-"
   "a2a-guard.sh","a2a-guard — a card in the constellation must stay true, and a changed one must still be valid.","tool","wired","keep",4,38,"unproven","-"
   "a2a.md","---","data","wired","keep",4,80,"-","-"
@@ -157,6 +157,6 @@ bin[125]{file,does,kind,verdict,disposition,callers,lines,state,help}:
 
 **Tally.** verdict: wired=110, tested=15
 
-**Tally.** disposition: keep=121, migrate → src/ymir_runtime/tests/__init__.py=1, migrate → src/ymir_runtime/status.py=1, migrate → src/ymir_runtime/worktree.py=1, migrate → src/ymir_runtime/sessions/ship.py=1
+**Tally.** disposition: keep=121, migrate → src/ymir_runtime/config/__init__.py=1, migrate → src/ymir_runtime/status.py=1, migrate → src/ymir_runtime/worktree.py=1, migrate → src/ymir_runtime/sessions/ship.py=1
 
 **Tally.** state: -=65, unproven=49, tested=7, copy=2, no-caller=2

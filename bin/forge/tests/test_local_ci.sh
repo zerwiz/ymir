@@ -232,7 +232,7 @@ for _ in $(seq 1 100); do [ -f "$lock/pid" ] && break; sleep 0.1; done
 [ -f "$lock/pid" ] && ok "a running pass holds the lock" || bad "the pass took no lock" "$(cat "$T/sig.out" 2>/dev/null)"
 sleep 1
 kill -TERM "$passpid" 2>/dev/null
-( sleep 25; kill -9 "$passpid" 2>/dev/null ) & guard=$!
+( sleep 25; kill -9 "$passpid" 2>/dev/null ) & guard=$!  # kill: a hung guard process
 wait "$passpid" 2>/dev/null; rcsig=$?
 kill "$guard" 2>/dev/null; wait "$guard" 2>/dev/null
 [ "$rcsig" = 143 ] && ok "a TERM ends the pass with its signal's exit code (143)" || bad "exit $rcsig after TERM" "$(cat "$T/sig.out" 2>/dev/null)"
@@ -240,7 +240,7 @@ kill "$guard" 2>/dev/null; wait "$guard" 2>/dev/null
 cmdpid="$(cat "$T/cmd.pid" 2>/dev/null)"
 for _ in $(seq 1 30); do [ -n "$cmdpid" ] && kill -0 "$cmdpid" 2>/dev/null || break; sleep 0.1; done
 if [ -z "$cmdpid" ]; then bad "the configured command never started, so the TERM test proved nothing" "$(cat "$T/sig.out" 2>/dev/null)"
-elif kill -0 "$cmdpid" 2>/dev/null; then bad "a TERM left the configured command running (pid $cmdpid) beside the next pass"; kill -9 "$cmdpid" 2>/dev/null
+elif kill -0 "$cmdpid" 2>/dev/null; then bad "a TERM left the configured command running (pid $cmdpid) beside the next pass"; kill -9 "$cmdpid" 2>/dev/null  # kill: a hung configured command
 else ok "a TERM takes the running command down too, through heavy-slot, _job, the subshell and timeout"; fi
 cp "$T/cfg-keep.yaml" "$T/home/config/local-ci.yaml"
 out="$(bash "$CI" run --once 2>&1)"

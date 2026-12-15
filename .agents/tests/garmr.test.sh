@@ -52,6 +52,7 @@ checks = {
   "usr_exec":       evaluate({"kind":"exec","comm":"ls","pid":1,"uid":1000,"exe":"/usr/bin/ls","target":"/usr/bin/ls"}, cfg)["severity"],
   "new_listener":   evaluate({"kind":"listener","comm":"node","pid":1,"addr":"0.0.0.0:9999"}, cfg)["severity"],
   "known_listener": evaluate({"kind":"listener","comm":"sshd","pid":1,"addr":"0.0.0.0:22"}, cfg)["severity"],
+  "loopback_listener": evaluate({"kind":"listener","comm":"node","pid":1,"addr":"127.0.0.1:9999"}, cfg)["severity"],
 }
 for name, sev in checks.items():
     print(f"{name}={sev}")
@@ -64,6 +65,7 @@ assert_sev tmp_exec HIGH
 assert_sev usr_exec INFO
 assert_sev new_listener HIGH
 assert_sev known_listener INFO
+assert_sev loopback_listener INFO
 
 echo "garmr.test — the senses (a fixture audit log, no root needed)"
 cat > "$TMP/audit.log" <<'EOF'

@@ -44,7 +44,7 @@ bin[65]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "mic-check.sh","mic-check.sh — what the microphone gives the machine, measured, never guessed (plan 326.6).","tool","wired","keep",1,98,"unproven","own"
   "mic-pick.sh","mic-pick.sh — which microphone Ymir records from, so no Ymir app flips a Bluetooth headset into","tool","wired","keep",3,60,"unproven","stamped"
   "model-sync.sh","model-sync.sh — take the voice models over the LOCAL NETWORK, never from the internet.","tool","wired","keep",0,115,"unproven","stamped"
-  "piper-serve.py","card:","tool","wired","keep",3,103,"unproven","stamped"
+  "piper-serve.py","card:","tool","wired","keep",3,105,"unproven","stamped"
   "rodd-arm.sh","rodd-arm.sh — Rödd knocks on the arm, and hears the answer.","tool","tested","keep",45,772,"tested","own"
   "rodd-head.py","'''rodd-head.py — whose mind answers in Rödd's window, and where that key lives.","tool","tested","keep",4,224,"tested","own"
   "rodd-helm.sh","rodd-helm.sh — Nanna's duty loop: she holds the helm and carries its five duties.","tool","wired","keep",3,231,"unproven","own"

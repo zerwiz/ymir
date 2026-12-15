@@ -70,7 +70,7 @@ bin[55]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_update_loop_proof.sh","test_update_loop_proof.sh — plan 002 §6.2: a candidate is PROVEN ONCE, and the heart flips.","tool","wired","keep",1,147,"unproven","-"
   "unit-settle-lib.sh","unit-settle-lib.sh — every script that writes a unit hands it to the register afterwards (plan 272, fault 12).","lib","wired","keep",5,50,"unproven","-"
   "units.py","'''units.py — the ONE writer of every Ymir systemd user unit and desktop launcher (plan 269).","tool","wired","keep",7,954,"unproven","own"
-  "units.sh","units.sh — the ONE writer of every Ymir systemd user unit and desktop launcher (plan 269).","tool","wired","keep",39,38,"unproven","own"
+  "units.sh","units.sh — the ONE writer of every Ymir systemd user unit and desktop launcher (plan 269).","tool","wired","keep",40,38,"unproven","own"
   "update-loop.sh","update-loop.sh — the heart keeps itself on latest main (plan 233 §10)","tool","wired","keep",4,533,"unproven","own"
   "version-stamp.sh","version-stamp.sh — a seat says exactly which build it runs (2026-09-22).","tool","wired","keep",0,25,"unproven","own"
   "ymir-autoboot.sh","ymir-autoboot.sh — the boot proof: what this seat's roles OWE, and whether","tool","wired","keep",4,165,"unproven","own"

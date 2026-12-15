@@ -27,9 +27,11 @@ ProtectSystem=strict
 ProtectHome=read-only
 ReadWritePaths=/var/log/ymir
 PrivateTmp=yes
-# the home is 0700, so root needs the one capability that reads past it; nothing else
-CapabilityBoundingSet=CAP_DAC_READ_SEARCH
-AmbientCapabilities=CAP_DAC_READ_SEARCH
+# the home is 0700, so root needs the capability that reads past it; CAP_SYS_PTRACE
+# lets ss -p read /proc/<pid>/fd and name the owner of every socket (without it
+# every listener owned by another uid reads as '?' pid '?').
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SYS_PTRACE
+AmbientCapabilities=CAP_DAC_READ_SEARCH CAP_SYS_PTRACE
 
 [Install]
 WantedBy=multi-user.target

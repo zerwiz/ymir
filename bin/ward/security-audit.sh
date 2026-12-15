@@ -258,14 +258,18 @@ judge_tailnet_door() {  # <what> <status>
   esac
 }
 SERVE_OUT="$(src serve.json "${YMIR_TAILSCALE_BIN:-tailscale}" serve status --json)"
+SERVED_PORTS=" "
 if [ -n "$SERVE_OUT" ]; then
   while IFS="$(printf '\t')" read -r where kind target; do
     [ -n "$where" ] || continue
+    _port="${where##*:}"
     case "$kind" in
       static) add HIGH "a tailnet door answers without a token" "tailscale serve $where publishes $target as it is" "remove it: tailscale serve reset (then bin/fleet/fleet-ensure.sh doors --fix)" ;;
-      tcp)    judge_tailnet_door "tailscale serve :$where → $target" "$(anon_status "serve-${target##*:}" "http://$target/mcp")" ;;
+      tcp)    case " $SERVED_PORTS " in *" $_port "*) ;; *) SERVED_PORTS="$SERVED_PORTS$_port "
+                  judge_tailnet_door "tailscale serve :$where → $target" "$(anon_status "serve-${target##*:}" "http://$target/mcp")" ;; esac ;;
       web)    hostport="${target#*://}"; hostport="${hostport%%/*}"
-              judge_tailnet_door "tailscale serve $where → $target" "$(anon_status "serve-${hostport##*:}" "${target%/}/mcp")" ;;
+              case " $SERVED_PORTS " in *" $_port "*) ;; *) SERVED_PORTS="$SERVED_PORTS$_port "
+                  judge_tailnet_door "tailscale serve $where → $target" "$(anon_status "serve-${hostport##*:}" "${target%/}/mcp")" ;; esac ;;
     esac
   done < <(printf '%s' "$SERVE_OUT" | python3 -c '
 import json, sys
@@ -291,6 +295,9 @@ RECORD_PORTS=" ${YMIR_MCP_WELL_PORT:-8317} ${YMIR_CARDS_PORT:-8318} ${YMIR_MCP_S
 while IFS= read -r addr; do
   [ -n "$addr" ] || continue
   case "$RECORD_PORTS" in *" ${addr##*:} "*) ;; *) continue ;; esac
+  # A port already checked through tailscale serve is the same warded door;
+  # asking it again only doubles the refusal log (and the ward own audit).
+  case " $SERVED_PORTS " in *" ${addr##*:} "*) continue ;; esac
   judge_tailnet_door "$addr (a record door bound on the tailnet)" "$(anon_status "tailnet-${addr##*:}" "http://$addr/mcp")"
 done < <(printf '%s\n' "$SS_OUT" | awk '/LISTEN/' \
   | grep -oE '(100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]+\.[0-9]+|\[fd7a:115c:a1e0:[0-9a-f:]*\]):[0-9]+' | sort -u)
