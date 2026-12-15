@@ -14,3 +14,5 @@ prior text is kept in `docs/contract-history/AGENTS-2026-12-15.md`. The apps are
 
 **Test.** `bin/voice/tests/test_no_nanna.sh` fails if the voice side, the seat render, the contract or the naming table
 shows Nanna; the apps carry the same test (`tests/no-nanna.sh` in each).
+
+**Follow-up.** The test's own header once quoted the old name, which the test then found in the generated `bin/voice/INDEX.md`; the header no longer quotes it.
