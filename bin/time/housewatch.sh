@@ -35,6 +35,8 @@ done
 DOOR="$ROOT/bin/notify/send.sh"
 fails=0; checked=0
 printf 'housewatch{surface,state,note}:\n'
+STATE_A="$HOME_R/state/alarms"; mkdir -p "$STATE_A" 2>/dev/null || true
+DOWN_AFTER="${YMIR_DOWN_AFTER_S:-300}"
 
 say() {  # <surface> <severity> <message>
   [ "$DRY" = 1 ] && { printf '  "%s","would-say %s","%s"\n' "$1" "$2" "$3"; return; }
@@ -43,6 +45,22 @@ say() {  # <surface> <severity> <message>
   bash "$DOOR" --source ward --severity "$2" --message "$3" \
     --key "housewatch:$1" >/dev/null 2>&1 || true
 }
+
+# A service is paged only when it has been down for five minutes (plan 430): before that the line waits in
+# the digest, so a restart of a few seconds wakes nobody.
+down() {  # <surface> <message>
+  local f="$STATE_A/down-$1" since now
+  now="$(date +%s)"
+  [ "$DRY" = 1 ] && { say "$1" HIGH "$2"; return; }
+  since="$(cat "$f" 2>/dev/null)"
+  case "$since" in ''|*[!0-9]*) since="$now"; printf '%s\n' "$now" >"$f" ;; esac
+  if [ $((now - since)) -ge "$DOWN_AFTER" ]; then
+    bash "$DOOR" --source ward --severity HIGH --message "$2 (down $(( (now - since) / 60 )) min)" --key "down:$1" >/dev/null 2>&1 || true
+  else
+    say "$1" HIGH "$2"
+  fi
+}
+up() { rm -f "$STATE_A/down-$1" 2>/dev/null || true; }
 
 # ── the rail: does it answer its own catalogue? ────────────────────────────────
 KEY="$(python3 -c "
@@ -53,30 +71,30 @@ checked=$((checked + 1))
 if [ -z "$KEY" ]; then
   printf '  "rail","SKIP","no llama-swap key in the pi registry"\n'
 elif curl -s -m 8 -o /dev/null -H "Authorization: Bearer $KEY" http://127.0.0.1:8080/v1/models; then
-  printf '  "rail","ok","answers"\n'
+  printf '  "rail","ok","answers"\n'; up rail
 else
   printf '  "rail","FAIL","no answer on :8080"\n'; fails=$((fails + 1))
-  say rail HIGH "the model rail is not answering on :8080"
+  down rail "the model rail is not answering on :8080"
 fi
 
 # ── the MCP gateway (the body's one record door) ──────────────────────────────
 checked=$((checked + 1))
 if curl -s -m 5 -o /dev/null http://127.0.0.1:8316/mcp/well 2>/dev/null \
    || (exec 3<>/dev/tcp/127.0.0.1/8316) 2>/dev/null; then
-  printf '  "mcp-gateway","ok","listening on :8316"\n'
+  printf '  "mcp-gateway","ok","listening on :8316"\n'; up mcp
 else
   printf '  "mcp-gateway","FAIL","nothing on :8316"\n'; fails=$((fails + 1))
-  say mcp HIGH "the MCP gateway is dark on :8316 — every record door is shut"
+  down mcp "the MCP gateway is dark on :8316 — every record door is shut"
 fi
 
 # ── the well bridge ───────────────────────────────────────────────────────────
 checked=$((checked + 1))
 if curl -s -m 5 -o /dev/null http://127.0.0.1:4602/health 2>/dev/null \
    || (exec 3<>/dev/tcp/127.0.0.1/4602) 2>/dev/null; then
-  printf '  "well","ok","the bridge answers on :4602"\n'
+  printf '  "well","ok","the bridge answers on :4602"\n'; up well
 else
   printf '  "well","FAIL","nothing on :4602"\n'; fails=$((fails + 1))
-  say well HIGH "the well bridge is down on :4602 — recall and observation are blind"
+  down well "the well bridge is down on :4602 — recall and observation are blind"
 fi
 
 # ── the voice: idle-lowered is by design; dark under a fresh lease is a fault ────────────────
@@ -84,11 +102,11 @@ checked=$((checked + 1))
 LEASE="$HOME/.local/share/skirnir/tts.lease"
 LEASE_TTL="${SKIRNIR_TTS_LEASE_TTL:-900}"
 if (exec 3<>/dev/tcp/127.0.0.1/8765) 2>/dev/null; then
-  printf '  "voice","ok","kokoro answers on :8765"\n'
+  printf '  "voice","ok","kokoro answers on :8765"\n'; up voice
 elif [ -f "$LEASE" ] && [ $(( $(date +%s) - $(date -r "$LEASE" +%s) )) -lt "$LEASE_TTL" ]; then
   printf '  "voice","FAIL","dark under a fresh TTS lease — a voice note would come back as text"\n'
   fails=$((fails + 1))
-  say voice HIGH "kokoro is down while the TTS lease is held — the mouth cannot speak"
+  down voice "kokoro is down while the TTS lease is held — the mouth cannot speak"
 else
   printf '  "voice","ok","idle-lowered, as designed (no fresh lease)"\n'
 fi
@@ -134,6 +152,41 @@ if [ -f "$BEAT" ]; then
   fi
 else
   printf '  "hound","SKIP","no heartbeat yet"\n'
+fi
+
+# ── the services this machine's table names (the arm's door, the gate, the room): a port each ──
+while IFS=' ' read -r name port; do
+  [ -n "$name" ] && [ -n "$port" ] || continue
+  checked=$((checked + 1))
+  if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+    printf '  "%s","ok","listening on :%s"\n' "$name" "$port"; up "$name"
+  else
+    printf '  "%s","FAIL","nothing on :%s"\n' "$name" "$port"; fails=$((fails + 1))
+    down "$name" "$name is down on :$port"
+  fi
+done < <(python3 - "$HOME_R/config/alarm-tiers.yaml" "$(hostname -s | tr 'A-Z' 'a-z')" <<'PY' 2>/dev/null
+import sys, yaml
+doc = yaml.safe_load(open(sys.argv[1])) or {}
+own = ((doc.get("machines") or {}).get(sys.argv[2]) or {})
+for s in own.get("services") or []:
+    print(s["name"], int(s["port"]))
+PY
+)
+
+# ── what stops the house without a word (plan 430) ───────────────────────────
+while IFS=$'\t' read -r key message; do
+  [ -n "$key" ] || continue
+  checked=$((checked + 1)); fails=$((fails + 1))
+  printf '  "%s","FAIL","%s"\n' "${key%%:*}" "${message//\"/\'}"
+  [ "$DRY" = 1 ] || bash "$DOOR" --source ward --severity HIGH --key "$key" --message "$message" >/dev/null 2>&1 || true
+done < <([ "$DRY" = 1 ] && export QUIET_DISK_FREE_GIB=999999; python3 "$ROOT/bin/ward/house_quiet.py" --home "$HOME_R")
+
+# ── the morning digest (plan 430): once a day from 07:30, one report and one wake per machine ──
+# Here rather than in the home's schedule: this timer runs on every machine and ships with the digest itself.
+MARK="$STATE_A/digest-posted-$(date +%F)"
+if [ "$DRY" = 0 ] && [ ! -e "$MARK" ] && [ "$(date +%H%M)" -ge "${YMIR_DIGEST_AT:-0730}" ]; then
+  : >"$MARK"
+  bash "$ROOT/bin/notify/digest.sh" post >/dev/null 2>&1 || { rm -f "$MARK"; printf '  "digest","FAIL","not posted: bin/notify/digest.sh"\n'; fails=$((fails + 1)); }
 fi
 
 # ── the disk and the containers (plan 337): one probe, two rows ──────────────

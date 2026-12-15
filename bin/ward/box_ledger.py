@@ -70,7 +70,7 @@ DEFAULTS = {
     "BOX_LEDGER": "on", "BOX_LEDGER_MINUTES": "5",
     "BOX_LEAK_MB": "50", "BOX_LEAK_HOURS": "6", "BOX_LEAK_CHECKS": "3",
     "BOX_BUDGET_MINUTES": "15",
-    "BOX_IDLE_CPU_PCT": "2", "BOX_IDLE_HOURS": "1", "BOX_IDLE_EXEMPT": "", "BOX_IDLE_HIGH_PCT": "5",
+    "BOX_IDLE_CPU_PCT": "2", "BOX_IDLE_HOURS": "1", "BOX_IDLE_EXEMPT": "gnome-shell waybar ymir-syn-watch.service", "BOX_IDLE_HIGH_PCT": "5",
     "BOX_SWAP_HELD_MB": "200", "BOX_SWAP_HELD_MINUTES": "60",
     "BOX_OFF": "",
 }
@@ -233,9 +233,34 @@ def unit_rows() -> list[dict]:
             "mem_mb": cur / MB, "anon_mb": (anon / MB) if anon is not None else None,
             "swap_mb": (number(os.path.join(here, "memory.swap.current")) or 0) / MB,
             "peak_mb": (lambda p: p / MB if p is not None else None)(number(os.path.join(here, "memory.peak"))),
-            "cpu_s": usec / 1e6, "gen": gen,
+            "cpu_s": usec / 1e6, "gen": gen, "clients": serving(procs),
         })
     return out
+
+
+def serving(pids: list[str]) -> bool:
+    """True when somebody is connected: an established TCP connection on a port one of these processes listens on."""
+    inodes = set()
+    for pid in pids[:64]:
+        fd = os.path.join(proc_root(), pid, "fd")
+        try:
+            for name in os.listdir(fd):
+                try:
+                    link = os.readlink(os.path.join(fd, name))
+                except OSError:
+                    continue
+                if link.startswith("socket:["):
+                    inodes.add(link[8:-1])
+        except OSError:
+            continue
+    listening, open_ports = set(), set()
+    for table in ("tcp", "tcp6"):
+        for line in read(os.path.join(proc_root(), "net", table)).splitlines()[1:]:
+            f = line.split()
+            if len(f) > 9 and f[9] in inodes:
+                port = f[1].rsplit(":", 1)[-1]
+                (listening if f[3] == "0A" else open_ports if f[3] == "01" else set()).add(port)
+    return bool(listening & open_ports)
 
 
 # ── budgets (plan 409 §4.3) ─────────────────────────────────────────────────────────────────────
@@ -399,7 +424,11 @@ def judge(rows: list[dict], hist: dict, marks: dict, cfg: dict, budgets: dict, t
         # idle-burn
         iwin = float(cfg["BOX_IDLE_HOURS"]) * 3600
         line_pct = float((b or {}).get("idle_cpu_pct") or cfg["BOX_IDLE_CPU_PCT"])
-        if not agent and name not in exempt and h and h[0][0] <= t - iwin + interval / 2:
+        # somebody connected to it inside the window means it was used, not idle (plan 430)
+        if row.get("clients"):
+            marks.setdefault("used", {})[key] = t
+        unused = t - marks.get("used", {}).get(key, float("-inf")) >= iwin
+        if not agent and unused and name not in exempt and h and h[0][0] <= t - iwin + interval / 2:
             first = at(h, t - iwin)
             span = h[-1][0] - first[0]
             pct = 100.0 * (h[-1][2] - first[2]) / span if span > 0 else 0.0

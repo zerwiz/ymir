@@ -44,7 +44,10 @@ def evaluate(finding: dict, cfg: dict) -> dict:
     """finding -> {severity, title, line, suppress}. Pure: no I/O, no model."""
     allow = cfg.get("allow", {})
     kind = finding.get("kind", "unknown")
-    comm = (finding.get("comm") or "?").strip()
+    # the program's name: the record's comm, else the file it ran from; "?" only when the record has neither
+    comm = (finding.get("comm") or "").strip()
+    if comm in ("", "?"):
+        comm = str(finding.get("exe") or "").rsplit("/", 1)[-1] or "?"
     pid = finding.get("pid") or "?"
     uid = finding.get("uid") or "?"
     ts = finding.get("ts") or "?"
