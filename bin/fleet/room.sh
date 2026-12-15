@@ -5,6 +5,8 @@
 #   bin/fleet/room.sh [--json]                 this machine, measured now
 #   bin/fleet/room.sh --fleet [--json] [--fresh]   every fleet machine over its road (cached 60 s); the silent named
 #   bin/fleet/room.sh board [--json] [--fresh]     the fleet board: every machine's room and every claim's progress
+#   bin/fleet/room.sh place [--exclude a,b] [--heavy] [--json]   every other machine with room, roomiest first
+#       (free cores, discounted by low memory and heat) — where eindri-start places a held errand; exit 3 none
 #
 # The fleet is every machine in the home's registry (hodd/data/fleet.json) with a builder budget
 # (hosts.<host>.builders) and a road, and this machine. The measurement (room_measure.py) is piped over ssh, so a
@@ -26,9 +28,10 @@ set -uo pipefail
 ROOT="$(CDPATH='' cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 . "$ROOT/bin/vault/hoard-lib.sh"; ymir_home_root HOME_DIR
 case "${1:-}" in
-  -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   --fleet) shift; exec python3 -I "$ROOT/bin/fleet/room.py" "$HOME_DIR" fleet "$@" ;;
   board) shift; exec python3 -I "$ROOT/bin/fleet/room.py" "$HOME_DIR" board "$@" ;;
+  place) shift; exec python3 -I "$ROOT/bin/fleet/room.py" "$HOME_DIR" place "$@" ;;
   ""|--json) exec python3 -I "$ROOT/bin/fleet/room.py" "$HOME_DIR" here "$@" ;;
-  *) echo "room: unknown argument $1 (--fleet | board | --json)" >&2; exit 2 ;;
+  *) echo "room: unknown argument $1 (--fleet | board | place | --json)" >&2; exit 2 ;;
 esac
