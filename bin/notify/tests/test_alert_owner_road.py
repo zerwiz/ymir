@@ -72,7 +72,7 @@ class Case(unittest.TestCase):
 
         root = self.tmp / "root"
         for rel in ("bin/notify/send.sh", "bin/vault/hoard-lib.sh",
-                    "bin/notify/telegram-buttons.sh", "bin/notify/telegram-buttons.mjs"):
+                    "bin/notify/telegram-buttons.sh", "bin/notify/telegram-buttons.mjs", "bin/notify/tiers.py"):
             (root / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / rel, root / rel)
         log = self.legs = self.tmp / "legs.log"
@@ -111,7 +111,8 @@ class Case(unittest.TestCase):
                               env={**self.env, **env}, timeout=120)
 
     def alert(self, msg: str, sev: str = "HIGH", key: str = "", **env: str) -> subprocess.CompletedProcess:
-        args = ["--source", "cron", "--severity", sev, "--message", msg]
+        # these prove the roads of a PAGE; which line is a page is test_alarm_tiers.sh's matter (plan 430)
+        args = ["--source", "cron", "--severity", sev, "--message", msg, "--tier", "page"]
         if key:
             args += ["--key", key]
         r = self.send(*args, **env)
@@ -135,7 +136,7 @@ class TheDesktopIsForHim(Case):
     """Every line above INFO toasts; the title says what needs him, or that it is done."""
 
     def said(self, *args: str, hour: str = "12") -> str:
-        r = self.send("--source", "cron", *args, YMIR_NOTIFY_HOUR=hour, YMIR_NOTIFY_OWNER_ROAD="0")
+        r = self.send("--source", "cron", "--tier", "page", *args, YMIR_NOTIFY_HOUR=hour, YMIR_NOTIFY_OWNER_ROAD="0")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         lines = self.legs.read_text().splitlines() if self.legs.exists() else []
         return "\n".join(l for l in lines if "ymir-say.sh" in l)

@@ -15,7 +15,8 @@ Telegram). IT NEVER KILLS. A signal that stays red is said once; one that clears
     box-watch.py budgets          every unit and app with its declared budget, or "no budget" (plan 409 §4.3)
 
 Signals (thresholds are the operator's, in <home>/config/box-watch.env; the defaults below are counsel):
-    forks     new processes or threads a second, 1 s sample BOX_FORKS_PER_SEC=300
+    forks     new processes or threads a second, 1 s sample BOX_FORKS_PER_SEC=300, at every run for
+              BOX_FORKS_MINUTES=10; a burst of the compositor or the bar (BOX_BURST_EXEMPT) is not red
               (the culprit: the cgroup burning the most CPU, and the command it keeps starting)
     load      1-minute load against the CPU count           BOX_LOAD_PER_CPU=0.75
     swap      swap in use                                   BOX_SWAP_GIB=16
@@ -23,6 +24,11 @@ Signals (thresholds are the operator's, in <home>/config/box-watch.env; the defa
     orphan    a process whose terminal session is gone      BOX_ORPHAN_PCT=5 (CPU it burns to count)
               (it holds a tty, and its session leader no longer exists: the window closed, the work kept on)
     disk      free space on each path                       BOX_DISK_FREE_GIB=50, BOX_DISK_PATHS="/"
+    disk_low  free space under the paging line              BOX_DISK_PAGE_GIB=25 (key disk_low:<path>)
+    full-soon a path that fills within this many hours      BOX_DISK_FULL_HOURS=2, from its last 30 min
+    heat      CPU or GPU at or above BOX_TEMP_C=90 for BOX_HEAT_MINUTES=10, with the power cap's watts
+The tier of each is the alarm table's (config/alarm-tiers.yaml): disk_low, full-soon and heat page; the rest
+wait for the morning digest (plan 430).
 
 The memory ledger (plan 409 §4.1–4.2, bin/ward/box_ledger.py): every BOX_LEDGER_MINUTES=5, memory, swap and CPU of
 every house program (matched by command line, config/house-programs.txt), unit and container, appended to
@@ -55,6 +61,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -70,6 +77,9 @@ DEFAULTS = {
     "BOX_FORKS_PER_SEC": "300", "BOX_LOAD_PER_CPU": "0.75", "BOX_SWAP_GIB": "16",
     "BOX_HOT_PCT": "80", "BOX_HOT_MINUTES": "10", "BOX_ORPHAN_PCT": "5",
     "BOX_DISK_FREE_GIB": "50", "BOX_DISK_PATHS": "/", "BOX_SAMPLE_SECONDS": "1",
+    "BOX_DISK_PAGE_GIB": "25", "BOX_DISK_FULL_HOURS": "2",
+    "BOX_FORKS_MINUTES": "10", "BOX_BURST_EXEMPT": "hyprland|waybar|quickshell|omarchy-shell|gnome-shell|kwin",
+    "BOX_TEMP_C": "90", "BOX_HEAT_MINUTES": "10",
     **box_ledger.DEFAULTS,
 }
 GIB = 1024 ** 3
@@ -264,6 +274,48 @@ def human(seconds: float) -> str:
     return f"{seconds} s"
 
 
+def hwmon_root() -> str:
+    # a fake /proc (the tests) is a fake box: it has no sensors unless it names them
+    return os.environ.get("BOX_HWMON_ROOT") or ("" if "BOX_PROC_ROOT" in os.environ else "/sys/class/hwmon")
+
+
+def temperatures() -> dict[str, float]:
+    """{"cpu": hottest CPU sensor, "gpu": hottest GPU} in °C; a sensor this box has not is absent."""
+    out: dict[str, float] = {}
+    root = hwmon_root()
+    if not root or not os.path.isdir(root):
+        return out
+    for chip in os.listdir(root):
+        name = read(os.path.join(root, chip, "name")).strip()
+        kind = "cpu" if name in ("coretemp", "k10temp", "zenpower") else "gpu" if name == "amdgpu" else ""
+        if not kind:
+            continue
+        for leaf in os.listdir(os.path.join(root, chip)):
+            if leaf.startswith("temp") and leaf.endswith("_input"):
+                value = read(os.path.join(root, chip, leaf)).strip()
+                if value.isdigit():
+                    out[kind] = max(out.get(kind, 0.0), int(value) / 1000)
+    nvidia = os.environ.get("BOX_NVIDIA_SMI") or (
+        shutil.which("nvidia-smi") if "BOX_PROC_ROOT" not in os.environ else "")
+    if nvidia:
+        try:
+            done = subprocess.run([nvidia, "--query-gpu=temperature.gpu", "--format=csv,noheader,nounits"],
+                                  capture_output=True, text=True, timeout=10)
+            for value in done.stdout.split():
+                if value.isdigit():
+                    out["gpu"] = max(out.get("gpu", 0.0), float(value))
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return out
+
+
+def power_cap() -> str:
+    """The CPU package's long-term limit in watts, as the firmware holds it; "" where it cannot be read."""
+    root = os.environ.get("BOX_POWERCAP_ROOT") or "/sys/class/powercap"
+    value = read(os.path.join(root, "intel-rapl:0", "constraint_0_power_limit_uw")).strip()
+    return f"{int(value) / 1e6:.0f} W" if value.isdigit() else ""
+
+
 def reading(cfg: dict, state: dict) -> tuple[list[dict], dict]:
     """Every red signal as {key, line}, and the state to keep."""
     red = []
@@ -282,10 +334,14 @@ def reading(cfg: dict, state: dict) -> tuple[list[dict], dict]:
         before_n = int(state.get("forks_total", after_n))
         cg_before = state.get("cgroups", cg_after)
     rate = (after_n - before_n) / span if span > 0 else 0.0
+    forks_since = None
     if rate >= float(cfg["BOX_FORKS_PER_SEC"]):
-        line = f"{rate:.0f} new processes or threads a second (line {cfg['BOX_FORKS_PER_SEC']})"
-        line += storm_culprit(cg_before, cg_after, span, before)
-        red.append({"key": "forks", "line": line})
+        forks_since = state.get("forks_since", t)
+        if t - forks_since >= float(cfg["BOX_FORKS_MINUTES"]) * 60:
+            culprit = storm_culprit(cg_before, cg_after, span, before)
+            if not (cfg["BOX_BURST_EXEMPT"] and re.search(cfg["BOX_BURST_EXEMPT"], culprit.split("; stop it")[0], re.I)):
+                line = f"{rate:.0f} new processes or threads a second (line {cfg['BOX_FORKS_PER_SEC']})"
+                red.append({"key": "forks", "line": line + culprit})
 
     # load and swap
     load = read(os.path.join(proc_root(), "loadavg")).split()
@@ -319,15 +375,39 @@ def reading(cfg: dict, state: dict) -> tuple[list[dict], dict]:
                         f"its terminal is gone (session {p['sid']} ended); stop it: {stop_command(pid)}"})
 
     # disk
+    disks = {}
     for path in cfg["BOX_DISK_PATHS"].split():
         try:
             free = shutil.disk_usage(os.path.expanduser(path)).free
         except OSError:
             continue
-        if free < float(cfg["BOX_DISK_FREE_GIB"]) * GIB:
+        if free < float(cfg["BOX_DISK_PAGE_GIB"]) * GIB:
+            red.append({"key": f"disk_low:{path}", "plain": True, "line":
+                        f"{path} has {free / GIB:.1f} GiB free (line {cfg['BOX_DISK_PAGE_GIB']} GiB)"})
+        elif free < float(cfg["BOX_DISK_FREE_GIB"]) * GIB:
             red.append({"key": f"disk:{path}", "line": f"{path} has {free / GIB:.1f} GiB free (line {cfg['BOX_DISK_FREE_GIB']} GiB)"})
+        # projected full: the fall over the last half hour, carried forward
+        hist = [s for s in state.get("disks", {}).get(path, []) if t - s[0] <= 1800] + [[t, free]]
+        disks[path] = hist
+        span_s, fallen = t - hist[0][0], hist[0][1] - free
+        if span_s >= 600 and fallen > GIB and free * span_s / fallen < float(cfg["BOX_DISK_FULL_HOURS"]) * 3600:
+            red.append({"key": f"disk-full-soon:{path}", "line": f"{path} will be full in {human(free * span_s / fallen)}: "
+                        f"{free / GIB:.1f} GiB free, {fallen / GIB:.1f} GiB gone in {human(span_s)}"})
 
-    new_state = {"t": t, "forks_total": after_n, "cgroups": cg_after, "procs": keep,
+    # heat: sustained, with the cap that was supposed to hold it
+    hot_since_c = {}
+    for kind, degrees in temperatures().items():
+        if degrees < float(cfg["BOX_TEMP_C"]):
+            continue
+        hot_since_c[kind] = state.get("heat_since", {}).get(kind, t)
+        if t - hot_since_c[kind] >= float(cfg["BOX_HEAT_MINUTES"]) * 60:
+            cap = power_cap()
+            red.append({"key": f"heat:{kind}", "line": f"{kind.upper()} at {degrees:.0f} °C for "
+                        f"{human(t - hot_since_c[kind])} (line {cfg['BOX_TEMP_C']} °C); "
+                        f"{'the CPU is capped at ' + cap if cap else 'no power cap could be read'}"})
+
+    new_state = {"t": t, "forks_total": after_n, "cgroups": cg_after, "procs": keep, "disks": disks,
+                 "heat_since": hot_since_c, **({"forks_since": forks_since} if forks_since is not None else {}),
                  "red": sorted(r["key"] for r in red)}
     return red, new_state
 
@@ -348,7 +428,8 @@ def severity(signal: dict) -> str:
 def notify(signal: dict, dry: bool) -> None:
     host = os.uname().nodename
     message = f"box-watch {host}: {signal['line']}"
-    key = f"box-watch:{host}:{signal['key']}"
+    # `plain` keys are shared with the other wards (housewatch), so one disk is said once
+    key = signal["key"] if signal.get("plain") else f"box-watch:{host}:{signal['key']}"
     if dry:
         print(f"would send: {severity(signal)} {message}" if severity(signal) != "HIGH" else f"would send: {message}")
         return

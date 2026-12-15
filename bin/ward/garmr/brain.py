@@ -265,6 +265,16 @@ def _is_backlog(finding: dict, cfg: dict, now: float) -> bool:
     return now - seen_at > minutes * 60
 
 
+def alert_key(verdict: dict, finding: dict) -> str:
+    """One group per program and target, never per process (plan 430): a pid made a new group for every chmod,
+    so no silence held."""
+    program = str(finding.get("comm") or "").strip()
+    if program in ("", "?"):
+        program = str(finding.get("exe") or "").rsplit("/", 1)[-1]
+    what = finding.get("target") or finding.get("addr") or finding.get("peer") or ""
+    return f"garmr:{verdict['title']}:{program}:{what}"
+
+
 def judge(rows: list[dict], cfg: dict, dry_run: bool = False,
           max_escalations: int = 1, escalate_ok: bool = True, live: bool = False) -> list[dict]:
     threshold = rules.ORDER.get(str(cfg.get("escalate", {}).get("on", "high")).upper(), 2)
@@ -296,8 +306,7 @@ def judge(rows: list[dict], cfg: dict, dry_run: bool = False,
         out.append(record)
         if not dry_run:
             _event(verdict, finding)
-            said = _door(verdict["line"], verdict["severity"], "garmr",
-                         key=f"garmr:{verdict['title']}:{finding.get('pid','')}")
+            said = _door(verdict["line"], verdict["severity"], "garmr", key=alert_key(verdict, finding))
             if said:
                 record["said"] = said
             else:  # the door is absent — never go silent
@@ -335,6 +344,8 @@ def main() -> int:
         # trace from it. Say the true thing, so a blind judge is never read as a quiet one.
         print(f"garmr: cannot read {source} — permission denied for uid {os.getuid()}; "
               f"the judge is blind until the operator may read the findings", file=sys.stderr)
+        if not args.dry_run and not args.file:
+            _door(f"the judge is blind: garmr cannot read {source}", "HIGH", key="garmr:judge-blind")
         return 1
     except FileNotFoundError:
         print(f"garmr: no findings yet at {source} — the hound has not written any")

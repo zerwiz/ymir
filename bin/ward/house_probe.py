@@ -154,13 +154,17 @@ def dns_broken(box: dict) -> bool:
     return "127.0.0.11" not in text
 
 
+# a scheduler saying it ran its job is not an error loop, whatever words the job's name holds (plan 430)
+ROUTINE_LINE = re.compile(r"\b(cron|crond|pg_cron)\b.{0,60}\b(LOG|INFO|NOTICE|CMD|starting|succeeded|completed)\b", re.IGNORECASE)
+
+
 def error_loop(box: dict, floor: int) -> str:
     rc, text = docker(["logs", "--since", "5m", "--tail", "2000", box["name"]], timeout=30)
     if rc != 0:
         return ""
     seen: dict[str, int] = {}
     for line in text.splitlines():
-        if ERROR_LINE.search(line):
+        if ERROR_LINE.search(line) and not ROUTINE_LINE.search(line):
             key = re.sub(r"\d+", "#", line).strip()[-160:]
             seen[key] = seen.get(key, 0) + 1
     worst = max(seen.items(), key=lambda kv: kv[1], default=("", 0))

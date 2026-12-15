@@ -1,0 +1,66 @@
+# alarm-tiers.yaml — which alarm wakes the helm, which waits for the morning digest, which is only counted.
+#
+# Copy to <home>/config/alarm-tiers.yaml. With no home table this file is the table.
+# bin/notify/send.sh asks it for every line (bin/notify/tiers.py); the first rule that matches wins.
+#
+#   page    wakes the helm: the arm's queue, the owner road, and the phone as the severity says
+#   digest  no wake: one row in <home>/state/alarms/digest-<date>.jsonl, folded by bin/notify/digest.sh
+#   off     no wake and no toast: only counted in the digest
+#
+# A question for the operator (--ask) reaches his phone in every tier; the tier decides who is woken.
+#
+# A rule: {name, tier, and any of source / key / message (regular expressions, key and message ignore case),
+# severity (a list), window_hours (say it once in this many hours; the default is 1)}.
+# A machine's own rules go first:  machines: { <short hostname>: { rules: [ ... ] } }
+#
+# Two optional keys read by the watchers:
+#   watch:    { must_read: [<path>], private_files: [<path>] }   an unreadable or world-readable gate file pages
+#   machines: { <host>: { services: [ {name: <word>, port: <n>} ] } }   paged when down five minutes
+#
+# A class that pages twice in a week without being real moves to `digest` here, with a CHANGE LOG line in the plan.
+
+default: digest
+
+rules:
+  # ── never a wake ──
+  - {name: hourly-collapse, tier: off, message: 'more than [0-9]+ .*events this hour'}
+
+  # ── the digest itself, and the operator's own people ──
+  - {name: digest, tier: page, source: '^digest$'}
+  - {name: operator, tier: page, source: '^(operator|allfather|var|rodd)$'}
+  - {name: people, tier: page, source: '^people$'}
+
+  # ── Garmr: a real secret, sudoers, key or protected-path change by a stranger; or a guard not running ──
+  - {name: garmr-critical, tier: page, source: '^garmr$', severity: [CRITICAL]}
+  - {name: guard-down, tier: page, key: '^(garmr:judge-blind|housewatch:hound)'}
+  - {name: guard-contract, tier: page, key: '^trouble:[^:]+:contracts', message: '(garmr|guard)'}
+
+  # ── the disk and the heat ──
+  - {name: disk-low, tier: page, key: '^disk_low:', window_hours: 24}
+  - {name: disk-full-soon, tier: page, key: 'disk-full-soon'}
+  - {name: heat, tier: page, key: '(^|:)heat:'}
+
+  # ── a service the house depends on, down for more than five minutes ──
+  - {name: service-down, tier: page, key: '^down:'}
+
+  # ── what stops the work without a word ──
+  - {name: usage-limit, tier: page, key: '^usage-limit:'}
+  - {name: home-deleted, tier: page, key: '^home-deleted', window_hours: 24}
+  - {name: corrupt, tier: page, key: '^corrupt:', window_hours: 24}
+  - {name: signin-door, tier: page, key: '^signin-door:'}
+  - {name: secret-exposed, tier: page, message: '(secret|token|keystore)[^.]{0,40}(exposed|printed|leaked|public)|world-readable'}
+  - {name: review-seat, tier: page, message: 'review[- ]seat[^.]{0,60}(wedged|double)'}
+  - {name: blocking-question, tier: page, key: '^trouble:[^:]+:(questions|clock)'}
+  - {name: blocking-question-many, tier: page, key: '^trouble:[^:]+:several', message: '(questions|clock)'}
+  - {name: errand-question, tier: page, source: '^errand$', message: '\b(question|needs a decision|is waiting on)\b'}
+
+  # ── verdicts are a record, not a wake ──
+  - {name: review-verdict, tier: digest, source: '^review$'}
+
+  # ── a failed merge, deploy, release build, pin move, flip or rollback ──
+  - {name: release-failed, tier: page, message: '\b(merge|deploy|release( build| flip)?|pin move|flip|rollback)\b[^.]{0,60}\b(failed|refused|did not finish)\b'}
+
+  # ── a scheduled job: its first failure pages once, every repeat is counted ──
+  - {name: cron-not-clean, tier: digest, source: '^cron$', message: 'not clean'}
+  - {name: cron-contracts, tier: digest, source: '^cron$', message: 'contracts'}
+  - {name: cron-first, tier: page, source: '^cron$', key: '^cron-fail:', window_hours: 168}
