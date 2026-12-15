@@ -22,7 +22,7 @@ whynot, then the heart — the same road a Rödd window takes. Nothing here load
         streams the recording over the gate's realtime socket and prints what the ear heard.
   voice <seat>          the Kokoro voice this seat speaks in (stable: the same seat always has the same voice)
 
-Env: YMIR_VOICE_GATE_URL  http base of the gate to ask      (default http://127.0.0.1:$YMIR_VOICE_PORT or :8890)
+Env: YMIR_VOICE_GATE_URL  http base of the gate to ask      (default: loopback, port $YMIR_VOICE_PORT or 8890)
      YMIR_SEAT_VOICE_<SEAT>  a seat's voice, when the default pick is not wanted
 Exit: 0 done · 1 the engine could not answer (the reason is on stderr) · 2 usage.
 """
@@ -69,7 +69,7 @@ def voice_for(seat: str) -> str:
 
 
 def gate_url() -> str:
-    return (os.environ.get("YMIR_VOICE_GATE_URL") or f"http://127.0.0.1:{os.environ.get('YMIR_VOICE_PORT') or '8890'}").rstrip("/")
+    return (os.environ.get("YMIR_VOICE_GATE_URL") or "http://" + f"127.0.0.1:{os.environ.get('YMIR_VOICE_PORT') or '8890'}").rstrip("/")
 
 
 def say(text: str, voice: str, gate: str = "", timeout: float = 120) -> tuple[bytes, str]:
@@ -110,7 +110,8 @@ def pcm24(path: str) -> bytes:
 async def hear_pcm(pcm: bytes, gate: str = "", wait: float = 120) -> str:
     """Stream PCM to the engine through the gate and return the first transcript the ear completes."""
     from websockets.asyncio.client import connect
-    base = (gate or gate_url()).replace("http://", "ws://", 1).replace("https://", "wss://", 1)
+    base = urllib.parse.urlsplit(gate or gate_url())
+    base = urllib.parse.urlunsplit(("wss" if base.scheme == "https" else "ws", base.netloc, base.path.rstrip("/"), "", ""))
     async with connect(base + "/v1/realtime?model=ear", max_size=32 * 1024 * 1024, open_timeout=wait) as ws:
         await ws.send(json.dumps({"type": "session.update", "session": {"type": "realtime", "audio": {"input": {
             "transcription": {"model": "whisper-1"}, "turn_detection": {"type": "server_vad"}}}}}))
