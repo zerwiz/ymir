@@ -82,13 +82,51 @@ state_dirs() {
 
 # report_for <id> -> the recon report's path when one exists, or - (a sentinel, so a
 # machine field is never empty)
+#
+# A STUB IS NOT A REPORT (2026-12-14, problem P-0034). The arm's handoff sweep files its own guess on the
+# report shelf when a pane reads idle: "# <id> — finished without a terminal word". Counted as the worker's
+# report, it turned a just-seated worker into `recon-with-report`, and the tab reaper closed it with nothing
+# done. A file the sweep wrote (`swept:` in its head, or one of the sweep's two titles, for stubs filed before
+# the mark) is skipped: only a word the worker left counts.
+is_stub_report() {  # <file> -> 0 when the file is the handoff sweep's guess, not a worker's report
+  head -n 5 "$1" 2>/dev/null | grep -qE '^swept: | — finished without a terminal word$| — REVIEW ENDED WITHOUT A VERDICT$'
+}
 report_for() {
   local id=$1 d
   [ -n "$id" ] || { printf '%s' '-'; return 0; }
   while IFS= read -r d; do
-    if [ -f "$d/eindri-reports/$id.md" ]; then printf '%s' "$d/eindri-reports/$id.md"; return 0; fi
+    if [ -f "$d/eindri-reports/$id.md" ] && ! is_stub_report "$d/eindri-reports/$id.md"; then
+      printf '%s' "$d/eindri-reports/$id.md"; return 0
+    fi
   done < <(state_dirs)
   printf '%s' '-'
+}
+
+# errand_word <id> -> the first word of the errand record's last status line, or nothing when there is no
+# record (a seat the helm raised by hand has none). The same terminal words seat-reap.sh's terminal_errand reads.
+errand_word() {
+  local id=$1 d line
+  [ -n "$id" ] || return 0
+  while IFS= read -r d; do
+    [ -s "$d/$id.status" ] || continue
+    line="$(tail -n1 "$d/$id.status" 2>/dev/null)"
+    line="${line%%[ :]*}"
+    printf '%s' "${line:-?}"
+    return 0
+  done < <(state_dirs)
+  return 0
+}
+is_terminal_word() { case "$1" in done|failed|accepted|returned|closed) return 0 ;; esac; return 1; }
+
+# last_output <pane> -> epoch of the pane's last output: the mtime of the session file its harness writes as it
+# speaks (herdr names it). Prints nothing when herdr names no file. Only the harness's own word counts here: a
+# worktree's folder or index is touched by checkouts and fetches, and a merged seat must still be reaped.
+last_output() {
+  local f="${SESSION_OF[$1]:-}" m
+  [ -n "$f" ] && [ -e "$f" ] || return 0
+  m="$(ymir_stat mtime "$f" 2>/dev/null)"
+  case "$m" in ''|*[!0-9]*) return 0 ;; esac
+  printf '%s' "$m"
 }
 
 # ── options ───────────────────────────────────────────────────────────────────
@@ -118,8 +156,20 @@ skip_all() {  # <why> — nothing was measurable; the reason is the answer
 }
 [ "$HAVE_HERDR" = 1 ] || skip_all "no herdr on this host — no agent pane to audit (a clean skip)"
 
+. "$SCRIPT_DIR/../fleet/ymir-platform.sh"   # ymir_stat (RULES/05)
 AGENTS="$SCRIPT_DIR/herdr-agents.py"
 [ -x "$AGENTS" ] || skip_all "the one herdr reader is missing ($AGENTS)"
+
+# The idle grace (SEAT_AUDIT_IDLE_GRACE, default 1800 s): a pane whose last sign of life is younger than this
+# is never offered for closing. An idle pane is not a finished one: Claude Code reads idle right after it is
+# seated, between turns, and while it waits on a background task.
+IDLE_GRACE="${SEAT_AUDIT_IDLE_GRACE:-1800}"
+case "$IDLE_GRACE" in ''|*[!0-9]*) IDLE_GRACE=1800 ;; esac
+declare -A SESSION_OF=()
+while IFS=$'\t' read -r _sp _sf; do
+  [ -n "$_sp" ] && [ -n "$_sf" ] && SESSION_OF["$_sp"]="$_sf"
+done < <(python3 "$AGENTS" --sessions 2>/dev/null)
+unset _sp _sf
 
 # ── git readers ───────────────────────────────────────────────────────────────
 # A linked worktree is an errand's tree; the repository's own checkout is a seat's.
@@ -351,6 +401,24 @@ measure_pane() {  # <pane> <status> <agent> <tab> <workspace> <focused> <cwd>
   R_REPORT="$(report_for "$id")"
   R_VERDICT="$(verdict_for "$R_STATUS" "$R_DIRTY" "$R_UNP" "$R_INMAIN" "$PR_STATE" \
                           "$PR_MERGEABLE" "$(is_recon "$cwd" "$br")" "$R_REPORT" "$br")"
+  # The two closable verdicts must also pass the errand's own word and the idle grace (2026-12-14): the reaper
+  # closes on `landed` and `recon-with-report` alone, so a live worker must never wear either.
+  local word life now
+  case "$R_VERDICT" in
+    landed|recon-with-report)
+      word="$(errand_word "$id")"
+      if [ -n "$word" ] && ! is_terminal_word "$word"; then
+        R_VERDICT=errand-open; R_WHY="the errand record reads '$word', no terminal word — never closed"
+        return 0
+      fi
+      # A harness that spoke inside the grace and left no terminal word is a worker resting between turns.
+      life="$(last_output "$R_PANE")"
+      now="$(date +%s)"
+      if [ -n "$life" ] && [ -z "$word" ] && [ $(( now - life )) -lt "$IDLE_GRACE" ]; then
+        R_VERDICT=resting; R_WHY="last output $(( now - life ))s ago, inside the ${IDLE_GRACE}s grace, no terminal word — never closed"
+        return 0
+      fi ;;
+  esac
   # A short why, for the reading face only.
   case "$R_VERDICT" in
     landed)            if [ "$R_INMAIN" = yes ]; then R_WHY='HEAD is in origin/main'

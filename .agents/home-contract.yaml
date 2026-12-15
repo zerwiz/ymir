@@ -335,6 +335,12 @@ contract:
     door: "-"
     required: false
     why: "the warden's bite rules; absent, the shipped default applies"
+  - path: config/alarm-tiers.yaml
+    kind: defaulted
+    template: .agents/config/alarm-tiers.yaml.example
+    door: "-"
+    required: false
+    why: "which alarm wakes the helm and which waits for the digest (plan 430); absent, the shipped table applies and the digest says so"
   - path: config/notify-owners.conf
     kind: defaulted
     template: .agents/config/notify-owners.conf.example

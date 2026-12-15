@@ -30,6 +30,9 @@
 #                    whose eindri/<id> branch exists here and is not yet on origin/main
 #   --dry-run        say what would be merged, merge nothing, push nothing
 #   --no-pr          gather, gate and stop: no push, no PR (the helm ships by hand)
+#   --candidate      the RULES/59 round (plan 434): gather, gate and push the branch with NO pull request, mark
+#                    this machine to stay on it (bin/engine/runtime-candidate.sh), and print the line each other
+#                    machine runs; --plan N names the plan in the marker
 #   --house/--fleet  the PR signature (RULES/44); also GATHER_HOUSE / GATHER_FLEET. Never invented.
 #
 # Env: GATHER_STATE (default the home's state, bin/vault/hoard-lib.sh; then <main checkout>/state) · GATHER_REMOTE (origin) · GATHER_BASE (main)
@@ -87,14 +90,16 @@ BASE="${GATHER_BASE:-main}"
 HOUSE="${GATHER_HOUSE:-}"
 FLEET="${GATHER_FLEET:-}"
 
-DRY=0; NOPR=0; FINISHED=0; LIST=0; CONTINUE=""
+DRY=0; NOPR=0; FINISHED=0; LIST=0; CONTINUE=""; CANDIDATE=0; PLAN=""
 ARGS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-    -h|--help) sed -n '2,39p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,42p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     --dry-run) DRY=1 ;;
     --no-pr) NOPR=1 ;;
+    --candidate) CANDIDATE=1 ;;
+    --plan) PLAN="${2-}"; shift ;;
     --finished) FINISHED=1 ;;
     --list-finished) LIST=1 ;;
     --continue) CONTINUE="${2-}"; shift ;;
@@ -254,7 +259,7 @@ else
     exit 0
   fi
 
-  if [ "$NOPR" = 0 ]; then
+  if [ "$NOPR" = 0 ] && [ "$CANDIDATE" = 0 ]; then
     [ -n "$HOUSE" ] && [ -n "$FLEET" ] || err "the PR signature needs --house and --fleet (or GATHER_HOUSE/GATHER_FLEET)" "pass them, or --no-pr to gather and gate only"
   fi
 
@@ -367,7 +372,7 @@ if [ "$NOPR" = 1 ]; then
   printf 'gather: gathered and gated on %s in %s — not pushed (--no-pr)\n' "$BRANCH" "$WTP"
   exit 0
 fi
-[ -n "$HOUSE" ] && [ -n "$FLEET" ] || err "the PR signature needs --house and --fleet" "pass them, or GATHER_HOUSE/GATHER_FLEET"
+[ "$CANDIDATE" = 1 ] || { [ -n "$HOUSE" ] && [ -n "$FLEET" ]; } || err "the PR signature needs --house and --fleet" "pass them, or GATHER_HOUSE/GATHER_FLEET"
 # rule 3: the hand must be the identity this machine names for this duty
 warden_require_identity || err "the identity this machine names for gather does not answer (bin/forge/warden-lib.sh rule 3)"
 
@@ -376,6 +381,16 @@ warden_require_identity || err "the identity this machine names for gather does 
 # skips the hook so the same suite does not run twice. Refuse if the head moved since.
 [ "$(git -C "$WTP" rev-parse HEAD)" = "$HEAD_SHA" ] || err "the head moved after the gates ran" "--continue $BATCH to gate again"
 git -C "$WTP" push -q --no-verify -u "$REMOTE" "$BRANCH" || err "push of $BRANCH failed"
+
+# ── the candidate round (plan 434): pushed, no PR, this machine marked. No errand is "shipped" yet ──
+if [ "$CANDIDATE" = 1 ]; then
+  warden_runes gathered "pushed candidate $BRANCH to $GATHER_REPO_NAME, no pull request (RULES/59) — gates passed once on ${HEAD_SHA:0:12}" >/dev/null || true
+  bash "$WTP/bin/engine/runtime-candidate.sh" enrol "$BRANCH" --head "$HEAD_SHA" ${PLAN:+--plan "$PLAN"} \
+    || printf 'warning: this machine was not marked — run: bin/engine/runtime-candidate.sh enrol %s\n' "$BRANCH" >&2
+  printf 'gather[1]{batch,candidate,head,pr}:\n  "%s","%s","%s","none yet"\n' "$BATCH" "$BRANCH" "${HEAD_SHA:0:12}"
+  printf 'help: each other machine runs: bash ~/ymir-runtime/bin/engine/runtime-candidate.sh enrol %s%s && bash ~/ymir-runtime/bin/engine/runtime-deploy.sh\n' "$BRANCH" "${PLAN:+ --plan $PLAN}"
+  exit 0
+fi
 
 BODY="$(mktemp)"; trap 'rm -f "$BODY"' EXIT
 {

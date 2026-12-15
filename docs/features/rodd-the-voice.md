@@ -320,6 +320,12 @@ wire cannot talk. It has that wire now, in two hands:
   It leaves out handover notices and older lines, speaks every answer it takes from the room, and with no host
   reads every machine asked in the last day.
 
+**She is woken when a line arrives.** While her window is open, the toolbox follows the room on every machine
+(`bin/voice/rodd_wake.py`, served as `GET /wake`). A new line makes her read it and say it. The notice carries no
+words, and a turn it starts may only read: she acts after you answer. With no live session the window says a message
+is waiting. To write to her: `bin/voice/rodd-arm.sh tell --to rodd --from "<who>" "<line>"`, or from another machine
+`bin/fleet/arm-send.sh --to rodd <machine> "<line>"`.
+
 Both call **one door**, `bin/voice/rodd-arm.sh`, so a person, a script and the voice all take the
 same road.
 
@@ -555,3 +561,4 @@ end. Fix notes: `docs/fixes/agents/unversioned-a-wake-is-classed-on-write-voice-
 and its two siblings of the same day.
 - **2026-12-14** — kvasir (errand rodd-is-his-voice): the yes-gate's limits, one yes per errand, and what `hear_from_arm` reads; from the reviews of #1204 and #1231.
 - **2026-12-14** — kvasir (errand rodd-is-his-voice): the voice answers to Vár, the Allfather's naming; the house's words are heard and spoken right (`bin/voice/house-names.tsv`).
+- **2026-12-15** — eindri (errand rodd-seat-wake): a line in an arm's room now wakes her; at the Allfather's word through Vár.

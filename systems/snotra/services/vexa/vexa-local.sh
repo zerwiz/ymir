@@ -18,12 +18,13 @@
 # llama-swap/<id> in bin/model/catalog.sh or by the rail resolver, --online as opencode-go/<id>.
 # The rail's port and key NAME come from bin/model/rail-resolve.sh (VEXA_LOCAL_MODEL_PORT and
 # VEXA_LOCAL_KEY_NAME override). The key goes into .env (mode 600) only and is never printed.
-# Online base: OPENCODE_GO_ANTHROPIC_URL, default the provider's Anthropic-compatible Go endpoint.
+# Online base: OPENCODE_GO_ANTHROPIC_URL, its one default in vexa-lib.sh.
 # Seams for tests: VEXA_LOCAL_MODEL_KEY, VEXA_LOCAL_ONLINE_KEY, VEXA_LOCAL_ONLINE_PROBE,
 # VEXA_LOCAL_GATEWAY, YMIR_CATALOG_BIN, YMIR_RAIL_RESOLVE_BIN.
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 set -euo pipefail
 . "$ROOT/bin/gates/loud-stop.sh" vexa-local
+. "$ROOT/systems/snotra/services/vexa/vexa-lib.sh"
 usage() { awk 'NR>1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "${BASH_SOURCE[0]}"; }
 case "${1-}" in -h|--help) usage; exit 0 ;; render|up) ;; *) usage >&2; exit 2 ;; esac
 
@@ -89,15 +90,15 @@ PORT="${VEXA_LOCAL_MODEL_PORT:-$(rail port)}"; KEY_NAME="${VEXA_LOCAL_KEY_NAME:-
   echo "vexa-local: the rail resolver answered no port or key name (bin/model/rail-resolve.sh); set VEXA_LOCAL_MODEL_PORT and VEXA_LOCAL_KEY_NAME" >&2; exit 1; }
 case "$ROUTE" in auto|local) ;; *) echo "vexa-local: --route is auto or local" >&2; exit 2 ;; esac
 KEY="${VEXA_LOCAL_MODEL_KEY:-}"
-[ -n "$KEY" ] || KEY="$(bash "$ROOT/bin/vault/hodd.sh" get secrets/platform.env "$KEY_NAME" 2>/dev/null || true)"
+[ -n "$KEY" ] || { . "$ROOT/bin/vault/hodd-lib.sh"; hodd_read KEY "$KEY_NAME" 2>/dev/null || KEY=""; }
 [ -n "$KEY" ] || { echo "vexa-local: no model key in the vault under $KEY_NAME" >&2; exit 1; }
 GW="${VEXA_LOCAL_GATEWAY:-$(docker network inspect "${PROJECT}_vexa" --format '{{(index .IPAM.Config 0).Gateway}}')}"
 [ -n "$GW" ] || { echo "vexa-local: cannot read the gateway of ${PROJECT}_vexa" >&2; exit 1; }
 
-ONLINE_BASE="${OPENCODE_GO_ANTHROPIC_URL:-https://opencode.ai/inference/go/anthropic}"; ONLINE_KEY=""; CHOSEN=local
+ONLINE_BASE="$VEXA_GO_URL"; ONLINE_KEY=""; CHOSEN=local
 if [ -n "$ONLINE" ] && [ "$ROUTE" = auto ]; then
   ONLINE_KEY="${VEXA_LOCAL_ONLINE_KEY:-}"
-  [ -n "$ONLINE_KEY" ] || ONLINE_KEY="$(bash "$ROOT/bin/vault/hodd.sh" get secrets/platform.env OPENCODE_GO_API_KEY 2>/dev/null || true)"
+  [ -n "$ONLINE_KEY" ] || { . "$ROOT/bin/vault/hodd-lib.sh"; hodd_read ONLINE_KEY OPENCODE_GO_API_KEY 2>/dev/null || ONLINE_KEY=""; }
   probe="${VEXA_LOCAL_ONLINE_PROBE:-}"
   if [ -z "$probe" ] && [ -n "$ONLINE_KEY" ]; then
     code="$(curl -sS -m 60 -o /dev/null -w '%{http_code}' "$ONLINE_BASE/v1/messages" \

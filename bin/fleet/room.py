@@ -8,6 +8,9 @@ Called by bin/fleet/room.sh and bin/fleet/governor.sh, which resolve the home an
   check  [--heavy] [--json]        the governor: exit 0 room, 3 hold (with the reasons and a machine that has room),
                                    4 not measured (the caller goes on, warned)
   board  [--json] [--fresh]        the fleet board: every machine's room and every claim with its progress
+  place  [--heavy] [--exclude a,b] [--json] [--fresh]
+                                   where a held errand goes: every other machine with room, roomiest first (score():
+                                   free cores, discounted by low memory and by heat); exit 0 some, 3 none
 
 THE FLEET is every machine in the home's registry (hodd/data/fleet.json) that has a builder budget
 (`hosts.<host>.builders`) and a road (`ssh`, or `user` and `tailnet`), and this machine. A machine joins the board
@@ -40,6 +43,7 @@ import concurrent.futures
 import hashlib
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -104,6 +108,64 @@ def fleet_hosts(hosts, me):
 
 
 # ── measuring ────────────────────────────────────────────────────────────────
+# The home's CPU power cap for a machine (config/power-cap.yaml: host → pl1_w, pl2_w), read so a hot machine's verdict
+# can say whether its limit is above the value the house chose (bin/fleet/power-cap.sh is the door that sets it).
+HOME_FOR_CAP = [None]
+
+
+def set_home(home):
+    HOME_FOR_CAP[0] = home
+
+
+def home_cap(host):
+    """→ {"pl1_w": float|None, "pl2_w": float|None} the home holds for `host`, or None when it holds nothing."""
+    home = HOME_FOR_CAP[0]
+    if not home or not host:
+        return None
+    try:
+        lines = open(os.path.join(home, "config", "power-cap.yaml")).read().splitlines()
+    except OSError:
+        return None
+    out, inside, indent = {}, False, 0
+    for line in lines:
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        pad = len(line) - len(line.lstrip())
+        if re.match(rf"\s*{re.escape(host)}\s*:", line):
+            inside, indent = True, pad
+            out.update({k: float(v) for k, v in re.findall(r"(pl[12]_w)\s*:\s*([0-9.]+)", line)})
+            if "{" in line:
+                break
+            continue
+        if inside:
+            if pad <= indent:
+                break
+            out.update({k: float(v) for k, v in re.findall(r"(pl[12]_w)\s*:\s*([0-9.]+)", line)})
+    return out or None
+
+
+def cap_note(m):
+    """What a hot machine's CPU power cap is, in words, for the end of a heat reason: the limits, the live watts, the
+    home's value, and whether the limit is above it (the cause of the heat on a laptop part left at its firmware limit).
+    Empty when the machine did not report a cap (an older release, a platform without powercap)."""
+    cap = (m or {}).get("power_cap")
+    if cap is None or "power_cap" not in (m or {}):
+        return ""
+    live = f", drawing {cap['watts']:.0f} W live" if cap.get("watts") is not None else ""
+    if cap.get("pl1_w") is None and cap.get("pl2_w") is None:
+        return f" — this machine exposes no CPU power limit to set{live}; the heat is the load"
+    have = " / ".join(f"{cap[k]:.0f}" for k in ("pl1_w", "pl2_w") if cap.get(k) is not None)
+    text = f" — the CPU is capped at {have} W{live}"
+    want = home_cap((m or {}).get("host") or this_host())
+    if not want:
+        return text + "; the home holds no cap for this machine (set one in config/power-cap.yaml)"
+    shown = " / ".join(f"{want[k]:.0f}" for k in ("pl1_w", "pl2_w") if want.get(k) is not None)
+    above = [k for k in ("pl1_w", "pl2_w") if want.get(k) is not None and cap.get(k) is not None and cap[k] > want[k] + 0.5]
+    if above:
+        return text + f"; the home holds {shown} W, so the limit is above it: run bin/fleet/power-cap.sh install"
+    return text + f"; that is the home's {shown} W, so the heat is the load"
+
+
 def measure_here():
     fixture = os.environ.get("YMIR_ROOM_FIXTURE")  # tests: a measurement read from a file, never /proc
     if fixture:
@@ -228,7 +290,7 @@ def judge(m, row, heavy=False):
     if t is not None:
         lim = limit(row, "temp_c", heavy)
         if t >= lim:
-            reasons.append(f"CPU at {t:.0f} °C (limit {lim:.0f} °C)")
+            reasons.append(f"CPU at {t:.0f} °C (limit {lim:.0f} °C){cap_note(m)}")
     else:
         unmeasured.append("heat")
     mem = m.get("memory") or {}
@@ -272,7 +334,7 @@ def strain(m, row):
         if value is not None:
             lim = limit(row, name, False)
             if value >= lim:
-                why.append(f"{label} at {value:.0f} °C")
+                why.append(f"{label} at {value:.0f} °C" + (cap_note(m) if label == "CPU" else ""))
             clear = clear and value < lim - 5
     avail = (m.get("memory") or {}).get("available_pct")
     if avail is not None:
@@ -371,11 +433,33 @@ def unmeasured_hosts(doc, me):
     return [c.get("host") for c in doc.get("machines", []) if c.get("host") != me and not measured(c)]
 
 
-def best_elsewhere(doc, me, heavy=False):
+def score(c, row=None, heavy=False):
+    """How much room a machine has, as one number: its free cores, discounted by how little memory is left and by
+    how close it runs to its heat line. A machine with many idle cores but 12 % memory, or one at 85 °C, ranks below
+    a quieter one with fewer. A reading nobody measured counts as half, never as full. The worker count is not read."""
+    free = max(0.0, float(c.get("free_cores") or 0))
+    mem = ((c.get("memory") or {}).get("available_pct"))
+    mem_f = 0.5 if mem is None else max(0.0, min(1.0, mem / 100.0))
+    t, lim = c.get("temp_c"), limit(row, "temp_c", heavy)
+    heat_f = 0.5 if t is None else max(0.0, min(1.0, (lim - t) / lim))
+    return round(free * (0.5 + 0.5 * mem_f) * (0.5 + 0.5 * heat_f), 2)
+
+
+def placements(doc, me, heavy=False, exclude=(), hosts=None):
+    """Every measured fleet machine with room but this one and those excluded, roomiest first (score()). A row from
+    an older release (measured() is false) is never a placement."""
     key = "heavy_state" if heavy else "state"
-    pick = [c for c in doc["machines"]
-            if c.get("host") != me and measured(c) and c.get(key, c.get("state")) == "room"]
-    pick.sort(key=lambda c: -((c.get("free_cores") or 0) / (c.get("cores") or 1)))
+    hosts = hosts or {}
+    pick = [c for c in doc["machines"] if c.get("host") != me and c.get("host") not in exclude and measured(c)
+            and c.get(key, c.get("state")) == "room"]
+    for c in pick:
+        c["score"] = score(c, hosts.get(c["host"]), heavy)
+    pick.sort(key=lambda c: (-c["score"], c["host"]))
+    return pick
+
+
+def best_elsewhere(doc, me, heavy=False, hosts=None):
+    pick = placements(doc, me, heavy, hosts=hosts)
     return pick[0] if pick else None
 
 
@@ -486,6 +570,7 @@ def main(argv):
         print(__doc__)
         return 2
     home, verb, args = argv[0], argv[1], argv[2:]
+    set_home(home)
     js, fresh, heavy = "--json" in args, "--fresh" in args, "--heavy" in args
     me = this_host()
     hosts = registry(home)
@@ -535,7 +620,7 @@ def main(argv):
                   "budget": budget_of(row), "agents": ((m or {}).get("agents") or {}).get("total"), "workers": workers_of(m)}
         if state == "hold":
             fdoc = fleet(home)
-            alt = best_elsewhere(fdoc, me, heavy)
+            alt = best_elsewhere(fdoc, me, heavy, hosts)
             result["unmeasured_hosts"] = unmeasured_hosts(fdoc, me)
             result["elsewhere"] = alt["host"] if alt else None
             result["elsewhere_slots"] = alt.get("slots_left") if alt else None
@@ -561,7 +646,29 @@ def main(argv):
                 print("detail,this machine could not be measured; nothing was judged")
         return {"room": 0, "hold": 3}.get(state, 4)
 
-    print(f"room: unknown verb {verb} (here | fleet | check | board)", file=sys.stderr)
+    if verb == "place":
+        # where a held errand goes: every machine with room, roomiest first; --exclude names machines already tried
+        exclude = set()
+        if "--exclude" in args:
+            i = args.index("--exclude")
+            exclude = {h.strip() for h in (args[i + 1] if i + 1 < len(args) else "").split(",") if h.strip()}
+        doc = fleet(home, fresh)
+        pick = placements(doc, me, heavy, exclude, hosts)
+        held = [c["host"] for c in doc["machines"] if c["host"] != me and c["host"] not in exclude and c not in pick]
+        if js:
+            print(json.dumps({"from": me, "excluded": sorted(exclude), "held": held,
+                              "machines": [{k: c.get(k) for k in ("host", "score", "free_cores", "cores", "temp_c",
+                                                                   "memory", "slots_left")} for c in pick]}))
+        else:
+            print(f"place[{len(pick)}]{{host,score,free_cores,mem_free_pct,temp_c}}:")
+            for c in pick:
+                print("  " + ",".join(q(x) for x in (c["host"], c["score"], c["free_cores"],
+                                                     (c.get("memory") or {}).get("available_pct"), c.get("temp_c"))))
+            for h in held:
+                print(f"held,{h},no room or no answer")
+        return 0 if pick else 3
+
+    print(f"room: unknown verb {verb} (here | fleet | check | board | place)", file=sys.stderr)
     return 2
 
 

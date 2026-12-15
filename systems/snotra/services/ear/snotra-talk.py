@@ -15,7 +15,7 @@ stage is a real subprocess call with a measured latency written to the log.
     record    talk.log (measured), the meeting transcript line, and a Rune
 
 Env:
-  SNOTRA_TALK_MODEL     rail model id (default qwen3.6-35b-a3b@iq3_s)
+  SNOTRA_TALK_MODEL     rail model id (default qwen4-35b-a3b@iq2_xxs-mtp)
   SNOTRA_TALK_BASE      OpenAI-compatible base (default http://127.0.0.1:8080/v1)
   SNOTRA_WHISPER_URL    whisper.cpp server (default http://127.0.0.1:10300)
   KOKORO_URL            Kokoro TTS (default: bin/voice/kokoro-lib.sh, the one value)
@@ -58,7 +58,7 @@ def home() -> str:
 HOME = home()
 STATE = os.path.join(HOME, "state", "snotra")
 MUTE = os.path.join(STATE, "voice-muted")
-MODEL = os.environ.get("SNOTRA_TALK_MODEL", "qwen3.6-35b-a3b@iq3_s")
+MODEL = os.environ.get("SNOTRA_TALK_MODEL", "qwen4-35b-a3b@iq2_xxs-mtp")
 BASE = os.environ.get("SNOTRA_TALK_BASE", "http://127.0.0.1:8080/v1").rstrip("/")
 WHISPER = os.environ.get("SNOTRA_WHISPER_URL", "http://127.0.0.1:10300").rstrip("/")
 # where the engine listens is one value (bin/voice/kokoro-lib.sh, plan 326.0); KOKORO_URL still overrides

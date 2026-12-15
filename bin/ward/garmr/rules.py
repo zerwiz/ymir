@@ -44,7 +44,10 @@ def evaluate(finding: dict, cfg: dict) -> dict:
     """finding -> {severity, title, line, suppress}. Pure: no I/O, no model."""
     allow = cfg.get("allow", {})
     kind = finding.get("kind", "unknown")
-    comm = (finding.get("comm") or "?").strip()
+    # the program's name: the record's comm, else the file it ran from; "?" only when the record has neither
+    comm = (finding.get("comm") or "").strip()
+    if comm in ("", "?"):
+        comm = str(finding.get("exe") or "").rsplit("/", 1)[-1] or "?"
     pid = finding.get("pid") or "?"
     uid = finding.get("uid") or "?"
     ts = finding.get("ts") or "?"
@@ -55,6 +58,11 @@ def evaluate(finding: dict, cfg: dict) -> dict:
         if comm.lower() in readers:
             return _out("INFO", "sensitive path read by an allow-listed reader",
                         f"INFO: {comm} (pid {pid}) read {target} at {ts}", suppress=True)
+        # a record with no path names no file: it cannot claim a protected one was opened (as the identity watch below)
+        if not str(target).strip():
+            return _out("HIGH", "a sensitive watch fired with no file named",
+                        f"HIGH: {comm} (pid {pid}, uid {uid}) matched the sensitive watch at {ts} with no path in the record — no file is named",
+                        suppress=False)
         return _out("CRITICAL", "sensitive path opened by a stranger",
                     f"CRITICAL: {comm} (pid {pid}, uid {uid}) opened protected {target} at {ts} — not on the allow-list",
                     suppress=False)

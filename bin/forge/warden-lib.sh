@@ -206,7 +206,8 @@ warden_token() {  # the token for the identity named for this duty, if the vault
   ref="$(warden_token_ref)"
   [ -n "$ref" ] || return 1
   [ -x "$WARDEN_ROOT/bin/vault/hodd.sh" ] || return 1
-  val="$("$WARDEN_ROOT/bin/vault/hodd.sh" emit secrets/platform.env 2>/dev/null | sed -n "s/^\(export \)\{0,1\}${ref}=//p" | tail -1)"
+  . "$WARDEN_ROOT/bin/vault/hodd-lib.sh"
+  hodd_read val "$ref" 2>/dev/null || return 1
   [ -n "$val" ] || return 1
   printf '%s' "$val"
 }

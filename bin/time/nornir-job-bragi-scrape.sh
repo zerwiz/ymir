@@ -15,7 +15,7 @@
 # Firecrawl: a SELF-HOSTED engine needs a URL, not a key. The fleet runs it on
 # its own iron (heimdall/whynot, :3002). A cloud key is still honoured, but the
 # key is not the only road. (Was: BYOK only — FIRECRAWL_API_KEY from platform.env
-# (bin/vault/hodd.sh emit), never inline. A missing key is reported, not faked — the
+# (bin/vault/hodd.sh), never inline. A missing key is reported, not faked — the
 # job is honest about what it could not do.
 #
 # Stateless: read sources → scrape → write markdown under the marketing
@@ -63,13 +63,15 @@ mkdir -p "$OUT_DIR"
 # Firecrawl key: from the home's secrets, by path — never inline.
 FIRECRAWL_API_KEY="${FIRECRAWL_API_KEY:-}"
 if [ -z "$FIRECRAWL_API_KEY" ] && [ -x "$ROOT/bin/vault/hodd.sh" ]; then
-  FIRECRAWL_API_KEY="$("$ROOT/bin/vault/hodd.sh" emit secrets/platform.env 2>/dev/null | grep -m1 '^FIRECRAWL_API_KEY=' | cut -d= -f2-)"
+  . "$ROOT/bin/vault/hodd-lib.sh"
+  hodd_read FIRECRAWL_API_KEY FIRECRAWL_API_KEY 2>/dev/null
 fi
 # The base URL: env -> the home's local env -> one documented default (the
 # self-hosted engine on this machine). Rule 07: never a literal deep in logic.
 FIRECRAWL_API_URL="${FIRECRAWL_API_URL:-}"
 if [ -z "$FIRECRAWL_API_URL" ] && [ -x "$ROOT/bin/vault/hodd.sh" ]; then
-  FIRECRAWL_API_URL="$("$ROOT/bin/vault/hodd.sh" emit secrets/platform.env 2>/dev/null | grep -m1 '^FIRECRAWL_API_URL=' | cut -d= -f2-)"
+  . "$ROOT/bin/vault/hodd-lib.sh"
+  hodd_read FIRECRAWL_API_URL FIRECRAWL_API_URL 2>/dev/null
 fi
 FIRECRAWL_API_URL="${FIRECRAWL_API_URL:-http://localhost:3002}"
 

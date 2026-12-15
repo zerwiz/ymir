@@ -198,7 +198,7 @@ if [ "$ACTION" = start ] || [ "$ACTION" = ensure ] || [ "$ACTION" = resolve ]; t
   if [ -z "$PROVIDER" ]; then
     printf 'error: no provider to serve — no key for opencode-go, and the local rail does not answer\n' >&2
     printf 'why:   %s\n' "${RESOLVED_WHY:-the bridge could not be asked}" >&2
-    printf 'help:  raise the rail on :8080, put OPENCODE_GO_API_KEY in the vault (bin/vault/hodd.sh emit secrets/platform.env),\n' >&2
+    printf 'help:  raise the rail on :8080, put OPENCODE_GO_API_KEY in the vault (bin/vault/hodd-set.sh OPENCODE_GO_API_KEY <value>),\n' >&2
     printf '       write <home>/config/model-chain.json, or name one: --provider chain|opencode-go|local-rail|openrouter|openai-compatible\n' >&2
     exit 1
   fi
@@ -280,7 +280,7 @@ if listening; then
 else
   printf 'error: bridge failed to start (provider=%s); see %s\n' "$PROVIDER" "${LOG_FILE#"$ROOT"/}" >&2
   case "$PROVIDER" in
-    opencode-go) printf 'help: put OPENCODE_GO_API_KEY in the vault (bin/vault/hodd.sh emit secrets/platform.env) or in pi auth.json, or run with --provider local-rail\n' >&2 ;;
+    opencode-go) printf 'help: put OPENCODE_GO_API_KEY in the vault (bin/vault/hodd-set.sh OPENCODE_GO_API_KEY <value>) or in pi auth.json, or run with --provider local-rail\n' >&2 ;;
     local-rail)  printf 'help: is the rail serving on :8080? Or set YMIR_RAIL_BASE_URL / YMIR_MODEL_PROVIDER\n' >&2 ;;
     chain)       printf 'help: bin/bridge/bifrost-bridge.sh --chain shows each step and why it is down\n' >&2 ;;
     *)           printf 'help: check YMIR_MODEL_BASE_URL and the provider in %s\n' "${ENV_FILE#"$ROOT"/}" >&2 ;;

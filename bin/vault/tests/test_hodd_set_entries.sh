@@ -72,6 +72,8 @@ SEED_COUNT="$(python3 "$PARSER" count "$T/seed-copy.env")"
 
 door() { YMIR_HOME="$H" bash "$DOOR" "$@"; }
 read_door() { YMIR_HOME="$H" bash "$READER" "$@"; }
+# the doors print no value (P-0105): the test reads it from the private file it names
+get_value() { rm -f "$T/got"; door --get "$1" --out "$T/got" && cat "$T/got"; }
 vault_now() { age -d -i "$SEC/age.key" "$SEC/platform.env.age"; }
 
 # ── 1. --list shows every name, and no value ────────────────────────────────────────
@@ -91,7 +93,7 @@ printf '%s' "$out" | grep -q '"91 → 92"' && ok "the report says 91 → 92" || 
 vault_now > "$T/after-new.env"
 python3 "$PARSER" diff "$T/seed-copy.env" "$T/after-new.env" --except NEW_FIXTURE_KEY >/dev/null \
   && ok "every other entry is byte-identical after the new key" || bad "an untouched entry changed"
-[ "$(door --get NEW_FIXTURE_KEY)" = "brand-new-secret" ] && ok "--get returns the new value" || bad "--get did not return the new value"
+[ "$(get_value NEW_FIXTURE_KEY)" = "brand-new-secret" ] && ok "--get returns the new value" || bad "--get did not return the new value"
 [ "$(stat -c '%a' "$SEC/platform.env.age")" = 600 ] && ok "the sealed file is mode 600" || bad "the sealed file is not 600"
 
 # ── 3. replace a key → still 91, every other entry byte-identical ────────────────────
@@ -103,16 +105,16 @@ printf '%s' "$out" | grep -q '"92 → 92"' && ok "the report says 92 → 92" || 
 vault_now > "$T/after-replace.env"
 python3 "$PARSER" diff "$T/after-new.env" "$T/after-replace.env" --except FIXTURE_KEY_001 >/dev/null \
   && ok "every other entry is byte-identical after the replace" || bad "an untouched entry changed"
-[ "$(door --get FIXTURE_KEY_001)" = "replaced-value" ] && ok "--get returns the replaced value" || bad "the value was not replaced"
+[ "$(get_value FIXTURE_KEY_001)" = "replaced-value" ] && ok "--get returns the replaced value" || bad "the value was not replaced"
 
 # a multi-line value survives a round trip through the vault's writer and reader
-door --get FIXTURE_PEM > "$T/pem.read" 2>/dev/null
+get_value FIXTURE_PEM > "$T/pem.read" 2>/dev/null
 [ "$(head -1 "$T/pem.read")" = "$BLOCK_OPEN" ] \
   && [ "$(tail -1 "$T/pem.read")" = "$BLOCK_CLOSE" ] \
   && [ "$(grep -c . "$T/pem.read")" = 4 ] \
   && ok "--get returns the whole PEM block (BEGIN, body, END), not its first line" \
   || bad "--get did not return the whole PEM block"
-[ "$(door --get FIXTURE_QUOTED 2>/dev/null | wc -l | tr -d ' ')" = 2 ] \
+[ "$(get_value FIXTURE_QUOTED 2>/dev/null | wc -l | tr -d ' ')" = 2 ] \
   && ok "--get returns the whole quoted value (2 lines)" || bad "--get truncated the quoted value"
 
 # ── 4. delete a key → 90, every other entry byte-identical ───────────────────────────
@@ -184,7 +186,7 @@ cp "$SEC/age.key" "$T/lost/hodd/secrets/age.key"
 age -e -r "$RECIP" -o "$T/lost/hodd/secrets/platform.env.age" "$T/lost.env"
 out="$(printf 'kept' | YMIR_HOME="$T/lost" bash "$DOOR" --stdin SAFE_KEY 2>&1)"; rc=$?
 [ "$rc" = 0 ] && ok "a vault with an unterminated block can still be written safely" || bad "the write exited $rc"
-[ "$(YMIR_HOME="$T/lost" bash "$DOOR" --get AFTER_TWO 2>/dev/null)" = "3" ] \
+[ "$(H="$T/lost" get_value AFTER_TWO 2>/dev/null)" = "3" ] \
   && ok "the entries below the unterminated block survived the write" || bad "entries below the block were lost"
 printf '%s' "$out" | grep -q "TRUNCATED_BLOCK" && ok "the write warns, naming the block" || bad "the warning did not name the block"
 
@@ -192,7 +194,7 @@ printf '%s' "$out" | grep -q "TRUNCATED_BLOCK" && ok "the write warns, naming th
 out="$(read_door names secrets/platform.env 2>/dev/null)"
 [ "$(printf '%s\n' "$out" | grep -c . || true)" = "$(python3 "$PARSER" count <(vault_now))" ] \
   && ok "hodd.sh names reads the same entries the writer sees" || bad "the two doors disagree on the count"
-read_door emit secrets/platform.env > "$T/emit.sh" 2>/dev/null
+read_door emit secrets/platform.env --out "$T/emit.sh" >/dev/null 2>&1
 ( set -u; . "$T/emit.sh" 2>/dev/null; printf '%s' "${FIXTURE_PEM:-}" ) > "$T/pem.emitted"
 [ "$(head -1 "$T/pem.emitted")" = "$BLOCK_OPEN" ] \
   && ok "hodd.sh emit carries the whole PEM block into the shell" || bad "emit truncated the PEM block"

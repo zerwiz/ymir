@@ -1773,18 +1773,23 @@ def self_test(only: str = "") -> int:
                               capture_output=True, text=True, timeout=timeout,
                               env={**env, **(extra or {})}, cwd=str(TREE))
 
-    def vault_get(key: str) -> str:
-        out = subprocess.run([str(TREE / "bin" / "vault" / "hodd-set.sh"), "--get", key],
-                             capture_output=True, text=True, env=env, timeout=120)
-        return out.stdout.strip()
+    def vault_get(key: str, extra_env: dict | None = None) -> str:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "value"
+            subprocess.run([str(TREE / "bin" / "vault" / "hodd-set.sh"), "--get", key, "--out", str(out)],
+                           capture_output=True, text=True, env={**env, **(extra_env or {})}, timeout=120)
+            return out.read_text().strip() if out.exists() else ""
 
     try:
         # ── 1. the fixture vault is a REAL age vault, read through the real door ─────────────
-        emit = subprocess.run([str(TREE / "bin" / "vault" / "hodd.sh"), "emit", "secrets/platform.env"],
-                              capture_output=True, text=True, env=env, timeout=120)
-        check("the vault door emits the fleet client's KEY names (never values)",
-              DEFAULT_CLIENT_KEY in emit.stdout and "fixture-client-secret" in emit.stdout,
-              "emit returned " + ("the keys" if emit.stdout else "nothing"))
+        emitted = work / "emitted.env"
+        emit = subprocess.run([str(TREE / "bin" / "vault" / "hodd.sh"), "emit", "secrets/platform.env", "--out", str(emitted)], capture_output=True, text=True, env=env, timeout=120)
+        text = emitted.read_text() if emitted.exists() else ""
+        check("the vault door writes the fleet client's KEY names to a file and prints nothing",
+              DEFAULT_CLIENT_KEY in text and "fixture-client-secret" in text
+              and "fixture-client-secret" not in emit.stdout + emit.stderr,
+              "emit wrote " + ("the keys" if text else "nothing"))
+        emitted.unlink(missing_ok=True)
 
         # ── 2. the consent URL carries everything and NO secret ──────────────────────────────
         section[0] = "google"
@@ -1905,9 +1910,7 @@ def self_test(only: str = "") -> int:
                      "YMIR_OAUTH_LOOPBACK_PORT": str(registered_port)}
 
         def fresh_get(key: str) -> str:
-            out = subprocess.run([str(TREE / "bin" / "vault" / "hodd-set.sh"), "--get", key],
-                                 capture_output=True, text=True, env={**env, **fresh_env}, timeout=120)
-            return out.stdout.strip()
+            return vault_get(key, fresh_env)
 
         guide = run(["setup", "--no-browser"], extra=fresh_env)
         gtext = guide.stdout + guide.stderr

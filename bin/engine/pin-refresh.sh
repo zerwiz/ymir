@@ -72,7 +72,12 @@ done
 conf="$home/config/runtime.env"
 [ -r "$conf" ] && . "$conf"
 PIN="${YMIR_RUNTIME_DIR:-$HOME/ymir-runtime}"
-BRANCH="${YMIR_RUNTIME_BRANCH:-main}"
+# the branch the pin follows: the candidate marker, else YMIR_RUNTIME_BRANCH, else main (plan 434) — so a pin on
+# the marked candidate reads current, and a pin on neither is still behind or diverged
+if [ -r "$HERE/candidate-lib.sh" ]; then
+  . "$HERE/candidate-lib.sh"
+  candidate_branch_online BRANCH "$PIN"
+else BRANCH="${YMIR_RUNTIME_BRANCH:-main}"; fi
 
 say() { [ "$quiet" = 1 ] || printf '%s\n' "$*"; }
 verdict() {  # <state> <behind> <detail> <rc>
@@ -183,6 +188,7 @@ if [ "${behind:-0}" = 0 ]; then
     printf '  "pin","%s"\n' "$PIN"
     printf '  "head","%s"\n' "$head"
     printf '  "state","current"\n'
+    why=""; declare -f candidate_words >/dev/null && candidate_words why "$BRANCH"; [ -z "$why" ] || [ "$BRANCH" = main ] || printf '  "note","%s"\n' "$why"
   fi
   exit 0
 fi

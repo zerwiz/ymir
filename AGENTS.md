@@ -51,7 +51,7 @@ count or role layout (RULES/04, RULES/25). Private data lives at **`$YMIR_HOME`*
 resolved by `bin/vault/hoard-lib.sh`, never guessed.
 
 - Edit the home with `bin/vault/home-sync.sh begin`, then `ship "<msg>" <named paths>` straight after.
-- Secrets are referenced by path, never inlined: `bin/vault/hodd.sh emit secrets/platform.env`.
+- Secrets are referenced by path, never inlined: `bin/vault/hodd.sh run secrets/platform.env -- <command>`; no door prints a value.
 - The vault (Hnitbjörg) may hold NDA work, and its content never leaves it (RULES/15); vault work runs in
   `bin/vault/confidential.sh`.
 - **Stage named files; never `git add -A`.** A document shows the latest text in its body and records each change
@@ -137,3 +137,4 @@ All topics live in `.agents/assets/agents/contract/`. The lines below are genera
   `home-and-private-data.md` was corrected (online first; pi for both roads; the registry says which machine serves
   what). The core's own body is unchanged. Prior text: `docs/contract-history/AGENTS-2026-12-10.md`.
 - **2026-12-14** — kvasir seat, errand rodd-is-his-voice: item 3 of *Who you are* now names Rödd and Nanna as his voice, proven by the voice seat's signature; at the Allfather's word through Rödd. Prior text: `docs/contract-history/AGENTS-2026-12-14.md`.
+- **2026-12-14** — kvasir (secrets-door-no-print, P-0105): the secrets door prints no value; the old `emit` to stdout commands here were replaced. Source: the errand brief and its pull request.

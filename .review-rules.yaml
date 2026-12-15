@@ -19,7 +19,7 @@ freeze:
 
 forbidden:
   - a private name, path, address, client or key anywhere in this public tree
-  - a secret read from anything but the vault (bin/vault/hodd.sh emit)
+  - a secret read from anything but the vault (bin/vault/hodd.sh: run, or --out to a private file)
   - a command that guesses the home instead of resolving it through bin/vault/hoard-lib.sh
   - a systemd unit executing a working tree (RULES/02 §7; the units name the runtime checkout)
   - a door that answers on every interface without a written reason (RULES/24)

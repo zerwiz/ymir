@@ -37,11 +37,12 @@ trap 'bash "$DOOR" --stop --port 4698 >/dev/null 2>&1 || true
 
 FAKE_KEY="sk-test-NOT-A-REAL-KEY-0123456789"
 : > "$T/empty.env"
-# the vault's own door prints `export KEY=value` lines (bin/vault/hodd.sh emit does); the
-# fixture must PRINT, not merely export, or the bridge reads an empty vault.
+# the vault's own door writes `export KEY=value` lines into the file named by --out (`emit`
+# prints no value, P-0105); the fixture does the same, or the bridge reads an empty vault.
 {
   printf '#!/usr/bin/env bash\n'
-  printf 'printf "export OPENCODE_GO_API_KEY=%%s\\n" %s\n' "'$FAKE_KEY'"
+  printf 'while [ $# -gt 0 ] && [ "$1" != --out ]; do shift; done\n'
+  printf 'printf "export OPENCODE_GO_API_KEY=%%s\\n" %s > "$2"\n' "'$FAKE_KEY'"
 } > "$T/vault.sh"
 chmod +x "$T/vault.sh"
 printf '{"opencode-go":{"type":"api","key":"%s"}}\n' "$FAKE_KEY" > "$T/auth.json"

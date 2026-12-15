@@ -148,6 +148,55 @@ def cpu_temp():
     return None if best is None else round(best, 1)
 
 
+def power_cap_zone():
+    """The CPU package's powercap zone (intel-rapl, or an AMD kernel's) → its directory, or None."""
+    base = os.path.join(SYS, "class", "powercap")
+    try:
+        # the MMIO view of the package (intel-rapl-mmio:N) has its own limits and no readable counter: not the road
+        zones = sorted(z for z in os.listdir(base) if z.count(":") == 1 and "mmio" not in z)
+    except OSError:
+        return None
+    for z in zones:
+        if (read(os.path.join(base, z, "name"), "") or "").strip().startswith("package"):
+            return os.path.join(base, z)
+    return os.path.join(base, zones[0]) if zones else None
+
+
+def energy_uj(zone):
+    try:
+        return int((read(os.path.join(zone, "energy_uj"), "") or "").strip())
+    except ValueError:
+        return None
+
+
+def power_cap(zone, before, seconds):
+    """The package's limits (W) and the live watts over the window, each None when not read. None when the machine
+    has no powercap zone at all (a platform without RAPL, or an older release that did not report it)."""
+    if not zone:
+        return None
+    out = {"pl1_w": None, "pl2_w": None, "watts": None}
+    for n in range(4):
+        name = (read(os.path.join(zone, f"constraint_{n}_name"), "") or "").strip()
+        key = {"long_term": "pl1_w", "short_term": "pl2_w"}.get(name)
+        if not key:
+            continue
+        try:
+            out[key] = round(int((read(os.path.join(zone, f"constraint_{n}_power_limit_uw"), "") or "").strip()) / 1e6, 1)
+        except ValueError:
+            pass
+    after = energy_uj(zone)
+    if before is not None and after is not None and seconds > 0:
+        delta = after - before
+        if delta < 0:  # the counter wrapped
+            try:
+                delta += int((read(os.path.join(zone, "max_energy_range_uj"), "") or "").strip())
+            except ValueError:
+                delta = -1
+        if delta >= 0:
+            out["watts"] = round(delta / 1e6 / seconds, 1)
+    return out
+
+
 def heat_state_path():
     base = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
     return os.environ.get("YMIR_HEAT_STATE") or os.path.join(base, "ymir", "governor-heat.json")
@@ -346,6 +395,8 @@ def main():
     mem, swap = meminfo()
     now_c = cpu_temp()
     before, start = swap_counters(), time.monotonic()
+    zone = power_cap_zone()
+    e0 = energy_uj(zone) if zone else None
     who = agents()  # it samples the CPU over SAMPLE seconds: the swap window runs alongside
     time.sleep(max(0.0, SWAP_WINDOW - (time.monotonic() - start)))
     rates = swap_rates(before, swap_counters(), time.monotonic() - start)
@@ -359,6 +410,7 @@ def main():
         "load": load(),
         "temp_c": heat_window(now_c),
         "temp_now_c": now_c,
+        "power_cap": power_cap(zone, e0, time.monotonic() - start),
         "memory": mem,
         "swap": swap,
         "disk": disk(),

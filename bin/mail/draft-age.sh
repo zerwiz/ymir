@@ -109,7 +109,8 @@ RUNES_APPEND="$ROOT/bin/records/runes-append.sh"
 # both, which is the seam a test uses — it stands a stub endpoint in front of the same door.
 VAULT_TEXT=""
 if [ -n "${SEC:-}" ]; then
-  VAULT_TEXT="$(bash "$ROOT/bin/vault/hodd.sh" emit secrets/platform.env 2>/dev/null || true)"
+  . "$ROOT/bin/vault/hodd-lib.sh"
+  hodd_text VAULT_TEXT 2>/dev/null
   [ -n "$VAULT_TEXT" ] || [ -r "$SEC/platform.env.age" ] \
     || VAULT_TEXT="$(cat "$SEC/platform.env" 2>/dev/null || true)"
 fi

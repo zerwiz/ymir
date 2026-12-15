@@ -207,6 +207,16 @@ def runtime_pin_dir(env: Mapping[str, str] | None = None) -> Path:
 
 
 def runtime_pin_branch(env: Mapping[str, str] | None = None) -> str:
-    """The branch the pin follows — YMIR_RUNTIME_BRANCH, the ward's default `main`."""
+    """The branch the pin follows: the candidate marker (plan 434), else YMIR_RUNTIME_BRANCH, else `main`."""
     environ = dict(os.environ) if env is None else dict(env)
+    state = environ.get("YMIR_STATE_DIR") or (
+        os.path.join(environ["YMIR_HOME"], "state") if environ.get("YMIR_HOME") else "")
+    if state:
+        try:
+            lines = (Path(state) / "runtime-candidate").read_text().splitlines()
+        except OSError:
+            lines = []
+        mark = dict(line.split("=", 1) for line in lines if "=" in line)
+        if mark.get("branch") and not mark.get("gone"):
+            return mark["branch"]
     return environ.get("YMIR_RUNTIME_BRANCH") or runtime_env(environ).get("YMIR_RUNTIME_BRANCH") or "main"

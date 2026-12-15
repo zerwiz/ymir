@@ -38,7 +38,7 @@ The order when nothing is named:
     5. none                               -> REFUSE, naming the roads
 
 A key is read by a DOOR, never by a guess: the env file, the process environment, the
-vault (`bin/vault/hodd.sh emit secrets/platform.env`) and finally pi's own auth.json.
+vault (`bin/vault/hodd.sh`, by `hodd_read.py`) and finally pi's own auth.json.
 The value never leaves this process: it is never printed, never written into the env
 file, never passed in argv (argv is world-readable through /proc).
 
@@ -190,7 +190,7 @@ def resolve_provider(env: dict, cli_provider: str | None) -> str:
               "no key for opencode-go, and the local rail does not answer.\n"
               "  named:   --provider chain | opencode-go | local-rail | openrouter | openai-compatible\n"
               "  chain:   write the steps into <home>/config/model-chain.json\n"
-              "  keyed:   put OPENCODE_GO_API_KEY in the vault (bin/vault/hodd.sh emit secrets/platform.env)\n"
+              "  keyed:   put OPENCODE_GO_API_KEY in the vault (bin/vault/hodd-set.sh OPENCODE_GO_API_KEY <value>)\n"
               "  local:   raise the llama.cpp rail on :8080, or set YMIR_RAIL_BASE_URL", file=sys.stderr)
         raise SystemExit(1)
     if name not in PROVIDERS and name != "chain":
@@ -223,7 +223,7 @@ def choose_provider(env: dict, cli_provider: str | None) -> tuple[str, str]:
 def vault_env() -> dict:
     """The vault's secret names, read through the ONE door and kept in memory.
 
-    `bin/vault/hodd.sh emit secrets/platform.env` is the house's single way to a secret
+    `bin/vault/hodd.sh`, read through `hodd_read.py`, is the house's single way to a secret
     (Rule 04: referenced, never inlined). It is bounded, it is silent on failure, and
     nothing it prints is ever logged — only the KEY'S NAME may be reported.
     """
@@ -231,11 +231,11 @@ def vault_env() -> dict:
     if not os.path.exists(door):
         return {}
     try:
-        out = subprocess.run(["bash", door, "emit", "secrets/platform.env"],
-                             capture_output=True, timeout=25).stdout.decode("utf-8", "replace")
+        sys.path.insert(0, str(ROOT / "bin" / "vault"))
+        import hodd_read
+        return hodd_read.read_env(door=door, timeout=25)
     except Exception:
         return {}
-    return load_env_text(out)
 
 
 def load_env_text(text: str) -> dict:

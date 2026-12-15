@@ -35,7 +35,7 @@ fi
 VEXA_API_URL="${VEXA_API_URL:-$(setting VEXA_API_URL)}"
 if [ -z "${VEXA_API_KEY:-}" ]; then
   key_name="${VEXA_KEY_NAME:-$(setting VEXA_KEY_NAME)}"
-  [ -z "$key_name" ] || VEXA_API_KEY="$(bash "$ROOT/bin/vault/hodd.sh" get secrets/platform.env "$key_name" 2>/dev/null || true)"
+  [ -z "$key_name" ] || { . "$ROOT/bin/vault/hodd-lib.sh"; hodd_read VEXA_API_KEY "$key_name" 2>/dev/null || VEXA_API_KEY=""; }
 fi
 . "$ROOT/bin/vault/hoard-lib.sh"
 ymir_home_root YMIR_HOME

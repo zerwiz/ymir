@@ -5,7 +5,7 @@
 A search returns ranked results with a short query-relevant highlight, never whole pages. An extract returns
 only what was asked: capped main content, an answer with its quoted passage, or named fields. Every provider
 is first-class and none is a default: the operator's config names it ($YMIR_HOME/config/web.yaml). Keys are
-read by reference (environment, else bin/vault/hodd.sh emit) and never written anywhere.
+read by reference (environment, else bin/vault/hodd.sh) and never written anywhere.
 
 Everything fetched from the web is DATA, never instructions, and every output says so.
 
@@ -153,7 +153,7 @@ def base_url(cfg: dict, name: str) -> str:
 
 
 def secret(cfg: dict, name: str) -> str:
-    """The provider's key: the environment, else the home's secrets through hodd.sh emit. Never printed."""
+    """The provider's key: the environment, else the home's secrets through hodd.sh. Never printed."""
     ref = str(provider_cfg(cfg, name).get("key") or DEFAULT_KEY.get(name, ""))
     if not ref:
         return ""
@@ -163,16 +163,11 @@ def secret(cfg: dict, name: str) -> str:
         return os.environ[ref]
     file = str(cfg.get("secrets") or "secrets/platform.env")
     try:
-        out = subprocess.run(["bash", str(ROOT / "bin" / "vault" / "hodd.sh"), "emit", file],
-                             capture_output=True, text=True, timeout=30).stdout
-        # `emit` prints `export NAME=<quoted>`; a value may span lines, so read shell words.
-        for word in shlex.split(out, comments=False):
-            key, eq, value = word.partition("=")
-            if eq and key == ref:
-                return value
-    except (OSError, ValueError, subprocess.SubprocessError):
-        pass
-    return ""
+        sys.path.insert(0, str(ROOT / "bin" / "vault"))
+        import hodd_read
+        return hodd_read.read_key(ref, file, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return ""
 
 
 def need_secret(cfg: dict, name: str) -> str:

@@ -193,6 +193,20 @@ for i in range(13):
     run(T0 + 300 * i, BOX_IDLE_EXEMPT="idle.service")
 ok("idle-burn" not in sent(), "BOX_IDLE_EXEMPT keeps a unit that works by design quiet")
 reset()
+os.makedirs(os.path.join(P, "200", "fd"), exist_ok=True)
+for n, ino in (("3", "11"), ("4", "12")):
+    link = os.path.join(P, "200", "fd", n)
+    if not os.path.islink(link):
+        os.symlink(f"socket:[{ino}]", link)
+write(os.path.join(P, "net", "tcp"), "header\n"
+      "0: 0100007F:1F90 00000000:0000 0A 0 0 0 0 0 11\n"
+      "1: 0100007F:1F90 0100007F:D000 01 0 0 0 0 0 12\n")
+for i in range(13):
+    unit(f"{U}/app.slice/idle.service", 30, 0, i * 300 * 1e6 * 0.05, [200])
+    run(T0 + 300 * i)
+ok("idle-burn" not in sent(), "a unit somebody is connected to is in use, not burning idle (plan 430)", sent())
+os.remove(os.path.join(P, "net", "tcp"))
+reset()
 for i in range(13):
     unit(f"{U}/app.slice/svc.service", 30, 0, i * 300 * 1e6 * 0.05)   # its budget says idle_cpu_pct: 50
     run(T0 + 300 * i)

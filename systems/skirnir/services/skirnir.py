@@ -150,15 +150,11 @@ def _vault_value(key: str) -> str:
     if not os.path.isfile(door):
         return ""
     try:
-        out = subprocess.run(["bash", door, "emit", "secrets/platform.env"],
-                             capture_output=True, text=True, timeout=30).stdout
+        sys.path.insert(0, os.path.join(ROOT, "bin", "vault"))
+        import hodd_read
+        return hodd_read.read_key(key, door=door, timeout=30).strip()
     except Exception:
         return ""
-    for line in out.splitlines():
-        m = re.match(rf"^(?:export )?{re.escape(key)}=(.*)$", line)
-        if m:
-            return m.group(1).strip().strip("'\"")
-    return ""
 
 
 def _rail_key() -> str:

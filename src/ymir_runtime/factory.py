@@ -27,6 +27,7 @@ import shlex
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -186,8 +187,15 @@ def lane_env(model: str, *, root: Path, env: Mapping[str, str],
     name = vault_keys(env).get(model.split("/", 1)[0])
     if not name or environ.get(name):
         return environ
-    emitted = runner(["bash", str(root / "bin" / "vault" / "hodd.sh"), "emit", "secrets/platform.env"], env=environ)
-    for line in proc.out(emitted).splitlines() if proc.ok(emitted) else []:
+    with tempfile.TemporaryDirectory(prefix="hodd-") as tmp:
+        out = os.path.join(tmp, "env")
+        emitted = runner(["bash", str(root / "bin" / "vault" / "hodd.sh"), "emit", "secrets/platform.env", "--out", out,
+                          "--only", name], env=environ)
+        try:
+            text = Path(out).read_text(encoding="utf-8") if proc.ok(emitted) else ""
+        except OSError:
+            text = ""
+    for line in text.splitlines():
         if line.startswith(f"export {name}="):
             try:
                 value = shlex.split(line.split("=", 1)[1])

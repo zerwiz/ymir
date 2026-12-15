@@ -33,6 +33,22 @@ The Allfather's word: *"the heart dont have gpu. and use local models only if ev
 Local rails keep their own jobs: embeddings, the meeting ear, small scoring models, and the fallback. No door enforces
 or logs the fallback yet; the agent that falls back says so.
 
+## Claude tiers: Sonnet by default
+
+The operator's word (2026-12-14): use Sonnet and Haiku more across the fleet; running everything on Opus burns tokens.
+
+| Tier | Work |
+|---|---|
+| Haiku | wakes, drains, canary rounds, pushes, pull requests, merges, receipts, status reads, simple notes |
+| Sonnet | builders, research, plans, ordinary reviews, an arm holder's daily work. The default everywhere |
+| Opus | a T2 review, a security or gate change, a hard debugging round, the primary on demand |
+
+A figure's row in `config/agents.yaml` (or a machine overlay) names the tier. A Claude worker with no row takes it
+from `--effort`: `high`, `xhigh` or `max` is Opus, anything else Sonnet. Haiku is named with `--model`. Each seat also
+sets the harness's own default (Claude Code `model`, pi `defaultModel`), and a session goes up to Opus for one hard
+turn with `/model`, then back. A standing word that names a model for a job (a reviewer, say) holds until the
+operator changes it: raise it as a decision.
+
 ## One harness: pi
 
 Pi runs **both roads**, local and online: `config/agents.yaml` in the home sets `harness.local: pi` and
@@ -68,3 +84,5 @@ registry. A model lane, Apodex included, is on whichever machine's rail lists it
   plan 310 §9), *One harness: pi* and *Which machine serves what*. Was: "The default local coding model on the rail is
   `qwen3.6-35b-a3b`" and "Local models run in **pi**; hosted models run in **opencode**". Why: both were stale against
   the measured fleet and `config/agents.yaml`. Prior text: `docs/contract-history/AGENTS-2026-12-10.md`.
+- **2026-12-14** — an Eindri (errand model-tier-audit). Added *Claude tiers: Sonnet by default*. Why: a 7-day audit
+  found most Claude usage on Opus. Source: the operator's word of 2026-12-14, in the errand brief.

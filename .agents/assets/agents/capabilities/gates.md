@@ -8,194 +8,201 @@
 ## CHANGE LOG
 
 - **generated $FRAG_STAMP** — rows for this folder, from the tree, by bin/gates/capabilities.sh.
-| agnostic-audit.sh | agnostic-audit.sh — the public repository, judged agnostic (RULES/04,  | tested | keep (a human or a cron row must run it) |
-| branch-current.sh | branch-current.sh — a branch is based on CURRENT main before it is off | tested | keep (a human or a cron row must run it) |
-| claude-pretool.sh | claude-pretool.sh — Claude Code's PreToolUse seam onto the house's pre | tested+named | keep (a human or a cron row must run it) |
-| claude-stop-arm.sh | claude-stop-arm.sh — Claude Code's Stop-hook arm: ONE client per sessi | tested+named | keep (a human or a cron row must run it) |
+| agnostic-audit.sh | agnostic-audit.sh — the public repository, judged agnostic (RULES/04, RU | tested | keep (a human or a cron row must run it) |
+| branch-current.sh | branch-current.sh — a branch is based on CURRENT main before it is offer | tested | keep (a human or a cron row must run it) |
+| claude-pretool.sh | claude-pretool.sh — Claude Code's PreToolUse seam onto the house's pre-t | tested+named | keep (a human or a cron row must run it) |
+| claude-stop-arm.sh | claude-stop-arm.sh — Claude Code's Stop-hook arm: ONE client per session | tested+named | keep (a human or a cron row must run it) |
 | contracts-check.sh | contracts-check.sh — the typed surfaces' proof, in one command. | tested | keep (a human or a cron row must run it) |
 | design-check.sh | design-check.sh — one identity, two renderers: they must agree. | tested | keep (a human or a cron row must run it) |
-| extension-api-check.sh | extension-api-check.sh — a Ymir extension must speak Pi's ACTUAL tool  | tested+named | keep (a human or a cron row must run it) |
-| fresh-base-check.sh | fresh-base-check.sh — does this work start on the LATEST codebase? (Ru | tested | keep (a human or a cron row must run it) |
-| guards-scope.test.sh | guards-scope.test.sh — prove the pre-push gate bites, and only where i | tested | keep (a human or a cron row must run it) |
-| home-contract-check.sh | home-contract-check.sh — the contract that raises a home is itself che | tested | keep (a human or a cron row must run it) |
-| home-index-check.sh | home-index-check.sh — every shelf in the home has an index, and the in | tested | keep (a human or a cron row must run it) |
-| launchd-layer.sh | launchd-layer.sh — both macOS service-layer tests, in one door (plan 2 | tested | keep (a human or a cron row must run it) |
-| model-alias-check.sh | model-alias-check.sh — does every alias a body names resolve in the fl | tested+named | keep (a human or a cron row must run it) |
+| extension-api-check.sh | extension-api-check.sh — a Ymir extension must speak Pi's ACTUAL tool AP | tested+named | keep (a human or a cron row must run it) |
+| fresh-base-check.sh | fresh-base-check.sh — does this work start on the LATEST codebase? (Rule | tested | keep (a human or a cron row must run it) |
+| guards-scope.test.sh | guards-scope.test.sh — prove the pre-push gate bites, and only where it  | tested | keep (a human or a cron row must run it) |
+| home-contract-check.sh | home-contract-check.sh — the contract that raises a home is itself check | tested | keep (a human or a cron row must run it) |
+| home-index-check.sh | home-index-check.sh — every shelf in the home has an index, and the inde | tested | keep (a human or a cron row must run it) |
+| launchd-layer.sh | launchd-layer.sh — both macOS service-layer tests, in one door (plan 293 | tested | keep (a human or a cron row must run it) |
+| model-alias-check.sh | model-alias-check.sh — does every alias a body names resolve in the flee | tested+named | keep (a human or a cron row must run it) |
 | portability-ratchet.sh | portability-ratchet.sh — the GNU-only callers may go DOWN, never up. | tested | keep (a human or a cron row must run it) |
-| problem-register-check.sh | problem-register-check.sh — the problem register's door refuses a rumo | tested | keep (a human or a cron row must run it) |
+| problem-register-check.sh | problem-register-check.sh — the problem register's door refuses a rumour | tested | keep (a human or a cron row must run it) |
 | public-data-ward.test.sh | public-data-ward.test.sh — prove the RULES/04 ward BITES. | tested | keep (a human or a cron row must run it) |
-| push-road.test.sh | push-road.test.sh — prove the push road mends of plan 339.1, in a THRO | tested | keep (a human or a cron row must run it) |
-| readme-claims.sh | readme-claims.sh — the user-facing documents must not claim what the t | tested | keep (a human or a cron row must run it) |
+| push-road.test.sh | push-road.test.sh — prove the push road mends of plan 339.1, in a THROWA | tested | keep (a human or a cron row must run it) |
+| readme-claims.sh | readme-claims.sh — the user-facing documents must not claim what the tre | tested | keep (a human or a cron row must run it) |
 | syn-arm-pretool-check.sh | syn-arm-pretool-check.sh - PreToolUse seatbelt for watcher-arm bash comm | tested+named | keep (a human or a cron row must run it) |
 | syn-asset-pretool-check.sh | syn-asset-pretool-check.sh — PreToolUse seatbelt for governed paths. | tested+named | keep (a human or a cron row must run it) |
 | syn-cd-pretool-check.sh | syn-cd-pretool-check.sh - PreToolUse seatbelt for directory-changing com | tested+named | keep (a human or a cron row must run it) |
 | syn-guard-pretool-check.sh | syn-guard-pretool-check.sh - PreToolUse seatbelt for the runtime's load- | tested+named | keep (a human or a cron row must run it) |
 | syn-spawn-pretool-check.sh | syn-spawn-pretool-check.sh - PreToolUse seatbelt for spawning and for ty | tested | keep (a human or a cron row must run it) |
-| ui-truth-check.sh | ui-truth-check.sh — the panel's number must equal the machine's number | tested | keep (a human or a cron row must run it) |
-| unit-template-check.sh | unit-template-check.sh — every shipped systemd unit template must be a | tested | keep (a human or a cron row must run it) |
-| usage-ratchet.sh | usage-ratchet.sh — PROVE the doors are used, and fail when the unused  | tested | keep (a human or a cron row must run it) |
-| wake-drain-check.sh | wake-drain-check.sh — the drain presents before it consumes (plan 425' | tested | keep (a human or a cron row must run it) |
-| workflow-check.sh | workflow-check.sh — every GitHub Actions workflow must PARSE, before C | tested | keep (a human or a cron row must run it) |
-| ymir-config-check.sh | ymir-config-check.sh — the DOOR to the config layer (`src/ymir_runtime | tested+named | keep (a human or a cron row must run it) |
-| ymir-update-check.sh | ymir-update-check.sh — does a newer Ymir stand on npm? One answer, cac | tested | keep (a human or a cron row must run it) |
+| ui-truth-check.sh | ui-truth-check.sh — the panel's number must equal the machine's number. | tested | keep (a human or a cron row must run it) |
+| unit-template-check.sh | unit-template-check.sh — every shipped systemd unit template must be a u | tested | keep (a human or a cron row must run it) |
+| usage-ratchet.sh | usage-ratchet.sh — PROVE the doors are used, and fail when the unused pi | tested | keep (a human or a cron row must run it) |
+| wake-drain-check.sh | wake-drain-check.sh — the drain presents before it consumes (plan 425's  | tested | keep (a human or a cron row must run it) |
+| workflow-check.sh | workflow-check.sh — every GitHub Actions workflow must PARSE, before CI  | tested | keep (a human or a cron row must run it) |
+| ymir-config-check.sh | ymir-config-check.sh — the DOOR to the config layer (`src/ymir_runtime/c | tested+named | keep (a human or a cron row must run it) |
+| ymir-update-check.sh | ymir-update-check.sh — does a newer Ymir stand on npm? One answer, cache | tested | keep (a human or a cron row must run it) |
 | ci-verify.sh | ci-verify.sh — what CI must prove, in one command, for BOTH hosts. | tested+named | keep (a human or a cron row must run it) |
-| doc-sweep.sh | doc-sweep.sh — the shelf-sweeper (plan 63): find the operator's docume | tested | keep (a human or a cron row must run it) |
-| doors.sh | doors.sh — a door register for ANY directory, rendered from the tree ( | tested+named | keep (a human or a cron row must run it) |
-| feature-inventory.sh | feature-inventory.sh — every feature the system CLAIMS, in one checkli | tested | keep (a human or a cron row must run it) |
+| doc-sweep.sh | doc-sweep.sh — the shelf-sweeper (plan 63): find the operator's document | tested | keep (a human or a cron row must run it) |
+| doors.sh | doors.sh — a door register for ANY directory, rendered from the tree (pl | tested+named | keep (a human or a cron row must run it) |
+| feature-inventory.sh | feature-inventory.sh — every feature the system CLAIMS, in one checklist | tested | keep (a human or a cron row must run it) |
 | fixes.sh | fixes.sh — the fix notes. ONE FILE PER FIX, and nothing to fold. | tested+named | keep (a human or a cron row must run it) |
-| gate-verdict.sh | gate-verdict.sh — record the verdict for one sha. The store is what me | tested | keep (a human or a cron row must run it) |
+| gate-verdict.sh | gate-verdict.sh — record the verdict for one sha. The store is what merg | tested | keep (a human or a cron row must run it) |
 | guards.sh | guards.sh — every TREE ward, in one command. | tested+named | keep (a human or a cron row must run it) |
-| app-folder-guard.sh | defaults-guard: prose-only — $YMIR_HOME appears here only in help, mes | tested | keep (a human or a cron row must run it) |
-| app-functional-guard.sh | app-functional-guard.sh — AN UPDATE THAT LEAVES AN APP UNRUNNABLE IS N | tested | keep (a human or a cron row must run it) |
-| areas-guard.sh | areas-guard (tree ward) — the canon and the copy that travels must not | tested+named | keep (a human or a cron row must run it) |
+| app-folder-guard.sh | defaults-guard: prose-only — $YMIR_HOME appears here only in help, messa | tested | keep (a human or a cron row must run it) |
+| app-functional-guard.sh | app-functional-guard.sh — AN UPDATE THAT LEAVES AN APP UNRUNNABLE IS NOT | tested | keep (a human or a cron row must run it) |
+| areas-guard.sh | areas-guard (tree ward) — the canon and the copy that travels must not d | tested+named | keep (a human or a cron row must run it) |
 | blocking-door-guard.sh | (no header line) | tested | keep (a human or a cron row must run it) |
 | branch-guard.sh | branch-guard.sh — Rule 08: no push may land on a protected branch. | tested+named | keep (a human or a cron row must run it) |
 | card-guard.sh | cache: tree | tested | keep (a human or a cron row must run it) |
-| claim-guard.sh | claim-guard.sh — the push ward that reads the claims ledger (plan 343. | tested | keep (a human or a cron row must run it) |
-| confidential-guard.sh | confidential-guard.sh — while a confidential session is live, nothing  | tested | keep (a human or a cron row must run it) |
+| claim-guard.sh | claim-guard.sh — the push ward that reads the claims ledger (plan 343.14 | tested | keep (a human or a cron row must run it) |
+| confidential-guard.sh | confidential-guard.sh — while a confidential session is live, nothing ou | tested | keep (a human or a cron row must run it) |
 | constellation-grant-guard.sh | constellation-grant-guard.sh — the road's own ward. | tested+named | keep (a human or a cron row must run it) |
 | cron-guard.sh | cron-guard.sh — the shipped tree must satisfy its own schedule. | tested | keep (a human or a cron row must run it) |
-| dead-code-guard.sh | dead-code-guard.sh — code that exists and is never reached is a claim  | tested | keep (a human or a cron row must run it) |
+| dead-code-guard.sh | dead-code-guard.sh — code that exists and is never reached is a claim th | tested | keep (a human or a cron row must run it) |
 | defaults-guard.sh | defaults-guard.sh — ONE PLACE KNOWS WHERE THINGS LIVE. | tested+named | keep (a human or a cron row must run it) |
-| desktop-main-guard.sh | defaults-guard: prose-only — $YMIR_HOME appears here only in help, mes | tested | keep (a human or a cron row must run it) |
-| docs-claims-guard.sh | docs-claims-guard.sh — Rule 27: a user-facing document may not name a  | tested | keep (a human or a cron row must run it) |
-| docs-guard.sh | docs-guard.sh — docs/ is the PUBLIC, user-facing tree. Block operator- | tested | keep (a human or a cron row must run it) |
+| desktop-main-guard.sh | defaults-guard: prose-only — $YMIR_HOME appears here only in help, messa | tested | keep (a human or a cron row must run it) |
+| docs-claims-guard.sh | docs-claims-guard.sh — Rule 27: a user-facing document may not name a ro | tested | keep (a human or a cron row must run it) |
+| docs-guard.sh | docs-guard.sh — docs/ is the PUBLIC, user-facing tree. Block operator-pr | tested | keep (a human or a cron row must run it) |
 | features-guard.sh | features-guard.sh — every feature page is catalogued (Rule 14). | tested | keep (a human or a cron row must run it) |
 | fixes-guard.sh | fixes-guard.sh — the delivery gate reads, and it checks the RECORD. | tested+named | keep (a human or a cron row must run it) |
-| fleet-version-guard.sh | fleet-version-guard.sh — the three labels and the two trees must agree | tested | keep (a human or a cron row must run it) |
-| gather-merge-guard.sh | gather-merge-guard.sh — a gathered batch keeps its history (plan 272,  | tested | keep (a human or a cron row must run it) |
+| fleet-version-guard.sh | fleet-version-guard.sh — the three labels and the two trees must agree,  | tested | keep (a human or a cron row must run it) |
+| gather-merge-guard.sh | gather-merge-guard.sh — a gathered batch keeps its history (plan 272, fa | tested | keep (a human or a cron row must run it) |
 | git-clobber-guard.sh | git-clobber-guard.sh — no command that throws away uncommitted work. | tested | keep (a human or a cron row must run it) |
-| hearth-guard.sh | hearth-guard.sh — one capability, one implementation: a second copy is | tested | keep (a human or a cron row must run it) |
+| hearth-guard.sh | hearth-guard.sh — one capability, one implementation: a second copy is a | tested | keep (a human or a cron row must run it) |
 | hoard-guard.sh | hoard-guard.sh — the ward for the PRIVATE HOME repo ($YMIR_HOME). | tested+named | keep (a human or a cron row must run it) |
-| home-contract-guard.sh | home-contract-guard.sh — the contract that raises a user's home is che | tested | keep (a human or a cron row must run it) |
+| home-contract-guard.sh | home-contract-guard.sh — the contract that raises a user's home is check | tested | keep (a human or a cron row must run it) |
 | house-colour-guard.sh | (no header line) | tested | keep (a human or a cron row must run it) |
 | hypr-door-guard.sh | (no header line) | tested | keep (a human or a cron row must run it) |
-| identity-guard.sh | identity-guard.sh — a commit that leaves by push must not publish a pr | tested | keep (a human or a cron row must run it) |
-| inventory-guard.sh | inventory-guard.sh — a register that runs in no gate is a capability t | tested | keep (a human or a cron row must run it) |
-| language-guard.sh | language-guard.sh — two tongues: English for the work, Old Norse for t | tested | keep (a human or a cron row must run it) |
-| lessons-guard.sh | lessons-guard.sh — the judge's recurring items, caught before the push | tested | keep (a human or a cron row must run it) |
-| maker-guard.sh | maker-guard.sh — the ward over what a commit or a pull request SAYS (R | tested | keep (a human or a cron row must run it) |
-| mcp-parity-guard.sh | mcp-parity-guard.sh — every door in bin/mcp/doors.yaml has its MCP too | tested | keep (a human or a cron row must run it) |
-| merge-guard.sh | merge-guard.sh — the arm holder alone merges; a worker never merges it | tested | keep (a human or a cron row must run it) |
-| model-rows-guard.sh | model-rows-guard.sh — every agent row names a model THIS machine can a | tested | keep (a human or a cron row must run it) |
-| nda-guard.sh | nda-guard.sh — company, client and NDA-project names never reach the p | tested | keep (a human or a cron row must run it) |
+| identity-guard.sh | identity-guard.sh — a commit that leaves by push must not publish a priv | tested | keep (a human or a cron row must run it) |
+| inventory-guard.sh | inventory-guard.sh — a register that runs in no gate is a capability tha | tested | keep (a human or a cron row must run it) |
+| language-guard.sh | language-guard.sh — two tongues: English for the work, Old Norse for the | tested | keep (a human or a cron row must run it) |
+| lessons-guard.sh | lessons-guard.sh — the judge's recurring items, caught before the push i | tested | keep (a human or a cron row must run it) |
+| maker-guard.sh | maker-guard.sh — the ward over what a commit or a pull request SAYS (RUL | tested | keep (a human or a cron row must run it) |
+| mcp-parity-guard.sh | mcp-parity-guard.sh — every door in bin/mcp/doors.yaml has its MCP tool  | tested | keep (a human or a cron row must run it) |
+| merge-guard.sh | merge-guard.sh — the arm holder alone merges; a worker never merges its  | tested | keep (a human or a cron row must run it) |
+| mic-guard.sh | mic-guard.sh — no Ymir recorder takes "the default microphone" (plan 353 | tested | keep (a human or a cron row must run it) |
+| model-rows-guard.sh | model-rows-guard.sh — every agent row names a model THIS machine can act | tested | keep (a human or a cron row must run it) |
+| nda-guard.sh | nda-guard.sh — company, client and NDA-project names never reach the pub | tested | keep (a human or a cron row must run it) |
+| new-door-guard.sh | new-door-guard.sh — a new bin/ script must name its caller (plan 416 §4, | tested | keep (a human or a cron row must run it) |
 | packaging-guard.sh | (no header line) | tested | keep (a human or a cron row must run it) |
-| path-ledger-guard.sh | path-ledger-guard.sh — Rule 25: a path that MOVED may not be reference | tested+named | keep (a human or a cron row must run it) |
-| path-legality-guard.sh | path-legality-guard.sh — a tracked path must be a name EVERY host can  | tested | keep (a human or a cron row must run it) |
+| path-ledger-guard.sh | path-ledger-guard.sh — Rule 25: a path that MOVED may not be referenced  | tested+named | keep (a human or a cron row must run it) |
+| path-legality-guard.sh | path-legality-guard.sh — a tracked path must be a name EVERY host can ho | tested | keep (a human or a cron row must run it) |
 | people-guard.sh | people-guard.sh — the public tree holds no people. | tested | keep (a human or a cron row must run it) |
-| perm-guard.sh | perm-guard.sh — flag agent profiles whose permissions are self-defeati | tested | keep (a human or a cron row must run it) |
+| perm-guard.sh | perm-guard.sh — flag agent profiles whose permissions are self-defeating | tested | keep (a human or a cron row must run it) |
 | pkill-guard.sh | (no header line) | tested | keep (a human or a cron row must run it) |
-| pr-identity-guard.sh | pr-identity-guard.sh — the ward that judges a pull request, and the pl | tested | keep (a human or a cron row must run it) |
-| pr-ship-guard.sh | pr-ship-guard.sh — Rule 08, the ship door: the BRANCH is a smith's to  | tested | keep (a human or a cron row must run it) |
-| private-guard.sh | private-guard.sh — private structure and NDA material never cross a su | tested | keep (a human or a cron row must run it) |
-| public-data-guard.sh | public-data-guard.sh — the TREE scan for RULES/04: templates and logic | tested | keep (a human or a cron row must run it) |
-| public-guard.sh | public-guard.sh — the OLDER door to RULES/04's judgement: templates an | tested+named | keep (a human or a cron row must run it) |
+| pr-identity-guard.sh | pr-identity-guard.sh — the ward that judges a pull request, and the plac | tested | keep (a human or a cron row must run it) |
+| pr-ship-guard.sh | pr-ship-guard.sh — Rule 08, the ship door: the BRANCH is a smith's to pu | tested | keep (a human or a cron row must run it) |
+| private-guard.sh | private-guard.sh — private structure and NDA material never cross a surf | tested | keep (a human or a cron row must run it) |
+| public-data-guard.sh | public-data-guard.sh — the TREE scan for RULES/04: templates and logic,  | tested | keep (a human or a cron row must run it) |
+| public-guard.sh | public-guard.sh — the OLDER door to RULES/04's judgement: templates and  | tested+named | keep (a human or a cron row must run it) |
+| register-guard.sh | register-guard.sh — a house-voice draft never reaches a client, and a co | tested | keep (a human or a cron row must run it) |
 | registers-guard.sh | registers-guard.sh — every generated register is current. | tested | keep (a human or a cron row must run it) |
-| retired-path-guard.sh | retired-path-guard.sh — a NEW file may not name a retired home path (p | tested | keep (a human or a cron row must run it) |
-| rules-compliance-guard.sh | rules-compliance-guard.sh — a push proves the house's own rules were f | tested | keep (a human or a cron row must run it) |
-| rules-number-guard.sh | defaults-guard: prose-only — $YMIR_HOME appears here only in help, mes | tested | keep (a human or a cron row must run it) |
+| retired-path-guard.sh | retired-path-guard.sh — a NEW file may not name a retired home path (pla | tested | keep (a human or a cron row must run it) |
+| rules-compliance-guard.sh | rules-compliance-guard.sh — a push proves the house's own rules were fol | tested | keep (a human or a cron row must run it) |
+| rules-number-guard.sh | defaults-guard: prose-only — $YMIR_HOME appears here only in help, messa | tested | keep (a human or a cron row must run it) |
 | runtime-guard.sh | (no header line) | tested | keep (a human or a cron row must run it) |
-| runtime-pinned-guard.sh | runtime-pinned-guard.sh — a unit that executes from a WORKING tree is  | tested+named | keep (a human or a cron row must run it) |
+| runtime-pinned-guard.sh | runtime-pinned-guard.sh — a unit that executes from a WORKING tree is a  | tested+named | keep (a human or a cron row must run it) |
 | script-hardening-guard.sh | cache: tree | tested | keep (a human or a cron row must run it) |
-| secret-guard.sh | secret-guard.sh — refuse to commit obvious secrets or private env file | tested+named | keep (a human or a cron row must run it) |
-| secrets-plaintext-guard.sh | secrets-plaintext-guard.sh — the ward for the vault's own shelf (plan  | tested+named | keep (a human or a cron row must run it) |
-| sensitive-gate.sh | sensitive-gate.sh — one gate for every external surface of a sensitive | tested | keep (a human or a cron row must run it) |
+| secret-guard.sh | secret-guard.sh — refuse to commit obvious secrets or private env files. | tested+named | keep (a human or a cron row must run it) |
+| secrets-plaintext-guard.sh | secrets-plaintext-guard.sh — the ward for the vault's own shelf (plan 34 | tested+named | keep (a human or a cron row must run it) |
+| sensitive-gate.sh | sensitive-gate.sh — one gate for every external surface of a sensitive a | tested | keep (a human or a cron row must run it) |
 | skills-share-guard.sh | skills-share-guard.sh — nothing private crosses the skills door. | tested | keep (a human or a cron row must run it) |
 | ssh-roads-guard.sh | --help is answered before anything runs (bin/gates/help-line.py) | tested | keep (a human or a cron row must run it) |
-| subsystem-docs-guard.sh | subsystem-docs-guard.sh — the books a subsystem names must exist, and  | tested | keep (a human or a cron row must run it) |
+| subsystem-docs-guard.sh | subsystem-docs-guard.sh — the books a subsystem names must exist, and ev | tested | keep (a human or a cron row must run it) |
 | syn-turnend-guard.sh | syn-turnend-guard.sh - refuse to let a Brokk turn end blind. | tested+named | keep (a human or a cron row must run it) |
-| unit-writer-guard.sh | unit-writer-guard.sh — no script writes a systemd user unit without ha | tested | keep (a human or a cron row must run it) |
+| unit-writer-guard.sh | unit-writer-guard.sh — no script writes a systemd user unit without hand | tested | keep (a human or a cron row must run it) |
 | vault-guard.sh | vault-guard.sh — nothing may copy content OUT of the vault (Rule 15). | tested | keep (a human or a cron row must run it) |
-| weave-guard.sh | weave-guard.sh — an index that does not name every file it indexes is  | tested | keep (a human or a cron row must run it) |
-| loud-stop.sh | loud-stop.sh — source it after `set -e`: a script that stops on a fail | tested | keep (a human or a cron row must run it) |
-| main-red.sh | main-red.sh — ONE issue names a red main, and it names the hand that b | tested | keep (a human or a cron row must run it) |
-| mutation-run.sh | mutation-run.sh — a test proves itself by failing: each fixed bug is p | tested | keep (a human or a cron row must run it) |
-| nidhogg.sh | nidhogg.sh — Níðhöggr, the gnawer at the root. The hallucination fi | tested | keep (a human or a cron row must run it) |
-| pack.sh | pack.sh — Ymir's gate pack: one set of gates, kept here, seated byte f | tested | keep (a human or a cron row must run it) |
-| install-hooks.sh | install-hooks.sh — seat this repository's hooks (.githooks/) so every  | tested | keep (a human or a cron row must run it) |
-| run-gates.sh | run-gates.sh — the one door to this repository's gates. The hooks and  | tested | keep (a human or a cron row must run it) |
-| vendor-sync.sh | vendor-sync.sh — keep Ymir's gate pack in step with Ymir. Part of the  | tested | keep (a human or a cron row must run it) |
-| gates.test.sh | gates.test.sh — every gate refuses its planted fault, and lets a clean | tested | keep (a human or a cron row must run it) |
+| weave-guard.sh | weave-guard.sh — an index that does not name every file it indexes is re | tested | keep (a human or a cron row must run it) |
+| worker-checkout-guard.sh | worker-checkout-guard.sh — a worker commits in its own worktree, never i | tested | keep (a human or a cron row must run it) |
+| loud-stop.sh | loud-stop.sh — source it after `set -e`: a script that stops on a failed | tested | keep (a human or a cron row must run it) |
+| main-red.sh | main-red.sh — ONE issue names a red main, and it names the hand that bro | tested | keep (a human or a cron row must run it) |
+| mutation-run.sh | mutation-run.sh — a test proves itself by failing: each fixed bug is put | tested | keep (a human or a cron row must run it) |
+| nidhogg.sh | nidhogg.sh — Níðhöggr, the gnawer at the root. The hallucination finder: | tested | keep (a human or a cron row must run it) |
+| pack.sh | pack.sh — Ymir's gate pack: one set of gates, kept here, seated byte for | tested | keep (a human or a cron row must run it) |
+| install-hooks.sh | install-hooks.sh — seat this repository's hooks (.githooks/) so every co | tested | keep (a human or a cron row must run it) |
+| run-gates.sh | run-gates.sh — the one door to this repository's gates. The hooks and CI | tested | keep (a human or a cron row must run it) |
+| vendor-sync.sh | vendor-sync.sh — keep Ymir's gate pack in step with Ymir. Part of the pa | tested | keep (a human or a cron row must run it) |
+| gates.test.sh | gates.test.sh — every gate refuses its planted fault, and lets a clean c | tested | keep (a human or a cron row must run it) |
 | plan-audit.sh | plan-audit.sh — the plan CONTRACT, as a check over the ledger shelf. | tested | keep (a human or a cron row must run it) |
 | registers.sh | registers.sh — every generated register, through one door. | tested | keep (a human or a cron row must run it) |
-| repo-scrub.sh | repo-scrub.sh — purge private paths from ALL git history before going  | tested | keep (a human or a cron row must run it) |
-| require-check.sh | require-check.sh — the required status check on main, read WHOLE and w | tested | keep (a human or a cron row must run it) |
-| seat-woven-driver.sh | seat-woven-driver.sh — seat the engine behind `merge=regenerate`, and  | tested | keep (a human or a cron row must run it) |
-| secret-scan.sh | secret-scan.sh — the secret scan's door, and the generator for the ope | tested+named | keep (a human or a cron row must run it) |
-| soak-pr.sh | soak-pr.sh — the P5 door: a pull request that touches an app runs that | tested | keep (a human or a cron row must run it) |
-| soak.sh | soak.sh — raise one app from the pin and soak it for leaks (plan 286 P | tested+named | keep (a human or a cron row must run it) |
-| test_agnostic_audit.sh | test_agnostic_audit.sh — the agnostic audit BITES, and it never publis | tested | keep (a human or a cron row must run it) |
-| test_areas_and_injection.sh | test_areas_and_injection.sh — the smoke suite for plan 219 and the arm | tested | keep (a human or a cron row must run it) |
-| test_arm_client_helm.sh | test_arm_client_helm.sh — the arm client's two measured faults (2026-1 | tested+named | keep (a human or a cron row must run it) |
+| repo-scrub.sh | repo-scrub.sh — purge private paths from ALL git history before going pu | tested | keep (a human or a cron row must run it) |
+| require-check.sh | require-check.sh — the required status check on main, read WHOLE and wri | tested | keep (a human or a cron row must run it) |
+| seat-woven-driver.sh | seat-woven-driver.sh — seat the engine behind `merge=regenerate`, and PR | tested | keep (a human or a cron row must run it) |
+| secret-scan.sh | secret-scan.sh — the secret scan's door, and the generator for the opera | tested+named | keep (a human or a cron row must run it) |
+| soak-pr.sh | soak-pr.sh — the P5 door: a pull request that touches an app runs that a | tested | keep (a human or a cron row must run it) |
+| soak.sh | soak.sh — raise one app from the pin and soak it for leaks (plan 286 P1, | tested+named | keep (a human or a cron row must run it) |
+| test_agnostic_audit.sh | test_agnostic_audit.sh — the agnostic audit BITES, and it never publishe | tested | keep (a human or a cron row must run it) |
+| test_areas_and_injection.sh | test_areas_and_injection.sh — the smoke suite for plan 219 and the arm-h | tested | keep (a human or a cron row must run it) |
+| test_arm_client_helm.sh | test_arm_client_helm.sh — the arm client's two measured faults (2026-11- | tested+named | keep (a human or a cron row must run it) |
 | test_arm_talk.sh | bogus host refused with road named | tested | keep (a human or a cron row must run it) |
-| test_bin_help_and_state.sh | test_bin_help_and_state.sh — the --help gate can fail, its stamp stops | tested | keep (a human or a cron row must run it) |
+| test_bin_help_and_state.sh | test_bin_help_and_state.sh — the --help gate can fail, its stamp stops a | tested | keep (a human or a cron row must run it) |
 | test_broken.sh | add appends | tested | keep (a human or a cron row must run it) |
-| test_capability_cards.sh | test_capability_cards.sh — one card registry, read by every door (plan | tested | keep (a human or a cron row must run it) |
-| test_ci_parity.sh | test_ci_parity.sh — a push run and a pull_request run on one sha print | tested | keep (a human or a cron row must run it) |
-| test_container_hides_the_hoard.sh | test_container_hides_the_hoard.sh — a container Ymir ships never holds | tested | keep (a human or a cron row must run it) |
+| test_capability_cards.sh | test_capability_cards.sh — one card registry, read by every door (plan 3 | tested | keep (a human or a cron row must run it) |
+| test_ci_parity.sh | test_ci_parity.sh — a push run and a pull_request run on one sha print t | tested | keep (a human or a cron row must run it) |
+| test_clients_door.sh | test_clients_door.sh — clients.sh list and show read the register of the | tested | keep (a human or a cron row must run it) |
+| test_container_hides_the_hoard.sh | test_container_hides_the_hoard.sh — a container Ymir ships never holds t | tested | keep (a human or a cron row must run it) |
 | test_desktop_main_guard.sh | desktop-main-guard names a launcher that points into a worktree AND name | tested | keep (a human or a cron row must run it) |
 | test_finding_tally.sh | ensure config | tested | keep (a human or a cron row must run it) |
-| test_fixes_regate.sh | test_fixes_regate.sh — the record gate judges CONTENT, not ceremony (2 | tested | keep (a human or a cron row must run it) |
-| test_fixes_validate.sh | test_fixes_validate.sh — plan 272 fault 10: the fix-note validator jud | tested | keep (a human or a cron row must run it) |
-| test_fleet_roads.sh | test_fleet_roads.sh — the ssh-roads ward judges the marked block, and  | tested | keep (a human or a cron row must run it) |
-| test_four_shelves.sh | test_four_shelves.sh — the readers work with the ONE-CYCLE LINKS REMOV | tested | keep (a human or a cron row must run it) |
-| test_gate_directory.sh | test_gate_directory.sh — plan 295 fix S1: the gate list is a DIRECTORY | tested | keep (a human or a cron row must run it) |
-| test_gate_pack.sh | test_gate_pack.sh — Ymir's gate pack seats, judges and reports (plan 3 | tested | keep (a human or a cron row must run it) |
-| test_gather_merge_guard.sh | test_gather_merge_guard.sh — plan 272 fault 9: a gathered batch that l | tested | keep (a human or a cron row must run it) |
-| test_gather_orders_by_base.sh | test_gather_orders_by_base.sh — plan 293 part 7: a packet names the br | tested | keep (a human or a cron row must run it) |
-| test_gather_refuses_empty.sh | test_gather_refuses_empty.sh — a batch whose errand already shipped by | tested | keep (a human or a cron row must run it) |
-| test_groa_steps.sh | test_groa_steps.sh — plan 272 fault 5: every Gróa step has a limit an | tested | keep (a human or a cron row must run it) |
-| test_guards_inherited.sh | test_guards_inherited.sh — a ward's finding is OURS only when it names | tested | keep (a human or a cron row must run it) |
-| test_handoff_packet.sh | test_handoff_packet.sh — proves the packet door reads the schema's pac | tested+named | keep (a human or a cron row must run it) |
-| test_hermes_seat.sh | test_hermes_seat.sh — the acceptance test for plan 177 H1/H2/H3: Herme | tested+named | keep (a human or a cron row must run it) |
-| test_home_sync_clock.sh | test_home_sync_clock.sh — the clock commits the records the house writ | tested | keep (a human or a cron row must run it) |
-| test_hypr_door_guard.sh | test_hypr_door_guard.sh — the ward that keeps every Hyprland act in di | tested | keep (a human or a cron row must run it) |
+| test_fixes_regate.sh | test_fixes_regate.sh — the record gate judges CONTENT, not ceremony (202 | tested | keep (a human or a cron row must run it) |
+| test_fixes_validate.sh | test_fixes_validate.sh — plan 272 fault 10: the fix-note validator judge | tested | keep (a human or a cron row must run it) |
+| test_fleet_roads.sh | test_fleet_roads.sh — the ssh-roads ward judges the marked block, and on | tested | keep (a human or a cron row must run it) |
+| test_four_shelves.sh | test_four_shelves.sh — the readers work with the ONE-CYCLE LINKS REMOVED | tested | keep (a human or a cron row must run it) |
+| test_gate_directory.sh | test_gate_directory.sh — plan 295 fix S1: the gate list is a DIRECTORY,  | tested | keep (a human or a cron row must run it) |
+| test_gate_pack.sh | test_gate_pack.sh — Ymir's gate pack seats, judges and reports (plan 372 | tested | keep (a human or a cron row must run it) |
+| test_gather_merge_guard.sh | test_gather_merge_guard.sh — plan 272 fault 9: a gathered batch that lan | tested | keep (a human or a cron row must run it) |
+| test_gather_orders_by_base.sh | test_gather_orders_by_base.sh — plan 293 part 7: a packet names the bran | tested | keep (a human or a cron row must run it) |
+| test_gather_refuses_empty.sh | test_gather_refuses_empty.sh — a batch whose errand already shipped by a | tested | keep (a human or a cron row must run it) |
+| test_groa_steps.sh | test_groa_steps.sh — plan 272 fault 5: every Gróa step has a limit and s | tested | keep (a human or a cron row must run it) |
+| test_guards_inherited.sh | test_guards_inherited.sh — a ward's finding is OURS only when it names O | tested | keep (a human or a cron row must run it) |
+| test_handoff_packet.sh | test_handoff_packet.sh — proves the packet door reads the schema's packe | tested+named | keep (a human or a cron row must run it) |
+| test_hermes_seat.sh | test_hermes_seat.sh — the acceptance test for plan 177 H1/H2/H3: Hermes  | tested+named | keep (a human or a cron row must run it) |
+| test_home_sync_clock.sh | test_home_sync_clock.sh — the clock commits the records the house writes | tested | keep (a human or a cron row must run it) |
+| test_hypr_door_guard.sh | test_hypr_door_guard.sh — the ward that keeps every Hyprland act in disp | tested | keep (a human or a cron row must run it) |
 | test_inventory_lean.sh | The inventory reads each text once and answers "who names this door" exa | tested | keep (a human or a cron row must run it) |
-| test_lessons_guard.sh | test_lessons_guard.sh — the judge's recurring items are caught before  | tested | keep (a human or a cron row must run it) |
+| test_lessons_guard.sh | test_lessons_guard.sh — the judge's recurring items are caught before th | tested | keep (a human or a cron row must run it) |
 | test_main_red.sh | test_main_red.sh — the alarm BITES, and it stays quiet where it must. | tested | keep (a human or a cron row must run it) |
-| test_maker_names.sh | test_maker_names.sh — RULES/53: the maker ward refuses a model, a make | tested | keep (a human or a cron row must run it) |
-| test_mcp_parity_guard.sh | test_mcp_parity_guard.sh — a door in the register with no MCP tool fai | tested | keep (a human or a cron row must run it) |
-| test_mcp_seat_quiet_ui.sh | test_mcp_seat_quiet_ui.sh — a fresh seat opens no UI window per MCP ca | tested | keep (a human or a cron row must run it) |
-| test_merge_method.sh | test_merge_method.sh — the merge flag follows the PR's kind (RULES/08, | tested | keep (a human or a cron row must run it) |
-| test_mjollnir_clone.sh | test_mjollnir_clone.sh — the door that turns a FAR repo into a workabl | tested | keep (a human or a cron row must run it) |
-| test_mjollnir_intake.sh | test_mjollnir_intake.sh — the forge's senses (plan 210 P0/P1), proved  | tested | keep (a human or a cron row must run it) |
-| test_nda_guard.sh | test_nda_guard.sh — the NDA matcher, the git hooks' commands and the C | tested | keep (a human or a cron row must run it) |
-| test_new_doors.sh | test_new_doors.sh — the production tests for the doors built 2026-11-0 | tested | keep (a human or a cron row must run it) |
-| test_no_delete_merge.sh | test_no_delete_merge.sh — a merge is not blamed for a deletion the mer | tested | keep (a human or a cron row must run it) |
+| test_maker_names.sh | test_maker_names.sh — RULES/53: the maker ward refuses a model, a maker  | tested | keep (a human or a cron row must run it) |
+| test_mcp_parity_guard.sh | test_mcp_parity_guard.sh — a door in the register with no MCP tool fails | tested | keep (a human or a cron row must run it) |
+| test_mcp_seat_quiet_ui.sh | test_mcp_seat_quiet_ui.sh — a fresh seat opens no UI window per MCP call | tested | keep (a human or a cron row must run it) |
+| test_merge_method.sh | test_merge_method.sh — the merge flag follows the PR's kind (RULES/08, b | tested | keep (a human or a cron row must run it) |
+| test_mjollnir_clone.sh | test_mjollnir_clone.sh — the door that turns a FAR repo into a workable  | tested | keep (a human or a cron row must run it) |
+| test_mjollnir_intake.sh | test_mjollnir_intake.sh — the forge's senses (plan 210 P0/P1), proved wi | tested | keep (a human or a cron row must run it) |
+| test_nda_guard.sh | test_nda_guard.sh — the NDA matcher, the git hooks' commands and the Cla | tested | keep (a human or a cron row must run it) |
+| test_new_doors.sh | test_new_doors.sh — the production tests for the doors built 2026-11-03. | tested | keep (a human or a cron row must run it) |
+| test_no_delete_merge.sh | test_no_delete_merge.sh — a merge is not blamed for a deletion the merge | tested | keep (a human or a cron row must run it) |
 | test_no_stale_arm_door.sh | test_no_stale_arm_door.sh — plan 272 fault 3. | tested | keep (a human or a cron row must run it) |
-| test_notify_stale_pane.sh | test_notify_stale_pane.sh — a remembered pane is proved before it is s | tested | keep (a human or a cron row must run it) |
-| test_opencode_launcher.sh | test_opencode_launcher.sh — plan 262: an OpenCode worker actually star | tested+named | keep (a human or a cron row must run it) |
-| test_people_guard_people.sh | test_people_guard_people.sh — plan 272 fault 11: the people ward reads | tested | keep (a human or a cron row must run it) |
-| test_pgrep_self_match.sh | test_pgrep_self_match.sh — the self-matching wait is refused, the safe | tested | keep (a human or a cron row must run it) |
-| test_pin_refresh.sh | test_pin_refresh.sh — the pin refresher, and the sentence a failed row | tested | keep (a human or a cron row must run it) |
+| test_notify_stale_pane.sh | test_notify_stale_pane.sh — a remembered pane is proved before it is spo | tested | keep (a human or a cron row must run it) |
+| test_opencode_launcher.sh | test_opencode_launcher.sh — plan 262: an OpenCode worker actually starts | tested+named | keep (a human or a cron row must run it) |
+| test_people_guard_people.sh | test_people_guard_people.sh — plan 272 fault 11: the people ward reads h | tested | keep (a human or a cron row must run it) |
+| test_pgrep_self_match.sh | test_pgrep_self_match.sh — the self-matching wait is refused, the safe f | tested | keep (a human or a cron row must run it) |
+| test_pin_refresh.sh | test_pin_refresh.sh — the pin refresher, and the sentence a failed row g | tested | keep (a human or a cron row must run it) |
 | test_plan_state.sh | plan missing headers -> finding | tested | keep (a human or a cron row must run it) |
 | test_plan_watch.sh | dry-run prints arithmetic, sends nothing | tested | keep (a human or a cron row must run it) |
-| test_pr_identity.sh | test_pr_identity.sh — the ward that judges a pull request: the signatu | tested | keep (a human or a cron row must run it) |
-| test_pr_patterns_mailbox.sh | test_pr_patterns_mailbox.sh — a MAILBOX is an address, a ROLE TOKEN is | tested | keep (a human or a cron row must run it) |
-| test_pr_ship_guard.sh | test_pr_ship_guard.sh — proves the ship door judges the PR and not the | tested | keep (a human or a cron row must run it) |
-| test_queue_warden.sh | test_queue_warden.sh — the warden is HYGIENE, and its one merge is the | tested | keep (a human or a cron row must run it) |
-| test_regenerate_on_merge_cleanup.sh | test_regenerate_on_merge_cleanup.sh — the merge driver leaves no `.mer | tested | keep (a human or a cron row must run it) |
+| test_pr_identity.sh | test_pr_identity.sh — the ward that judges a pull request: the signature | tested | keep (a human or a cron row must run it) |
+| test_pr_patterns_mailbox.sh | test_pr_patterns_mailbox.sh — a MAILBOX is an address, a ROLE TOKEN is n | tested | keep (a human or a cron row must run it) |
+| test_pr_ship_guard.sh | test_pr_ship_guard.sh — proves the ship door judges the PR and not the b | tested | keep (a human or a cron row must run it) |
+| test_queue_warden.sh | test_queue_warden.sh — the warden is HYGIENE, and its one merge is the h | tested | keep (a human or a cron row must run it) |
+| test_regenerate_on_merge_cleanup.sh | test_regenerate_on_merge_cleanup.sh — the merge driver leaves no `.merge | tested | keep (a human or a cron row must run it) |
 | test_registers.sh | test_registers.sh — one door for every generated register. | tested | keep (a human or a cron row must run it) |
-| test_require_check_keeps_the_checks.sh | test_require_check_keeps_the_checks.sh — the door that writes main's p | tested | keep (a human or a cron row must run it) |
-| test_retired_path_guard.sh | defaults-guard: prose-only — $YMIR_HOME appears here only in help, mes | tested | keep (a human or a cron row must run it) |
+| test_require_check_keeps_the_checks.sh | test_require_check_keeps_the_checks.sh — the door that writes main's pro | tested | keep (a human or a cron row must run it) |
+| test_retired_path_guard.sh | defaults-guard: prose-only — $YMIR_HOME appears here only in help, messa | tested | keep (a human or a cron row must run it) |
 | test_review_mend.sh | dry-run on PR 624 (missing CHANGE LOG) -> rung per finding + next: | tested | keep (a human or a cron row must run it) |
-| test_review_seat_verdict.sh | test_review_seat_verdict.sh — plan 272 fault 6: a review seat ends in  | tested | keep (a human or a cron row must run it) |
+| test_review_seat_verdict.sh | test_review_seat_verdict.sh — plan 272 fault 6: a review seat ends in a  | tested | keep (a human or a cron row must run it) |
 | test_review_seats.sh | test_review_seats.sh — proves the seats and their mouth, hermetically. | tested | keep (a human or a cron row must run it) |
-| test_reweave_once_after_merge.sh | test_reweave_once_after_merge.sh — a merge that conflicts on woven reg | tested | keep (a human or a cron row must run it) |
+| test_reweave_once_after_merge.sh | test_reweave_once_after_merge.sh — a merge that conflicts on woven regis | tested | keep (a human or a cron row must run it) |
 | test_roster.sh | (no header line) | tested | keep (a human or a cron row must run it) |
 | test_rules_compliance_env_file.sh | !/usr/bin/env bash | tested | keep (a human or a cron row must run it) |
 | test_rules_compliance_fork_sync.sh | test_rules_compliance_fork_sync.sh — plan 272 fault 7. | tested | keep (a human or a cron row must run it) |
-| test_script_audit.sh | test_script_audit.sh — each planted silent-death shape is found, clean | tested | keep (a human or a cron row must run it) |
-| test_seat_check_writes_nothing.sh | test_seat_check_writes_nothing.sh — `seat-surface.sh --check` reads th | tested | keep (a human or a cron row must run it) |
+| test_script_audit.sh | test_script_audit.sh — each planted silent-death shape is found, clean s | tested | keep (a human or a cron row must run it) |
+| test_seat_check_writes_nothing.sh | test_seat_check_writes_nothing.sh — `seat-surface.sh --check` reads the  | tested | keep (a human or a cron row must run it) |
 | test_skills_mcp.sh | test_skills_mcp.sh — the skills door, proved by command. | tested | keep (a human or a cron row must run it) |
-| test_smith_pr_open.sh | test_smith_pr_open.sh — a direct-PR smith may open its PR and never me | tested | keep (a human or a cron row must run it) |
-| test_soak.sh | test_soak.sh — the planted world for bin/gates/soak.sh (plan 286 P1, P | tested | keep (a human or a cron row must run it) |
-| test_sol_stamps.sh | test_sol_stamps.sh — plan 272 fault 4: every line a person or the helm | tested | keep (a human or a cron row must run it) |
-| test_unit_settle.sh | test_unit_settle.sh — plan 272 fault 12: no old checkout can re-point  | tested | keep (a human or a cron row must run it) |
-| test_unit_start_limit.sh | test_unit_start_limit.sh — a restarting unit without a start limit in  | tested | keep (a human or a cron row must run it) |
-| test_warden_lib.sh | test_warden_lib.sh — plan 290 §3, proven: the wardens act only where  | tested+named | keep (a human or a cron row must run it) |
-| test_wardens_off_until_named.sh | test_wardens_off_until_named.sh — the Allfather's word, proven: an exi | tested | keep (a human or a cron row must run it) |
+| test_smith_pr_open.sh | test_smith_pr_open.sh — a direct-PR smith may open its PR and never merg | tested | keep (a human or a cron row must run it) |
+| test_snotra_flat_copy.sh | test_snotra_flat_copy.sh — the ear's doors must start from the flat ~/.f | tested | keep (a human or a cron row must run it) |
+| test_soak.sh | test_soak.sh — the planted world for bin/gates/soak.sh (plan 286 P1, P2, | tested | keep (a human or a cron row must run it) |
+| test_sol_stamps.sh | test_sol_stamps.sh — plan 272 fault 4: every line a person or the helm r | tested | keep (a human or a cron row must run it) |
+| test_unit_settle.sh | test_unit_settle.sh — plan 272 fault 12: no old checkout can re-point a  | tested | keep (a human or a cron row must run it) |
+| test_unit_start_limit.sh | test_unit_start_limit.sh — a restarting unit without a start limit in [U | tested | keep (a human or a cron row must run it) |
+| test_warden_lib.sh | test_warden_lib.sh — plan 290 §3, proven: the wardens act only where the | tested+named | keep (a human or a cron row must run it) |
+| test_wardens_off_until_named.sh | test_wardens_off_until_named.sh — the Allfather's word, proven: an exist | tested | keep (a human or a cron row must run it) |
+| test_worker_main_checkout.sh | test_worker_main_checkout.sh — a worker's commit in the main checkout is | tested | keep (a human or a cron row must run it) |
 | test_worker_speaks_to_helm.sh | test_worker_speaks_to_helm.sh — plan 272 faults 1 and 2. | tested | keep (a human or a cron row must run it) |
-| test_woven_hand_tail.sh | test_woven_hand_tail.sh — a WOVEN page carries a hand section through  | tested | keep (a human or a cron row must run it) |
-| toolchain.sh | toolchain.sh — the provider wrappers (W0033). A typed front door to th | tested+named | keep (a human or a cron row must run it) |
+| test_woven_hand_tail.sh | test_woven_hand_tail.sh — a WOVEN page carries a hand section through (R | tested | keep (a human or a cron row must run it) |
+| toolchain.sh | toolchain.sh — the provider wrappers (W0033). A typed front door to the  | tested+named | keep (a human or a cron row must run it) |
 | wedge-notify.sh | wedge-notify.sh — the Ymir wedge-alarm notifier. | tested+named | keep (a human or a cron row must run it) |

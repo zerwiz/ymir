@@ -4,7 +4,7 @@
     escalate.py --finding <json> [--severity CRITICAL] [--dry-run]
 
 Ladder, as the Allfather set it:
-    medium      -> the local MTP            (qwen3.6-35b-a3b@q4_k_xl-mtp, this rail)
+    medium      -> the local MTP            (qwen4-35b-a3b@iq2_xxs-mtp, this rail)
     high        -> the local MTP, or a fleet rail when it would evict his model
     critical    -> deepseek-v4.1-flash      (opencode-go, online)
     unreachable -> down the ladder, LOUDLY: the caller is told it reasoned alone.

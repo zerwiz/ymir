@@ -24,7 +24,7 @@ bin/vault/hodd.sh init
 bin/vault/hodd.sh ls
 
 # load a hoard env into your shell (quoting-safe), decrypting an .age sibling if needed
-eval "$(bin/vault/hodd.sh emit secrets/platform.env)"
+. bin/vault/hodd-lib.sh; hodd_load secrets/platform.env
 
 # source a tenant's env — that tenant only
 bin/vault/hodd.sh tenant acme
@@ -72,3 +72,4 @@ See also: [`docs/guides/SECRETS.md`](../guides/SECRETS.md).
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-14** — kvasir (secrets-door-no-print, P-0105): the secrets door prints no value; the old `emit` to stdout commands here were replaced. Source: the errand brief and its pull request.

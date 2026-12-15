@@ -22,7 +22,7 @@ P="$TMP/proc"; C="$TMP/cg"; H="$TMP/home"
 AT="@"   # unit names hold an @; built here so no line of this file reads like an address
 U="user.slice/user-1000.slice/user${AT}1000.service"; DESK="wayland-wm${AT}hyprland.desktop.service"
 mkdir -p "$P" "$H/config" "$C/$U/app.slice/loop.service" "$C/$U/session.slice/$DESK"
-printf 'BOX_SWAP_GIB=1\nBOX_LOAD_PER_CPU=1\nBOX_HOT_MINUTES=1\nBOX_FORKS_PER_SEC=50\nBOX_DISK_PATHS=%s\nBOX_DISK_FREE_GIB=999999999\n' "$TMP" \
+printf 'BOX_SWAP_GIB=1\nBOX_LOAD_PER_CPU=1\nBOX_HOT_MINUTES=1\nBOX_FORKS_PER_SEC=50\nBOX_FORKS_MINUTES=0\nBOX_DISK_PATHS=%s\nBOX_DISK_FREE_GIB=999999999\n' "$TMP" \
   >"$H/config/box-watch.env"
 printf 'MemTotal: 1000 kB\nSwapTotal: 4194304 kB\nSwapFree: 1048576 kB\n' >"$P/meminfo"   # 3 GiB of swap in use
 printf '6.50 5.00 4.00 2/900 12345\n' >"$P/loadavg"                                         # 4 CPUs, load 6.5
@@ -79,5 +79,33 @@ printf 'MemTotal: 1000 kB\nSwapTotal: 4194304 kB\nSwapFree: 1048576 kB\n' >"$P/m
 
 env YMIR_HOME="$H" BOX_PROC_ROOT="$P" BOX_CGROUP_ROOT="$C" BOX_STATE="$TMP/state.json" BOX_NOW=1300 BOX_SAMPLE_SECONDS=0 \
   python3 "$W" read >/dev/null 2>&1; [ $? = 1 ] && ok "read exits 1 while red" || bad "read did not exit 1"
+# ── plan 430: the paging line, the fall, the heat and the sustained burst ──
+new() { rm -f "$TMP/state.json"; : >"$TMP/sent"; }
+new; BOX_DISK_PAGE_GIB=999999999 run 2000
+grep -q -- '--key disk_low:' "$TMP/sent" && ok "under the paging line: key disk_low, shared with housewatch" || bad "disk_low: $(cat "$TMP/sent")"
+new; mkdir -p "$TMP/hw/hwmon0" "$TMP/cap/intel-rapl:0"; echo coretemp >"$TMP/hw/hwmon0/name"
+echo 95000 >"$TMP/hw/hwmon0/temp1_input"; echo 85000000 >"$TMP/cap/intel-rapl:0/constraint_0_power_limit_uw"
+for t in 3000 3300; do BOX_HWMON_ROOT="$TMP/hw" BOX_POWERCAP_ROOT="$TMP/cap" run "$t"; done
+grep -q 'heat:' "$TMP/sent" && bad "heat said before ten minutes" || ok "five minutes of heat is not said"
+BOX_HWMON_ROOT="$TMP/hw" BOX_POWERCAP_ROOT="$TMP/cap" run 3600
+grep -q 'CPU at 95 °C for 10 min.*capped at 85 W' "$TMP/sent" && ok "ten minutes of heat, with the cap's watts" || bad "heat: $(grep heat "$TMP/sent")"
+new; tick 1000 0 0; BOX_FORKS_MINUTES=10 run 4000; tick 200000 0 1000; BOX_FORKS_MINUTES=10 run 4060
+grep -q 'new processes' "$TMP/sent" && bad "a one-minute burst was said" || ok "a short burst is not said"
+tick 2000000 0 2000; BOX_FORKS_MINUTES=10 run 4700
+grep -q 'new processes' "$TMP/sent" && ok "a burst sustained ten minutes is said" || bad "sustained: $(cat "$TMP/sent")"
+new; tick 1000 0 0; BOX_BURST_EXEMPT=loop run 5000; tick 200000 0 30000000; BOX_BURST_EXEMPT=loop run 5060
+grep -q 'new processes' "$TMP/sent" && bad "the exempt burst was said" || ok "the compositor's and the bar's bursts are not said"
+python3 - "$ROOT" "$TMP" <<'PY' && ok "a disk that fills within two hours is foreseen" || bad "disk-full-soon"
+import sys, importlib.util, shutil, collections
+spec = importlib.util.spec_from_file_location("bw", sys.argv[1] + "/bin/ward/box-watch.py")
+bw = importlib.util.module_from_spec(spec); spec.loader.exec_module(bw)
+import os
+os.environ.update(BOX_PROC_ROOT=sys.argv[2] + "/proc", BOX_SAMPLE_SECONDS="0", BOX_NOW="10000")
+U = collections.namedtuple("U", "total used free")
+bw.shutil.disk_usage = lambda p: U(0, 0, 40 * bw.GIB)
+red, _ = bw.reading(dict(bw.DEFAULTS, BOX_SAMPLE_SECONDS="0"), {"disks": {"/": [[9000, 80 * bw.GIB]]}})
+assert any(r["key"] == "disk-full-soon:/" for r in red), red
+PY
+
 grep -nE 'os\.kill|killpg|"kill",|signal\.SIG' "$W" >/dev/null && bad "the watch can kill" || ok "nothing in the watch kills"
 exit "$fail"

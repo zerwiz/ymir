@@ -22,7 +22,8 @@ declare -f ymir_home_root >/dev/null 2>&1 && ymir_home_root home 2>/dev/null
 conf="${home:+$home/config/runtime.env}"
 [ -n "$conf" ] && [ -r "$conf" ] && . "$conf"
 PIN="${YMIR_RUNTIME_DIR:-$HOME/ymir-runtime}"
-BRANCH="${YMIR_RUNTIME_BRANCH:-main}"
+. "$(dirname "${BASH_SOURCE[0]}")/../../engine/candidate-lib.sh"
+candidate_branch BRANCH   # the candidate marker, else YMIR_RUNTIME_BRANCH, else main (plan 434)
 
 # Ask git about ANOTHER checkout without the caller's repository in the way. This ward runs
 # inside the pre-push hook, and git exports GIT_DIR (and friends) to a hook: with GIT_DIR set,
@@ -65,7 +66,8 @@ fi
 
 if [ -d "$PIN/.git" ]; then
   cur=$(gother -C "$PIN" rev-parse --abbrev-ref HEAD 2>/dev/null)
-  if [ "$cur" != "$BRANCH" ]; then
+  # a release names its own local branch `main` whatever it was built from (release.sh), so `main` is right there
+  if [ "$cur" != "$BRANCH" ] && ! { [ -L "$PIN" ] && [ "$cur" = main ]; }; then
     printf 'runtime-pinned-guard[1]{finding,detail}:\n  "the pinned runtime is off its branch","%s stands on %s, not %s"\n' "$PIN" "${cur:-unknown}" "$BRANCH"
     printf 'help: git -C %s checkout %s (or run bin/engine/runtime-deploy.sh)\n' "$PIN" "$BRANCH" >&2
     exit 1

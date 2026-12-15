@@ -316,6 +316,10 @@ cmd_new() {
     printf '\n**Citations:** plan 42 (\`%s\`), the errand book Part III-b (incl. the handoff minimum), Part II-c (per-machine), Part II-e (the mill).\n' "${PLAN42_REF:-svartalfaheim/whynotproductions/projects/ymir/plans/42-federation-single-heart.md}"
   } > "$plan"
   printf '\n\n**Your planning document:** `data/%s/plan.md` — read it before you touch a command.\n' "$id" >> "$brief" 2>/dev/null || true
+  # a held machine sends this brief elsewhere, where data/<id>/ does not exist: the plan travels inside it
+  { printf '\nIts text follows. With no `data/%s/` on your machine you were placed from another: read the plan here,\n' "$id"
+    printf 'and report and ask through your sender instead of the files under `data/` and `state/`.\n\n'
+    cat "$plan"; } >> "$brief" 2>/dev/null || true
 
   # 2) the task record (so relaunch + the tracker know it, pre-spawn)
   meta_write "$id" "id=$id" "kind=$KIND" "mode=${MODE:-scout}" "wave=$WAVE" \
@@ -345,7 +349,20 @@ cmd_new() {
     # one space); tmux is the verified fallback (the herdr skill's first law)
     seat_args=(--space)
     [ -n "$FIGURE" ] && seat_args+=(--role "${FIGURE%-scout}")
-    "$SCRIPT_DIR/eindri-start.sh" "$DATA/$id/brief.md" "${seat_args[@]}" 2>/dev/null       && echo "seated $id → herdr space (log $DATA/$id/arm.log)"       || echo "note: eindri-start could not seat $id (no herdr? tmux fallback?) — loop holds at the ledger" >&2
+    # a held machine places the errand elsewhere and still exits 0 (bin/agents/eindri-place.sh): say which happened
+    local seat_out seat_rc=0 placed
+    seat_out="$("$SCRIPT_DIR/eindri-start.sh" "$DATA/$id/brief.md" "${seat_args[@]}" 2>/dev/null)" || seat_rc=$?
+    [ -z "$seat_out" ] || printf '%s\n' "$seat_out"
+    placed="$(printf '%s\n' "$seat_out" | sed -n 's/^eindri-place: .* placed on \([^ ]*\) .*/\1/p' | tail -1)"
+    if [ "$seat_rc" = 3 ]; then
+      echo "note: $id waits — no machine has room — loop holds at the ledger" >&2
+    elif [ "$seat_rc" != 0 ]; then
+      echo "note: eindri-start could not seat $id (no herdr? tmux fallback?) — loop holds at the ledger" >&2
+    elif [ -n "$placed" ]; then
+      echo "placed $id on $placed — not seated here (its worker reports to the sender)"
+    else
+      echo "seated $id → herdr space (log $DATA/$id/arm.log)"
+    fi
   elif [ -x "$SCRIPT_DIR/einherjar-spawn.sh" ]; then
     local sp=()
     [ "$SCOUT" = 1 ] && sp+=(--scout) || sp+=(--mode "$MODE")

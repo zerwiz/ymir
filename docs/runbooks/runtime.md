@@ -26,6 +26,22 @@ bin/gates/guards/runtime-pinned-guard.sh check
 each unit **by its own state**: a long-running service must be `active/running`, and a `oneshot` that exits 0 is
 `inactive/dead` — correct, not a failure.
 
+## The candidate marker
+
+While a RULES/59 candidate waits to merge, a marked machine stays on it through every update and every Eir mend.
+The branch is chosen in this order: the marker, then `YMIR_RUNTIME_BRANCH`, then `main`.
+
+```bash
+bin/forge/gather.sh <errands> --candidate --plan <n>     # push the candidate, no PR, and mark this machine
+bin/engine/runtime-candidate.sh enrol <branch>           # mark another machine, then run runtime-deploy.sh
+bin/engine/runtime-candidate.sh show                     # what the pin follows, and why
+bin/engine/runtime-candidate.sh clear                    # leave the candidate by hand
+```
+
+The marker is `state/runtime-candidate` in the home, one per machine and never committed. The merge clears it. If no
+merge door told a machine, its next update finds the merge and clears it. A marker older than 7 days, or whose branch
+is gone from origin, pages with the command to clear it.
+
 ## Configuration
 
 `$YMIR_HOME/config/runtime.env`:
@@ -55,3 +71,5 @@ untrusted code*; version discipline is a checkout problem. See `RULES/02` §7 an
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-15** — plan 434 (errand candidate marker): added *The candidate marker*. Why: scheduled updates moved
+  machines off the RULES/59 candidate. Source: plan 434.

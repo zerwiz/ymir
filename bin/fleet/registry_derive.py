@@ -45,9 +45,9 @@ def rail_key(root, models_doc):
     if not vault:
         return ""
     vault = vault[len("hodd/"):] if vault.startswith("hodd/") else vault
-    r = subprocess.run(["bash", os.path.join(root, "bin/vault/hodd.sh"), "get", vault, name],
-                       capture_output=True, text=True)
-    return r.stdout.strip() if r.returncode == 0 else ""
+    sys.path.insert(0, os.path.join(root, "bin", "vault"))
+    import hodd_read
+    return hodd_read.read_key(name, vault).strip()
 
 
 def ssh_command(root):

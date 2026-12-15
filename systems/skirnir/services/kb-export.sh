@@ -124,12 +124,10 @@ for token in ("Hnitbjörg", "age.key", "platform.env.age", "runes_audit.md", "ka
     canaries.add(token)
 env = os.path.join(os.environ.get("HOME_DIR_Q", ""), "hodd", "secrets", "platform.env")
 try:
-    out = subprocess.run(["bash", os.path.join(os.environ.get("ROOT_DIR", ""), "bin", "vault", "hodd.sh"),
-                          "emit", "secrets/platform.env"], capture_output=True, text=True, timeout=30).stdout
-    for line in out.splitlines():
-        m = re.match(r"^export ([A-Z_]+)=", line)
-        if m:
-            canaries.add(m.group(1))
+    sys.path.insert(0, os.path.join(os.environ.get("ROOT_DIR", ""), "bin", "vault"))
+    import hodd_read
+    canaries.update(k for k in hodd_read.read_env(door=os.path.join(os.environ.get("ROOT_DIR", ""), "bin", "vault", "hodd.sh"), timeout=30)
+                    if re.fullmatch(r"[A-Z_]+", k))
 except Exception:
     pass
 # A canary must be DISTINCTIVE, or the wall mutes him on ordinary prose. Measured 2026-10-22: the

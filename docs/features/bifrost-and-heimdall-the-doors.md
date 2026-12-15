@@ -28,7 +28,7 @@ Provider is the operator's choice (`YMIR_MODEL_PROVIDER`): `chain`, `opencode-go
 `local-rail` (the local llama.cpp rail on `:8080`), `openrouter` (needs a key), or
 `openai-compatible`. With nothing named the bridge decides by what is actually here: the **chain**
 when the home carries `config/model-chain.json`; else `opencode-go` when a key is readable — through
-the env file, the vault (`bin/vault/hodd.sh emit secrets/platform.env`) or pi's `auth.json` — and
+the env file, the vault (`bin/vault/hodd.sh`) or pi's `auth.json` — and
 otherwise the local rail. Only llama.cpp is a local road: LM Studio and ollama are not providers.
 
 **The chain** is the fallback for every hosted service, in one place. Its steps (a hosted model,
@@ -87,3 +87,4 @@ One key published to your GitHub opens every warded computer; the ward refreshes
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
 - **2026-11-21** — the chain: one door carries the fallback for every hosted service (a hosted model, the
   fleet's llama.cpp rails, a second hosted model); LM Studio is no longer a provider.
+- **2026-12-14** — kvasir (secrets-door-no-print, P-0105): the secrets door prints no value; the old `emit` to stdout commands here were replaced. Source: the errand brief and its pull request.

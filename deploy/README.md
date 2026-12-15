@@ -112,7 +112,7 @@ Volume=%h/Documents/Ymir:%h/Documents/Ymir:Z
 Tmpfs=%h/Documents/Ymir/hodd/secrets:size=1m,ro
 ```
 
-**What it costs, plainly.** Inside the container `bin/vault/hodd.sh emit` can no longer decrypt.
+**What it costs, plainly.** Inside the container `bin/vault/hodd.sh` can no longer decrypt.
 That is the point, and it has one consequence to plan for: a service that needs a vault value
 *inside* the container takes it from `ymir.env` — the `EnvironmentFile` above, mode 0600, written
 by the operator's own hand. The sealed vault stays on the host, where its key already lives. The
@@ -141,3 +141,4 @@ every layer here is updated in the same change.
   tmpfs over `hodd/secrets`, both sides of every mount are `%h` (the undefined `$HOME_SEAT` is
   gone), and a gate holds the pair together. the reviewer's item 5 of the 12 November review.
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-14** — kvasir (secrets-door-no-print, P-0105): the secrets door prints no value; the old `emit` to stdout commands here were replaced. Source: the errand brief and its pull request.

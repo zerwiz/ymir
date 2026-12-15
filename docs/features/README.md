@@ -24,6 +24,11 @@ its page here in the same change (see `AGENTS.md` → *Feature how-tos*).
 - A second forge — pull requests on Forgejo, chosen by the repository's remote:
   [a-second-forge.md](a-second-forge.md)
 
+**Built 2026-12-14:**
+
+- The power-cap door — a machine's CPU power limit set from the home, watched by Eir, named by the governor when the box is hot:
+  [the-power-cap-door.md](the-power-cap-door.md)
+
 **Built 2026-12-12:**
 
 - Local CI — private pull requests get a free `local-ci` commit status from the heart, and the seal counts it:
@@ -136,3 +141,4 @@ The private home has one writer, the heart; every other machine keeps a backup: 
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
 - **2026-12-12** — an Eindri: added *Local CI* under *Built 2026-12-12*.
+- **2026-12-14** — an Eindri (`sindri-finish-the-governor-powe-44e56cf7`): added *The power-cap door* under *Built 2026-12-14*.

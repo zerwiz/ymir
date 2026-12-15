@@ -11,7 +11,7 @@
 #   bin/notify/send.sh --source <errand|garmr|snotra|cron|people|trello|ward|engine> \
 #       --severity INFO|MEDIUM|HIGH|CRITICAL --message "one line" \
 #       [--key <stable-id>] [--record <id>] [--target <kind>:<value>] [--ask] [--done] [--dry-run] [--print-line] [--no-telegram] \
-#       [--button "<emoji> <label>|<prompt>" …] [--buttons "<CML payload>"]
+#       [--button "<emoji> <label>|<prompt>" …] [--buttons "<CML payload>"] [--tier page|digest|off]
 #
 #   bin/notify/send.sh --answered <alert-id> [--on <machine>]       an agent answered: the raw post is not needed
 #   bin/notify/send.sh --silence <group> [--hours 24] [--on <machine>]   no line from this group for a while
@@ -55,10 +55,19 @@
 # not deliver bot messages to bots — so the chat showed the line and no agent was engaged. And the arm leg only
 # wrote to THIS machine's queue, so a dev machine's alert woke a dev machine's arm, dead for three hours.
 #
-# Dedupe and collapse live HERE, once: one line per (source, class, machine) per hour — CRITICAL too — and
-# the next line carries the count of the repeats it stood for. The group key never carries a changing number:
+# THE TIER (plan 430, 2026-12-15). Every line is `page`, `digest` or `off` by the home's config/alarm-tiers.yaml
+# (bin/notify/tiers.py; `--tier` overrides it). Only a page wakes: the arm's queue, the owner road, the pocket and
+# the chat. A digest or off line is recorded and written to state/alarms/digest-<date>.jsonl, which
+# bin/notify/digest.sh folds into one wake a day; a digest line keeps its desktop toast, outside quiet hours.
+# A question for the operator (--ask) reaches the chat in every tier. A page past eight an hour from one source and class
+# waits in the digest (CRITICAL and verdicts never do); the "more than N events" line is gone.
+#
+# Dedupe lives HERE, once: one line per (source, class, machine) per hour (a tier rule may widen the window) —
+# CRITICAL too — and the next line carries the count of the repeats it stood for. The group key never carries a changing number:
 # a stamp segment in --key (an hour, a date) and the digits of an auto-keyed message are folded away, because
 # a key that changes every hour is not a key (the hound said the same thing 36 times in 9 hours).
+# A source past eight lines in an hour gets ONE collapse line that hour. Every later event of that hour is
+# `collapsed`: counted and written to Runes, said nowhere. The next line from that source carries the count.
 #
 # Env (Rule 07 — one documented default each):
 #   YMIR_NOTIFY_HOUR           the hour quiet hours are judged by, 00-23 (default: the current hour, `date +%H`)
@@ -85,7 +94,7 @@ ymir_home_root HOME_R 2>/dev/null || true
 [ -n "${HOME_R:-}" ] || { printf 'error: the home is unresolved\n' >&2; exit 1; }
 
 SOURCE=""; SEVERITY="MEDIUM"; MESSAGE=""; KEY=""; RECORD=""; TARGET=""; ASK=0; DONE=0; DRY=0; NO_TG=0; PRINT_LINE=0
-BUTTONS_CML=""; BUTTON_SPECS=()
+BUTTONS_CML=""; BUTTON_SPECS=(); TIER=""
 MODE="send"; MODE_ARG=""; ON=""; HOURS=24; FAMILY=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -94,6 +103,7 @@ while [ $# -gt 0 ]; do
     --message) MESSAGE="${2:-}"; shift 2 ;;
     --key) KEY="${2:-}"; shift 2 ;;
     --family) FAMILY="${2:-}"; shift 2 ;;
+    --tier) TIER="${2:-}"; shift 2 ;;
     --record) RECORD="${2:-}"; shift 2 ;;
     --target) TARGET="${2:-}"; shift 2 ;;
     --button) BUTTON_SPECS+=("${2:-}"); shift 2 ;;
@@ -159,7 +169,8 @@ tg_post() {  # <text> <markup-or-empty> <who-label>
        fi ;;
   esac
   if [ "${YMIR_NOTIFY_VAULT:-1}" = 1 ]; then
-    eval "$(bash "$ROOT/bin/vault/hodd.sh" emit secrets/platform.env 2>/dev/null | grep -E '^export (TELEGRAM|SKIRNIR_TELEGRAM)_(BOT_TOKEN|OWNER_ID|ALERT_CHAT)=')"
+    . "$ROOT/bin/vault/hodd-lib.sh"
+    hodd_load secrets/platform.env {TELEGRAM,SKIRNIR_TELEGRAM}_{BOT_TOKEN,OWNER_ID,ALERT_CHAT} 2>/dev/null
   fi
   # the alarm room is NOT the conversation: a dedicated chat if one is configured,
   # posted by the assistant's own bot (the one that is an admin there).
@@ -257,6 +268,7 @@ esac
 [ -n "$SOURCE" ] || { printf 'error: --source is required\nhelp: errand | garmr | snotra | cron | people | trello | ward | engine\n' >&2; exit 2; }
 [ -n "$MESSAGE" ] || { printf 'error: --message is required\n' >&2; exit 2; }
 case "$SEVERITY" in INFO|MEDIUM|HIGH|CRITICAL) ;; *) printf 'error: severity must be INFO|MEDIUM|HIGH|CRITICAL\n' >&2; exit 2 ;; esac
+case "$TIER" in ""|page|digest|off) ;; *) printf 'error: --tier must be page|digest|off\n' >&2; exit 2 ;; esac
 # EVERY NOTIFICATION OPENS ITS APP: a target that can never open (a placeholder address, an unknown
 # kind, an empty value) is refused here, at send time, before a line is written anywhere. A line that
 # names none opens the app it came from when the source is a hall page of its own (snotra, mail, cron …);
@@ -323,10 +335,19 @@ if declare -f hoard_state_dir >/dev/null 2>&1; then hoard_state_dir _wq_sd && [ 
 # swallow the page it was holding.
 [ "$DRY" = 0 ] && flush_due
 
-# ── dedupe + collapse, decided once ────────────────────────────────────────────
+# ── the tier: who is woken (plan 430) ──────────────────────────────────────────
+TIER_RULE="named by the sender"; WINDOW_H=1
+if [ -z "$TIER" ]; then
+  IFS=$'\t' read -r TIER TIER_RULE WINDOW_H < <(YMIR_ALARM_HOME="$HOME_R" python3 "$SCRIPT_DIR/tiers.py" \
+    "$SOURCE" "$SEVERITY" "$KEY" "$MESSAGE" "$HOST_TAG")
+  # no answer at all: a serious line is never swallowed
+  [ -n "$TIER" ] || case "$SEVERITY" in HIGH|CRITICAL) TIER=page ;; *) TIER=digest ;; esac
+fi
+
+# ── dedupe, decided once ───────────────────────────────────────────────────────
 # Prints: verdict <TAB> group <TAB> repeats-since-the-last-line
-IFS=$'\t' read -r DECISION GROUP REPEATS < <(SEVERITY="$SEVERITY" SOURCE="$SOURCE" KEY="$KEY" MESSAGE="$MESSAGE" \
-  HOST_TAG="$HOST_TAG" STATE_FILE="$STATE_FILE" DRY="$DRY" FAMILY="$FAMILY" python3 - <<'PY'
+IFS=$'\t' read -r DECISION GROUP REPEATS HELD < <(SEVERITY="$SEVERITY" SOURCE="$SOURCE" KEY="$KEY" MESSAGE="$MESSAGE" \
+  HOST_TAG="$HOST_TAG" STATE_FILE="$STATE_FILE" DRY="$DRY" FAMILY="$FAMILY" TIER="$TIER" TIER_RULE="$TIER_RULE" WINDOW_H="${WINDOW_H:-1}" python3 - <<'PY'
 import hashlib, json, os, re, time
 state_file = os.environ["STATE_FILE"]
 import fcntl  # the same lock the silence verb holds: read, decide and replace as one step (P-0069)
@@ -367,47 +388,57 @@ else:
                     flags=re.IGNORECASE)
     group = source + ":" + hashlib.sha256(f"{source}|{folded}".encode()).hexdigest()[:16]
 group = f"{host}/{group}"
+flood = f"{source}/{os.environ.get('TIER_RULE', '')}"  # eight an hour per source and class, so one class cannot bury another
 seen = {k: v for k, v in (state.get("seen") or {}).items() if now - float(v) < 7 * 86400}
 counts = {k: [t for t in v if now - float(t) < 3600] for k, v in (state.get("counts") or {}).items()}
 repeats = {k: int(v) for k, v in (state.get("repeats") or {}).items() if k in seen}
 silenced = {k: v for k, v in (state.get("silenced") or {}).items() if float(v) > now}
 verdict = "send"
+# THE COLLAPSE LINE HAS A GROUP OF ITS OWN (2026-12-15). Every event past the eighth used to print it, because
+# it was deduped by the event's group and each event has its own: about 60 wakes in five minutes.
+summary = f"{host}/{source}:collapse"
+summary_open = summary in seen and now - float(seen[summary]) < 3600
 # A FAMILY is silenced as one (P-0077): a watcher that keys each notice by what it is about would otherwise
 # start a new group with every notice, and silencing one would never stop the next.
 family = os.environ.get("FAMILY") or ""
 if group in silenced or (family and f"{host}/{family}" in silenced):
     verdict = "silenced"
-elif group in seen and now - float(seen[group]) < 3600:
+elif group in seen and now - float(seen[group]) < 3600 * float(os.environ.get("WINDOW_H") or 1):
     # One line per group per hour — CRITICAL included. The hound's CRITICAL used to skip this test
     # entirely, which is how one silent watcher said the same line every 15 minutes for 9 hours.
     verdict = "duplicate"
-elif severity != "CRITICAL" and not is_record and len(counts.get(source, [])) >= 8:
+elif os.environ["TIER"] == "page" and severity != "CRITICAL" and not is_record and len(counts.get(flood, [])) >= 8:
     verdict = "collapse"
 n = repeats.get(group, 0)
+# what the last collapse line's hour swallowed, carried by the first line after it
+held = repeats.get(summary, 0) if verdict == "send" and not summary_open else 0
 if os.environ.get("DRY") != "1":
-    if verdict in ("duplicate", "silenced"):
+    if verdict in ("duplicate", "silenced", "collapsed"):
         repeats[group] = n + 1
     else:
         seen[group] = now
         repeats[group] = 0
-        counts.setdefault(source, []).append(now)
+        if os.environ["TIER"] == "page":  # only what woke someone spends the hour's eight
+            counts.setdefault(flood, []).append(now)
     state.update(seen=seen, counts=counts, repeats=repeats, silenced=silenced)
     with open(state_file + ".tmp", "w") as out:
         json.dump(state, out)
     os.replace(state_file + ".tmp", state_file)
-print(f"{verdict}\t{group}\t{n}")
+print(f"{verdict}\t{group}\t{n}\t{held}")
 PY
 )
-DECISION="${DECISION:-send}"; GROUP="${GROUP:-}"; REPEATS="${REPEATS:-0}"
+DECISION="${DECISION:-send}"; GROUP="${GROUP:-}"; REPEATS="${REPEATS:-0}"; HELD="${HELD:-0}"
 
+# A ninth page in an hour from one source waits in the digest with its own words: nothing is replaced by a count.
 if [ "$DECISION" = "collapse" ]; then
-  MESSAGE="more than 8 ${SOURCE} events this hour — see the record"
-  LINE="[${HOST_TAG} · ${SOURCE}/${SEVERITY}] ${MESSAGE}"
-  DECISION="send"
+  TIER=digest; TIER_RULE="over eight pages an hour"; DECISION="send"
 fi
 # The line that ends an hour of silence carries the count of what it stood for.
 if [ "$DECISION" = "send" ] && [ "${REPEATS:-0}" -gt 0 ] 2>/dev/null; then
   LINE="$LINE (repeated ${REPEATS}× since the last line)"
+fi
+if [ "$DECISION" = "send" ] && [ "${HELD:-0}" -gt 0 ] 2>/dev/null; then
+  LINE="$LINE (${HELD}× more ${SOURCE} events were collapsed — see the record)"
 fi
 
 SAID_RUNE=0; SAID_ARM=0; SAID_DESKTOP=0; SAID_PHONE=0; SAID_OWNER=0; OWNER_TO="-"; ALERT_ID="-"; TG_STATE=0
@@ -424,9 +455,24 @@ if [ "$DRY" = 0 ] && [ "$DECISION" = "send" ] && [ -z "$MARKUP" ] && [ -f "$HOME
   exit 0
 fi
 
+# ── the day's ledger of alarms: every line, what tier it took and whether it was said ──
+SAID_DIGEST=0
+if [ "$DRY" = 0 ]; then
+  SOURCE="$SOURCE" SEVERITY="$SEVERITY" MESSAGE="$MESSAGE" GROUP="$GROUP" TIER="$TIER" RULE="$TIER_RULE" \
+  DECISION="$DECISION" HOST_TAG="$HOST_TAG" DIR="$HOME_R/state/alarms" python3 - <<'PY' && SAID_DIGEST=1
+import json, os, time
+e = os.environ
+os.makedirs(e["DIR"], exist_ok=True)
+row = {"ts": int(time.time()), "host": e["HOST_TAG"], "source": e["SOURCE"], "severity": e["SEVERITY"],
+       "tier": e["TIER"], "rule": e["RULE"], "decision": e["DECISION"], "group": e["GROUP"], "message": e["MESSAGE"][:500]}
+with open(os.path.join(e["DIR"], time.strftime("digest-%Y-%m-%d.jsonl")), "a", encoding="utf-8") as out:
+    out.write(json.dumps(row, ensure_ascii=False) + "\n")
+PY
+fi
+
 # ── Runes: always, even for a suppressed message (the record is not delivery) ──
 if [ "$DRY" = 0 ]; then
-  if [ "$DECISION" = "duplicate" ] || [ "$DECISION" = "silenced" ]; then
+  if [ "$DECISION" = "duplicate" ] || [ "$DECISION" = "silenced" ] || [ "$DECISION" = "collapsed" ]; then
     bash "$ROOT/bin/records/runes-append.sh" "$SOURCE" notify \
       --message "suppressed ($DECISION ${GROUP}): ${MESSAGE}" >/dev/null 2>&1 && SAID_RUNE=1
   else
@@ -496,13 +542,14 @@ if [ "$DECISION" = "send" ]; then
 
   # ── the owner: HIGH+, as a turn of the agent that can act ───────────────────
   if { [ "$SEVERITY" = "HIGH" ] || [ "$SEVERITY" = "CRITICAL" ]; } && [ "$ASK" = 0 ] && [ "$DRY" = 0 ] \
+     && [ "$TIER" = page ] \
      && [ "${YMIR_NOTIFY_INNER:-0}" != 1 ] && [ "${YMIR_NOTIFY_OWNER_ROAD:-1}" = 1 ]; then
     owner_road && SAID_OWNER=1
   fi
 
   # ── the arm: a wake the live session drains ─────────────────────────────────
   # Not twice: when the owner road already handed this line to THIS machine's arm, that was the wake.
-  if [ "$SEVERITY" != "INFO" ] && [ "$DRY" = 0 ] && [ "$OWNER_TO" != "$ME" ]; then
+  if [ "$TIER" = page ] && [ "$SEVERITY" != "INFO" ] && [ "$DRY" = 0 ] && [ "$OWNER_TO" != "$ME" ]; then
     printf '%s notify %s %s %s%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$SOURCE" "$SEVERITY" "$MESSAGE" \
       "${RECORD:+ (record $RECORD)}" >> "$WAKE_QUEUE" 2>/dev/null && SAID_ARM=1
   fi
@@ -529,11 +576,12 @@ INNER
   # on PR 1030: removing the MEDIUM leg silently took three callers' desktop road).
   WHY=""
   if [ "$ASK" = 1 ]; then WHY="Needs your answer"
+  elif [ "$TIER" != page ]; then [ "$DONE" = 1 ] && WHY="Done"
   elif [ "$SEVERITY" = "HIGH" ] || [ "$SEVERITY" = "CRITICAL" ]; then WHY="Needs you"
   elif [ "$DONE" = 1 ]; then WHY="Done"
   fi
-  if [ "$SEVERITY" != "INFO" ] && [ "$DRY" = 0 ]; then
-    if [ "$QUIET" = 1 ] && [ "$SEVERITY" = "MEDIUM" ]; then
+  if [ "$SEVERITY" != "INFO" ] && [ "$DRY" = 0 ] && { [ "$TIER" != off ] || [ "$ASK" = 1 ]; }; then
+    if [ "$QUIET" = 1 ] && { [ "$SEVERITY" = "MEDIUM" ] || [ "$TIER" != page ]; } && [ "$ASK" = 0 ]; then
       :
     else
       TITLE="${WHY:+$WHY: }$MESSAGE"
@@ -548,7 +596,7 @@ INNER
   fi
 
   # ── the pocket: HIGH+ (notify.py owns the ladder and its own quiet hours) ──
-  if [ "$SEVERITY" = "HIGH" ] || [ "$SEVERITY" = "CRITICAL" ]; then
+  if { [ "$SEVERITY" = "HIGH" ] || [ "$SEVERITY" = "CRITICAL" ]; } && { [ "$TIER" = page ] || [ "$ASK" = 1 ]; }; then
     if [ "$DRY" = 0 ]; then
       GARMR_STATE_DIR="$HOME_R/state/garmr" python3 "$ROOT/bin/ward/garmr/notify.py" \
         --severity "$SEVERITY" --line "$MESSAGE" >/dev/null 2>&1 && SAID_PHONE=1
@@ -556,7 +604,7 @@ INNER
   fi
 
   # ── telegram: HIGH+ or --ask, and it works with NO session (Bot API) ───────
-  if [ "$NO_TG" = 0 ] && { [ "$SEVERITY" = "HIGH" ] || [ "$SEVERITY" = "CRITICAL" ] || [ "$ASK" = 1 ]; }; then
+  if [ "$NO_TG" = 0 ] && { [ "$ASK" = 1 ] || { [ "$TIER" = page ] && { [ "$SEVERITY" = "HIGH" ] || [ "$SEVERITY" = "CRITICAL" ]; }; }; }; then
     if [ "$QUIET" = 1 ] && [ "$SEVERITY" = "MEDIUM" ] && [ "$ASK" = 0 ]; then
       :
     elif [ "$DRY" = 0 ]; then
@@ -573,6 +621,7 @@ fi
 printf 'notify[1]{decision,source,severity,rune,arm,desktop,pocket,telegram}:\n'
 printf '  "%s","%s","%s","%s","%s","%s","%s","%s"\n' \
   "$DECISION" "$SOURCE" "$SEVERITY" "$SAID_RUNE" "$SAID_ARM" "$SAID_DESKTOP" "$SAID_PHONE" "$TG_STATE"
+printf 'tier[1]{tier,rule}:\n  "%s","%s"\n' "$TIER" "$TIER_RULE"
 printf 'owner[1]{alert,handed_to,group,repeats}:\n'
 printf '  "%s","%s","%s","%s"\n' "$ALERT_ID" "${OWNER_TO//\"/\'}" "$GROUP" "$REPEATS"
 # The controls are part of the answer: the record says how many buttons the line carried.
@@ -581,9 +630,11 @@ if [ ${#MARKUP_LABELS[@]} -gt 0 ]; then
   for _lbl in "${MARKUP_LABELS[@]}"; do printf '  "%s"\n' "${_lbl//\"/\'}"; done
 fi
 
-# A message nobody heard is a failure — except a deliberate duplicate or silence, which is the point.
-if [ "$DECISION" = "duplicate" ] || [ "$DECISION" = "silenced" ]; then exit 0; fi
+# A message nobody heard is a failure — except a deliberate duplicate, silence or collapse, which is the point.
+if [ "$DECISION" = "duplicate" ] || [ "$DECISION" = "silenced" ] || [ "$DECISION" = "collapsed" ]; then exit 0; fi
 _heard="$SAID_RUNE$SAID_ARM$SAID_DESKTOP$SAID_PHONE$SAID_OWNER"
+# a line that waits for the digest was taken: the digest is its road
+[ "$TIER" != page ] && _heard="$_heard$SAID_DIGEST"
 [ "$TG_STATE" != 0 ] && _heard="${_heard}1"
 if [ "$SEVERITY" != "INFO" ] && [ -z "${_heard//0/}" ] && [ "$DRY" = 0 ]; then
   printf 'notify: NOT DELIVERED — no leg answered\nhelp: bin/notify/send.sh --dry-run to see the policy, then check ymir-say.sh and the vault grant\n' >&2

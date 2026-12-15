@@ -98,9 +98,8 @@ command -v node >/dev/null 2>&1 || { printf 'managandr: unknown — node is not 
 # The grant is a CONFIG input, never a build input: load the vault only if it is
 # there. The reader degrades to a NAMED error when this yields no token.
 if [ -z "${MANAGANDR_NO_VAULT:-}" ] && [ -z "$FIXTURE" ] && [ -z "${MANAGANDR_FIXTURE:-}" ]; then
-  if vault_env="$("$ROOT/bin/vault/hodd.sh" emit secrets/platform.env 2>/dev/null)"; then
-    eval "$vault_env" 2>/dev/null || true
-  fi
+  . "$ROOT/bin/vault/hodd-lib.sh"
+  hodd_load secrets/platform.env 2>/dev/null || true
   # The vault names the Google client GOOGLE_OAUTH_*; the reader asks for
   # MANAGANDR_CLIENT_*. Map the one to the other here (Rule 07: one resolver, no
   # second copy of the secret). Never printed.

@@ -347,6 +347,9 @@ if [ -x "$APPROOT/bin/apps/apps.sh" ]; then
     printf 'apps: every app in its own home is current (bin/apps/apps.sh list)\n'
   else
     printf 'apps: an app did not update — bin/apps/apps.sh update --all names which; Ymir itself is updated\n'
+    # a release build that fails must not be visible only inside this output (plan 430, P-0193)
+    bash "$SCRIPT_DIR/../notify/send.sh" --source engine --severity HIGH --key release-failed:apps \
+      --message "a release build failed during the update: bin/apps/apps.sh update --all did not finish" >/dev/null 2>&1 || true
   fi
 fi
 if [ -n "${NUDGE_IDS# }" ]; then printf 'nudge-eindri-homes: %s\n' "${NUDGE_IDS# }"; else printf 'nudge-eindri-homes: none\n'; fi

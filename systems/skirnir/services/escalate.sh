@@ -58,10 +58,9 @@ FULL="${TEXT}"
 # one DM, through the assistant's own bot
 STATE="$HOME_R/state/assistant"
 mkdir -p "$STATE" 2>/dev/null || true
-TOKEN="$(bash "$ROOT/bin/vault/hodd.sh" emit secrets/platform.env 2>/dev/null \
-  | sed -n 's/^export SKIRNIR_TELEGRAM_BOT_TOKEN=//p' | tr -d "'")"
-OWNER="$(bash "$ROOT/bin/vault/hodd.sh" emit secrets/platform.env 2>/dev/null \
-  | sed -n 's/^export TELEGRAM_OWNER_ID=//p' | tr -d "'")"
+. "$ROOT/bin/vault/hodd-lib.sh"
+hodd_read TOKEN SKIRNIR_TELEGRAM_BOT_TOKEN 2>/dev/null
+hodd_read OWNER TELEGRAM_OWNER_ID 2>/dev/null
 # A handoff that cannot be delivered must SAY so: the caller promises the Allfather "he will come back
 # to you", and that promise is a lie if every road failed. Exit 0 only when at least one road carried it.
 SENT=0
