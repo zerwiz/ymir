@@ -67,6 +67,9 @@ case "$cmd" in
     PROFILE="$(role_profile "${3:-}")" || { printf 'error: no Claude permission profile for role %s\n' "${3:-worker}" >&2; exit 1; }
     exec python3 "$CORE" settings "$PROFILE" "$1" "$2"
     ;;
+  verify)
+    [ $# -eq 1 ] || { printf 'usage: claude-seat.sh verify <settings.json>\n' >&2; exit 2; }
+    exec python3 "$CORE" verify "$1" ;;
   args)
     [ $# -eq 3 ] || [ $# -eq 4 ] || { printf 'usage: claude-seat.sh args <seat-cwd> <model> <out.json> [role]\n' >&2; exit 2; }
     "$0" settings "$1" "$3" "${4:-}" >/dev/null || exit 1

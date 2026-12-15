@@ -97,6 +97,7 @@ class Errand:
     request: str = ""
     kind: str = "ship"
     mode: str = "direct-PR"
+    delivery: str = ""
     yolo: str = "off"
     harness: str = ""
     model: str = ""
@@ -178,6 +179,30 @@ def _sender_for(errand: "Errand", brief_text: str, *, runner: proc.Runner) -> st
     return origin or f"script ymir-engine · arm {node} · {node}"
 
 
+_DELIVERY_MODES = {"report", "branch", "push", "merge"}
+
+
+def _delivery_mode(kind: str, mode: str, delivery: str, brief_text: str, roots: "paths.Roots",
+                   runner: proc.Runner) -> str:
+    """The errand's delivery mode (plan 441): explicit, then scout, then brief words, then the legacy mode."""
+    if delivery in _DELIVERY_MODES:
+        return delivery
+    if kind == "scout":
+        return "report"
+    if mode in ("local-only", "batch"):
+        return "branch"
+    door = roots.root / "bin" / "agents" / "delivery-mode.sh"
+    if door.is_file():
+        res = runner(["bash", str(door), "infer", "-"], input_text=brief_text or "")
+        if proc.ok(res):
+            got = (proc.out(res) or "").strip()
+            if got in _DELIVERY_MODES:
+                return got
+    if mode in ("direct-PR", "no-mistakes"):
+        return "push"
+    return "branch"
+
+
 def _prompt_for(
     roots: paths.Roots,
     errand: Errand,
@@ -234,6 +259,8 @@ def _launch_script(
     launch_cmd: str,
     *,
     lock: str = "",
+    delivery: str = "",
+    smith_bin: str = "",
 ) -> Path:
     state = roots.state
     state.mkdir(parents=True, exist_ok=True)
@@ -243,9 +270,20 @@ def _launch_script(
         inner = f"exec {proc.shell_quote(lock)} bash -c {proc.shell_quote(launch_cmd)}"
     elif not launch_cmd.startswith("exec "):
         inner = f"exec {launch_cmd}"
+    env_lines = ""
+    if delivery or smith_bin:
+        parts = []
+        if delivery:
+            parts += [f"YMIR_ERRAND_ID={proc.shell_quote(seat_id)}",
+                      f"YMIR_SMITH={proc.shell_quote(seat_id)}",
+                      f"YMIR_DELIVERY_MODE={proc.shell_quote(delivery)}"]
+        if smith_bin:
+            parts.append(f"PATH={proc.shell_quote(smith_bin)}:$PATH")
+        env_lines = "export " + " ".join(parts) + "\n"
     script.write_text(
         "#!/usr/bin/env bash\nset -eu\n"
         f"cd {proc.shell_quote(str(launch_cwd))}\n"
+        f"{env_lines}"
         f"{inner}\n",
         encoding="utf-8",
     )
@@ -581,6 +619,18 @@ def seat(
         tree = worktree_mod.ensure(seat_id, project, paths.project_wt_root(project, environ), runner=runner)
     except Exception as exc:  # noqa: BLE001 - the caller must see the plain why
         raise EngineRefusal(str(exc), "check the project worktree and the .yggdrasil root") from exc
+    # HOOKS SEATED AT SEAT TIME (plan 441): the worktree and the project checkout carry gates before the
+    # worker exists. A checkout that ships no .githooks gets Ymir's worker hooks in its worktree config.
+    hooks_door = roots.root / "bin" / "gates" / "hooks-seated.sh"
+    if hooks_door.is_file():
+        hs = runner(["bash", str(hooks_door), "--seat", str(tree.path), "--ymir", str(roots.root)])
+        if proc.ok(hs):
+            hc = runner(["bash", str(hooks_door), "--check", str(tree.path)])
+            if not proc.ok(hc):
+                raise EngineRefusal(
+                    "hooks-seated: the errand worktree has no gates seated — refusing to seat a worker",
+                    "run bin/gates/hooks-seated.sh --seat " + str(tree.path),
+                )
     # Plan 339.4: the road that made a worktree records it (owner + errand) so the reaper
     # (bin/forge/worktree-reap.py) removes it when the errand closes. One ledger, one writer —
     # the engine asks the same door the shell roads ask. Best effort: never a refusal.
@@ -660,6 +710,7 @@ def seat(
         except (ImportError, OSError, ValueError, TimeoutError):
             pass
     factory_fields: dict[str, str] = {}
+    delivery = _delivery_mode(errand.kind, errand.mode, errand.delivery, brief_text, roots, runner)
     if errand.factory:
         launch_cmd, factory_fields = factory_mod.prepare(
             roots, seat_id=seat_id, worktree=tree.path, brief=brief_text, model=selection.model,
@@ -669,7 +720,10 @@ def seat(
         launch_cmd = harness.build_launch_command(
             selection, str(prompt_path), launch_cwd=pins_root, runner=runner, seat_cwd=tree.path, errand_id=seat_id
         )
-    script = _launch_script(roots, seat_id, tree.path, launch_cmd, lock=errand.lock)
+    script = _launch_script(
+        roots, seat_id, tree.path, launch_cmd, lock=errand.lock, delivery=delivery,
+        smith_bin=str(roots.root / "bin" / "forge" / "smith-bin"),
+    )
     pane_cmd = f"bash {proc.shell_quote(str(script))}"
 
     seat_state_dir = Path(
@@ -735,6 +789,7 @@ def seat(
     if errand.kind == "ship":
         record["mode"] = errand.mode
         record["yolo"] = errand.yolo
+    record["delivery"] = delivery
     record.update(
         {
             "harness": selection.name,

@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# worker-hooks/pre-push — enforce the errand's delivery mode and the registry's remote owner, then the repo hook.
+set -u
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+YMIR_ROOT="$(cd "$SELF_DIR/../../.." && pwd)"
+tmp="$(mktemp)"; trap 'rm -f "$tmp"' EXIT
+cat >"$tmp"
+if [ -x "$YMIR_ROOT/bin/agents/delivery-mode.sh" ]; then
+  bash "$YMIR_ROOT/bin/agents/delivery-mode.sh" check-push-hook "${1:-origin}" "${2:-}" <"$tmp" || exit 1
+fi
+if [ -x "$YMIR_ROOT/bin/gates/guards/maker-guard.sh" ]; then
+  bash "$YMIR_ROOT/bin/gates/guards/maker-guard.sh" push <"$tmp" || exit 1
+fi
+repo="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+for cand in "$repo/.githooks/pre-push" "${common:+$common/hooks/pre-push}"; do
+  [ -n "${cand:-}" ] && [ -x "$cand" ] || continue
+  [ "$(readlink -f "$cand" 2>/dev/null)" = "$(readlink -f "$SELF_DIR/pre-push" 2>/dev/null)" ] && continue
+  "$cand" "$@" <"$tmp"
+  exit $?
+done
+exit 0

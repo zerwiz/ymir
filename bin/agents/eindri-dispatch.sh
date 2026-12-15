@@ -154,7 +154,7 @@ spawn_args() { # id repo scout-ish...
 }
 
 cmd_new() {
-  local REPLY_TO= id repo KIND=ship MODE= SCOUT=0 WAVE= TITLE= SCOPE= DONE= HARNESS= BACKEND= SEAT= NO_SEAT= FIGURE= SKILLS= DRY=0
+  local REPLY_TO= id repo KIND=ship MODE= SCOUT=0 WAVE= TITLE= SCOPE= DONE= HARNESS= BACKEND= SEAT= NO_SEAT= FIGURE= SKILLS= DRY=0 DELIVERY=
   local POS=()
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -218,9 +218,10 @@ cmd_new() {
     exit 2
   fi
 
-  if [ "$SCOUT" = 1 ]; then KIND=scout; else
+  if [ "$SCOUT" = 1 ]; then KIND=scout; DELIVERY=report; else
     [ -n "$MODE" ] || MODE=local-only
     case "$MODE" in direct-PR|local-only|no-mistakes|batch) ;; *) echo "error: bad --mode $MODE" >&2; exit 2 ;; esac
+    DELIVERY="$(bash "$SCRIPT_DIR/delivery-mode.sh" canonical "$MODE" 2>/dev/null | tr -d '\n')"
   fi
   [ -n "$WAVE" ] || WAVE="A"
 
@@ -322,7 +323,7 @@ cmd_new() {
     cat "$plan"; } >> "$brief" 2>/dev/null || true
 
   # 2) the task record (so relaunch + the tracker know it, pre-spawn)
-  meta_write "$id" "id=$id" "kind=$KIND" "mode=${MODE:-scout}" "wave=$WAVE" \
+  meta_write "$id" "id=$id" "kind=$KIND" "mode=${MODE:-scout}" "delivery=${DELIVERY:-report}" "wave=$WAVE" \
     "title=$TITLE" "scope=$SCOPE" "done=$DONE" "status=open" \
     "figure=$FIGURE" "skills=$SKILLS" "seat=$SEAT" "craft=${FIGURE:-}-${SKILLS:-}" \
     "project=${repo:-$ROOT}" "created=$(date -u +%Y-%m-%dT%H:%M:%SZ)"

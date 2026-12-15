@@ -144,6 +144,12 @@ if [ "$n_parked" -gt 0 ]; then
 fi
 
 # ── 0. the cheap refusals, first ──────────────────────────────────────────────────────────
+# THE ERRAND'S DELIVERY MODE AND ITS REMOTE OWNER (plan 441, P-0175) come first: a report-only worker
+# never pushes, and a worker pushes only to a repository the operator's project registry claims.
+if [ -x bin/agents/delivery-mode.sh ]; then
+  stage delivery-guard bash bin/agents/delivery-mode.sh check-push-hook "${1:-origin}" "${2:-}" <"$refs" \
+    || refuse "pre-push: the errand's delivery mode or the remote owner refused this push"
+fi
 # branch-guard is first and unconditional: Rule 08 is not a matter of taste. branch-current
 # used to run LAST, so a stale base was refused only after every ward had spent its time —
 # one of the four that bit on 2026-11-20. It is a 0.05 s look at refs already on disk.

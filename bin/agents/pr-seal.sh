@@ -532,10 +532,11 @@ PY
     # that errand. A branch name alone is forgeable (git symbolic-ref); these are still script checks.
     local _wt _top _here _me="${YMIR_ERRAND_ID:-}"
     case "${BROKK_MACHINE_STATE_DIR:-}" in */seats/?*) [ -n "$_me" ] || _me="${BROKK_MACHINE_STATE_DIR##*/}" ;; esac
-    local _mode
+    local _mode _delivery
     _mode="$(sed -n 's/^mode=//p' "$_meta" | head -1)"
-    if [ "$_mode" != direct-PR ]; then
-      judged_refuse "$n" "the brief does not say push and merge" "errand '$_eid' has mode '${_mode:-none}'; the author's road needs mode direct-PR" 1; return
+    _delivery="$(sed -n 's/^delivery=//p' "$_meta" | head -1)"
+    if [ "$_delivery" != merge ] && [ "$_mode" != direct-PR ]; then
+      judged_refuse "$n" "the brief does not say push and merge" "errand '$_eid' has delivery '${_delivery:-${_mode:-none}}'; the author's road needs delivery merge (or legacy mode direct-PR)" 1; return
     fi
     _wt="$(sed -n 's/^worktree=//p' "$_meta" | head -1)"
     _wt="$(realpath -q "${_wt:-/nonexistent}" 2>/dev/null || true)"

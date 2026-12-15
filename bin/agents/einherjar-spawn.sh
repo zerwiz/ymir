@@ -563,6 +563,14 @@ else
   fi
 fi
 
+# THE DELIVERY MODE written to the errand record and read by every shipping door (plan 441, P-0175).
+if [ "$KIND" = scout ]; then
+  DELIVERY=report
+else
+  DELIVERY="$(bash "$SCRIPT_DIR/delivery-mode.sh" canonical "$MODE" 2>/dev/null | tr -d '\n')"
+  [ -n "$DELIVERY" ] || DELIVERY=branch
+fi
+
 # --- worth-a-smith: refuse a smith for work that does not need one ----------
 # D7 (2026-09-24): the first law lives in einherjar-spawn too, not only in
 # bin/seat/herdr-run.sh. The errand is the brief's # Task text. A refusal is LOUD
@@ -1114,6 +1122,16 @@ if [ -z "$WT" ]; then
   fi
 fi
 [ -d "$WT" ] || { echo "error: Yggdrasil worktree missing: $WT" >&2; exit 1; }
+# HOOKS SEATED AT SEAT TIME (plan 441): Ymir's own .githooks must be seated; a plain project repository
+# gets Ymir's worker hooks in its worktree config; a missing gate refuses the seat.
+_hd="$SCRIPT_DIR/../gates/hooks-seated.sh"
+if [ "$DRY" = 0 ] && [ -x "$_hd" ] && git -C "$WT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  if [ ! -x "$WT/.githooks/pre-push" ] || [ ! -x "$WT/.githooks/pre-commit" ] || [ ! -x "$WT/.githooks/commit-msg" ]; then
+    bash "$_hd" --seat "$WT" --ymir "$ROOT" >&2 || { echo "error: hooks-seated: could not seat worker hooks in $WT — refusing to seat" >&2; exit 1; }
+  fi
+  bash "$_hd" --check "$WT" >&2 || { echo "error: hooks-seated: $WT has no gates seated — refusing to seat a worker" >&2; exit 1; }
+fi
+unset _hd
 
 # Keep pi from loading extensions twice: a worktree is a copy of the project, so
 # its .pi/extensions/ collides with the project's own (pi walks up the tree and
@@ -1263,6 +1281,11 @@ build_launch_command() {  # prints the worker command WITHOUT the leading exec
         local seat_settings="$STATE/eindri-briefs/$ID.claude-settings.json"
         mkdir -p "$STATE/eindri-briefs"
         "$ROOT/bin/seat/claude-seat.sh" settings "$WT" "$seat_settings" "$SEAT_ROLE" >/dev/null 2>&1 && profile="$seat_settings"
+        if ! python3 "$ROOT/src/ymir_runtime/claude_seat.py" verify "$seat_settings" >/dev/null 2>&1; then
+          echo "error: the Claude worker settings file failed verification — a seat that would hit a permission prompt is refused" >&2
+          python3 "$ROOT/src/ymir_runtime/claude_seat.py" verify "$seat_settings" >&2 || true
+          return 1
+        fi
       fi
       local _mode
       _mode="$(sed -n '1p' "$ROOT/.agents/harnesses/claude-seat.mode" 2>/dev/null | tr -d '[:space:]')"
@@ -1358,7 +1381,7 @@ fi
 # the Utgard path too (inside the sandbox HOME=/tmp, so it is inert there).
 SEAT_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/ymir/seats/$ID"
 mkdir -p "$SEAT_STATE_DIR" 2>/dev/null || true
-PANE_CMD="BROKK_MACHINE_STATE_DIR=$(shell_quote "$SEAT_STATE_DIR") BROKK_STATE_OVERRIDE=$(shell_quote "$SEAT_STATE_DIR") $PANE_CMD"
+PANE_CMD="BROKK_MACHINE_STATE_DIR=$(shell_quote "$SEAT_STATE_DIR") BROKK_STATE_OVERRIDE=$(shell_quote "$SEAT_STATE_DIR") YMIR_ERRAND_ID=$(shell_quote "$ID") YMIR_SMITH=$(shell_quote "$ID") YMIR_DELIVERY_MODE=$(shell_quote "$DELIVERY") PATH=$(shell_quote "$ROOT/bin/forge/smith-bin:$PATH") $PANE_CMD"
 
 # --- the machine's BUILDER BUDGET (2026-11-18) -------------------------------
 # The Allfather: "we can only have one builder at the time. here. … the server can handle more
@@ -1422,7 +1445,7 @@ launch_herdr() {  # -> prints pane id
     mkdir -p "$STATE" 2>/dev/null || true
     [ -n "$REUSE_WS" ] && printf '%s' "$REUSE_WS" >"$STATE/.$ID.ws" 2>/dev/null || true
     date +%s >"$STATE/.$ID.launched" 2>/dev/null || true
-    herdr pane send-text "$REUSE_PANE" "YMIR_SMITH=$(shell_quote "$ID")${SMITH_PR_ENV:+ YMIR_SMITH_PR=direct} PATH=$(shell_quote "$ROOT/bin/forge/smith-bin:$PATH") $PANE_CMD" 2>/dev/null || {
+    herdr pane send-text "$REUSE_PANE" "YMIR_SMITH=$(shell_quote "$ID") YMIR_ERRAND_ID=$(shell_quote "$ID") YMIR_DELIVERY_MODE=$(shell_quote "$DELIVERY")${SMITH_PR_ENV:+ YMIR_SMITH_PR=direct} PATH=$(shell_quote "$ROOT/bin/forge/smith-bin:$PATH") $PANE_CMD" 2>/dev/null || {
       echo "error: could not reach the errand's own seat $REUSE_PANE" >&2; return 1; }
     herdr pane send-keys "$REUSE_PANE" Enter 2>/dev/null || true
     echo "relaunch: reused the errand's seat $REUSE_PANE — no second pane" >&2
@@ -1440,6 +1463,8 @@ launch_herdr() {  # -> prints pane id
     --env "BROKK_MACHINE_STATE_DIR=$SEAT_STATE_DIR" \
     --env "BROKK_STATE_OVERRIDE=$SEAT_STATE_DIR" \
     --env "YMIR_SMITH=$ID" \
+    --env "YMIR_ERRAND_ID=$ID" \
+    --env "YMIR_DELIVERY_MODE=$DELIVERY" \
     --env "YMIR_SMITH_PR=${SMITH_PR_ENV:+direct}" \
     --env "PATH=$ROOT/bin/forge/smith-bin:$PATH" 2>/dev/null) || {
     echo "error: herdr workspace create failed (is a herdr server running? try: herdr)" >&2
@@ -1566,6 +1591,7 @@ META_TMP="$STATE/.$ID.meta.${BASHPID:-$$}"
     printf 'mode=%s\n' "$MODE"
     printf 'yolo=%s\n' "$YOLO"
   fi
+  printf 'delivery=%s\n' "$DELIVERY"
   printf 'harness=%s\n' "$HARNESS"
   if [ -n "$SEAT_ROLE" ]; then printf 'role=%s\n' "$SEAT_ROLE"; fi
   printf 'raw_launch=%s\n' "$RAW_LAUNCH"
