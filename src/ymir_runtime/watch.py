@@ -52,6 +52,7 @@ from pathlib import Path
 from typing import Callable, Mapping, MutableMapping, Sequence
 
 from . import heartbeat
+from . import lifecycle
 from . import reseat as reseat_mod
 from . import identity as identity_mod
 from . import paths as paths_mod
@@ -1221,6 +1222,8 @@ def errand_wake(
 
         if head.startswith(ERRAND_ENDED_PREFIXES):
             continue
+        if lifecycle.is_closed(paths.state, seat_id):
+            continue  # closed is terminal: a gone pane is not a vanish to judge
         pane = meta.get("seat_pane", "") or (meta.get("window", "") if meta.get("backend", "") == "herdr" else "")
         if not pane:
             continue

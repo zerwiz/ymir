@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Mapping
 
 from . import backend as backend_mod
-from . import heartbeat, paths, proc
+from . import heartbeat, lifecycle, paths, proc
 
 CODE_ROOT = Path(__file__).resolve().parents[2]
 HARNESS_PROCESSES = frozenset({"claude", "pi", "opencode", "codex", "hermes", "cursor-agent"})
@@ -61,6 +61,13 @@ def ineligible(state: str | Path, seat_id: str, meta: Mapping[str, str]) -> str:
     state = Path(state)
     if not meta.get("engine", "").startswith("ymir_runtime"):
         return "the seat was not made by this engine"
+    terminal = lifecycle.terminal_event(state, seat_id)
+    if terminal:
+        if terminal in ("closed-by-hand", "vanished-by-hand"):
+            return "its pane was closed by hand"
+        return "it was closed"
+    if meta.get("seat_state", "") in ("done", "failed", "needs-decision"):
+        return "its seat is done"
     if claim_path(state, seat_id).exists():
         return "it was already re-seated once"
     if (state / f"{seat_id}.seat-closed").exists():
@@ -133,6 +140,35 @@ def agent_stands(
     return bool(worktree) and process_in(worktree)
 
 
+def pane_listed(
+    meta: Mapping[str, str],
+    *,
+    env: Mapping[str, str] | None = None,
+    runner: proc.Runner = proc.run,
+    probe=proc.which,
+) -> bool | None:
+    """Is the recorded pane still listed by herdr? None when the backend cannot answer.
+
+    A pane that is gone from herdr's pane list was CLOSED, not a crashed agent: closing
+    a pane by hand must not be read as a vanish and re-seated (P-0155, plan 438)."""
+    if meta.get("backend") != "herdr":
+        return None
+    pane = meta.get("window", "")
+    if not pane:
+        return None
+    binary = backend_mod.herdr_bin(env=env, probe=probe) or "herdr"
+    listed = runner([binary, "pane", "list"])
+    if not proc.ok(listed):
+        return None
+    try:
+        panes = json.loads(listed.stdout or "")["result"]["panes"]
+    except (ValueError, KeyError, TypeError):
+        return None
+    if not isinstance(panes, list):
+        return None
+    return any(isinstance(row, dict) and row.get("pane_id") == pane for row in panes)
+
+
 def tell_helm(state: str | Path, line: str, *, runner: proc.Runner = proc.run) -> bool:
     """One line into the helm's wake queue, through the one writer (bin/agents/eindri-wake-lib.sh).
     False when the line was not written."""
@@ -186,6 +222,10 @@ def reseat(
     if stands:
         return False, "an agent stands in the seat"
     old = meta["window"]
+    if pane_listed(meta, env=environ, runner=runner, probe=probe) is False:
+        lifecycle.record(state, seat_id, "closed-by-hand",
+                         f"the pane {old} was closed by hand", runner=runner, env=environ)
+        return False, "its pane was closed by hand"
     if not claim(state, seat_id, f"the pane {old} held no agent"):
         return False, "it was already re-seated once"
 
@@ -289,6 +329,11 @@ def sweep(
         if ineligible(state, seat_id, meta):
             continue
         if agent_stands(meta, env=env, runner=runner, probe=probe) is False:
+            if pane_listed(meta, env=env, runner=runner, probe=probe) is False:
+                lifecycle.record(state, seat_id, "closed-by-hand",
+                                 f"the pane {meta.get('window', '')} was closed by hand",
+                                 runner=runner, env=env)
+                continue
             start(state, seat_id, env)
             started.append(seat_id)
     return started

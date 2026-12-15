@@ -23,6 +23,7 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any, Mapping
 
+from . import lifecycle as lifecycle_mod
 from . import reseat as reseat_mod
 from . import backend as backend_mod
 from . import allow, container, factory as factory_mod, harness, heartbeat, paths, proc, worktree as worktree_mod
@@ -787,6 +788,9 @@ def seat(
     heartbeat.write_meta(state, seat_id, record)
     # the door adds the road, address and machine of the answer to the same record
     runner(sender_argv + ["--meta", str(heartbeat.meta_path(state, seat_id))])
+    # one lifecycle record per errand (plan 438): seated is written through the one writer
+    lifecycle_mod.record(state, seat_id, "seated", f"pane={seat_pane} worktree={tree.path}",
+                         runner=runner, env=environ)
 
     data_dir = data / seat_id
     data_dir.mkdir(parents=True, exist_ok=True)

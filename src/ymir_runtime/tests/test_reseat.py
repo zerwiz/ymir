@@ -83,6 +83,40 @@ class ReseatTest(unittest.TestCase):
         self.errand(engine="")
         self.assertEqual(self.sweep([]), [])
 
+    def test_a_closed_lifecycle_record_is_terminal(self) -> None:
+        self.errand()
+        (self.state / "errands").mkdir()
+        (self.state / "errands" / "probe.life").write_text(
+            "2026-12-15T00:00:00Z\tclosed\tstopped (pane and worktree processes)\n", encoding="utf-8")
+        self.assertEqual(self.sweep([]), [])
+
+    def test_a_done_seat_is_not_a_vanish(self) -> None:
+        self.errand(seat_state="done")
+        self.assertEqual(self.sweep([]), [])
+
+    def test_a_pane_closed_by_hand_is_not_reseated(self) -> None:
+        self.errand()
+        rec = Recorder(responses={
+            "herdr agent list": completed(0, json.dumps({"result": {"agents": []}})),
+            "herdr pane list": completed(0, json.dumps({"result": {"panes": []}})),
+        })
+        started: list[str] = []
+        self.assertEqual(reseat.sweep(self.state, env={"HDR": "herdr"}, runner=rec,
+                                      start=lambda _state, seat_id, _env: started.append(seat_id)), [])
+        self.assertFalse(started)
+        self.assertTrue(any("eindri-control.sh" in " ".join(call) and "closed-by-hand" in call
+                            for call in rec.calls), rec.calls)
+
+    def test_a_pane_still_standing_without_its_agent_is_reseated(self) -> None:
+        self.errand()
+        rec = Recorder(responses={
+            "herdr agent list": completed(0, json.dumps({"result": {"agents": []}})),
+            "herdr pane list": completed(0, json.dumps({"result": {"panes": [{"pane_id": "wX:p1"}]}})),
+        })
+        started: list[str] = []
+        self.assertEqual(reseat.sweep(self.state, env={"HDR": "herdr"}, runner=rec,
+                                      start=lambda _state, seat_id, _env: started.append(seat_id)), ["probe"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -105,6 +105,20 @@ record() {
   return 1
 }
 
+# life_event <id> -> the last lifecycle event recorded for this errand, or nothing (plan 438).
+# The record is the one answer; the readers never infer a closed errand from a missing pane.
+life_event() {
+  local id=$1 d f e=""
+  case "$id" in ""|.*|*/*|*..*) return 0 ;; esac
+  while IFS= read -r d; do
+    [ -n "$d" ] || continue
+    f="$d/errands/$id.life"
+    [ -r "$f" ] || continue
+    e="$(awk -F'\t' 'NF>=2{e=$2} END{print e}' "$f" 2>/dev/null)"
+  done < <(state_dirs)
+  printf '%s' "$e"
+}
+
 meta_key() { # <id> <key>
   local f; f="$(record "$1" meta)" || return 1
   [ -n "$f" ] || return 1
@@ -250,6 +264,9 @@ PY
 # `needs-decision` is deliberately NOT terminal here: it waits for the Allfather.
 terminal_errand() {
   local id=$1 f st verdict
+  case "$(life_event "$id")" in
+    reported|closed|closed-by-hand|vanished-by-hand) return 0 ;;
+  esac
   f="$(record "$id" review)" && [ -n "$f" ] && {
     verdict="$(awk -F= '$1=="verdict"{print $2; exit}' "$f" 2>/dev/null)"
     case "$verdict" in pass|fail) return 0 ;; esac
@@ -381,6 +398,9 @@ PY
 # closed <id> -> 0 when the errand has reached a terminal word.
 closed_errand() {
   local id=$1 f st verdict
+  case "$(life_event "$id")" in
+    closed|closed-by-hand|vanished-by-hand) return 0 ;;
+  esac
   # A review verdict of `return` is NOT a closed errand: the work went back to the
   # worker, and closing its seat would bury a live errand. Only a terminal verdict
   # or a terminal status closes.

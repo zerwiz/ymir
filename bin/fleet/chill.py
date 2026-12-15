@@ -139,16 +139,39 @@ def forget(state_dir, errand, worktree):
     paused, handed = [e for e in paused if e not in gone], kept
     procs = measure.processes() or {}
     for e in gone:
-        for pid, start in e.get("pids", []):
-            p = procs.get(str(pid))
-            if p and p["start"] == start:  # a reused pid is somebody else's
-                try:
-                    os.kill(pid, signal.SIGKILL)
-                except OSError:
-                    pass
+        kill_entry(e, procs)
         log(state_dir, "closed", f"{e['name']}: its errand is closed; what was paused of it is killed")
     save(dict(old, updated=stamp(), paused=paused, hand_over=handed))
     return 0
+
+
+def closed_errand_ids(state_dir):
+    """The errand ids whose one lifecycle record is terminal (plan 438: state/errands/<id>.life)."""
+    ids = set()
+    root = Path(state_dir) / "errands"
+    if not root.is_dir():
+        return ids
+    for path in root.glob("*.life"):
+        try:
+            for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+                parts = line.split("\t", 2)
+                if len(parts) >= 2 and parts[1].strip() in ("closed", "closed-by-hand", "vanished-by-hand"):
+                    ids.add(path.stem)
+                    break
+        except OSError:
+            continue
+    return ids
+
+
+def kill_entry(entry, procs):
+    """Kill what was paused of an entry, never resume it (a closed errand stays closed)."""
+    for pid, start in entry.get("pids", []):
+        p = procs.get(str(pid))
+        if p and p["start"] == start:  # a reused pid is somebody else's
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except OSError:
+                pass
 
 
 def log(state_dir, act, detail):
@@ -199,6 +222,17 @@ def main(argv):
         return forget(state_dir, argv[3], argv[4] if argv[4:5] else "")
     old = load()
     paused, handed = old.get("paused") or [], old.get("hand_over") or []
+    # a closed errand leaves the paused list on EVERY pass, not only through the close door (plan 438, P-0179)
+    closed_ids = closed_errand_ids(state_dir)
+    if closed_ids:
+        gone_closed = [e for e in paused if e.get("name") in closed_ids]
+        if gone_closed:
+            procs = measure.processes() or {}
+            for e in gone_closed:
+                kill_entry(e, procs)
+                log(state_dir, "closed", f"{e['name']}: its errand is closed; what was paused of it is killed")
+            paused = [e for e in paused if e not in gone_closed]
+        handed = [h for h in handed if h.get("name") not in closed_ids]
 
     if argv[2:3] == ["thaw"] or os.environ.get("YMIR_GOVERNOR") == "off":
         for e in paused:

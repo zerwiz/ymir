@@ -238,6 +238,22 @@ out="$(chill "$TMP/c-after.json")"
   || bad "closed errand" "$first $left $out"
 rm -f "$YMIR_CHILL_STATE"
 
+# a closed errand's lifecycle record drops it from the paused list on the next pass, even without forget (P-0179)
+worker; LH=$H; LW=$W; sleep 0.2
+reading "$TMP/c-life.json" 95 "$LH:ymir:true"
+chill "$TMP/c-life.json" >/dev/null
+first="$(state_of "$LW")"
+mkdir -p "$TMP/home/state/errands"
+printf '2026-12-15T00:00:00Z\tclosed\tstopped by the close door\n' >"$TMP/home/state/errands/w$LH.life"
+reading "$TMP/c-life-cool.json" 60 "$LH:ymir:true"
+out="$(chill "$TMP/c-life-cool.json")"
+left="$(state_of "$LW")"
+[ "$first" = T ] && { [ -z "$left" ] || [ "$left" = Z ]; } && ! grep -q "$LH" "$YMIR_CHILL_STATE" \
+  && case "$out" in *resume*) false ;; *) true ;; esac \
+  && ok "a closed errand's lifecycle record removes it from the paused list and its stopped work is killed" \
+  || bad "closed life record" "$first $left $out"
+rm -f "$TMP/home/state/errands/w$LH.life" "$YMIR_CHILL_STATE"
+
 # the road a real close takes: an errand id and its worktree. The entry is named by the cwd's basename, here a folder
 # below the worktree and never the errand id, so only the worktree match can find it. Another errand's entry stays.
 mkdir -p "$TMP/.yggdrasil/errand-x/sub" "$TMP/.yggdrasil/errand-x2"

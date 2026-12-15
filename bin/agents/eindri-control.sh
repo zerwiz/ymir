@@ -6,12 +6,16 @@
 #   bin/agents/eindri-control.sh exit <agent-or-pane>        # stop the agent; its worktree goes with it when
 #                                                            # merged and clean, else it is kept and named
 #   bin/agents/eindri-control.sh read <agent-or-pane>        # read its current output
+#   bin/agents/eindri-control.sh life <errand-id> <event> [detail]
+#                                                            # append one lifecycle event (seated, reported,
+#                                                            # closed, closed-by-hand, vanished-by-hand)
 # --help is answered before anything runs (bin/gates/help-line.py)
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'eindri-control.sh — the CONTROL plane: allowlisted lifecycle verbs for a seated Eindri, addressed by agent name or pane.'; exit 0 ;; esac; fi
 set -u
 VERB="${1:-}"; TARGET="${2:-}"
-[ -n "$VERB" ] && [ -n "$TARGET" ] || { printf 'error: usage: bin/agents/eindri-control.sh <interrupt|exit|read> <agent-or-pane>\n' >&2; exit 2; }
-command -v herdr >/dev/null 2>&1 || { printf 'error: herdr not on PATH\n' >&2; exit 1; }
+[ -n "$VERB" ] && [ -n "$TARGET" ] || { printf 'error: usage: bin/agents/eindri-control.sh <interrupt|exit|read|life> <agent-or-pane|errand-id>\n' >&2; exit 2; }
+# The lifecycle writer works on a machine with no herdr; the pane verbs need it.
+case "$VERB" in life) ;; *) command -v herdr >/dev/null 2>&1 || { printf 'error: herdr not on PATH\n' >&2; exit 1; } ;; esac
 
 # The landed test is SHARED with bin/forge/reap.sh — one answer to "is this branch in the base?", so the
 # seat's exit and the sweep can never disagree about a squash-merged branch (plan 403 §6.3).
@@ -41,6 +45,30 @@ clear_idle_marker() {  # <errand-id>
     [ -n "$d" ] || continue
     rm -f "$d/.$id.idle-since" "$d/.$id.handoff-idle" 2>/dev/null || true
   done < <(errand_state_dirs "$id")
+}
+
+# ONE LIFECYCLE RECORD PER ERRAND (plan 438). The errand's life is written once, here, as an
+# append-only file state/errands/<id>.life: one `<utc>	<event>	<detail>` line per event. Every
+# other door reads this record instead of guessing from a pane or a status line. `closed` is
+# terminal; a hand-close is recorded `closed-by-hand`; `vanished-by-hand` is accepted as terminal
+# too (the sapient supervisor's own word for the same fact).
+life_state_dir() {  # the one state shelf the writer owns
+  local root state="" d
+  root="$(dirname "${BASH_SOURCE[0]}")/../.."
+  # shellcheck source=/dev/null
+  . "$root/bin/vault/hoard-lib.sh" 2>/dev/null && hoard_state_dir state 2>/dev/null
+  d="${BROKK_STATE_OVERRIDE:-${state:-$root/state}}"
+  printf '%s' "$d"
+}
+
+life_append() {  # <errand-id> <event> [detail]
+  local id=$1 event=$2 detail=${3:-} dir
+  case "$id" in ""|.*|*/*|*..*|*[!A-Za-z0-9._-]*) return 1 ;; esac
+  case "$event" in seated|reported|closed|closed-by-hand|vanished-by-hand) ;; *) return 1 ;; esac
+  detail="$(printf '%s' "$detail" | tr '\t\r\n' '   ')"
+  dir="$(life_state_dir)/errands"
+  mkdir -p "$dir" 2>/dev/null || return 1
+  printf '%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$event" "$detail" >>"$dir/$id.life" 2>/dev/null || return 1
 }
 
 # The worktree an errand made: what its meta records, else <this tree>/.yggdrasil/<id>.
@@ -147,9 +175,15 @@ case "$VERB" in
     fi
     _wt="$(retire_worktree "$TARGET")"
     clear_idle_marker "$TARGET"
+    life_append "$TARGET" closed "stopped (pane and worktree processes)" || true
     printf 'eindri-control[1]{verb,target,state}:\n  "exit","%s","stopped (pane and worktree processes)%s"\n' "$TARGET" "${_wt:+ · $_wt}" ;;
   read)
     herdr agent read "$TARGET" 2>/dev/null || true ;;
+  life)
+    _ev="${3:-}"; _detail="${4:-}"
+    [ -n "$_ev" ] || { printf 'error: usage: bin/agents/eindri-control.sh life <errand-id> <seated|reported|closed|closed-by-hand|vanished-by-hand> [detail]\n' >&2; exit 2; }
+    life_append "$TARGET" "$_ev" "$_detail" || { printf 'error: life: refused event %s for %s\nhelp: event is seated|reported|closed|closed-by-hand|vanished-by-hand; id is a plain name\n' "$_ev" "$TARGET" >&2; exit 2; }
+    printf 'eindri-control[1]{verb,target,state}:\n  "life","%s","%s"\n' "$TARGET" "$_ev" ;;
   *)
-    printf 'error: verb %s not allowlisted (interrupt|exit|read)\n' "$VERB" >&2; exit 2 ;;
+    printf 'error: verb %s not allowlisted (interrupt|exit|read|life)\n' "$VERB" >&2; exit 2 ;;
 esac

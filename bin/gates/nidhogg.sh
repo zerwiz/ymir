@@ -192,15 +192,36 @@ cmd_break() {
   [ -n "$agent" ] || { printf 'error: break needs an agent\n' >&2; exit 2; }
   [ -n "$msg" ] || msg="STOP — you are in a loop. You are repeating the same command and learning nothing from it. Break the belief, not the command. State what you know, do the one thing that changes the state, and report. Do not repeat the command."
   have herdr || { printf 'error: herdr not on PATH\n' >&2; exit 1; }
+  local wait_s="${YMIR_NIDHOGG_WAIT:-2}" verdict
   herdr agent send-keys "$agent" esc >/dev/null 2>&1 || true
-  sleep 2
+  sleep "$wait_s" 2>/dev/null || true
   msg="$(YMIR_MSG_FROM="${YMIR_MSG_FROM:-script Níðhöggr, the loop-breaker}" bash "$(dirname "${BASH_SOURCE[0]}")/../agents/msg-origin.sh" "$msg")"   # where it came from (2026-11-14)
-  if herdr agent prompt "$agent" "$msg" >/dev/null 2>&1; then
-    printf 'nidhogg[1]{agent,action,result}:\n  "%s","break","steered"\n' "$agent"
-    exit 0
+  if ! herdr agent prompt "$agent" "$msg" >/dev/null 2>&1; then
+    printf 'nidhogg[1]{agent,action,result}:\n  "%s","break","not delivered — the pane did not take the steer"\n' "$agent"
+    exit 1
   fi
-  printf 'nidhogg[1]{agent,action,result}:\n  "%s","break","failed — the pane did not take the steer"\n' "$agent"
-  exit 1
+  # A TYPED STEER IS NOT A SENT ONE (P-0160): a Claude prompt box holds the line until Enter is pressed.
+  # Read the box back; press Enter once when it still holds text; read it back again. Only an empty box
+  # (or a dim suggestion) is a delivered steer — otherwise this says `not delivered` and exits 1.
+  editor_verdict() { python3 "$ROOT/bin/seat/herdr-editor.py" "$1" 2>/dev/null | sed -n '2s/^  "[^"]*","\([^"]*\)".*/\1/p' | head -1; }
+  sleep "$wait_s" 2>/dev/null || true
+  verdict="$(editor_verdict "$agent")"
+  if [ "$verdict" = text ]; then
+    herdr pane send-keys "$agent" Enter >/dev/null 2>&1 || true
+    sleep "$wait_s" 2>/dev/null || true
+    verdict="$(editor_verdict "$agent")"
+  fi
+  case "$verdict" in
+    empty|suggestion)
+      printf 'nidhogg[1]{agent,action,result}:\n  "%s","break","steered"\n' "$agent"
+      exit 0 ;;
+    text)
+      printf 'nidhogg[1]{agent,action,result}:\n  "%s","break","not delivered — the steer stands unsent in the prompt box"\n' "$agent"
+      exit 1 ;;
+    *)
+      printf 'nidhogg[1]{agent,action,result}:\n  "%s","break","not delivered — the steer could not be read back (editor: %s)"\n' "$agent" "${verdict:-unknown}"
+      exit 1 ;;
+  esac
 }
 
 cmd_watch() {
