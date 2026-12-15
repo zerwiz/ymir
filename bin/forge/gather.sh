@@ -34,9 +34,11 @@
 #
 # Env: GATHER_STATE (default the home's state, bin/vault/hoard-lib.sh; then <main checkout>/state) · GATHER_REMOTE (origin) · GATHER_BASE (main)
 #      GATHER_SKIP_WELL=1 (tests) · GATHER_GATES (default .githooks/pre-push in the worktree)
+#      GATHER_EXPECT_HEAD (ship only this head: the one the caller built and trialled)
 #
 # Exit: 0 gathered (or would, on --dry-run) · 1 a fault · 2 usage · 3 a merge conflict (named)
-#       · 4 the batch changes nothing against the base (its errands already shipped, e.g. squashed).
+#       · 4 the batch changes nothing against the base (its errands already shipped, e.g. squashed)
+#       · 5 the head is not GATHER_EXPECT_HEAD.
 
 # card:
 #   id: gather
@@ -269,7 +271,7 @@ else
   # Plan 339.4: the batch worktree is recorded under road `gather`; `done:` lands in
   # state/<batch>.status once its PR is open, and the reaper removes it when the branch is held.
   out="$(YMIR_WORKTREE_ROAD=gather YMIR_WORKTREE_OWNER="${YMIR_WORKTREE_OWNER:-helm}" \
-    bash "$MAIN_ROOT/bin/forge/yggdrasil.sh" create "$BATCH" --repo "$MAIN_ROOT" --base "$REMOTE/$BASE" 2>&1)" \
+    bash "$([ -r "$MAIN_ROOT/bin/forge/yggdrasil.sh" ] && echo "$MAIN_ROOT" || echo "$HERE_ROOT")/bin/forge/yggdrasil.sh" create "$BATCH" --repo "$MAIN_ROOT" --base "$REMOTE/$BASE" 2>&1)" \
     || err "could not make the integration worktree: $out"
   WTP="$MAIN_ROOT/.yggdrasil/$BATCH"
   MANIFEST="$GDIR/$BATCH.manifest"
@@ -333,6 +335,8 @@ GATES="${GATHER_GATES:-$WTP/.githooks/pre-push}"
 [ -r "$GATES" ] || err "no gates at $GATES" "a batch never ships ungated"
 run_gates() {
   HEAD_SHA="$(git -C "$WTP" rev-parse HEAD)"
+  # this exact head already passed them (an earlier --no-pr pass of this batch): the gate runs once
+  grep -qx "gated=$HEAD_SHA" "$MANIFEST" && return 0
   remote_sha="$(git -C "$WTP" rev-parse "$REMOTE/$BASE")"
   printf 'refs/heads/%s %s refs/heads/%s %s\n' "$BRANCH" "$HEAD_SHA" "$BRANCH" "$remote_sha" \
     | ( cd "$WTP" && bash "$GATES" ) || err "the gates refused the gathered head $HEAD_SHA — see the rows above" "fix in $WTP, commit, then --continue $BATCH"
@@ -346,8 +350,14 @@ refuse_empty() {
   err "the batch changes nothing against $REMOTE/$BASE: every errand in it already shipped (a squash hides it from git's ancestry)" \
       "nothing to ship — mark the errands shipped, remove the worktree $WTP, and keep or delete their branches by hand" 4
 }
+# A caller that PROVED one head (bin/forge/batch-delivery.sh: built and trialled it) ships that head or none.
+expect_head() {
+  [ -z "${GATHER_EXPECT_HEAD:-}" ] || [ "$(git -C "$WTP" rev-parse HEAD)" = "$GATHER_EXPECT_HEAD" ] \
+    || err "the batch head is no longer the proven ${GATHER_EXPECT_HEAD:0:12} (the base or the batch moved)" "prove the new head first" 5
+}
 catch_up || true
 refuse_empty
+expect_head
 run_gates
 # Main may move WHILE the wards run. Catch up again before the push; a moved base means a new head,
 # and a new head is gated again (its stamp is new). Twice at most — a base moving faster than the
@@ -362,6 +372,7 @@ while [ "$NOPR" = 0 ]; do
 done
 printf 'gated=%s\n' "$HEAD_SHA" >>"$MANIFEST"
 refuse_empty
+expect_head
 
 if [ "$NOPR" = 1 ]; then
   printf 'gather: gathered and gated on %s in %s — not pushed (--no-pr)\n' "$BRANCH" "$WTP"
@@ -391,7 +402,8 @@ BODY="$(mktemp)"; trap 'rm -f "$BODY"' EXIT
   done
 } >"$BODY"
 n="$(grep -c '^merged=' "$MANIFEST")"
-url="$(cd "$WTP" && bash bin/forge/pr-open.sh --role helm --house "$HOUSE" --fleet "$FLEET" --errand "$BATCH" \
+PR_OPEN=bin/forge/pr-open.sh; [ -r "$WTP/$PR_OPEN" ] || PR_OPEN="$HERE_ROOT/$PR_OPEN"  # another repository ships no door
+url="$(cd "$WTP" && bash "$PR_OPEN" --role helm --house "$HOUSE" --fleet "$FLEET" --errand "$BATCH" \
   --authority "RULES/08 batch road; the Allfather merges" --proves "gates passed once on ${HEAD_SHA:0:12}" \
   --title "gather: $n errands in one batch ($BATCH)" --body-file "$BODY")"; open_rc=$?
 # exit 4 is pr-open's read-back (plan 387): the PR stands, its body did not land as written — said, not fatal

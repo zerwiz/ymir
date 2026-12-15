@@ -265,3 +265,9 @@
 # looking. Both only read and record. A machine with no coredumpctl says skip.
 @dev,forge @every:15 bin/host/crash-sense.sh check --quiet
 @dev,forge @every:5 bin/host/browser-watch.sh snapshot
+
+# — BATCHED DELIVERY (plan 391) — OFF until the operator turns it on: uncomment on ONE seat, after
+# $YMIR_HOME/config/batch-delivery.json names the machines. Two batch runs a day; the urgent lane every 10 minutes.
+# @heart 12:00 bin/forge/batch-delivery.sh run
+# @heart 20:00 bin/forge/batch-delivery.sh run
+# @heart @every:10 bin/forge/batch-delivery.sh urgent
