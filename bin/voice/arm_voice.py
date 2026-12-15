@@ -2,7 +2,7 @@
 # card:
 #   id: arm-voice
 #   does: let any arm holder speak to the Allfather and hear a recording through the one voice engine, by the voice gate
-#   when: an arm holder (heart, whynot, nidavellir, heimdall) must say a line aloud or turn his voice note into words
+#   when: an arm holder (on any seat) must say a line aloud or turn his voice note into words
 #   run: bin/voice/say.sh "<words>"   ·   bin/voice/hear.sh <audio file>
 #   effect: read, write, network
 #   test: bin/voice/tests/test_arm_voice.py

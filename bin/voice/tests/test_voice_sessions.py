@@ -23,7 +23,7 @@ home = tempfile.mkdtemp(prefix="ymir-sessions-test-")
 os.makedirs(os.path.join(home, "hodd", "data"))
 os.environ.update(YMIR_HOME=home, HOME=home, YMIR_SESSIONS_NO_WELL="1")
 with open(os.path.join(home, "hodd", "data", "fleet.json"), "w") as fh:
-    json.dump({"hosts": {"whynot": {"user": "u", "tailnet": "t"}, "nidavellir": {"user": "u", "tailnet": "t2"}}}, fh)
+    json.dump({"hosts": {"host-a": {"user": "u", "tailnet": "t"}, "host-b": {"user": "u", "tailnet": "t2"}}}, fh)
 sys.path.insert(0, os.path.join(HERE, ".."))
 import arm_voice  # noqa: E402
 import rodd_talk  # noqa: E402
@@ -105,13 +105,13 @@ post("/session", {"id": "ccc-333", "started": "2026-12-15T11:00:00Z", "turns": t
 check("HTTP     POST /session keeps one more", len(get("/sessions")[1]["sessions"]) == 3)
 
 check("TALK     nobody chosen at first", get("/talk")[1]["host"] == "" and get("/talk")[1]["voice"] == arm_voice.RODD_VOICE)
-check("TALK     an arm holder the fleet knows is kept", post("/talk", {"host": "whynot"})[1]["host"] == "whynot")
+check("TALK     an arm holder the fleet knows is kept", post("/talk", {"host": "host-a"})[1]["host"] == "host-a")
 state = get("/talk")[1]
 check("TALK     it persists, speaks in its own voice and the brief names it",
-      state["host"] == "whynot" and state["voice"] == arm_voice.voice_for("whynot") != arm_voice.RODD_VOICE
-      and "host=whynot" in state["brief"], str(state))
+      state["host"] == "host-a" and state["voice"] == arm_voice.voice_for("host-a") != arm_voice.RODD_VOICE
+      and "host=host-a" in state["brief"], str(state))
 check("TALK     an unknown seat is refused and changes nothing",
-      post("/talk", {"host": "nowhere"})[1]["ok"] is False and get("/talk")[1]["host"] == "whynot")
+      post("/talk", {"host": "nowhere"})[1]["ok"] is False and get("/talk")[1]["host"] == "host-a")
 check("TALK     an empty choice returns him to Nanna", post("/talk", {"host": ""})[1]["host"] == "")
 check("TALK     every seat has one stable voice that is not Rödd's",
       all(arm_voice.voice_for(s) == arm_voice.voice_for(s) != arm_voice.RODD_VOICE for s in ("kvasir", "forseti", "havi", "hoenir")))
