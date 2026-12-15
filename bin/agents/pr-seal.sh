@@ -235,6 +235,14 @@ carve_runes() {  # <n> <head> <sha> <merge-commit>
     "sealed PR #$1 (head $2 at $3) -> merge commit $4, through the arm: eyes pr-seal.sh seal" >/dev/null
 }
 
+# --- a merged candidate (plan 434) -------------------------------------------
+# When the merged branch is this machine's RULES/59 candidate, its marker is cleared here and every arm holder is
+# told the command. Any other branch does nothing. It never changes a seal that already happened.
+candidate_landed() {  # <branch> [<owner/repo>]
+  [ -x "$SCRIPT_DIR/../engine/runtime-candidate.sh" ] || return 0
+  "$SCRIPT_DIR/../engine/runtime-candidate.sh" landed "$1" ${2:+--repo "$2"} 2>/dev/null || true
+}
+
 # --- watch ------------------------------------------------------------------
 watch() {
   local quiet=0 rows row num head sha own_v ci_v merge_v url own_ok ci_ok merge_ok tmp
@@ -365,6 +373,7 @@ seal() {
   # the well remembers what landed, and each fix note's cause and fix (plan 350 E); a well that does
   # not answer queues the write, and never holds the seal
   [ -x "$ROOT/bin/records/well-write.sh" ] && (cd "$ROOT" && timeout 120 bash bin/records/well-write.sh merged "$n" >/dev/null 2>&1) || true
+  candidate_landed "$head"
   printf 'sealed[1]{pr,head,merge_commit}:\n  "#%s","%s","%s"\n' "$n" "$head" "$merge_commit"
   printf '%s\n' "$merge_commit"
   return 0
@@ -580,6 +589,7 @@ PY
     printf 'PR #%s (%s, head %s) was sealed by the operator in Glitnir via pr-seal.sh operator -> %s — main moved\n' \
       "$n" "$repo" "${sha:0:12}" "$merge_commit" >>"$QUEUE" 2>/dev/null || true
   fi
+  candidate_landed "$branch" "$repo"
   printf 'sealed[1]{pr,repo,head,method,merge_commit}:\n  "#%s","%s","%s","%s","%s"\n' "$n" "$repo" "${sha:0:12}" "${flag#--}" "$merge_commit"
   return 0
 }

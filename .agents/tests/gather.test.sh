@@ -170,4 +170,19 @@ out="$(cd "$TMP" && env -u GATHER_REPO bash "$REL/bin/forge/gather.sh" r1 --dry-
 
 printf '\n%s\n' "----------------------------------------"
 if [ "$fail" = 0 ]; then printf 'gather.test.sh: all passed\n'; else printf 'gather.test.sh: FAILED\n' >&2; fi
+
+# ── the candidate round: pushed, this machine marked, no PR, no errand called shipped (plan 434) ──
+mkdir -p "$REPO/bin/engine"
+printf '#!/usr/bin/env bash\necho "$@" >> "%s/enrol.log"\n' "$TMP" >"$REPO/bin/engine/runtime-candidate.sh"
+git -C "$REPO" add bin/engine >/dev/null; git -C "$REPO" commit -qm door; git -C "$REPO" push -q origin main
+branch eindri/gamma docs/gamma.md "gamma"
+printf 'done: committed on eindri/gamma (not pushed): gamma page\n' > "$STATE/gamma.status"
+: > "$GATHER_TEST_PRLOG"
+out="$(GATHER_HOUSE= GATHER_FLEET= bash "$G" gamma --candidate --plan 434 2>&1)"; rc=$?
+cb="$(git -C "$ORIGIN" for-each-ref --format='%(refname:short)' 'refs/heads/yggdrasil/gather-*' | tail -1)"
+[ "$rc" = 0 ] && [ -n "$cb" ] && ok "--candidate pushes the batch branch without a PR signature" || bad "--candidate rc=$rc: $out"
+[ ! -s "$GATHER_TEST_PRLOG" ] && ok "--candidate opens no pull request" || bad "--candidate opened a PR"
+grep -q 'enrol yggdrasil/gather-.* --head .* --plan 434' "$TMP/enrol.log" 2>/dev/null && ok "this machine is marked" || bad "no enrol: $out"
+grep -q 'shipped' "$STATE/gamma.status" && bad "a candidate errand was called shipped" || ok "no errand is called shipped"
+
 exit "$fail"

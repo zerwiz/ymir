@@ -12,7 +12,7 @@
 # Source-safe: defines functions only; call `<fn> <result-var>`.
 #
 #   arm_pin_dir <var>       the pinned checkout, or empty when none is configured
-#   arm_pin_branch <var>    the branch the pin follows (YMIR_RUNTIME_BRANCH, default main)
+#   arm_pin_branch <var>    the branch the pin follows (candidate marker, YMIR_RUNTIME_BRANCH, main)
 #   arm_pin_client <var>    the pin's bin/pi/syn-watch-arm.sh, or empty when it is missing
 #   arm_code_root <var>     the checkout THIS lib's code is executing from (resolved)
 # (no `set` here: a sourced lib must not change its caller's shell options)
@@ -50,9 +50,12 @@ arm_pin_dir() {  # <var>
   printf -v "$_var" '%s' "$_dir"
 }
 
-arm_pin_branch() {  # <var> — the branch the pin follows (YMIR_RUNTIME_BRANCH, default main)
-  local _var=${1-} _b="${YMIR_RUNTIME_BRANCH:-}" _home="" _conf="" _line=""
+arm_pin_branch() {  # <var> — the branch the pin follows (candidate marker, YMIR_RUNTIME_BRANCH, main)
+  local _var=${1-} _b="${YMIR_RUNTIME_BRANCH:-}" _home="" _conf="" _line="" _mark=""
   [ -n "$_var" ] || return 2
+  declare -f candidate_marked >/dev/null 2>&1 || { [ -r "$_ARM_PIN_LIB_DIR/../engine/candidate-lib.sh" ] && . "$_ARM_PIN_LIB_DIR/../engine/candidate-lib.sh"; }
+  declare -f candidate_marked >/dev/null 2>&1 && candidate_marked _mark
+  [ -z "$_mark" ] || { printf -v "$_var" '%s' "$_mark"; return 0; }
   if [ -z "$_b" ]; then
     _arm_pin_home _home
     _conf="${_home:+$_home/config/runtime.env}"

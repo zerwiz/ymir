@@ -6,6 +6,9 @@ machine is running.
 
 This page is for the person running Ymir. The plan behind it is plan 269.
 
+While a release candidate is being proven on your machines, a marked machine runs the candidate instead, and goes
+back to `main` by itself once the candidate merges. See [the runtime runbook](../runbooks/runtime.md).
+
 ## What you get
 
 - A fresh install seats `~/ymir-runtime` for you. You do not run anything by hand.
@@ -98,3 +101,4 @@ pin being current, which is exactly the green that hid this for four weeks.
 
 - **2026-11-12** — Opened.
 - **2026-11-15** — The refresh door, its refusal, the session-start step, and a red `runtimepin` surface for a stale pin.
+- **2026-12-15** — plan 434: a marked machine stays on the release candidate until it merges.

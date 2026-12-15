@@ -932,12 +932,19 @@ runtimepin_detail() {
   local comps pin
   comps="$("$SCRIPT_DIR/../engine/units.sh" check 2>&1 | grep -E 'OFF-PIN|UNREGISTERED|ABSENT' | head -2 | tr -d '"' | paste -sd';' -)"
   [ -n "$comps" ] || comps="every unit and launcher is on the pin"
+  comps="$comps$(runtimepin_candidate)"
   if [ -x "$SCRIPT_DIR/../engine/pin-refresh.sh" ] \
      && ! "$SCRIPT_DIR/../engine/pin-refresh.sh" --check --quiet >/dev/null 2>&1; then
     pin="$("$SCRIPT_DIR/../engine/pin-refresh.sh" --check 2>/dev/null | awk -F'","' '/"detail"/ { v=$2; gsub(/"$/,"",v); printf "%s", v; exit }')"
     comps="$comps · ${pin:-the pin is not current — bin/engine/pin-refresh.sh}"
   fi
   printf '%s' "$comps"
+}
+# the pin on the marked candidate is healthy and says so (plan 434): " · candidate: on candidate <b> since …"
+runtimepin_candidate() {
+  local c="$SCRIPT_DIR/../engine/runtime-candidate.sh" line=""
+  [ -x "$c" ] && line="$("$c" head 2>/dev/null | tr -d '"')"
+  [ -z "$line" ] || printf ' · %s' "${line#candidate: }"
 }
 # An UNREGISTERED unit is cleared only by a row in config/units.yaml: no writer adds one. When that is the whole
 # red (nothing off the pin, the pin current) the mend says so at once; it used to install the pin's whole
@@ -1305,7 +1312,7 @@ ok_text() {
     agentroad)   printf 'backend door answers · relay seated · no bridge name lies' ;;
     claudehooks) command -v claude >/dev/null 2>&1 && printf 'the Claude hooks: AGENTS.md · Eindri-only · NDA-write (the global Gná arm is opt-in)' || printf 'no claude on this host' ;;
     nornir)      printf 'every job is where it should be' ;;
-    runtimepin)  printf 'every unit and launcher is on the pin' ;;
+    runtimepin)  printf 'every unit and launcher is on the pin%s' "$(runtimepin_candidate)" ;;
   esac
 }
 
