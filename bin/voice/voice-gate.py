@@ -35,6 +35,13 @@ Env (all optional):
                                 the idle watchers (voice-idle.sh, kokoro-idle-stop.sh) read it, so an engine is never
                                 lowered under a live session even when the gate has lent its seat back
   YMIR_VOICE_SESSION_BEAT       seconds between beats                         (default 10)
+  YMIR_VOICE_KOKORO_URL         where this machine's own Kokoro speaks (default: bin/voice/kokoro-lib.sh's one value)
+  YMIR_VOICE_KOKORO_WAKE_CMD    raise this machine's own Kokoro when it does not answer
+                                (default: systemctl --user start kokoro-serve.service)
+
+SAY (plan 451 part 6): GET /gate/say?text=…&voice=… answers the words as a WAV, spoken by the SAME engine a window
+would reach — the card seat's Kokoro first (this gate asks that seat's gate), then this machine's own. Any seat that
+runs a gate, or reaches one, speaks to the Allfather through it (bin/voice/say.sh); no seat keeps a second engine.
 
 A live session is the WINDOW, not the engine seat: the gate gives the seat back after a quiet, and the engine's pool
 then reads "nobody here" while the window is still open. So the gate beats a lease while a window lives, here and —
@@ -56,12 +63,15 @@ import socket
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from http import HTTPStatus
 
 from websockets.asyncio.client import connect
 from websockets.asyncio.server import serve
+from websockets.datastructures import Headers
 from websockets.exceptions import ConnectionClosed
+from websockets.http11 import Response
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from voice_env import load_machine_env  # noqa: E402
@@ -537,6 +547,70 @@ async def pool(choices: list) -> dict | None:
     return None
 
 
+# ── say: the house's mouth for any seat (plan 451 part 6) ───────────────────────────────────────────────────────
+SAY_MAX_CHARS = 2000
+
+
+def http_bytes(url: str, timeout: float, data: bytes | None = None, headers: dict | None = None) -> bytes:
+    request = urllib.request.Request(url, data=data, headers=headers or {})
+    with urllib.request.urlopen(request, timeout=timeout) as r:
+        return r.read()
+
+
+def kokoro_speech_url() -> str:
+    explicit = _env("YMIR_VOICE_KOKORO_URL")
+    if explicit:
+        return explicit.rstrip("/") + ("" if explicit.rstrip("/").endswith("/v1/audio/speech") else "/v1/audio/speech")
+    import kokoro_url
+    return kokoro_url.speech()
+
+
+def _kokoro_speak(text: str, voice: str, timeout: float) -> bytes:
+    body = json.dumps({"model": "kokoro", "voice": voice, "input": text, "response_format": "wav"}).encode()
+    return http_bytes(kokoro_speech_url(), timeout, body, {"Content-Type": "application/json"})
+
+
+async def say_here(text: str, voice: str) -> bytes:
+    """This machine's own Kokoro: raised when it sleeps (the idle watcher lowers it), then asked once more."""
+    wait = float(_env("YMIR_VOICE_WAKE_SECONDS", "150"))
+    try:
+        return await asyncio.to_thread(_kokoro_speak, text, voice, 60)
+    except (urllib.error.URLError, OSError, ConnectionError):
+        pass
+    code, line = await run(_env("YMIR_VOICE_KOKORO_WAKE_CMD", "systemctl --user start kokoro-serve.service"), 60)
+    if code not in (0, 1):
+        raise Refused(f"the mouth could not be raised: {line}")
+    began = time.monotonic()
+    while True:
+        try:
+            return await asyncio.to_thread(_kokoro_speak, text, voice, 60)
+        except (urllib.error.URLError, OSError, ConnectionError) as error:
+            if time.monotonic() - began > min(wait, 90):
+                raise Refused(f"the mouth did not come up: {error}")
+            await asyncio.sleep(1)
+
+
+async def say(choices: list, text: str, voice: str) -> tuple[bytes, str]:
+    """Speak through the first seat that can. Returns (WAV bytes, which engine spoke). Raises Refused with every why."""
+    reasons = []
+    query = urllib.parse.urlencode({"text": text, "voice": voice})
+    for backend in choices:
+        state = await backend.health()
+        if not state.get("can_serve"):
+            reasons.append(f"{backend.kind} :{backend.port}: {state.get('why')}")
+            continue
+        try:
+            if isinstance(backend, Card):
+                audio = await asyncio.to_thread(http_bytes, f"http://127.0.0.1:{backend.port}/gate/say?{query}", 90)
+            else:
+                audio = await say_here(text, voice)
+        except (Refused, urllib.error.URLError, OSError, ConnectionError, ValueError) as error:
+            reasons.append(f"{backend.kind} :{backend.port}: {error or type(error).__name__}")
+            continue
+        return audio, backend.kind
+    raise Refused("; ".join(reasons) or "no engine is configured")
+
+
 def pick_subprotocol(connection, offered):
     """A browser offers `realtime` and drops the line unless it is chosen; other clients offer nothing."""
     return "realtime" if "realtime" in offered else None
@@ -553,6 +627,23 @@ def make_handlers(choices: list):
             del response.headers["Content-Type"]
             response.headers["Content-Type"] = "application/json"
             return response
+        if path == "/gate/say":   # the house's mouth: the words come back as one WAV (plan 451 part 6)
+            query = urllib.parse.parse_qs(request.path.partition("?")[2])
+            text = " ".join((query.get("text") or [""])[0].split())[:SAY_MAX_CHARS]
+            voice = (query.get("voice") or ["af_nicole"])[0][:40]
+            if not text:
+                return connection.respond(HTTPStatus.BAD_REQUEST, json.dumps({"detail": "say needs text"}) + "\n")
+            touch_lease()   # the mouth is in use: its idle watcher must not lower it mid-sentence
+            try:
+                audio, engine = await say(choices, text, voice)
+            except Refused as error:
+                response = connection.respond(HTTPStatus.SERVICE_UNAVAILABLE, json.dumps({"detail": str(error)}) + "\n")
+                del response.headers["Content-Type"]
+                response.headers["Content-Type"] = "application/json"
+                return response
+            log(f"said {len(text)} characters in {voice} on the {engine} engine")
+            return Response(200, "OK", Headers([("Content-Type", "audio/wav"), ("Content-Length", str(len(audio))),
+                                                 ("X-Ymir-Engine", engine)]), audio)
         if path == "/v1/pool":
             body = await pool(choices)
         else:
