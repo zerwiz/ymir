@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { gateApi, type AppHealth, type ServiceTrend, type SoakHealth, type SoakVerdict } from '../services/api';
+import { restingInterval } from '../services/rest';
 
 /**
  * Health — the leak ledger and every app's last soak, drawn for a PERSON
@@ -163,8 +164,7 @@ export function SoakHealthPanel() {
 
   useEffect(() => {
     void load();
-    const id = window.setInterval(() => void load(), 30_000);
-    return () => window.clearInterval(id);
+    return restingInterval(() => void load(), 30_000);
   }, [load]);
 
   const budget = data?.budget;

@@ -39,6 +39,7 @@ bash -c '. bin/host/graphics-lib.sh; desktop_env_load; echo "gpu=$YMIR_DESKTOP_D
 | Key | Values | What it does |
 |---|---|---|
 | `YMIR_DESKTOP_DISABLE_GPU` | `auto` · `1` · `0` | `auto` asks the machine; `1` renders in software; `0` uses the card |
+| `YMIR_DESKTOP_DISABLE_GPU_<APP>` | `auto` · `1` · `0` | one app's own answer (`HLIDSKJALF`, `SMIDJA`, `ODRERIR`, `SESSRUMNIR`); beats the machine-wide key |
 | `YMIR_DESKTOP_OZONE_PLATFORM` | `auto` · `wayland` · `x11` | which surface the window opens on |
 | `YMIR_DESKTOP_PIN` | `1` · `0` | `1` opens every app on the desktop you started it from |
 
@@ -48,6 +49,13 @@ tested without editing anything:
 ```bash
 YMIR_DESKTOP_OZONE_PLATFORM=wayland bin/desktop/sessrumnir-launch.sh start
 ```
+
+## One app, one answer
+
+With both keys on `auto`, an app renders on the GPU until **it** loses its GPU process. The launcher then
+records that in `$YMIR_HOME/state/graphics/<app>.gpu-crash`, and only that app renders in software. Delete the
+file to try the GPU again. On a hybrid machine Sessrúmnir starts in software, because its own crashes are why
+the rule exists; set `YMIR_DESKTOP_DISABLE_GPU_SESSRUMNIR=0` to try it on the GPU.
 
 ## Limits
 
@@ -67,4 +75,5 @@ YMIR_DESKTOP_OZONE_PLATFORM=wayland bin/desktop/sessrumnir-launch.sh start
 
 ## CHANGE LOG
 
+- **2026-12-15** — an Eindri, errand plan428-hlidskjalf-cool: the per-app key and crash record (plan 428 phase 3).
 - **2026-11-14** — written with the desktop door: one file in the home answers for the person, every launcher reads it, an exported variable still wins.
