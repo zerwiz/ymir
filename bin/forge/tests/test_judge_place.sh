@@ -270,5 +270,40 @@ out="$(keeper)"
 grep -q '"operator/widget#2",.*the judge is seated' <<<"$out" && [ ! -e "$HM" ] \
   && ok "the placement road clears the hand-off mark of a head it took back" || bad "take-back on the placement road" "$out"
 
+echo "a repository no seat can judge does not burn the slots of the next one; a hold PR takes no judge"
+# operator/aaa is listed first and cloned nowhere: the far seat refuses it ("no local clone"), the heart has no row for
+# it. Before 2026-12-15 each refusal dropped the slot too, so every slot went on aaa#9 and widget waited.
+mv "$T/bin/gh" "$T/bin/gh-widget"
+cat >"$T/bin/gh" <<'GH'
+#!/usr/bin/env bash
+case "$*" in
+  *"pr list"*operator/aaa*) printf '[{"number":9,"headRefOid":"%040d","isDraft":false,"labels":[],"url":"https://github.com/operator/aaa/pull/9"}]\n' 9 ;;
+  *"pr list"*) python3 -c 'import json;print(json.dumps([{"number":i,"headRefOid":"%040d"%i,"isDraft":False,"labels":[{"name":"hold"}] if i==4 else [],"url":"https://github.com/operator/widget/pull/%d"%i} for i in (1,2,3,4)]))' ;;
+  *) exec "$(dirname "$0")/gh-widget" "$@" ;;
+esac
+GH
+mv "$T/bin/ssh" "$T/bin/ssh-mid"
+cat >"$T/bin/ssh" <<'SSH'
+#!/usr/bin/env bash
+if [[ "${@: -1}" =~ remote-seat.*operator/aaa/pull ]]; then
+  printf '%s\n' "$*" >>"$FAR/ssh.log"
+  printf 'JUDGE_SEAT {"state":"refused","why":"no local clone of operator/aaa on this seat"}\n'; exit 1
+fi
+exec "$(dirname "$0")/ssh-mid" "$@"
+SSH
+chmod +x "$T/bin/gh" "$T/bin/ssh"
+cp "$T/home/hodd/identity/projects.yaml" "$T/projects.widget"
+printf -- '- id: aaa\n  repo: %s\n  git: {host: github.com, owner: operator, repo: aaa}\n' "$T/nowhere" >>"$T/home/hodd/identity/projects.yaml"
+fresh_pass; room_doc 1 24000 1
+out="$(PATH="$T/bin:$PATH" FAR="$T/far" YMIR_WARDENS_FILE="$T/wardens.yaml" YMIR_REVIEW_KEEPER=1 YMIR_REVIEW_SEAT_HERE=1 \
+  YMIR_REVIEW_REPOS="operator/aaa operator/widget" YMIR_REVIEW_PROJECT="$ROOT" PROJECTS_YAML="$T/home/hodd/identity/projects.yaml" \
+  timeout 200 bash "$T/tree/bin/forge/review-watch.sh" --keeper 2>&1)"
+! grep -q 'aaa#9",.*the judge is seated' <<<"$out" && grep -q '"operator/widget#2",.*the judge is seated' <<<"$out" \
+  && grep -q '"operator/widget#3",.*the judge is seated' <<<"$out" \
+  && ok "a repository cloned nowhere is passed over and its slots judge the next repository" || bad "one unjudgeable repository burns every slot" "$out"
+! grep -q 'widget#4' <<<"$out" && ! grep -q 'pull/4' "$T/far/local.log" "$T/far/ssh.log" 2>/dev/null \
+  && ok "a PR labelled hold is not judged" || bad "a hold PR took a judge" "$out"
+mv "$T/bin/gh-widget" "$T/bin/gh"; mv "$T/bin/ssh-mid" "$T/bin/ssh"; mv "$T/projects.widget" "$T/home/hodd/identity/projects.yaml"
+
 printf '\njudge placement: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
