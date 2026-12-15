@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # rodd-head.test.sh — the head's one door: where the values live, and what it refuses.
 #
-# Rödd is the app and Nanna is the voice in her. The head — the model she thinks with —
+# Rödd is the app and Vár is the voice in her. The head — the model she thinks with —
 # is resolved in ONE place, and a key never enters the repository:
 #
 #   repo    apps/rodd/config/rodd.env.example     the SHAPE only

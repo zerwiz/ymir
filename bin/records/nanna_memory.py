@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Nanna's own memory: what the voice has learned, kept by her and correctable by hand.
+"""Vár's own memory: what the voice has learned, kept by her and correctable by hand.
 
 The truth is an append-only log, `$YMIR_HOME/hodd/memory/rodd/memories.jsonl`, which travels with the home.
 `nanna-memory.db` beside it is a SQLite full-text index rebuilt from the log on each machine and never
@@ -244,7 +244,7 @@ def sheet_memories(path: Path):
 
 
 def well_memories(path: Path):
-    """The voice's own episodes: what Nanna asked the well to keep."""
+    """The voice's own episodes: what Vár asked the well to keep."""
     for raw in (path.read_text(encoding="utf-8", errors="replace").splitlines() if path.is_file() else []):
         try:
             row = json.loads(raw)

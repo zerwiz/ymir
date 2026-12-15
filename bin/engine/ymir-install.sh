@@ -916,7 +916,7 @@ step_sessrumnir() {
 }
 
 # ── 3b3. Bilskirnir, the business hall ──────────────────────────────────────
-# apps/bilskirnir (plan 259): Bot HQ's face, Nanna answering through her own Hermes home. Its one setup
+# apps/bilskirnir (plan 259): Bot HQ's face, Vár answering through her own Hermes home. Its one setup
 # door renders her soul from the home, writes the managed .env block, installs the dependencies from the
 # lock files and seats the launcher entry. Gróa re-runs the same door after every fast-forward; Eir reads
 # its --check. The hall is the operator's (dev) and, later, the always-on host's (heart).

@@ -26,7 +26,7 @@ for written, _, _, spellings in h.rows():
         want = f"open {right or written} now"
         got = h.heard(f"open {wrong} now")
         check(got == want, f"heard: '{wrong}' is written '{right or written}'", got)
-for must in ("Bilskirnir", "Skírnir", "Gimlé", "Valaskjálf", "Hœnir", "Hávi", "Forseti", "Kvasir", "Nanna", "VEXA", "Vár", "pin"):
+for must in ("Bilskirnir", "Skírnir", "Gimlé", "Valaskjálf", "Hœnir", "Hávi", "Forseti", "Kvasir", "VEXA", "Vár", "pin"):
     check(must in h.hotwords().split(", "), f"{must} is in the list")
 check(h.heard("Bill Skirny") == "Bilskirnir", "a split Bilskirnir is never read as Skírnir", h.heard("Bill Skirny"))
 check(h.heard("it is a pain") == "it is a pain", "a pain that is a pain stays one")

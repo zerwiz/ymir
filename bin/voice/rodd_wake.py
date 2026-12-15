@@ -95,7 +95,7 @@ class Watcher:
         except (ValueError, KeyError, TypeError):
             return False
         sender = str(row.get("from") or "arm")
-        if sender == "Nanna" or row.get("to"):        # her own handover lines, and another house's lines
+        if sender in ("Nanna", "Vár") or row.get("to"):        # legacy-id: Nanna in old lines; her own handover lines, and another house's lines
             return False
         key = hashlib.sha256(line.strip().encode()).hexdigest()[:16]
         with self._lock:

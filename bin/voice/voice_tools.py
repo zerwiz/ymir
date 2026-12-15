@@ -1826,7 +1826,7 @@ async def _tool_home_recent(args):
 
 
 # ── sessions as memory (plan 275, 2026-11-12) ──────────────────────────────────────────────────────────────────
-# His word: "every time I talk to Nanna, that should be a session … needs to be a memory". One press of the orb is one
+# His word: "every time I talk to Vár, that should be a session … needs to be a memory". One press of the orb is one
 # session; Stop (or closing the window) ends it, and the window hands the whole conversation to the toolbox, which
 # keeps it here: one readable file per session and one index line, in the private home. last_session and
 # search_sessions read these first, and the engine's raw log only as a fallback.
@@ -1892,7 +1892,7 @@ def save_session(payload: dict) -> dict:
     d = _sessions_dir() / day
     d.mkdir(parents=True, exist_ok=True)
     f = d / f"{started[11:19].replace(':', '')}-{sid[:8]}.md"
-    body = [f"# Rödd · a conversation with Nanna — {started[:16].replace('T', ' ')}", "",
+    body = [f"# Rödd · a conversation with Vár — {started[:16].replace('T', ' ')}", "",
             f"- title: {title}", f"- started: {started}", f"- ended: {ended}", f"- turns: {len(turns)}",
             f"- mind: {payload.get('mind') or ''}", "", "## The conversation", ""]
     for t in turns:
@@ -2001,7 +2001,7 @@ async def _tool_last_session(args):
     for text in lines[:cut]:
         m = _re.search(r"(USER:|ASSISTANT:)\s*(.*)", text)
         if m:
-            said.append(("Allfather" if m.group(1) == "USER:" else "Nanna") + ": " + m.group(2)[:180])
+            said.append(("Allfather" if m.group(1) == "USER:" else "Vár") + ": " + m.group(2)[:180])
     if not said:
         return ToolResult("No earlier spoken turns are in the host's log yet.")
     return ToolResult(f"The conversation before this session — {min(turns, len(said))} of {len(said)} turns:\n"
@@ -2027,7 +2027,7 @@ async def _tool_search_sessions(args):
         if query.lower() in line.lower():
             m = _re.search(r"(USER:|ASSISTANT:)\s*(.*)", line)
             if m:
-                who = "Allfather" if m.group(1) == "USER:" else "Nanna"
+                who = "Allfather" if m.group(1) == "USER:" else "Vár"
                 hits.append(f"[session {session} · {stamp}] {who}: {m.group(2)[:200]}")
     if not hits:
         return ToolResult(f"Nothing about {query!r} appears in any recorded voice session.")
@@ -2160,7 +2160,7 @@ async def _tool_todo_add(args):
     import datetime as _dt
     door.flush()
     res = door.add(item, "Today" if due == _dt.date.today().isoformat() else "Inbox", due=due, priority=priority,
-                   project=project, source="spoken to Nanna")
+                   project=project, source="spoken to Vár")
     said = "Already on his to-do" if res["verdict"] == "exists" else "Added to his to-do"
     return ToolResult(f"{said} as {res['card']}: {res['title']}.", create_response=True)
 
@@ -2210,7 +2210,7 @@ async def _tool_todo_update(args):
         line = m.group(1) + f"**{fields['item']}**"
     notes = [f"{k} {v}" for k, v in fields.items() if v and k != "item"]
     lines[t["line"]] = line
-    lines[t["end"]] = lines[t["end"]] + f" *({'; '.join(notes + ['updated by Nanna, ' + _stamp()])})*"
+    lines[t["end"]] = lines[t["end"]] + f" *({'; '.join(notes + ['updated by Vár, ' + _stamp()])})*"
     _todo_write(lines)
     return ToolResult("Updated in his to-do: " + ", ".join(f"{k} → {v}" for k, v in fields.items() if v), create_response=True)
 
@@ -2333,7 +2333,7 @@ async def _tool_letter_draft(args):
                       create_response=True)
 
 
-# ── Nanna's own memory (bin/records/nanna_memory.py, the same store nanna-memory.sh reads) ─
+# ── Vár's own memory (bin/records/nanna_memory.py, the same store nanna-memory.sh reads) ─
 
 def _nanna():
     records = str(ROOT / "bin" / "records")
@@ -2544,7 +2544,7 @@ def _sessions() -> list[dict]:
             cur["at"] = m_time.group(1)
         m = _re.search(r"(USER:|ASSISTANT:)\s*(.*)", line)
         if m:
-            who = "Allfather" if m.group(1) == "USER:" else "Nanna"
+            who = "Allfather" if m.group(1) == "USER:" else "Vár"
             cur["lines"].append(who + ": " + m.group(2)[:200])
             if not cur["first"]:
                 cur["first"] = m.group(2)[:80]
@@ -2920,7 +2920,7 @@ def _hear_one(host, asked_at, count: int) -> tuple[list[tuple[str, str, str]], s
             if len(fields) != 3 or line.count(",") < 2:
                 continue
             at, sender, text = (json.loads('"' + f + '"') for f in fields)
-            if sender == "Nanna" and text.startswith(("hold:", "release:")):
+            if sender in ("Nanna", "Vár") and text.startswith(("hold:", "release:")):  # legacy-id: old room lines say Nanna
                 continue
             when = _reply_epoch(at)
             # the room's time is shown to the minute, so the question's own minute counts

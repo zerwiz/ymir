@@ -1465,7 +1465,7 @@ house uses to keep a machine current runs it.
 | `bin/agents/groa-update.sh` | re-runs `setup.sh` after the fast-forward; `--check` prints `bilskirnir: current` or `stale` | on every update |
 | `bin/agents/eir-doctor.sh` surface `bilskirnir` | healthy when `setup.sh --check` passes; `fix` re-runs the door | on every doctor run; skipped on a `hand` |
 
-What the door does, in order: reads the assistant's name (Nanna, unless the user's own `fleet.assistant` renames her),
+What the door does, in order: reads the assistant's name (Vár, unless the user's own `fleet.assistant` renames her),
 the house and the Allfather from the home; renders her soul into her own Hermes home under `apps/bilskirnir/data/`;
 writes the managed block of `apps/bilskirnir/.env`; installs the dependencies from the lock file **only when the lock
 moved** (a running hall keeps its floor); renames the first agent in the app's database; and, where a desktop exists,

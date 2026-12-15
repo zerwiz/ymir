@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""test_todo_file — his to-do through its one door, from the command line and from Nanna's tools (fenced home).
+"""test_todo_file — his to-do through its one door, from the command line and from Vár's tools (fenced home).
 
 Run: python3 bin/records/tests/test_todo_file.py
 """
@@ -87,7 +87,7 @@ def main() -> int:
         code, out = door("move", "no such thing", "Done")
         check("no match is refused", code == 1 and "no item matches" in out, out)
 
-        # Nanna's tools, the road that failed with "unknown tool list_cards"
+        # Vár's tools, the road that failed with "unknown tool list_cards"
         sys.path.insert(0, str(ROOT / "bin" / "voice"))
         import voice_tools as vt
 
