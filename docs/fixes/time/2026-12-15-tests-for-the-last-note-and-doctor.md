@@ -8,3 +8,5 @@ Added to `bin/time/tests/test_nornir_mend.sh`:
   `state=owed` when only `ask`/`never` surfaces remain.
 
 Proof: `bash bin/time/tests/test_nornir_mend.sh` — 7 passed, 0 failed.
+
+The generated INDEX files for the touched folders were refreshed after the test edit.

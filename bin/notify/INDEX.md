@@ -33,7 +33,7 @@ bin[35]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "digest.py","'''digest.py — the day's alarms of this machine in one short report, written without a model (plan 430).","tool","wired","migrate → src/ymir_runtime/sessions/digest.py",1,284,"unproven","own"
   "digest.sh","digest.sh — the day's alarms in one report, one wake (plan 430).","tool","wired","migrate → src/ymir_runtime/sessions/digest.py",6,6,"unproven","forwards"
   "intake-gate.sh","intake-gate.sh — is this message signal, or noise?","tool","wired","keep",0,82,"unproven","stamped"
-  "mail.sh","mail.sh — the operator-only mail door: a system tells the Allfather, and nobody else.","tool","wired","keep",8,226,"unproven","own"
+  "mail.sh","mail.sh — the operator-only mail door: a system tells the Allfather, and nobody else.","tool","wired","keep",9,226,"unproven","own"
   "open-target.sh","open-target.sh — EVERY message carries a target, and the target really opens (plan 230 N1).","tool","wired","keep",7,611,"unproven","own"
   "pi_follow_check.mjs","// pi_follow_check — the pi extension against a stand-in pi and a stand-in door.","data","wired","keep",1,40,"-","-"
   "send.sh","send.sh — THE HOTLINE: one door a system calls when it has something to say.","tool","tested","migrate → src/ymir_runtime/send.py",139,644,"tested","own"
