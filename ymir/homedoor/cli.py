@@ -68,8 +68,14 @@ def state_dir(resolver: Resolver) -> Path:
     explicit = resolver.env.get("YMIR_HOME_DOOR_STATE")
     if explicit:
         return Path(explicit)
+    visible = resolver.home() / "state" / "home-queue"
     base = resolver.env.get("XDG_STATE_HOME") or str(resolver.user_home / ".local" / "state")
-    return Path(base) / "ymir" / "home-door"
+    old = Path(base) / "ymir" / "home-door"
+    if not visible.exists() and old.is_dir():
+        import shutil
+        visible.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(old), str(visible))
+    return visible
 
 
 def seat(resolver: Resolver) -> client.Seat:
@@ -103,8 +109,8 @@ def cmd_ship(me: client.Seat, args) -> int:
     if live:
         me.settle_refused(before)
     if report["down"]:
-        print(f"home-door: QUEUED — {report['down']}; {report['depth']} write(s) wait in the journal and are "
-              "sent in order when the heart answers")
+        print(f"home-door: QUEUED, not saved — {report['down']}; {report['depth']} write(s) wait in "
+              f"state/home-queue and are sent in order when the heart answers")
         return 5 if live else 0
     if report["refused"]:
         return 3

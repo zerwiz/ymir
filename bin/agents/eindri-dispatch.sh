@@ -67,7 +67,10 @@ BACKLOG="$DATA/backlog.md"
 # surface named it on every seat ("a runtime artefact inside the record"). It now lives on the home's state shelf;
 # a test that overrides the data shelf keeps its lock there, so it never touches a real home.
 if [ -n "${BROKK_DATA_OVERRIDE:-}" ]; then LOCK="$DATA/backlog.lock"
-else LOCK="${YMIR_HOME%/}/state/eindri/backlog.lock"; mkdir -p "${LOCK%/*}" 2>/dev/null || LOCK="$DATA/backlog.lock"; fi
+else
+  LOCK="${STATE%/}/eindri/backlog.lock"
+  mkdir -p "${LOCK%/*}" 2>/dev/null || { say "dispatch: the state lock folder ${LOCK%/*} cannot be made — runtime state never lands in the record (plan 442)"; exit 1; }
+fi
 
 say() { printf '%s\n' "$*"; }
 

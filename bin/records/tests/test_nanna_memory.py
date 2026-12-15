@@ -56,6 +56,12 @@ class Memory(unittest.TestCase):
         self.store.recall("spot")
         self.assertIn("nanna-memory.db", (self.store.base / ".gitignore").read_text())
 
+    def test_the_lock_lives_on_the_state_shelf_not_the_record(self):
+        self.store.remember("x marks the spot")
+        self.assertFalse((self.store.base / ".lock").exists())
+        self.assertTrue(self.store.lock.is_file())
+        self.assertEqual(self.store.lock.parent.name, "nanna-memory")
+
     def test_seed_from_sheet_and_well(self):
         sheet = self.store.base / "NANNA-MEMORY.md"
         sheet.parent.mkdir(parents=True)

@@ -50,7 +50,10 @@ case "${1:-}" in
     mkdir -p "$(dirname "$hook")" || exit 1
     printf '#!/usr/bin/env bash\n# seated by bin/gates/guards/hoard-guard.sh --install — the ward for the private home\n"%s/hoard-guard.sh" "$@" || exit 1\nif [ -x "%s/vault-guard.sh" ]; then "%s/vault-guard.sh" "$@" || exit 1; fi\nif [ -x "%s/confidential-guard.sh" ]; then "%s/confidential-guard.sh" "$@" || exit 1; fi\nif [ -x "%s/secrets-plaintext-guard.sh" ]; then "%s/secrets-plaintext-guard.sh" "$@" || exit 1; fi\nexit 0\n' "$SCRIPT_DIR" "$SCRIPT_DIR" "$SCRIPT_DIR" "$SCRIPT_DIR" "$SCRIPT_DIR" "$SCRIPT_DIR" "$SCRIPT_DIR" >"$hook"
     chmod +x "$hook"
-    printf 'hoard-guard[1]{action,path}:\n  "install","%s"\n' "$hook"
+    msg_hook="$HOME_REPO/.git/hooks/commit-msg"
+    printf '#!/usr/bin/env bash\n# seated by bin/gates/guards/hoard-guard.sh --install — the home write guard (plan 442)\n"%s/home-write-guard.sh" --message-file "$1" || exit 1\nexit 0\n' "$SCRIPT_DIR" >"$msg_hook"
+    chmod +x "$msg_hook"
+    printf 'hoard-guard[2]{action,path}:\n  "install","%s"\n  "install","%s"\n' "$hook" "$msg_hook"
     exit 0 ;;
   --log-bypass)
     # Called when a --no-verify commit is detected, so a bypass is visible after
@@ -154,5 +157,9 @@ if [ "${1:-}" != "--all" ] && [ -x "$(dirname "${BASH_SOURCE[0]}")/retired-path-
     "$(dirname "${BASH_SOURCE[0]}")/retired-path-guard.sh" --repo "$HOME_REPO" >&2
     exit 1
   }
+fi
+# The write registry and deletion ward (plan 442): a commit is written through a door, never by hand.
+if [ "${1:-}" != "--all" ] && [ -x "$(dirname "${BASH_SOURCE[0]}")/home-write-guard.sh" ]; then
+  "$(dirname "${BASH_SOURCE[0]}")/home-write-guard.sh" --staged --repo "$HOME_REPO" || exit 1
 fi
 exit 0

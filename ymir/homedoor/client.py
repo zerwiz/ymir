@@ -22,8 +22,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
 
-from ymir.homedoor.common import (ABSENT, DoorError, Repo, hold_reason, is_append_only, is_log, locked,
-                                  safe_path, write_atomic)
+from ymir.homedoor.common import (ABSENT, DoorError, Repo, hold_reason, is_append_only, is_log,
+                                  is_retired_runtime, locked, safe_path, write_atomic)
 
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
 CHUNK = 4 * 1024 * 1024
@@ -130,22 +130,69 @@ class Seat:
         write_atomic(self.state / "journal" / f"{notes['seq']:012d}.json", json.dumps(entry).encode())
         return key
 
+    def _rebase_entry(self, entry: dict, stale: list[dict]) -> bool:
+        """Re-base a stale write on the heart's newest copy by a clean three-way merge (plan 442).
+        Returns True when every stale file merged cleanly and the entry can be sent again."""
+        rows = entry.get("body", {}).get("files") or []
+        by_path = {row.get("path"): row for row in rows if isinstance(row, dict)}
+        for item in stale:
+            rel = item.get("path")
+            row = by_path.get(rel)
+            if row is None:
+                return False
+            answer = self.heart.call("/v1/read?" + urlencode({"path": rel}))
+            theirs = base64.b64decode(answer.get("content") or "")
+            ours = base64.b64decode(row.get("content") or "")
+            if ours == theirs:
+                row["base"], row["content"] = answer["hash"], base64.b64encode(ours).decode()
+                continue
+            base = row.get("base")
+            if base == ABSENT:
+                return False
+            try:
+                base_data = self.repo.content(base)
+            except DoorError:
+                return False
+            with tempfile.TemporaryDirectory() as tmp:
+                files = {name: Path(tmp) / name for name in ("ours", "base", "theirs")}
+                files["ours"].write_bytes(ours)
+                files["base"].write_bytes(base_data)
+                files["theirs"].write_bytes(theirs)
+                done = subprocess.run(["git", "merge-file", "-p", str(files["ours"]), str(files["base"]),
+                                       str(files["theirs"])], capture_output=True)
+            if done.returncode != 0:
+                return False
+            row["base"] = answer["hash"]
+            row["content"] = base64.b64encode(done.stdout).decode()
+        return True
+
     def flush(self) -> dict:
-        """Send the journal, oldest first. Stops at the first sign the heart is away; a write the
-        heart refuses is moved to refused/ with its reason and never dropped."""
-        report = {"sent": [], "refused": [], "down": ""}
+        """Send the journal, oldest first. Stops at the first sign the heart is away; a stale write is
+        rebased on the heart's copy and tried again (plan 442); a conflict waits in refused/ with its reason."""
+        report = {"sent": [], "refused": [], "down": "", "rebased": 0}
         notes = self.notes()
         for file, entry in self.pending():
-            try:
-                answer = self.heart.call(f"/v1/{entry['kind']}", entry["body"])
-            except Down as why:
-                report["down"] = str(why)
+            attempt, answer = 0, None
+            while attempt < 3 and answer is None:
+                try:
+                    answer = self.heart.call(f"/v1/{entry['kind']}", entry["body"])
+                except Down as why:
+                    report["down"] = str(why)
+                    break
+                except DoorError as why:
+                    if why.status == 409 and why.extra.get("stale") and self._rebase_entry(entry, why.extra["stale"]):
+                        write_atomic(file, json.dumps(entry).encode())
+                        report["rebased"] += 1
+                        attempt += 1
+                        continue
+                    entry["why"] = str(why)
+                    write_atomic(self.state / "refused" / file.name, json.dumps(entry).encode())
+                    file.unlink()
+                    report["refused"].append(str(why))
+                    break
+            if report["down"] and answer is None:
                 break
-            except DoorError as why:
-                entry["why"] = str(why)
-                write_atomic(self.state / "refused" / file.name, json.dumps(entry).encode())
-                file.unlink()
-                report["refused"].append(str(why))
+            if answer is None:
                 continue
             for rel, blob in answer.get("hashes", {}).items():
                 notes["known"][rel] = {"hash": blob, "commit": answer["commit"]}
@@ -326,8 +373,10 @@ class Seat:
         A seat cannot ship a removal, so a file the heart still holds and this tree lacks was taken by
         something local: a move by a migration or a retiring sweep, a cleanup that removed a folder.
         Left alone it stayed gone for good. Only the missing file is written; whatever was made by the
-        move stays. Each restore is logged with its time, which is how the taker is found."""
-        gone = [p for p in self.repo.run("ls-files", "-z", "-d").stdout.decode().split("\0") if p]
+        move stays. Each restore is logged with its time, which is how the taker is found. A retired
+        runtime path is not restored: it was retired to the state shelf on purpose (plan 442)."""
+        gone = [p for p in self.repo.run("ls-files", "-z", "-d").stdout.decode().split("\0")
+                if p and not is_retired_runtime(p)]
         if not gone:
             return []
         self.repo.run("checkout", "-q", "HEAD", "--pathspec-from-file=-", "--pathspec-file-nul",
@@ -354,7 +403,15 @@ class Seat:
         waiting |= {e["body"]["path"] for _, e in self.pending() if e["kind"] == "append"}
         update, remove, held, tails = [], [], dict(notes["held"]), {}
         seen, bases = {}, {}
-        rels = sorted(self._diff(fork, new) | local_commits | set(held))
+        # Retired runtime paths are never held or walked again (plan 442, P-0197): archive a copy
+        # outside the record once and drop them from the held set.
+        for rel in [r for r in held if is_retired_runtime(r)]:
+            held.pop(rel, None)
+            if (self.home / rel).is_file():
+                archive = self.state / "retired" / rel
+                if not archive.is_file():
+                    write_atomic(archive, (self.home / rel).read_bytes())
+        rels = sorted(r for r in (self._diff(fork, new) | local_commits | set(held)) if not is_retired_runtime(r))
         # every file's blobs, hash and attributes in one pass: a seat can hold thousands of files
         in_new, in_old, in_fork = self.repo.blobs(new), self.repo.blobs(old), self.repo.blobs(fork)
         mine_of = self.repo.file_hashes(rels)

@@ -28,7 +28,8 @@ from it.
 
 - The same open words are not added twice.
 - A new item lands under *Added in conversation* in your half.
-- The file is shared between your machines by the home's own sync, not by this door.
+- The file is shared between your machines by the home's own sync, not by this door: after each write the door
+  ships the file through `bin/vault/home-sync.sh ship`, so a dirty to-do list never holds the home clock.
 - Cards made on the board and never written to the file are not brought back.
 
 ## If it does not work
@@ -41,3 +42,5 @@ from it.
 - **2026-11-20** — written with the change it describes.
 - **2026-12-14** — Eindri rodd-todo on whynot: rewritten for the file. The board's card tools were retired
   (2026-12-11), so every verb was refused. Source: the errand brief and `docs/fixes/records/`.
+- **2026-12-15** — Eindri fix-plan-442: each write ships through the home door and the clock's `RECORDS` list names
+  the to-do file (P-0167). Source: plan 442.
