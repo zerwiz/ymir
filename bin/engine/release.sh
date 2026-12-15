@@ -378,6 +378,13 @@ flip() {
   else
     if restart_services "$d" && [ "${YMIR_RELEASE_RESTART:-on}" != off ]; then "${brk[@]}" key done "$key"; fi
   fi
+  # THE FLIP'S EXIT LIST (plan 435 item 1): a scheduler loop or a stray process that still names an
+  # older release is restarted when the register owns it, and named (non-zero) when it does not.
+  if [ "${YMIR_RELEASE_SETTLE:-on}" != off ] && [ -x "$d/bin/engine/flip-settle.sh" ]; then
+    say "settle[]: "
+    YMIR_RUNTIME_DIR="$PIN" YMIR_RELEASES="$BASE" bash "$d/bin/engine/flip-settle.sh" \
+      || fail "the flip is red: a process or unit still runs an older release (bin/engine/flip-settle.sh)"
+  fi
   # keep KEEP releases besides current and previous; never delete either. This runs AFTER the restart, so the
   # pruner sees an honest picture: a release a *desktop window* still runs from is kept, one only a service held
   # (and which has now been restarted) is free to go.

@@ -16,6 +16,11 @@ for d in snotra-capture snotra-detect snotra-live; do
   { grep -q HEAD-PASSED <<<"$out" && ! grep -q 'No such file' <<<"$out"; } && ok "$d: a copy in ~/.fleet finds loud-stop through SNOTRA_DOORS_DIR" || no "$d: copy ($out)"
   out="$(HOME="$T/home" SNOTRA_DOORS_DIR= YMIR_ROOT_DIR="$ROOT" bash "$T/fleet/$d.head.sh" run 2>&1)"
   { grep -q HEAD-PASSED <<<"$out" && ! grep -q 'No such file' <<<"$out"; } && ok "$d: a copy finds it through YMIR_ROOT_DIR" || no "$d: root ($out)"
+  # P-0195: the unit names no env at all; the fallback is the pin under the operator's home.
+  mkdir -p "$T/home/ymir-runtime/bin/gates"
+  cp "$ROOT/bin/gates/loud-stop.sh" "$T/home/ymir-runtime/bin/gates/loud-stop.sh"
+  out="$(HOME="$T/home" SNOTRA_DOORS_DIR= YMIR_ROOT_DIR= bash "$T/fleet/$d.head.sh" run 2>&1)"
+  { grep -q HEAD-PASSED <<<"$out" && ! grep -q 'No such file' <<<"$out"; } && ok "$d: a copy with no env finds it through ~/ymir-runtime" || no "$d: pin ($out)"
   out="$(bash "$ROOT/systems/snotra/services/ear/$d.sh" --help 2>&1 | head -1)"
   [ -n "$out" ] && ok "$d: the door in the tree still answers --help" || no "$d: --help"
 done
