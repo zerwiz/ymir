@@ -154,6 +154,12 @@ contract:
     door: bin/engine/home-seed.sh
     required: false
     why: "the machine's pressure lines the box watch reads (bin/ward/box-watch.py, 2026-12-03); absent, its documented defaults are used"
+  - path: config/watch.env
+    kind: seeded
+    template: .agents/config/watch.env.example
+    door: bin/engine/home-seed.sh
+    required: false
+    why: "the standing arm's wake batch window (src/ymir_runtime/watch.py, 2026-12-15); absent, the documented 20 minutes is used"
   - path: config/local-ci.yaml
     kind: stub
     template: .agents/config/local-ci.yaml.example
