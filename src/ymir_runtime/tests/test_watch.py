@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import os
@@ -290,6 +291,11 @@ class HeartbeatTest(ArmTestCase):
 
 
 class RaiseTest(ArmTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        # these cases are about the dedup hash, not the batch window (WakeBatchTest owns that)
+        self.paths = dataclasses.replace(self.paths, wake_batch_seconds=0)
+
     def test_a_changed_queue_signals_once_then_holds(self) -> None:
         self.paths.wake_queue.write_text("wake\n", encoding="utf-8")
         self.assertEqual(watch.raise_line(self.paths), "signal: wake queue")
@@ -491,6 +497,11 @@ class SessionOwnerTest(ArmTestCase):
 
 
 class CycleTest(ArmTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        # these cases are about the slot, not the batch window
+        self.paths = dataclasses.replace(self.paths, wake_batch_seconds=0)
+
     def test_a_cycle_beats_leases_and_raises_nothing_when_nothing_is_due(self) -> None:
         line = watch.cycle(self.paths, env=self.env, runner=Recorder(responses={"bash -c": completed(0, "")}))
         self.assertEqual(line, "")
@@ -516,6 +527,11 @@ class CycleTest(ArmTestCase):
 
 
 class RunDaemonTest(ArmTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        # these cases are about the loop, not the batch window
+        self.paths = dataclasses.replace(self.paths, wake_batch_seconds=0)
+
     def test_the_daemon_refuses_when_another_arm_holds_the_state(self) -> None:
         self.lease(pid="4000000")
         code = watch.run_daemon(
@@ -637,6 +653,110 @@ class StartStopTest(ArmTestCase):
         finally:
             child.kill()
             child.wait()
+
+
+class ShaShapeTest(unittest.TestCase):
+    def test_a_date_is_not_a_sha_but_a_real_sha_is(self) -> None:
+        self.assertIsNone(watch._SHA.search("reported done with commit 20261215"))
+        self.assertIsNone(watch._ONELINE.match("20261215 fix the thing"))
+        self.assertEqual(watch._SHA.search("commit 1234567").group(1), "1234567", "an all-digit real sha counts")
+        self.assertEqual(watch._SHA.search("commit 3c4f2af92").group(1), "3c4f2af92")
+        self.assertEqual(watch._ONELINE.match("- 3c4f2af92 gates: x").group(1), "3c4f2af92")
+
+
+class WakeBatchTest(ArmTestCase):
+    """The wake queue raises once a window (default 20 minutes); people, pages and questions raise at once."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.paths = dataclasses.replace(self.paths, wake_batch_seconds=1200)
+
+    def queue(self, *lines: str) -> None:
+        with self.paths.wake_queue.open("a", encoding="utf-8") as fh:
+            for line in lines:
+                fh.write(line + "\n")
+
+    def report(self, n: int) -> str:
+        return f"{1000 + n}\t{n}\tsignal\tk{n}\tagent x to the arm holder: report {n}\tclass=report"
+
+    def test_the_default_is_twenty_minutes(self) -> None:
+        self.assertEqual(watch.DEFAULT_WAKE_BATCH_SECONDS, 1200)
+        self.assertEqual(watch.arm_paths(self.env).wake_batch_seconds, 1200)
+
+    def test_the_knob_comes_from_the_env_and_from_the_homes_config(self) -> None:
+        self.assertEqual(
+            watch.arm_paths({**self.env, "BROKK_WATCH_WAKE_BATCH_SECONDS": "0"}).wake_batch_seconds, 0
+        )
+        (Path(self.env["YMIR_SETTINGS_DIR"]) / "watch.env").write_text(
+            "# a comment\nBROKK_WATCH_WAKE_BATCH_SECONDS=300\n", encoding="utf-8"
+        )
+        self.assertEqual(watch.arm_paths(self.env).wake_batch_seconds, 300)
+        self.assertEqual(
+            watch.arm_paths({**self.env, "BROKK_WATCH_WAKE_BATCH_SECONDS": "60"}).wake_batch_seconds, 60,
+            "the env beats the home",
+        )
+
+    def test_three_reports_raise_once_at_twenty_minutes(self) -> None:
+        self.queue(self.report(1))
+        self.assertEqual(watch.raise_line(self.paths, now=0.0), "")
+        self.queue(self.report(2))
+        self.assertEqual(watch.raise_line(self.paths, now=300.0), "")
+        self.queue(self.report(3))
+        self.assertEqual(watch.raise_line(self.paths, now=1199.0), "", "the window is not over")
+        self.assertEqual(watch.raise_line(self.paths, now=1200.0), "signal: wake queue")
+        self.assertEqual(watch.raise_line(self.paths, now=1205.0), "", "one wake carries the whole batch")
+        self.assertEqual(
+            self.paths.wake_queue.read_text(encoding="utf-8").count("class=report"), 3,
+            "nothing was lost: the one wake finds all three",
+        )
+
+    def test_a_held_window_advances_no_hash(self) -> None:
+        self.queue(self.report(1))
+        watch.raise_line(self.paths, now=0.0)
+        self.assertFalse(self.paths.wake_hash.exists())
+
+    def test_a_voice_wake_mid_window_raises_at_once(self) -> None:
+        self.queue(self.report(1))
+        self.assertEqual(watch.raise_line(self.paths, now=0.0), "")
+        self.queue("2000\t9\tsignal\tv\tRödd (the voice) to the arm holder: hello\tclass=voice")
+        self.assertEqual(watch.raise_line(self.paths, now=10.0), "signal: wake queue")
+        self.queue(self.report(2))
+        self.assertEqual(watch.raise_line(self.paths, now=20.0), "", "the next report opens a fresh window")
+
+    def test_a_workers_blocking_question_raises_at_once(self) -> None:
+        self.queue("2000\t9\tsignal\tq\tagent x to the arm holder: QUESTION\tclass=ask")
+        self.assertEqual(watch.raise_line(self.paths, now=0.0), "signal: wake queue")
+
+    def test_a_critical_page_raises_at_once_but_medium_and_high_wait(self) -> None:
+        self.queue("2026-12-15T10:00:00Z notify box MEDIUM disk filling")
+        self.assertEqual(watch.raise_line(self.paths, now=0.0), "")
+        self.queue("2026-12-15T10:00:05Z notify box HIGH disk fuller")
+        self.assertEqual(watch.raise_line(self.paths, now=5.0), "")
+        self.queue("2026-12-15T10:00:09Z notify box CRITICAL disk full")
+        self.assertEqual(watch.raise_line(self.paths, now=9.0), "signal: wake queue")
+
+    def test_an_urgent_line_already_raised_does_not_raise_again(self) -> None:
+        self.queue("2000\t9\tsignal\tv\tRödd (the voice) to the arm holder: hello\tclass=voice")
+        self.assertEqual(watch.raise_line(self.paths, now=0.0), "signal: wake queue")
+        self.queue(self.report(1))
+        self.assertEqual(watch.raise_line(self.paths, now=5.0), "", "the old voice line is not new")
+
+    def test_a_drained_queue_closes_the_window(self) -> None:
+        self.queue(self.report(1))
+        watch.raise_line(self.paths, now=0.0)
+        self.paths.wake_queue.write_text("", encoding="utf-8")
+        watch.raise_line(self.paths, now=100.0)
+        self.queue(self.report(2))
+        self.assertEqual(watch.raise_line(self.paths, now=1300.0), "", "a new window opens, not the stale one")
+        self.assertEqual(watch.raise_line(self.paths, now=2500.0), "signal: wake queue")
+
+    def test_zero_restores_the_immediate_raise(self) -> None:
+        paths = dataclasses.replace(self.paths, wake_batch_seconds=0)
+        paths.wake_queue.write_text(self.report(1) + "\n", encoding="utf-8")
+        self.assertEqual(watch.raise_line(paths, now=0.0), "signal: wake queue")
+        self.assertEqual(watch.raise_line(paths, now=1.0), "")
+        paths.wake_queue.write_text(self.report(1) + "\n" + self.report(2) + "\n", encoding="utf-8")
+        self.assertEqual(watch.raise_line(paths, now=2.0), "signal: wake queue")
 
 
 class ProcTest(unittest.TestCase):
