@@ -59,6 +59,8 @@
 # the next line carries the count of the repeats it stood for. The group key never carries a changing number:
 # a stamp segment in --key (an hour, a date) and the digits of an auto-keyed message are folded away, because
 # a key that changes every hour is not a key (the hound said the same thing 36 times in 9 hours).
+# A source past eight lines in an hour gets ONE collapse line that hour. Every later event of that hour is
+# `collapsed`: counted and written to Runes, said nowhere. The next line from that source carries the count.
 #
 # Env (Rule 07 — one documented default each):
 #   YMIR_NOTIFY_HOUR           the hour quiet hours are judged by, 00-23 (default: the current hour, `date +%H`)
@@ -326,7 +328,7 @@ if declare -f hoard_state_dir >/dev/null 2>&1; then hoard_state_dir _wq_sd && [ 
 
 # ── dedupe + collapse, decided once ────────────────────────────────────────────
 # Prints: verdict <TAB> group <TAB> repeats-since-the-last-line
-IFS=$'\t' read -r DECISION GROUP REPEATS < <(SEVERITY="$SEVERITY" SOURCE="$SOURCE" KEY="$KEY" MESSAGE="$MESSAGE" \
+IFS=$'\t' read -r DECISION GROUP REPEATS HELD < <(SEVERITY="$SEVERITY" SOURCE="$SOURCE" KEY="$KEY" MESSAGE="$MESSAGE" \
   HOST_TAG="$HOST_TAG" STATE_FILE="$STATE_FILE" DRY="$DRY" FAMILY="$FAMILY" python3 - <<'PY'
 import hashlib, json, os, re, time
 state_file = os.environ["STATE_FILE"]
@@ -373,6 +375,10 @@ counts = {k: [t for t in v if now - float(t) < 3600] for k, v in (state.get("cou
 repeats = {k: int(v) for k, v in (state.get("repeats") or {}).items() if k in seen}
 silenced = {k: v for k, v in (state.get("silenced") or {}).items() if float(v) > now}
 verdict = "send"
+# THE COLLAPSE LINE HAS A GROUP OF ITS OWN (2026-12-15). Every event past the eighth used to print it, because
+# it was deduped by the event's group and each event has its own: about 60 wakes in five minutes.
+summary = f"{host}/{source}:collapse"
+summary_open = summary in seen and now - float(seen[summary]) < 3600
 # A FAMILY is silenced as one (P-0077): a watcher that keys each notice by what it is about would otherwise
 # start a new group with every notice, and silencing one would never stop the next.
 family = os.environ.get("FAMILY") or ""
@@ -382,24 +388,32 @@ elif group in seen and now - float(seen[group]) < 3600:
     # One line per group per hour — CRITICAL included. The hound's CRITICAL used to skip this test
     # entirely, which is how one silent watcher said the same line every 15 minutes for 9 hours.
     verdict = "duplicate"
-elif severity != "CRITICAL" and not is_record and len(counts.get(source, [])) >= 8:
-    verdict = "collapse"
+elif severity != "CRITICAL" and not is_record and (summary_open or len(counts.get(source, [])) >= 8):
+    if summary in silenced:
+        verdict, group = "silenced", summary
+    else:
+        verdict = "collapsed" if summary_open else "collapse"
+        group = summary
 n = repeats.get(group, 0)
+# what the last collapse line's hour swallowed, carried by the first line after it
+held = repeats.get(summary, 0) if verdict == "send" and not summary_open else 0
 if os.environ.get("DRY") != "1":
-    if verdict in ("duplicate", "silenced"):
+    if verdict in ("duplicate", "silenced", "collapsed"):
         repeats[group] = n + 1
     else:
         seen[group] = now
         repeats[group] = 0
         counts.setdefault(source, []).append(now)
+        if held:
+            repeats[summary] = 0
     state.update(seen=seen, counts=counts, repeats=repeats, silenced=silenced)
     with open(state_file + ".tmp", "w") as out:
         json.dump(state, out)
     os.replace(state_file + ".tmp", state_file)
-print(f"{verdict}\t{group}\t{n}")
+print(f"{verdict}\t{group}\t{n}\t{held}")
 PY
 )
-DECISION="${DECISION:-send}"; GROUP="${GROUP:-}"; REPEATS="${REPEATS:-0}"
+DECISION="${DECISION:-send}"; GROUP="${GROUP:-}"; REPEATS="${REPEATS:-0}"; HELD="${HELD:-0}"
 
 if [ "$DECISION" = "collapse" ]; then
   MESSAGE="more than 8 ${SOURCE} events this hour — see the record"
@@ -409,6 +423,9 @@ fi
 # The line that ends an hour of silence carries the count of what it stood for.
 if [ "$DECISION" = "send" ] && [ "${REPEATS:-0}" -gt 0 ] 2>/dev/null; then
   LINE="$LINE (repeated ${REPEATS}× since the last line)"
+fi
+if [ "$DECISION" = "send" ] && [ "${HELD:-0}" -gt 0 ] 2>/dev/null; then
+  LINE="$LINE (${HELD}× more ${SOURCE} events were collapsed — see the record)"
 fi
 
 SAID_RUNE=0; SAID_ARM=0; SAID_DESKTOP=0; SAID_PHONE=0; SAID_OWNER=0; OWNER_TO="-"; ALERT_ID="-"; TG_STATE=0
@@ -427,7 +444,7 @@ fi
 
 # ── Runes: always, even for a suppressed message (the record is not delivery) ──
 if [ "$DRY" = 0 ]; then
-  if [ "$DECISION" = "duplicate" ] || [ "$DECISION" = "silenced" ]; then
+  if [ "$DECISION" = "duplicate" ] || [ "$DECISION" = "silenced" ] || [ "$DECISION" = "collapsed" ]; then
     bash "$ROOT/bin/records/runes-append.sh" "$SOURCE" notify \
       --message "suppressed ($DECISION ${GROUP}): ${MESSAGE}" >/dev/null 2>&1 && SAID_RUNE=1
   else
@@ -582,8 +599,8 @@ if [ ${#MARKUP_LABELS[@]} -gt 0 ]; then
   for _lbl in "${MARKUP_LABELS[@]}"; do printf '  "%s"\n' "${_lbl//\"/\'}"; done
 fi
 
-# A message nobody heard is a failure — except a deliberate duplicate or silence, which is the point.
-if [ "$DECISION" = "duplicate" ] || [ "$DECISION" = "silenced" ]; then exit 0; fi
+# A message nobody heard is a failure — except a deliberate duplicate, silence or collapse, which is the point.
+if [ "$DECISION" = "duplicate" ] || [ "$DECISION" = "silenced" ] || [ "$DECISION" = "collapsed" ]; then exit 0; fi
 _heard="$SAID_RUNE$SAID_ARM$SAID_DESKTOP$SAID_PHONE$SAID_OWNER"
 [ "$TG_STATE" != 0 ] && _heard="${_heard}1"
 if [ "$SEVERITY" != "INFO" ] && [ -z "${_heard//0/}" ] && [ "$DRY" = 0 ]; then

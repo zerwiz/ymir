@@ -44,6 +44,7 @@ alert:
   desktop: true                # ymir-say.sh on a HIGH or worse
   phone: none                  # none | gotify | ntfy  (see plan 99 for why it is one, not three)
   phone_at: high               # a finding at or above this severity reaches the phone
+  speak_within_minutes: 15     # an older finding is judged into the record, never spoken (0 = speak all)
   quiet_hours: "23:00-07:00"   # MEDIUM is suppressed here; CRITICAL never is
   gotify:                      # self-hosted, one user, one app token per SENDER
     url: ""                    # e.g. https://notify.example.org  — the token is a REFERENCE

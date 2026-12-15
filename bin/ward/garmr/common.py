@@ -28,7 +28,7 @@ DEFAULTS = {
         "listen_ports": [],
         "peer_hosts": ["127.0.0.1", "::1"],
     },
-    "alert": {"desktop": True, "phone": "none"},
+    "alert": {"desktop": True, "phone": "none", "speak_within_minutes": 15},
     "escalate": {
         "medium": "local",
         "high": "local-or-fleet",
