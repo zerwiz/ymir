@@ -548,10 +548,19 @@ cmd_host() {
   local _vgpu="${YMIR_VOICE_GPU:-}"
   [ -n "$_vgpu" ] || _vgpu="$(sed -n 's/^[[:space:]]*YMIR_VOICE_GPU[[:space:]]*=[[:space:]]*//p' "${XDG_CONFIG_HOME:-$HOME/.config}/ymir/voice.env" 2>/dev/null | tail -1 | tr -d "\"'")"
   if [ "$_vgpu" = on ] && command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L >/dev/null 2>&1; then
-    STT_DEVICE=cuda; STT_COMPUTE="${YMIR_VOICE_STT_COMPUTE:-$(card_compute_type)}"
-    engine_pin=(--device cuda)
-    unset CUDA_VISIBLE_DEVICES
-    say "voice on the GPU (YMIR_VOICE_GPU=on for this machine)"
+    # A call on a dev seat keeps the engine on the CPU even through --now: the dev card drives the
+    # display and the call's browser shares its driver state (test_voice_beside_call.sh, plan 271).
+    if [ "$desk_role" = dev ] && ! "$ROOT/bin/desk/in-call.sh" check --what "the voice engine" >/dev/null 2>&1; then
+      STT_DEVICE=cpu; STT_COMPUTE=int8
+      engine_pin=(--device cpu)
+      CUDA_VISIBLE_DEVICES=""
+      say "voice on the CPU beside a call (a dev seat's card belongs to the call)"
+    else
+      STT_DEVICE=cuda; STT_COMPUTE="${YMIR_VOICE_STT_COMPUTE:-$(card_compute_type)}"
+      engine_pin=(--device cuda)
+      unset CUDA_VISIBLE_DEVICES
+      say "voice on the GPU (YMIR_VOICE_GPU=on for this machine)"
+    fi
   elif [ "$_vgpu" = off ] || [ "$desk_role" = dev ]; then
     STT_DEVICE=cpu; STT_COMPUTE=int8
     engine_pin=(--device cpu)
