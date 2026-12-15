@@ -183,7 +183,14 @@ stop_view() {  # stop ONE view's pids - and only that view's
     return 0
   fi
   local list; list="$(printf '%s' "$pids" | tr '\n' ',')"
-  printf '%s\n' "$pids" | xargs -r kill 2>/dev/null || true
+  # The MAIN process first: killed together with its GPU and zygote processes, Chromium finds its GPU
+  # "not usable" and aborts with a SIGTRAP core dump (measured 2026-12-15).
+  local p i
+  for p in $pids; do
+    ps -o args= -p "$p" 2>/dev/null | grep -q -- '--type=' || kill "$p" 2>/dev/null || true
+  done
+  for i in $(seq 1 20); do [ -z "$(view_pids "$v")" ] && break; sleep 0.25; done
+  view_pids "$v" | xargs -r kill 2>/dev/null || true
   sleep 0.5
   local left; left="$(view_pids "$v")"
   [ -z "$left" ] || printf '%s\n' "$left" | xargs -r kill -KILL 2>/dev/null || true
@@ -360,22 +367,23 @@ start_one() {
   local bin; bin="$(real_electron "$v")"
   [ -n "$bin" ] && [ -x "$bin" ] || { printf 'error: no Electron runtime for %s — run the installer or npm install at the workspace root\n' "$v" >&2; exit 1; }
   local -a extra=()
-  # GPU safety — see igpu_vram_small() above for why this exists. The effective
-  # policy is ONE decision (bin/host/graphics-lib.sh), recorded by the sense snapshots;
-  # YMIR_DESKTOP_DISABLE_GPU remains the human override (P7, 2026-09-24).
-  #   1            force software rendering
-  #   0            force the GPU path
-  #   unset (auto) decide from the machine's DRM classification
-  case "${YMIR_DESKTOP_DISABLE_GPU:-auto}" in
-    1|true|yes) extra+=(--disable-gpu --disable-gpu-compositing) ;;
-    0|false|no) : ;;
-    *)
-      if [ "$(ymir_os 2>/dev/null)" = linux ]; then
-        local gp; gp="$(graphics_policy 2>/dev/null || true)"
-        [ -n "$gp" ] || { igpu_vram_small && gp=software || gp=gpu; }
-        [ "$gp" = software ] && extra+=(--disable-gpu --disable-gpu-compositing)
-      fi ;;
-  esac
+  # GPU safety — see igpu_vram_small() above for why this exists. The policy is ONE decision, made per app
+  # (bin/host/graphics-lib.sh, plan 428): the app's own answer, the machine-wide YMIR_DESKTOP_DISABLE_GPU,
+  # then this app's own crash record. An app that lost its GPU on its last run is recorded here first.
+  local gp=""
+  if [ "${YMIR_GRAPHICS_LIB_LOADED:-0}" = 1 ]; then
+    desktop_env_load 2>/dev/null || true
+    graphics_note_last_run "$v" "$l"
+    gp="$(graphics_policy "$v" 2>/dev/null || true)"
+  fi
+  if [ -z "$gp" ]; then
+    case "${YMIR_DESKTOP_DISABLE_GPU:-auto}" in
+      1|true|yes) gp=software ;;
+      0|false|no) gp=gpu ;;
+      *) igpu_vram_small && gp=software || gp=gpu ;;
+    esac
+  fi
+  [ "$gp" = software ] && extra+=(--disable-gpu --disable-gpu-compositing)
   # plan 275 S8 (2026-11-12): a dashboard window takes neither the microphone nor the GPU's audio path, so a call
   # does not hold it back — the Allfather: "it needs to work if I'm in Discord also". The call guard stays on the
   # doors that DO touch the microphone or load a model (the voice engine, the voice client, Rödd's head).

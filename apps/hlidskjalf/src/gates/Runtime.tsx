@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useYmir } from '../state/store';
 import { StatusChip } from '../components/Status';
 import { SoakHealthPanel } from '../components/SoakHealth';
+import { restingInterval } from '../services/rest';
 
 /**
  * Runtime — the house's bearings, drawn for a PERSON (plan 275 items 25 and 27).
@@ -25,8 +26,7 @@ export function Runtime() {
   useEffect(() => {
     if (runtime?.view) return;
     void refreshRuntime();
-    const id = window.setInterval(() => void refreshRuntime(), 4000);
-    return () => window.clearInterval(id);
+    return restingInterval(() => void refreshRuntime(), 4000);
   }, [runtime?.view, refreshRuntime]);
 
   if (!runtime) {

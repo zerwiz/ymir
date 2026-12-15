@@ -241,19 +241,18 @@ if [ -z "${YMIR_GRAPHICS_LIB_LOADED:-}" ]; then
 fi
 # The operator's own answers first (the home's config/desktop.env), then the machine policy.
 desktop_env_load 2>/dev/null || true
-case "${YMIR_DESKTOP_DISABLE_GPU:-auto}" in
-  1|true|yes) YMIR_DESKTOP_DISABLE_GPU=1 ;;
-  0|false|no) YMIR_DESKTOP_DISABLE_GPU=0 ;;
-  *)
-    if [ "${YMIR_GRAPHICS_LIB_LOADED:-0}" = 1 ]; then
-      _gp="$(graphics_policy 2>/dev/null || true)"
-      [ -n "$_gp" ] || _gp=gpu
-    else
-      _gp=gpu
-    fi
-    [ "$_gp" = software ] && YMIR_DESKTOP_DISABLE_GPU=1 || YMIR_DESKTOP_DISABLE_GPU=0
-    unset _gp ;;
-esac
+# Sessrúmnir's own answer (plan 428): its override, the machine-wide one, then its own crash record.
+if [ "${YMIR_GRAPHICS_LIB_LOADED:-0}" = 1 ]; then
+  graphics_note_last_run sessrumnir "$LOG_FILE"
+  _gp="$(graphics_policy sessrumnir 2>/dev/null || true)"
+  [ "$_gp" = software ] && YMIR_DESKTOP_DISABLE_GPU=1 || YMIR_DESKTOP_DISABLE_GPU=0
+  unset _gp
+else
+  case "${YMIR_DESKTOP_DISABLE_GPU:-auto}" in
+    1|true|yes) YMIR_DESKTOP_DISABLE_GPU=1 ;;
+    *) YMIR_DESKTOP_DISABLE_GPU=0 ;;
+  esac
+fi
 export YMIR_DESKTOP_DISABLE_GPU
 export YMIR_DESKTOP_OZONE_PLATFORM="${YMIR_DESKTOP_OZONE_PLATFORM:-auto}"
 # The frame's buttons are the platform layer's question (bin/host/host-sense.sh): on a tiling

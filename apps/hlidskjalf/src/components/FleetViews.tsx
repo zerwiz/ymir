@@ -9,6 +9,7 @@ import {
   type WorkerRow,
   type WorkersView,
 } from '../services/api';
+import { restingInterval } from '../services/rest';
 
 /*
  * The three views Landviði's apps read (plan 395 items 17-19, plan 406 §10.4), drawn small in the hall so the
@@ -41,10 +42,10 @@ function useView<T>(read: () => Promise<T>, everyMs: number): { data: T | null; 
         .catch((e: unknown) => live && setError(String(e).slice(0, 160)));
     };
     go();
-    const t = setInterval(go, everyMs);
+    const stop = restingInterval(go, everyMs);
     return () => {
       live = false;
-      clearInterval(t);
+      stop();
     };
     // the reader is a module-level call; it never changes between renders
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -19,7 +19,8 @@
 #   graphics_drm_cards         one line per card: <card> <driver> <name> <render> <vram_mib> <gtt_mib>
 #   graphics_class             integrated | discrete | other   (a card, by driver + VRAM)
 #   graphics_hybrid_fragile    0/1 — a shared-memory iGPU beside a discrete one
-#   graphics_policy            gpu | software — the effective policy the shells use
+#   graphics_policy [<app>]    gpu | software — the effective policy, for the machine or for one app (plan 428)
+#   graphics_note_last_run <app> <log>   record a GPU crash against the app whose log shows one
 #   graphics_block [--json]    the whole truth as one block
 set -u
 
@@ -127,22 +128,87 @@ desktop_env_load() {  # source the operator's desktop.env once; the environment 
   local f d o p
   f="$(desktop_env_path 2>/dev/null || true)"
   [ -n "$f" ] && [ -r "$f" ] || return 0
+  # an app's own answer from the environment wins over the file, like the machine-wide ones
+  local own_env; own_env="$(export -p | grep -E '^declare -x YMIR_DESKTOP_DISABLE_GPU_[A-Z0-9_]+=' || true)"
   d="${YMIR_DESKTOP_DISABLE_GPU-__unset}"; o="${YMIR_DESKTOP_OZONE_PLATFORM-__unset}"; p="${YMIR_DESKTOP_PIN-__unset}"
   set -a
   # shellcheck disable=SC1090
   . "$f" || true
   set +a
+  # -g: `declare -x` inside a function would otherwise make them local and lose them
+  [ -z "$own_env" ] || eval "${own_env//declare -x /declare -gx }"
   [ "$d" = __unset ] || YMIR_DESKTOP_DISABLE_GPU="$d"
   [ "$o" = __unset ] || YMIR_DESKTOP_OZONE_PLATFORM="$o"
   [ "$p" = __unset ] || YMIR_DESKTOP_PIN="$p"
   export YMIR_DESKTOP_DISABLE_GPU YMIR_DESKTOP_OZONE_PLATFORM YMIR_DESKTOP_PIN
 }
 
-graphics_policy() {
+# ── ONE APP'S ANSWER (plan 428 phase 3) ──────────────────────────────────────
+# One app's GPU crash used to put every Electron app on the machine into software rendering. A crash is
+# now recorded against the app that crashed, and only that app falls back. Asked for an app, the order is:
+#   YMIR_DESKTOP_DISABLE_GPU_<APP>  →  YMIR_DESKTOP_DISABLE_GPU  →  the app's own record  →  gpu
+# Forget a record (try the GPU again) by removing <state>/graphics/<app>.gpu-crash.
+graphics_state_dir() {
+  if [ -n "${YMIR_GRAPHICS_STATE_DIR:-}" ]; then printf '%s' "$YMIR_GRAPHICS_STATE_DIR"; return 0; fi
+  local here s="${YMIR_STATE_DIR:-}"
+  if [ -z "$s" ]; then
+    here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    if ! declare -f hoard_state_dir >/dev/null 2>&1 && [ -r "$here/../vault/hoard-lib.sh" ]; then
+      # shellcheck disable=SC1090,SC1091
+      . "$here/../vault/hoard-lib.sh" 2>/dev/null || true
+    fi
+    declare -f hoard_state_dir >/dev/null 2>&1 && hoard_state_dir s 2>/dev/null
+  fi
+  [ -n "$s" ] && printf '%s/graphics' "$s"
+}
+
+# The app whose crashes made the fragile-hybrid rule (2026-09-24, two SIGTRAPs): its record predates
+# the record file, so on such a machine it stays in software until its own answer says otherwise.
+graphics_app_recorded_before() { [ "${1-}" = sessrumnir ]; }
+
+graphics_app_crashed() {  # <app>
+  local d; d="$(graphics_state_dir)"
+  [ -n "$d" ] && [ -s "$d/$1.gpu-crash" ]
+}
+
+graphics_record_crash() {  # <app> <why>
+  local d; d="$(graphics_state_dir)"
+  [ -n "$d" ] || return 1
+  mkdir -p "$d" && printf '%s %s\n' "$(date +%Y-%m-%dT%H:%M:%S%z)" "${2:-GPU process crash}" >>"$d/$1.gpu-crash"
+}
+
+# A log that shows the GPU process dying while the app lived. An app being killed whole also ends in
+# "GPU process isn't usable", after losing its zygote first: that is a stop, not a GPU fault.
+graphics_log_shows_gpu_crash() {  # <log>
+  [ -r "${1-}" ] || return 1
+  grep -q "Failed to send GetTerminationStatus message to zygote" "$1" && return 1
+  grep -qE "GPU process exited unexpectedly|GPU process isn't usable" "$1"
+}
+
+graphics_note_last_run() {  # <app> <log of its last run> — call before the launcher overwrites the log
+  graphics_log_shows_gpu_crash "${2-}" || return 0
+  graphics_record_crash "$1" "GPU process crash in $(basename "$2")" &&
+    printf 'graphics: %s lost its GPU process on its last run — it renders in software from now\n' "$1" >&2
+}
+
+graphics_policy() {  # [<app>]
+  local app="${1-}" var own
+  if [ -n "$app" ]; then
+    var="YMIR_DESKTOP_DISABLE_GPU_$(printf '%s' "$app" | tr '[:lower:]' '[:upper:]' | tr -c 'A-Z0-9' '_')"
+    own="${!var-}"
+    case "$own" in
+      1|true|yes) printf 'software'; return 0 ;;
+      0|false|no) printf 'gpu'; return 0 ;;
+    esac
+  fi
   case "${YMIR_DESKTOP_DISABLE_GPU:-auto}" in
     1|true|yes) printf 'software' ;;
     0|false|no) printf 'gpu' ;;
-    *) if graphics_hybrid_fragile; then printf 'software'; else printf 'gpu'; fi ;;
+    *) if [ -z "$app" ]; then
+         if graphics_hybrid_fragile; then printf 'software'; else printf 'gpu'; fi
+       elif graphics_app_crashed "$app" || { graphics_app_recorded_before "$app" && graphics_hybrid_fragile; }; then
+         printf 'software'
+       else printf 'gpu'; fi ;;
   esac
 }
 

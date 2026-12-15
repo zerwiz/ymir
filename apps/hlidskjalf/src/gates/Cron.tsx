@@ -4,6 +4,7 @@ import { useYmir } from '../state/store';
 import { StatusChip } from '../components/Status';
 import { MetricTile } from '../components/MetricTile';
 import { LoopsPanel } from '../components/FleetViews';
+import { restingInterval } from '../services/rest';
 
 // The house tones (Hlidskjalf tokens) and marks (the same glyphs as bin/desktop/ymir-style.sh): green is
 // RAN/ELSEWHERE/MOVED, quiet is DUE/IDLE, and only LATE, FAILED, DOWN and DARK are red.
@@ -35,8 +36,8 @@ export function Cron() {
     let live = true;
     const read = () => { gateApi.cronStatus().then((v) => { if (live) setNornir(v); }).catch(() => {}); };
     read();
-    const t = setInterval(read, 60000);
-    return () => { live = false; clearInterval(t); };
+    const stop = restingInterval(read, 60000);
+    return () => { live = false; stop(); };
   }, []);
   const verdict = (cmd: string, at: string) => nornir?.jobs.find((x) => x.cmd === cmd && x.at === at);
   const jobs = cron?.jobs ?? [];

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { gateApi } from '../services/api';
+import { restingInterval } from '../services/rest';
 
 /**
  * HIMINBJÖRG — the watchtower in the high seat.
@@ -41,8 +42,7 @@ export function Ward() {
 
   useEffect(() => {
     void read();
-    const beat = window.setInterval(() => void read(), POLL_MS);
-    return () => window.clearInterval(beat);
+    return restingInterval(() => void read(), POLL_MS);
   }, [read]);
 
   useEffect(() => {
