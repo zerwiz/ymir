@@ -4,13 +4,17 @@
 # A laptop part whose firmware leaves its package limit at 85-130 W lives at 90 °C with the fans at the stop, and the
 # governor then holds work "for heat" when the cause is the cap. This door reads the limits and the live watts, applies
 # the value the HOME holds for THIS machine, and prints the one command that seats a boot unit applying it again.
+#
+# Root never runs or reads a file the user can write. The home is read by the operator, at install time; the values are
+# baked into the unit, the unit travels inline in the printed command (no temporary file to swap), and at boot root runs
+# only /bin/sh writing sysfs, or a ryzenadj that root owns. A value changed in the home is seated by installing again.
 # Nothing in the public repository names a machine: the values live in $YMIR_HOME/config/power-cap.yaml.
 #
 #   bin/fleet/power-cap.sh status [--json]    the package's limits, the live watts (energy_uj over a short window), the
 #                                             temperature, and the home's value for this machine
-#   bin/fleet/power-cap.sh apply [--dry-run]  write the home's limits for this machine (needs root; says so when not)
-#   bin/fleet/power-cap.sh install            print the one sudo command that seats the boot unit (never stores a password)
-#   bin/fleet/power-cap.sh unit               print the unit text
+#   bin/fleet/power-cap.sh apply [--dry-run]  write the home's limits where this user may write them; else say to install
+#   bin/fleet/power-cap.sh install            print the one sudo command that seats the boot unit and applies it now
+#   bin/fleet/power-cap.sh unit               print the unit text, this machine's values in it
 #   bin/fleet/power-cap.sh drift              exit 0 when the limits match the home (or nothing is asked, or nothing can be
 #                                             set); exit 1 and one line when they drift — Eir reads this
 #
@@ -164,7 +168,7 @@ cmd_status() {
   if [ "$ROAD" = none ]; then
     echo "power-cap: this machine${vendor:+ ($vendor)} exposes no writable CPU power limit${w:+ (it reports ${w} W live)} — nothing can be set here; the governor still reports the temperature"
   elif [ "$WRITABLE" = no ]; then
-    echo "power-cap: the limits are readable but not writable by this user (run as root to apply)"
+    echo "power-cap: the limits are readable but not writable by this user (bin/fleet/power-cap.sh install prints the sudo line)"
   fi
   [ -z "$h1$h2" ] && echo "power-cap: the home holds no value for '$HOST' ($CONF) — nothing will be applied"
   return 0
@@ -191,7 +195,7 @@ cmd_apply() {
     echo "power-cap: would set ${h1:+PL1=$h1 W }${h2:+PL2=$h2 W }on '$HOST' via $ROAD (now PL1=${PL1:--} PL2=${PL2:--})"; return 0
   fi
   if [ "$ROAD" = powercap ] && [ "$WRITABLE" = no ]; then
-    echo "power-cap: the limits are not writable by this user — run: sudo $ROOT/bin/fleet/power-cap.sh apply" >&2; return 3
+    echo "power-cap: the limits are not writable by this user — run $ROOT/bin/fleet/power-cap.sh install and then the sudo line it prints" >&2; return 3
   fi
   case "$ROAD" in
     powercap)
@@ -219,39 +223,72 @@ cmd_drift() {
   if [ -n "$h1" ] && [ -n "$PL1" ] && differs "$PL1" "$h1"; then why="PL1 is ${PL1} W, the home says ${h1} W"; fi
   if [ -n "$h2" ] && [ -n "$PL2" ] && differs "$PL2" "$h2"; then why="${why:+$why; }PL2 is ${PL2} W, the home says ${h2} W"; fi
   [ -z "$why" ] && return 0
-  echo "$why (fix: sudo $ROOT/bin/fleet/power-cap.sh apply)"
+  echo "$why (fix: run $ROOT/bin/fleet/power-cap.sh install, then the sudo line it prints)"
   return 1
 }
 
-cmd_unit() {
-  local door="${1:-$ROOT/bin/fleet/power-cap.sh}"
+# root_owned <path> → the path and every directory above it belong to root and nobody else may write them
+root_owned() {
+  local p u m
+  p="$(readlink -f -- "$1" 2>/dev/null)" && [ -e "$p" ] || return 1
+  while :; do
+    read -r u m <<<"$(stat -c '%u %a' -- "$p" 2>/dev/null)"
+    [ "$u" = 0 ] && [ $(( 8#${m:-777} & 8#022 )) = 0 ] || return 1
+    [ "$p" = / ] && return 0
+    p="$(dirname -- "$p")"
+  done
+}
+
+# unit_text → the unit, with this machine's values written into it. Nothing in it points at the home, the pin or a
+# working tree. Says why on stderr and returns 1 when there is nothing safe to seat.
+unit_text() {
+  local h1 h2 c bin exec=""
+  h1="$(want pl1_w)"; h2="$(want pl2_w)"
+  [ -n "$h1$h2" ] || { echo "power-cap: the home holds no value for '$HOST' ($CONF) — fill it first, then install" >&2; return 1; }
+  num_ok "${h1:-0}" && num_ok "${h2:-0}" || { echo "power-cap: the home's value for '$HOST' is not a number" >&2; return 1; }
+  read_state
+  case "$ROAD" in
+    powercap)
+      if [ -n "$h1" ] && c="$(constraint "$Z" long_term)"; then
+        exec="ExecStart=/bin/sh -c \"echo $(w_to_uw "$h1") >$Z/${c}_power_limit_uw\""
+      fi
+      if [ -n "$h2" ] && c="$(constraint "$Z" short_term)"; then
+        exec="${exec:+$exec$'\n'}ExecStart=/bin/sh -c \"echo $(w_to_uw "$h2") >$Z/${c}_power_limit_uw\""
+      fi ;;
+    ryzenadj)
+      bin="$(command -v "$RYZEN")"; bin="$(readlink -f -- "$bin")"
+      root_owned "$bin" || { echo "power-cap: $bin is not owned by root alone — a boot unit would run a file a user can replace; install ryzenadj system-wide first" >&2; return 1; }
+      exec="ExecStart=$bin${h1:+ --stapm-limit=$(w_to_mw "$h1") --slow-limit=$(w_to_mw "$h1")}${h2:+ --fast-limit=$(w_to_mw "$h2")}" ;;
+  esac
+  [ -n "$exec" ] || { echo "power-cap: this machine exposes no writable CPU power limit — no boot unit to seat" >&2; return 1; }
   cat <<UNIT
 [Unit]
-Description=Ymir power cap: apply this machine's CPU power limit from the home
+Description=Ymir power cap: set this machine's CPU power limit
 After=sysinit.target
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-Environment=HOME=${HOME}
-ExecStart=${door} apply
+$exec
 
 [Install]
 WantedBy=multi-user.target
 UNIT
 }
 
+cmd_unit() {
+  platform_ok || { echo "power-cap: not Linux — no boot unit here (nothing to do)"; return 0; }
+  unit_text || return 0
+}
+
 cmd_install() {
   platform_ok || { echo "power-cap: not Linux — no boot unit to seat here (nothing to do)"; return 0; }
   command -v systemctl >/dev/null 2>&1 || { echo "power-cap: no systemd here — nothing to install"; return 0; }
-  [ -n "$(want pl1_w)$(want pl2_w)" ] || { echo "power-cap: the home holds no value for '$HOST' ($CONF) — fill it first, then install"; return 0; }
-  # The boot unit runs from the pin, never from a working tree.
-  local door="$HOME/ymir-runtime/bin/fleet/power-cap.sh" tmp
-  [ -x "$door" ] || door="$ROOT/bin/fleet/power-cap.sh"
-  tmp="$(mktemp "${TMPDIR:-/tmp}/ymir-power-cap.XXXXXX")"
-  cmd_unit "$door" >"$tmp"
-  echo "power-cap: run this once as root (the door never stores a password):"
-  echo "  sudo install -m 0644 $tmp /etc/systemd/system/$UNIT_NAME && sudo systemctl daemon-reload && sudo systemctl enable --now $UNIT_NAME"
+  local text line quoted=""
+  text="$(unit_text)" || return 0
+  while IFS= read -r line; do quoted="$quoted '${line//\'/\'\\\'\'}'"; done <<<"$text"
+  echo "power-cap: run this once (it asks for your password; the door never stores one). Run it again after changing the home's value:"
+  echo "  printf '%s\\n'$quoted | sudo tee /etc/systemd/system/$UNIT_NAME >/dev/null && sudo systemctl daemon-reload && sudo systemctl enable $UNIT_NAME && sudo systemctl restart $UNIT_NAME"
   [ -f "/etc/systemd/system/$UNIT_NAME" ] && echo "power-cap: a unit by this name is already seated; the line above replaces it"
   return 0
 }
@@ -262,7 +299,7 @@ case "${1:-}" in
   install) cmd_install ;;
   unit) cmd_unit ;;
   drift) cmd_drift ;;
-  -h|--help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-  "") sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  -h|--help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  "") sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
   *) echo "power-cap: unknown verb $1 (status | apply | install | unit | drift)" >&2; exit 2 ;;
 esac

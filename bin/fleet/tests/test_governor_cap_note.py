@@ -56,7 +56,7 @@ class CapNote(unittest.TestCase):
         self.assertIn("CPU at 91 °C (limit 90 °C)", r)
         self.assertIn("capped at 85 / 130 W, drawing 78 W live", r)
         self.assertIn("the home holds 35 / 50 W, so the limit is above it", r)
-        self.assertIn("bin/fleet/power-cap.sh apply", r)
+        self.assertIn("bin/fleet/power-cap.sh install", r)
 
     def test_limit_already_the_home_value(self):
         r = self.reason(hot({"pl1_w": 35.0, "pl2_w": 50.0, "watts": 33.0}))

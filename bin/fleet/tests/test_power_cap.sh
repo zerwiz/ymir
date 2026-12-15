@@ -10,7 +10,8 @@
 #   · an AMD zone with an energy counter and no limit file: status says plainly nothing can be set, apply exits 0
 #   · ryzenadj is the road when there is no limit file and the tool exists (a stub records its arguments)
 #   · an unwritable limit asks for root (exit 3), a missing powercap root says so and exits 0
-#   · install prints the one sudo command and a unit that runs apply, never storing anything
+#   · install prints one sudo command carrying the unit inline: values baked in, nothing root runs or reads is
+#     user-writable, and a ryzenadj that a user can replace is refused
 #
 # Exit: 0 every case held · 1 a case failed.
 set -u
@@ -85,7 +86,7 @@ out="$(POWER_CAP_HOST=gamma "$DOOR" apply)"; rc=$?
 if [ "$(id -u)" != 0 ]; then
   R2="$TMP/ro"; mkdir -p "$R2"; mk_intel "$R2"; chmod a-w "$R2/intel-rapl:0/constraint_0_power_limit_uw" "$R2/intel-rapl:0/constraint_1_power_limit_uw"
   out="$(POWER_CAP_SYSFS="$R2" "$DOOR" apply 2>&1)"; rc=$?
-  [ "$rc" = 3 ] && has "$out" "sudo" && ok "an unwritable limit exits 3 and names the sudo command" || bad "unwritable" "rc=$rc $out"
+  [ "$rc" = 3 ] && has "$out" "sudo" && has "$out" "power-cap.sh install" && ! has "$out" "sudo /" && ok "an unwritable limit exits 3 and points at install, never at sudo on the script" || bad "unwritable" "rc=$rc $out"
   out="$(POWER_CAP_SYSFS="$R2" "$DOOR" status)"
   has "$out" "not writable by this user" && ok "status says the limits are readable but not writable" || bad "status unwritable" "$out"
 fi
@@ -110,15 +111,34 @@ out="$(POWER_CAP_SYSFS="$TMP/none" "$DOOR" status)"; rc=$?
 [ "$rc" = 0 ] && has "$out" "exposes no writable CPU power limit" && ok "a missing powercap root says so and exits 0" || bad "no root" "rc=$rc $out"
 
 # ── install and unit ──────────────────────────────────────────────────────────
-out="$(POWER_CAP_SYSFS="$R" "$DOOR" install)"; rc=$?
+export POWER_CAP_SYSFS="$R"
+unit="$("$DOOR" unit)"
+has "$unit" "Type=oneshot" && has "$unit" "WantedBy=multi-user.target" && has "$unit" "echo 35000000 >$R/intel-rapl:0/constraint_0_power_limit_uw" && has "$unit" "echo 50000000 >$R/intel-rapl:0/constraint_1_power_limit_uw" && ok "the unit carries this machine's values" || bad "unit" "$unit"
+rest="${unit//$R/SYSFS}"   # the fixture sysfs may itself sit under $HOME
+has "$rest" "power-cap.sh" || has "$rest" "Environment=" || has "$rest" "$HOME/" || has "$rest" "$CONF" && bad "root must run and read nothing of the user's" "$unit" || ok "the unit runs and reads no file of the user's"
+has "$unit" "alpha" && bad "the unit must not name a machine" || ok "the unit names no machine"
+printf '1' >"$R/intel-rapl:0/constraint_0_power_limit_uw"
+while IFS= read -r line; do
+  case "$line" in ExecStart=*) line="${line#*-c \"}"; /bin/sh -c "${line%\"}" ;; esac
+done <<<"$unit"
+[ "$(cat "$R/intel-rapl:0/constraint_0_power_limit_uw")" = 35000000 ] && ok "the unit's own command sets the limit" || bad "ExecStart" "$unit"
+out="$("$DOOR" install)"; rc=$?
 if command -v systemctl >/dev/null 2>&1; then
-  [ "$rc" = 0 ] && has "$out" "sudo install -m 0644" && has "$out" "systemctl enable --now ymir-power-cap.service" && ok "install prints the one sudo command" || bad "install" "rc=$rc $out"
+  cmd="$(printf '%s\n' "$out" | grep '| sudo tee ')"
+  [ "$rc" = 0 ] && has "$cmd" "systemctl restart ymir-power-cap.service" && ! has "$cmd" "sudo install" && ok "install prints the one sudo command, with no temporary file" || bad "install" "rc=$rc $out"
+  [ "$(eval "${cmd%% | sudo tee *}")" = "$unit" ] && ok "the command writes exactly the unit text" || bad "inline unit" "$cmd"
 else
   has "$out" "no systemd" && ok "install without systemd says so" || bad "install no systemd" "$out"
 fi
-out="$("$DOOR" unit)"
-has "$out" "Type=oneshot" && has "$out" "power-cap.sh apply" && has "$out" "WantedBy=multi-user.target" && ok "the unit runs apply at boot" || bad "unit" "$out"
-has "$out" "alpha" && bad "the unit must not name a machine" || ok "the unit names no machine"
+out="$(POWER_CAP_HOST=delta "$DOOR" unit 2>&1)"
+has "$out" "holds no value" && ! has "$out" "ExecStart" && ok "no home value: no unit" || bad "unit without a value" "$out"
+if [ "$(id -u)" != 0 ]; then
+  out="$(POWER_CAP_SYSFS="$R3" POWER_CAP_RYZENADJ="$STUB" "$DOOR" unit 2>&1)"
+  has "$out" "not owned by root alone" && ! has "$out" "ExecStart" && ok "a ryzenadj a user can replace is never seated" || bad "user ryzenadj" "$out"
+fi
+rootbin="$(readlink -f "$(type -P true)")"
+out="$(POWER_CAP_SYSFS="$R3" POWER_CAP_RYZENADJ="$rootbin" "$DOOR" unit 2>&1)"
+has "$out" "ExecStart=$rootbin --stapm-limit=35000 --slow-limit=35000 --fast-limit=50000" && ok "a root-owned ryzenadj is seated with the values" || bad "root ryzenadj" "$out"
 "$DOOR" bogus >/dev/null 2>&1; [ $? = 2 ] && ok "an unknown verb exits 2" || bad "usage"
 
 printf '\n%s passed, %s failed\n' "$pass" "$fail"

@@ -13,14 +13,15 @@ Nothing watched a machine's CPU power limit. A reboot, a firmware update or anot
 every role). Its check is `bin/fleet/power-cap.sh drift`: healthy when the limits match the home's
 `config/power-cap.yaml` for this machine, or when the home holds no value, the platform has no powercap, or no limit
 is writable (an AMD kernel without one). When they differ, the row says which limit and by how much, and names the
-one command (`sudo bin/fleet/power-cap.sh apply`). Eir never runs it: setting the limit needs root.
+door (`bin/fleet/power-cap.sh install`, which prints the one sudo line). Eir never runs it: setting the limit needs root.
 
 ## Proof
 
 `bin/agents/tests/test_eir_register.sh`: 19 passed with the new row; `eir-doctor.sh check` prints
-`"powercap","ok","the CPU power limit matches the home …"` on heimdall; the drift reading itself is covered by
+`"powercap","ok","the CPU power limit matches the home …"` on the machine where it was built; the drift reading itself is covered by
 `bin/fleet/tests/test_power_cap.sh` (drift names both limits; silent after apply; silent with no road).
 
 ## CHANGE LOG
 
 - **2026-12-14** — written by Eindri `sindri-finish-the-governor-powe-44e56cf7`; source: the helm's brief item 1 ("Eir's drift report").
+- **2026-12-15** — a rework Eindri (`rework-1283-efa3e77`): the fix command is `install`, and the proof names no machine (the judge's items on PR #1283).

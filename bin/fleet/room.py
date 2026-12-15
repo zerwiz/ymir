@@ -159,7 +159,7 @@ def cap_note(m):
     shown = " / ".join(f"{want[k]:.0f}" for k in ("pl1_w", "pl2_w") if want.get(k) is not None)
     above = [k for k in ("pl1_w", "pl2_w") if want.get(k) is not None and cap.get(k) is not None and cap[k] > want[k] + 0.5]
     if above:
-        return text + f"; the home holds {shown} W, so the limit is above it: run bin/fleet/power-cap.sh apply"
+        return text + f"; the home holds {shown} W, so the limit is above it: run bin/fleet/power-cap.sh install"
     return text + f"; that is the home's {shown} W, so the heat is the load"
 
 

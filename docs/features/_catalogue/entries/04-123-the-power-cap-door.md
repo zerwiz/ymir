@@ -5,4 +5,4 @@ section: fleet-models
 
 ## CHANGE LOG
 
-- **2026-12-14** — written with the door it describes (Eindri `sindri-finish-the-governor-powe-44e56cf7`, for the helm on heimdall).
+- **2026-12-14** — written with the door it describes (Eindri `sindri-finish-the-governor-powe-44e56cf7`, for the helm).
