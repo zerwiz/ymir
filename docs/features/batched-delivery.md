@@ -23,6 +23,7 @@ not yet in the base.
 | A merge conflicts | Tells an agent once, with the folder to mend |
 | A gate, build or check fails | Tells an agent once. No pull request is opened |
 | A machine does not answer | Names it in the output. The batch waits. No agent is told |
+| A call holds a desk when an urgent fix is due | Nothing restarts there. The next urgent run puts it on |
 | The base moves before the pull request | Proves the new head on the next run |
 
 The next run resumes the same batch. New finished branches wait until that batch has shipped.
@@ -39,6 +40,17 @@ bin/forge/batch-delivery.sh urgent
 It merges only the marked errands, tries them on the machines and opens no pull request. It puts the
 fix on the machines only when the config says `"urgent": {"install": true}`. The default is off.
 The fix's pull request leaves with the next of the two runs.
+
+A fix on the machines stays in every later urgent build until it is in the base. Its commits are
+held on a local branch, `urgent/<errand>`, which the lane removes when the fix lands.
+
+Before each `activate` the lane asks that machine's desk (`bin/desk/in-call.sh holder`). A long
+`activate` should ask again before it restarts anything, and exit 75 if a call holds the desk. The
+example config does this.
+
+The packed batch is removed after each trial and activation. An urgent batch's worktree is removed
+once its fix is on every machine, or when a newer set of fixes replaces it. A worktree with
+uncommitted changes is kept and named.
 
 ## Turning it on
 
@@ -61,3 +73,5 @@ The logs are in the home's `state/batch/logs/`. Tokens and passwords are redacte
 ## CHANGE LOG
 
 - **2026-12-15** — opened (errand batched-delivery, home plan 391).
+- **2026-12-15** — errand rework-1289: urgent fixes are carried until they land, the desk is asked before
+  `activate`, bundles and urgent worktrees are removed. Why: the judge's items on pull request 1289.

@@ -402,8 +402,8 @@ BODY="$(mktemp)"; trap 'rm -f "$BODY"' EXIT
   done
 } >"$BODY"
 n="$(grep -c '^merged=' "$MANIFEST")"
-PR_OPEN=bin/forge/pr-open.sh; [ -r "$WTP/$PR_OPEN" ] || PR_OPEN="$HERE_ROOT/$PR_OPEN"  # another repository ships no door
-url="$(cd "$WTP" && bash "$PR_OPEN" --role helm --house "$HOUSE" --fleet "$FLEET" --errand "$BATCH" \
+PR_OPEN=bin/forge/pr-open.sh; [ -r "$WTP/$PR_OPEN" ] || PR_OPEN="$HERE_ROOT/$PR_OPEN"  # another repository ships no door: ours acts on its checkout
+url="$(cd "$WTP" && PR_OPEN_DIR="$WTP" bash "$PR_OPEN" --role helm --house "$HOUSE" --fleet "$FLEET" --errand "$BATCH" \
   --authority "RULES/08 batch road; the Allfather merges" --proves "gates passed once on ${HEAD_SHA:0:12}" \
   --title "gather: $n errands in one batch ($BATCH)" --body-file "$BODY")"; open_rc=$?
 # exit 4 is pr-open's read-back (plan 387): the PR stands, its body did not land as written — said, not fatal

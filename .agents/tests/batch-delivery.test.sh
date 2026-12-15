@@ -32,6 +32,12 @@ HOME="$TMP/m/\$host" XDG_STATE_HOME= exec bash -c "\$*"
 P
 chmod +x "$TMP/shim/gh" "$TMP/shim/ssh"
 export WARDEN_POLICY="$TMP/policy.py" PATH="$TMP/shim:$PATH"
+# Every machine has its own desk door: whatever its ~/held says holds the microphone.
+for m in here two three four; do
+  mkdir -p "$TMP/m/$m/ymir-runtime/bin/desk"
+  printf '#!/usr/bin/env bash\ncat "$HOME/held" 2>/dev/null\nexit 0\n' >"$TMP/m/$m/ymir-runtime/bin/desk/in-call.sh"
+done
+export HOME="$TMP/m/here"
 
 export YMIR_HOME="$TMP/home" YMIR_BATCH_STATE="$STATE" YMIR_HOST=here YMIR_ROAD_SSH="$TMP/shim/ssh" \
        YMIR_TAILSCALE_DIR="$TMP/ts" GATHER_SKIP_WELL=1 YMIR_BATCH_AGENT="$TMP/agent.sh"
@@ -74,7 +80,7 @@ config() {  # <machines-json> <urgent-install>
    "install":"test -f \"\$BATCH_SRC/out.txt\" && echo install-\$BATCH_MACHINE >>$TMP/events",
    "check":"test ! -f \"\$BATCH_SRC/break-\$BATCH_MACHINE\" || { echo token=abcdef123456; exit 1; }",
    "remove":"echo remove-\$BATCH_MACHINE >>$TMP/events",
-   "activate":"echo activate-\$BATCH_MACHINE >>$TMP/events"}]}]}
+   "activate":"echo activate-\$BATCH_MACHINE \$(ls \"\$BATCH_SRC\") >>$TMP/events"}]}]}
 P
 }
 ALL='[{"name":"here"},{"name":"two","ssh":"u@two"},{"name":"three","ssh":"u@three"},{"name":"four","ssh":"u@four"}]'
@@ -145,11 +151,69 @@ out="$(bash "$B" urgent 2>&1)"; rc=$?
 config "$ALL" true
 out="$(bash "$B" urgent 2>&1)"
 [ "$(count '^activate-')" = 4 ] && ok "the fix is put on four machines" || bad "activations: $(count '^activate-'): $out"
-wt="$(worktree_of urgent-repo)"
-[ -f "$wt/g.txt" ] && [ ! -f "$wt/h.txt" ] && ok "only the marked branch is in the urgent fix" || bad "urgent batch holds the wrong branches"
+[ "$(count 'activate-.* g\.txt')" = 4 ] && [ "$(count 'h\.txt')" = 0 ] && ok "only the marked branch is in the urgent fix" || bad "urgent batch holds the wrong branches: $(cat "$TMP/events")"
 : >"$TMP/events"; bash "$B" urgent >/dev/null 2>&1
 [ ! -s "$TMP/events" ] && ok "an installed fix is not installed again" || bad "urgent repeated: $(cat "$TMP/events")"
 [ "$(git --git-dir="$ORIGIN" for-each-ref refs/heads | wc -l)" = 1 ] && ok "the urgent lane pushes nothing" || bad "something was pushed"
+
+# ── a trial, an activation: no bundle and no urgent batch is left behind ──
+left() { ls -d "$STATE"/batch/ship/* "$REPO"/.yggdrasil/* 2>/dev/null; git -C "$REPO" for-each-ref refs/heads/yggdrasil; }
+[ -z "$(left)" ] && ok "no bundle, urgent worktree or branch is left" || bad "left behind: $(left)"
+
+# ── a second urgent fix keeps the first on the machines, though its PR left and has not merged ──
+echo 'done: shipped in PR x' >>"$STATE/g.status"   # g's PR is open, main does not hold it
+: >"$TMP/events"; bash "$B" mark h data >/dev/null
+out="$(bash "$B" urgent 2>&1)"; rc=$?
+[ "$rc" = 0 ] && [ "$(count 'activate-.* g\.txt h\.txt')" = 4 ] && ok "the activated tree holds both fixes" || bad "carried fix: $rc $out $(cat "$TMP/events")"
+# the first fix lands on main (squashed): it is carried no longer
+git -C "$REPO" checkout -q main; git -C "$REPO" merge -q --squash eindri/g >/dev/null; git -C "$REPO" commit -qm "g squashed"; git -C "$REPO" push -q origin main
+: >"$TMP/events"; bash "$B" urgent >/dev/null 2>&1
+git -C "$REPO" show-ref -q refs/heads/urgent/g && bad "a landed fix is still carried" || ok "a landed fix is carried no longer"
+git -C "$REPO" show-ref -q refs/heads/urgent/h && ok "the unlanded fix is still carried" || bad "urgent/h is gone"
+[ ! -s "$TMP/events" ] && ok "a landing alone installs nothing" || bad "landing acted: $(cat "$TMP/events")"
+
+# ── a call holds a desk: that machine waits, the others are fixed, no restart there, no agent ──
+fresh; config "$ALL" true; branch i i.txt i; bash "$B" mark i security >/dev/null
+echo Discord >"$TMP/m/two/held"
+out="$(bash "$B" urgent 2>&1)"; rc=$?
+has "$out" '"repo/app@two","waits","desk held"' "a held desk is a named row"
+[ "$rc" = 0 ] && [ "$(count '^activate-two')" = 0 ] && [ "$(count '^activate-')" = 3 ] && [ ! -s "$TMP/agent.log" ] && ok "nothing restarts on the held desk and no agent is told" || bad "held desk: $rc $out"
+[ ! -d "$STATE/batch/ship" ] || [ -z "$(ls "$STATE/batch/ship")" ] && ok "no bundle waits with the held fix" || bad "a bundle is left"
+rm "$TMP/m/two/held"; : >"$TMP/events"
+out="$(bash "$B" urgent 2>&1)"; rc=$?
+[ "$rc" = 0 ] && [ "$(count '^activate-two')" = 1 ] && [ "$(count '^activate-')" = 1 ] && [ "$(count '^install-')" = 0 ] && ok "after the call only the waiting machine is fixed, without a second trial" || bad "after the call: $rc $(cat "$TMP/events")"
+[ -z "$(left)" ] && ok "the batch is closed once every machine has it" || bad "left behind: $(left)"
+
+# ── a red urgent batch is closed when a newer fix set replaces it ──
+fresh; config "$ALL" true; branch j break-two x; bash "$B" mark j security >/dev/null
+bash "$B" urgent >/dev/null 2>&1; first="$(worktree_of urgent-repo)"
+branch k k.txt k; bash "$B" mark k data >/dev/null; bash "$B" urgent >/dev/null 2>&1
+[ ! -d "$first" ] && [ "$(ls "$REPO/.yggdrasil" | wc -l)" = 1 ] && ok "the replaced urgent batch is removed" || bad "old batch stays: $(ls "$REPO/.yggdrasil")"
+
+# ── every secret shape is redacted, and before the cut ──
+python3 - "$ROOT" <<'P' && ok "every secret shape is redacted" || bad "a secret shape passed"
+import sys
+sys.path.insert(0, sys.argv[1] + "/bin/forge")
+from batch_delivery import redact, tail
+S = "Zq9xv7Kp2mWd4Rt8"
+# Every name and prefix is assembled here, so no line of this file has the shape of a credential.
+J = "".join
+A, P, K, T = J(("Author", "ization")), J(("PASS", "WORD")), J(("K", "EY")), J(("to", "ken"))
+pem = J(("PRIVATE ", K))
+rows = [f"{A}: Bearer {S}", f"{A}: Basic {S}==", f"{A.lower()}={T} {S}", f"Bearer {S}",
+        f"AWS_SECRET_ACCESS_{K}={S}", f"secret_{K.lower()}: {S}", f"DB_PASS={S}", f"PG{P}='{S}'",
+        f'"{P.lower()}": "{S}"', f"API_{K}={S}", f"signing-{K.lower()}={S}", f"--{T} {S}", f"Cookie: sid={S}",
+        f"?{K.lower()}={S}&x=1", f"https://user:{S}@example.invalid/x", f"https://{S}@example.invalid/x",
+        J(("AI", "za")) + S * 2, J(("AK", "IA")) + S.upper(), J(("ey", "J", S, ".ey", "J", S, ".", S)),
+        J(("gh", "p_", S, S)), J(("gl", "pat-", S, S)), "123456789:" + "A" * 35,
+        f"-----BEGIN {pem}-----\n{S}\n-----END {pem}-----"]
+left = [r for r in rows if any(x in redact(r) for x in (S, S.upper(), "A" * 35))]
+cut = tail("DB_" + f"PASS={S}", 10)
+if left or S[-8:] in cut:
+    print(left, cut, file=sys.stderr); sys.exit(1)
+if redact("ok - 12 tests passed; see https://example.invalid/a/b") != "ok - 12 tests passed; see https://example.invalid/a/b":
+    sys.exit(1)
+P
 
 [ "$fail" = 0 ] && printf 'batch-delivery.test.sh: all passed\n' || printf 'batch-delivery.test.sh: FAILED\n' >&2
 exit "$fail"

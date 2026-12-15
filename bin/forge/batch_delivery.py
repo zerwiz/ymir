@@ -37,10 +37,12 @@ import json
 import os
 import re
 import shlex
+import shutil
 import socket
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -48,11 +50,32 @@ TIMEOUT = int(os.environ.get("YMIR_BATCH_TIMEOUT") or 3600)
 UNREACHABLE = "unreachable"
 # A trial is never the running machine: no service restarted, no unit, launcher or key redrawn from a trial folder.
 TRIAL_ENV = {"YMIR_FLEET_DEPLOY": "off", "YMIR_RELEASE_RESTART": "off", "YMIR_SKIP_DESKTOP": "1"}
-SECRET = re.compile(
-    r"(?is)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(-----END [A-Z ]*PRIVATE KEY-----|\Z)"
-    r"|\b(gh[pousr]_[A-Za-z0-9]{16,}|github_pat_\w{16,}|sk-[A-Za-z0-9_-]{16,}|xox[abprs]-[\w-]{10,})"
-    r"|((?:token|secret|password|passwd|api[_-]?key|authorization|bearer)[\"']?\s*[=: ]\s*[\"']?)[^\s\"']{6,}"
-    r"|(://[^/\s:@]+:)[^/\s@]+(?=@)")
+_VALUE = r"""("[^"\n]*"|'[^'\n]*'|[^\s"',;&]+)"""
+_KEYWORD = r"(?:token|secret|passw(?:or)?d|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?key|credential|cookie)"
+# Applied in order. Group 1, where there is one, is kept; the rest of the match is replaced.
+SECRETS = [re.compile(p) for p in (
+    r"(?s)-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|\Z)",
+    # a whole header line, whatever its scheme (Bearer, Basic, token, …)
+    r"(?i)((?:authorization[\"']?\s*[:=]|\b(?:set-)?cookie:)[ \t]*)[^\r\n]+",
+    # NAME=value and name: value, the keyword anywhere in the name; short words only as the name's last part
+    rf"(?i)((?:[\w.-]*{_KEYWORD}[\w.-]*|[\w.-]*(?:pass|pwd)|(?:[\w.-]*[_.-])?(?<![A-Za-z0-9])(?:key|auth|sig))"
+    rf"(?![A-Za-z0-9])[\"']?\s*[=:]\s*){_VALUE}",
+    rf"(?i)(\b(?:{_KEYWORD}|bearer)[\"']?[ \t]+[\"']?)[A-Za-z0-9._~+/=-]{{6,}}",
+    r"(?i)(\bbasic[ \t]+)[A-Za-z0-9+/=]{12,}",
+    # bare key shapes, named by nothing around them
+    r"\b(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_\w{16,}|glpat-[\w-]{16,}|sk-[A-Za-z0-9_-]{16,}"
+    r"|[sr]k_(?:live|test)_\w{10,}|xox[abprs]-[\w-]{10,}|AIza[\w-]{30,}|(?:AKIA|ASIA)[0-9A-Z]{16}|ya29\.[\w-]{20,}"
+    r"|npm_[A-Za-z0-9]{30,}|hf_[A-Za-z0-9]{30,}|SG\.[\w-]{16,}\.[\w-]{16,}|AGE-SECRET-KEY-1[0-9A-Z]{20,}"
+    r"|eyJ[\w-]{4,}\.[\w-]{4,}\.[\w-]*|\d{8,10}:[\w-]{35})",
+    # credentials in a URL
+    r"(://[^/\s:@]*:)[^/\s@]+(?=@)",
+    r"(://)[^/\s:@]{16,}(?=@)")]
+# Asked on the target machine right before `activate`, which restarts services: 75 a call holds the desk, 76 no
+# door to ask (bin/desk/in-call.sh of the running pin, else of the batch).
+DESK = ('d="$HOME/ymir-runtime/bin/desk/in-call.sh"; [ -r "$d" ] || d="$BATCH_SRC/bin/desk/in-call.sh"\n'
+        '[ -r "$d" ] && held="$(bash "$d" holder)" || exit 76\n'
+        '[ -z "$held" ] || exit 75\n')
+DESK_HELD = "desk held"
 
 
 class Fault(Exception):
@@ -60,7 +83,14 @@ class Fault(Exception):
 
 
 def redact(text: str) -> str:
-    return SECRET.sub(lambda m: (m.group(3) or m.group(4) or "") + "[redacted]", text)
+    for pattern in SECRETS:
+        text = pattern.sub(lambda m: (m.group(1) if m.re.groups else "") + "[redacted]", text)
+    return text
+
+
+def tail(text: str, limit: int) -> str:
+    """Redact FIRST, then cut: a cut can part a value from the name that marks it."""
+    return redact(text)[-limit:]
 
 
 def sh(cmd: list[str], **kw) -> subprocess.CompletedProcess:
@@ -139,7 +169,7 @@ class Door:
                                              "--from", "script batch-delivery"]
         out = sh(argv + [message], timeout=120)
         if out.returncode != 0:
-            self.row(key, "agent not called", (out.stderr or out.stdout).strip()[-200:])
+            self.row(key, "agent not called", tail((out.stderr or out.stdout).strip(), 200))
             return
         seen.parent.mkdir(parents=True, exist_ok=True)
         seen.write_text(message + "\n")
@@ -157,7 +187,7 @@ class Door:
     def finished(self, repo: dict) -> list[str]:
         out = self.gather(repo, ["--list-finished"])
         if out.returncode != 0:
-            raise Fault(f"{repo['name']}: cannot list the finished branches: {redact(out.stderr.strip()[-300:])}")
+            raise Fault(f"{repo['name']}: cannot list the finished branches: {tail(out.stderr.strip(), 300)}")
         return re.findall(r'^\s+"([^"]+)",', out.stdout, re.M)
 
     def manifest(self, batch: str) -> dict:
@@ -177,7 +207,7 @@ class Door:
         found = re.search(r"^gather: batch (\S+) in ", out.stdout, re.M)
         batch = batch or (found.group(1) if found else None)
         if not batch:
-            self.row(key, "gather refused", out.stderr.strip()[-300:])
+            self.row(key, "gather refused", tail(out.stderr.strip(), 300))
             self.call_agent(key, "gather", f"batch delivery: the gather of {key} refused before a batch was made. "
                                            f"Run bin/forge/gather.sh --list-finished for {repo['path']} and mend it.")
             return None
@@ -186,6 +216,7 @@ class Door:
         rec = {"batch": batch, "worktree": wt}
         if out.returncode == 4:
             self.row(key, "nothing", "the batch changes nothing against the base")
+            self.retire(repo, batch)
             return {}
         if out.returncode != 0:
             stage = "conflict" if out.returncode == 3 else "gate red"
@@ -199,6 +230,53 @@ class Door:
         base = self.manifest(batch).get("base", "origin/main")
         rec["base"] = base
         return rec
+
+    def retire(self, repo: dict, batch: str | None) -> None:
+        """Close a batch that will never ship: its worktree goes, and its branch unless it holds work of its own
+        (an agent's mend commit or a hand-resolved merge). Uncommitted tracked changes keep the worktree."""
+        if not batch:
+            return
+        wt = self.manifest(batch).get("worktree", "")
+        git = ["git", "-C", repo["path"]]
+        if wt and Path(wt).is_dir():
+            dirty = sh(["git", "-C", wt, "status", "--porcelain", "--untracked-files=no"])
+            if dirty.returncode != 0 or dirty.stdout.strip() or sh(git + ["worktree", "remove", "--force", wt]).returncode:
+                self.row(repo["name"], "batch kept", f"{batch} holds uncommitted changes in {wt}")
+                return
+        branch = f"refs/heads/yggdrasil/{batch}"
+        others = sh(git + ["for-each-ref", "--format=%(refname)", "refs/heads/eindri", "refs/heads/urgent"]).stdout.split()
+        span = [branch, "--not", self.base_ref(), *others]
+        own = sh(git + ["rev-list", "--no-merges", *span])
+        hand = sh(git + ["log", "--merges", "--cc", "--format=", *span])
+        if own.returncode == 0 and hand.returncode == 0 and not own.stdout.strip() and not hand.stdout.strip():
+            sh(git + ["branch", "-q", "-D", branch.removeprefix("refs/heads/")])
+
+    def base_ref(self) -> str:
+        return f"{os.environ.get('GATHER_REMOTE') or 'origin'}/{os.environ.get('GATHER_BASE') or 'main'}"
+
+    def landed(self, repo: dict, sha: str) -> bool:
+        """The commit's content is in the base: an ancestor of it, or (a squash) a merge that changes nothing."""
+        git, base = ["git", "-C", repo["path"]], self.base_ref()
+        if sh(git + ["merge-base", "--is-ancestor", sha, base]).returncode == 0:
+            return True
+        merged = sh(git + ["merge-tree", "--write-tree", base, sha])
+        tree = sh(git + ["rev-parse", f"{base}^{{tree}}"]).stdout.strip()
+        return merged.returncode == 0 and merged.stdout.split()[:1] == [tree]
+
+    def still_carried(self, repo: dict, on: dict, dry: bool) -> dict:
+        """The urgent fixes on the machines that are not in the base yet. Every later urgent build carries them,
+        from a branch of its own (urgent/<errand>), so shipping the errand's PR cannot roll the machines back."""
+        if not on:
+            return {}
+        remote, _, branch = self.base_ref().partition("/")
+        sh(["git", "-C", repo["path"], "fetch", "-q", remote, branch])
+        kept = {}
+        for errand, sha in on.items():
+            if not self.landed(repo, sha):
+                kept[errand] = sha
+            elif not dry:
+                sh(["git", "-C", repo["path"], "update-ref", "-d", f"refs/heads/urgent/{errand}"])
+        return kept
 
     # ── machines ────────────────────────────────────────────────────────────
     def machines(self) -> list[dict]:
@@ -236,10 +314,15 @@ class Door:
         return subprocess.CompletedProcess(argv, p.returncode, p.stdout.decode(errors="replace"),
                                            p.stderr.decode(errors="replace"))
 
-    def on_machine(self, machine: dict, repo: dict, rec: dict, ship: Path, verb: str) -> list[tuple[str, str]]:
+    def on_machine(self, machine: dict, repo: dict, rec: dict, ship: Path, verb: str,
+                   skip: frozenset = frozenset()) -> list[tuple[str, str]]:
         """verb `trial`: install, check, remove each app. verb `activate`: put the proved build in place.
         Returns [(app, "pass" | why)] and always removes the trial directory."""
         name, batch = machine["name"], rec["batch"]
+        apps = [a for a in repo["apps"] if f"{a['name']}@{name}" not in skip]
+        if not apps:
+            return []
+        guard = DESK if verb == "activate" else ""
         trial = f'"${{XDG_STATE_HOME:-$HOME/.local/state}}/ymir/batch-trial/{batch}-{re.sub(r"[^A-Za-z0-9_.-]", "_", repo["name"])}-{verb}"'
         env = "".join(f"export {k}={v}\n" for k, v in TRIAL_ENV.items()) if verb == "trial" else ""
         head = (f"set -u\nT={trial}\nexport BATCH_TRIAL=\"$T\" BATCH_SRC=\"$T/src\" BATCH_HEAD={rec['head']} "
@@ -257,20 +340,22 @@ class Door:
         if send.returncode != 0:
             why = UNREACHABLE if send.returncode == 255 else "the batch did not arrive"
             self.log(batch, f"{repo['name']}-{name}-send", send.stdout + send.stderr)
-            results = [(a["name"], why) for a in repo["apps"]]
+            results = [(a["name"], why) for a in apps]
         else:
-            for app in repo["apps"]:
+            for app in apps:
                 steps = ["install", "check"] if verb == "trial" else ["activate"]
                 result = "pass"
                 for step in steps:
                     if not app.get(step):
                         result = f"no {step} command in the config"
                         break
-                    out = self.remote(machine, head + 'cd "$BATCH_SRC" || exit 1\n' + app[step])
+                    out = self.remote(machine, head + 'cd "$BATCH_SRC" || exit 1\n' + guard + app[step])
                     self.log(batch, f"{repo['name']}-{name}-{app['name']}", f"== {step}: exit {out.returncode}\n"
-                             + out.stdout[-20000:] + out.stderr[-20000:])
+                             + tail(out.stdout, 20000) + tail(out.stderr, 20000))
                     if out.returncode != 0:
                         result = UNREACHABLE if out.returncode == 255 and not machine["local"] else f"{step} failed"
+                        if guard and out.returncode in (75, 76):
+                            result = DESK_HELD if out.returncode == 75 else "cannot ask the desk (no in-call.sh)"
                         break
                 if verb == "trial" and app.get("remove"):
                     gone = self.remote(machine, head + 'cd "$BATCH_SRC" || exit 1\n' + app["remove"])
@@ -280,6 +365,14 @@ class Door:
         if send.returncode != 255:
             self.remote(machine, head + 'rm -rf "$T"')
         return results
+
+    @contextmanager
+    def shipped(self, repo: dict, rec: dict):
+        """The packed batch, for as long as the machines need it: a full-history bundle is never left behind."""
+        try:
+            yield self.pack(repo, rec)
+        finally:
+            shutil.rmtree(self.dir / "ship" / rec["batch"], ignore_errors=True)
 
     def pack(self, repo: dict, rec: dict) -> Path:
         """One file per batch for every machine: the batch head as a bundle, and the built artifacts."""
@@ -295,13 +388,14 @@ class Door:
         for cmd in steps:
             done = sh(cmd)
             if done.returncode != 0:
-                raise Fault(f"{repo['name']}: cannot pack the batch: {redact(done.stderr.strip()[-300:])}")
+                raise Fault(f"{repo['name']}: cannot pack the batch: {tail(done.stderr.strip(), 300)}")
         return out / "ship.tar"
 
-    def across(self, repo: dict, rec: dict, ship: Path, verb: str) -> list[tuple[str, str, str]]:
+    def across(self, repo: dict, rec: dict, ship: Path, verb: str,
+               skip: frozenset = frozenset()) -> list[tuple[str, str, str]]:
         machines = self.machines()
         with ThreadPoolExecutor(max_workers=max(1, len(machines))) as pool:
-            got = list(pool.map(lambda m: (m["name"], self.on_machine(m, repo, rec, ship, verb)), machines))
+            got = list(pool.map(lambda m: (m["name"], self.on_machine(m, repo, rec, ship, verb, skip)), machines))
         return [(name, app, result) for name, results in got for app, result in results]
 
     def build_and_trial(self, repo: dict, rec: dict) -> bool:
@@ -316,15 +410,15 @@ class Door:
             nice = ROOT / "bin/agents/build-nice.sh"
             cmd = ["bash", str(nice), "--", "bash", "-c", repo["build"]] if nice.is_file() else ["bash", "-c", repo["build"]]
             out = sh(cmd, cwd=wt)
-            log = self.log(batch, f"{key}-build", out.stdout[-20000:] + out.stderr[-20000:])
+            log = self.log(batch, f"{key}-build", tail(out.stdout, 20000) + tail(out.stderr, 20000))
             if out.returncode != 0:
                 self.row(key, "build red", f"batch {batch} · {log}")
                 self.call_agent(key, f"{batch}|build|{rec['head']}",
                                 f"batch delivery: the build of {key} failed, batch {batch}. Mend it in {wt}, commit, "
                                 f"and leave it: the next run resumes it. Log: {log}")
                 return False
-        ship = self.pack(repo, rec)
-        results = self.across(repo, rec, ship, "trial")
+        with self.shipped(repo, rec) as ship:
+            results = self.across(repo, rec, ship, "trial")
         for machine, app, result in results:
             self.row(f"{key}/{app}@{machine}", "pass" if result == "pass" else "RED", "" if result == "pass" else result)
         failed = sorted(f"{a}@{m}" for m, a, r in results if r not in ("pass", UNREACHABLE))
@@ -384,62 +478,114 @@ class Door:
                 self.row(key, "base moved", "the batch took the new base; the next run tries that head")
                 red = True
             else:
-                self.row(key, "PR not opened", out.stderr.strip()[-300:])
+                self.row(key, "PR not opened", tail(out.stderr.strip(), 300))
                 red = True
         return 1 if red else 0
 
     def urgent(self, dry: bool) -> int:
         marked = {p.name for p in (self.dir / "p1").iterdir()}
-        if not marked:
-            self.row("urgent", "nothing", "no errand is marked priority 1")
-            return 0
         red = False
         for repo in self.cfg["repos"]:
-            key = repo["name"]
-            ids = sorted(marked & set(self.finished(repo)))
-            if not ids:
-                continue
-            sig = " ".join(f"{i}:{sh(['git', '-C', repo['path'], 'rev-parse', f'eindri/{i}']).stdout.strip()}" for i in ids)
-            rec = self.read(f"urgent-{key}")
-            if rec.get("installed") == sig:
-                self.row(key, "on the machines", " ".join(ids))
-                continue
-            if rec.get("sig") != sig:
-                rec = {"installed": rec.get("installed")}
-            if dry:
-                self.row(key, "would fix", " ".join(ids))
-                continue
-            new = self.merged(repo, rec, ids)
-            if not new:
-                red = True
-                continue
-            new.update(sig=sig, installed=rec.get("installed"))
-            self.write(f"urgent-{key}", new)
-            if not new.get("head") or not self.build_and_trial(repo, new):
-                red = True
-                continue
-            if not (self.cfg.get("urgent") or {}).get("install"):
-                self.row(key, "trial green", 'not put on the machines: "urgent": {"install": true} is not set')
-                continue
-            results = self.across(repo, new, self.pack(repo, new), "activate")
-            for machine, app, result in results:
-                self.row(f"{key}/{app}@{machine}", "fixed" if result == "pass" else "RED", "" if result == "pass" else result)
-            if all(r == "pass" for _, _, r in results):
-                new["installed"] = sig
-                self.write(f"urgent-{key}", new)
-            else:
-                red = True
-                self.call_agent(key, f"{new['batch']}|activate|{new['head']}",
-                                f"batch delivery: the urgent fix of {key} did not reach every machine, batch "
-                                f"{new['batch']}. Logs: {self.dir / 'logs' / new['batch']}")
+            red |= self.urgent_repo(repo, marked, dry)
         if not self.rows:
-            self.row("urgent", "nothing", "no marked errand waits")
+            self.row("urgent", "nothing", "no marked errand waits" if marked else "no errand is marked priority 1")
         return 1 if red else 0
+
+    def urgent_repo(self, repo: dict, marked: set, dry: bool) -> bool:
+        """One repository's urgent fixes. True when something is red."""
+        key = repo["name"]
+        rec = self.read(f"urgent-{key}")
+        if not marked and not rec:
+            return False
+        on = self.still_carried(repo, rec.get("on") or {}, dry)
+        new = {i: sh(["git", "-C", repo["path"], "rev-parse", f"eindri/{i}"]).stdout.strip()
+               for i in sorted(marked & set(self.finished(repo)))} if marked else {}
+        wanted = {**on, **new}
+        if not wanted:
+            if rec and not dry:
+                self.retire(repo, rec.get("batch"))
+                self.forget(f"urgent-{key}")
+            return False
+        sig = " ".join(f"{i}:{wanted[i]}" for i in sorted(wanted))
+        installed = rec.get("installed") or {}
+        if all(installed.get(i) == sha for i, sha in wanted.items()):
+            if not dry and on != (rec.get("on") or {}):
+                self.write(f"urgent-{key}", {**rec, "on": on})
+            self.row(key, "on the machines", " ".join(sorted(wanted)))
+            return False
+        if dry:
+            self.row(key, "would fix", " ".join(sorted(wanted)))
+            return False
+        install = bool((self.cfg.get("urgent") or {}).get("install"))
+        if rec.get("sig") != sig:
+            self.retire(repo, rec.get("batch"))  # a newer fix set replaces it
+            rec = {}
+        rec.update(sig=sig, installed=installed, on=on)
+        if rec.get("tried") == sig and not install:
+            self.row(key, "trial green", 'not put on the machines: "urgent": {"install": true} is not set')
+            return False
+        # a carried fix is merged from its own branch; a marked one from the errand's
+        args = [i if i in new else f"urgent/{i}" for i in sorted(wanted)]
+        got = self.merged(repo, rec, args)
+        if not got:
+            self.write(f"urgent-{key}", {k: v for k, v in rec.items() if k not in ("batch", "worktree", "head")})
+            return got is None
+        rec.update(got)
+        if not got.get("head"):
+            rec.pop("head", None)
+            self.write(f"urgent-{key}", rec)
+            return True
+        self.write(f"urgent-{key}", rec)
+        # a head already proved (a fix that waits for the desk) is not tried again
+        if rec.get("proved") != rec["head"]:
+            if not self.build_and_trial(repo, rec):
+                return True
+            rec.update(proved=rec["head"], tried=sig, done=[])
+            self.write(f"urgent-{key}", rec)
+        if not install:
+            self.row(key, "trial green", 'not put on the machines: "urgent": {"install": true} is not set')
+            self.close_urgent(repo, rec)
+            return False
+        if not self.machines():
+            self.row(key, "no machines", "the config names no machine — nothing installed")
+            return True
+        # Recorded BEFORE the first machine takes it: a half-installed fix is carried like a whole one.
+        for errand, sha in wanted.items():
+            sh(["git", "-C", repo["path"], "update-ref", f"refs/heads/urgent/{errand}", sha])
+        rec["on"] = wanted
+        self.write(f"urgent-{key}", rec)
+        done = set(rec.get("done") or [])
+        with self.shipped(repo, rec) as ship:
+            results = self.across(repo, rec, ship, "activate", frozenset(done))
+        for machine, app, result in results:
+            state = {"pass": "fixed", DESK_HELD: "waits"}.get(result, "RED")
+            self.row(f"{key}/{app}@{machine}", state, "" if result == "pass" else result)
+            if result == "pass":
+                done.add(f"{app}@{machine}")
+        rec["done"] = sorted(done)
+        if all(r == "pass" for _, _, r in results):
+            rec["installed"] = wanted
+            self.close_urgent(repo, rec)
+            return False
+        self.write(f"urgent-{key}", rec)
+        if all(r in ("pass", DESK_HELD) for _, _, r in results):
+            return False  # the next run puts it on the held desks
+        self.call_agent(key, f"{rec['batch']}|activate|{rec['head']}",
+                        f"batch delivery: the urgent fix of {key} did not reach every machine, batch "
+                        f"{rec['batch']}. Logs: {self.dir / 'logs' / rec['batch']}")
+        return True
+
+    def close_urgent(self, repo: dict, rec: dict) -> None:
+        self.retire(repo, rec.get("batch"))
+        for k in ("batch", "worktree", "head", "proved", "done"):
+            rec.pop(k, None)
+        self.write(f"urgent-{repo['name']}", rec)
 
     def status(self) -> int:
         for p in sorted(self.dir.glob("*.json")):
             rec = self.read(p.stem)
-            self.row(p.stem, "installed" if rec.get("installed") else "waiting", rec.get("batch", ""))
+            self.row(p.stem, "installed" if rec.get("installed") else "waiting",
+                     rec.get("batch") or " ".join(sorted(rec.get("on") or {})))
         for p in sorted((self.dir / "p1").iterdir()):
             self.row(p.name, "priority 1", p.read_text().strip())
         return 0

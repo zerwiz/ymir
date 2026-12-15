@@ -14,7 +14,9 @@ set -uo pipefail
 _fl="$(dirname "${BASH_SOURCE[0]}")/forge-lib.sh"; [ -r "$_fl" ] && . "$_fl"
 source "$(dirname "$0")/pr-patterns.sh"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-cd "$ROOT"
+# PR_OPEN_DIR: the checkout to open the PR from, when a caller borrows this door for a repository that ships none
+# (bin/forge/gather.sh). `gh pr create` reads the repository and the branch from the directory it runs in.
+cd "${PR_OPEN_DIR:-$ROOT}" || { echo "error: no such checkout: ${PR_OPEN_DIR:-$ROOT}" >&2; exit 1; }
 role=""; house=""; fleet=""; errand=""; authority=""; proves=""; title=""; bodyfile=""; dry=0
 while [ $# -gt 0 ]; do
   case "$1" in
