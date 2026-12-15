@@ -12,6 +12,10 @@ with it. Law: a call block is never spoken. (The same rules are kept in Bilskirn
 """
 from __future__ import annotations
 
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print("control_markup.py — keep a model's control markup out of what the house speaks and shows.")
+    raise SystemExit(0)
 import re
 
 _MAX_TAG = 120                       # a control tag is short; a longer "<" is just a "<"
