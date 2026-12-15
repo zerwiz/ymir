@@ -33,6 +33,9 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import tiers  # noqa: E402 — the one reader of the alarm table, beside this file
+
 ROOT = Path(__file__).resolve().parents[2]
 DU_PATHS = "~/.cache ~/work ~/CodeP ~/ymir ~/Documents ~/Downloads ~/.local/share /var/lib/docker /var/log"
 
@@ -227,7 +230,8 @@ def report(post: bool) -> tuple[str, dict]:
     host = os.uname().nodename.split(".")[0].lower()
     parts = [f"# Alarm digest — {host} — {time.strftime('%Y-%m-%d %H:%M', time.localtime(now()))}",
              f"Last 24 hours: {n['alarms']} alarm lines: {n['pages']} paged, {n['digest']} waiting here, "
-             f"{n['off']} off, {n['repeats']} repeats not said again."]
+             f"{n['off']} off, {n['repeats']} repeats not said again.",
+             f"Alarm table: {tiers.table_path(str(base))}"]
     for title, body in (("Alarms, by kind", top_lines(rows) or ["- none"]),
                         ("CPU and RAM by unit", unit_hours(state, since)),
                         ("Disk growth", disk_growth(state, post)),

@@ -25,3 +25,7 @@ spend.
 
 - Read it now: `bin/notify/digest.sh print`
 - Count the alarms: `bin/notify/digest.sh count --since 12`
+
+## CHANGE LOG
+
+- **2026-12-15** — sindri (errand plan 430): written with the alarm tiers and the morning digest. Source: plan 430.
