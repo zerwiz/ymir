@@ -68,4 +68,18 @@ done
 o="$(YMIR_CARDS_ROOT="$R" python3 "$CARDS" audit)"; rc=$?
 if [ "$rc" = 0 ]; then has "audit reports a door with no card and refuses nothing" '"x","1"' "$o"; else bad "audit report-only" "$o"; fi
 
+# ── the generated register is valid UTF-8 ───────────────────────────────────
+# The job line is cut at 72 bytes under LC_ALL=C; `cut -c` counted bytes and split a multibyte character,
+# so a fragment carried invalid UTF-8 and every reader that decoded it crashed (2026-12-15).
+badf="$(python3 - <<'PY'
+import glob
+for p in sorted(glob.glob(".agents/assets/agents/capabilities/*.md")):
+    try:
+        open(p, "rb").read().decode("utf-8")
+    except UnicodeDecodeError:
+        print(p)
+PY
+)"
+if [ -z "$badf" ]; then good "every generated capability fragment is valid UTF-8"; else bad "a fragment is not valid UTF-8" "$badf"; fi
+
 printf '\ncapability cards: %s ok, %s failed\n' "$ok" "$fail"; [ "$fail" = 0 ]

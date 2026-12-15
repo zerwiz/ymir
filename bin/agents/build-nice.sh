@@ -15,6 +15,13 @@
 #   build-nice.sh ceiling                          the numbers this machine gives, and the road it would take
 #   build-nice.sh props                            the systemd properties, one `-p` pair per line (agent-scope.sh)
 #
+# THE DISK BUDGET (plan 436): the heavy step is also the build DOOR, so it carries the build's disk
+# budget (bin/engine/build-cache.sh): it refuses to start under the free-space floor (25 GiB by
+# default, config/builds.yaml, YMIR_BUILD_FLOOR_GB) and names why, and it exports the one shared,
+# capped target per project (CARGO_TARGET_DIR=$YMIR_BUILD_CACHE/<project>) so no build keeps a
+# private target under ~/.cache. Refusal exits 3; a check of the budget alone is `build-cache.sh check`.
+# YMIR_BUILD_NICE_DRY=1 prints the line and does not run, so it does not check the floor.
+#
 # The ceiling (Rule 07: sized from the machine at run time, every number overridable):
 #   CPUWeight  20                     YMIR_BUILD_CPU_WEIGHT   the desk wins every fight for a core
 #   CPUQuota   half the cores, as %   YMIR_BUILD_CPU_QUOTA    16 cores -> 800%: never more than half the box
@@ -34,7 +41,7 @@ set -u
 
 VERSION="1.0.0"
 
-usage() { sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,39p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 cores() {
   local n
@@ -96,6 +103,18 @@ while [ $# -gt 0 ]; do
 done
 
 [ $# -gt 0 ] || { printf 'error: nothing to run\nhelp: build-nice.sh -- <command...>\n' >&2; exit 2; }
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+BC="$ROOT/bin/engine/build-cache.sh"
+
+# THE DISK BUDGET (plan 436): refuse under the floor, and hand the step the one shared target.
+# A dry run only prints the line (tests), so it neither refuses nor exports.
+if [ "${YMIR_BUILD_NICE_DRY:-0}" != 1 ] && [ -x "$BC" ]; then
+  "$BC" check --quiet || exit 3
+  while IFS= read -r _kv; do
+    case "$_kv" in *=*) export "${_kv%%=*}=${_kv#*=}" ;; esac
+  done < <("$BC" env-pairs 2>/dev/null || true)
+fi
 
 R="$(road)"
 case "$R" in

@@ -49,6 +49,27 @@ out="$("${SWEEP[@]}")"; rc=$?
 [ -e "$TMP/fm-fresh/x" ] && good "a fresh scratch folder is kept" || bad "fresh scratch removed"
 [ -e "$TMP/unrelated/x" ] && [ -d "$TMP/other-user-dir" ] && good "a folder that is not known scratch is never touched" || bad "unrelated removed"
 
+# THE SIZE BUDGET (plan 436, P-0091): a fresh scratch folder is kept by AGE, and removed by SIZE — oldest
+# first — when the temp filesystem is over its cap. A folder that is not known scratch still stays.
+TMP2="$T/tmp2"; mkdir -p "$TMP2/fm-new-old" "$TMP2/unrelated" "$TMP2/ymir-soak.cap"
+head -c 2M /dev/zero >"$TMP2/fm-new-old/x"
+head -c 1M /dev/zero >"$TMP2/unrelated/x"
+head -c 1M /dev/zero >"$TMP2/ymir-soak.cap/x"
+touch -d '-3 hours' "$TMP2/fm-new-old" "$TMP2/fm-new-old/x"
+mkdir -p "$TMP2/claude-$UID_/s/tasks"; head -c 1M /dev/zero >"$TMP2/claude-$UID_/s/tasks/fresh.output"
+# a scratch folder a live process holds: it can never leave, so the cap can be over and the sweep must say so
+mkdir -p "$TMP2/fm-heldbig"; head -c 2M /dev/zero >"$TMP2/fm-heldbig/big"
+mkdir -p "$PROC/303/fd"; ln -s "$TMP2/fm-heldbig/big" "$PROC/303/fd/4"
+CAP=(python3 -I "$ROOT/bin/forge/tmp_sweep.py" --root "$TMP2" --uid "$UID_" --state "$STATE" --proc "$PROC")
+out="$("${CAP[@]}" --max-gb 100000 --threshold 100)"; rc=$?
+{ [ -e "$TMP2/fm-new-old/x" ] && [ -e "$TMP2/unrelated/x" ] && [ -e "$TMP2/claude-$UID_/s/tasks/fresh.output" ] && [ "$rc" = 0 ]; } \
+  && good "size cap: under a huge cap nothing fresh is removed" || bad "size cap removed under a huge cap" "$out rc=$rc"
+"${CAP[@]}" --max-gb 0.000001 --threshold 100 --yes >/dev/null; rc=$?
+{ [ ! -e "$TMP2/fm-new-old" ] && [ ! -e "$TMP2/ymir-soak.cap" ] && [ ! -e "$TMP2/claude-$UID_/s/tasks/fresh.output" ] && [ -e "$TMP2/fm-heldbig/big" ]; } \
+  && good "size cap: over the cap the oldest known scratch goes, even when fresh, and a held one stays" || bad "size cap kept fresh scratch or removed a held one"
+{ [ -e "$TMP2/unrelated/x" ]; } && good "size cap: a folder that is not known scratch is still never touched" || bad "size cap touched an unrelated folder"
+[ "$rc" = 3 ] && good "size cap: held scratch keeps it over the cap, and that exits 3" || bad "size cap exit" "rc=$rc"
+
 # the wake: over the threshold the sweep exits 3, and the job queues one wake, once an hour
 "${SWEEP[@]}" --threshold 0 >/dev/null; rc=$?
 [ "$rc" = 3 ] && good "inode use over the threshold exits 3" || bad "threshold exit" "rc=$rc"

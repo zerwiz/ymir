@@ -15,14 +15,14 @@ HK="$ROOT/bin/forge/housekeeping.sh"
 out="$(timeout 600 "$HK" tmp --yes 2>&1)"; rc=$?
 case "$rc" in
   0) exit 0 ;;
-  3) pct="$(printf '%s\n' "$out" | tail -1 | cut -d, -f5)"
+  3) pct="$(printf '%s\n' "$out" | tail -1 | cut -d, -f5)"; mb="$(printf '%s\n' "$out" | tail -1 | cut -d, -f8)"
      printf '%s\n' "$out"
      if [ -r "$ROOT/bin/agents/eindri-wake-lib.sh" ]; then
        . "$ROOT/bin/vault/hoard-lib.sh" 2>/dev/null; hoard_state_dir EINDRI_STATE 2>/dev/null
        mark="$EINDRI_STATE/.tmp-inode-wake"
        if [ -z "$(find "$mark" -mmin -60 2>/dev/null)" ]; then
          . "$ROOT/bin/agents/eindri-wake-lib.sh"
-         eindri_queue_wake "the temp directory is at ${pct:-?}% of its inodes after the sweep — look for what fills it: bin/forge/housekeeping.sh tmp"
+         eindri_queue_wake "the temp directory is still full after the sweep (${pct:-?}% of its inodes, ${mb:-?} MB used) — look for what fills it: bin/forge/housekeeping.sh tmp" report
          : >"$mark"
        fi
      fi

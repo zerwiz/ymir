@@ -1,0 +1,36 @@
+# builds.yaml — the build's DISK budget (plan 436). One default, one place (RULES/07).
+#
+# A build writes where its tool writes: `target/`, `~/.cache`, `/tmp`. Nothing gave it a budget, so
+# four builds filled four disks in two days (P-0045, P-0091, P-0143, P-0173, P-0190, P-0193).
+# This file gives every build the same three numbers. Read by `bin/engine/build-cache.sh`, which
+# every heavy step passes through (`bin/agents/build-nice.sh`), and reaped hourly by
+# `bin/engine/build-cache-reap.sh`.
+#
+# Override any key in <home>/config/builds.yaml (the live one; the tracked file is the documented
+# default) or by the env var named beside it. A key this file does not carry takes the default
+# written in the door — nothing else restates it.
+#
+# cache_root:  one shared target PER PROJECT, never one per errand or per worktree.
+#              YMIR_BUILD_CACHE overrides it. A project gets $cache_root/<project> as CARGO_TARGET_DIR.
+# cap_gb:      the cache's cap, GiB. The reaper drops the least recently used target until the whole
+#              cache (shared targets and the legacy per-worktree cargo targets it replaces) is under it.
+#              YMIR_BUILD_CACHE_CAP_GB overrides it (decimals accepted, for tests).
+# floor_gb:    free space a build needs to START, GiB, on the cache's filesystem and on /tmp.
+#              Under it the build refuses and says why, instead of filling the disk. YMIR_BUILD_FLOOR_GB.
+# min_age_min: a target touched this recently belongs to a build that may still be running: never reaped.
+#              YMIR_BUILD_MIN_AGE_MIN.
+# legacy_roots / legacy_globs: the per-worktree cargo targets this plan replaces (the SDK's `cargo-target-<id>`
+#              dirs and the sweep's `*-target`) — reaped under the same cap so they cannot regrow beside the
+#              shared one.
+# tmp_max_gb:  the temp SCRATCH the house keeps, GiB (0 = off). `bin/forge/tmp_sweep.py` removes the known
+#              scratch (Claude task outputs, errand scratch) oldest first until it is under, never what a live
+#              process holds or a running errand owns. Measured on the scratch, not on the whole filesystem —
+#              on a dev box /tmp is the root disk. YMIR_TMP_MAX_GB.
+
+cache_root: $HOME/.cache/ymir-builds
+cap_gb: 40
+floor_gb: 25
+min_age_min: 30
+legacy_roots: $HOME/.cache
+legacy_globs: "*-target cargo-target-* *-cargo-target *-cargo-target-* vsweep-target"
+tmp_max_gb: 32

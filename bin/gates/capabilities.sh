@@ -206,7 +206,10 @@ for f in $(find bin -name '*.sh' -not -path '*/.git/*' -not -path 'bin/collab/ki
   n=$(basename "$f")
   case "$n" in inventory.sh|capabilities.sh|queue.sh|update-notes.sh|verify-seat.sh) continue ;; esac
   # the first sentence of its own header is the job, from the door itself
-  job=$(sed -n '2,12p' "$f" | grep -m1 -E '^#' | sed 's/^# \{0,1\}//' | cut -c1-72)
+  # TRUNCATE ON A CHARACTER BOUNDARY (2026-12-15): under the LC_ALL=C set above, `cut -c` counts BYTES and
+  # split a multibyte character in a door header — the fragment carried invalid UTF-8 and every reader that
+  # decoded the register (lessons-guard, the judge) crashed on it. 72 BYTES, then drop any incomplete tail.
+  job=$(sed -n '2,12p' "$f" | grep -m1 -E '^#' | sed 's/^# \{0,1\}//' | cut -b1-72 | iconv -c -f UTF-8 -t UTF-8 2>/dev/null || true)
   [ -z "$job" ] && job="(no header line)"
   # `tested` is NOT recomputed here. Two generators each deciding the same question is how one
   # register reported 188 doors tested while the other reported 115 and declared 64
