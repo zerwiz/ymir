@@ -7,6 +7,7 @@
 #
 #   who           resolve the arm lease: holder pid, gen, mode, role, state dir, heartbeat age
 #   tell [--from <name>] <text>   append a wake of kind `signal` into the state dir the LEASE names
+#   tell --to rodd [--from <name>] <text>   a line FOR Rödd: into her room, where her watcher wakes her
 #   hear [n]      read the arm's replies from <state>/rodd/room.jsonl, and advance the cursor
 #   hold          take a vacant helm for Rödd and announce the handover (never steals)
 #   release       give the helm back and announce it (never steals)
@@ -18,7 +19,8 @@
 # paying for (2026-11-05, plan 188 §14-16).
 #
 # ONE WRITER PER FILE. The door appends to the wake queue (the house's own durable wire, written
-# under its own lock) and to its own cursor file; it NEVER writes the room. The arm writes
+# under its own lock) and to its own cursor file; it writes the room only for `tell --to rodd`
+# (one appended line, a message for her). The arm writes
 # `<state>/rodd/room.jsonl` — one JSON object per line, `{"ts","from","text"}` — and Rödd only
 # reads it. Reading advances a byte cursor; the room is never truncated, so a reply is never
 # destroyed by being heard.
@@ -215,7 +217,7 @@ cmd_tell() {
   # With neither, the sender is what the caller really is (msg-origin.sh): a line is Rödd's only with her
   # seat's --proof, never because nobody said otherwise (2026-12-14: Rödd is his voice).
   local from="${RODD_FROM:-}" wclass="${RODD_CLASS:-}" proof="" proven=0
-  local word="$SCRIPT_DIR/voice_word.py"
+  local word="$SCRIPT_DIR/voice_word.py" to=""
   # --class voice|ask|report names the line's class outright (plan 328); --from and --class
   # may come in either order.
   while :; do
@@ -223,6 +225,9 @@ cmd_tell() {
       --from)
         [ -n "${2:-}" ] || die 'tell --from needs a name: rodd-arm.sh tell --from w4F-p1 "..."'
         from="$2"; shift 2 ;;
+      --to)   # --to rodd: a line FOR her, into her room, where her window's watcher wakes her
+        case "${2:-}" in rodd|var|nanna) to=rodd ;; *) die "tell --to takes rodd, not '${2:-}'" ;; esac
+        shift 2 ;;
       --proof)
         proof="${2:-}"; shift 2 ;;
       --class)
@@ -265,6 +270,17 @@ cmd_tell() {
       fi ;;
   esac
   held_or_refuse
+  if [ "$to" = rodd ]; then
+    mkdir -p "$LIVESTATE/rodd" || die "cannot create the room's shelf $LIVESTATE/rodd"
+    python3 - "$ROOM" "$from" "$(flatten "$text")" <<'PY' || die "the room write failed — nothing was handed over"
+import json, sys, time
+room, who, text = sys.argv[1:4]
+with open(room, "a", encoding="utf-8") as fh:
+    fh.write(json.dumps({"ts": int(time.time()), "from": who, "text": text}, ensure_ascii=False) + "\n")
+PY
+    printf 'rodd-arm-tell[1]{verb,delivered,to,room,chars}:\n  "tell","yes","rodd","%s","%s"\n' "$ROOM" "${#text}"
+    return 0
+  fi
   [ -x "$STATE_DOOR" ] || die "the queue door is missing ($STATE_DOOR) — the message was NOT handed over"
 
   # tabs and newlines are the queue's field separators: the door flattens them, so a
