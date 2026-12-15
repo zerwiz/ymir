@@ -1,7 +1,7 @@
 ## apps · unversioned · 2026-12-15 — an app absent by choice is skip, not absent
 
 ### Why
-Eir's `apps` surface read a seat's uninstalled-by-choice apps (nidavellir: himinbjorg, valaskjalf) as
+Eir's `apps` surface read a dev seat's uninstalled-by-choice apps (himinbjorg, valaskjalf) as
 absent faults instead of a clean skip.
 
 ### What changed
