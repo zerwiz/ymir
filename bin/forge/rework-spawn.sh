@@ -129,6 +129,25 @@ goal="${REPO:+$REPO}#$PR"
 
 # bounded per PULL REQUEST, across heads: a worker's push makes a new head, so a count per head never stops
 tried_dir="$STATE/.rework"; mkdir -p "$tried_dir" 2>/dev/null || true
+# ONE (PR, HEAD) SEAT LOCK (P-0192): the live-errand check, the attempt count and the seat are one critical
+# section, so two callers at once cannot both pass the check and seat two workers in one worktree.
+_slug="$(printf '%s' "$REPO" | tr '/.' '--')"
+LOCK="$tried_dir/seat-$PR${_slug:+.${_slug}}-${HEAD:0:12}.lock"
+if command -v flock >/dev/null 2>&1; then
+  exec 9>"$LOCK"
+  flock 9
+else
+  _waited=0
+  while ! mkdir "$LOCK.d" 2>/dev/null; do
+    _waited=$((_waited + 1))
+    if [ "$_waited" -ge 300 ]; then
+      printf 'rework-spawn: %s at %s is being seated by another caller — not seating a second worker\n' "$PR" "${HEAD:0:12}" >&2
+      exit 4
+    fi
+    sleep 1
+  done
+  trap 'rmdir "$LOCK.d" 2>/dev/null || true' EXIT
+fi
 tried="$tried_dir/pr-$PR${REPO:+.$(printf '%s' "$REPO" | tr '/' '-')}"
 count=0; [ -f "$tried" ] && count="$(grep -c . "$tried" 2>/dev/null)"; count="${count:-0}"
 if [ "$count" -ge "$MAX" ] && [ "$FORCE" -ne 1 ]; then

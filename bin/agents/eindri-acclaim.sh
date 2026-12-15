@@ -308,6 +308,7 @@ if [ -n "$TERMINAL" ] && [ -n "$LINE" ]; then
   [ "$last" = "$TERMINAL: $LINE" ] || { printf '%s: %s\n' "$TERMINAL" "$LINE" >>"$status_file"; NEWS=1
     case "$TERMINAL" in done) _why=success ;; needs-decision) _why=escalated ;; *) _why=blocked ;; esac
     YMIR_BREAKER_DIR="${YMIR_BREAKER_DIR:-$STATE/breaker}" bash "$SCRIPT_DIR/breaker.sh" end errand "$AGENT" "$_why" >/dev/null 2>&1 || true; }
+  BROKK_STATE_OVERRIDE="$STATE" bash "$SCRIPT_DIR/eindri-control.sh" life "$AGENT" reported "$TERMINAL" >/dev/null 2>&1 || true
   case "$TERMINAL" in
     needs-decision) shelf="$STATE/eindri-questions/$AGENT.md" ;;
     *)              shelf="$STATE/eindri-reports/$AGENT.md" ;;

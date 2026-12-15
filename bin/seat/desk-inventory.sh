@@ -238,12 +238,23 @@ def check() -> int:
 
 
 def finished(cwd: str) -> bool:
-    """True when the errand whose worktree this is has filed its report: the hand left, it was not lost (P-0082)."""
+    """True when the errand whose worktree this is has ended in its report or its lifecycle record (P-0082)."""
     parts = Path(cwd).parts
     if ".yggdrasil" not in parts[:-1]:
         return False
     errand = parts[parts.index(".yggdrasil") + 1]
-    return (Path(os.environ["STATE_DIR"]) / "eindri-reports" / f"{errand}.md").is_file()
+    state = Path(os.environ["STATE_DIR"])
+    if (state / "eindri-reports" / f"{errand}.md").is_file():
+        return True
+    # the one lifecycle record (plan 438): reported, closed or closed-by-hand ends the hand, not a lost one
+    try:
+        for line in (state / "errands" / f"{errand}.life").read_text(encoding="utf-8", errors="replace").splitlines():
+            fields = line.split("\t")
+            if len(fields) >= 2 and fields[1] in ("reported", "closed", "closed-by-hand", "vanished-by-hand"):
+                return True
+    except OSError:
+        pass
+    return False
 
 
 def lost() -> int:

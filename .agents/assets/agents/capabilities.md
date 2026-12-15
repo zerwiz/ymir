@@ -93,6 +93,7 @@ capability_folders[36]{folder,index}:
 | `identity` | Hœnir's own name — the helm's identity, resolved once and WRITTEN into | yes | yes (bin/ imports the engine) |
 | `landed` | landed.py — did this work LAND? The teardown gate, owned by the engine | yes | yes (bin/ imports the engine) |
 | `library` | library.py — the library of records: one corpus, one contract, one doo | yes | yes (bin/ imports the engine) |
+| `lifecycle` | lifecycle — the one lifecycle record of an errand (plan 438). | yes | yes (bin/ imports the engine) |
 | `paths` | Where the engine's roots live — the ONE Python reader of the home law. | yes | yes (bin/ imports the engine) |
 | `proc` | One place that runs a process, so every module is testable without a s | yes | yes (bin/ imports the engine) |
 | `push_guard` | push_guard — judge a worker's push and merge by what the command DOES, | yes | yes (bin/ imports the engine) |

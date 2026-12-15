@@ -1597,6 +1597,8 @@ META_TMP="$STATE/.$ID.meta.${BASHPID:-$$}"
 mv "$META_TMP" "$META"
 # the errand's own record names its sender and the road back
 [ -z "$SENDER" ] || "$SCRIPT_DIR/sender.sh" record "$ID" --sender "$SENDER" --meta "$META" >/dev/null || true
+# one lifecycle record per errand (plan 438): seated is written through the one writer
+BROKK_STATE_OVERRIDE="$STATE" bash "$SCRIPT_DIR/eindri-control.sh" life "$ID" seated "pane=$SEAT_PANE worktree=$WT" >/dev/null 2>&1 || true
 
 # --- arm the silence watch, AND PROVE IT ARMED -------------------------------
 # This used to be `|| true`, so a seat could be launched with no watchdog and nobody knew:

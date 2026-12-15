@@ -78,6 +78,12 @@ clear_idle_look() {  # <id> — a seat that ended, closed, or showed work is not
   [ ! -e "$STATE/.$1.handoff-idle" ] || rm -f "$STATE/.$1.handoff-idle" 2>/dev/null || true
 }
 
+life_done() {  # <id> — the one lifecycle record says this errand reported or closed (plan 438)
+  local f="$STATE/errands/$1.life"
+  [ -r "$f" ] || return 1
+  awk -F'\t' '$2=="reported"||$2=="closed"||$2=="closed-by-hand"||$2=="vanished-by-hand"{ok=1} END{exit ok?0:1}' "$f" 2>/dev/null
+}
+
 mark_seat_done() {  # <meta> — seat_state=done and state=done, added when the line is missing
   local meta=$1 k id
   for k in seat_state state; do
@@ -126,6 +132,7 @@ finished_silently() {  # prints "<id>	<commits>	<pane>" for each silent finish
   for meta in "$STATE"/*.meta; do
     [ -f "$meta" ] || continue
     id="${meta##*/}"; id="${id%.meta}"
+    if life_done "$id"; then clear_idle_look "$id"; continue; fi
     # the meta carries `seat_state` (unknown|working|done|failed) and `window` (the pane),
     # NOT `state`/`pane` — a detector reading the wrong keys finds nothing and says nothing
     st="$(meta_get "$meta" seat_state)"

@@ -282,6 +282,10 @@ s_seatreap() {
     for f in "$d"/.*.idle-since; do
       [ -f "$f" ] || continue
       base="${f##*/}"; base="${base#.}"; id="${base%.idle-since}"
+      # a closed errand's lifecycle record retires its idle stamp, even if one survived an older close (plan 438)
+      if [ -r "$d/errands/$id.life" ] && awk -F'\t' '$2=="closed"||$2=="closed-by-hand"||$2=="vanished-by-hand"{ok=1} END{exit ok?0:1}' "$d/errands/$id.life" 2>/dev/null; then
+        continue
+      fi
       age=$(( now - $(head -n1 "$f" 2>/dev/null | tr -dc '0-9') ))
       [ "${age:-0}" -gt 86400 ] && return 1
     done
