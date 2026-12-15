@@ -258,6 +258,13 @@ if [ -x "$SCRIPT_DIR/project-target.sh" ]; then
 fi
 [ -n "$PROJECT_PATH" ] || PROJECT_PATH="$PWD"
 
+# 2c-bis. THE OPERATOR'S OWN PERMISSIONS (plan 394): the stop switch, and a project set read-only. Asked before any
+#     worktree or pane is made. No file allows everything, as before.
+if [ -f "$SCRIPT_DIR/../records/permissions.sh" ]; then
+  bash "$SCRIPT_DIR/../records/permissions.sh" gate spawn --project "$PROJECT_ID" --work "${WORK_MODE:-build}" \
+    || { printf 'error: no worker is seated\nhelp: bin/records/permissions.sh explain eindri\n' >&2; exit 1; }
+fi
+
 # 2c'. THE GOVERNOR BEFORE ANYTHING IS MADE (plan 419 part 7), before the worktree, so a held machine leaves none.
 #     A machine without measured headroom (free cores, heat, memory, swap) holds new workers; the worker count never
 #     does (bin/fleet/governor.sh). A held machine places the errand on the machine with the most room
