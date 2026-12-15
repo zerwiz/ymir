@@ -67,7 +67,7 @@ PORT="$(cat "$T/port" 2>/dev/null || echo 1)"
 
 # run <subcommand> [VAR=value …] — the door's verb first, then any overrides
 run() { local cmd="$1"; shift; env -i HOME="$T/home" PATH="$T/bin:/usr/bin:/bin" YMIR_HOME="$T/home" \
-        YMIR_VOICE_PORT="$PORT" UNIT_ACTIVE="$UNIT_ACTIVE" UNIT_STOPPED="$UNIT_STOPPED" \
+        YMIR_VOICE_SESSION_LEASE="$T/none.lease" YMIR_VOICE_PORT="$PORT" UNIT_ACTIVE="$UNIT_ACTIVE" UNIT_STOPPED="$UNIT_STOPPED" \
         YMIR_VOICE_HOST_UNIT=ymir-voice-host.service "$@" bash "$DOOR" "$cmd"; }
 
 printf 'voice idle-out — the card is borrowed\n'
@@ -111,6 +111,22 @@ else bad "the idle-out can be disabled" "$out"; fi
 out="$(run status YMIR_VOICE_IDLE_SECONDS=300 2>&1)"
 if printf '%s' "$out" | grep -q '"up","idle'; then ok "status says the engine is up and idle"
 else bad "status reports the engine's state" "$out"; fi
+
+# 7 — a live SESSION keeps the card although the pool says nobody holds a seat (the gate lends seats back)
+printf '{"size":2,"in_use":0,"units":[{"index":0,"state":"idle","session_id":null}]}\n' > "$T/pool.json"
+: > "$T/session.lease"
+rm -f "$UNIT_STOPPED"
+out="$(run reap YMIR_VOICE_IDLE_SECONDS=5 YMIR_VOICE_SESSION_LEASE="$T/session.lease" 2>&1)"
+if [ ! -f "$UNIT_STOPPED" ] && printf '%s' "$out" | grep -q 'a call is held'; then
+  ok "a fresh session lease keeps the engine up though the pool reads idle"
+else bad "a live session lease keeps the engine" "$out"; fi
+
+# 8 — the lease is a heartbeat: once it is stale the engine is lowered as before
+touch -d '10 minutes ago' "$T/session.lease"
+rm -f "$UNIT_STOPPED"
+out="$(run reap YMIR_VOICE_IDLE_SECONDS=5 YMIR_VOICE_SESSION_LEASE="$T/session.lease" 2>&1)"
+if [ -f "$UNIT_STOPPED" ]; then ok "a stale session lease no longer holds the engine"
+else bad "a stale lease lets the engine go" "$out"; fi
 
 printf 'voice idle-out: %s ok / %s fail\n' "$pass" "$fail"
 [ "$fail" = 0 ]

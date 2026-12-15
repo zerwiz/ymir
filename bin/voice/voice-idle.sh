@@ -83,9 +83,21 @@ else:
 print("%d %d" % (int(d.get("size") or 0), held))'
 }
 
+# A live SESSION, not a held seat (2026-12-15): the gate lends its seat back after a quiet, so the pool reads "nobody"
+# while a window is still open — and the engine was lowered under a live call. The gate beats this lease while any
+# window lives, here and (by GET /gate/keepalive) on the card seat it forwards to; fresh = a session is live.
+SESSION_TTL="${YMIR_VOICE_SESSION_TTL:-90}"
+session_lease() { printf '%s' "${YMIR_VOICE_SESSION_LEASE:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/ymir-voice-session.lease}"; }
+session_live() {
+  local f t; f="$(session_lease)"; [ -f "$f" ] || return 1
+  t="$(stat -c %Y "$f" 2>/dev/null || echo 0)"
+  [ $(( $(date +%s) - t )) -lt "$SESSION_TTL" ]
+}
+
 # 0 = a call is held · 1 = the engine is idle · 2 = the engine does not answer
 judge() {
   local size inuse
+  session_live && return 0
   read -r size inuse <<<"$(pool)" || return 2
   [ -n "${size:-}" ] || return 2
   [ "$inuse" -gt 0 ] && return 0
