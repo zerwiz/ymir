@@ -3,6 +3,7 @@
 # project repository gets Ymir's worker hooks, and commit-msg strips AI attribution before the maker ward.
 set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+unset BROKK_ROOT_OVERRIDE BROKK_STATE_OVERRIDE BROKK_CONFIG_OVERRIDE BROKK_DATA_OVERRIDE BROKK_HOME
 H="$ROOT/bin/gates/hooks-seated.sh"
 T="$(mktemp -d /tmp/hooks-seated.XXXXXX)"; trap 'rm -rf "$T"' EXIT
 fail=0; ok() { printf '  ok   %s\n' "$1"; }; bad() { printf '  FAIL %s %s\n' "$1" "${2:-}"; fail=1; }

@@ -6,6 +6,7 @@
 # Exit 0 all pass · 1 a failure named on stderr.
 set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+unset BROKK_ROOT_OVERRIDE BROKK_STATE_OVERRIDE BROKK_CONFIG_OVERRIDE BROKK_DATA_OVERRIDE BROKK_HOME YMIR_CONFIG_OVERRIDE YMIR_DATA_DIR YMIR_SETTINGS_DIR
 GARMR="$ROOT/bin/ward/garmr"
 TMP="$(mktemp -d)"
 export YMIR_HOME="$TMP/home"   # the resolver must have an answer; the tests never read it

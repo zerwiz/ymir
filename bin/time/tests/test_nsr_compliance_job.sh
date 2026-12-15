@@ -4,6 +4,7 @@
 # Usage: test_nsr_compliance_job.sh      Exit: 0 pass · 1 fail.
 set -u
 ROOT="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
+unset BROKK_ROOT_OVERRIDE BROKK_STATE_OVERRIDE BROKK_CONFIG_OVERRIDE BROKK_DATA_OVERRIDE BROKK_HOME
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/home" "$T/home/state" "$T/home/config" "$T/state"
 out="$(YMIR_HOME="$T/home" YMIR_STATE_DIR="$T/state" BROKK_STATE_OVERRIDE="$T/state" BROKK_HOME="$T/home" HOME="$T/home" timeout 90 bash "$ROOT/bin/time/nornir-job-nsr-compliance.sh" 2>&1)"; rc=$?
