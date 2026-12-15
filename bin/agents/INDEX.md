@@ -135,7 +135,7 @@ bin[148]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_eindri_stall.sh","test_eindri_stall.sh — the arm's stall test, driven by a frozen pane and a simulated clock.","tool","wired","keep",1,148,"unproven","-"
   "test_eindri_watch_stale.sh","test_eindri_watch_stale.sh — the stale per-errand watchers are named, and retired only at the operator's word (plan 384).","tool","wired","keep",1,42,"unproven","-"
   "test_eir_bounds.sh","test_eir_bounds.sh — the three rows heimdall owed night after night (2026-12-13).","tool","wired","keep",1,127,"unproven","-"
-  "test_eir_ledger.py","'''Eir remembers what breaks, and names what breaks twice (plan 356, Part 3).","tool","orphan","retire",0,80,"unproven","-"
+  "test_eir_ledger.py","'''Eir remembers what breaks, and names what breaks twice (plan 356, Part 3).","tool","wired","keep",0,80,"unproven","-"
   "test_eir_mends.sh","test_eir_mends.sh — the Eir rows that read wrong or looked at the wrong place (2026-11-12).","tool","wired","keep",0,34,"unproven","-"
   "test_eir_register.sh","test_eir_register.sh — plan 278: Eir reads one register, mends by risk class, and never leaves a broken","tool","wired","keep",2,95,"unproven","-"
   "test_eir_source_hooks.sh","test_eir_source_hooks.sh — Eir sees the SOURCE clone's hooks, not only the pin's (P-0137 on a seat: ~/ymir had no","tool","wired","keep",1,20,"unproven","-"
@@ -178,8 +178,8 @@ bin[148]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "workspace-provision.sh","workspace-provision.sh — carve one workspace for the operator.","tool","wired","keep",0,82,"unproven","own"
   "yt-transcript.sh","yt-transcript.sh — read a video: metadata, description, and transcript.","tool","wired","keep",1,605,"unproven","own"
 
-**Tally.** verdict: wired=120, tested=27, orphan=1
+**Tally.** verdict: wired=121, tested=27
 
-**Tally.** disposition: keep=143, migrate → src/ymir_runtime/breaker.py=1, migrate → src/ymir_runtime/send.py=1, migrate → src/ymir_runtime/hermes/seat.py=1, migrate → src/ymir_runtime/sessions/report.py=1, retire=1
+**Tally.** disposition: keep=144, migrate → src/ymir_runtime/breaker.py=1, migrate → src/ymir_runtime/send.py=1, migrate → src/ymir_runtime/hermes/seat.py=1, migrate → src/ymir_runtime/sessions/report.py=1
 
 **Tally.** state: unproven=120, tested=25, -=2, no-caller=1

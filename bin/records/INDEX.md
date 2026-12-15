@@ -112,7 +112,7 @@ bin[107]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_project_clone_evict.sh","test_project_clone_evict.sh — a clone is raised only when it is needed, and dropped only when it holds nothing","tool","wired","keep",0,93,"unproven","-"
   "test_project_registry.sh","test_project_registry.sh — the reader of how every project is handled (plan 345), proven on a fixture registry.","tool","wired","keep",0,108,"unproven","-"
   "test_report_problem.sh","report-problem.sh: one act files a register row and wakes the arm; no arm is said, never swallowed.","tool","wired","keep",1,26,"unproven","-"
-  "test_steer_collect.py","'''The collectors keep only the operator's own turns, drop secrets, and read only what is new (plan 355, step 1).","tool","orphan","retire",0,90,"unproven","-"
+  "test_steer_collect.py","'''The collectors keep only the operator's own turns, drop secrets, and read only what is new (plan 355, step 1).","tool","wired","keep",0,90,"unproven","-"
   "test_todo_file.py","'''test_todo_file — his to-do through its one door, from the command line and from Nanna's tools (fenced home).","tool","wired","keep",1,113,"unproven","-"
   "test_tunnel_patience.sh","test_tunnel_patience.sh — a slow origin is not an absent one, and a silent one still fails.","tool","wired","keep",1,46,"unproven","-"
   "test_tunnels_switched_off.sh","test_tunnels_switched_off.sh — a surface switched off at the desk is OFF, not failing (2026-12-06).","tool","wired","keep",0,28,"unproven","-"
@@ -137,8 +137,8 @@ bin[107]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "wyrd-db.sh","wyrd-db.sh — the database layer (W0040).","tool","wired","keep",0,49,"unproven","own"
   "ymir-state.sh","ymir-state.sh — the DOOR to the engine's STATE module (`src/ymir_runtime/state/`).","tool","tested","keep",15,44,"tested","own"
 
-**Tally.** verdict: wired=92, tested=14, orphan=1
+**Tally.** verdict: wired=93, tested=14
 
-**Tally.** disposition: keep=105, migrate → src/ymir_runtime/library.py=1, retire=1
+**Tally.** disposition: keep=106, migrate → src/ymir_runtime/library.py=1
 
 **Tally.** state: unproven=86, tested=14, no-caller=7

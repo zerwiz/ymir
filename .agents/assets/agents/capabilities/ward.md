@@ -37,13 +37,16 @@
 | test_contracts.sh | test_contracts.sh — plan 350 F: the behaviour contracts. | tested | keep (a human or a cron row must run it) |
 | test_freshness.sh | test_freshness.sh — the freshness ward's proof, on a planted home with | tested | keep (a human or a cron row must run it) |
 | test_garmr_identity_named.sh | test_garmr_identity_named.sh — a CRITICAL must name what changed, or i | tested | keep (a human or a cron row must run it) |
+| test_house_probe.sh | test_house_probe.sh — plan 337: the probe finds a full btrfs, a stray  | tested | keep (a human or a cron row must run it) |
 | test_malware_check.sh | test_malware_check.sh — the malware check finds what is planted, says  | tested | keep (a human or a cron row must run it) |
 | test_restart_storm.sh | test_restart_storm.sh — the storm ward's proof, with no real fault (pl | tested | keep (a human or a cron row must run it) |
 | test_security_view.sh | test_security_view.sh — the security scan is a view: it reads the ward | tested | keep (a human or a cron row must run it) |
 | test_soak_sampler.sh | test_soak_sampler.sh — the leak ledger's proof, without a real leak (p | tested | keep (a human or a cron row must run it) |
 | test_trouble.sh | test_trouble.sh — the trouble panel's proof, with no real fault (plan  | tested | keep (a human or a cron row must run it) |
 | test_trouble_veil.sh | test_trouble_veil.sh — plan 350 B in the trouble panel: a Veil report  | tested | keep (a human or a cron row must run it) |
+| test_usage_census.sh | test_usage_census.sh — plan 416: an uncalled door is found, a called o | tested | keep (a human or a cron row must run it) |
 | trouble.sh | trouble.sh — the trouble panel: the house says it is in trouble before | tested+named | keep (a human or a cron row must run it) |
+| usage-census.sh | usage-census.sh — find what is built and not used (plan 416). | tested | keep (a human or a cron row must run it) |
 | verdr.sh | verdr.sh — VÖRÐR, the warden: the standing report. | tested | keep (a human or a cron row must run it) |
 | vidarr-agent.sh | vidarr-agent.sh — seat the DEFENDER as a live pi agent on the fast roa | tested | keep (a human or a cron row must run it) |
 | vidarr.sh | vidarr.sh — VÍÐARR, the silent avenger: the defender's own door. | tested | keep (a human or a cron row must run it) |

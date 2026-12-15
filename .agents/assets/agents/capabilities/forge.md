@@ -54,6 +54,7 @@
 | review-verdict.sh | review-verdict.sh — the judge's ONE act of writing: its verdict, and n | tested | keep (a human or a cron row must run it) |
 | review-watch.sh | review-watch.sh — the missing trigger: a PR that arrives is a question | tested+named | keep (a human or a cron row must run it) |
 | rework-spawn.sh | rework-spawn.sh — the FIX step: a judge's NEEDS-REWORK is answered by  | tested | keep (a human or a cron row must run it) |
+| shared-checks.sh | shared-checks.sh — the delivery checks every repository shares (plan 3 | tested | keep (a human or a cron row must run it) |
 | ship-watch.sh | ship-watch.sh — the delivery loop: settle branches, then ship proved P | tested | keep (a human or a cron row must run it) |
 | ship.sh | ship.sh — the reviewer's merge: the one door that puts a judged PR on  | tested | keep (a human or a cron row must run it) |
 | skillopt-setup.sh | skillopt-setup.sh — one-time SkillOpt installation for Ymir. | tested | keep (a human or a cron row must run it) |
@@ -74,6 +75,7 @@
 | test_review_seat_keeper.sh | test_review_seat_keeper.sh — the keeper: the reviewer's seat says WHY  | tested | keep (a human or a cron row must run it) |
 | test_review_verdict_names.sh | test_review_verdict_names.sh — review-verdict.sh reads both names its  | tested | keep (a human or a cron row must run it) |
 | test_rework_spawn.sh | test_rework_spawn.sh — the fix step seats a worker the spawn road acce | tested | keep (a human or a cron row must run it) |
+| test_shared_checks.sh | test_shared_checks.sh — the shared delivery checks refuse what they na | tested | keep (a human or a cron row must run it) |
 | test_ship_watch_lean.sh | ship-watch asks only the repositories that hold an open pull request (pl | tested | keep (a human or a cron row must run it) |
 | test_smith_gh.sh | test_smith_gh.sh — the smith's gh refuses every road to a merge, and l | tested | keep (a human or a cron row must run it) |
 | test_smith_gh_recursion.sh | test_smith_gh_recursion.sh — the smith gh shim never calls itself. | tested | keep (a human or a cron row must run it) |
@@ -82,6 +84,7 @@
 | test_yggdrasil_slim.sh | test_yggdrasil_slim.sh — the slimmer worktree is opt-in, and the defau | tested | keep (a human or a cron row must run it) |
 | utgard-box.sh | utgard-box.sh — a whole computer for one run, outside the wall. | tested+named | keep (a human or a cron row must run it) |
 | utgard-lane.sh | utgard-lane.sh — best of N: one brief, many boxes, one board. | tested+named | keep (a human or a cron row must run it) |
+| utgard-lib.sh | utgard-lib.sh — what `utgard run` and `utgard box` both ask: which iso | tested | keep (a human or a cron row must run it) |
 | utgard.sh | utgard.sh — the sealed execution barrier (Utgard, the realm outside th | tested+named | keep (a human or a cron row must run it) |
 | verdict-watch.sh | verdict-watch.sh — EVERY report is delivered, because the ARTEFACT is  | tested | keep (a human or a cron row must run it) |
 | warden-lib.sh | warden-lib.sh — the shared law every outward warden keeps (plan 290 § | tested+named | keep (a human or a cron row must run it) |
