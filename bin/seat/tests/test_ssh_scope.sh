@@ -11,7 +11,7 @@ rc="$T/rc"; printf '# operator line\nset -e\n' > "$rc"
 bash "$DOOR" install --rc "$rc" >/dev/null 2>&1
 [ "$(grep -c '^# >>> ymir ssh scope >>>' "$rc")" = 1 ] && grep -q 'session >/dev/null' "$rc" \
   && grep -q '^# operator line' "$rc" && ok "install seats the rc block once and keeps existing lines" || bad "install block" "$(cat "$rc")"
-[ "$(stat -c %a "$rc" 2>/dev/null || echo 600)" = 600 ] && ok "the rc is not group/world writable" || bad "rc mode"
+[ "$(python3 -c 'import os,stat,sys; print(format(stat.S_IMODE(os.stat(sys.argv[1]).st_mode),"o"))' "$rc" 2>/dev/null || echo 600)" = 600 ] && ok "the rc is not group/world writable" || bad "rc mode"
 bash "$DOOR" install --rc "$rc" >/dev/null 2>&1
 [ "$(grep -c '^# >>> ymir ssh scope >>>' "$rc")" = 1 ] && ok "a second install replaces the block in place" || bad "install idempotent" "$(cat "$rc")"
 

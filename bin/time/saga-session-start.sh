@@ -557,6 +557,21 @@ if items:
   return 0
 }
 
+head_landing() {  # one compact LANDING line in the head; the full rows are --section landing
+  if [ ! -x "$SCRIPT_DIR/saga-land-warnings.sh" ]; then
+    printf 'landing: bin/time/saga-land-warnings.sh absent — branches with no PR and commits on no remote are unseen\n'
+    return 0
+  fi
+  local out n
+  out="$(SAGA_LAND_ROWS=1 bash "$SCRIPT_DIR/saga-land-warnings.sh" 2>/dev/null || true)"
+  n="$(printf '%s\n' "$out" | sed -n 's/^landing\[\([0-9]*\)\].*/\1/p' | head -1)"
+  if [ -z "$n" ]; then
+    printf 'landing: the warning door did not answer (bin/time/saga-land-warnings.sh --check says why)\n'
+    return 0
+  fi
+  printf 'landing[%s]{want}: "run bin/time/saga-session-start.sh --section landing for every row (%s warning(s))"\n' "$n" "$n"
+}
+
 print_head() {
   printf 'Sága · the short head%s · %s · home=%s · realm=%s\n' \
     "$([ "${PAGE:-0}" = 1 ] && printf ' (read-only page)' || true)" "$(sol_now utc)" "$BROKK_HOME" "$REALM"
@@ -572,17 +587,17 @@ print_head() {
   # plan 405, F11: a seat whose checkout or home is behind origin says so here, loudly (silent when current)
   [ -x "$SCRIPT_DIR/seat-currency.sh" ] && timeout 20 bash "$SCRIPT_DIR/seat-currency.sh" --head 2>/dev/null
   # plan 350 E: the well is read at every session start, unasked — the day's topic, then this
-  # machine's and this project's open work (bin/records/well-brief.sh --head; never more than 7 lines)
+  # machine's and this project's open work (bin/records/well-brief.sh --head; at most 3 lines in the head)
   section "THE WELL (drink before you act)"
   if [ -x "$SCRIPT_DIR/../records/well-brief.sh" ]; then
-    timeout 20 "$SCRIPT_DIR/../records/well-brief.sh" --head 2>/dev/null | head -7 || printf 'the well did not answer\n'
+    timeout 20 "$SCRIPT_DIR/../records/well-brief.sh" --head 2>/dev/null | head -3 || printf 'the well did not answer\n'
   else
     printf 'bin/records/well-brief.sh absent — the well was not asked\n'
   fi
   section "LIVE ERRANDS"
   saga_head_errand_block "$STATE" 6 3
   section "LANDING"
-  SEC_LANDING
+  head_landing
   section "NEXT STEP"
   printf 'Ascend Hlidskjalf as Brokk. Address the Allfather. Read once; act.\n'
   printf 'on demand: %s --section <name>  (%s)\n' "$(basename "$0")" "$(printf '%s' "$SECTIONS" | tr ' ' ' ')"

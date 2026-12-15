@@ -51,7 +51,7 @@ _home() {
     . "$lib" >/dev/null 2>&1
     ymir_home_root h 2>/dev/null || true
   fi
-  printf '%s' "${h:-$HOME/Documents/ymirhome}"
+  printf '%s' "$h"
 }
 
 _cfg_file() {

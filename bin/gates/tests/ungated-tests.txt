@@ -192,7 +192,6 @@
 .agents/tests/fm-watcher-lock.test.sh
 .agents/tests/fm-x-mode.test.sh
 .agents/tests/gate-integrity.test.sh
-.agents/tests/gather.test.sh
 .agents/tests/gleipnir-guard-pretool-check.test.sh
 .agents/tests/hnoss-model-door.test.sh
 .agents/tests/housekeeping.test.sh
@@ -264,7 +263,6 @@ bin/agents/tests/test_claim_check.sh
 bin/agents/tests/test_control_exit_closes_pane.sh
 bin/agents/tests/test_dispatch_outside_pane.sh
 bin/agents/tests/test_eindri_bearings.sh
-bin/agents/tests/test_eindri_revive.sh
 bin/agents/tests/test_eindri_watch_stale.sh
 bin/agents/tests/test_eir_mends.sh
 bin/agents/tests/test_eir_true_mends.sh
@@ -317,7 +315,6 @@ bin/fleet/tests/test_fleet_tell.sh
 bin/fleet/tests/test_fleet_view.sh
 bin/fleet/tests/test_roads_job.sh
 bin/fleet/tests/test_roads_record_bytes.sh
-bin/fleet/tests/test_room_governor.sh
 bin/forge/tests/test_delivery_queue.sh
 bin/forge/tests/test_github_reach.sh
 bin/forge/tests/test_gjallarhorn_publish.sh
@@ -454,11 +451,9 @@ bin/voice/tests/test_voice_beside_call.sh
 bin/voice/tests/test_voice_card.sh
 bin/voice/tests/test_voice_skills.sh
 bin/voice/tests/test_voices.sh
-bin/ward/tests/test_browserkill_install.sh
 bin/ward/tests/test_browserkill_note.sh
 bin/ward/tests/test_restart_storm.sh
 bin/ward/tests/test_soak_sampler.sh
-systems/skirnir/tests/test_smoke_no_speech_seat.sh
 systems/snotra/services/calendar/tests/test_calendar_write.sh
 systems/snotra/tests/test_bot_switched_off.sh
 systems/snotra/tests/test_copied_doors_find_loud_stop.sh

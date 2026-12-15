@@ -63,7 +63,7 @@ def main(root_arg: str) -> int:
             if MODEL.search(cleaned):
                 bad.append(f"{f}(model)")
                 break
-    for f in files:
+    for f in surfaces:
         p = root / f
         if not p.is_file():
             continue

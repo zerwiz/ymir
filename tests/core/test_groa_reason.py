@@ -70,7 +70,7 @@ class Seat:
 
     def owe_a_surface(self) -> None:
         eir = self.tree / "bin/agents/eir-doctor.sh"
-        eir.write_text("#!/usr/bin/env bash\necho 'owed: voice ask'\nexit 1\n")
+        eir.write_text("#!/usr/bin/env bash\nif [ \"${1:-}\" = fix ]; then echo 'eir: could not mend voice (ask)'; exit 1; fi\necho 'owed: voice ask'\nexit 1\n")
         eir.chmod(0o755)
         self.git("add", ".")
         self.git("commit", "-qm", "eir")
@@ -106,7 +106,7 @@ def test_a_nonzero_exit_says_why_on_its_last_line(seat: Seat) -> None:
     seat.owe_a_surface()
     done = seat.update()
     assert done.returncode == 4, done.stdout + done.stderr
-    assert done.stdout.splitlines()[-1].startswith("groa-update: exit 4 — NOT whole — owed: voice (ask)")
+    assert done.stdout.splitlines()[-1].startswith("groa-update: exit 4 — NOT whole — failed mends: voice; owed reported: voice (ask);")
 
 
 def test_the_nightly_guard_carries_the_reason(seat: Seat) -> None:
@@ -114,7 +114,7 @@ def test_the_nightly_guard_carries_the_reason(seat: Seat) -> None:
     rc, log = seat.tick()
     assert rc == 4, log
     guard = [line for line in log.splitlines() if line.startswith("GUARD:")]
-    assert guard and "NOT whole — owed: voice (ask)" in guard[-1], log
+    assert guard and "NOT whole — failed mends: voice" in guard[-1], log
 
 
 def test_the_nightly_completes_when_one_remote_is_unreachable(seat: Seat) -> None:

@@ -20,6 +20,7 @@ import argparse
 import os
 import re
 import stat
+import subprocess
 import sys
 
 KEY_PATTERNS = [
@@ -48,7 +49,13 @@ def home_of(arg: str | None) -> str:
     env = os.environ.get("YMIR_HOME")
     if env:
         return os.path.abspath(os.path.expanduser(env))
-    return os.path.expanduser("~/Documents/ymirhome")
+    lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "vault", "hoard-lib.sh")
+    out = subprocess.run(["bash", "-c", '. "$1" && ymir_home_root H && printf %s "$H"', "_", lib],
+                         capture_output=True, text=True)
+    home = (out.stdout or "").strip()
+    if not home:
+        raise SystemExit("secrets-perms: no home resolved (set $YMIR_HOME)")
+    return os.path.abspath(os.path.expanduser(home))
 
 
 def roots(home: str) -> list[tuple[str, int]]:

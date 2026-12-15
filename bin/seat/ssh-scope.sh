@@ -68,7 +68,7 @@ install_rc() {
   fi
   # drop a trailing blank left by a replaced block, then append the one block
   while [ -s "$tmp" ] && [ -z "$(tail -n1 "$tmp")" ]; do
-    sed -i '$d' "$tmp"
+    sed '$d' "$tmp" > "$tmp.head" && mv -f "$tmp.head" "$tmp"
   done
   rc_block >> "$tmp"
   mv -f "$tmp" "$rc" || return 1

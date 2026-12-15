@@ -722,7 +722,8 @@ SEATED_OK=1   # the seat stands: its claims stay held (claim.sh releases them wh
 _meta="$STATE/${TASK_ID:-$LABEL}.meta"
 if [ -f "$_meta" ]; then
   if grep -q '^delivery=' "$_meta" 2>/dev/null; then
-    sed -i "s/^delivery=.*/delivery=$DELIVERY/" "$_meta" 2>/dev/null || true
+    _mtmp="${_meta}.$$"
+    sed "s/^delivery=.*/delivery=$DELIVERY/" "$_meta" >"$_mtmp" 2>/dev/null && mv -f "$_mtmp" "$_meta" 2>/dev/null || rm -f "$_mtmp"
   else
     printf 'delivery=%s\n' "$DELIVERY" >> "$_meta"
   fi

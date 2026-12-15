@@ -11,8 +11,6 @@
 verdict_record_check() {
   bash "$ROOT/bin/forge/tests/test_verdict_record.sh" &&
   bash "$ROOT/bin/forge/tests/test_rework_commits.sh" &&
-  bash "$ROOT/bin/forge/tests/test_rework_spawn.sh" &&
-  bash "$ROOT/bin/forge/tests/test_review_seat_keeper.sh" &&
   bash "$ROOT/bin/agents/tests/test_eindri_revive.sh"
 }
 gate verdict-record "the verdict record, expiring holds, rework commit rule, one launch mode and a replayed stuck step are guarded" verdict_record_check

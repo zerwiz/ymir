@@ -116,8 +116,9 @@ commits that existed on no remote at all. So the digest gained a **LANDING** sec
 (`SEC_LANDING`, backed by `bin/time/saga-land-warnings.sh`): a branch pushed with no pull request
 is named with its age, and a local branch holding commits on no remote is named before it can be
 lost. It is read-only, time-bounded, and offline is a clean sentence rather than a hang. In the
-head it appears where it is now part of the shape — between `FLEET` and `CONTEXT DIGEST` — and it
-stays inside the 60-line budget (measured 48 lines).
+head it appears where it is now part of the shape — between `FLEET` and `CONTEXT DIGEST` — as a
+compact count line that points at `--section landing` for every row; the well keeps at most three
+lines in the head, so the head stays inside the 60-line / 8 KiB budget (measured 54 lines, 7,740 bytes).
 
 | Mode | What it does | Side effects |
 |---|---|---|

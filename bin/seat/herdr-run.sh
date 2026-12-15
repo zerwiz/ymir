@@ -1009,7 +1009,8 @@ $PROMPT" ;;
     mkdir -p "$STATE_DIR" 2>/dev/null
     [ -f "$_meta" ] || printf 'id=%s\nbackend=herdr\nharness=%s\nwindow=%s\nworktree=%s\n' "$NAME" "$KIND" "$pane" "$SEAT_CWD" >"$_meta" 2>/dev/null
     if grep -q '^delivery=' "$_meta" 2>/dev/null; then
-      sed -i "s/^delivery=.*/delivery=$DELIVERY/" "$_meta" 2>/dev/null || true
+      _mtmp="${_meta}.$$"
+      sed "s/^delivery=.*/delivery=$DELIVERY/" "$_meta" >"$_mtmp" 2>/dev/null && mv -f "$_mtmp" "$_meta" 2>/dev/null || rm -f "$_mtmp"
     else
       printf 'delivery=%s\n' "$DELIVERY" >>"$_meta" 2>/dev/null
     fi

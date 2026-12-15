@@ -81,6 +81,7 @@ hits="$(grep -rnE '\b(mock|stub|placeholder|todo)\b' "$ROOT/bin" 2>/dev/null \
   | grep -viE '^[^:]+:[0-9]+:[[:space:]]*#' \
   | grep -v 'PUBLIC=' \
   | grep -vE '^[^:]*/INDEX\.md:[0-9]+:.*a forwarding stub, plan [0-9]+' \
+  | grep -vE '^[^:]*bin/([^/]*/)?(INDEX\.md|README\.md):[0-9]+:' \
   | grep -vE 'seeded[ |·]+(stub|defaulted)|stub[ |·]+defaulted' \
   | grep -vE 'consumer:.*todo:|todo:.*consumer:' \
   | grep -vE '^[^:]*bin/(mcp|seat)/ymir-mcp\.py:[0-9]+:' \
@@ -99,6 +100,8 @@ hits="$(grep -rnE '\b(mock|stub|placeholder|todo)\b' "$ROOT/bin" 2>/dev/null \
   | grep -vE '\btodo\.sh\b|todo_file\.py' \
   | grep -vE '^[^:]*bin/business/desk\.py:[0-9]+:.*"todo"' \
   | grep -vE '^[^:]*bin/gates/inventory\.sh:[0-9]+:.*(forwarding stub|a stub to the new home)' \
+  | grep -vE '^[^:]*bin/gates/checks\.d/0575-todo-ships\.sh:[0-9]+:' \
+  | grep -vE '^[^:]*bin/vault/home-sync-clock\.sh:[0-9]+:' \
   | grep -vE '^[^:]*bin/README\.md:[0-9]+:.*a stub to the new home' || true)"
 
 

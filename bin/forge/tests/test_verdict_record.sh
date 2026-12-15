@@ -25,7 +25,7 @@ projects:
     local_clone: CLONE
     git: {host: github.com, owner: acme, repo: widget, default_branch: main}
 YAML
-mkdir -p "$T/clone/.git"; sed -i "s|CLONE|$T/clone|" "$T/home/hodd/identity/projects.yaml"
+mkdir -p "$T/clone/.git"; sed "s|CLONE|$T/clone|" "$T/home/hodd/identity/projects.yaml" > "$T/projects.yaml" && mv -f "$T/projects.yaml" "$T/home/hodd/identity/projects.yaml"
 printf '{"merge": {"t0": "auto", "t1": "auto"}}\n' >"$T/work-config.json"
 cat >"$T/bin/gh" <<'GH'
 #!/usr/bin/env bash

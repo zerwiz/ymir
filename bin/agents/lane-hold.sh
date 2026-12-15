@@ -35,7 +35,12 @@ if [ -z "${YMIR_HOARD_LIB_LOADED:-}" ]; then
 fi
 STATE=""
 if command -v hoard_state_dir >/dev/null 2>&1; then hoard_state_dir STATE 2>/dev/null || true; fi
-[ -n "$STATE" ] || STATE="${YMIR_STATE_DIR:-${BROKK_STATE_OVERRIDE:-$HOME/Documents/ymirhome/state}}"
+if [ -z "$STATE" ]; then
+  _h=""
+  command -v ymir_home_root >/dev/null 2>&1 && ymir_home_root _h 2>/dev/null || true
+  STATE="${YMIR_STATE_DIR:-${BROKK_STATE_OVERRIDE:-${_h:+$_h/state}}}"
+  unset _h
+fi
 HELD="$STATE/held"
 
 usage() {
@@ -189,7 +194,7 @@ PY
     lane_open=0
     "$CATALOG" --lane-open "$lane" >/dev/null 2>&1 && lane_open=1
     [ "$lane_open" = 1 ] || continue
-    before="$(sha256sum "$f" 2>/dev/null | awk '{print $1}')"
+    before="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$f" 2>/dev/null || true)"
     if [ "$dry" = 1 ]; then
       printf 'held_release[1]{id,lane,action}:\n  "%s","%s","would start"\n' "$id" "$lane"
       continue
@@ -211,7 +216,7 @@ except Exception as exc:
 sys.exit(r.returncode)
 PY
 )" 2>&1 || rc=$?
-    after="$(sha256sum "$f" 2>/dev/null | awk '{print $1}')"
+    after="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$f" 2>/dev/null || true)"
     if [ "${rc:-0}" = 0 ] && [ -n "$before" ] && [ "$before" = "$after" ]; then
       rm -f "$f"
       printf 'held_release[1]{id,lane,action}:\n  "%s","%s","started"\n' "$id" "$lane"

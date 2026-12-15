@@ -19,6 +19,10 @@ The commit-msg hook and the smith's gh shim run this so the rule never rests on 
 """
 from __future__ import annotations
 
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print('attribution-strip.py — card: id: attribution-strip does: strip AI co-author trailers and Generated-with footers from a commit message or PR arguments when: com…')
+    raise SystemExit(0)
 import os
 import re
 import sys

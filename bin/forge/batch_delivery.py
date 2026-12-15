@@ -622,7 +622,7 @@ def main(argv: list[str]) -> int:
     # One run of a lane at a time; a slow batch never delays the urgent lane.
     with open(door.dir / f"{verb}.lock", "w") as lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.lockf(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             door.row(verb, "busy", "the last run of this lane has not ended")
             door.report()

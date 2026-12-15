@@ -10,6 +10,8 @@
 # add-all-guard.sh — a rescue or door that stages the whole working tree can push held-back secrets.
 # Every `git add -A`/`-a` in a non-test bin/ script must carry an explicit pathspec (`-- <paths>`
 # or a named path), never sweep the tree. Tests and generated INDEX files are exempt.
+# --help is answered before anything runs (bin/gates/help-line.py)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'add-all-guard.sh — card: id: add-all-guard does: refuse a bare `git add -A`/`-a` in a bin/ script that is not a test (P-0124 rescue leak, plan 440) when: pre-p…'; exit 0 ;; esac; fi
 set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do

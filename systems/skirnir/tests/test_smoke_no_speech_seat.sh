@@ -23,7 +23,7 @@ run_body() {  # <body> <extra setup>
 fail=0
 body="$(
   sed -n '/^# ── 3 /,/^# ── 4 /p' "$SMOKE"
-  sed -n '/^# ── 11 /,/^\[ -d "\$H\/hodd\/saves\/assistant"/p' "$SMOKE"
+  sed -n '/^# ── 11 /,/^\[ -d "\$H\/state\/saves\/assistant"/p' "$SMOKE"
   sed -n '/^# ── F /,/^# ── H /p' "$SMOKE"
 )"
 got="$(run_body "$body" 'systemctl() { return 1; }')"
@@ -33,7 +33,7 @@ case "$got" in
 esac
 
 body2="$(
-  sed -n '/^# ── 11 /,/^\[ -d "\$H\/hodd\/saves\/assistant"/p' "$SMOKE"
+  sed -n '/^# ── 11 /,/^\[ -d "\$H\/state\/saves\/assistant"/p' "$SMOKE"
   sed -n '/^# ── G /,/^# ── H /p' "$SMOKE"
 )"
 got2="$(run_body "$body2" 'SPEECH=1; systemctl() { return 0; }; bash() { return 0; }')"
