@@ -427,3 +427,12 @@ units:
   # Eir's night pass, written by bin/agents/groa-agent/seat.sh and fired by Gróa's unit (OnSuccess/OnFailure).
   # Unregistered, `runtimepin` read it as a stray and Gróa exited 4 every night (plan 369 item 6).
   - { name: eir-night,         mode: adopt, kind: service, roles: all, restart: false }
+  # THE UNREGISTERED THREE (plan 435; P-0151). These were installed by their own writers and named on no
+  # row, so `units.sh check` reported a stray that no writer could mend. The register is the list of what
+  # is installed; an adopted unit is moved onto the pin by `write`, never rendered here.
+  # Gimlé's sign-in door, written by the board app's setup.
+  - { name: gimle-oidc,        mode: adopt, kind: service, roles: all, restart: false }
+  # the whiteboard's proof viewer, written by the whiteboard app's setup.
+  - { name: whiteboard-proof,  mode: adopt, kind: service, roles: [dev, hand], restart: false }
+  # the heart's self-update loop, written by bin/engine/update-loop.sh install (service + timer).
+  - { name: ymir-update-loop,  mode: adopt, kind: timer, roles: [heart], restart: false }

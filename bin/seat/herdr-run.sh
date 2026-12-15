@@ -254,6 +254,21 @@ local_model_guard() {  # <model-string>
   esac
 }
 
+# THE PIN, CARRIED INTO EVERY PANE (plan 435 item 2; P-0171). The herdr server is long-lived and
+# inherits the profile it was started from — an old `BROKK_HOME` and `BROKK_ROOT_OVERRIDE=~/ymir` made
+# every pane it spawned resolve Ymir from a working tree, not the pin. The server's environment cannot
+# be repaired without closing every pane, so the pane spawner states the pin for each child instead.
+pin_env_args() {
+  local pin="" home=""
+  [ -r "$SCRIPT_DIR/../pi/arm-pin-lib.sh" ] && . "$SCRIPT_DIR/../pi/arm-pin-lib.sh"
+  declare -f arm_pin_dir >/dev/null 2>&1 && arm_pin_dir pin 2>/dev/null
+  [ -n "$pin" ] || return 0
+  declare -f ymir_home_root >/dev/null 2>&1 && ymir_home_root home 2>/dev/null
+  [ -n "$home" ] || home="${YMIR_HOME:-}"
+  printf -- '--env BROKK_ROOT_OVERRIDE=%s ' "$pin"
+  [ -n "$home" ] && printf -- '--env BROKK_HOME=%s ' "$home"
+}
+
 # A WORKER NEVER READS THE MACHINE'S TELEGRAM BOT: Claude's telegram plugin is pointed at an empty
 # state dir, so a worker's session cannot take the arm holder's poller (bin/notify/telegram-reader.sh).
 seat_tab() {  # <name> <cwd> -> prints "<tab_id> <pane_id>"
@@ -263,10 +278,10 @@ seat_tab() {  # <name> <cwd> -> prints "<tab_id> <pane_id>"
   ws="$(home_workspace)"
   if [ -n "$ws" ]; then
     out="$(hdr tab create --workspace "$ws" --cwd "$cwd" --label "$name" \
-      --env "BROKK_MACHINE_STATE_DIR=$env_arg" --env "BROKK_STATE_OVERRIDE=$env_arg" --env "TELEGRAM_STATE_DIR=$env_arg/no-telegram" 2>/dev/null)"
+      --env "BROKK_MACHINE_STATE_DIR=$env_arg" --env "BROKK_STATE_OVERRIDE=$env_arg" --env "TELEGRAM_STATE_DIR=$env_arg/no-telegram" $(pin_env_args) 2>/dev/null)"
   else
     out="$(hdr tab create --cwd "$cwd" --label "$name" \
-      --env "BROKK_MACHINE_STATE_DIR=$env_arg" --env "BROKK_STATE_OVERRIDE=$env_arg" --env "TELEGRAM_STATE_DIR=$env_arg/no-telegram" 2>/dev/null)"
+      --env "BROKK_MACHINE_STATE_DIR=$env_arg" --env "BROKK_STATE_OVERRIDE=$env_arg" --env "TELEGRAM_STATE_DIR=$env_arg/no-telegram" $(pin_env_args) 2>/dev/null)"
   fi
   printf '%s' "$out" | python3 -c '
 import json,sys
@@ -285,7 +300,7 @@ seat_space() {  # <name> <cwd> -> prints "<workspace_id> <tab_id> <pane_id>"
   local name=$1 cwd=$2 out d
   d="$(seat_state_dir "$name")"
   out="$(hdr workspace create --cwd "$cwd" --label "ymir:$name" \
-    --env "BROKK_MACHINE_STATE_DIR=$d" --env "BROKK_STATE_OVERRIDE=$d" --env "TELEGRAM_STATE_DIR=$d/no-telegram" 2>/dev/null)"
+    --env "BROKK_MACHINE_STATE_DIR=$d" --env "BROKK_STATE_OVERRIDE=$d" --env "TELEGRAM_STATE_DIR=$d/no-telegram" $(pin_env_args) 2>/dev/null)"
   printf '%s' "$out" | python3 -c '
 import json,sys
 try:
@@ -338,7 +353,7 @@ seat_pane() {  # <name> <cwd>
   target="$(current_pane)"; [ -n "$target" ] || target="$(home_pane)"
   [ -n "$target" ] || return 1
   out="$(hdr pane split "$target" --direction right --cwd "$cwd" \
-    --env "BROKK_MACHINE_STATE_DIR=$d" --env "BROKK_STATE_OVERRIDE=$d" --env "TELEGRAM_STATE_DIR=$d/no-telegram" 2>/dev/null)"
+    --env "BROKK_MACHINE_STATE_DIR=$d" --env "BROKK_STATE_OVERRIDE=$d" --env "TELEGRAM_STATE_DIR=$d/no-telegram" $(pin_env_args) 2>/dev/null)"
   printf '%s' "$out" | python3 -c '
 import json,sys
 try:
