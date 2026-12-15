@@ -30,6 +30,7 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t
 export YMIR_NO_INJECT=1 YMIR_CLAIMS=off YMIR_HERDR_AGENT_WAIT=0 YMIR_AGENT_SCOPE=0 YMIR_DISPATCH_NO_HELM=1
 export YMIR_ACCLAIM_WELL=/bin/true WELL_BRIEF_DOOR=/bin/true YMIR_AUTO_REVIEW=off YMIR_SEAT_SETTLE=1 YMIR_BUILDER_BUDGET_ENFORCE=0 YMIR_GOVERNOR=off
 export YMIR_CLAUDE_SEAT_CHECKS=" " CALLS="$T/calls"
+export YMIR_TEST_ROOT="$T"
 mkdir -p "$YMIR_STATE_DIR" "$YMIR_DATA_DIR" "$YMIR_SETTINGS_DIR" "$XDG_CONFIG_HOME" "$T/bin"
 
 # a 0.7 herdr whose server answers unless $T/down exists; every verb it is asked is written down

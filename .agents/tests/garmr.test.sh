@@ -10,7 +10,8 @@ GARMR="$ROOT/bin/ward/garmr"
 TMP="$(mktemp -d)"
 export YMIR_HOME="$TMP/home"   # the resolver must have an answer; the tests never read it
 mkdir -p "$YMIR_HOME/config"
-trap 'rm -rf "$TMP"' EXIT
+STUB_PIDS=""
+trap 'kill $STUB_PIDS 2>/dev/null || true; rm -rf "$TMP"' EXIT
 fails=0
 pass() { printf '  PASS %s\n' "$1"; }
 fail() { printf '  FAIL %s — %s\n' "$1" "$2" >&2; fails=$((fails + 1)); }
@@ -103,7 +104,8 @@ escalate:
 YAML
 cat > "$TMP/stub.py" <<'PY'
 from http.server import BaseHTTPRequestHandler, HTTPServer
-import json
+import json, sys
+PORTFILE = sys.argv[1]
 class H(BaseHTTPRequestHandler):
     def do_POST(self):
         self.rfile.read(int(self.headers.get('content-length', 0)))
@@ -114,12 +116,17 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(body).encode())
     def log_message(self, *a):
         pass
-HTTPServer(('127.0.0.1', 18441), H).serve_forever()
+srv = HTTPServer(('127.0.0.1', 0), H)
+open(PORTFILE, 'w').write(str(srv.server_address[1]))
+srv.serve_forever()
 PY
-python3 "$TMP/stub.py" & STUB=$!
-sleep 1
+portfile="$TMP/stub.port"; rm -f "$portfile"
+python3 "$TMP/stub.py" "$portfile" & STUB=$!; STUB_PIDS="$STUB_PIDS $STUB"
+for _ in $(seq 1 50); do [ -s "$portfile" ] && break; sleep 0.1; done
+[ -s "$portfile" ] || { echo "garmr.test: the stub reasoner did not start" >&2; exit 1; }
+STUB_PORT="$(cat "$portfile")"
 FINDING='{"ts":"2026-10-21T03:12:00+0300","kind":"sensitive_open","pid":"1234","uid":"1000","comm":"curl","target":"<sensitive:abc123>"}'
-out="$(YMIR_HOME="$TMP/home" GARMR_STATE_DIR="$TMP/state3" GARMR_ESCALATE_BASE="http://127.0.0.1:18441/v1" \
+out="$(YMIR_HOME="$TMP/home" GARMR_STATE_DIR="$TMP/state3" GARMR_ESCALATE_BASE="http://127.0.0.1:$STUB_PORT/v1" \
   GARMR_ESCALATE_TIMEOUT=10 python3 "$GARMR/escalate.py" --finding "$FINDING" --severity CRITICAL 2>&1)"; rc=$?
 kill "$STUB" 2>/dev/null
 case "$out" in *'"rung": "online"'*) pass "ladder reaches the online rung" ;; *) fail "ladder online" "$out" ;; esac
@@ -147,6 +154,7 @@ cat > "$TMP/push.py" <<'PUSH'
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json, sys
 CAP = sys.argv[1]
+PORTFILE = sys.argv[2]
 class H(BaseHTTPRequestHandler):
     def do_POST(self):
         n = int(self.headers.get('content-length', 0))
@@ -160,12 +168,17 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(json.dumps({"id": 7}).encode())
     def log_message(self, *a):
         pass
-HTTPServer(('127.0.0.1', 18442), H).serve_forever()
+srv = HTTPServer(('127.0.0.1', 0), H)
+open(PORTFILE, 'w').write(str(srv.server_address[1]))
+srv.serve_forever()
 PUSH
 CAP="$TMP/pushed.jsonl"
-python3 "$TMP/push.py" "$CAP" & PUSH_PID=$!
-sleep 1
-out="$(YMIR_HOME="$TMP/home" GARMR_STATE_DIR="$TMP/state5" GOTIFY_URL=http://127.0.0.1:18442 \
+pfile="$TMP/push.port"; rm -f "$pfile"
+python3 "$TMP/push.py" "$CAP" "$pfile" & PUSH_PID=$!; STUB_PIDS="$STUB_PIDS $PUSH_PID"
+for _ in $(seq 1 50); do [ -s "$pfile" ] && break; sleep 0.1; done
+[ -s "$pfile" ] || { echo "garmr.test: the stub channel did not start" >&2; exit 1; }
+PUSH_PORT="$(cat "$pfile")"
+out="$(YMIR_HOME="$TMP/home" GARMR_STATE_DIR="$TMP/state5" GOTIFY_URL=http://127.0.0.1:$PUSH_PORT \
   GARMR_GOTIFY_TOKEN=testtoken python3 "$GARMR/notify.py" --severity CRITICAL \
   --line "CRITICAL: curl (pid 1) opened protected <sensitive:abc> at 03:12" 2>&1)"
 case "$out" in *'"sent": true'*) pass "a CRITICAL reaches the channel" ;; *) fail "notify send" "$out" ;; esac
@@ -173,7 +186,7 @@ case "$out" in *'"priority": 10'*) pass "CRITICAL maps to priority 10" ;; *) fai
 post="$(tail -1 "$CAP" 2>/dev/null)"
 case "$post" in *testtoken*) pass "the token travels as Gotify expects" ;; *) fail "notify token" "$post" ;; esac
 case "$post" in *ghp_*|*"Bearer abc") fail "notify leak" "$post" ;; *) pass "the body carries no secret" ;; esac
-out="$(YMIR_HOME="$TMP/home" GARMR_STATE_DIR="$TMP/state5" GOTIFY_URL=http://127.0.0.1:18442 \
+out="$(YMIR_HOME="$TMP/home" GARMR_STATE_DIR="$TMP/state5" GOTIFY_URL=http://127.0.0.1:$PUSH_PORT \
   GARMR_GOTIFY_TOKEN=testtoken python3 "$GARMR/notify.py" --severity INFO --line "INFO: nothing" 2>&1)"
 case "$out" in *'"sent": false'*) pass "INFO never pages" ;; *) fail "notify INFO" "$out" ;; esac
 python3 - "$TMP/home/config/guardian.yaml" <<'YAML2'
@@ -181,7 +194,7 @@ import pathlib, sys
 p = pathlib.Path(sys.argv[1])
 p.write_text(p.read_text().replace("phone: gotify", "phone: ntfy"))
 YAML2
-out="$(YMIR_HOME="$TMP/home" GARMR_STATE_DIR="$TMP/state7" GARMR_NTFY_URL=http://127.0.0.1:18442 \
+out="$(YMIR_HOME="$TMP/home" GARMR_STATE_DIR="$TMP/state7" GARMR_NTFY_URL=http://127.0.0.1:$PUSH_PORT \
   GARMR_NTFY_TOPIC=test-topic GARMR_NTFY_TOKEN=ntfytoken python3 "$GARMR/notify.py" \
   --severity CRITICAL --line "CRITICAL: a stranger opened a protected shelf" 2>&1)"
 case "$out" in *'"channel": "ntfy"'*) pass "the ntfy leg sends too" ;; *) fail "ntfy send" "$out" ;; esac

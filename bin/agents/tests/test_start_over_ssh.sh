@@ -11,7 +11,7 @@ chmod +x "$T/home/.local/bin/herdr" "$T/bin/tmux"
 git -C "$T/proj" init -q
 : >"$T/asked"
 out="$(cd "$T/proj" && env -i HOME="$T/home" PATH="$T/bin:/usr/bin:/bin" XDG_CONFIG_HOME="$T/home/.config" \
-  XDG_STATE_HOME="$T/home/.local/state" YMIR_HOME="$T/home/ymir" YMIR_STATE_DIR="$T/home/ymir/state" \
+  XDG_STATE_HOME="$T/home/.local/state" YMIR_HOME="$T/home/ymir" YMIR_STATE_DIR="$T/home/ymir/state" YMIR_TEST_ROOT="$T" \
   YMIR_DATA_DIR="$T/home/ymir/hodd/data" YMIR_SETTINGS_DIR="$T/home/ymir/config" \
   timeout 60 bash "$ROOT/bin/agents/eindri-start.sh" "# Task
 say hello and stop" --main --kind pi --role sindri 2>&1)"

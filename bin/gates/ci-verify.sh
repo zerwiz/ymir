@@ -54,10 +54,25 @@ printf 'ci_verify[4]{gate,status,detail}:\n'
 # table is kept beside it (`<verdict>.wards`) — bin/gates/main-red.sh reads the log (one door for a red main, plan 243 part E).
 VERDICT="${YMIR_CI_VERDICT:-${TMPDIR:-/tmp}/ymir-ci-verdict.txt}"
 : >"$VERDICT" 2>/dev/null || VERDICT=/dev/null
+# GATE TIME IS BUDGETED (plan 445 item 4): every gate's wall time is written here, one
+# `name<TAB>ms` line each, so a gate creeping past 70% of its limit is a P-row, not a surprise
+# at the 45-minute timeout (P-0130). bin/gates/timing.sh reads this file.
+TIMING="${YMIR_GATE_TIMING:-${VERDICT%.txt}.timing}"
+: >"$TIMING" 2>/dev/null || TIMING=/dev/null
+_now_ms() {
+  local n; n="$(date +%s%N 2>/dev/null || true)"
+  case "$n" in
+    *[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) printf '%s' "$((10#${n:0:${#n}-6}))" ;;
+    *) printf '%s000' "$(date +%s)" ;;
+  esac
+}
 
 gate() {  # <name> <description> <command...>
   local name="$1" what="$2"; shift 2
-  local out; out="$( "$@" 2>&1 )" && rc=0 || rc=$?
+  local out _t0 _t1 _ms; _t0="$(_now_ms)"
+  out="$( "$@" 2>&1 )" && rc=0 || rc=$?
+  _t1="$(_now_ms)"; _ms=$(( _t1 - _t0 )); [ "$_ms" -ge 0 ] 2>/dev/null || _ms=0
+  printf '%s\t%s\n' "$name" "$_ms" >>"$TIMING" 2>/dev/null || true
   if [ "$rc" -eq 0 ]; then
     printf '  "%s","PASS","%s"\n' "$name" "$what"
   else

@@ -158,6 +158,26 @@ else
   [ -n "$DELIVERY" ] || DELIVERY=branch
 fi
 
+# 2a. A TEST MAY NOT SEAT A REAL WORKER (plan 445 item 3, P-0114). A test harness sets YMIR_TEST_ROOT to
+# its fixture directory; this door then refuses any ordinary seat whose target folder lies outside that
+# fixture, before it touches a backend, pane or claim. --dry-run seats nothing and is not judged.
+if [ "${DRY:-0}" != 1 ] && [ -n "${YMIR_TEST_ROOT:-}" ]; then
+  if ! _tr="$(CDPATH='' cd -- "$YMIR_TEST_ROOT" 2>/dev/null && pwd -P)"; then
+    printf 'error: YMIR_TEST_ROOT names no directory (%s) — refusing to seat\n' "$YMIR_TEST_ROOT" >&2
+    exit 2
+  fi
+  _target="${PROJECT_DIR:-$PWD}"
+  case "$_target" in /*) ;; *) _target="$PWD/$_target" ;; esac
+  _tp="$(CDPATH='' cd -- "$_target" 2>/dev/null && pwd -P || printf '%s' "$_target")"
+  case "$_tp" in
+    "$_tr"|"$_tr"/*) ;;
+    *)
+      printf 'eindri-start: REFUSED — YMIR_TEST_ROOT is set (%s) and %s is outside the fixture; a test may not seat a real worker\nhelp: run inside YMIR_TEST_ROOT or unset it\n' "$_tr" "$_tp" >&2
+      exit 3 ;;
+  esac
+  unset _tr _target _tp
+fi
+
 # 1. Backend: ensure herdr (or a usable backend) exists.
 [ -x "$SCRIPT_DIR/../seat/herdr-ensure.sh" ] && "$SCRIPT_DIR/../seat/herdr-ensure.sh" ensure --install >/dev/null 2>&1 || true
 

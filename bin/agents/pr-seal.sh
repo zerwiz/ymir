@@ -233,6 +233,18 @@ hold_list() {  # print the hold, or say none, with its owner and expiry
     "$(printf '%s' "$info" | cut -d'|' -f3)" "$(printf '%s' "$info" | cut -d'|' -f4)"
 }
 
+main_red_reason() {  # <gh-cmd> <repo-or-empty> — 0 when a main-red issue is open (plan 445)
+  local g="$1" repo="${2-}" out
+  if [ -n "$repo" ]; then
+    out="$( "$g" issue list -R "$repo" --label main-red --state open --json number --jq '.[0].number // empty' 2>/dev/null || true)"
+  else
+    out="$( cd "$ROOT" && "$g" issue list --label main-red --state open --json number --jq '.[0].number // empty' 2>/dev/null || true)"
+  fi
+  [ -n "$out" ] || return 1
+  printf '#%s' "$out"
+  return 0
+}
+
 # --- the Runes entry, carved once per seal ----------------------------------
 carve_runes() {  # <n> <head> <sha> <merge-commit>
   if [ ! -x "$RUNES" ]; then
@@ -330,7 +342,7 @@ watch() {
 
 # --- seal -------------------------------------------------------------------
 seal() {
-  local n=${1-} json rows own_v ci_v merge_v num head sha url hold own_count tmp own_tmp
+  local n=${1-} json rows own_v ci_v merge_v num head sha url hold own_count tmp own_tmp mr
   [ -n "$n" ] || { printf 'error: seal needs a PR number\nhelp: pr-seal.sh seal <n>\n' >&2; return 2; }
   case "$n" in ''|*[!0-9]*) printf 'error: <%s> is not a PR number\n' "$n" >&2; return 2 ;; esac
   command -v gh >/dev/null 2>&1 || { printf 'error: gh is not installed\n' >&2; return 1; }
@@ -338,6 +350,11 @@ seal() {
   if hold="$(hold_reason)"; then
     printf 'seal-refused[1]{pr,condition,detail}:\n  "#%s","the brake","state/.seal-hold is present: %s"\n' "$n" "$hold"
     printf 'seal-refused: the seat merges nothing while state/.seal-hold exists — remove it only by the Allfather'"'"'s word\n' >&2
+    return 1
+  fi
+  if mr="$(main_red_reason gh "")"; then
+    printf 'seal-refused[1]{pr,condition,detail}:\n  "#%s","main is red","main is red (%s) — merges are blocked until main is green"\n' "$n" "$mr"
+    printf 'seal-refused: main is red (%s) — a red main is fixed before anything merges into it\n' "$mr" >&2
     return 1
   fi
 
@@ -430,7 +447,7 @@ seal_judged() {
   # ownership of the branch, and says so in the merge body, the Runes entry and the wake.
   local ROAD="${SEAL_ROAD:-judge}"
   local n="${1-}" repo="${2-}" want="${3-}" review="${4-}" tmp login owner row
-  local num head sha title ci ci_detail mstate draft held url branch
+  local num head sha title ci ci_detail held url branch mr
   [ -n "$n" ] || { printf 'error: seal needs a PR number\n' >&2; return 2; }
   case "$n" in *[!0-9]*) printf 'error: <%s> is not a PR number\n' "$n" >&2; return 2 ;; esac
   [ -n "$repo" ] || { printf 'error: the judge'"'"'s road needs --repo <owner/repo>\n' >&2; return 2; }
@@ -445,6 +462,9 @@ seal_judged() {
 
   if hold="$(hold_reason)"; then
     judged_refuse "$n" "the brake" "state/.seal-hold is present: $hold" 4; return
+  fi
+  if mr="$(main_red_reason "$GH" "$repo")"; then
+    judged_refuse "$n" "main is red" "main is red ($mr) — merges are blocked until main is green" 4; return
   fi
   # 1 · the repository is the house's — the registry's git{} blocks, never a guess
   if ! python3 "$WARDEN_POLICY" owns "$repo" >/dev/null 2>&1; then

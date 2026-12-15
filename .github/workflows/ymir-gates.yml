@@ -109,6 +109,7 @@ jobs:
         continue-on-error: true
         env:
           YMIR_GUARD_CACHE: ${{ github.workspace }}/../.cache/ymir/guards
+          YMIR_GATE_TIMING: ${{ runner.temp }}/gate.timing
         run: |
           set -o pipefail
           bash bin/gates/ci-verify.sh 2>&1 | tee "${RUNNER_TEMP}/gate.log"
@@ -149,6 +150,22 @@ jobs:
           bash bin/gates/main-red.sh close \
             --sha "${{ github.sha }}" \
             --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
+      # THE TIME BUDGET (plan 445 item 4): on main, a gate over 70% of the 45-minute limit becomes
+      # one gate-budget issue (the heart's issue-watch turns it into a P-row) and closes itself
+      # when the gates are back within budget. A pull request is never held for it.
+      - name: Gate time budget
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          LIMIT: "2700"
+        run: |
+          TF="${RUNNER_TEMP}/gate.timing"
+          if [ -f "$TF" ]; then
+            bash bin/gates/timing.sh report --file "$TF" --limit "$LIMIT" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+            bash bin/gates/timing.sh sync --file "$TF" --limit "$LIMIT" --repo "$GITHUB_REPOSITORY" || true
+          fi
 
       # The verdict, restated where it cannot be swallowed by the alarm's success.
       - name: The gate's verdict
