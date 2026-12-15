@@ -45,7 +45,7 @@ bin[87]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "forge-dark.sh","forge-dark.sh — has the forge been dark for more than 24 hours?","tool","wired","keep",1,56,"unproven","stamped"
   "heart-backup.py","card:","tool","wired","keep",1,216,"unproven","own"
   "housewatch.sh","housewatch.sh — the quiet parts of the house, checked on a timer so they cannot go quiet.","tool","wired","keep",2,212,"unproven","own"
-  "nornir-cron-start.sh","nornir-cron-start.sh - ensure Brokk's scheduled jobs are running (idempotent).","tool","tested","keep",20,644,"tested","own"
+  "nornir-cron-start.sh","nornir-cron-start.sh - ensure Brokk's scheduled jobs are running (idempotent).","tool","tested","keep",22,644,"tested","own"
   "nornir-fleet.py","'''nornir-fleet.py — the Nornir board for every machine, with an honest row for one that cannot be reached.","tool","wired","keep",1,104,"no-caller","stamped"
   "nornir-job-agnostic-audit.sh","nornir-job-agnostic-audit.sh — is what we PUBLISHED still free of the words the operator refuses to publish?","tool","wired","keep",1,106,"unproven","stamped"
   "nornir-job-alarm-route.sh","nornir-job-alarm-route.sh — an alarm nobody acted on in an hour becomes a register row the arm holder owns.","tool","wired","keep",0,10,"no-caller","own"

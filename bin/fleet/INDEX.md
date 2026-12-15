@@ -91,7 +91,7 @@ bin[63]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "work.py","'''work.py — `ymir work`: the one door to the work road (plan 365).","tool","wired","keep",8,388,"unproven","own"
   "work.sh","work.sh — `ymir work`: the one door to the work road (plan 365).","tool","tested","keep",20,13,"tested","forwards"
   "ymir-fleet.sh","ymir-fleet.sh — FLEET MODE, one command for npm users.","tool","wired","keep",0,19,"no-caller","own"
-  "ymir-platform.sh","ymir-platform.sh — the portability layer.","tool","tested","keep",52,370,"tested","exempt"
+  "ymir-platform.sh","ymir-platform.sh — the portability layer.","tool","tested","keep",53,370,"tested","exempt"
 
 **Tally.** verdict: wired=54, tested=9
 

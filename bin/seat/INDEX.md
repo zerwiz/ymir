@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[109]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[110]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "agent-ready.py","'''agent-ready.py — is an agent READY for a turn, in one vocabulary, for both backends.","tool","wired","keep",3,375,"unproven","own"
   "agent-ready.sh","agent-ready.sh — one answer per target: ready · working · blocked: <why> · dead.","tool","wired","keep",3,33,"unproven","own"
   "agent-scope.sh","agent-scope.sh — every errand's hand stands in its own cgroup, so a kill is LOCAL.","tool","wired","keep",8,233,"unproven","own"
@@ -62,7 +62,7 @@ bin[109]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "herdr-agents.py","'''herdr-agents.py — list the agents standing in this herdr session, as TOON.","tool","wired","keep",21,272,"unproven","stamped"
   "herdr-editor.py","'''herdr-editor.py — read the INPUT BOX of an agent's pane, and say what is in it.","tool","wired","keep",3,184,"unproven","own"
   "herdr-ensure.sh","herdr-ensure.sh — Þjazi: guarantee the terminal backend Ymir needs.","tool","wired","keep",4,106,"unproven","own"
-  "herdr-run.sh","herdr-run.sh — raise an Eindri in herdr, by the grain that fits the errand.","tool","tested","keep",27,1034,"tested","own"
+  "herdr-run.sh","herdr-run.sh — raise an Eindri in herdr, by the grain that fits the errand.","tool","tested","keep",28,1049,"tested","own"
   "herdr-unit-lib.sh","herdr-unit-lib.sh — the ONE text of the herdr server's user unit, for every door that seats it","lib","wired","keep",2,24,"unproven","-"
   "herdr.py","'''herdr as a backend — the first one, and the shape the second is measured against.'''","tool","wired","keep",0,122,"unproven","-"
   "hermes-seat.sh","hermes-seat.sh — a one-line launcher: the Hermes seat is src/ymir_runtime/hermes/seat.py (plan 317 slices 2–3).","tool","wired","keep",3,5,"unproven","forwards"
@@ -113,6 +113,7 @@ bin[109]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_harness_cli.sh","test_harness_cli.sh — bin/seat/harness-cli.sh against scratch descriptors and stand-in harness binaries:","tool","tested","keep",1,73,"tested","-"
   "test_herdr_editor.sh","test_herdr_editor.sh — the input-box reader, judged on the two shapes the hall actually draws.","tool","wired","keep",1,123,"unproven","-"
   "test_herdr_outside_pane.sh","test_herdr_outside_pane.sh — a hall that runs as a service (never inside a herdr pane) can still seat a worker","tool","wired","keep",0,53,"unproven","-"
+  "test_herdr_passes_the_pin.sh","test_herdr_passes_the_pin.sh — every pane herdr seats states the pin for its child (plan 435 item 2; P-0171).","tool","wired","keep",1,43,"unproven","-"
   "test_lock_ask.sh","The ward for bin/seat/lock-ask.sh — a read-only agent asks the lock owner, and only the","tool","wired","keep",0,155,"unproven","-"
   "test_lock_standin.sh","test_lock_standin.sh — the seat-lock stand-in (bin/seat/lock-hold.sh) holds the lock only while no session does","tool","wired","keep",1,105,"unproven","-"
   "test_pending_detail.sh","test_pending_detail.sh — pending.sh --json carries what a window needs to ANSWER an item (plan 406 §3.8):","tool","wired","keep",0,45,"unproven","-"
@@ -139,8 +140,8 @@ bin[109]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "whose-tree.sh","whose-tree.sh — whose code am I standing in?","tool","wired","keep",0,120,"unproven","stamped"
   "ymir-mcp.py","'''ymir-mcp.py (seat copy) — a thin pointer, kept because files are moved, never deleted (Rule 11).","tool","tested","migrate → src/ymir_runtime/sessions/mcp.py",21,13,"forward","forwards"
 
-**Tally.** verdict: wired=93, tested=16
+**Tally.** verdict: wired=94, tested=16
 
-**Tally.** disposition: keep=105, migrate → src/ymir_runtime/backend.py=1, migrate → src/ymir_runtime/dispatch/resolve.py=1, migrate → src/ymir_runtime/claude_seat.py=1, migrate → src/ymir_runtime/sessions/mcp.py=1
+**Tally.** disposition: keep=106, migrate → src/ymir_runtime/backend.py=1, migrate → src/ymir_runtime/dispatch/resolve.py=1, migrate → src/ymir_runtime/claude_seat.py=1, migrate → src/ymir_runtime/sessions/mcp.py=1
 
-**Tally.** state: unproven=91, tested=15, -=2, forward=1
+**Tally.** state: unproven=92, tested=15, -=2, forward=1

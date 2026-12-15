@@ -10,6 +10,7 @@
 - **generated $FRAG_STAMP** — rows for this folder, from the tree, by bin/gates/capabilities.sh.
 | autoboot-lib.sh | autoboot-lib.sh — the boot policy: fleet roles → the Ymir programs t | tested+named | keep (a human or a cron row must run it) |
 | candidate-lib.sh | candidate-lib.sh — which branch the pinned runtime follows: the RULES/ | tested | keep (a human or a cron row must run it) |
+| flip-settle.sh | flip-settle.sh — a flip's exit list: nothing may keep running the rele | tested | keep (a human or a cron row must run it) |
 | hermes-ensure.sh | hermes-ensure.sh — ensure the Hermes agent runtime is present. | tested+named | keep (a human or a cron row must run it) |
 | home-seed.sh | home-seed.sh — make a home that a fresh user can understand, and offer | tested+named | keep (a human or a cron row must run it) |
 | launchd-ensure.sh | launchd-ensure.sh — seat the macOS service layer: `systemctl --user` a | tested+named | keep (a human or a cron row must run it) |
@@ -27,6 +28,7 @@
 | runtime-seat.sh | runtime-seat.sh — SEAT the pinned runtime: the checkout every Ymir ser | tested+named | keep (a human or a cron row must run it) |
 | test_background_units_yield.sh | test_background_units_yield.sh — the minute failsafe and the update lo | tested | keep (a human or a cron row must run it) |
 | test_flip_renders_units.sh | test_flip_renders_units.sh — a pin move re-renders the units (plan 417 | tested | keep (a human or a cron row must run it) |
+| test_flip_settle.sh | test_flip_settle.sh — a flip's exit list (plan 435 item 1): a process  | tested | keep (a human or a cron row must run it) |
 | test_heavy_slot.sh | test_heavy_slot.sh — plan 002 §6.1: the machine's heavy lock is real. | tested+named | keep (a human or a cron row must run it) |
 | test_launchd_step_skips.sh | test_launchd_step_skips.sh — the macOS service step skips cleanly on L | tested | keep (a human or a cron row must run it) |
 | test_release_borrow_closure.sh | test_release_borrow_closure.sh — the release's borrowed dependency clo | tested+named | keep (a human or a cron row must run it) |
@@ -38,6 +40,7 @@
 | test_units.sh | test_units.sh — plan 269: every Ymir service and app runs from the pin | tested | keep (a human or a cron row must run it) |
 | test_units_drift.sh | test_units_drift.sh — plan 278, problem 17: an installed unit that sti | tested | keep (a human or a cron row must run it) |
 | test_units_off.sh | test_units_off.sh — a unit that is turned off, or retired, leaves noth | tested | keep (a human or a cron row must run it) |
+| test_units_registered_named.sh | test_units_registered_named.sh — the units that were installed but on  | tested | keep (a human or a cron row must run it) |
 | test_update_loop_pin_road.sh | test_update_loop_pin_road.sh — the update loop moves the pin that ever | tested | keep (a human or a cron row must run it) |
 | test_update_loop_proof.sh | test_update_loop_proof.sh — plan 002 §6.2: a candidate is PROVEN ONCE | tested | keep (a human or a cron row must run it) |
 | unit-settle-lib.sh | unit-settle-lib.sh — every script that writes a unit hands it to the r | tested | keep (a human or a cron row must run it) |

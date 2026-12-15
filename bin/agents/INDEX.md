@@ -107,7 +107,7 @@ bin[148]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "rodd-operational-input.sh","rodd-operational-input.sh - canonical Rödd operational-input protocol.","tool","wired","keep",2,251,"unproven","own"
   "seat-identity.sh","seat-identity.sh — print a seat's primary agent and its role file.","tool","tested","keep",7,271,"tested","own"
   "seat-stop.sh","seat-stop.sh — stop a seat WHOLE: every process working in its worktree, not just the pane.","tool","wired","keep",1,78,"unproven","own"
-  "seat.sh","seat.sh — seat Gróa on THIS machine, once.","tool","tested","migrate → src/ymir_runtime/hermes/seat.py",47,180,"tested","stamped"
+  "seat.sh","seat.sh — seat Gróa on THIS machine, once.","tool","tested","migrate → src/ymir_runtime/hermes/seat.py",48,180,"tested","stamped"
   "sender.sh","sender.sh — who sent a worker out, kept with the errand, and what the worker is told about answering them.","tool","wired","keep",11,122,"unproven","stamped"
   "skill-find.sh","skill-find.sh — find the skill you need, without loading any of them.","tool","tested","keep",8,229,"tested","stamped"
   "skill-index.sh","skill-index.sh — Sága's sight over the crafts: one index of EVERY skill we","tool","tested","keep",5,554,"tested","stamped"
