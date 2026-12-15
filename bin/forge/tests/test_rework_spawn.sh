@@ -10,7 +10,7 @@ ok() { if eval "$2"; then pass=$((pass + 1)); else fail=$((fail + 1)); printf 'F
 
 mkdir -p "$T/bin" "$T/state/eindri-reports" "$T/data" "$T/proj"
 git -C "$T/proj" init -q; git -C "$T/proj" remote add origin https://github.com/o/r.git
-HEAD1=1111111aaaaaaa0000000000000000000000000000; HEAD2=2222222bbbbbbb0000000000000000000000000000
+HEAD1=1111111aaaaaaa00000000000000000000000000; HEAD2=2222222bbbbbbb00000000000000000000000000
 printf '%s' "$HEAD1" >"$T/head"
 cat >"$T/bin/gh" <<'GH'
 #!/usr/bin/env bash

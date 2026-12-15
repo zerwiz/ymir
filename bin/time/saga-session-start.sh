@@ -518,6 +518,15 @@ if items:
     print("OWED PUSHES %d — receipted, not landed: %s%s · land them: bin/agents/veil.sh owed" % (len(items), names, more))
 ' 2>/dev/null)"
   [ -n "$owed_line" ] && printf '%s\n' "$owed_line"
+  # plan 439: a seal hold is named by the head with its reason, owner and expiry (an expired one says so)
+  if [ -f "$STATE/.seal-hold" ] && [ -r "$SCRIPT_DIR/../forge/seal-hold-lib.sh" ]; then
+    . "$SCRIPT_DIR/../forge/seal-hold-lib.sh"
+    local _hi _hs _hr _ho _he
+    _hi="$(seal_hold_info "$STATE/.seal-hold")"
+    _hs="$(printf '%s' "$_hi" | cut -d'|' -f1)"; _hr="$(printf '%s' "$_hi" | cut -d'|' -f2)"
+    _ho="$(printf '%s' "$_hi" | cut -d'|' -f3)"; _he="$(printf '%s' "$_hi" | cut -d'|' -f4)"
+    printf 'seal hold: %s — owner %s, expires %s%s\n' "$_hr" "$_ho" "$_he" "$([ "$_hs" = expired ] && echo ' (EXPIRED — ignored by merges)' || true)"
+  fi
   printf 'wakes %s · decisions %s · questions %s · %s\n' \
     "${wakes:-0}" "${decisions:-0}" "${questions:-0}" "$(printf '%s' "${todos_line:-todos: unreadable}" | sed 's/^open: /todos: /')"
   # plan 375 B5: one line on the mail, read from the last measurement (--cached never asks Google, so the

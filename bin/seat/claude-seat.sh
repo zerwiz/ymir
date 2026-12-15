@@ -60,6 +60,8 @@ case "$cmd" in
     [ $# -le 1 ] || { printf 'usage: claude-seat.sh profile [role]\n' >&2; exit 2; }
     role_profile "${1:-}" || exit 1
     ;;
+  mode)
+    exec python3 "$CORE" mode "$TREE" ;;
   settings)
     [ $# -eq 2 ] || [ $# -eq 3 ] || { printf 'usage: claude-seat.sh settings <seat-cwd> <out.json> [role]\n' >&2; exit 2; }
     PROFILE="$(role_profile "${3:-}")" || { printf 'error: no Claude permission profile for role %s\n' "${3:-worker}" >&2; exit 1; }
@@ -68,7 +70,7 @@ case "$cmd" in
   args)
     [ $# -eq 3 ] || [ $# -eq 4 ] || { printf 'usage: claude-seat.sh args <seat-cwd> <model> <out.json> [role]\n' >&2; exit 2; }
     "$0" settings "$1" "$3" "${4:-}" >/dev/null || exit 1
-    printf '%s\n' --permission-mode dontAsk --settings "$3"
+    printf '%s\n' --permission-mode "$(python3 "$CORE" mode "$TREE")" --settings "$3"
     [ -n "$2" ] && printf '%s\n' --model "$2"
     ;;
   check)

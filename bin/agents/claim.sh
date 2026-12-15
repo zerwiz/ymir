@@ -122,13 +122,15 @@ claim_file() { printf '%s/%s/%s' "$CLAIMS" "$(key_dir "$1")" "$2"; }
 
 # verdict <file> → free | held | stale | done  (a released, open or missing claim is free)
 verdict() {
-  local f="$1" st hb
+  local f="$1" st hb ttl
   [ -f "$f" ] || { echo free; return; }
   st="$(f_get "$f" state)"
   [ "$st" != done ] || { echo done; return; }
   [ "$st" = held ] || { echo free; return; }
   hb="$(epoch "$(f_get "$f" heartbeat)")"
-  if [ $(( $(now) - hb )) -gt "$STALE" ]; then echo stale; else echo held; fi
+  ttl="$(f_get "$f" ttl)"
+  case "$ttl" in ''|*[!0-9]*) ttl="$STALE" ;; esac
+  if [ $(( $(now) - hb )) -gt "$ttl" ]; then echo stale; else echo held; fi
 }
 age_h() {  # <iso> → "12m" / "3h05m"
   local s=$(( $(now) - $(epoch "$1") )); [ "$s" -ge 0 ] || s=0
@@ -189,10 +191,13 @@ write_claim() {  # <file> <key> <role> <errand> <head> <extra-note>
     printf 'role=%s\n' "$3"
     printf 'state=held\n'
     printf 'seat=%s\n' "$SEAT"
+    printf 'owner=%s:%s\n' "$SEAT" "$4"
     printf 'errand=%s\n' "$4"
     printf 'head=%s\n' "$5"
     printf 'started=%s\n' "$(iso "$t")"
     printf 'heartbeat=%s\n' "$(iso "$t")"
+    printf 'ttl=%s\n' "$STALE"
+    printf 'expires=%s\n' "$(iso "$((t + STALE))")"
     [ -n "${6:-}" ] && printf 'note=%s\n' "$6"
     [ -n "$kept" ] && printf '%s\n' "$kept"
   } >"$f"

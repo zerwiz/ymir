@@ -22,6 +22,7 @@
 # Usage: test_review_seat_keeper.sh
 # Exit: 0 all pass · 1 a failure.
 set -u
+unset BROKK_MACHINE_STATE_DIR BROKK_STATE_OVERRIDE YMIR_SEAT YMIR_MACHINE
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd -- "$HERE/../../.." && pwd)
 SEAT="$ROOT/bin/forge/review-seat.sh"
@@ -55,6 +56,18 @@ case "$a $b" in
       exit 1 ;;
   "pane list") cat "$S/panes.json" 2>/dev/null || printf '{"result":{"panes":[]}}\n' ;;
   "pane close") printf '%s\n' "${1:-}" >>"$S/closed"
+      rm -f "$S/get-${1:-}"
+      if [ -f "$S/panes.json" ]; then
+        python3 - "$S/panes.json" "${1:-}" <<'PY'
+import json, sys
+path, pane = sys.argv[1], sys.argv[2]
+try: d = json.load(open(path))
+except Exception: d = {}
+ps = [p for p in ((d.get("result") or {}).get("panes") or []) if p.get("pane_id") != pane]
+d.setdefault("result", {})["panes"] = ps
+open(path, "w").write(json.dumps(d))
+PY
+      fi
       # herdr drops a workspace when its last pane closes; the fixture does so when asked to
       [ -f "$S/close-empties-room" ] && printf '{"result":{"workspaces":[]}}\n' >"$S/workspaces.json" ;;
   "pane read") cat "$S/pane-${1:-}.txt" 2>/dev/null || true ;;
@@ -68,7 +81,22 @@ case "$a $b" in
       if [ -f "$S/close-empties-room" ] && ! grep -q '"wRev"' "$S/workspaces.json"; then
         printf '{"error":{"code":"workspace_not_found","message":"workspace wRev not found"}}\n'; exit 0
       fi
+      if [ -f "$S/panes.json" ] && [ -n "${CLONE_DIR:-}" ]; then
+        python3 - "$S/panes.json" "$CLONE_DIR" <<'PYT'
+import json, sys
+path, clone = sys.argv[1], sys.argv[2]
+try: d = json.load(open(path))
+except Exception: d = {}
+ps = [p for p in ((d.get("result") or {}).get("panes") or []) if p.get("pane_id") != "wRev:pNEW"]
+ps.append({"pane_id": "wRev:pNEW", "cwd": clone, "workspace_id": "wRev"})
+d.setdefault("result", {})["panes"] = ps
+open(path, "w").write(json.dumps(d))
+PYT
+      fi
       printf '{"result":{"root_pane":{"pane_id":"wRev:pNEW"}}}\n' ;;
+  "agent prompt")
+      printf '%s\n' "$*" >>"$S/prompts"
+      if [ -f "$S/refuse-prompt" ] && [ "${1:-}" = "$(cat "$S/refuse-prompt")" ]; then exit 1; fi ;;
   "agent start")
       printf '%s\n' "$*" >"$S/agent-start"
       if [ -f "$S/start-fail" ]; then cat "$S/start-fail" >&2; exit 1; fi
@@ -109,7 +137,7 @@ export STUB_DIR="$FIX"
 seat() { env PATH="$STUB:$PATH" HOME="$T/home" YMIR_MACHINE=seatbox YMIR_REVIEW_REPOS=octo/planted YMIR_HOME="$T/hm" YMIR_STATE_DIR="$T/hm/state" \
              XDG_STATE_HOME="$T/xdg" PI_BIN="$STUB/pi" STUB_DIR="$FIX" \
              bash "$SEAT" "$@" 2>&1; }
-clone="$T/clone"
+clone="$T/clone"; export CLONE_DIR="$clone"
 
 # every scenario starts from the same clean room: no panes, no agents, no lock
 reset() {
@@ -232,6 +260,19 @@ out="$(seat ensure --clone "$clone")"; rc=$?
 case "$out" in *"gave no pane"*) bad "the keeper no longer asks a vanished room for a pane" "$out" ;;
   *) ok "the keeper no longer asks a vanished room for a pane" ;; esac
 [ -f "$FIX/ws-create" ] && ok "the vanished review room is made again" || bad "the vanished review room is made again"
+
+# ── 10 · a wedged live seat that refuses the prompt is re-seated once (P-0071) ─────────────────
+reset
+printf '{"result":{"workspaces":[{"workspace_id":"wRev","label":"review"}]}}\n' >"$FIX/workspaces.json"
+printf '{"result":{"panes":[{"pane_id":"wRev:pLIVE","cwd":"%s","workspace_id":"wRev"}]}}\n' "$clone" >"$FIX/panes.json"
+printf '{"id":"cli:agent:get","result":{"agent":{"agent":"pi","agent_status":"idle","pane_id":"wRev:pLIVE"}}}\n' >"$FIX/get-wRev:pLIVE"
+printf 'wRev:pLIVE\n' >"$FIX/refuse-prompt"
+out="$(seat ask 42 --clone "$clone")"; rc=$?
+[ "$rc" = 0 ] && ok "ask re-seats a wedged idle seat and succeeds" || bad "ask re-seats a wedged seat" "rc=$rc — $out"
+grep -qx 'wRev:pLIVE' "$FIX/closed" 2>/dev/null && ok "the wedged pane is closed" \
+  || bad "the wedged pane is closed" "$(cat "$FIX/closed" 2>/dev/null)"
+grep -q 'wRev:pNEW' "$FIX/prompts" 2>/dev/null && ok "the fresh seat takes the judge prompt" \
+  || bad "the fresh seat takes the prompt" "$(cat "$FIX/prompts" 2>/dev/null)"
 
 printf '\nreview-seat keeper: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

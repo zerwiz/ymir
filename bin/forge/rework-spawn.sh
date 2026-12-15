@@ -104,23 +104,26 @@ done
 # 'nothing to rework' would hide that it looked in the wrong place
 # Items handed in by the caller need no report here: a cross-repository judge files elsewhere (P-0044).
 [ -n "$REPORT" ] || [ -n "${YMIR_REWORK_ITEMS:-}" ] || { printf 'rework-spawn: no verdict on the shelf %s for %s at %s — nothing to rework\n' "$REPORTS" "$PR" "${HEAD:0:12}"; exit 0; }
-[ -z "$REPORT" ] || grep -qi "NEEDS-REWORK" "$REPORT" || { printf 'rework-spawn: the verdict on %s in %s is not NEEDS-REWORK — nothing to do\n' "$PR" "$REPORT"; exit 0; }
+REC_REPO="$REPO"
+[ -n "$REC_REPO" ] || REC_REPO="$(printf '%s' "$URL" | sed -nE 's#^https?://[^/]+/([^/]+/[^/]+)/pulls?/.*#\1#p')"
+verdict_word="" items=""
+if [ -n "$REPORT" ]; then
+  # THE ONE VERDICT RECORD (plan 439): the record is validated and written by judge_place.py once; here we only
+  # ask it for the record of this head. A report's prose never decides the verdict on its own.
+  _rid="$(basename "$REPORT" .md)"
+  _vjson=""
+  if [ -n "$REC_REPO" ] && _vjson="$(python3 "$ROOT/bin/forge/judge_place.py" record --repo "$REC_REPO" --pr "$PR" --head "$HEAD" --review "$_rid" --report "$REPORT" 2>/dev/null)"; then
+    verdict_word="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("verdict",""))' "$_vjson" 2>/dev/null || true)"
+    items="$(python3 -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1])).get("items") or []))' "$_vjson" 2>/dev/null || true)"
+  else
+    grep -qi "NEEDS-REWORK" "$REPORT" && verdict_word="NEEDS-REWORK"
+  fi
+fi
+[ -n "$verdict_word" ] || verdict_word="${YMIR_REWORK_ITEMS:+NEEDS-REWORK}"
+[ "$verdict_word" = "NEEDS-REWORK" ] || { printf 'rework-spawn: the verdict on %s in %s is not NEEDS-REWORK — nothing to do\n' "$PR" "$REPORT"; exit 0; }
 
-# The items, one per line. judge-merge hands its own extraction (YMIR_REWORK_ITEMS); by hand they are read
-# from the report: the judge's TOON tail (verdict[N]{result,count,list,seal}, the list cell split at its
-# numbers the way judge-merge does), else a '## Findings' section, else the lines after the verdict word.
-items="${YMIR_REWORK_ITEMS:-}"
-[ -n "$items" ] || items="$(python3 -c '
-import csv, io, re, sys
-lines = open(sys.argv[1], encoding="utf-8", errors="replace").read().splitlines()
-for i in range(len(lines) - 1, -1, -1):
-    if re.match(r"^\s*verdict\[\d+\]\{result,count,list,seal\}:\s*$", lines[i]):
-        body = next((l for l in lines[i + 1:] if l.strip()), "")
-        try: row = next(csv.reader(io.StringIO(body.strip()), skipinitialspace=True))
-        except Exception: row = []
-        cell = (row[2] if len(row) > 2 else "").replace("\n", " ").strip()
-        if cell: print(re.sub(r"\s+(\d+[.)])\s", r"\n\1 ", cell))
-        break' "$REPORT" 2>/dev/null)"
+# The items, one per line. The record's items win; a cross-repository hand-off uses YMIR_REWORK_ITEMS (P-0044).
+items="${YMIR_REWORK_ITEMS:-$items}"
 [ -n "$items" ] || items="$(awk '/^## Findings/{f=1;next} /^## /{f=0} f' "$REPORT" 2>/dev/null | sed '/^[[:space:]]*$/d' | head -60)"
 [ -n "$items" ] || items="$(grep -i -A12 'NEEDS-REWORK' "$REPORT" | sed '/^[[:space:]]*$/d' | head -40)"
 

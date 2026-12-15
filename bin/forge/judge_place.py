@@ -32,7 +32,10 @@ Exit: 0 ok · 1 not seated, or nothing could be measured · 2 usage · 3 (seat) 
 sound. wire: 0 clean · 1 tripped · 2 the tree could not be searched.
 """
 import argparse
+import calendar
+import csv
 import glob
+import io
 import json
 import os
 import re
@@ -86,6 +89,224 @@ def parse_url(url):
     if not m:
         raise SystemExit(f"judge-place: not a pull request url: {url}")
     return m.group(1), m.group(2)
+
+
+# ── the one verdict record (plan 439) ────────────────────────────────────────
+# Every decision after the judge (the merge door, rework-spawn, the wake text) reads THIS record and never a
+# sentence in a report. judge_place.py is its only writer: a value carrying a newline, a control character or
+# a second head is refused here, so a reworded or hostile report can never retarget or flip a verdict.
+VERDICT_SCHEMA = 1
+VERDICT_WORDS = ("APPROVE", "NEEDS-REWORK")
+_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+_HEAD_RE = re.compile(r"^[0-9a-f]{40}$")
+
+
+def verdict_dir(state, repo, n):
+    slug = repo.lower().replace("/", "-")
+    slug = re.sub(r"[^a-z0-9._-]", "-", slug)
+    return Path(state) / "verdicts" / f"{slug}-{int(n)}"
+
+
+def verdict_path(state, repo, n, head):
+    return verdict_dir(state, repo, n) / f"{head}.json"
+
+
+def _clean(value, limit=4000):
+    """A single-line printable string, or None when it could carry a newline or a control byte."""
+    if not isinstance(value, str) or "\n" in value or "\r" in value or "\x00" in value:
+        return None
+    if len(value) > limit or any(not c.isprintable() for c in value):
+        return None
+    return value
+
+
+def verdict_fault(doc):
+    """The schema and the single-line law, checked before any record is written. Empty string = sound."""
+    if not isinstance(doc, dict):
+        return "the verdict record is not an object"
+    if doc.get("schema") != VERDICT_SCHEMA:
+        return "the verdict record names no known schema"
+    repo = doc.get("repo")
+    if not isinstance(repo, str) or not _REPO_RE.fullmatch(repo):
+        return "repo is not owner/name"
+    if not isinstance(doc.get("pr"), int) or isinstance(doc.get("pr"), bool) or doc["pr"] < 0:
+        return "pr is not a number"
+    head = doc.get("head")
+    if not isinstance(head, str) or not _HEAD_RE.fullmatch(head):
+        return "head is not a 40-character commit id"
+    if doc.get("verdict") not in VERDICT_WORDS:
+        return "verdict is neither APPROVE nor NEEDS-REWORK"
+    count = doc.get("count")
+    if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+        return "count is not a whole number"
+    for key in ("review", "judge", "time", "judged_at", "report"):
+        if _clean(doc.get(key, ""), 2000) is None:
+            return f"{key} is not a single printable line"
+    if not doc.get("review"):
+        return "review is empty"
+    if not doc.get("time"):
+        return "time is empty"
+    jh = doc.get("judged_head", "")
+    if jh and (not isinstance(jh, str) or not _HEAD_RE.fullmatch(jh)):
+        return "judged_head is not a commit id"
+    if jh and jh != head:
+        return "the report judged a different head"
+    items = doc.get("items")
+    if not isinstance(items, list) or len(items) > 200:
+        return "items is not a bounded list"
+    for item in items:
+        if not isinstance(item, str) or not item.strip() or _clean(item, 2000) is None:
+            return "an item is not a single printable line"
+    return ""
+
+
+def parse_report(path):
+    """Read a judge's report ONCE, into the fields the verdict record carries."""
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return {"verdict": "UNKNOWN", "count": 0, "items": [], "judged_head": ""}
+    lines = text.splitlines()
+    result, count, cell = "UNKNOWN", "", ""
+    found_block = False
+    for i in range(len(lines) - 1, -1, -1):
+        if re.match(r"^\s*verdict\[\d+\]\{result,count,list,seal\}:\s*$", lines[i]):
+            found_block = True
+            body = next((l for l in lines[i + 1:] if l.strip()), "")
+            try:
+                row = next(csv.reader(io.StringIO(body.strip()), skipinitialspace=True))
+            except Exception:
+                row = []
+            r = (row[0] if row else "").strip().upper()
+            if "NEEDS-REWORK" in r and "APPROVE" not in r:
+                result = "NEEDS-REWORK"
+            elif r == "APPROVE":
+                result = "APPROVE"
+            count = row[1].strip() if len(row) > 1 else ""
+            cell = row[2].strip() if len(row) > 2 else ""
+            break
+    if result == "UNKNOWN" and not found_block:
+        # the older one-line shape (verdict: NEEDS-REWORK / conclusion: APPROVE) is still read, never guessed
+        words = re.findall(r"(?im)^\s*(?:verdict|result|conclusion)\s*:\s*\**\s*(APPROVE|PASS|NEEDS[- ]REWORK|REFUSE)", text)
+        if words:
+            w = words[-1].upper().replace(" ", "-")
+            result = "APPROVE" if w in ("APPROVE", "PASS") else "NEEDS-REWORK"
+        else:
+            blob = text.upper()
+            if "NEEDS-REWORK" in blob or "NEEDS REWORK" in blob:
+                result = "NEEDS-REWORK"
+            elif "APPROVE" in blob:
+                result = "APPROVE"
+    items = []
+    if cell:
+        parts = [p.strip() for p in re.split(r"\s(?=\d+[.)]\s)", " " + cell) if p.strip()]
+        items = parts
+    if not items:
+        m = re.search(r"(?ms)^## Findings\s*$(.*?)(?=^## |\Z)", text)
+        if m:
+            items = [re.sub(r"^\s*(?:[-*]\s*)?", "", l).strip() for l in m.group(1).splitlines() if l.strip()][:60]
+    try:
+        n = int(re.sub(r"[^0-9]", "", count)) if count else len(items)
+    except ValueError:
+        n = len(items)
+    heads = re.findall(r"judged-head:\s*([0-9a-f]{40})", text)
+    return {"verdict": result, "count": n, "items": items, "judged_head": heads[-1] if heads else ""}
+
+
+def record_verdict(args):
+    state = resolve("state")
+    try:
+        repo, n = parse_url(args.url) if args.url else (args.repo, str(int(args.pr)))
+    except (ValueError, TypeError):
+        print("judge-place: record needs --repo owner/name --pr <n>", file=sys.stderr)
+        return 2
+    if not repo or not _REPO_RE.fullmatch(repo) or not re.fullmatch(r"[0-9]+", str(n)):
+        print("judge-place: record needs --repo owner/name --pr <n>", file=sys.stderr)
+        return 2
+    head = (args.head or "").strip()
+    if not _HEAD_RE.fullmatch(head):
+        print("judge-place: record refused — the head is not a 40-character commit id", file=sys.stderr)
+        return 1
+    rid = (args.review or f"pr-{repo.lower().replace('/', '--')}-{n}-review").strip()
+    report = args.report or ""
+    if not report or not os.path.isfile(report):
+        print("judge-place: record refused — the judge's report is not readable", file=sys.stderr)
+        return 1
+    judge_file = args.judge_file or os.path.join(state, ".reviewed", rid + ".judged")
+    has_judged = os.path.isfile(judge_file)
+    judged_mtime = os.stat(judge_file).st_mtime if has_judged else os.stat(report).st_mtime
+    if not has_judged:
+        args.reingest = True  # a by-hand read on a shelf with no judged record always reflects the current report
+    judged_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(judged_mtime))
+    path = verdict_path(state, repo, n, head)
+    existing = None
+    if path.is_file():
+        try:
+            existing = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            existing = None
+    parsed = parse_report(report)
+    jh = parsed["judged_head"]
+    if jh and jh != head:
+        print(f"judge-place: record refused — the report judged {jh[:12]}, not {head[:12]}", file=sys.stderr)
+        return 1
+    doc = {"schema": VERDICT_SCHEMA, "repo": repo.lower(), "pr": int(n), "head": head, "review": rid,
+           "judge": (args.judge or rid), "verdict": parsed["verdict"], "count": int(parsed["count"]),
+           "items": parsed["items"], "judged_head": jh,
+           "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+           "judged_at": judged_at, "judged_mtime": float(judged_mtime),
+           "report": os.path.abspath(report), "report_mtime": os.stat(report).st_mtime}
+    fault = verdict_fault(doc)
+    if fault:
+        print(f"judge-place: record refused — {fault}", file=sys.stderr)
+        return 1
+    # A second judge on one head cannot flip or add a verdict: the first record stands unless a NEW judge was
+    # seated (a newer judged record) or the door explicitly re-reads a rewritten report after a void (P-0172).
+    if existing:
+        old_judged = str(existing.get("judged_at") or "")
+        try:
+            old_jm = float(existing.get("judged_mtime", _epoch(old_judged)))
+        except (TypeError, ValueError):
+            old_jm = _epoch(old_judged)
+        newer_judge = judged_mtime > old_jm + 1e-6
+        if not args.reingest and not newer_judge:
+            # ONE HEAD, ONE RECORD: a report changed after it was read (or a second judge's report) never flips
+            # the recorded verdict; a NEW judge seated at this head (newer judged record) or a reword after a void
+            # (--reingest) is the only road to a new record.
+            if existing.get("verdict") != doc["verdict"] or existing.get("items") != doc["items"]:
+                print("judge-place: another verdict for this head is ignored — the recorded verdict stands", file=sys.stderr)
+            print(str(path))
+            return 0
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(doc, ensure_ascii=False, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+    print(str(path))
+    return 0
+
+
+def _epoch(iso):
+    try:
+        return calendar.timegm(time.strptime(iso, "%Y-%m-%dT%H:%M:%SZ"))
+    except (ValueError, TypeError, OverflowError):
+        return 0.0
+
+
+def show_verdict(args):
+    state = resolve("state")
+    repo = args.repo or ""
+    try:
+        n = int(args.pr)
+    except (TypeError, ValueError):
+        print("judge-place: show needs --repo owner/name --pr <n>", file=sys.stderr)
+        return 2
+    head = (args.head or "").strip()
+    path = verdict_path(state, repo, n, head) if repo and _HEAD_RE.fullmatch(head) else None
+    if not path or not path.is_file():
+        print("judge-place: no verdict record for that head", file=sys.stderr)
+        return 1
+    print(path.read_text(encoding="utf-8"), end="")
+    return 0
 
 
 # ── plan ─────────────────────────────────────────────────────────────────────
@@ -390,7 +611,7 @@ def expire(state, side, rec, road, why):
 def main(argv):
     ap = argparse.ArgumentParser(prog="judge_place.py", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("verb", choices=["plan", "seat", "pull", "remote-seat", "wire"])
+    ap.add_argument("verb", choices=["plan", "seat", "pull", "remote-seat", "wire", "record", "show"])
     ap.add_argument("--me", default=room.this_host())
     ap.add_argument("--host")
     ap.add_argument("--url")
@@ -399,6 +620,12 @@ def main(argv):
     ap.add_argument("--review")
     ap.add_argument("--task")
     ap.add_argument("--no-local", action="store_true")
+    ap.add_argument("--repo", help="record/show: owner/name")
+    ap.add_argument("--pr", help="record/show: pull request number")
+    ap.add_argument("--report", help="record: the judge's report path")
+    ap.add_argument("--judge-file", help="record: the judged record whose mtime dates the judgement")
+    ap.add_argument("--judge", help="record: the judge's name")
+    ap.add_argument("--reingest", action="store_true", help="record: re-read a report rewritten after a void")
     args = ap.parse_args(argv)
     if args.verb == "plan":
         home, state = resolve("home"), resolve("state")
@@ -417,6 +644,10 @@ def main(argv):
         return wire(args)
     if args.verb == "pull":
         return pull(args)
+    if args.verb == "record":
+        return record_verdict(args)
+    if args.verb == "show":
+        return show_verdict(args)
     ap.print_usage(sys.stderr)
     return 2
 

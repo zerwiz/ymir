@@ -437,8 +437,13 @@ def build_launch_command(
                 profile = merged
         except (ImportError, OSError, ValueError):
             pass
+        try:
+            from . import claude_seat as _cs
+            _mode = _cs.permission_mode(Path(__file__).resolve().parents[2])
+        except Exception:
+            _mode = "dontAsk"
         return (
-            f"claude --permission-mode dontAsk --settings {proc.shell_quote(str(profile))} "
+            f"claude --permission-mode {_mode} --settings {proc.shell_quote(str(profile))} "
             f'{model_flag}"$(cat {proc.shell_quote(brief_ref)})"'
         )
     raise ValueError(f"no launch shape for harness '{selection.name}'")

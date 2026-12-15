@@ -219,10 +219,18 @@ for pr in prs:
 PY
 }
 
-hold_reason() {  # 0 when held (prints why), 1 when the brake is clear
-  [ -e "$HOLD" ] || return 1
-  printf '%s' "$(head -3 "$HOLD" 2>/dev/null | tr '\n' ' ')"
-  return 0
+# THE BRAKE CARRIES ITS OWN EXPIRY (plan 439): state/.seal-hold is read through bin/forge/seal-hold-lib.sh, so an
+# expired hold no longer refuses every merge for weeks; a key=value file names reason, owner and expires.
+. "$SCRIPT_DIR/../forge/seal-hold-lib.sh"
+hold_reason() {  # 0 when held (prints why), 1 when the brake is clear or expired
+  seal_hold_reason "$HOLD"
+}
+hold_list() {  # print the hold, or say none, with its owner and expiry
+  local info
+  info="$(seal_hold_info "$HOLD")"
+  printf 'hold[1]{state,reason,owner,expires}:\n'
+  printf '  "%s","%s","%s","%s"\n' "$(printf '%s' "$info" | cut -d'|' -f1)" "$(printf '%s' "$info" | cut -d'|' -f2)" \
+    "$(printf '%s' "$info" | cut -d'|' -f3)" "$(printf '%s' "$info" | cut -d'|' -f4)"
 }
 
 # --- the Runes entry, carved once per seal ----------------------------------
@@ -289,6 +297,17 @@ watch() {
       verdict="SEAL"; why="all six conditions hold — the seat merges now"
     fi
     printf '  "%s","%s","%s","%s","%s"\n' "#$num" "$head" "${ci_v%%:*}" "${merge_v%%:*}" "$verdict"
+    # A GREEN PR THE MERGE DOOR HOLDS FOR THE ALLFATHER MUST NOT WAKE THE SEAT TO SEAL IT (P-0141). The green-PR
+    # notice reads the same merge tier the door reads before it tells anyone to seal.
+    if [ "$verdict" = "SEAL" ]; then
+      local _repo _tier _twhy _tact _trow
+      _repo="$(printf '%s' "$url" | sed -nE 's#^https?://[^/]+/([^/]+/[^/]+)/pulls?/.*#\1#p')"
+      _trow="$(python3 "$ROOT/bin/forge/merge-tier.py" "$num" ${_repo:+--repo "$_repo"} 2>/dev/null || true)"
+      _tier="$(printf '%s' "$_trow" | cut -f1)"; _twhy="$(printf '%s' "$_trow" | cut -f2)"; _tact="$(printf '%s' "$_trow" | cut -f3)"
+      if [ -z "$_tier" ] || [ "$_tact" != "merge" ]; then
+        verdict="HELD"; why="held for the Allfather's seal (${_tier:-unknown} tier${_twhy:+: $_twhy})"
+      fi
+    fi
     if [ "$verdict" = "SEAL" ]; then
       local marker="$SEEN_DIR/$num.$sha"
       if [ -e "$marker" ]; then
@@ -596,6 +615,7 @@ PY
 
 case "$ACTION" in
   watch) watch "$@" ;;
+  hold) hold_list ;;
   seal)
     _n="${1-}"; shift || true
     _repo=""; _head=""; _review=""
@@ -636,6 +656,6 @@ case "$ACTION" in
       esac
     done
     SEAL_ROAD=operator seal_judged "$_n" "$_repo" "$_head" "" ;;
-  *) printf 'error: unknown action %s (watch|seal|own|operator)\nhelp: pr-seal.sh watch | pr-seal.sh seal <n> | pr-seal.sh own <n> --repo <r> --head <sha> | pr-seal.sh operator <n> --repo <r> --head <sha>\n' "$ACTION" >&2; exit 2 ;;
+  *) printf 'error: unknown action %s (watch|hold|seal|own|operator)\nhelp: pr-seal.sh watch | pr-seal.sh hold | pr-seal.sh seal <n> | pr-seal.sh own <n> --repo <r> --head <sha> | pr-seal.sh operator <n> --repo <r> --head <sha>\n' "$ACTION" >&2; exit 2 ;;
 esac
 exit $?
