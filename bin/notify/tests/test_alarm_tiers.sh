@@ -36,6 +36,7 @@ page "a failing sign-in door"      --source ward --severity HIGH --message "cann
 page "a wedged review seat"        --source ward --severity HIGH --message "review seat pr-1-review is wedged" --key "review-seat:pr-1"
 page "a failed release build"      --source engine --severity HIGH --message "a release build failed during the update" --key "release-failed:apps"
 page "a blind judge"               --source garmr --severity HIGH --message "the judge is blind" --key "garmr:judge-blind"
+page "a stale candidate marker (the line runtime-candidate.sh sends)" --source runtime-candidate --severity HIGH --message "stale candidate marker on h: older than 2 hours — clear it: bin/engine/runtime-candidate.sh clear" --key runtime-candidate-stale
 page "a scheduled job's first failure" --source cron --severity HIGH --message "job failed (rc=1): bin/x.sh" --key "cron-fail:x:2026-01-01"
 
 # ── the noise list ──
