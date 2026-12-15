@@ -50,7 +50,7 @@ bin[69]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "freshness.py","'''freshness.py — every repeating duty declares its interval, and a stale one is named (plan 426).","tool","wired","keep",2,612,"unproven","stamped"
   "freshness.sh","freshness.sh — the freshness ward: every repeating duty declares its interval, and a stale one is named (plan 426).","tool","wired","keep",4,46,"unproven","own"
   "garmr-bite-test.sh","garmr-bite-test.sh — the laws of the bite, proven offline (no real bite is ever taken here).","tool","wired","keep",0,96,"unproven","stamped"
-  "garmr-bite.sh","garmr-bite.sh — GARMR'S TEETH.","tool","wired","keep",3,419,"unproven","own"
+  "garmr-bite.sh","garmr-bite.sh — GARMR'S TEETH.","tool","tested","keep",3,419,"tested","own"
   "garmr-canary.sh","garmr-canary.sh — the deletion tripwire: files that must never vanish.","tool","wired","keep",0,83,"unproven","stamped"
   "garmr-hound.service.example","An example of the hound's unit, with the heartbeat watchdog.","data","wired","keep",0,27,"-","-"
   "garmr-smoke.sh","garmr-smoke.sh — GARMR's smoke test.","tool","wired","keep",0,187,"unproven","own"
@@ -99,8 +99,8 @@ bin[69]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "ward-answer.sh","ward-answer.sh — answer a ward decision.","tool","wired","keep",0,82,"unproven","own"
   "ward-ask.sh","ward-ask.sh — Vörðr reports, then ASKS.","tool","wired","keep",1,82,"unproven","own"
 
-**Tally.** verdict: wired=59, tested=10
+**Tally.** verdict: wired=58, tested=11
 
 **Tally.** disposition: keep=68, migrate → src/ymir_runtime/sessions/common.py=1
 
-**Tally.** state: unproven=57, tested=10, -=2
+**Tally.** state: unproven=56, tested=11, -=2

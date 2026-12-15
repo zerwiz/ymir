@@ -150,13 +150,13 @@ bin[125]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "troubleshooting.md","Troubleshooting {product name, feature, or task}","data","wired","keep",1,49,"-","-"
   "tutorial.md","Title","data","wired","keep",1,92,"-","-"
   "who.py","'''who.py — the roll: who was invited into the house's collaboration surfaces, and are they using them?","tool","wired","keep",4,390,"unproven","own"
-  "work.py","'''work — start, stop and sweep: the three moments a task begins, ends, and is cleaned up after.","tool","wired","keep",9,278,"unproven","-"
+  "work.py","'''work — start, stop and sweep: the three moments a task begins, ends, and is cleaned up after.","tool","tested","keep",9,278,"tested","-"
   "work.sh","work.sh — start, stop and sweep a task, so nothing it used is left behind (docs/how-we-work.md).","tool","tested","keep",20,10,"tested","-"
   "worktree.sh","worktree.sh — one task, one worktree, and nothing left behind when it is finished (RULES/17, RULES/24).","tool","wired","migrate → src/ymir_runtime/worktree.py",9,13,"unproven","-"
   "worktrees.py","'''worktrees — one task, one worktree, and a lifecycle the kit enforces from creation to removal.","tool","wired","keep",2,415,"unproven","-"
 
-**Tally.** verdict: wired=111, tested=14
+**Tally.** verdict: wired=110, tested=15
 
 **Tally.** disposition: keep=121, migrate → src/ymir_runtime/tests/__init__.py=1, migrate → src/ymir_runtime/status.py=1, migrate → src/ymir_runtime/worktree.py=1, migrate → src/ymir_runtime/sessions/ship.py=1
 
-**Tally.** state: -=65, unproven=50, tested=6, copy=2, no-caller=2
+**Tally.** state: -=65, unproven=49, tested=7, copy=2, no-caller=2
