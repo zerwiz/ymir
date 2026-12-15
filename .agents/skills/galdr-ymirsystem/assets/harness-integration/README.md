@@ -248,7 +248,7 @@ is never punted to a manual session start; only a real live contender is refused
 > declares it via `BROKK_ARM_ROLE`; a lease with no `role=` reads `unknown`, never a guess.
 > The one client (`bin/pi/syn-watch-arm.sh`) gains `--holder <role>`, and its claim is allowed
 > only when three clauses hold: a vacant helm, a live harness claimant, and a declared role it
-> can work — anything else is refused loudly with the failing clause named. Nanna's duty loop
+> can work — anything else is refused loudly with the failing clause named. Vár's duty loop
 > (`bin/voice/rodd-helm.sh`) drains, answers the room, alarms, dispatches (`direct-PR` /
 > `no-mistakes` only) and refuses-and-releases; `bin/voice/rodd-arm.sh hold|release` moves the
 > helm without a reboot. One arm client, extended — never a second.

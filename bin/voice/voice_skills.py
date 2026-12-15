@@ -2,7 +2,7 @@
 # card:
 #   id: voice-skills
 #   does: list and read the voice assistant's own skills shelf in the private home
-#   when: what can Nanna do; the voice's skills; read one of her skills; her shelf
+#   when: what can Vár do; the voice's skills; read one of her skills; her shelf
 #   run: python3 bin/voice/voice_skills.py list
 #   effect: read
 #   test: bin/voice/tests/test_voice_skills.sh

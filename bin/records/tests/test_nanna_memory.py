@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Nanna's own memory keeps, finds, corrects and refuses. Runs on an invented home; touches no real one."""
+"""Vár's own memory keeps, finds, corrects and refuses. Runs on an invented home; touches no real one."""
 import asyncio
 import json
 import os
