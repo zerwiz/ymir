@@ -189,6 +189,53 @@ out="$(cd "$TMP" && env -u GATHER_REPO bash "$REL/bin/forge/gather.sh" r1 --dry-
 [ "$rc" = 1 ] && case "$out" in *"$REL is a release"*GATHER_REPO*) true ;; *) false ;; esac \
   && ok "with no clone to find, the release is refused by name" || bad "no clone: expected a named refusal ($rc): $out"
 
+# ── only the proven head ships, and it is gated once ──
+printf '#!/usr/bin/env bash\ncat >/dev/null\necho gate-ran >> %s/gate.log\n' "$TMP" >"$GATE"
+branch eindri/x1 docs/x1.md "x1"
+: >"$TMP/gate.log"
+out="$(bash "$G" x1 --no-pr 2>&1)"
+batch="$(printf '%s\n' "$out" | sed -n 's/^gather: batch \([^ ]*\) in .*/\1/p')"
+wt="$(grep '^worktree=' "$STATE/gather/$batch.manifest" | cut -d= -f2-)"
+proven="$(git -C "$wt" rev-parse HEAD)"
+bash "$G" --continue "$batch" --no-pr >/dev/null 2>&1
+[ "$(grep -c gate-ran "$TMP/gate.log")" = 1 ] && ok "a head that passed the gates is not gated again" || bad "gated $(grep -c gate-ran "$TMP/gate.log") times"
+git -C "$wt" commit -q --allow-empty -m moved
+before="$(git --git-dir="$ORIGIN" for-each-ref refs/heads | wc -l)"; prs="$(grep -c called "$TMP/pr.log")"
+out="$(GATHER_EXPECT_HEAD="$proven" bash "$G" --continue "$batch" 2>&1)"; rc=$?
+[ "$rc" = 5 ] && ok "a moved head exits 5" || bad "a moved head exited $rc: $out"
+[ "$(git --git-dir="$ORIGIN" for-each-ref refs/heads | wc -l)" = "$before" ] && [ "$(grep -c called "$TMP/pr.log")" = "$prs" ] \
+  && ok "a moved head pushes nothing and opens no PR" || bad "a moved head shipped"
+
+# ── a repository with no forge scripts: the house's doors act on IT, never on the house ──
+HOUSE_DIR="$TMP/house"; OTHER="$TMP/other"
+mkdir -p "$HOUSE_DIR/bin/forge"
+for f in gather.sh yggdrasil.sh warden-lib.sh github-reach-lib.sh release-clone-lib.sh forge-lib.sh pr-open.sh pr-patterns.sh pr-body.sh maker-names.py; do
+  cp "$ROOT/bin/forge/$f" "$HOUSE_DIR/bin/forge/"
+done
+git init -q -b main "$HOUSE_DIR"; git -C "$HOUSE_DIR" remote add origin "$TMP/house-origin.git"
+git init -q --bare -b main "$TMP/other-origin.git"; git init -q -b main "$OTHER"
+git -C "$OTHER" remote add origin "$TMP/other-origin.git"
+git -C "$OTHER" config user.email t@t; git -C "$OTHER" config user.name t
+printf '.yggdrasil/\n' >"$OTHER/.gitignore"; git -C "$OTHER" add .gitignore; git -C "$OTHER" commit -qm base; git -C "$OTHER" push -q origin main
+git -C "$OTHER" checkout -q -b eindri/o1; echo o >"$OTHER/o.txt"; git -C "$OTHER" add o.txt; git -C "$OTHER" commit -qm o1; git -C "$OTHER" checkout -q main
+cat >"$TMP/shim/gh" <<P
+#!/usr/bin/env bash
+case "\$1 \$2" in
+  "api user") echo scratch-login ;;
+  "pr create") echo "\$(git rev-parse --show-toplevel)|\$(git branch --show-current)|\$(git remote get-url origin)" >"$TMP/created"
+    while [ \$# -gt 0 ]; do [ "\$1" = --body-file ] && cp "\$2" "$TMP/body"; shift; done
+    echo https://github.com/o/r/pull/7 ;;
+  "pr view") cat "$TMP/body" ;;
+  *) exit 1 ;;
+esac
+P
+out="$(GATHER_REPO="$OTHER" bash "$HOUSE_DIR/bin/forge/gather.sh" o1 2>&1)"; rc=$?
+[ "$rc" = 0 ] && ok "a repository with no forge scripts gathers and opens its PR" || bad "foreign repository ($rc): $out"
+IFS='|' read -r at on_branch origin <"$TMP/created"
+case "$at" in "$OTHER"/.yggdrasil/gather-*) ok "the PR is opened from the gathered checkout" ;; *) bad "the PR was opened from $at" ;; esac
+case "$on_branch" in yggdrasil/gather-*) ok "on the batch branch" ;; *) bad "on branch $on_branch" ;; esac
+[ "$origin" = "$TMP/other-origin.git" ] && ok "in the gathered repository, not the house" || bad "origin was $origin"
+
 printf '\n%s\n' "----------------------------------------"
 if [ "$fail" = 0 ]; then printf 'gather.test.sh: all passed\n'; else printf 'gather.test.sh: FAILED\n' >&2; fi
 

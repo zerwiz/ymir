@@ -1,0 +1,37 @@
+{
+  "_comment": "Copy to $YMIR_HOME/config/batch-delivery.json. Read by bin/forge/batch-delivery.sh (plan 391). Name ONLY machines a trial may be installed on; each is a row of hodd/data/fleet.json (user, tailnet), or an object with its own \"ssh\". With no machine named, nothing is installed and no PR is opened. The desk is asked before each activate; a long activate asks again before it restarts anything and exits 75 while a call holds the desk.",
+  "house": "example-house",
+  "fleet": "example-fleet",
+  "machines": ["machine-one", "machine-two", { "name": "machine-three", "ssh": "user@machine-three" }],
+  "urgent": { "install": false },
+  "repos": [
+    {
+      "name": "ymir",
+      "path": "~/ymir",
+      "apps": [
+        {
+          "name": "release",
+          "install": "YMIR_RELEASES=\"$BATCH_TRIAL/releases\" YMIR_RUNTIME_DIR=\"$BATCH_TRIAL/pin\" bin/engine/release.sh build --from \"$BATCH_SRC\" --ref \"$BATCH_HEAD\"",
+          "check": "YMIR_RELEASES=\"$BATCH_TRIAL/releases\" YMIR_RUNTIME_DIR=\"$BATCH_TRIAL/pin\" bin/engine/release.sh prove \"$BATCH_TRIAL/releases/releases/${BATCH_HEAD:0:12}\"",
+          "remove": "rm -rf \"$BATCH_TRIAL/releases\"",
+          "activate": "\"$HOME/ymir-runtime/bin/engine/release.sh\" build --from \"$BATCH_SRC\" --ref \"$BATCH_HEAD\" && { [ -z \"$(bash \"$HOME/ymir-runtime/bin/desk/in-call.sh\" holder)\" ] || exit 75; } && \"$HOME/ymir-runtime/bin/engine/release.sh\" flip \"${BATCH_HEAD:0:12}\""
+        }
+      ]
+    },
+    {
+      "name": "example-app",
+      "path": "~/example-app",
+      "gate": "npm test",
+      "build": "npm ci && npm run build",
+      "artifacts": ["dist"],
+      "apps": [
+        {
+          "name": "example-app",
+          "install": "YMIR_APPS_HOME=\"$BATCH_TRIAL/apps\" ./install.sh",
+          "check": "YMIR_APPS_HOME=\"$BATCH_TRIAL/apps\" ./install.sh --check",
+          "remove": "rm -rf \"$BATCH_TRIAL/apps\""
+        }
+      ]
+    }
+  ]
+}
