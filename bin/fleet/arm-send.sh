@@ -2,6 +2,7 @@
 # arm-send.sh — the wire between the fleet's arm holders (plan 253 phase 3 "the wire"; plan 234; RULES/49).
 #
 #   bin/fleet/arm-send.sh <machine> "<one line>"     hand the arm holder on that machine a signed line
+#   bin/fleet/arm-send.sh --to rodd <machine> "<line>"   a line for Rödd's seat (that machine's room; it wakes her)
 #   bin/fleet/arm-send.sh --who                      who holds the arm on every machine
 #
 # WHY. Every machine has an arm holder (the session that holds its Gná lock) and the same door to reach it,
@@ -46,7 +47,17 @@ case "${1:-}" in
                      3) printf '%s\tnobody holds the arm\n' "$h" ;;
                      *) printf '%s\tno answer\t%s\n' "$h" "$(printf '%s' "$out" | tail -1 | cut -c1-80)" ;; esac
     done ;;
-  ""|-h|--help) sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  ""|-h|--help) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  --to)   # --to rodd <machine> <line>: for Rödd's seat on that machine's room, not for its arm holder
+    [ "${2:-}" = rodd ] && [ -n "${3:-}" ] && [ -n "${4:-}" ] || { echo 'arm-send: --to rodd <machine> "<line>"' >&2; exit 2; }
+    host="$3"; shift 3
+    out="$(door "$host" tell --to rodd --from "$seat ($me)" "$*")"; rc=$?
+    printf '%s\n' "$out"
+    case "$rc:$out" in
+      0:*'"yes","rodd"'*) ;;
+      0:*) printf 'arm-send\tFAILED\t%s is older than --to rodd: the line went to its arm holder instead\n' "$host"; exit 1 ;;
+    esac
+    exit "$rc" ;;
   *)
     host="$1"; shift; text="$*"
     [ -n "$text" ] || { echo "arm-send: give the line to send" >&2; exit 2; }

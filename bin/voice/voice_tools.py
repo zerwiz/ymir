@@ -2880,8 +2880,10 @@ async def _tool_hear_from_arm(args):
         count = 20
     asked = _asked()
     host = str(args.get("host") or "").strip().lower()
-    hosts = [host] if host else [h for h, at in asked.items() if time.time() - at < 86400] or [""]
     unheard = _unheard()
+    # every machine asked in the last day, and every one the wake found a line on (bin/voice/rodd_wake.py)
+    hosts = [host] if host else sorted({h for table in (asked, unheard) for h, at in table.items()
+                                        if time.time() - at < 86400}) or [""]
     said, silent = [], []
     for h in hosts:
         name = _arm_host(h)
