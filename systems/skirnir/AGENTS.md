@@ -23,7 +23,7 @@ the rooms' state are lost if this folder is deleted.
 1. **Nothing leaves without the gate.** `asks.sh` / `approve-fact.sh` carry the operator's approved word;
    a send the gate has not approved is refused, and the escalation timer keeps an unanswered ask alive.
 2. **He never carries a secret value.** Secrets are *referenced* through the vault door
-   (`bin/vault/hodd.sh emit`), never inlined, never logged, never in a prompt.
+   (`bin/vault/hodd.sh`, never printed), never inlined, never logged, never in a prompt.
 3. **He does not speak for the Allfather** in a room the Allfather has not opened.
 4. **`bin/assistant/` holds retired shims, not code.** They exec the doors here and say so; retire them by
    a dated note, never silently, and never add behaviour to one.
@@ -36,3 +36,4 @@ the rooms' state are lost if this folder is deleted.
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-14** — kvasir (secrets-door-no-print, P-0105): the secrets door prints no value; the old `emit` to stdout commands here were replaced. Source: the errand brief and its pull request.

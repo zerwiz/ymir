@@ -42,7 +42,9 @@ gitignored — the user owns it and shares it between computers:
   for sync between machines. It is never gitignored (except runtime
   ephemera like `*.wal`, `*.shm`, `smidja/`, `state/`).
 - **Secrets are referenced, never inlined.** Read them by path — `YMIR_HOARD`
-  (default `$YMIR_HOME`), `bin/vault/hodd.sh emit <file>` to set them in a shell. A
+  (default `$YMIR_HOME`), `bin/vault/hodd.sh run <file> -- <command>` to set them for a command,
+  `bin/vault/hodd-lib.sh` to set them in a shell or script. No door prints a value: `emit`
+  and `get` write only to a private file named with `--out` (P-0105). A
   value never enters a tracked file, a commit, or a document.
 - **Two wards.** `bin/gates/guards/secret-guard.sh` is the outer ward (pre-commit + CI);
   `hodd/.gitignore` is the inner one. Nothing leaves without passing both.
@@ -434,3 +436,4 @@ names, user names, tailnet, people, clients, companies and mail domains in code,
 docs and fix notes; and his **special tooling** (automations made for one company, client, meeting or person), which
 lives in `$YMIR_HOME`. The deny list the audit uses lives in the home. See `AGENTS.md` (2026-11-14) and
 `RULES/25` (2026-11-14).
+- **2026-12-14** — kvasir (secrets-door-no-print, P-0105): the secrets door prints no value; the old `emit` to stdout commands here were replaced. Source: the errand brief and its pull request.

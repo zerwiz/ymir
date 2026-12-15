@@ -102,11 +102,10 @@ say('journals', rows or [('none', 'no journal on disk', '')])
 # ── 3 · other consumers, by NAME (a system's own door) ───────────────────────────────────────────────
 others = []
 try:
-    out = os.popen(f'cd {root} && bash bin/vault/hodd.sh emit secrets/platform.env 2>/dev/null').read()
-    for line in out.splitlines():
-        line = line.strip().removeprefix('export ').strip("'\"")
-        if 'TELEGRAM' in line and '=' in line:
-            k, v = line.split('=', 1)
+    sys.path.insert(0, os.path.join(str(root), 'bin', 'vault'))
+    import hodd_read
+    for k, v in hodd_read.read_env().items():
+        if 'TELEGRAM' in k:
             v = v.strip().strip("'\"")
             bid = v.split(':')[0] if TOKRE.match(v) else '?'
             # THE SAME BOT IS CORRECT WHERE IT BELONGS: a key that names THIS seat's pi bot (PI_TELEGRAM…)

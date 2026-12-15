@@ -346,7 +346,7 @@ step_tree() {
   # The hoard is OUTSIDE the repo (Rule 04): this creates its layout at the
   # resolved root, never in the checkout. Idempotent.
   "$SCRIPT_DIR/../vault/hodd.sh" init >/dev/null 2>&1 || true
-  # A missing platform env makes `bin/vault/hodd.sh emit secrets/platform.env` fail on a
+  # A missing platform env makes `bin/vault/hodd.sh` fail on a
   # fresh machine; seed an empty one (0600) so the reference always resolves.
   if [ ! -f "$HOARD/secrets/platform.env" ]; then
     mkdir -p "$HOARD/secrets"

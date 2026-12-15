@@ -98,7 +98,7 @@ if [ "$CMD" = clone ]; then
   err="$(mktemp)"
   if ! git clone --quiet ${C_BRANCH:+--branch "$C_BRANCH"} "$URL" "$DEST" 2>"$err"; then
     why="$(tail -1 "$err" 2>/dev/null | cut -c1-200)"; rm -f "$err"
-    printf 'error: clone failed — %s\nhelp: the remote is %s (a private repo needs gh auth: bin/vault/hodd.sh emit secrets/platform.env)\n' "${why:-git refused}" "$URL" >&2
+    printf 'error: clone failed — %s\nhelp: the remote is %s (a private repo needs gh auth: bin/vault/hodd.sh run secrets/platform.env -- <command>)\n' "${why:-git refused}" "$URL" >&2
     rmdir "$DEST" 2>/dev/null || true
     exit 1
   fi

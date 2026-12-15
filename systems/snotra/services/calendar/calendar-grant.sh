@@ -8,7 +8,7 @@
 # THE GRANT IS THE CONNECT DOOR'S. `bin/mail/connect.sh google` writes the refresh token into the
 # vault by key and measures what it may do via the tokeninfo door; this library reads the SAME key
 # (`SNOTRA_GOOGLE_REFRESH_TOKEN`, which is `gna_connect.DEFAULT_GATE_GRANT_KEY`) through the SAME
-# vault door (`bin/vault/hodd.sh emit`). A second grant would be a second truth.
+# vault door (`bin/vault/hodd.sh`). A second grant would be a second truth.
 #
 # THE SCOPE IS NAMED, NEVER ASSUMED. Google's write scope is `calendar.events`. A grant that
 # carries only `calendar.events.readonly` can read the day and cannot make or move a meeting, and
@@ -66,8 +66,9 @@ calendar_vault_load() {
   command -v bash >/dev/null 2>&1 || { CAL_VAULT_WHY="bash is not on PATH"; return 1; }
   local door="$CAL_ROOT/bin/vault/hodd.sh"
   [ -r "$door" ] || { CAL_VAULT_WHY="the vault door is missing ($door)"; return 1; }
-  CAL_VAULT_TEXT="$(bash "$door" emit secrets/platform.env 2>/dev/null)" || {
-    CAL_VAULT_WHY="the vault did not open (bin/vault/hodd.sh emit secrets/platform.env)"; return 1; }
+  . "$CAL_ROOT/bin/vault/hodd-lib.sh"
+  hodd_text CAL_VAULT_TEXT 2>/dev/null || {
+    CAL_VAULT_WHY="the vault did not open (bin/vault/hodd.sh --out <file>)"; return 1; }
   CAL_VAULT_LOADED=1
   return 0
 }

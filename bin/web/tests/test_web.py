@@ -163,10 +163,14 @@ class NotConfigured(Base):
             web.search("q", provider="exa")
 
     def test_key_comes_from_hodd_emit(self):
-        reply = subprocess.CompletedProcess([], 0, "export OTHER=x\nexport EXA_API_KEY='from vault'\n", "")
-        with mock.patch.object(web.subprocess, "run", return_value=reply) as run:
+        def door(argv, **_):
+            # the door prints no value: it writes into the file named by --out
+            Path(argv[argv.index("--out") + 1]).write_text("export OTHER=x\nexport EXA_API_KEY='from vault'\n")
+            return subprocess.CompletedProcess(argv, 0, "", "")
+
+        with mock.patch.object(web.subprocess, "run", side_effect=door) as run:
             self.assertEqual(web.secret({}, "exa"), "from vault")
-        self.assertEqual(run.call_args[0][0][-2:], ["emit", "secrets/platform.env"])
+        self.assertEqual(run.call_args[0][0][2:4], ["emit", "secrets/platform.env"])
 
 
 class Adapters(Base):

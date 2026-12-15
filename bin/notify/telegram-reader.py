@@ -86,7 +86,9 @@ def machine_row(base: Path) -> dict:
 
 
 def secret(ref: str, key: str) -> str:
-    return run("bash", str(ROOT / "bin/vault/hodd.sh"), "get", ref, key)
+    sys.path.insert(0, str(ROOT / "bin" / "vault"))
+    import hodd_read
+    return hodd_read.read_key(key, ref).strip()
 
 
 def allowlist(base: Path) -> list[str]:

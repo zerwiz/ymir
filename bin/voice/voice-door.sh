@@ -211,8 +211,9 @@ find_engine() {
 
 head_key() {
   if [ -n "$HEAD_KEY_NAME" ]; then
-    "$ROOT/bin/vault/hodd.sh" emit secrets/platform.env 2>/dev/null \
-      | awk -F= -v k="$HEAD_KEY_NAME" '$1==k{sub(/^[^=]*=/,""); print; exit}'
+    local k
+    . "$ROOT/bin/vault/hodd-lib.sh"
+    hodd_read k "$HEAD_KEY_NAME" 2>/dev/null && printf '%s\n' "$k"
     return 0
   fi
   # the seat's own rail key: a standard pi path, never a served secret (RULES/07 default)

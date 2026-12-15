@@ -41,15 +41,9 @@ import base64, json, os, re, subprocess, sys, time, urllib.parse, urllib.request
 ROOT = os.environ["ROOT_DIR"]
 
 def vault():
-    out = subprocess.run(["bash", os.path.join(ROOT, "bin", "vault", "hodd.sh"),
-                          "emit", "secrets/platform.env"],
-                         capture_output=True, text=True).stdout
-    values = {}
-    for line in out.splitlines():
-        m = re.match(r"^export ([A-Za-z_][A-Za-z0-9_]*)=(.*)$", line)
-        if m:
-            values[m.group(1)] = m.group(2).strip("'\"")
-    return values
+    sys.path.insert(0, os.path.join(ROOT, "bin", "vault"))
+    import hodd_read
+    return hodd_read.read_env()
 
 v = vault()
 rt = v.get("SNOTRA_GOOGLE_REFRESH_TOKEN") or v.get("GOOGLE_REFRESH_TOKEN", "")

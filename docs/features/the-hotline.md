@@ -25,7 +25,8 @@ legs[5]{leg,when,what_it_reaches}:
 ```
 
 **What it refuses to do.** It will not let one `--key` speak twice inside an hour (a timer cannot
-spam you), and it collapses a source louder than eight events an hour into one line. A channel that
+spam you), and it collapses a source louder than eight events an hour into one line, said once that hour.
+The events behind it are written to the record and counted, and the next line carries the count. A channel that
 cries wolf gets muted, and a muted channel is a dead one.
 
 **The severity policy**, in one line each: `INFO` is a record only · `MEDIUM` reaches the session and
@@ -66,3 +67,4 @@ bin/notify/send.sh --flush-due                                   # post every he
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
 - **2026-11-21** — the owner road: an alert reaches an agent as a turn; one line an hour with a count; a cron row says why it failed.
+- **2026-12-15** — the collapse line is said once per source per hour, not once per event (errand sindri-garmr-s-judge-floods-the-27329e6c, after a flood of about 60 wakes).

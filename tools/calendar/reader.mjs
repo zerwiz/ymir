@@ -598,8 +598,9 @@ async function main() {
       process.stdout.write(`${JSON.stringify(probePayload(res, args.titles), null, 2)}\n`);
       process.exit(res.status === "unknown" ? EXIT_UNKNOWN : 0);
     }
-    process.stdout.write(`${JSON.stringify(res, null, 2)}\n`);
-    process.exit(res.status === "unknown" ? EXIT_UNKNOWN : 0);
+    // exit only once the set is out: exiting at once cuts a piped answer off at 64 KB
+    const code = res.status === "unknown" ? EXIT_UNKNOWN : 0;
+    process.stdout.write(`${JSON.stringify(res, null, 2)}\n`, () => process.exit(code));
   } catch (e) {
     process.stderr.write(`managandr: ${(e && e.message) || e}\n`);
     process.exit(2);

@@ -303,6 +303,16 @@ if [ "$SCOUT" -eq 1 ]; then
   KIND=scout
 fi
 
+# THE OPERATOR'S OWN PERMISSIONS (plan 394): the stop switch, and a project set read-only, on the road that does not
+# pass eindri-start too. A dry run seats nothing and is not asked.
+if [ "$DRY" -eq 0 ] && [ -f "$SCRIPT_DIR/../records/permissions.sh" ]; then
+  _pid=""; [ "$RELAUNCH" -eq 1 ] || [ -z "${POS[1]:-}" ] || _pid="$(bash "$SCRIPT_DIR/project-target.sh" resolve "${POS[1]}" 2>/dev/null | awk -F'\t' '$1=="id"{print $2}')"
+  _work=build; [ "$SCOUT" -eq 1 ] && _work=research
+  bash "$SCRIPT_DIR/../records/permissions.sh" gate spawn --project "$_pid" --work "${YMIR_WORK_MODE:-$_work}" \
+    || { echo "error: no worker is seated (bin/records/permissions.sh explain eindri)" >&2; exit 1; }
+  unset _pid _work
+fi
+
 # An explicit return address that names a place also names the sender (plan 365 R1 → the direct message).
 if [ -z "$SENDER_ARG" ] && [ -z "${YMIR_SENDER:-}" ]; then
   _rh="$(hostname -s 2>/dev/null || uname -n)"

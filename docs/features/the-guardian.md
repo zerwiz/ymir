@@ -74,6 +74,10 @@ and the newest serious findings with the reasoner that answered, if one did.
   is recorded with its rung and model.
 - It never closes anything. A finding is a report; the mend is yours.
 
+**Only news is spoken.** A finding older than `alert.speak_within_minutes` (default 15) is judged into the record and
+never spoken, so the pass that catches up after an update, a restart or a stopped judge raises no alarm. Read what
+happened meanwhile in `state/garmr/judged.jsonl`; those rows carry `"quiet": "backlog"`. Set `0` to speak everything.
+
 **The pocket.** A finding at or above `alert.phone_at` (default **HIGH**) is sent to your phone
 through **Gotify** or **ntfy** — one channel, chosen in the config, never both:
 
@@ -130,3 +134,4 @@ heartbeat is stale, restart it (`sudo systemctl restart garmr-hound.service`) an
   `journalctl -u auditd -b | grep -i suspend`. auditd **suspends logging when its partition fills and
   does not resume by itself** when space comes back. Resume it with `sudo auditctl --signal resume`
   (or `sudo kill -USR2 $(pidof auditd)`), then `sudo auditctl -s` should show it enabled.
+- **2026-12-15** — an old finding is recorded and not spoken (`alert.speak_within_minutes`), after a flood when the judge caught up on its backlog (errand sindri-garmr-s-judge-floods-the-27329e6c).

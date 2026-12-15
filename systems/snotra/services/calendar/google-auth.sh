@@ -44,7 +44,8 @@ YMIR_HOME="${YMIR_HOME:-}"; [ -n "$YMIR_HOME" ] || ymir_home_root YMIR_HOME 2>/d
 [ -n "$YMIR_HOME" ] || { echo "error: the home is unresolved" >&2; exit 1; }
 
 # The vault by reference: one door for plain and age-encrypted homes.
-VAL="$(bash "$ROOT/bin/vault/hodd.sh" emit secrets/platform.env 2>/dev/null || true)"
+. "$ROOT/bin/vault/hodd-lib.sh"
+hodd_text VAL 2>/dev/null || true
 get() { printf '%s\n' "$VAL" | sed -n "s/^export $1=//p" | head -1 | sed "s/^['\"]//; s/['\"]$//"; }
 CID="$(get GOOGLE_MCP_CLIENT_ID)"; CSEC="$(get GOOGLE_MCP_CLIENT_SECRET)"
 [ -n "$CID" ] && [ -n "$CSEC" ] || {

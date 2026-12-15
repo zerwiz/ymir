@@ -33,7 +33,7 @@ bin[22]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "apodex-smoke-test.sh","apodex-smoke-test — validate an Apodex endpoint (GGUF via llama-router).","tool","wired","keep",0,119,"unproven","own"
   "catalog.sh","catalog.sh — THE door to what this machine can serve.","tool","tested","keep",25,168,"tested","own"
   "free-models.sh","free-models.sh — the free models a harness can serve on this machine, and the one to use.","tool","wired","keep",2,74,"unproven","own"
-  "jev-doors.sh","jev-doors.sh — where the decision models answer, in one read.","tool","wired","keep",4,165,"unproven","stamped"
+  "jev-doors.sh","jev-doors.sh — where the decision models answer, in one read.","tool","wired","keep",4,166,"unproven","stamped"
   "llama-ensure.sh","llama-ensure.sh — stand a CUDA llama.cpp engine for local models, or adopt the","tool","wired","keep",3,163,"unproven","own"
   "local-model-lock.sh","local-model-lock.sh — serialize LOCAL model inference on one machine.","tool","tested","keep",10,132,"tested","forwards"
   "model-allow.sh","model-allow.sh — may an Eindri run on this model?","tool","wired","keep",9,28,"unproven","own"

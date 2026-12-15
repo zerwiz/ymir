@@ -31,7 +31,7 @@ bin/vault/hnitbjorg.sh open             # work, then
 bin/vault/hnitbjorg.sh close            # seal it
 
 # at rest — secrets referenced, never inlined
-bin/vault/hodd.sh emit secrets/platform.env
+bin/vault/hodd.sh run secrets/platform.env -- <command>
 ```
 
 ## The rule that surprises people
@@ -60,3 +60,4 @@ dashboard — because a tool that can render it can leak it.
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-14** — kvasir (secrets-door-no-print, P-0105): the secrets door prints no value; the old `emit` to stdout commands here were replaced. Source: the errand brief and its pull request.

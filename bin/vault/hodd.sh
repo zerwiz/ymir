@@ -1,14 +1,20 @@
 #!/usr/bin/env bash
-# hodd.sh — the Allfather's private hoard: path, init, ls, load, emit, get, names, tenant.
+# hodd.sh — the Allfather's private hoard: path, init, ls, load, run, emit, get, names, tenant.
 #
 #   bin/vault/hodd.sh path                 # the Hoard root
 #   bin/vault/hodd.sh init                 # create the layout
 #   bin/vault/hodd.sh ls                   # what the Hoard holds (names, not contents)
 #   bin/vault/hodd.sh load secrets/platform.env   # source a hoard env (quoted, safely)
-#   eval "$(bin/vault/hodd.sh emit secrets/platform.env)"   # set them in YOUR shell
-#   bin/vault/hodd.sh get secrets/platform.env KEY   # ONE value (multi-line safe)
+#   bin/vault/hodd.sh run secrets/platform.env [--only A,B] -- cmd…   # in the CHILD's env
+#   . bin/vault/hodd-lib.sh; hodd_load               # set them in YOUR shell
+#   bin/vault/hodd.sh emit secrets/platform.env --out FILE [--only A,B]
+#   bin/vault/hodd.sh get secrets/platform.env KEY --out FILE   # ONE value (multi-line safe)
 #   bin/vault/hodd.sh names secrets/platform.env     # the KEY names only
 #   bin/vault/hodd.sh tenant acme          # source a tenant's .env (that tenant only)
+#
+# NO VERB PRINTS A VALUE (P-0105). An agent reads what a command prints. `emit` and `get`
+# write only to a private regular file (0600) named with --out; without it they refuse,
+# whoever asks: a tty, a pipe and a capture look alike to an agent's transcript.
 #
 # The SEALED copy (`.age`) is the truth: when it exists it is decrypted and used, and a
 # plaintext left beside it is never read — a stale sibling serving 74 keys while the vault
@@ -44,7 +50,7 @@ if [ -z "${YMIR_HOME:-}" ] && command -v ymir_home_root >/dev/null 2>&1; then
   ymir_home_root YMIR_HOME
 fi
 
-VERSION="1.1.0"
+VERSION="2.0.0"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do
   [ "$PWD" = / ] && break; cd ..; done; pwd)"
@@ -53,16 +59,39 @@ ROOT="$(cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; 
 hoard_root HOARD
 
 case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  -h|--help|"") sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+  -h|--help|"") sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 ACTION="${1:-path}"; shift || true
 
 # Source a KEY=value file through the shared whole-entry parser, with proper quoting,
 # so values containing spaces — or spanning lines — survive (a plain `source` silently
 # drops those lines, and a line reader truncates a PEM block to its first line).
+# The entries of a resolved file into THIS process, by way of a 0600 file.
+source_env() {  # <file> [name,name]
+  local tmp rc
+  tmp="$(mktemp)" || return 1
+  if python3 "$SCRIPT_DIR/envfile.py" emit "$1" ${2:+--only "$2"} --out "$tmp"; then
+    # shellcheck disable=SC1090
+    . "$tmp"; rc=$?
+  else
+    rc=1
+  fi
+  rm -f "$tmp"
+  return "$rc"
+}
+
+# Refused BEFORE anything is decrypted: a value has no road to stdout.
+refuse_stdout() {
+  printf 'error: %s prints no value — an agent reads whatever a command prints\n' "$1" >&2
+  printf 'help: bin/vault/hodd.sh run <file> -- <command>   (the values go to the command)\n' >&2
+  printf 'help: . bin/vault/hodd-lib.sh; hodd_load <file>   (your own shell or a script)\n' >&2
+  printf 'help: … %s … --out <private file>\n' "$1" >&2
+  exit 2
+}
+
 load_env() {
   local f=$1
   [ -r "$f" ] || { printf 'error: not readable: %s\n' "$f" >&2; return 1; }
-  eval "$(python3 "$SCRIPT_DIR/envfile.py" emit "$f")" \
+  source_env "$f" \
     || { printf 'error: the entries of %s could not be read\n' "$f" >&2; return 1; }
   printf 'hodd[1]{action,file}:\n  "load","%s"\n' "$f"
 }
@@ -131,25 +160,50 @@ case "$ACTION" in
     resolve_secret "$f" rf || exit 1
     load_env "$rf"
     case "$rf" in "$f") ;; *) rm -f "$rf" ;; esac ;;
-  emit)
-    # Print `export KEY=value` lines (quoting-safe) for the CALLER to eval, so
-    # `eval "$(bin/vault/hodd.sh emit <file>)"` sets the vars in the invoking shell. The
-    # value is the WHOLE entry, so a multi-line secret arrives intact.
-    f="${1:-}"; [ -n "$f" ] || { printf 'error: emit needs a path under the Hoard\n' >&2; exit 2; }
+  run)
+    # The values go into the CHILD's environment and nowhere else.
+    f="${1:-}"; [ -n "$f" ] || { printf 'error: run needs <file> [--only A,B] -- <command>\n' >&2; exit 2; }
+    shift; only=""
+    if [ "${1:-}" = --only ]; then only="${2:-}"; shift 2; fi
+    [ "${1:-}" = -- ] && [ $# -ge 2 ] || { printf 'error: run needs -- <command>\n' >&2; exit 2; }
+    shift
     case "$f" in /*) ;; *) f="$HOARD/$f" ;; esac
     resolve_secret "$f" rf || exit 1
-    python3 "$SCRIPT_DIR/envfile.py" emit "$rf"
+    cmd=("$@"); plain="$f"
+    source_env "$rf" "$only"; rc=$?
+    case "$rf" in "$plain") ;; *) rm -f "$rf" ;; esac
+    [ "$rc" = 0 ] || exit "$rc"
+    exec "${cmd[@]}"
+    ;;
+  emit)
+    # `export KEY=value` lines, quoting-safe, into a 0600 file. The value is the WHOLE
+    # entry, so a multi-line secret arrives intact.
+    f="${1:-}"; [ -n "$f" ] || { printf 'error: emit needs a path under the Hoard\n' >&2; exit 2; }
+    shift; out=""; only=""
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --out) out="${2:-}"; shift; [ $# -gt 0 ] && shift ;;
+        --only) only="${2:-}"; shift; [ $# -gt 0 ] && shift ;;
+        *) refuse_stdout emit ;;
+      esac
+    done
+    [ -n "$out" ] || refuse_stdout emit
+    case "$f" in /*) ;; *) f="$HOARD/$f" ;; esac
+    resolve_secret "$f" rf || exit 1
+    python3 "$SCRIPT_DIR/envfile.py" emit "$rf" ${only:+--only "$only"} --out "$out"
     rc=$?
     case "$rf" in "$f") ;; *) rm -f "$rf" ;; esac
     exit "$rc"
     ;;
   get)
-    # ONE value, printed as it is: a token, a password, or a whole armoured block.
+    # ONE value as it is (a token, a password, a whole armoured block), into a 0600 file.
     f="${1:-}"; k="${2:-}"
-    [ -n "$f" ] && [ -n "$k" ] || { printf 'error: get needs <file> <KEY>\n' >&2; exit 2; }
+    [ -n "$f" ] && [ -n "$k" ] || { printf 'error: get needs <file> <KEY> --out <file>\n' >&2; exit 2; }
+    [ "${3:-}" = --out ] && [ -n "${4:-}" ] || refuse_stdout get
+    out="$4"
     case "$f" in /*) ;; *) f="$HOARD/$f" ;; esac
     resolve_secret "$f" rf || exit 1
-    python3 "$SCRIPT_DIR/envfile.py" get "$rf" "$k"
+    python3 "$SCRIPT_DIR/envfile.py" get "$rf" "$k" --out "$out"
     rc=$?
     case "$rf" in "$f") ;; *) rm -f "$rf" ;; esac
     exit "$rc"
@@ -169,5 +223,5 @@ case "$ACTION" in
     resolve_secret "$HOARD/tenants/$t/.env" rf || exit 1
     load_env "$rf"
     case "$rf" in "$HOARD/tenants/$t/.env") ;; *) rm -f "$rf" ;; esac ;;
-  *) printf 'error: unknown action %s\nhelp: bin/vault/hodd.sh [path|init|ls|load|emit|get|names|tenant]\n' "$ACTION" >&2; exit 2 ;;
+  *) printf 'error: unknown action %s\nhelp: bin/vault/hodd.sh [path|init|ls|load|run|emit|get|names|tenant]\n' "$ACTION" >&2; exit 2 ;;
 esac

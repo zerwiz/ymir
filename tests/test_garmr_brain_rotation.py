@@ -47,7 +47,7 @@ class JudgeFollowsRotation(unittest.TestCase):
         self.env.start()
         self.seen: list[dict] = []
 
-        def fake_judge(rows, cfg, dry_run=False, max_escalations=1, escalate_ok=True):
+        def fake_judge(rows, cfg, dry_run=False, max_escalations=1, escalate_ok=True, live=False):
             # The door, the speaker and the ladder stay shut in a test: record what was judged.
             self.seen.extend(rows)
             return [{**r, "severity": "INFO", "line": ""} for r in rows]

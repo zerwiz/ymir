@@ -94,10 +94,11 @@ project whose registry row cannot name a remote — that row needs a `git{}` blo
 | What you see | What to do |
 |---|---|
 | Unknown repo / no project | Register it in `$YMIR_HOME/hodd/identity/projects.yaml` with its `git{}` block. |
-| Auth failure | Ensure the `$YMIR_HOME/hodd/secrets/platform.env` credentials are present and valid (`bin/vault/hodd.sh emit secrets/platform.env`). |
+| Auth failure | Ensure the `$YMIR_HOME/hodd/secrets/platform.env` credentials are present and valid (`bin/vault/hodd.sh names secrets/platform.env` lists the keys). |
 | Refused: no Utgard image | `bin/forge/utgard.sh build`, or run with `--isolation off` (deliberately). |
 | A PR opened but CI red | This is Glitnir's read — the change is not ready; fix on the branch, do not merge. |
 
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-14** — kvasir (secrets-door-no-print, P-0105): the secrets door prints no value; the old `emit` to stdout commands here were replaced. Source: the errand brief and its pull request.

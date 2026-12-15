@@ -23,6 +23,7 @@ config/model-chain.json
 config/sessions.yaml
 config/trouble.env
 config/voices.yaml
+config/power-cap.yaml
 # The board doors retired 2026-12-11 (kept under docs/reference/retired/boards/). The retired pages and
 # their catalogue rows still name the old paths on purpose.
 bin/boards/plan-sync.sh

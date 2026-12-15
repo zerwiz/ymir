@@ -33,6 +33,9 @@ full, and two workers took the same task. Nothing counted Cloudroom threads, and
 | `bin/fleet/governor.sh chill` | one pass on running work: pause or resume a heavy worker (the timer runs it each minute) |
 | `bin/fleet/governor.sh chill thaw` | resume everything the governor paused |
 | `bin/fleet/governor.sh log` | the governor's last holds and pauses on this machine |
+| `bin/fleet/room.sh place` | every other machine with room, roomiest first: where a held errand goes |
+| `bin/agents/eindri-place.sh take <errand>` | the arm holder's one command: seat an errand another machine placed here |
+| `bin/agents/eindri-place.sh list` | the errands this machine placed elsewhere or took in, and where each went |
 
 ## When a machine holds new work
 
@@ -56,10 +59,37 @@ more pages a second moving to and from swap (about 1 MB a second on 4 KB pages).
 A heavy job is a build, a test suite or a model load: `governor.sh check --heavy` or `start --heavy`.
 Set a machine's own limits in its registry row: `"governor": {"temp_c": 85, "free_cores_heavy": 6}`.
 
-- `eindri-start.sh` refuses to seat a worker on a holding machine (exit 3) and names a machine with room.
+- `eindri-start.sh` does not seat a worker on a holding machine. It places the errand on another machine by itself
+  (see the next section). With `YMIR_PLACE=off` it refuses instead (exit 3) and names the machine with the most room.
 - `heavy-slot.sh` makes a heavy job wait for the machine to cool. After 15 minutes it runs anyway and says so.
 - A Cloudroom thread runs `governor.sh start` itself; the fixed core every worker reads tells it to.
 - `YMIR_GOVERNOR=off` skips the check for one command. The skip is printed and logged.
+
+## A held errand starts where there is room
+
+When this machine holds, `eindri-start.sh` places the errand on the fleet machine with the most measured room. The
+pane count and the worker count are never read.
+
+1. **The machine is chosen by room.** The score is the machine's free cores, discounted when its free memory is low
+   and when it runs near its heat line. Only machines that have room are offered (`room.sh place`).
+2. **The brief goes over the fleet road.** It is written onto that machine's state shelf (`eindri-placed/<errand>.json`)
+   with the caller's flags, the project's registry id and the original sender.
+3. **That machine's arm holder seats it.** The arm holder is handed one command through `arm-send.sh`:
+   `bash bin/agents/eindri-place.sh take <errand>`. The arm holder runs it with its own `eindri-start.sh`, inside its
+   own herdr session. A plain `eindri-start.sh` over ssh cannot seat a worker.
+4. **A refusal passes it on.** If the machine has no road, nobody holds its arm, or it holds new work itself by the
+   time its arm holder runs `take`, the errand goes to the next machine with room. A machine already tried is never
+   offered the errand again.
+5. **With no room anywhere, the errand waits.** It prints one line, exits 3, and asks no arm. Nothing retries.
+6. **Reports go back to the sender.** The original sender travels with the brief. The receiving machine records it,
+   so `reply.sh` carries the worker's answers back to the sender's own machine. The sender is also told, in one line,
+   where the errand was seated.
+
+The placing machine records where the errand went in `eindri-placed/<errand>.meta` (`machine=`, `tried=`, `state=`).
+`eindri-place.sh get <errand> machine` reads it.
+
+A project that is not in the registry has no clone on another machine, so its errand is not placed. It is refused
+as before.
 
 ## When a machine is strained, running work is paused
 
@@ -95,6 +125,8 @@ machine. You see who it will reach first, and nothing is sent until the second t
 - Stopped work in a container daemon (`docker build`) keeps running; only the worker's own processes stop.
 - An agent is a running harness process. A Cloudroom thread whose process has stopped is not counted.
 - Telling a Cloudroom thread needs `room-cli` on the machine that sends.
+- A placed errand is handed to an arm holder, not yet seated. It is seated when that holder runs `take`. An arm holder
+  that never answers leaves it handed, and the record says so.
 
 ## CHANGE LOG
 
@@ -104,3 +136,7 @@ machine. You see who it will reach first, and nothing is sent until the second t
   the errand's brief and plan 419 part 7.
 - **2026-12-14** — sindri (errand fix three fleet faults), for the operator: CPU heat is judged on the mean of the last
   60 s, not on one reading, so a turbo spike no longer holds an idle machine. Source: the problem register.
+- **2026-12-14** — Hávi (errand fleet-placement), for the operator: a held errand is placed on the machine with the
+  most measured room through its arm holder, passed on when a machine refuses, and waits in one line when the whole
+  fleet holds; the new commands are added to the table. Source: the Allfather through Rödd, 2026-12-14, and plan 419
+  part 7.

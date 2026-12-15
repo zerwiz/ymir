@@ -51,8 +51,8 @@ emit_token() {  # <machine> -> the token on stdout, or nothing (the caller owns 
   local ref tok
   ref="$(registry_field "$1" telegram.token_ref)"
   [ -n "$ref" ] || return 1
-  tok="$(bash "$ROOT/bin/vault/hodd.sh" emit "$ref" 2>/dev/null | sed -n 's/^export TELEGRAM_BOT_TOKEN=//p' | head -1)"
-  tok="${tok#\'}"; tok="${tok%\'}"
+  . "$ROOT/bin/vault/hodd-lib.sh"
+  hodd_read tok TELEGRAM_BOT_TOKEN "$ref" 2>/dev/null
   [ -n "$tok" ] || return 1
   printf '%s' "$tok"
 }

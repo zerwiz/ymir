@@ -14,7 +14,7 @@
 #   · the board lists every machine's room and every claim with its progress
 #   · tell-all lists every herdr pane and Cloudroom thread, hands a machine whose panes cannot be listed to its
 #     arm holder, and names a machine that did not answer — nothing is dropped silently
-#   · eindri-start refuses to seat on a machine the governor holds, and seats nothing
+#   · with placing off (YMIR_PLACE=off), eindri-start refuses to seat on a machine the governor holds, and seats nothing
 #
 # Exit: 0 every case held · 1 a case failed.
 set -u
@@ -25,7 +25,7 @@ trap 'rm -rf "$TMP"' EXIT
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.org GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.org
 export HOME_SYNC_TRIES=2 XDG_RUNTIME_DIR="$TMP/run" YMIR_ROOM_HOST=alpha
 export XDG_STATE_HOME="$TMP/state" ROOM_HEAT_GAP_S=0
-unset ROOM_THREAD_ID HERDR_PANE_ID YMIR_GOVERNOR YMIR_SEAT
+unset ROOM_THREAD_ID HERDR_PANE_ID YMIR_GOVERNOR YMIR_SEAT YMIR_PLACE
 mkdir -p "$XDG_RUNTIME_DIR"
 
 pass=0; fail=0
@@ -367,7 +367,9 @@ out="$(TELL_ALL_PANES_FIXTURE="$TMP/panes.json" YMIR_ROOM_FIXTURE="$TMP/full.jso
 out="$(TELL_ALL_PANES_FIXTURE="$TMP/panes.json" YMIR_ROOM_FIXTURE="$TMP/full.json" bash "$ROOT/bin/fleet/tell-all.sh" --dry-run --machine nowhere report 2>&1)"; rc=$?
 [ "$rc" = 2 ] && ok "a machine outside the fleet is refused by name" || bad "unknown machine" "$rc $out"
 
-# ── 6. eindri-start refuses on a held machine ────────────────────────────────
+# ── 6. eindri-start refuses on a held machine when placing is off ─────────────
+# (placing a held errand elsewhere is bin/fleet/tests/test_fleet_placement.sh; here no arm is ever asked.)
+# gamma, not beta: the same free cores, but cooler and with more memory free (room.py score()).
 proj="$TMP/proj"; git init -q "$proj"; git -C "$proj" commit -q --allow-empty -m init
 # This case runs the REAL eindri-start. Stand-ins for the seat tools come first on PATH, so a governor that fails to
 # refuse can never seat a real worker (it did: three of them, on a machine at its limit; P-0114).
@@ -376,10 +378,10 @@ for tool in herdr hdr tmux; do
   printf '#!/bin/sh\necho "%s $*" >>"%s"\nexit 1\n' "$tool" "$TMP/seat-calls" >"$TMP/noseat/$tool"; chmod +x "$TMP/noseat/$tool"
 done
 PATH="$TMP/noseat:$PATH"; unset HDR
-out="$(cd "$proj" && YMIR_ROOM_FIXTURE="$TMP/hot.json" YMIR_CLAIMS=off YMIR_ENGINE=off timeout 60 \
+out="$(cd "$proj" && YMIR_PLACE=off YMIR_ROOM_FIXTURE="$TMP/hot.json" YMIR_CLAIMS=off YMIR_ENGINE=off timeout 60 \
        bash "$ROOT/bin/agents/eindri-start.sh" "write the file and stop" --kind pi --pane 2>&1)"; rc=$?
-if [ "$rc" = 3 ] && case "$out" in *"holds new workers"*"elsewhere,beta"*|*"elsewhere,beta"*"holds new workers"*) true ;; *) false ;; esac; then
-  ok "eindri-start refuses to seat on a held machine and names one with room"
+if [ "$rc" = 3 ] && case "$out" in *"holds new workers"*"elsewhere,gamma"*|*"elsewhere,gamma"*"holds new workers"*) true ;; *) false ;; esac; then
+  ok "eindri-start refuses to seat on a held machine and names the roomiest"
 else bad "eindri-start on a held machine" "$rc $(printf '%s' "$out" | tail -5)"; fi
 # with the governor off, the seat attempt must land on the stand-ins and nowhere else
 : >"$TMP/seat-calls"

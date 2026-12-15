@@ -15,9 +15,9 @@ bin/vault/hodd.sh ls                                     # what it holds (names,
 bin/vault/hodd.sh init                                   # create the layout
 
 # set an env file's vars in YOUR shell (quoting-safe):
-eval "$(bin/vault/hodd.sh emit secrets/platform.env)"
+. bin/vault/hodd-lib.sh; hodd_load secrets/platform.env
 # a tenant's env (into that tenant's work only):
-eval "$(bin/vault/hodd.sh emit tenants/<tenant>/.env)"   # or: bin/vault/hodd.sh tenant <tenant>
+. bin/vault/hodd-lib.sh; hodd_load tenants/<tenant>/.env   # or: bin/vault/hodd.sh tenant <tenant>
 ```
 `YMIR_HOARD` overrides the location.
 
@@ -62,3 +62,4 @@ Force-push rewrites the remote — any other clone must be re-cloned.
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-14** — kvasir (secrets-door-no-print, P-0105): the secrets door prints no value; the old `emit` to stdout commands here were replaced. Source: the errand brief and its pull request.

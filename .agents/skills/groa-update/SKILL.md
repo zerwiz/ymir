@@ -104,7 +104,7 @@ npm_renewal[6]{step,how,why}:
   "1 choose the number","fetch the registry's latest FIRST (curl …/@zerwiz%2fymir, not memory) and bump one above it","the registry can be AHEAD of main when a publish went out from a branch — main said 0.1.18 while npm served 0.1.25"
   "2 land the bump by PR","branch → commit → gh pr create → merge; never push main (branch-guard refuses)","the delivery gate: a change leaves by PR, and the Allfather's approval is the merge"
   "3 publish","bin/forge/npm/npm-publish.sh — it opens the vault's door for the token","the token is in hodd/secrets/platform.env.age, never in ~/.npmrc (that one has been stale before)"
-  "4 if it says the token is absent","the DOOR is broken, not the key: with `age` present, age -d -i hodd/secrets/age.key hodd/secrets/platform.env.age | sed -n 's/^NPM_TOKEN=//p'","bin/vault/hodd.sh emit currently returns empty for both spellings; the vault is fine, the emit path is not — mend it"
+  "4 if it says the token is absent","ask the door by NAME, never by value","bin/vault/hodd.sh names secrets/platform.env lists the keys; if NPM_TOKEN is there the door is at fault: mend it, and never decrypt the vault to the terminal to look"
   "5 verify","fetch the VERSION document (…/@zerwiz/ymir/<version>) — it answers before the packument does","the registry lags for minutes; the packument can 404 while the version and tarball already resolve"
   "6 the four apps ride along","their pins move in the same release (hlidskjalf · odrerir · sessrumnir · smidja-factory)","the distro depends on them; a pin left behind keeps shipping the old app to every user"
 ```
@@ -203,3 +203,4 @@ law; Rule 07's reason applied to topology).
   `bin/agents/groa-verdict-lib.sh`; the how-to is `docs/features/an-update-finishes-the-installs.md`.
 - **2026-12-12** — Eindri `wave1-1-8-groa-reason`: the run step says Gróa now names a held target and the reason for
   any exit but 0, so an agent reports the reason (plan 350-a, build queue 1.8).
+- **2026-12-14** — kvasir (secrets-door-no-print, P-0105): the secrets door prints no value; the old `emit` to stdout commands here were replaced. Source: the errand brief and its pull request.

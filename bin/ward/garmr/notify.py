@@ -69,14 +69,12 @@ def _secret(ref: str) -> str:
     if value:
         return value
     # Secrets by reference (Rule 07): ask the vault, never a file in the tree.
-    script = os.path.join(common.repo_root(), "bin", "vault", "hodd.sh")
-    if os.path.isfile(script):
+    folder = os.path.join(common.repo_root(), "bin", "vault")
+    if os.path.isfile(os.path.join(folder, "hodd.sh")):
         try:
-            out = subprocess.run(["bash", script, "emit", "secrets/platform.env"],
-                                 capture_output=True, text=True, timeout=20).stdout
-            match = re.search(rf"^export {re.escape(ref)}=['\"]?([^'\"\n]+)", out, re.M)
-            if match:
-                return match.group(1)
+            sys.path.insert(0, folder)
+            import hodd_read
+            return hodd_read.read_key(ref, door=os.path.join(folder, "hodd.sh"), timeout=20).split("\n")[0]
         except Exception:
             pass
     return ""

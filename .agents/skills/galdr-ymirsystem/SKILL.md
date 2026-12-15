@@ -195,7 +195,7 @@ acceptance[7]{id,gate}:
 
 All private material lives in `hodd/` (secrets · docs · tenants · identity),
 untracked but for its guard and README. Read secrets by path with
-`bin/vault/hodd.sh emit <file>` (`YMIR_HOARD`), never inline a value. When a governed
+`bin/vault/hodd.sh run <file> -- <command>` (`YMIR_HOARD`), never inline or print a value. When a governed
 path needs a secret, resolve it through Hodd. Law: `RULES/04-hoard.md`.
 
 Building or changing a **Pi extension** — its home, its file layout, its
@@ -213,3 +213,4 @@ updates/migrations · secrets/Hodd), indexed by the `ymir` skill asset
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
 - **2026-12-10** — the `galdr` figure card is retired into an alias of Sindri; this skill keeps its name and content.
+- **2026-12-14** — kvasir (secrets-door-no-print, P-0105): the secrets door prints no value; the old `emit` to stdout commands here were replaced. Source: the errand brief and its pull request.

@@ -1653,12 +1653,11 @@ async def _execute(name, arguments):
             raise ValueError("response must be accepted, declined or tentative")
         if not want:
             raise ValueError("calendar_respond needs the event")
-        env = _run([_door("vault/hodd.sh"), "emit", "secrets/platform.env"], timeout=20)[1]
+        sys.path.insert(0, os.path.dirname(_door("vault/hodd_read.py")))
+        import hodd_read
+        found = hodd_read.read_env(door=_door("vault/hodd.sh"), timeout=20)
         def key(k):
-            for line in env.splitlines():
-                if line.startswith(k + "=") or line.startswith("export " + k + "="):
-                    return line.split("=", 1)[1].strip().strip('"\'')
-            return ""
+            return found.get(k, "")
         # The ONE grant the connect door writes carries calendar.events; the older calendar-only
         # grant is still read when it is the only one in this home (plan 375).
         cid, csec = key("GOOGLE_MCP_CLIENT_ID"), key("GOOGLE_MCP_CLIENT_SECRET")
@@ -2880,8 +2879,10 @@ async def _tool_hear_from_arm(args):
         count = 20
     asked = _asked()
     host = str(args.get("host") or "").strip().lower()
-    hosts = [host] if host else [h for h, at in asked.items() if time.time() - at < 86400] or [""]
     unheard = _unheard()
+    # every machine asked in the last day, and every one the wake found a line on (bin/voice/rodd_wake.py)
+    hosts = [host] if host else sorted({h for table in (asked, unheard) for h, at in table.items()
+                                        if time.time() - at < 86400}) or [""]
     said, silent = [], []
     for h in hosts:
         name = _arm_host(h)

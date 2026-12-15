@@ -83,12 +83,9 @@ QUESTIONS = {
 
 key = ""
 try:
-    env = subprocess.run(["bash", os.path.join(root, "bin/vault/hodd.sh"), "emit", "secrets/platform.env"],
-                         capture_output=True, text=True, timeout=20).stdout
-    for line in env.splitlines():
-        if line.startswith("export LLAMA_SWAP_API_KEY="):
-            key = line.split("=", 1)[1].strip().strip('"').strip("'")
-            break
+    sys.path.insert(0, os.path.join(root, "bin", "vault"))
+    import hodd_read
+    key = hodd_read.read_key("LLAMA_SWAP_API_KEY", timeout=20)
 except Exception:
     pass
 
