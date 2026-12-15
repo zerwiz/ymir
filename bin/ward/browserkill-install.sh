@@ -3,6 +3,7 @@
 #
 #   sudo bin/ward/browserkill-install.sh            install and (re)start
 #   bin/ward/browserkill-install.sh --check         what is seated, and whether it matches the repo
+#   bin/ward/browserkill-install.sh --self-test [probe]   load the probe with this kernel's field names
 #
 # Seats /etc/ymir/browserkill.bt (the probe), writes browserkill-trace.service (the tracer) and adds
 # browserkill-note.service, which pipes the tracer's journal through browserkill-note.sh.
@@ -13,14 +14,50 @@ set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BT=/etc/ymir/browserkill.bt; UNIT=/etc/systemd/system/browserkill-note.service
 TRACE_UNIT=/etc/systemd/system/browserkill-trace.service
+# self_test <probe> — load the probe against this kernel (plan 444, P-0085): a kernel that renames
+# a field makes `bpftrace` refuse the whole script, and that is found HERE, before it is seated,
+# not in a unit that stays failed until someone reads its journal.
+self_test() {
+  local probe="$1" out rc
+  command -v bpftrace >/dev/null 2>&1 || { printf 'bpftrace is not installed'; return 1; }
+  if command -v timeout >/dev/null 2>&1; then
+    out="$(timeout 30 bpftrace -q "$probe" -c /bin/true 2>&1)"; rc=$?
+  else
+    out="$(bpftrace -q "$probe" -c /bin/true 2>&1)"; rc=$?
+  fi
+  if [ "$rc" != 0 ] || printf '%s' "$out" | grep -qiE 'ERROR:|Struct/union|does not contain a field|syntax error|Cannot resolve'; then
+    printf '%s' "$out" | tail -3
+    return 1
+  fi
+  return 0
+}
+if [ "${1-}" = "--self-test" ]; then
+  _p="${2:-$HERE/browserkill.bt}"
+  if _msg="$(self_test "$_p")"; then
+    echo "self-test: ok — $_p loads with this kernel's field names"
+    exit 0
+  fi
+  echo "self-test: FAIL — $_p did not load: $_msg" >&2
+  exit 1
+fi
 if [ "${1-}" = --check ]; then
-  cmp -s "$HERE/browserkill.bt" "$BT" && echo "probe: current" || echo "probe: STALE or absent — run: sudo $0"
-  grep -qs '^RuntimeMaxSec=' "$TRACE_UNIT" && echo "trace unit: current" || echo "trace unit: STALE or absent — run: sudo $0"
-  [ -f "$UNIT" ] && echo "note unit: seated" || echo "note unit: absent — run: sudo $0"
-  exit 0
+  rc=0
+  cmp -s "$HERE/browserkill.bt" "$BT" && echo "probe: current" || { echo "probe: STALE or absent — run: sudo $0"; rc=1; }
+  if _cmsg="$(self_test "$BT")"; then echo "probe self-test: ok"
+  else echo "probe self-test: FAILS — $_cmsg"; rc=1; fi
+  grep -qs '^RuntimeMaxSec=' "$TRACE_UNIT" && echo "trace unit: current" || { echo "trace unit: STALE or absent — run: sudo $0"; rc=1; }
+  [ -f "$UNIT" ] && echo "note unit: seated" || { echo "note unit: absent — run: sudo $0"; rc=1; }
+  exit "$rc"
 fi
 [ "$(id -u)" = 0 ] || { echo "error: needs root — run: sudo $0" >&2; exit 1; }
 command -v bpftrace >/dev/null 2>&1 || { echo "error: bpftrace is not installed" >&2; exit 1; }
+# The probe must load on THIS kernel before a single installed file is touched.
+if _st="$(self_test "$HERE/browserkill.bt")"; then
+  echo "self-test: ok — the probe loads on this kernel"
+else
+  echo "error: browserkill probe self-test failed — nothing was installed: $_st" >&2
+  exit 1
+fi
 install -d /etc/ymir
 [ -f "$BT" ] && cp -p "$BT" "$BT.bak-$(date +%Y%m%d%H%M%S)"
 install -m 0644 "$HERE/browserkill.bt" "$BT"

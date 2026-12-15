@@ -22,8 +22,8 @@
 # and, on an apply, ONE closing verdict (plan 278):
 #   groa-update: whole — every surface answers
 #   groa-update: NOT whole — owed: <surface> (<risk>), …; steps stopped at their limit: …
-# Exit: 0 whole · 1 the seat could not be seated (or the gateway did not answer) · 4 updated, but
-# surfaces are owed or a step stopped at its limit · 2 usage.
+# Exit: 0 whole (or every mend ran and any remaining owed surface was reported) · 1 the seat could
+# not be seated (or the gateway did not answer) · 4 a mend failed or a step stopped at its limit · 2 usage.
 # The end is always named (plan 350-a): `groa-update: held — not renewed: …` when a home or the pin was left where it
 # stood, and on any exit but 0 a last line `groa-update: exit N — <why>`.
 set -u
@@ -461,7 +461,7 @@ fi
 # "it needs to finish the installs"). Only a surface config/surfaces.yaml calls `safe` is mended
 # unattended; an `ask` surface (a download, root, a change to what the user runs) and a `never` surface
 # are named as OWED with the exact command. The closing line below carries the verdict.
-EIR_OWED=""
+EIR_OWED=""; EIR_FAILED=""
 if [ -x "$SCRIPT_DIR/eir-doctor.sh" ]; then
   if eir_out="$(gstep eir 240 "$SCRIPT_DIR/eir-doctor.sh" check 2>&1)"; then
     printf 'eir: check clean\n'
@@ -469,6 +469,7 @@ if [ -x "$SCRIPT_DIR/eir-doctor.sh" ]; then
     eir_broken="$(printf '%s' "$eir_out" | sed -n '2s/.*,\([0-9][0-9]*\)$/\1/p')"
     printf 'eir: %s surface(s) broken — mending the safe ones\n' "${eir_broken:-?}"
     mend_out="$(gstep eir-mend 420 "$SCRIPT_DIR/eir-doctor.sh" fix --safe 2>&1)" || true
+    EIR_FAILED="$(printf '%s\n' "$mend_out" | sed -n 's/^eir: could not mend \([A-Za-z0-9_]*\) .*/\1/p' | paste -sd' ' -)"
     printf '%s\n' "$mend_out" | grep -E '^eir: (mended|could not mend)' | sed 's/^/  /'
     if eir_out="$(gstep eir-recheck 240 "$SCRIPT_DIR/eir-doctor.sh" check 2>&1)"; then
       printf 'eir: check clean after mending\n'
@@ -612,10 +613,10 @@ GROA_ROLE="$(timeout 10 "$SCRIPT_DIR/../fleet/role.sh" resolve 2>/dev/null | hea
 GROA_COMMIT="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null)"
 export GROA_ROLE GROA_COMMIT
 printf '\n'
-verdict="$(groa_verdict "$EIR_OWED" "$GSTEP_STOPPED" "$(groa_accepted "${YMIR_HOME:-}/config/owed-accepted.txt")")"
+verdict="$(groa_verdict "$EIR_OWED" "$GSTEP_STOPPED" "$(groa_accepted "${YMIR_HOME:-}/config/owed-accepted.txt")" "$EIR_FAILED")"
 verdict_rc=$?
 printf '%s\n' "$verdict"
-if [ "$verdict_rc" != 0 ]; then
+if [ -n "$EIR_OWED$GSTEP_STOPPED$EIR_FAILED" ]; then
   # One dated report per NEW owed set, in the home: the brief for the one smith (plan 275, phase B).
   report="$(groa_fault_report "${_hoard:-}/state/groa/faults" "$EIR_OWED" "$GSTEP_STOPPED")"
   [ -n "$report" ] && printf 'groa-update: the fault report — %s\n' "$report"

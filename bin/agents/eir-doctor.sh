@@ -8,6 +8,7 @@
 #
 # Usage:
 #   eir-doctor.sh [check]                  # diagnose every surface, aggregate TOON
+#   eir-doctor.sh check --contract         # also fail an owed surface with no mend, decision or declared_off
 #   eir-doctor.sh fix [surface…]           # mend the broken (or only the named), then re-check
 #   eir-doctor.sh fix --safe [surface…]    # mend only what config/surfaces.yaml calls `safe`; list the
 #                                          # rest as OWED with the exact command (Gróa runs this one)
@@ -49,6 +50,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR" && while [ ! -e "$PWD/.pi" ] || [ ! -d "$PWD/RULES" ]; do
   [ "$PWD" = / ] && break; cd ..; done; pwd)"
 STATE="${BROKK_STATE_OVERRIDE:-$YMIR_HOME/state}"
+# The decisions ledger and the owed-age markers live in the shared home state (never a seat's private
+# scratch state), so a debt's age survives a new session and the operator sees one ledger (plan 444).
+if [ -n "${YMIR_STATE_DIR:-}" ]; then LEDGER_STATE="$YMIR_STATE_DIR"
+elif [ -n "${YMIR_HOME:-}" ]; then LEDGER_STATE="$YMIR_HOME/state"
+else LEDGER_STATE="$STATE"; fi
 
 # The cloth: colour and marks for the human reading this report; the TOON rows on
 # stdout stay the data (bin/desktop/ymir-style.sh).
@@ -68,17 +74,26 @@ app_dir sessrumnir APP_SESSRUMNIR || APP_SESSRUMNIR=""
 
 case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;; -h|--help|"") sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 ACTION="${1:-check}"; shift || true
-# `fix` takes --safe and surface names (plan 278); `check` takes none.
-FIX_SAFE=0; FIX_ONLY=""
-[ "$ACTION" = fix ] || set --   # a check judges every surface; extra words are ignored as before
-while [ $# -gt 0 ]; do
-  case "$1" in
-    --safe) FIX_SAFE=1 ;;
-    -*)     printf 'error: unknown flag %s\nhelp: bin/agents/eir-doctor.sh fix [--safe] [surface…]\n' "$1" >&2; exit 2 ;;
-    *)      FIX_ONLY="$FIX_ONLY $1" ;;
-  esac
-  shift
-done
+# `fix` takes --safe and surface names (plan 278); `check` takes --contract (plan 444).
+FIX_SAFE=0; FIX_ONLY=""; CONTRACT=0
+if [ "$ACTION" = fix ]; then
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --safe) FIX_SAFE=1 ;;
+      -*)     printf 'error: unknown flag %s\nhelp: bin/agents/eir-doctor.sh fix [--safe] [surface…]\n' "$1" >&2; exit 2 ;;
+      *)      FIX_ONLY="$FIX_ONLY $1" ;;
+    esac
+    shift
+  done
+else
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --contract) CONTRACT=1 ;;
+      -*)         printf 'error: unknown flag %s\nhelp: bin/agents/eir-doctor.sh check [--contract]\n' "$1" >&2; exit 2 ;;
+    esac
+    shift
+  done
+fi
 
 have() { command -v "$1" >/dev/null 2>&1; }
 # A bounded call: exit 124 when the bound is hit. A layer with no `timeout` runs the call unbounded (RULES/05).
@@ -168,25 +183,48 @@ surface_detail_skip() {
 }
 
 # Each surface: `s_<name>` = healthy? (exit 0), `f_<name>` = the repair.
-SURFACES=(floors seatpaths hooks renewal packaging herdr a2abridge agentroad hermes snotra voice council sessrumnir bilskirnir apps hnoss shells graphics well memory mail unitdrift mcp browser huginn harness pidoor pirun claudehooks opencode arm armpin runtimepin roddhelm lock gates gatepack migrations hoard autoboot vault vaultkeys ward seats seatreap models nornir headset containers projects tea)
+SURFACES=(floors seatpaths hooks renewal housewatch packaging herdr a2abridge agentroad hermes snotra voice council sessrumnir bilskirnir apps hnoss shells graphics well memory mail unitdrift mcp browser huginn harness pidoor pirun claudehooks opencode arm armpin runtimepin roddhelm lock gates gatepack migrations hoard autoboot vault vaultkeys ward seats seatreap models nornir headset containers projects tea)
 
 # ── the register (plan 278): config/surfaces.yaml names the surfaces, their roles and their risk class ──
 # The array above is the FALLBACK, kept until every seat carries the register. Without the register every
 # mend is `ask`, so an update can never mend more than it should because a file was missing.
-declare -A SURF_RISK=() SURF_ROLES=() SURF_WHY=()
+declare -A SURF_RISK=() SURF_ROLES=() SURF_WHY=() SURF_NEEDS=()
 SURF_REGISTER="${YMIR_EIR_REGISTER:-$ROOT/config/surfaces.yaml}"
 SURF_SOURCE="fallback"
 if _rows="$(python3 -I "$SCRIPT_DIR/surfaces.py" "$SURF_REGISTER" 2>/dev/null)" && [ -n "$_rows" ]; then
   _list=()
-  while IFS=$'\t' read -r _n _r _ro _w; do
+  while IFS=$'\t' read -r _n _r _ro _w _need; do
     [ -n "$_n" ] || continue
-    _list+=("$_n"); SURF_RISK[$_n]="$_r"; SURF_ROLES[$_n]="$_ro"; SURF_WHY[$_n]="$_w"
+    _list+=("$_n"); SURF_RISK[$_n]="$_r"; SURF_ROLES[$_n]="$_ro"; SURF_WHY[$_n]="$_w"; SURF_NEEDS[$_n]="${_need:-}"
   done <<<"$_rows"
   SURFACES=("${_list[@]}"); SURF_SOURCE="register"
-  unset _list _n _r _ro _w
+  unset _list _n _r _ro _w _need
 fi
 unset _rows
 surface_risk() { printf '%s' "${SURF_RISK[$1]:-ask}"; }
+surface_needs() { printf '%s' "${SURF_NEEDS[$1]:-}"; }
+# needs_missing <surface> — 0 when a declared package need is not on this seat (plan 444).
+needs_missing() {
+  local n pkg; n="$(surface_needs "$1")"
+  [ -n "$n" ] || return 1
+  case "$n" in
+    npm:*)
+      pkg="${n#npm:}"
+      command -v "$pkg" >/dev/null 2>&1 && return 1
+      command -v npm >/dev/null 2>&1 && [ -x "$(npm prefix -g 2>/dev/null)/bin/${pkg##*/}" ] && return 1
+      return 0 ;;
+    *) return 1 ;;
+  esac
+}
+# needs_installer <surface> — the installer door a human (or a named mend) runs for a package need.
+needs_installer() {
+  local n pkg; n="$(surface_needs "$1")"
+  case "$n" in
+    npm:open-design-mcp) printf '%s' "$SCRIPT_DIR/../pi/hnoss-ensure.sh ensure --install" ;;
+    npm:*) pkg="${n#npm:}"; printf 'npm i -g %s' "$pkg" ;;
+    *) printf 'bin/agents/eir-doctor.sh fix %s' "$1" ;;
+  esac
+}
 # Test seam: extra surfaces defined by a test, honoured only under YMIR_EIR_TEST=1 (never in a real run).
 if [ "${YMIR_EIR_TEST:-}" = 1 ] && [ -n "${YMIR_EIR_TEST_SURFACES:-}" ] && [ -r "$YMIR_EIR_TEST_SURFACES" ]; then
   # shellcheck source=/dev/null
@@ -883,6 +921,25 @@ nornir_detail() { bash "$SCRIPT_DIR/../time/nornir-status.sh" 2>/dev/null | awk 
 s_renewal() { [ -x "$SCRIPT_DIR/groa-agent/renewal-check.sh" ] && "$SCRIPT_DIR/groa-agent/renewal-check.sh" >/dev/null 2>&1; }
 renewal_detail() { "$SCRIPT_DIR/groa-agent/renewal-check.sh" --detail 2>/dev/null || true; }
 f_renewal() { [ -x "$SCRIPT_DIR/groa-agent/seat.sh" ] && bash "$SCRIPT_DIR/groa-agent/seat.sh" --quiet >/dev/null 2>&1; s_renewal; }
+# Housewatch — the guardian's timer seated from the unit register (plan 444, P-0046). A host
+# with no user service manager owes no unit (a clean pass, RULES/05/25).
+s_housewatch() {
+  command -v systemctl >/dev/null 2>&1 || return 0
+  systemctl --user is-enabled --quiet housewatch.timer 2>/dev/null || return 1
+  systemctl --user is-active --quiet housewatch.timer 2>/dev/null || return 1
+}
+f_housewatch() {
+  command -v systemctl >/dev/null 2>&1 || return 0
+  "$SCRIPT_DIR/../engine/units.sh" write housewatch >/dev/null 2>&1 \
+    && systemctl --user enable --now housewatch.timer >/dev/null 2>&1 && s_housewatch
+}
+housewatch_detail() {
+  command -v systemctl >/dev/null 2>&1 || { printf 'no systemd user manager on this seat'; return 0; }
+  local en ac
+  en="$(systemctl --user is-enabled housewatch.timer 2>/dev/null || true)"
+  ac="$(systemctl --user is-active housewatch.timer 2>/dev/null || true)"
+  printf 'housewatch.timer %s/%s — bin/engine/units.sh write housewatch' "${en:-not-found}" "${ac:-inactive}"
+}
 f_claudehooks() { [ -x "$SCRIPT_DIR/../seat/harness-extensions-install.sh" ] && bounded "$CLAUDE_HOOKS_BOUND" "$SCRIPT_DIR/../seat/harness-extensions-install.sh" --only claude >/dev/null 2>&1 && s_claudehooks; }
 # OpenCode launch shape (plan 262): OpenCode v2's interactive TUI takes --prompt and --auto but not --model,
 # and a release that drops either flag kills every OpenCode worker in its pane. The surface reads
@@ -1268,6 +1325,7 @@ detail() { # <name> -> the command that prints one short fact
     pirun) printf '%s\n' pirun_detail ;;
     claudehooks) printf '%s\n' claudehooks_detail ;;
     renewal)   printf '%s\n' renewal_detail ;;
+    housewatch)printf '%s\n' housewatch_detail ;;
     nornir)    printf '%s\n' nornir_detail ;;
     headset)   printf '%s\n' "$SCRIPT_DIR/../voice/headset.sh check 2>&1 | head -2 | paste -sd';' -" ;;
     opencode)  printf '%s\n' "command -v opencode >/dev/null 2>&1 && $SCRIPT_DIR/../seat/opencode-launcher.sh check 2>&1 | sed -n '2p' | sed -E 's/^ *\"[a-z]+\",//; s/\"//g' || echo 'no opencode on this host'" ;;
@@ -1295,6 +1353,7 @@ ok_text() {
   case "$1" in
     voice)   printf 'the voice engines and the face answer' ;;
     hnoss)   printf 'the design door is seated' ;;
+    housewatch) printf 'housewatch timer is enabled and active' ;;
     snotra)  printf 'the meeting ear has an engine' ;;
     council) printf 'the council roster stands' ;;
     vault)   printf 'the vault tooling stands (a sealed vault is healthy)' ;;
@@ -1312,7 +1371,10 @@ ok_text() {
 broken=0
 unconfigured=0
 OWED=""   # surface<TAB>risk, one per line: broken, and not mended by this run
+CONTRACT_ROWS=""   # surface<TAB>risk<TAB>mend_ready<TAB>owed_since<TAB>action (plan 444)
 MENDED=""; FAILED=""   # for the ledger (plan 356): what this run mended and what it could not
+_eir_now() { if [ -n "${EIR_NOW:-}" ]; then printf '%s\n' "$EIR_NOW"; else date -u '+%Y-%m-%dT%H:%M:%SZ'; fi; }
+MACHINE="${YMIR_EIR_MACHINE:-${YMIR_HOST:-$(hostname -s 2>/dev/null | tr 'A-Z' 'a-z')}}"
 if [ "$ACTION" = "fix" ]; then
   for s in "${SURFACES[@]}"; do
     if [ -n "$FIX_ONLY" ]; then case " $FIX_ONLY " in *" $s "*) ;; *) continue ;; esac; fi
@@ -1325,6 +1387,19 @@ if [ "$ACTION" = "fix" ]; then
     if [ "$risk" = never ] || { [ "$FIX_SAFE" = 1 ] && [ "$risk" != safe ]; }; then
       printf 'eir: owed %s (%s) — bin/agents/eir-doctor.sh fix %s\n' "$s" "$risk" "$s"
       continue
+    fi
+    # A package need (`needs: npm:…`) is never installed by the safe mend (plan 444): the installer door
+    # does it when asked by name, and the safe road names it and leaves the surface owed.
+    if needs_missing "$s"; then
+      if [ "$FIX_SAFE" = 1 ]; then
+        printf 'eir: owed %s (needs %s) — %s\n' "$s" "$(surface_needs "$s")" "$(needs_installer "$s")"
+        continue
+      fi
+      if ! eval "$(needs_installer "$s")" >/dev/null 2>&1; then
+        printf 'eir: could not mend %s (needs %s) — %s\n' "$s" "$(surface_needs "$s")" "$(needs_installer "$s")" >&2
+        FAILED="$FAILED $s"
+        continue
+      fi
     fi
     if declare -F "f_$s" >/dev/null && "f_$s" >/dev/null 2>&1 && "s_$s" >/dev/null 2>&1; then
       printf 'eir: mended %s\n' "$s"
@@ -1371,11 +1446,25 @@ for s in "${SURFACES[@]}"; do
   [ -n "${d_override:-}" ] && { d="$d_override"; d_override=""; }
   # A broken row ALWAYS carries a reason and the command (plan 278, problem 10): `voice` and `hnoss`
   # printed an empty detail, which told the operator nothing.
+  _marker="$LEDGER_STATE/eir/owed-since/$s"
   if [ "$state" = broken ]; then
     [ -n "$d" ] || d="the check gave no reason — bin/agents/eir-doctor.sh fix $s"
     d="$(printf '%s' "$d" | tr -d '"')"
     OWED="${OWED}${s}	$(surface_risk "$s")
 "
+    if [ ! -f "$_marker" ]; then mkdir -p "$(dirname "$_marker")" 2>/dev/null; _eir_now >"$_marker" 2>/dev/null || true; fi
+    _risk="$(surface_risk "$s")"
+    _mr=0
+    if [ "$_risk" = safe ] && declare -F "f_$s" >/dev/null && ! needs_missing "$s"; then _mr=1; fi
+    if needs_missing "$s"; then _action="$(needs_installer "$s")"
+    elif [ "$_risk" = ask ]; then _action="bin/agents/eir-doctor.sh fix $s"
+    elif [ "$_risk" = never ]; then _action="report only — read its row in bin/agents/eir-doctor.sh check"
+    else _action="bin/agents/eir-doctor.sh fix $s"; fi
+    _since="$(cat "$_marker" 2>/dev/null || true)"
+    CONTRACT_ROWS="${CONTRACT_ROWS}${s}	${_risk}	${_mr}	${_since}	${_action}
+"
+  else
+    rm -f "$_marker" 2>/dev/null || true
   fi
   rows="${rows}  \"${s}\",\"${state}\",\"${d}\"\n"
   count=$((count+1))
@@ -1410,6 +1499,16 @@ if [ "$broken" != 0 ] || [ "$unconfigured" != 0 ]; then
   printf '%s' "$OWED" | while IFS=$'\t' read -r _s _r; do [ -n "$_s" ] && printf 'owed: %s %s\n' "$_s" "$_r"; done
   [ "$broken" != 0 ] && printf 'eir: %s surface(s) need mending — run: bin/agents/eir-doctor.sh fix\n' "$broken"
   [ "$unconfigured" != 0 ] && printf 'eir: %s surface(s) are unconfigured — a name must be DECLARED, never mended\n' "$unconfigured"
+fi
+contract_failed=0
+if [ "$CONTRACT" = 1 ]; then
+  _cf="$(mktemp 2>/dev/null || printf '%s' "${TMPDIR:-/tmp}/eir-contract.$$")"
+  printf '%b' "$CONTRACT_ROWS" >"$_cf"
+  DECISION_STATE="$LEDGER_STATE" YMIR_STATE_DIR="$LEDGER_STATE" YMIR_HOME="${YMIR_HOME:-}" YMIR_EIR_MACHINE="$MACHINE" \
+    python3 "$SCRIPT_DIR/eir_contract.py" --owed-file "$_cf" --home "${YMIR_HOME:-}" --state "$LEDGER_STATE" --machine "$MACHINE" --open-ask || contract_failed=1
+  rm -f "$_cf" 2>/dev/null || true
+fi
+if [ "$broken" != 0 ] || [ "$unconfigured" != 0 ] || [ "$contract_failed" != 0 ]; then
   exit 1
 fi
 exit 0
