@@ -28,7 +28,7 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[65]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[66]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "ear.sh","ear.sh — turn a recording into words, with whichever engine this machine has.","tool","wired","keep",2,97,"unproven","stamped"
   "echo-cancel.sh","echo-cancel.sh — Ymir's own microphone without the speakers in it (plan 275 S22).","tool","wired","keep",0,78,"no-caller","stamped"
   "head-proxy.py","'''head-proxy.py — a loopback OpenAI-compatible door in front of an online head.","tool","wired","keep",3,262,"unproven","own"
@@ -45,7 +45,7 @@ bin[65]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "mic-pick.sh","mic-pick.sh — which microphone Ymir records from, so no Ymir app flips a Bluetooth headset into","tool","wired","keep",3,60,"unproven","stamped"
   "model-sync.sh","model-sync.sh — take the voice models over the LOCAL NETWORK, never from the internet.","tool","wired","keep",0,115,"unproven","stamped"
   "piper-serve.py","card:","tool","wired","keep",3,103,"unproven","stamped"
-  "rodd-arm.sh","rodd-arm.sh — Rödd knocks on the arm, and hears the answer.","tool","tested","keep",45,772,"tested","own"
+  "rodd-arm.sh","rodd-arm.sh — Rödd knocks on the arm, and hears the answer.","tool","tested","keep",46,772,"tested","own"
   "rodd-head.py","'''rodd-head.py — whose mind answers in Rödd's window, and where that key lives.","tool","tested","keep",4,224,"tested","own"
   "rodd-helm.sh","rodd-helm.sh — Vár's duty loop: she holds the helm and carries its five duties.","tool","wired","keep",3,231,"unproven","own"
   "rodd-room.sh","rodd-room.sh — the ARM HOLDER's half of Rödd's room: the one writer of <state>/rodd/room.jsonl.","tool","wired","keep",7,53,"unproven","own"
@@ -60,6 +60,7 @@ bin[65]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_kokoro_serve_start.sh","test_kokoro_serve_start.sh — kokoro-serve's start refuses a taken port at once, and starts on a free one","tool","wired","keep",1,49,"unproven","-"
   "test_mic_check.sh","test_mic_check.sh — the level door tells a steady voice from a pumping one, and names its band.","tool","wired","keep",0,39,"unproven","-"
   "test_mic_pick.sh","test_mic_pick.sh — Ymir records from a mic that is not the Bluetooth headset, and a ward refuses a recorder that","tool","wired","keep",0,46,"unproven","-"
+  "test_no_nanna.sh","test_no_nanna.sh — Rödd's voice is Vár (the Allfather, 2026-12-15: 'Nanna should have changed name').","tool","wired","keep",0,23,"unproven","-"
   "test_rodd_arm.sh","test_rodd_arm.sh — Rödd may knock on the arm, and only on a LIVE arm: the whole point of","tool","wired","keep",3,253,"unproven","-"
   "test_rodd_helm.sh","test_rodd_helm.sh — Vár's duty loop and the one-client role claim, headless (plan 254).","tool","wired","keep",1,199,"unproven","-"
   "test_rodd_pin.sh","test_rodd_pin.sh — plan 257 H7: Rödd runs the PINNED runtime, never a working tree.","tool","wired","keep",0,61,"unproven","-"
@@ -95,8 +96,8 @@ bin[65]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "voices.sh","voices.sh — the door to every Kokoro voice on this machine (plan 326.1–326.5).","tool","wired","keep",3,41,"unproven","own"
   "ymir-vad.py","'''","tool","wired","keep",3,187,"unproven","stamped"
 
-**Tally.** verdict: wired=60, tested=5
+**Tally.** verdict: wired=61, tested=5
 
-**Tally.** disposition: keep=65
+**Tally.** disposition: keep=66
 
-**Tally.** state: unproven=56, tested=4, -=3, no-caller=2
+**Tally.** state: unproven=57, tested=4, -=3, no-caller=2
