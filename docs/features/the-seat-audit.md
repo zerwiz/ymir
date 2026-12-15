@@ -55,9 +55,11 @@ skipped[2]{pane,why}:
 | Verdict | What it means | May the pane close? |
 |---|---|---|
 | `landed` | `HEAD` is in `origin/main`, or the PR is `MERGED` | yes |
-| `recon-with-report` | no commit of its own, and its report is filed | yes |
+| `recon-with-report` | no commit of its own, and its OWN report is filed (a sweep stub marked `swept:` is not a report) | yes |
 | `recon-no-report` | no commit of its own and nothing filed | no — there is nothing to show |
 | `working` | an agent is working here | never |
+| `errand-open` | the errand record's last line is not a terminal word (`working` or none) | never — the worker has not finished |
+| `resting` | the harness spoke within the idle grace (`IDLE_GRACE`, 30 min) and left no terminal word | never — it is between turns |
 | `dirty` | uncommitted files | never |
 | `unpushed` | commits no remote holds | never |
 | `unmerged` | pushed, no PR, not in `origin/main` | not yet — gather it |
@@ -175,3 +177,4 @@ call, four main checkouts skipped, its own pane skipped.
 
 - **2026-11-14** — written with the change it describes (plan 293 parts 1–2, the errand
   `reaper-reads-tabs`).
+- **2026-12-14** — the reaper spares live workers (#1274): new verdicts `errand-open` and `resting`, and a sweep stub no longer counts as `recon-with-report`.
