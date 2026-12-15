@@ -59,6 +59,12 @@ class SandboxStep(unittest.TestCase):
             self.assertEqual(apps.sandbox_step(APP), "")
             self.assertEqual(apps.sandbox_step({"id": "svc", "kind": "service"}), "")
 
+    def test_a_headless_seat_is_not_asked_for_the_window_profile(self):
+        tmp, env = self.make_env("1")
+        with mock.patch.dict(os.environ, env), mock.patch.dict(os.environ, {"YMIR_DESK_ROLE": "heart"}):
+            self.assertEqual(apps.sandbox_step(APP), "")
+            self.assertEqual(apps.apparmor_status()["state"], "skip")
+
     def test_apparmor_status_reads_the_seated_profile(self):
         tmp, env = self.make_env("1")
         with mock.patch.dict(os.environ, env):

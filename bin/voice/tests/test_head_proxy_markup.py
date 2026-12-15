@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """test_head_proxy_markup.py — a model's tool-call markup is never spoken or shown (2026-12-15).
 
-Nanna said, and wrote, "</DSML invoke> </DSML calls>" on a live call: DeepSeek's own tool-call markup, handed back
+Vár said, and wrote, "</DSML invoke> </DSML calls>" on a live call: DeepSeek's own tool-call markup, handed back
 as plain content. The head proxy sits between the speech engine and the model, so the markup is taken out there.
 
   1. the exact string from the call is stripped, whole and when split across stream pieces

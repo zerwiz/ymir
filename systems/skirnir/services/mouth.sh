@@ -12,6 +12,8 @@ TEXT="${1:-}"; OUT="${2:-}"
 [ "${3:-en}" = en ] || { printf 'mouth: English only; Swedish speech is unavailable\n' >&2; exit 2; }
 [ -n "$TEXT" ] && [ -n "$OUT" ] || { printf 'mouth: usage: mouth.sh "text" out.ogg\n' >&2; exit 2; }
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# The reply is written in Markdown; Kokoro reads asterisks aloud unless the syntax is stripped first.
+TEXT="$(printf '%s' "$TEXT" | python3 "$SCRIPT_DIR/speech-text.py" --markdown 2>/dev/null || printf '%s' "$TEXT")"
 . "$SCRIPT_DIR/native-voice.sh"
 if native_voice_available; then
   native_voice_file speak "$TEXT" "$OUT" "${3:-en}"

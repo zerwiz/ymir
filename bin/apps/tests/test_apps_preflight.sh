@@ -51,6 +51,7 @@ export YMIR_BWRAP_BIN="$T/bwrap"
 export XDG_CONFIG_HOME="$T/config"
 export XDG_DATA_HOME="$T/data"
 export XDG_STATE_HOME="$T/state"
+export YMIR_DESK_ROLE=dev
 export YMIR_DESK_DOOR="$T/no-desk"
 export YMIR_UNIT_RENDER_DOOR="$T/no-render"
 export FAKE_BWRAP_FAIL="$T/bwrap-fail"
@@ -75,10 +76,30 @@ out="$(preflight)"; want "blocked userns without the profile is refused as AppAr
 printf '%s' "$out" | grep -q "sudo cp .*apparmor-ymir-apps .*apparmor_parser -r" \
   && ok "the AppArmor refusal names the one-time sudo command" || bad "the AppArmor refusal did not name the command: $out"
 
+# 2b. a headless seat (no desk/window) is not asked for the window's userns profile
+touch "$FAKE_BWRAP_FAIL"
+out="$(export YMIR_DESK_ROLE=heart FAKE_ELECTRON=ok; preflight)"
+want "a headless seat skips the window AppArmor/userns profile" "ok||" "$out"
+out="$(export YMIR_DESK_ROLE=heart; python3 "$ROOT/bin/apps/apps.py" apparmor --check --json 2>/dev/null | python3 -c 'import json,sys; r=json.load(sys.stdin)[0]; print(r["state"]+"|"+r["refusal"])')"
+want "a headless seat reads the AppArmor profile as a clean skip" "skip|" "$out"
+rm -f "$FAKE_BWRAP_FAIL"
+
 # 3. seat the rendered profile covering apps, pin and bwrap -> ok
 python3 "$ROOT/bin/apps/apps.py" apparmor >/dev/null 2>&1
 cp "$T/config/ymir/apparmor-ymir-apps" "$T/apparmor.d/ymir-apps"
 out="$(FAKE_ELECTRON=ok preflight)"; want "a complete profile and a live probe pass" "ok||" "$out"
+
+# 3b. an app that starts through the house Electron (no bundled node_modules/electron) passes:
+#     the pin's own runtime at YMIR_RUNTIME_DIR/node_modules/electron, covered by the profile's pin link
+HOUSE="$T/pin/current"
+mkdir -p "$HOUSE/node_modules/electron/dist"
+cp "$EB" "$HOUSE/node_modules/electron/dist/electron"
+chmod +x "$HOUSE/node_modules/electron/dist/electron"
+mv "$EB" "$EB.off"
+out="$(export YMIR_RUNTIME_DIR="$HOUSE" FAKE_ELECTRON=ok; preflight)"
+want "an app with no bundled Electron starts through the house Electron" "ok||" "$out"
+mv "$EB.off" "$EB"
+rm -rf "$HOUSE"
 
 # 4. profile present but bwrap refused in a throwaway profile -> userns
 touch "$FAKE_BWRAP_FAIL"

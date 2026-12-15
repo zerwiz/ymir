@@ -47,24 +47,24 @@ def turns(*pairs):
 
 
 first = voice_tools.save_session({"id": "aaa-111", "started": "2026-12-14T08:00:00Z", "ended": "2026-12-14T08:05:00Z",
-                                  "turns": turns(("Allfather", "Plan the   voice  fix"), ("Nanna", "Yes, Allfather."))})
+                                  "turns": turns(("Allfather", "Plan the   voice  fix"), ("Vár", "Yes, Allfather."))})
 voice_tools.save_session({"id": "bbb-222", "started": "2026-12-15T09:00:00Z", "ended": "2026-12-15T09:02:00Z",
-                          "turns": turns(("Allfather", "What is on my day?"), ("Nanna", "Three things."))})
+                          "turns": turns(("Allfather", "What is on my day?"), ("Vár", "Three things."))})
 listed = voice_tools.list_sessions()
 check("KEEP     saved with a title from his first words", first["ok"] and first["title"] == "Plan the voice fix", str(first))
 check("KEEP     listed newest first, with date and title",
       [r["id"] for r in listed] == ["bbb-222", "aaa-111"] and listed[0]["title"] == "What is on my day?"
       and listed[0]["date"].startswith("2026-12-15"), str(listed))
 
-again = voice_tools.save_session({"id": "aaa-111", "turns": turns(("Allfather", "Plan the voice fix"), ("Nanna", "Yes."),
-                                                                   ("Allfather", "And the phone."), ("Nanna", "Both."))})
+again = voice_tools.save_session({"id": "aaa-111", "turns": turns(("Allfather", "Plan the voice fix"), ("Vár", "Yes."),
+                                                                   ("Allfather", "And the phone."), ("Vár", "Both."))})
 listed = voice_tools.list_sessions()
 check("SAME     the same id replaces its record: one row, four turns",
       sum(r["id"] == "aaa-111" for r in listed) == 1 and next(r for r in listed if r["id"] == "aaa-111")["turns"] == 4
       and again["file"] == first["file"], str(listed))
 
 read = voice_tools.read_session("aaa-111")
-check("READ     its turns come back in order", [t["who"] for t in read["turns"]] == ["Allfather", "Nanna", "Allfather", "Nanna"], str(read))
+check("READ     its turns come back in order", [t["who"] for t in read["turns"]] == ["Allfather", "Vár", "Allfather", "Vár"], str(read))
 check("READ     the last two when asked", [t["text"] for t in voice_tools.read_session("aaa-111", 2)["turns"]] == ["And the phone.", "Both."])
 check("READ     an unknown id, or a path, is no answer",
       voice_tools.read_session("nope") is None and voice_tools.read_session("../../etc/passwd") is None)
@@ -101,7 +101,7 @@ check("HTTP     GET /sessions lists them", code == 200 and [r["id"] for r in bod
 code, body = get("/sessions/aaa-111?last=1")
 check("HTTP     GET /sessions/<id>?last=1 gives its last turn", code == 200 and [t["text"] for t in body["turns"]] == ["Both."], str(body))
 check("HTTP     an unknown conversation is 404", get("/sessions/nope")[0] == 404)
-post("/session", {"id": "ccc-333", "started": "2026-12-15T11:00:00Z", "turns": turns(("Allfather", "Hello"), ("Nanna", "Hi"))})
+post("/session", {"id": "ccc-333", "started": "2026-12-15T11:00:00Z", "turns": turns(("Allfather", "Hello"), ("Vár", "Hi"))})
 check("HTTP     POST /session keeps one more", len(get("/sessions")[1]["sessions"]) == 3)
 
 check("TALK     nobody chosen at first", get("/talk")[1]["host"] == "" and get("/talk")[1]["voice"] == arm_voice.RODD_VOICE)
@@ -112,7 +112,7 @@ check("TALK     it persists, speaks in its own voice and the brief names it",
       and "host=host-a" in state["brief"], str(state))
 check("TALK     an unknown seat is refused and changes nothing",
       post("/talk", {"host": "nowhere"})[1]["ok"] is False and get("/talk")[1]["host"] == "host-a")
-check("TALK     an empty choice returns him to Nanna", post("/talk", {"host": ""})[1]["host"] == "")
+check("TALK     an empty choice returns him to Vár", post("/talk", {"host": ""})[1]["host"] == "")
 check("TALK     every seat has one stable voice that is not Rödd's",
       all(arm_voice.voice_for(s) == arm_voice.voice_for(s) != arm_voice.RODD_VOICE for s in ("kvasir", "forseti", "havi", "hoenir")))
 server.shutdown()

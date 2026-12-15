@@ -3,13 +3,13 @@
 
 He picks one in Rödd (the window's "Talk to" choice). The choice is one small file in the private home, so every window —
 desktop and phone — shows the same one, and a reload keeps it. With a target chosen:
-  · the window tells Nanna to carry his words to that arm holder (talk_to_arm, host=<target>) and to read its answer
+  · the window tells Vár to carry his words to that arm holder (talk_to_arm, host=<target>) and to read its answer
     aloud (hear_from_arm), and
   · each answer that arm holder wrote in its room can be spoken in THAT seat's own voice, through the one engine
     (GET /talk/say → the voice gate → heimdall's card, then whynot, then the heart).
 No second engine: this module only names a target and a voice.
 
-State: <home>/state/rodd/talk-to.json  {"host": "<seat>", "at": "<utc>"}  — absent or "" means Nanna herself.
+State: <home>/state/rodd/talk-to.json  {"host": "<seat>", "at": "<utc>"}  — absent or "" means Vár herself.
 """
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ def pick(host: str) -> dict:
 
 
 def brief(host: str) -> str:
-    """What the window adds to Nanna's brief while a target is chosen; "" when she is the one he talks to."""
+    """What the window adds to Vár's brief while a target is chosen; "" when she is the one he talks to."""
     if not host:
         return ""
     return (f"He has chosen to talk to the arm holder on {host}. Carry what he says to it with talk_to_arm (host={host}), "

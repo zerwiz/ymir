@@ -3,7 +3,7 @@
 
 DeepSeek writes its tool calls in a markup of its own (DSML): `<｜DSML｜function_calls> <｜DSML｜invoke name=…>
 …</｜DSML｜invoke> </｜DSML｜function_calls>`. When the provider hands such a call back as plain content instead of
-a tool call, the text reaches the speech engine and the transcript: on 2026-12-15 Nanna said, and wrote,
+a tool call, the text reaches the speech engine and the transcript: on 2026-12-15 Vár said, and wrote,
 "</DSML invoke> </DSML calls>" on a live call.
 
 `strip(text)` removes it from a whole answer. `Stream` does the same over streamed pieces: a tag split across two

@@ -254,6 +254,16 @@ def seat_role() -> str:
 _ROADS_ROLE: dict[str, str] = {}
 
 
+def seat_has_desk() -> bool:
+    """True when this seat has a desk/window (the dev role); heart, forge and hand have none.
+    An unknown role stays strict so CI and a fresh checkout keep the window checks."""
+    raw = os.environ.get("YMIR_DESK_ROLE") or os.environ.get("YMIR_ROLE") or seat_role()
+    roles = {r.strip() for r in (raw or "").split(",") if r.strip()}
+    if not roles:
+        return True
+    return "dev" in roles
+
+
 def default_here(app: dict) -> bool:
     """`install_default:` is `true` (every seat), or a list of roles (`heart, dev`): the roles that carried the app
     while it lived in the tree. A sweep installs a missing app only where it is a default."""
@@ -452,6 +462,9 @@ def apparmor_problems(seat: Path | None = None) -> list[str]:
 
 def apparmor_status(check_only: bool = False) -> dict:
     seat = apparmor_seat()
+    if not seat_has_desk():
+        return {"app": "ymir-apps", "state": "skip", "refusal": "",
+                "detail": "no desk/window on this seat — the window AppArmor profile is not owed"}
     if not userns_restricted():
         return {"app": "ymir-apps", "state": "skip", "refusal": "",
                 "detail": "user namespaces are not restricted here — no profile needed"}
@@ -471,7 +484,7 @@ def apparmor_status(check_only: bool = False) -> dict:
 def sandbox_step(app: dict) -> str:
     """The one root step an Electron window needs where the system refuses it a user namespace (Ubuntu), or "".
     One AppArmor profile covers every installed app, the pin and bwrap; the file is rendered here, a person installs it."""
-    if app.get("kind") != "electron" or not userns_restricted():
+    if app.get("kind") != "electron" or not userns_restricted() or not seat_has_desk():
         return ""
     out = render_apparmor_profile()
     seat = apparmor_seat()
@@ -490,6 +503,43 @@ def find_electron_bin(release: Path) -> Path | None:
     for c in candidates:
         if c.is_file() and os.access(c, os.X_OK):
             return c
+    return None
+
+
+def find_house_electron_bin() -> Path | None:
+    """The house Electron (scripts/electron.sh / electron-lib.sh): the pin's runtime an app in its own
+    home opens through, never bundled node_modules/electron. An explicit YMIR_RUNTIME_DIR is honored
+    alone, so a fixture without a runtime is not rescued by the operator's real pin."""
+    configured = os.environ.get("YMIR_RUNTIME_DIR")
+    roots = [Path(configured).expanduser()] if configured else [Path.home() / "ymir-runtime"]
+    if not configured:
+        _, pin = pin_paths()
+        if pin not in roots:
+            roots.append(pin)
+    for base in roots:
+        candidates = [base]
+        try:
+            candidates.append(base.resolve())
+        except OSError:
+            pass
+        for root in candidates:
+            for sub in ("node_modules/electron/dist", "electron/dist"):
+                for exe in ("electron", "electron.exe"):
+                    c = root / sub / exe
+                    if c.is_file() and os.access(c, os.X_OK):
+                        return c
+            current = root / "current"
+            if current.is_symlink():
+                try:
+                    real = current.resolve()
+                except OSError:
+                    real = None
+                if real:
+                    for sub in ("node_modules/electron/dist", "electron/dist"):
+                        for exe in ("electron", "electron.exe"):
+                            c = real / sub / exe
+                            if c.is_file() and os.access(c, os.X_OK):
+                                return c
     return None
 
 
@@ -558,9 +608,14 @@ def preflight(app: dict, release: Path | None = None) -> dict:
         if app.get("kind") == "electron":
             eb = find_electron_bin(release)
             if eb is None:
+                eb = find_house_electron_bin()
+            if eb is None:
                 return fail("runtime download",
                             f"no Electron runtime under {release} (node_modules/electron/dist/electron) — "
                             "run install.sh or npm ci")
+            if not seat_has_desk():
+                return {**base, "detail": f"{eb.name} starts headless in a throwaway profile "
+                                            "(no desk/window — the window's userns profile is skipped)"}
             if userns_restricted():
                 problems = apparmor_problems(apparmor_seat())
                 if problems:
