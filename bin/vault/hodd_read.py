@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """hodd_read.py — the hoard's values into a Python process, never onto its output (P-0105).
 
 `bin/vault/hodd.sh` prints no value. It writes `export NAME=<quoted>` lines into a file

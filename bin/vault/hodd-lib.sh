@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 # shellcheck shell=bash
 # hodd-lib.sh — the hoard's values into a shell's VARIABLES, never onto its output (P-0105).
 #
