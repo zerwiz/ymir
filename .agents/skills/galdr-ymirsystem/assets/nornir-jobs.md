@@ -752,7 +752,7 @@ Setup (the database address, julia's door) is in `docs/features/sessions.md`.
 | `06:35 bin/time/well-vault-sync.sh --mode sync` | every seat | unions the well's log with the home; the fetch is retried, for a machine that has just woken |
 | `@forge,dev 00:20 bin/records/mimir.sh grade --apply --no-documents` | forge and dev | grades the seat's own engram; the heart grades its own inside `nornir-job-memory-housekeeping.sh` and moves the shared documents |
 
-## 2026-12-15 — a capped model lane holds the errand, and one row releases it (plan 437)
+## The held-lanes row: a capped model lane holds the errand, and one row releases it
 
 `bin/time/nornir-job-held-lanes.sh` (row `@every:5` in `config/cron.yaml.example`, ungated because every
 machine holds its own errands) runs `bin/agents/lane-hold.sh release`. A held errand is one file at
@@ -774,6 +774,7 @@ same ranking.
 
 ## CHANGE LOG
 
+- **2026-12-15** — plan 437 (errand rework-1292-b97ac89): added *The held-lanes row* (`nornir-job-held-lanes.sh` releases an errand when a capped model lane opens); its heading is undated and its entry sits here, not after the log (RULES/06).
 - **2026-12-15** — fix-plan-447: added *The decision ledger rows* (`nornir-job-decision-sweep.sh`, `nornir-job-decision-digest.sh`) to the example schedule.
 - **2026-12-11** — errand council-fix-well-vault: added *The well rows*, because grading had been scheduled on the heart only.
 - **2026-12-10** — added the session rows (`cron.yaml.example`), with plan 368's fleet scanner.
@@ -796,4 +797,3 @@ The scheduler logs `cron done rc=N Ns seat=S: <job>` after each run. The daily b
 - A private `BROKK_MACHINE_STATE_DIR` without a `BROKK_STATE_OVERRIDE` never writes the home's pointer, and a pointer to a live lock is not repointed.
 - While a session holds the lock, `--stop` is for that session, the unit's own stop, or `--stop --why "<reason>"`. Every stop, refusal and signal is logged.
 - The trouble panel's `clock` row starts a stopped clock once (`bin/ward/trouble.sh check`) and is red only if it stays down.
-- **2026-12-15** — plan 437: the held-lanes row releases an errand when a capped model lane opens.
