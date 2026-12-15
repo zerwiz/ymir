@@ -423,7 +423,7 @@ unitdrift_detail() {
   "$SCRIPT_DIR/../engine/units.sh" drift 2>/dev/null | awk -F'","' 'NR>1{gsub(/^ *"/,"",$1); gsub(/"$/,"",$4); printf "%s%s: %s", (n++?"; ":""), $1, $4}'
 }
 # powercap: the CPU power limit drifts from the value the home holds for this machine (bin/fleet/power-cap.sh).
-# Setting it needs root, so the row names the one sudo command and never runs it. No value in the home, no
+# Setting it needs root, so the row names the door that prints the one sudo line and never runs it. No value in the home, no
 # writable limit (an AMD kernel without one) and a platform without RAPL all read as healthy: nothing is owed.
 s_powercap() { [ -x "$SCRIPT_DIR/../fleet/power-cap.sh" ] || return 0; "$SCRIPT_DIR/../fleet/power-cap.sh" drift >/dev/null 2>&1; }
 f_powercap() { s_powercap; }

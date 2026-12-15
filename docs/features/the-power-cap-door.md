@@ -24,13 +24,15 @@ hosts:
 
 ```bash
 bin/fleet/power-cap.sh status          # limits, live watts, temperature, the home's value
-sudo bin/fleet/power-cap.sh apply      # set the home's limits now (needs root)
-bin/fleet/power-cap.sh install         # prints the one sudo line that seats the boot unit
+bin/fleet/power-cap.sh install         # prints the one sudo line that sets the limits now and at every boot
 ```
 
+The line it prints carries your values inside a unit that root owns. At boot, root reads and runs nothing you can
+write. After you change the value in the home, run `install` again and run the new line.
+
 When a machine is hot, the governor says what the cap is, how many watts it draws, and whether the limit is above the
-home's value, so the verdict reads "run `power-cap.sh apply`" instead of only "hand over". Eir (`ymir_heal`) reports a
-machine whose limits drift from the home, and names the sudo command; she never runs it.
+home's value, so the verdict reads "run `power-cap.sh install`" instead of only "hand over". Eir (`ymir_heal`) reports a
+machine whose limits drift from the home, and names the door that prints the sudo line; she never runs it.
 
 An AMD machine whose kernel exposes only an energy counter has nothing to set: the door says so and exits 0, and the
 governor still reports the temperature.
@@ -38,3 +40,4 @@ governor still reports the temperature.
 ## CHANGE LOG
 
 - **2026-12-14** — written with the door (Eindri `sindri-finish-the-governor-powe-44e56cf7`, for the helm): status, apply, install, drift; the governor's heat note; Eir's `powercap` surface.
+- **2026-12-15** — a rework Eindri (`rework-1283-efa3e77`): `install` is the one road to root, with the values baked into the unit; no machine named (the judge's items on PR #1283).
