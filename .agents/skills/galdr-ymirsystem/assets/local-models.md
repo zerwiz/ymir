@@ -364,6 +364,16 @@ ls /run/user/1000/systemd/generator/default.target.wants/
 on the CPU and cannot exhaust device memory may be allowed to start at login. Record
 the exception and its reason beside the unit; an undocumented exception is drift.
 
+## 13. The lane state and the nearest listed model (plan 437)
+
+`bin/model/catalog.sh` carries a lane's state in `<home>/state/model-lanes.json`: `up`, `capped`
+with a reset time, `absent` or `signed-in-as`. The dispatcher records the first refusal; the spawn
+doors read it before seating. A model name the catalogue does not list is refused at the door of
+the caller with the nearest listed model named (`--has`, `--require`, `--nearest`). A Claude model
+spelling the allow-list permits (`claude/claude-…`, `anthropic/claude-…`, aliases) is recognised as
+listed rather than judged against pi's catalogue.
+
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-15** — plan 437: lane state in the catalogue, nearest-listed refusal, and the config model-name check.

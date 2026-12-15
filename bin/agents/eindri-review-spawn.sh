@@ -195,6 +195,14 @@ MODEL="${YMIR_REVIEW_MODEL:-${PERM_MODEL:-$("${_unpin[@]}" bash "$ROOT/bin/model
 unset _cfg_model _unpin
 [ -n "$MODEL" ] || { printf 'error: no model resolved for the judge on this seat\n' >&2; grep 'REFUSED' "$_model_err" >&2; rm -f "$_model_err"; printf 'help: bin/model/agent-model.sh forseti --explain (a model this seat cannot serve is a refusal, not a fallback)\n' >&2; exit 1; }
 rm -f "$_model_err"
+# The door of the caller refuses a name this machine's catalogue lacks, and names the
+# nearest listed model (plan 437; P-0101). No judge is seated on a hope.
+if [ -x "$ROOT/bin/model/catalog.sh" ] && ! _req_out="$("$ROOT/bin/model/catalog.sh" --require "$MODEL" --harness "$HARNESS" 2>&1)"; then
+  printf '%s\n' "$_req_out" | grep -E '^(refused:|help:)' >&2 || printf '%s\n' "$_req_out" >&2
+  printf 'error: the judge model %s is refused at the door of the review spawn\n' "$MODEL" >&2
+  exit 1
+fi
+unset _req_out
 EFFORT="${YMIR_REVIEW_EFFORT:-${PERM_EFFORT:-high}}"
 BACKEND="${YMIR_REVIEW_BACKEND:-herdr}"
 # YMIR_REVIEW_DRY=1 behaves exactly as --dry-run: resolve and print the spawn

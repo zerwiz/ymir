@@ -55,6 +55,7 @@
 #   mcp: ymir_errand
 # end card
 set -u
+ORIG_ARGS=("$@")
 # the gh this door calls reaches whichever forge serves the repository (bin/forge/forge-lib.sh)
 _fl="$(dirname "${BASH_SOURCE[0]}")/../forge/forge-lib.sh"; [ -r "$_fl" ] && . "$_fl"
 
@@ -209,7 +210,9 @@ esac
 # 2b'. The same words asked again are a new errand: a label whose brief is already kept takes the next number.
 #      The name is reserved by creating its marker (noclobber), so two starts at once cannot take one name.
 #      An errand named with --id keeps that name (the caller owns it); --dry-run reserves nothing.
-if [ -z "$TASK_ID" ]; then
+if [ -n "${YMIR_HELD_LABEL:-}" ] && [ -z "$TASK_ID" ]; then
+  LABEL="$YMIR_HELD_LABEL"
+elif [ -z "$TASK_ID" ]; then
   _base="$LABEL"; _n=1
   [ "$DRY" = 1 ] || mkdir -p "$STATE/eindri-briefs"
   while :; do
@@ -221,6 +224,32 @@ if [ -z "$TASK_ID" ]; then
     _n=$((_n+1)); LABEL="$_base-$_n"
   done
   unset _base _n
+fi
+
+# 2b''. A CAPPED MODEL LANE HOLDS THE ERRAND (plan 437). The lane's state lives in
+# bin/model/catalog.sh, written by the dispatcher from the first refusal. Before a
+# worktree, a claim or a pane is made, a capped or absent lane sends the errand to
+# state/held/<id> with its reset time and tells the helm once. The Nornir row
+# bin/time/nornir-job-held-lanes.sh starts it again when the lane opens.
+LANE="$("$SCRIPT_DIR/../model/catalog.sh" --lane-of "$KIND" "${MODEL:-}" 2>/dev/null || printf '%s' "$KIND")"
+if [ "$DRY" = 0 ] && [ -x "$SCRIPT_DIR/../model/catalog.sh" ] && ! "$SCRIPT_DIR/../model/catalog.sh" --lane-open "$LANE" >/dev/null 2>&1; then
+  _lrow="$("$SCRIPT_DIR/../model/catalog.sh" --lane-state "$LANE" 2>/dev/null || true)"
+  _lstate="$(printf '%s\n' "$_lrow" | sed -n '2p' | awk -F'","' '{gsub(/^ *"/,"",$2); gsub(/"/,"",$2); print $2}')"
+  _luntil="$(printf '%s\n' "$_lrow" | sed -n '2p' | awk -F'","' '{gsub(/"/,"",$3); print $3}')"
+  _ldetail="$(printf '%s\n' "$_lrow" | sed -n '2p' | awk -F'","' '{gsub(/"/,"",$4); print $4}')"
+  _lstate="${_lstate:-capped}"
+  _luntil="${_luntil:--}"
+  _ldetail="${_ldetail:-lane $_lstate}"
+  _hold_id="${TASK_ID:-$LABEL}"
+  if [ -x "$SCRIPT_DIR/lane-hold.sh" ]; then
+    bash "$SCRIPT_DIR/lane-hold.sh" hold "$_hold_id" "$LANE" "$_luntil" "$_lstate · $_ldetail" \
+      --kind start --cwd "$PWD" -- "${ORIG_ARGS[@]}" >/dev/null || true
+  fi
+  printf 'eindri-start[1]{role,seat,state,errand,lane,until}:
+'
+  printf '  "%s","none","held","%s","%s","%s"
+' "$ROLE" "$_hold_id" "$LANE" "$_luntil"
+  exit 0
 fi
 
 # 2c. WHERE THE ERRAND LIVES — the project, its clone, and the folder the worker sits in

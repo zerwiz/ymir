@@ -131,6 +131,7 @@ Talk to Skírnir in Hlidskjalf: [talk-to-skirnir.md](talk-to-skirnir.md).
 No helm, no errand — the seat door refuses a worker with no live arm, and the arm and Rödd run the pin: [no-helm-no-errand.md](no-helm-no-errand.md).
 
 The private home has one writer, the heart; every other machine keeps a backup: [the-home-lives-on-the-heart.md](the-home-lives-on-the-heart.md).
+A capped model lane holds the errand instead of killing it: [capped-lanes-hold-the-errand.md](capped-lanes-hold-the-errand.md).
 
 ## CHANGE LOG
 

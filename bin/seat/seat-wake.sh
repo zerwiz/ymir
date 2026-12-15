@@ -17,6 +17,7 @@
 # Usage:
 #   seat-wake.sh <errand-id> failed   [--pane P] [--worktree W] [--why TEXT] [--settle N]
 #   seat-wake.sh <errand-id> adopted  [--pane P] [--worktree W] [--why TEXT]
+#   seat-wake.sh <errand-id> held     [--why TEXT]   # a capped model lane holds the errand (plan 437)
 #
 # Exit: 0 written (or already written) · 2 usage. It never blocks a seat.
 # --help is answered before anything runs (bin/gates/help-line.py)
@@ -45,11 +46,11 @@ QUEUE="$STATE/.wake-queue"
 
 ID="${1-}"; KIND="${2-}"
 [ -n "$ID" ] && [ -n "$KIND" ] || {
-  printf 'error: usage: seat-wake.sh <errand-id> <failed|adopted> [--pane P] [--worktree W] [--why TEXT]\n' >&2
+  printf 'error: usage: seat-wake.sh <errand-id> <failed|adopted|held> [--pane P] [--worktree W] [--why TEXT]\n' >&2
   exit 2
 }
 shift 2 || true
-case "$KIND" in failed|adopted) ;; *) printf 'error: kind must be failed or adopted\n' >&2; exit 2 ;; esac
+case "$KIND" in failed|adopted|held) ;; *) printf 'error: kind must be failed, adopted or held\n' >&2; exit 2 ;; esac
 
 PANE=""; WT=""; WHY=""; SETTLE="${YMIR_SEAT_SETTLE:-60}"
 while [ $# -gt 0 ]; do
@@ -76,6 +77,8 @@ case "$KIND" in
     LINE="eindri $ID SEAT FAILED: pane ${PANE:-unknown}, worktree ${WT:-unknown} — $([ -n "$WHY" ] && printf '%s' "$WHY" || printf 'no agent stood there after %ss (the errand is not running; do not steer it)' "$SETTLE")" ;;
   adopted)
     LINE="eindri $ID SEAT ADOPTED: pane ${PANE:-unknown}, worktree ${WT:-unknown} — $([ -n "$WHY" ] && printf '%s' "$WHY" || printf 'a late boot; the record was corrected and the watch armed')" ;;
+  held)
+    LINE="eindri $ID HELD: $([ -n "$WHY" ] && printf '%s' "$WHY" || printf 'a capped model lane — the errand waits in state/held until a lane opens')" ;;
 esac
 
 mkdir -p "$STATE" 2>/dev/null || true
