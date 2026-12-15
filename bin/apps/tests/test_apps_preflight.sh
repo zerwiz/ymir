@@ -19,6 +19,14 @@ cat > "$T/registry.yaml" <<'EOF'
   home: toy
   kind: electron
   contract: 1
+
+- id: secretive
+  name: Secretive
+  repo: apps/secretive
+  git: { host: example.invalid, owner: x, repo: secretive, remote: origin, default_branch: main, auth: gh }
+  home: secretive
+  kind: service
+  contract: 1
 EOF
 cat > "$T/bwrap" <<'EOF'
 #!/usr/bin/env bash
@@ -41,6 +49,16 @@ esac
 EOF
 chmod +x "$EB"
 ln -s releases/abc "$T/apps/toy/current"
+SVC="$T/apps/secretive/releases/abc"; mkdir -p "$SVC"
+cat > "$SVC/install.sh" <<'EOF'
+#!/usr/bin/env bash
+[ "${1-}" = --check ] || exit 0
+[ -f "$YMIR_APP_CONFIG_DIR/.env" ] && grep -Eq '^DNA_CLIENT_TOKEN=.{8,}' "$YMIR_APP_CONFIG_DIR/.env" \
+  || { echo "error: DNA_CLIENT_TOKEN is not set in $YMIR_APP_CONFIG_DIR/.env — run ./install.sh" >&2; exit 1; }
+printf 'secretive: ready\n'
+EOF
+chmod +x "$SVC/install.sh"
+ln -s releases/abc "$T/apps/secretive/current"
 
 export YMIR_APPS_HOME="$T/apps"
 export YMIR_APP_REGISTRY="$T/registry.yaml"
@@ -130,6 +148,21 @@ assert "runtime download" in r["detail"], r
 print("ok")
 ' >/dev/null 2>&1 && ok "install refuses to flip when preflight fails" || bad "install did not refuse: $inst"
 [ ! -e "$T/apps/toy/current" ] && ok "a refused install leaves no current link" || bad "a refused install still flipped current"
+
+# 7. a service whose --check needs a secret from its real config carries that config into the throwaway profile
+preflight_named() {
+  python3 "$ROOT/bin/apps/apps.py" preflight "$1" --json 2>/dev/null | python3 -c '
+import json,sys
+r=json.load(sys.stdin)[0]
+print(r.get("state","") + "|" + r.get("refusal","") + "|" + r.get("detail",""))'
+}
+out="$(preflight_named secretive)"
+want "a service check missing its real config secret is refused" "refused|" "$out"
+mkdir -p "$T/config/secretive"
+printf 'DNA_CLIENT_TOKEN=test-token-not-a-secret-123456\n' > "$T/config/secretive/.env"
+chmod 600 "$T/config/secretive/.env"
+out="$(preflight_named secretive)"
+want "the throwaway profile carries the app's real config secret" "ok||" "$out"
 
 printf '%s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]

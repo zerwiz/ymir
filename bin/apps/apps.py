@@ -546,6 +546,7 @@ def find_house_electron_bin() -> Path | None:
 def _throwaway_env(app: dict, release: Path) -> tuple[Path, dict]:
     tmp = Path(tempfile.mkdtemp(prefix="ymir-preflight-"))
     env = os.environ.copy()
+    real_config = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config")) / app["home"]
     for var, sub in (("HOME", "home"), ("XDG_CONFIG_HOME", "config"), ("XDG_CACHE_HOME", "cache"),
                      ("XDG_DATA_HOME", "data"), ("XDG_STATE_HOME", "state")):
         p = tmp / sub
@@ -555,6 +556,25 @@ def _throwaway_env(app: dict, release: Path) -> tuple[Path, dict]:
     config = Path(env["XDG_CONFIG_HOME"]) / app["home"]
     state.mkdir(parents=True, exist_ok=True)
     config.mkdir(parents=True, exist_ok=True)
+    # An app's own --check may need the secrets its real config carries (hvergelmir's DNA tokens in
+    # .env): carry that config into the throwaway profile (mode-preserving, removed with the temp dir),
+    # never point the check at the real directory it could write to.
+    if real_config.is_dir():
+        try:
+            for dirpath, _dirnames, filenames in os.walk(real_config):
+                rel = Path(dirpath).relative_to(real_config)
+                (config / rel).mkdir(parents=True, exist_ok=True)
+                for name in filenames:
+                    src = Path(dirpath) / name
+                    if src.is_file() and not src.is_symlink():
+                        dst = config / rel / name
+                        shutil.copy2(src, dst)
+                        try:
+                            os.chmod(dst, os.stat(src).st_mode & 0o777)
+                        except OSError:
+                            pass
+        except OSError:
+            pass
     env.update({"YMIR_APP_NAME": app["home"], "YMIR_APP_RELEASE": str(release),
                 "YMIR_APP_STATE_DIR": str(state), "YMIR_APP_CONFIG_DIR": str(config),
                 "YMIR_APPS_HOME": str(apps_home()), "YMIR_APP_PREFLIGHT": "1"})
