@@ -3,7 +3,7 @@
 **Date:** 2026-12-15 · **Component:** voice
 
 **What was wrong.** At 13:56:10 Rödd said *"The line to the voice engine lost at 13:56:10 and could not be
-re-opened … Answering from the CPU, slower."* Four causes sat behind it, found in the logs of the heart and two card seats
+re-opened … Answering from the CPU, slower."* Four causes sat behind it, found in the logs of the heart, the card seat
 and a second seat:
 
 1. **The window the Allfather used was the heart's** (the phone app, through the heart's page and gate), not
@@ -44,6 +44,9 @@ not itself wake a card seat for a keep-alive; it only keeps one that is up.
 
 **Proved.** `bin/voice/tests/test_voice_gate.py` (session lease, keep-alive, windows counted),
 `test_voice_idle.sh` (claims 7 and 8), `test_kokoro_idle_stop.sh`; in Rödd `smoke/why.test.mjs` (a line lost for 90 s
-returns by itself; a start that never ends is bounded at ten minutes). Live on the card seat: a window held 25 min on
-the dev gate, with the real `kokoro-idle-stop.timer` running the new script, and the gate killed once and re-opened by
-itself — the timeline is in the errand report.
+returns by itself; a start that never ends is bounded at ten minutes). Live on the card seat (2026-12-15 14:08–14:34): a window held 25 min on
+a dev gate and a fake engine, speaking synthesised speech every 90 s, while the real `kokoro-idle-stop.timer` ran the new
+script. `kokoro-serve` stayed active in all 26 samples, five times past its 5-minute idle window (the old script had
+lowered it at 14:07:37). The gate was killed once at 10 min; the window's line re-opened by itself 21 s later with the
+caption "lost at 14:18:37, re-opened at 14:18:58". Then the card seat got a gate (`ENGINE_PORT=8898`,
+`voice-door.sh gate --install`) and a connect from the heart's gate was answered by the card engine (`ymir.engine = card`).
