@@ -22,6 +22,9 @@
 # (RULES/02 §7). This is the door that ends that: the units point at a checkout that only ever stands on the
 # default branch, and this verb moves it and proves the result.
 #
+# THE BRANCH (plan 434): the candidate marker (<state>/runtime-candidate, bin/engine/runtime-candidate.sh) while its
+#   branch is on origin; else YMIR_RUNTIME_BRANCH; else main. A merged candidate is cleared by the next run.
+#
 # Configuration (Rule 07 — resolved, never hardcoded):
 #   $YMIR_HOME/config/runtime.env   YMIR_RUNTIME_DIR · YMIR_RUNTIME_UNITS · YMIR_RUNTIME_BRANCH
 #   defaults: <home>/ymir-runtime · every unit the register (config/units.yaml) owes this seat · main
@@ -38,7 +41,6 @@ conf="${home:+$home/config/runtime.env}"
 [ -n "$conf" ] && [ -r "$conf" ] && . "$conf"
 
 RUN_DIR="${YMIR_RUNTIME_DIR:-$HOME/ymir-runtime}"
-BRANCH="${YMIR_RUNTIME_BRANCH:-main}"
 UNITS="${YMIR_RUNTIME_UNITS:-}"
 
 action="deploy"
@@ -54,6 +56,16 @@ esac
   printf 'FAIL\tno pinned checkout\tthere is no git checkout at %s — the units are running a working tree\n' "$RUN_DIR"
   printf 'help\tgit clone https://github.com/zerwiz/ymir %s && re-point the units\n' "$RUN_DIR"
   exit 1; }
+
+# which branch: a deploy first asks origin about the candidate (merged → cleared, gone → stale and paged)
+. "$ROOT/bin/engine/candidate-lib.sh"
+if [ "$action" != "check" ]; then
+  bash "$ROOT/bin/engine/runtime-candidate.sh" sync "$RUN_DIR"
+  bash "$ROOT/bin/engine/runtime-candidate.sh" check | grep '^STALE' || true
+fi
+candidate_branch_online BRANCH "$RUN_DIR"
+candidate_words why "$BRANCH"
+[ "$BRANCH" = main ] || printf 'branch\t%s\t%s\n' "$BRANCH" "$why"
 
 running=$(git -C "$RUN_DIR" rev-parse --short HEAD 2>/dev/null | tr -d '[:space:]')
 previous=$(git -C "$RUN_DIR" rev-parse HEAD 2>/dev/null | tr -d '[:space:]')

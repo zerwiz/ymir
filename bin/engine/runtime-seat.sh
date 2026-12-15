@@ -34,7 +34,13 @@ esac
 
 [ -r "$conf" ] && . "$conf"
 PIN="${YMIR_RUNTIME_DIR:-$HOME/ymir-runtime}"
-BRANCH="${YMIR_RUNTIME_BRANCH:-main}"
+# the branch: the candidate marker, else YMIR_RUNTIME_BRANCH, else main (plan 434). What is RECORDED in runtime.env
+# below is the configured branch only — a candidate is for a while, and is never frozen into the home.
+. "$ROOT/bin/engine/candidate-lib.sh"
+candidate_branch BRANCH
+candidate_configured CONFIGURED
+marked=""; candidate_field marked branch
+[ "$CONFIGURED" != "$marked" ] || CONFIGURED=main
 SRC="${YMIR_RUNTIME_SOURCE:-$(git -C "$ROOT" remote get-url origin 2>/dev/null)}"
 
 if [ "$check" = 1 ]; then
@@ -68,7 +74,7 @@ if ! grep -Eq '^[[:space:]]*(export[[:space:]]+)?YMIR_RUNTIME_DIR=' "$conf"; the
   case "$PIN" in "$HOME"/*) rec="\$HOME/${PIN#"$HOME"/}" ;; *) rec="$PIN" ;; esac
   printf 'YMIR_RUNTIME_DIR="%s"\n' "$rec" >>"$conf"
 fi
-grep -Eq '^[[:space:]]*(export[[:space:]]+)?YMIR_RUNTIME_BRANCH=' "$conf" || printf 'YMIR_RUNTIME_BRANCH="%s"\n' "$BRANCH" >>"$conf"
+grep -Eq '^[[:space:]]*(export[[:space:]]+)?YMIR_RUNTIME_BRANCH=' "$conf" || printf 'YMIR_RUNTIME_BRANCH="%s"\n' "$CONFIGURED" >>"$conf"
 printf 'recorded\t%s\tYMIR_RUNTIME_DIR · YMIR_RUNTIME_BRANCH\n' "$conf"
 
 # 3 · its dependency closure, without restarting anything

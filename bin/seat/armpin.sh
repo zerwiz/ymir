@@ -28,7 +28,8 @@ explicit="${YMIR_RUNTIME_DIR:-}"
 conf="${home:+$home/config/runtime.env}"
 [ -n "$conf" ] && [ -r "$conf" ] && . "$conf"
 PIN="${explicit:-${YMIR_RUNTIME_DIR:-$HOME/ymir-runtime}}"
-BRANCH="${YMIR_RUNTIME_BRANCH:-main}"
+. "$ROOT/bin/engine/candidate-lib.sh"
+candidate_branch BRANCH   # the candidate marker, else YMIR_RUNTIME_BRANCH, else main (plan 434)
 PROC="${ARMPIN_PROC:-/proc}"
 
 gother() { env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE git "$@"; }

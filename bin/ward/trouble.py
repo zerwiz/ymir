@@ -276,6 +276,13 @@ def sig_pin(c: Ctx) -> dict:
     if rc != 0 or not sha:
         return row("pin", "SKIP", f"no pinned runtime at {pin}")
     branch = os.environ.get("YMIR_RUNTIME_BRANCH", "main")
+    try:  # the RULES/59 candidate marker wins while its branch lives (plan 434)
+        with open(os.path.join(c.state, "runtime-candidate")) as fh:
+            mark = dict(line.rstrip("\n").split("=", 1) for line in fh if "=" in line)
+        if mark.get("branch") and not mark.get("gone"):
+            branch = mark["branch"]
+    except OSError:
+        pass
     counts = []
     for repo in [pin] + c.repos():
         rc, n = git(repo, "rev-list", "--count", f"{sha}..origin/{branch}")

@@ -556,6 +556,8 @@ print_head() {
   section "HELM"
   SEC_LOCK
   printf 'arm: %s\n' "$(head_arm)"
+  # plan 434: a machine held on the RULES/59 candidate says so (silent without a marker)
+  [ -x "$SCRIPT_DIR/../engine/runtime-candidate.sh" ] && timeout 4 bash "$SCRIPT_DIR/../engine/runtime-candidate.sh" head 2>/dev/null
   section "NEEDS THE ALLFATHER"
   head_needs
   # plan 405, F11: a seat whose checkout or home is behind origin says so here, loudly (silent when current)
