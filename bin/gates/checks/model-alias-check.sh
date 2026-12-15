@@ -75,7 +75,8 @@ trap 'rm -rf "$TMP"' EXIT
 # only ever used to ask a rail what it serves; it is never written anywhere.
 KEY="${LLAMA_SWAP_API_KEY:-}"
 if [ -z "$KEY" ] && [ -x "$SCRIPT_DIR/../../vault/hodd.sh" ]; then
-  KEY="$(bash "$SCRIPT_DIR/../../vault/hodd.sh" emit secrets/platform.env 2>/dev/null | sed -n 's/^LLAMA_SWAP_API_KEY=//p' | head -1)"
+  . "$SCRIPT_DIR/../../vault/hodd-lib.sh"
+  hodd_read KEY LLAMA_SWAP_API_KEY 2>/dev/null
 fi
 if [ -z "$KEY" ] && [ -r "${PI_AUTH_JSON:-$HOME/.pi/agent/auth.json}" ]; then
   KEY="$(python3 -c "import json,sys

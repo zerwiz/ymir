@@ -56,7 +56,7 @@ discovered by `bin/vault/hoard-lib.sh` `ymir_plan_dir`, never typed here.
 ## Secrets
 
 ```bash
-eval "$(bin/vault/hodd.sh emit secrets/platform.env)"   # decrypts in memory
+. bin/vault/hodd-lib.sh; hodd_load secrets/platform.env   # your own shell; prints nothing
 ```
 `hodd/secrets/` stores `platform.env` (+ encrypted `platform.env.age`) and
 `age.key`. A value never enters a tracked file. **Staging discipline:** stage
@@ -76,3 +76,4 @@ carries its own `.env.realm` and never touches another without the word.
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
 - **2026-11-19** — plan 331: the layout tree (dated 2026-09-17) and the "where material goes" table that named `hodd/life/*`, `hodd/state/` and `hodd/workspaces/` were replaced by the four shelves and by pointers to `.ymir-layout.yaml` and `hodd/identity/home.yaml`. The old tree is in this file's git history; a home still in that shape is moved by migration `0026-life-and-state-out-of-hodd`.
+- **2026-12-14** — kvasir (secrets-door-no-print, P-0105): the secrets door prints no value; the old `emit` to stdout commands here were replaced. Source: the errand brief and its pull request.

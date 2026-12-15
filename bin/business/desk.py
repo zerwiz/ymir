@@ -137,9 +137,9 @@ def place(cfg: dict) -> Path:
 
 def secret(ref: str, key: str) -> str:
     """One value, read by path through the hoard's own door. Never printed."""
-    out = subprocess.run(["bash", str(CODE_ROOT / "bin" / "vault" / "hodd.sh"), "get", ref, key],
-                         capture_output=True, text=True, timeout=60)
-    return out.stdout.strip() if out.returncode == 0 else ""
+    sys.path.insert(0, str(CODE_ROOT / "bin" / "vault"))
+    import hodd_read
+    return hodd_read.read_key(key, ref).strip()
 
 
 def secrets_ref(cfg: dict) -> str:

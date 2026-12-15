@@ -11,7 +11,7 @@
 #   <provider>: <VARIABLE>
 #
 # The key itself is fetched at run time from the vault
-# (bin/vault/hodd.sh emit secrets/platform.env) and handed on in the environment.
+# (bin/vault/hodd.sh) and handed on in the environment.
 # Comments and blank lines are ignored.
 
 # Examples — replace with the providers YOUR machine serves:

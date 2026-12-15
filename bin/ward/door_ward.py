@@ -43,6 +43,7 @@ import shlex
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -93,8 +94,17 @@ def key_of(seat: str) -> str:
 
 
 def vault(*args: str, script: str = "hodd.sh", stdin: str | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run(["bash", os.path.join(ROOT, "bin", "vault", script), *args],
-                          input=stdin, capture_output=True, text=True, timeout=60)
+    door = ["bash", os.path.join(ROOT, "bin", "vault", script), *args]
+    if args[0] not in ("emit", "get"):
+        return subprocess.run(door, input=stdin, capture_output=True, text=True, timeout=60)
+    # The door prints no value (P-0105): it writes a private file, read back into this process.
+    with tempfile.TemporaryDirectory(prefix="door-ward-") as tmp:
+        out = os.path.join(tmp, "value")
+        done = subprocess.run([*door, "--out", out], input=stdin, capture_output=True, text=True, timeout=60)
+        if done.returncode == 0:
+            with open(out, encoding="utf-8") as fh:
+                done.stdout = fh.read()
+    return done
 
 
 def hoard_dir() -> str:

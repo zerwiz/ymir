@@ -22,7 +22,8 @@ esac; done
 [ -n "$TEXT" ] || TEXT="$(cat)"
 [ -n "${TEXT// }" ] || { printf 'intake-gate: nothing to judge\n' >&2; exit 2; }
 
-KEY="$(bash "$ROOT/bin/vault/hodd.sh" emit secrets/platform.env 2>/dev/null | sed -n 's/^export LLAMA_SWAP_API_KEY=//p' | head -1 | tr -d '"'"'"'' )"
+. "$ROOT/bin/vault/hodd-lib.sh"
+hodd_read KEY LLAMA_SWAP_API_KEY 2>/dev/null
 URL="$(bash "$ROOT/bin/model/jev-doors.sh" url "$DOOR" 2>/dev/null)"
 [ -n "$URL" ] || { printf 'intake-gate: no door for %s — bin/model/jev-doors.sh list\n' "$DOOR" >&2; exit 2; }
 

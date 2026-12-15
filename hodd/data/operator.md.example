@@ -28,7 +28,7 @@ install, and never touched again. What you write there is yours; this shape is n
 ## Secrets and access
 
 Name the **keys** and what they are for. Never a value — values live in
-`hodd/secrets/` and are read through `bin/vault/hodd.sh emit`.
+`hodd/secrets/` and are read through `bin/vault/hodd.sh run`.
 
 ## CHANGE LOG
 

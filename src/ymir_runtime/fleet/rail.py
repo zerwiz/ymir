@@ -33,6 +33,7 @@ import json
 import os
 import socket
 import subprocess
+import sys
 import urllib.error
 import urllib.request
 from collections.abc import Mapping, Sequence
@@ -269,15 +270,11 @@ def read_key(env: Mapping | None = None) -> tuple[str, str]:
     root = _engine_root()
     if root:
         try:
-            done = subprocess.run(
-                ["bash", str(root / "bin" / "hodd.sh"), "emit", "secrets/platform.env"],
-                capture_output=True,
-                text=True,
-                timeout=15,
-            )
-            for line in done.stdout.splitlines():
-                if line.startswith(KEY_REF + "="):
-                    return line.split("=", 1)[1].strip(), "hoard"
+            sys.path.insert(0, str(root / "bin" / "vault"))
+            import hodd_read
+            found = hodd_read.read_key(KEY_REF, door=root / "bin" / "vault" / "hodd.sh", timeout=15)
+            if found:
+                return found, "hoard"
         except Exception:
             pass
     auth = Path(os.environ.get("PI_AUTH_JSON", os.path.expanduser("~/.pi/agent/auth.json")))

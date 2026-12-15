@@ -125,17 +125,10 @@ elif cmd == "deliver":
         sys.exit(5)
     root = os.environ["ROOT_DIR"] if os.environ.get("ROOT_DIR") else os.path.dirname(
         os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    vault = os.path.join(root, "bin", "vault", "hodd.sh")
+    sys.path.insert(0, os.path.join(root, "bin", "vault"))
+    import hodd_read
     def secret(name):
-        out = subprocess.run(["bash", vault, "emit", "secrets/platform.env"],
-                             capture_output=True, text=True, timeout=20).stdout
-        for line in out.splitlines():
-            line = line.strip()
-            if line.startswith("export "):
-                line = line[7:]
-            if line.startswith(name + "="):
-                return line.split("=", 1)[1].strip().strip("'\"")
-        return ""
+        return hodd_read.read_key(name, timeout=20)
     token = secret("SKIRNIR_TELEGRAM_BOT_TOKEN")
     if not token:
         print("asks: no bot token in the vault", file=sys.stderr)

@@ -159,7 +159,8 @@ tg_post() {  # <text> <markup-or-empty> <who-label>
        fi ;;
   esac
   if [ "${YMIR_NOTIFY_VAULT:-1}" = 1 ]; then
-    eval "$(bash "$ROOT/bin/vault/hodd.sh" emit secrets/platform.env 2>/dev/null | grep -E '^export (TELEGRAM|SKIRNIR_TELEGRAM)_(BOT_TOKEN|OWNER_ID|ALERT_CHAT)=')"
+    . "$ROOT/bin/vault/hodd-lib.sh"
+    hodd_load secrets/platform.env {TELEGRAM,SKIRNIR_TELEGRAM}_{BOT_TOKEN,OWNER_ID,ALERT_CHAT} 2>/dev/null
   fi
   # the alarm room is NOT the conversation: a dedicated chat if one is configured,
   # posted by the assistant's own bot (the one that is an admin there).

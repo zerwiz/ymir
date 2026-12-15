@@ -7,6 +7,7 @@ import json
 import os
 import socket
 import subprocess
+import sys
 from functools import cache
 from pathlib import Path
 from typing import Mapping
@@ -54,16 +55,16 @@ def fleet(env: Mapping[str, str]) -> dict:
 
 
 def secret(env: Mapping[str, str], name: str) -> str:
-    """The env's value, else the hoard's (`hodd.sh get`). A secret is never written anywhere."""
+    """The env's value, else the hoard's (`hodd.sh`, by `hodd_read.py`). A secret is never written anywhere."""
     if env.get(name):
         return env[name]
     door = CODE_ROOT / "bin" / "vault" / "hodd.sh"
     try:
-        done = subprocess.run(["bash", str(door), "get", "secrets/platform.env", name], env=dict(env),
-                              capture_output=True, text=True, timeout=30, check=False)
+        sys.path.insert(0, str(door.parent))
+        import hodd_read
+        return hodd_read.read_key(name, door=door, env=env, timeout=30).strip()
     except (OSError, subprocess.TimeoutExpired):
         return ""
-    return done.stdout.strip() if done.returncode == 0 else ""
 
 
 @cache

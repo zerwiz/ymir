@@ -69,13 +69,9 @@ def record(direction: str, who: str, chat_id, ref, text: str) -> None:
 
 
 def vault(key: str) -> str:
-    out = subprocess.run(["bash", os.path.join(ROOT, "bin", "vault", "hodd.sh"),
-                          "emit", "secrets/platform.env"], capture_output=True, text=True).stdout
-    for line in out.splitlines():
-        m = re.match(rf"^export {key}=(.*)$", line)
-        if m:
-            return m.group(1).strip("'\"")
-    return ""
+    sys.path.insert(0, os.path.join(ROOT, "bin", "vault"))
+    import hodd_read
+    return hodd_read.read_key(key)
 
 
 TOKEN = os.environ.get("SKIRNIR_TELEGRAM_BOT_TOKEN") or vault("SKIRNIR_TELEGRAM_BOT_TOKEN")

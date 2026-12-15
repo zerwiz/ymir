@@ -180,7 +180,7 @@ bin/vault/home-sync.sh begin                       # fetch + merge
 bin/vault/home-sync.sh ship "what changed" <named paths>   # commit those paths only, push
 ```
 
-Never `git add -A` in the home. Secrets: `bin/vault/hodd.sh emit secrets/platform.env` decrypts in memory; the key stays
+Never `git add -A` in the home. Secrets: `bin/vault/hodd.sh run secrets/platform.env -- <command>` gives them to that command only; the key stays
 on your machines. Deep pages: [`the-home-contract.md`](../features/the-home-contract.md),
 [`docs/installations/ymir-home.md`](../installations/ymir-home.md).
 
@@ -440,3 +440,4 @@ The whole story and the naming law are in [the lore](../lore.md). Every feature,
 
 - **2026-11-22** — written: the one onboarding page, from install to fleet, at the operator's word.
 - 2026-12-14 — errand plans-346-361 (plans 359-361): added sections 16-19 (secrets and vault, the well, gates and smithies, working with others, names and features); the checklist is now section 20. Source: the section lists in the three plans' titles.
+- **2026-12-14** — kvasir (secrets-door-no-print, P-0105): the secrets door prints no value; the old `emit` to stdout commands here were replaced. Source: the errand brief and its pull request.

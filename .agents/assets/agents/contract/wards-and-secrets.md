@@ -8,7 +8,8 @@ Part of the Ymir contract. The prior text is kept verbatim in `docs/contract-his
 
 - **Never hardcode** secrets, API keys or private URLs, in Markdown or anywhere else.
 - **Always reference** them from `$YMIR_HOME/hodd/secrets/platform.env`, through
-  `bin/vault/hodd.sh emit secrets/platform.env`. The hoard stores them encrypted (`platform.env.age`), and `hodd.sh`
+  `bin/vault/hodd.sh run secrets/platform.env -- <command>`
+  (in a script: `bin/vault/hodd-lib.sh`). No door prints a value (P-0105). The hoard stores them encrypted (`platform.env.age`), and `hodd.sh`
   decrypts in memory. The design and its one invariant (the home repo IS the vault and must stay private) are in
   `hodd/docs/secrets-vault.md`.
 - Never commit anything from `hodd/secrets/`.
@@ -62,3 +63,4 @@ The full text is in `voice.md` and **RULES/39**.
 
 - **2026-11-25** — written when the contract was split by topic (plan 369 item 7); its text is folded from the
   sections of the prior `AGENTS.md`, kept verbatim in `docs/contract-history/AGENTS-2026-11-24.md`.
+- **2026-12-14** — kvasir (secrets-door-no-print, P-0105): the secrets door prints no value; the old `emit` to stdout commands here were replaced. Source: the errand brief and its pull request.

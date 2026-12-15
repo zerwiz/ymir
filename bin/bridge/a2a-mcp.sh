@@ -79,7 +79,8 @@ WELL_URL="http://127.0.0.1:$GATEWAY_PORT/mcp/well"
 # weeks stale and served 69 of the vault's 93 keys (measured 2026-11-20).
 platform_env_val() {  # <KEY>
   local k=$1 v
-  v="$(bash "$ROOT/bin/vault/hodd.sh" get secrets/platform.env "$k" 2>/dev/null | head -1)"
+  . "$ROOT/bin/vault/hodd-lib.sh"
+  hodd_read v "$k" 2>/dev/null; v="${v%%$'\n'*}"
   [ -n "$v" ] && printf '%s' "$v"
 }
 TEAMS_URL="${WAYOFTEAMS_MCP_URL:-}";  [ -n "$TEAMS_URL" ]  || TEAMS_URL="$(platform_env_val WAYOFTEAMS_MCP_URL)"

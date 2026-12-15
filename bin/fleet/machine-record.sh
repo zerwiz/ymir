@@ -40,7 +40,8 @@ fi
 _HOME_DIR=""; . "$ROOT/bin/vault/hoard-lib.sh" 2>/dev/null && ymir_home_root _HOME_DIR 2>/dev/null
 REG="${YMIR_FLEET_REGISTRY:-${_HOME_DIR:-/nonexistent}/hodd/data/fleet.json}"
 if [ -z "${LLAMA_SWAP_API_KEY+x}" ] && [ -r "$ROOT/bin/vault/hodd.sh" ]; then
-  LLAMA_SWAP_API_KEY="$(bash "$ROOT/bin/vault/hodd.sh" get secrets/platform.env LLAMA_SWAP_API_KEY 2>/dev/null)" || LLAMA_SWAP_API_KEY=""
+  . "$ROOT/bin/vault/hodd-lib.sh"
+  hodd_read LLAMA_SWAP_API_KEY LLAMA_SWAP_API_KEY 2>/dev/null || LLAMA_SWAP_API_KEY=""
   export LLAMA_SWAP_API_KEY
 fi
 case "${1:-}" in

@@ -21,6 +21,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -207,14 +208,11 @@ def firecrawl_env(root: Path) -> tuple[str, str]:
     url, key = os.environ.get("FIRECRAWL_API_URL", ""), os.environ.get("FIRECRAWL_API_KEY", "")
     if not (url and key):
         try:
-            out = subprocess.run(["bash", str(Path(root) / "bin" / "vault" / "hodd.sh"), "emit", "secrets/platform.env"],
-                                 capture_output=True, text=True, timeout=30).stdout
-            for k, v in re.findall(r"^(?:export )?(FIRECRAWL_API_URL|FIRECRAWL_API_KEY)=(.*)$", out, re.M):
-                v = v.strip().strip("\"'")
-                if k == "FIRECRAWL_API_URL":
-                    url = url or v
-                else:
-                    key = key or v
+            sys.path.insert(0, str(Path(root) / "bin" / "vault"))
+            import hodd_read
+            found = hodd_read.read_env(timeout=30)
+            url = url or found.get("FIRECRAWL_API_URL", "")
+            key = key or found.get("FIRECRAWL_API_KEY", "")
         except (OSError, subprocess.SubprocessError):
             pass
     return (url or "https://api.firecrawl.dev").rstrip("/"), key

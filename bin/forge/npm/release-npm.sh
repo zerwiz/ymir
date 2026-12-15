@@ -59,7 +59,8 @@ row tag green "v$VER pushed"
 
 # 4. publish — a throwaway userconfig, token never echoed
 u="$(umask 077; mktemp)"; trap 'rm -f "$u"' EXIT
-t="$(bash "$ROOT/bin/vault/hodd.sh" get secrets/platform.env NPM_TOKEN 2>/dev/null)"
+. "$ROOT/bin/vault/hodd-lib.sh"
+hodd_read t NPM_TOKEN 2>/dev/null
 [ -n "$t" ] || stop token "the sealed hoard gave no NPM_TOKEN"
 printf '//registry.npmjs.org/:_authToken=%s\n' "$t" >"$u"; unset t
 who="$(npm whoami --userconfig "$u" 2>/dev/null)" || stop whoami "npm refused the token (expired? granular tokens last 7–90 days) — rotate it at npmjs.com"
