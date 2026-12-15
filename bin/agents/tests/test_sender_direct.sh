@@ -139,7 +139,7 @@ reset; id=road-engine
 # the engine seats this tree's own errands, so it runs from a COPY of the tree: its worktree is cut in the copy
 OWN="$T/own"; mkdir -p "$OWN"
 ( cd "$ROOT" && git ls-files -z -co --exclude-standard | while IFS= read -r -d '' f; do [ -e "$f" ] && printf '%s\0' "$f"; done | tar --null -T - -cf - ) | tar -xf - -C "$OWN"
-git init -q "$OWN"; git -C "$OWN" add -A >/dev/null 2>&1; git -C "$OWN" commit -qm base
+git init -q "$OWN"; git -C "$OWN" config core.hooksPath .githooks; git -C "$OWN" add -A >/dev/null 2>&1; git -C "$OWN" -c core.hooksPath=/dev/null commit -qm base
 o="$(cd "$OWN" && sender env YMIR_HERDR_PANES=0 BROKK_BACKEND=tmux YMIR_RUNTIME_DIR="$OWN" bash "$OWN/bin/agents/eindri-start.sh" "$TASK" --id "$id" --kind "standin-harness __BRIEF__" --model standin/model --role sindri 2>&1)"
 p="$YMIR_DATA_DIR/$id/prompt.md"
 if [ -s "$p" ]; then

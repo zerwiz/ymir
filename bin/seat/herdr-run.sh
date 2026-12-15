@@ -263,10 +263,12 @@ seat_tab() {  # <name> <cwd> -> prints "<tab_id> <pane_id>"
   ws="$(home_workspace)"
   if [ -n "$ws" ]; then
     out="$(hdr tab create --workspace "$ws" --cwd "$cwd" --label "$name" \
-      --env "BROKK_MACHINE_STATE_DIR=$env_arg" --env "BROKK_STATE_OVERRIDE=$env_arg" --env "TELEGRAM_STATE_DIR=$env_arg/no-telegram" 2>/dev/null)"
+      --env "BROKK_MACHINE_STATE_DIR=$env_arg" --env "BROKK_STATE_OVERRIDE=$env_arg" --env "TELEGRAM_STATE_DIR=$env_arg/no-telegram" \
+      --env "YMIR_ERRAND_ID=$name" --env "YMIR_SMITH=$name" --env "YMIR_DELIVERY_MODE=${DELIVERY:-branch}" --env "PATH=$ROOT/bin/forge/smith-bin:$PATH" 2>/dev/null)"
   else
     out="$(hdr tab create --cwd "$cwd" --label "$name" \
-      --env "BROKK_MACHINE_STATE_DIR=$env_arg" --env "BROKK_STATE_OVERRIDE=$env_arg" --env "TELEGRAM_STATE_DIR=$env_arg/no-telegram" 2>/dev/null)"
+      --env "BROKK_MACHINE_STATE_DIR=$env_arg" --env "BROKK_STATE_OVERRIDE=$env_arg" --env "TELEGRAM_STATE_DIR=$env_arg/no-telegram" \
+      --env "YMIR_ERRAND_ID=$name" --env "YMIR_SMITH=$name" --env "YMIR_DELIVERY_MODE=${DELIVERY:-branch}" --env "PATH=$ROOT/bin/forge/smith-bin:$PATH" 2>/dev/null)"
   fi
   printf '%s' "$out" | python3 -c '
 import json,sys
@@ -285,7 +287,8 @@ seat_space() {  # <name> <cwd> -> prints "<workspace_id> <tab_id> <pane_id>"
   local name=$1 cwd=$2 out d
   d="$(seat_state_dir "$name")"
   out="$(hdr workspace create --cwd "$cwd" --label "ymir:$name" \
-    --env "BROKK_MACHINE_STATE_DIR=$d" --env "BROKK_STATE_OVERRIDE=$d" --env "TELEGRAM_STATE_DIR=$d/no-telegram" 2>/dev/null)"
+    --env "BROKK_MACHINE_STATE_DIR=$d" --env "BROKK_STATE_OVERRIDE=$d" --env "TELEGRAM_STATE_DIR=$d/no-telegram" \
+    --env "YMIR_ERRAND_ID=$name" --env "YMIR_SMITH=$name" --env "YMIR_DELIVERY_MODE=${DELIVERY:-branch}" --env "PATH=$ROOT/bin/forge/smith-bin:$PATH" 2>/dev/null)"
   printf '%s' "$out" | python3 -c '
 import json,sys
 try:
@@ -338,7 +341,8 @@ seat_pane() {  # <name> <cwd>
   target="$(current_pane)"; [ -n "$target" ] || target="$(home_pane)"
   [ -n "$target" ] || return 1
   out="$(hdr pane split "$target" --direction right --cwd "$cwd" \
-    --env "BROKK_MACHINE_STATE_DIR=$d" --env "BROKK_STATE_OVERRIDE=$d" --env "TELEGRAM_STATE_DIR=$d/no-telegram" 2>/dev/null)"
+    --env "BROKK_MACHINE_STATE_DIR=$d" --env "BROKK_STATE_OVERRIDE=$d" --env "TELEGRAM_STATE_DIR=$d/no-telegram" \
+    --env "YMIR_ERRAND_ID=$name" --env "YMIR_SMITH=$name" --env "YMIR_DELIVERY_MODE=${DELIVERY:-branch}" --env "PATH=$ROOT/bin/forge/smith-bin:$PATH" 2>/dev/null)"
   printf '%s' "$out" | python3 -c '
 import json,sys
 try:
@@ -430,7 +434,7 @@ case "$ACTION" in
     printf 'herdr-run[1]{tab,pane,step,exit}:\n  "%s","%s","%s",%s\n' "$tab" "$pane" "$NAME" "$rc"
     exit "$rc" ;;
   agent|eindri)
-    NAME=""; ROLE=""; ROLE_EXPLICIT=""; SPACE=0; TAB=0; MODEL_REQ=""; MAIN=0; KIND_EXPLICIT=""; SENDER_ARG=""; EFFORT_REQ=""
+    NAME=""; ROLE=""; ROLE_EXPLICIT=""; SPACE=0; TAB=0; MODEL_REQ=""; MAIN=0; KIND_EXPLICIT=""; SENDER_ARG=""; EFFORT_REQ=""; DELIVERY_ARG=""
     while [ $# -gt 0 ]; do
       case "$1" in
         --role) ROLE=${2-}; ROLE_EXPLICIT=${2-}; shift 2 ;;
@@ -446,6 +450,10 @@ case "$ACTION" in
         --model=*) MODEL_REQ=${1#--model=}; shift ;;
         --effort) EFFORT_REQ=${2-}; shift 2 ;;
         --effort=*) EFFORT_REQ=${1#--effort=}; shift ;;
+        --mode) DELIVERY_ARG=${2-}; shift 2 ;;
+        --mode=*) DELIVERY_ARG=${1#--mode=}; shift ;;
+        --delivery) DELIVERY_ARG=${2-}; shift 2 ;;
+        --delivery=*) DELIVERY_ARG=${1#--delivery=}; shift ;;
         --space) SPACE=1; shift ;;
         --tab) TAB=1; shift ;;
         --pane) SPACE=0; TAB=0; shift ;;
@@ -458,6 +466,14 @@ case "$ACTION" in
     [ "${1:-}" = "--" ] && shift
     PROMPT="${*:-}"
     RAW_PROMPT="$PROMPT"
+    DELIVERY=""
+    if [ -n "$DELIVERY_ARG" ]; then
+      DELIVERY="$(bash "$SCRIPT_DIR/../agents/delivery-mode.sh" canonical "$DELIVERY_ARG" 2>/dev/null | tr -d '\n')"
+      [ -n "$DELIVERY" ] || DELIVERY=branch
+    else
+      DELIVERY="$(printf '%s' "$RAW_PROMPT" | bash "$SCRIPT_DIR/../agents/delivery-mode.sh" infer - 2>/dev/null | tr -d '\n')"
+      [ -n "$DELIVERY" ] || DELIVERY=branch
+    fi
 
     # The seat brief (plan 46). A worker owns decisions inside its craft and has
     # NO human at its terminal: the ask-user questionnaire reaches whoever sits
@@ -717,6 +733,17 @@ $PROMPT" ;;
       fi
     fi
 
+    # HOOKS SEATED BEFORE THE LAUNCH (plan 441): a checkout that ships .githooks must already be seated; a
+    # plain project repository gets Ymir's worker hooks in its worktree config. A missing gate refuses the seat.
+    _hd="$SCRIPT_DIR/../gates/hooks-seated.sh"
+    if [ -x "$_hd" ] && git -C "$SEAT_CWD" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+      if [ ! -x "$SEAT_CWD/.githooks/pre-push" ] || [ ! -x "$SEAT_CWD/.githooks/pre-commit" ] || [ ! -x "$SEAT_CWD/.githooks/commit-msg" ]; then
+        bash "$_hd" --seat "$SEAT_CWD" --ymir "$ROOT" >&2 || { printf 'error: hooks-seated: could not seat worker hooks in %s — refusing to seat\n' "$SEAT_CWD" >&2; exit 1; }
+      fi
+      bash "$_hd" --check "$SEAT_CWD" >&2 || { printf 'error: hooks-seated: %s has no gates seated — refusing to seat a worker\n' "$SEAT_CWD" >&2; exit 1; }
+    fi
+    unset _hd
+
     seat_note="pane"
     if [ "$SPACE" = 1 ]; then
       if space_supported; then
@@ -836,6 +863,11 @@ $PROMPT" ;;
           exit 1
         fi
         MODEL_ARGS=(-- "${_cargs[@]}")
+        if ! python3 "$ROOT/src/ymir_runtime/claude_seat.py" verify "$brief_dir/$NAME.claude-settings.json" >/dev/null 2>&1; then
+          printf 'error: the Claude worker settings file failed verification — refusing to seat a worker that would hit a permission prompt\n' >&2
+          python3 "$ROOT/src/ymir_runtime/claude_seat.py" verify "$brief_dir/$NAME.claude-settings.json" >&2 || true
+          exit 1
+        fi
         unset _cargs _trust
       fi
       SEAT_T0="$(date +%s)"
@@ -852,7 +884,7 @@ $PROMPT" ;;
         # read from a file (never inline: a quote in a brief must not become a shell metacharacter).
         brief_dir="$STATE_DIR/eindri-briefs"; mkdir -p "$brief_dir"
         brief_file="$brief_dir/$NAME.md"; printf '%s\n' "$PROMPT" >"$brief_file"
-        launch="cd $(printf '%q' "$SEAT_CWD") && $(printf '%q' "$KIND")"
+        launch="cd $(printf '%q' "$SEAT_CWD") && env YMIR_ERRAND_ID=$(printf '%q' "$NAME") YMIR_SMITH=$(printf '%q' "$NAME") YMIR_DELIVERY_MODE=$(printf '%q' "$DELIVERY") PATH=$(printf '%q' "$ROOT/bin/forge/smith-bin:$PATH") $(printf '%q' "$KIND")"
         # MODEL_ARGS may open with `--`: that is herdr's separator on the `agent start` road, never the
         # harness's. Typed into the pane it ends the harness's own options, so the first flag
         # ("--permission-mode") became the worker's prompt and the profile was never applied.
@@ -961,6 +993,11 @@ $PROMPT" ;;
     _meta="$STATE_DIR/$NAME.meta"
     mkdir -p "$STATE_DIR" 2>/dev/null
     [ -f "$_meta" ] || printf 'id=%s\nbackend=herdr\nharness=%s\nwindow=%s\nworktree=%s\n' "$NAME" "$KIND" "$pane" "$SEAT_CWD" >"$_meta" 2>/dev/null
+    if grep -q '^delivery=' "$_meta" 2>/dev/null; then
+      sed -i "s/^delivery=.*/delivery=$DELIVERY/" "$_meta" 2>/dev/null || true
+    else
+      printf 'delivery=%s\n' "$DELIVERY" >>"$_meta" 2>/dev/null
+    fi
     printf 'seat_pane=%s\n' "$pane" >>"$_meta" 2>/dev/null
     [ -z "$SENDER" ] || "$_sd" record "$NAME" --sender "$SENDER" --meta "$_meta" >/dev/null || true
 

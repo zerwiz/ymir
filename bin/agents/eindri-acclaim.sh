@@ -260,8 +260,10 @@ if [ -n "$TERMINAL" ] && [ -n "$LINE" ]; then
   if [ "$TERMINAL" = "done" ] && ! printf '%s' "$LINE" | grep -qE 'https?://[^[:space:]]+/pulls?/[0-9]+'; then
     # The spawn records its meta in <repo>/state; the home's state may be a different dir — read both.
     mode="$(sed -n 's/^mode=//p' "$STATE/$AGENT.meta" "$ROOT/state/$AGENT.meta" 2>/dev/null | head -1)"
+    delivery="$(sed -n 's/^delivery=//p' "$STATE/$AGENT.meta" "$ROOT/state/$AGENT.meta" 2>/dev/null | head -1)"
+    [ -n "$mode" ] || mode="$delivery"
     case "${mode:-}" in
-      local-only|batch|scout|review|recon|'') ;;   # no PR owed: a local tip never reviews; a batch ships through the gatherer's one PR; a scout (dispatch writes mode=scout, spawn omits it) and review/recon errands deliver a report
+      local-only|batch|scout|review|recon|report|branch|'') ;;   # no PR owed: a local tip never reviews; a batch ships through the gatherer's one PR; a report/branch errand opens no PR
       *)
         printf 'refused: a %s errand cannot acclaim done without its pull request\n' "$mode" >&2
         printf 'help: put the url in the line — --line "done: opened PR https://github.com/<owner>/<repo>/pull/<n> — …"\n' >&2

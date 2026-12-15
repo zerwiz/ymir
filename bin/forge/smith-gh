@@ -87,7 +87,22 @@ esac
 if is_smith; then
   case "${1:-} ${2:-}" in
     "pr create")
-      [ "${YMIR_SMITH_PR:-}" = direct ] || refuse "gh $1 $2"
+      # PLAN 441 (P-0175/P-0181): the errand's delivery mode and the registry's remote owner are judged,
+      # and AI attribution trailers/footers are stripped before the maker ward sees the title or body.
+      _ymir_tree="$(dirname "$SELF_REAL")"
+      while [ "$_ymir_tree" != / ] && [ ! -x "$_ymir_tree/bin/agents/delivery-mode.sh" ]; do _ymir_tree="$(dirname "$_ymir_tree")"; done
+      if [ -x "$_ymir_tree/bin/agents/delivery-mode.sh" ]; then
+        bash "$_ymir_tree/bin/agents/delivery-mode.sh" check-pr "$@" || exit 1
+      else
+        [ "${YMIR_SMITH_PR:-}" = direct ] || refuse "gh $1 $2"
+      fi
+      _strip="$_ymir_tree/bin/gates/guards/attribution-strip.py"
+      if [ -r "$_strip" ]; then
+        _rewritten=()
+        while IFS= read -r -d '' _x; do _rewritten+=("$_x"); done < <(python3 "$_strip" argv -- "$@")
+        if [ "${#_rewritten[@]}" -gt 0 ]; then set -- "${_rewritten[@]}"; fi
+        unset _rewritten _x
+      fi
       # the maker ward (RULES/53): a PR title or body that names a model, a maker or an agent harness is refused
       # BEFORE it is opened. The ward is found beside the worktree's own bin/, never assumed.
       _guard="$(git rev-parse --show-toplevel 2>/dev/null)/bin/gates/guards/maker-guard.sh"

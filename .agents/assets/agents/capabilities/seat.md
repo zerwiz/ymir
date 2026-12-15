@@ -71,6 +71,7 @@
 | test_claude_global_arm_opt_in.sh | test_claude_global_arm_opt_in.sh — the global Claude arm is seated onl | tested | keep (a human or a cron row must run it) |
 | test_core_four_pending_factory.sh | The ward for the three near-loop doors: core four, pending, and the fact | tested | keep (a human or a cron row must run it) |
 | test_desk_failsafes.sh | test_desk_failsafes.sh — prove the five failsafes of plan 001 §4 (the | tested+named | keep (a human or a cron row must run it) |
+| test_desk_finished_hand.sh | test_desk_finished_hand.sh — a worker that filed its report and left i | tested | keep (a human or a cron row must run it) |
 | test_doors_fleet_path.sh | The ward for plan 229 — the near loop on a machine that is not this sh | tested+named | keep (a human or a cron row must run it) |
 | test_errand_procs.sh | test_errand_procs.sh — a closed seat stops what its worker left in the | tested | keep (a human or a cron row must run it) |
 | test_everything_up.sh | Wards for the "everything-up" errand: a worker seat is never the helm (S | tested | keep (a human or a cron row must run it) |
@@ -78,6 +79,7 @@
 | test_herdr_editor.sh | test_herdr_editor.sh — the input-box reader, judged on the two shapes  | tested | keep (a human or a cron row must run it) |
 | test_herdr_outside_pane.sh | test_herdr_outside_pane.sh — a hall that runs as a service (never insi | tested | keep (a human or a cron row must run it) |
 | test_lock_ask.sh | The ward for bin/seat/lock-ask.sh — a read-only agent asks the lock ow | tested | keep (a human or a cron row must run it) |
+| test_lock_standin.sh | test_lock_standin.sh — the seat-lock stand-in (bin/seat/lock-hold.sh)  | tested | keep (a human or a cron row must run it) |
 | test_pending_detail.sh | test_pending_detail.sh — pending.sh --json carries what a window needs | tested | keep (a human or a cron row must run it) |
 | test_pi_door.sh | The ward for bin/seat/pi-door.sh — one extension home for a seat start | tested | keep (a human or a cron row must run it) |
 | test_pi_door_path.sh | The ward for the pi door's PATH block (bin/seat/harness-extensions-insta | tested | keep (a human or a cron row must run it) |
@@ -91,8 +93,10 @@
 | test_seat_reap_one_digest_hook.sh | test_seat_reap_one_digest_hook.sh — seat-reap accepts the house's one  | tested | keep (a human or a cron row must run it) |
 | test_seat_reap_tabs.sh | The ward for "the reaper sees hand-seated tabs, not only `eindri-*` work | tested | keep (a human or a cron row must run it) |
 | test_valknut_worktree_seal.sh | A worktree made on ANY road carries no second extension home, and --chec | tested | keep (a human or a cron row must run it) |
+| test_voice_register.sh | test_voice_register.sh — plan 330: the register is resolved by one lad | tested | keep (a human or a cron row must run it) |
 | test_worker_scope_reap.sh | test_worker_scope_reap.sh — a worker stands in its own scope under the | tested | keep (a human or a cron row must run it) |
 | test_worth_a_smith.sh | test_worth_a_smith.sh — a short question is answered in hand; a long b | tested | keep (a human or a cron row must run it) |
 | valknut-load.sh | valknut-load.sh — Valknut, the knot that binds the repo distro into ea | tested+named | keep (a human or a cron row must run it) |
+| voice-register.sh | voice-register.sh — which register for this person, channel, subject a | tested | keep (a human or a cron row must run it) |
 | who.sh | who.sh — WHO IS WHERE: every agent in a pane, its project, its errand, | tested+named | keep (a human or a cron row must run it) |
 | whose-tree.sh | whose-tree.sh — whose code am I standing in? | tested | keep (a human or a cron row must run it) |

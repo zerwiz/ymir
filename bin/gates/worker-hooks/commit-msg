@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# worker-hooks/commit-msg — strip AI attribution trailers/footers, then chain the repository's own hook.
+set -u
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+YMIR_ROOT="$(cd "$SELF_DIR/../../.." && pwd)"
+repo="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+[ -r "$YMIR_ROOT/bin/gates/guards/attribution-strip.py" ] && python3 "$YMIR_ROOT/bin/gates/guards/attribution-strip.py" file "$1" || true
+common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+for cand in "$repo/.githooks/commit-msg" "${common:+$common/hooks/commit-msg}"; do
+  [ -n "${cand:-}" ] && [ -x "$cand" ] || continue
+  [ "$(readlink -f "$cand" 2>/dev/null)" = "$(readlink -f "$SELF_DIR/commit-msg" 2>/dev/null)" ] && continue
+  exec "$cand" "$@"
+done
+exit 0

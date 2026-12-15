@@ -99,7 +99,7 @@ SESSION="${YMIR_HERDR_SESSION:-brokk}"
 
 case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;; -h|--help|"") sed -n '2,45p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 
-REQ=""; ROLE=""; ROLE_GIVEN=""; SEAT=""; MODEL=""; EFFORT=""; KIND="${YMIR_HERDR_KIND:-pi}"; MAIN=""; TASK_ID=""; PROJECT_DIR=""; PROJECT_EXPLICIT=""; DRY=0; KIND_EXPLICIT=""; MODEL_EXPLICIT=""; CLAIM_PR=""; CLAIM_PLAN=""; CLAIM_KEYS=(); SENDER_ARG=""; WORK_MODE=""; PERM_MODE=""; FACTORY=""
+REQ=""; ROLE=""; ROLE_GIVEN=""; SEAT=""; MODEL=""; EFFORT=""; KIND="${YMIR_HERDR_KIND:-pi}"; MAIN=""; TASK_ID=""; PROJECT_DIR=""; PROJECT_EXPLICIT=""; DRY=0; KIND_EXPLICIT=""; MODEL_EXPLICIT=""; CLAIM_PR=""; CLAIM_PLAN=""; CLAIM_KEYS=(); SENDER_ARG=""; WORK_MODE=""; PERM_MODE=""; FACTORY=""; DELIVERY=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --role) ROLE=${2-}; ROLE_GIVEN=${2-}; shift 2 ;;
@@ -109,6 +109,8 @@ while [ $# -gt 0 ]; do
     --perm) PERM_MODE=${2-}; shift 2 ;;
     --model) MODEL=${2-}; MODEL_EXPLICIT=$MODEL; shift 2 ;;
     --effort) EFFORT=${2-}; shift 2 ;;
+    --mode) DELIVERY=${2-}; shift 2 ;;
+    --mode=*) DELIVERY=${1#--mode=}; shift ;;
     --factory) FACTORY=${2-}; [ -n "$FACTORY" ] || { printf 'error: --factory needs a chain (sdlc) or off\n' >&2; exit 2; }; shift 2 ;;
     --id) TASK_ID=${2-}; shift 2 ;;
     --project) PROJECT_DIR=${2-}; PROJECT_EXPLICIT=1; shift 2 ;;
@@ -138,6 +140,15 @@ if [ -n "$WORK_MODE$PERM_MODE" ]; then
 $MODE_NOTE"
 fi
 [ -n "$REQ" ] || { printf 'error: eindri-start needs a request\nhelp: bin/agents/eindri-start.sh "build the login page"\n' >&2; exit 2; }
+# The brief's delivery mode (plan 441): explicit --mode wins, else read from the brief's own words, else
+# branch (commit on the errand's own branch, no pull request until a brief says push/merge).
+if [ -n "$DELIVERY" ]; then
+  DELIVERY="$(bash "$SCRIPT_DIR/delivery-mode.sh" canonical "$DELIVERY" 2>/dev/null | tr -d '\n')"
+  case "$DELIVERY" in report|branch|push|merge) ;; *) printf 'error: --mode must be one of report, branch, push, merge\n' >&2; exit 2 ;; esac
+else
+  DELIVERY="$(printf '%s' "$REQ" | bash "$SCRIPT_DIR/delivery-mode.sh" infer - 2>/dev/null | tr -d '\n')"
+  [ -n "$DELIVERY" ] || DELIVERY=branch
+fi
 
 # 1. Backend: ensure herdr (or a usable backend) exists.
 [ -x "$SCRIPT_DIR/../seat/herdr-ensure.sh" ] && "$SCRIPT_DIR/../seat/herdr-ensure.sh" ensure --install >/dev/null 2>&1 || true
@@ -450,6 +461,38 @@ if [ -n "$SENDER" ]; then
     || printf 'eindri-start: the sender of %s could not be recorded\n' "$ERRAND" >&2
 fi
 
+# 2i. HOOKS SEATED BEFORE ANY SEAT (plan 441, P-0144/P-0037/P-0181). A checkout that ships .githooks must
+#     have them seated; a plain project repository gets Ymir's worker hooks. Refuse when a gate is missing.
+_hooks_door="$SCRIPT_DIR/../gates/hooks-seated.sh"
+if [ "$DRY" = 0 ] && [ -x "$_hooks_door" ] && git -C "${PROJECT_PATH:-$PWD}" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  _proj="${PROJECT_PATH:-$PWD}"
+  _common="$(git -C "$_proj" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+  _main="$(dirname "${_common:-$_proj/.git}")"
+  if [ -x "$_main/.githooks/pre-push" ] && [ -x "$_main/.githooks/pre-commit" ] && [ -x "$_main/.githooks/commit-msg" ]; then
+    if ! bash "$_hooks_door" --check "$_main" >/dev/null; then
+      printf 'error: hooks-seated: the main checkout %s has no gates seated — refusing to seat a worker\nhelp: bash %s --check %s (or bin/gates/guards/fixes-guard.sh --install)\n' "$_main" "$_hooks_door" "$_main" >&2
+      exit 1
+    fi
+  else
+    bash "$_hooks_door" --seat "$_main" --ymir "$ROOT" >/dev/null 2>&1 || true
+    if ! bash "$_hooks_door" --check "$_main" >/dev/null 2>&1; then
+      printf 'error: hooks-seated: the main checkout %s could not be given worker hooks — refusing to seat a worker\n' "$_main" >&2
+      exit 1
+    fi
+  fi
+  _wt_try="${WORKTREE:-${PROJECT_DIR:-$_proj}/.yggdrasil/${TASK_ID:-$LABEL}}"
+  if [ -d "$_wt_try" ] && git -C "$_wt_try" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    if [ ! -x "$_wt_try/.githooks/pre-push" ]; then
+      bash "$_hooks_door" --seat "$_wt_try" --ymir "$ROOT" >/dev/null 2>&1 || true
+    fi
+    if ! bash "$_hooks_door" --check "$_wt_try" >/dev/null 2>&1; then
+      printf 'error: hooks-seated: the errand worktree %s has no gates seated — refusing to seat a worker\n' "$_wt_try" >&2
+      exit 1
+    fi
+  fi
+  unset _hooks_door _proj _common _main _wt_try
+fi
+
 # 3. The engine owns the errand when the caller names one (plan 58, Phase 1).
 #    With --id an errand is a real seat — worktree, harness, record, heartbeat.
 #    A seat hint (--pane/--tab/--space/--main) is the old road's grain, so those
@@ -459,6 +502,7 @@ if [ -n "$TASK_ID" ] && [ -z "$SEAT" ] && [ -z "$MAIN" ] \
    && { [ "$PROJECT_RESOLVED" = 0 ] || [ "$PROJECT_KIND" = ymir ]; }; then
   PROJECT_DIR="$PROJECT_PATH"
   engine_args=(seat "$TASK_ID" --project "$PROJECT_DIR" --harness "$KIND" --request "$REQ" --role "$ROLE")
+  engine_args+=(--delivery "$DELIVERY")
   if [ -n "$SENDER" ]; then engine_args+=(--sender "$SENDER"); fi
   if [ -n "$MODEL" ]; then engine_args+=(--model "$MODEL"); fi
   if [ -n "$EFFORT" ]; then engine_args+=(--effort "$EFFORT"); fi
@@ -514,7 +558,7 @@ if [ -x "$SCRIPT_DIR/../seat/herdr-run.sh" ] && [ "$HERDR_INSTALLED" = 1 ]; then
   # "verify the release" -> forseti) travels as --role-guess: it picks the pi role file and the
   # seat's name, and never the Claude permission profile — a guess must not open the merge door.
   if [ -n "$ROLE_GIVEN" ]; then _role_arg=(--role "$ROLE"); else _role_arg=(--role-guess "$ROLE"); fi
-  "$SCRIPT_DIR/../seat/herdr-run.sh" eindri $SEAT $SEAT_MAIN ${KIND_EXPLICIT:+--kind "$KIND_EXPLICIT"} ${MODEL:+--model "$MODEL"} ${EFFORT:+--effort "$EFFORT"} ${SENDER:+--sender "$SENDER"} "${_role_arg[@]}" "$SEAT_NAME" -- "$REQ" >"$herdr_err.out" 2>"$herdr_err" || rc=$?
+  "$SCRIPT_DIR/../seat/herdr-run.sh" eindri $SEAT $SEAT_MAIN ${KIND_EXPLICIT:+--kind "$KIND_EXPLICIT"} ${MODEL:+--model "$MODEL"} ${EFFORT:+--effort "$EFFORT"} ${SENDER:+--sender "$SENDER"} --mode "$DELIVERY" "${_role_arg[@]}" "$SEAT_NAME" -- "$REQ" >"$herdr_err.out" 2>"$herdr_err" || rc=$?
 fi
 if [ "$HERDR_INSTALLED" = 1 ] && [ "$rc" != 0 ] && [ "$rc" != 3 ]; then
   printf 'eindri-start[1]{role,seat,errand}:\n  "%s","none","%s"\n' "$ROLE" "$SEAT_NAME"
@@ -551,6 +595,9 @@ $REQ"
   if [ -z "$tmux_cmd" ]; then
     printf 'error: the %s launcher refused this seat — no tmux window was opened\n' "$KIND" >&2; exit 1
   fi
+  # The worker's delivery identity and smith shims travel with the tmux road too (plan 441).
+  _shim_path="$ROOT/bin/forge/smith-bin:$PATH"
+  tmux_cmd="env YMIR_ERRAND_ID=$(printf '%q' "$LABEL") YMIR_SMITH=$(printf '%q' "$LABEL") YMIR_DELIVERY_MODE=$(printf '%q' "$DELIVERY") PATH=$(printf '%q' "$_shim_path") $tmux_cmd"
   # The whole worker under the build ceiling, in its own recorded scope (plan 421), as on the herdr road:
   # everything it starts inherits the ceiling, and bin/seat/errand-procs.py reaps what it leaves.
   tmux_launch=(bash -lc "$tmux_cmd")
@@ -570,6 +617,20 @@ if [ "$refuse" = 1 ]; then
 fi
 [ "$seat" != "none" ] || { printf 'error: could not seat %s\n' "$ROLE" >&2; exit 1; }
 SEATED_OK=1   # the seat stands: its claims stay held (claim.sh releases them when the errand closes or goes stale)
+# The errand record carries the delivery mode the guard reads (plan 441). herdr-run/engine write it too;
+# this catches every road, including the tmux fallback and a meta written before --mode reached the seat.
+_meta="$STATE/${TASK_ID:-$LABEL}.meta"
+if [ -f "$_meta" ]; then
+  if grep -q '^delivery=' "$_meta" 2>/dev/null; then
+    sed -i "s/^delivery=.*/delivery=$DELIVERY/" "$_meta" 2>/dev/null || true
+  else
+    printf 'delivery=%s\n' "$DELIVERY" >> "$_meta"
+  fi
+else
+  mkdir -p "$STATE"
+  printf 'id=%s\nbackend=%s\nharness=%s\ndelivery=%s\n' "${TASK_ID:-$LABEL}" "$seat" "$KIND" "$DELIVERY" > "$_meta"
+fi
+unset _meta
 
 # 4. Serve the Eindri over A2A (best effort): its tasks are delivered by
 #    injection into the seated agent's chat; reachable at A2A_URL.

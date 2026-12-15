@@ -54,6 +54,8 @@ def _add_errand_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--lock", default="", help="a local-model lock to wrap the launch in")
     parser.add_argument("--kind", default="ship", choices=("ship", "scout"))
     parser.add_argument("--mode", default="direct-PR", help="direct-PR | local-only | no-mistakes")
+    parser.add_argument("--delivery", default="", choices=("", "report", "branch", "push", "merge"),
+                        help="the errand's delivery mode: report | branch | push | merge (plan 441)")
     parser.add_argument("--yolo", default="off")
     parser.add_argument("--harness", default="")
     parser.add_argument("--model", default="")
@@ -338,6 +340,7 @@ def main(
             request=args.request,
             kind=args.kind,
             mode=args.mode,
+            delivery=args.delivery,
             yolo=args.yolo,
             harness=args.harness,
             model=args.model,

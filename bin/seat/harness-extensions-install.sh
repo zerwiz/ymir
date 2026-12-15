@@ -494,6 +494,43 @@ PY
     *)     say "  \"$_hn\",\"$_hs\",\"$_hd\"" ;;
   esac
   unset _ex _ex_tree
+  # RULES/53 (plan 441, P-0181): every Claude seat on this machine says no AI attribution trailer or footer,
+  # in every repository it works in, from the seat render rather than the brief's word alone.
+  _attr="$(python3 - "$HOME/.claude/settings.json" "$mode" <<'PY' 2>/dev/null
+import json, os, shutil, sys, datetime
+dst, mode = sys.argv[1:3]
+try:
+    doc = json.load(open(dst)) if os.path.exists(dst) else {}
+    if not isinstance(doc, dict):
+        raise ValueError
+except Exception:
+    print("claude-attribution|skip|~/.claude/settings.json does not parse — left untouched"); raise SystemExit
+attr = doc.get("attribution") if isinstance(doc.get("attribution"), dict) else {}
+ok = doc.get("includeCoAuthoredBy") is False and attr.get("commit") == "" and attr.get("pr") == ""
+if ok:
+    print("claude-attribution|current|includeCoAuthoredBy is false and attribution is off")
+elif mode == "check":
+    print("claude-attribution|stale|the Claude seat settings would allow an AI attribution trailer or PR footer")
+else:
+    doc["includeCoAuthoredBy"] = False
+    doc["attribution"] = {"commit": "", "pr": ""}
+    try:
+        if os.path.exists(dst):
+            shutil.copy2(dst, dst + ".bak-" + datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S"))
+        json.dump(doc, open(dst, "w"), indent=2); open(dst, "a").write("\n")
+        print("claude-attribution|wired|includeCoAuthoredBy is false and attribution is off")
+    except Exception as exc:
+        print("claude-attribution|fail|could not write %s: %s" % (dst, exc))
+PY
+)"
+  IFS='|' read -r _hn _hs _hd <<< "$_attr"
+  case "$_hs" in
+    wired) say "  \"$_hn\",\"synced\",\"$_hd\""; changed=$((changed+1)) ;;
+    stale) say "  \"$_hn\",\"stale\",\"$_hd\""; stale=$((stale+1)) ;;
+    "")    : ;;
+    *)     say "  \"$_hn\",\"$_hs\",\"$_hd\"" ;;
+  esac
+  unset _attr _hn _hs _hd
   if [ -f "$ROOT/.claude/settings.json" ]; then
     # The house's own hooks live in the PROJECT-scope file, which Claude auto-loads inside this
     # repo; they are deliberately not mirrored into the user file (they name $CLAUDE_PROJECT_DIR).
