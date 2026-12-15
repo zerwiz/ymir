@@ -67,6 +67,11 @@ b=$(envs bash -c '. "$1/bin/pi/arm-pin-lib.sh"; arm_pin_branch v; echo "$v"' _ "
 b=$(envs env PYTHONPATH="$REPO/src" python3 -c 'from ymir_runtime.paths import runtime_pin_branch as r; print(r())')
 [ "$b" = cand ] && ok "python reads the marker" || bad "python: $b"
 
+printf 'YMIR_RUNTIME_BRANCH="main"\n' >"$T/home/config/runtime.env"
+out=$(envs bash "$REPO/bin/gates/guards/runtime-pinned-guard.sh" check); rc=$?
+[ "$rc" = 0 ] && ok "the pinned-runtime ward takes the candidate" || bad "ward rc=$rc $out"
+rm -f "$T/home/config/runtime.env"
+
 # 4 · old
 sed -i 's/^at=.*/at=2000-01-01T00:00:00Z/' "$mark"
 out=$(cand_door check); rc=$?

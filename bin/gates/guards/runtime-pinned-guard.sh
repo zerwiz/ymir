@@ -22,7 +22,7 @@ declare -f ymir_home_root >/dev/null 2>&1 && ymir_home_root home 2>/dev/null
 conf="${home:+$home/config/runtime.env}"
 [ -n "$conf" ] && [ -r "$conf" ] && . "$conf"
 PIN="${YMIR_RUNTIME_DIR:-$HOME/ymir-runtime}"
-. "$ROOT/bin/engine/candidate-lib.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../../engine/candidate-lib.sh"
 candidate_branch BRANCH   # the candidate marker, else YMIR_RUNTIME_BRANCH, else main (plan 434)
 
 # Ask git about ANOTHER checkout without the caller's repository in the way. This ward runs
