@@ -113,6 +113,14 @@ trouble() {  # [VAR=value …] -- <verb and flags…> → $out, $rc
 }
 
 # 1 · every planted fault is red, and the reading says why
+# the unit's run (P-0126, P-0129): finding trouble is not a failed unit; a run that cannot read still is
+trouble TROUBLE_DISK_PCT=0 -- check --report --only disk
+[ "$rc" = 0 ] && ok "check --report exits 0 when the reading found trouble" || no "check --report exits 0 on red (rc=$rc: $out)"
+trouble TROUBLE_DISK_PCT=0 -- check --report --only nonsense
+[ "$rc" = 2 ] && ok "check --report still fails a run that reads nothing" || no "a bad run exits non-zero (rc=$rc)"
+grep -qF 'bin/ward/trouble.sh check --notify --report' "$(dirname "$TROUBLE")/../../.agents/config/units.yaml" \
+  && ok "the trouble-panel unit runs it that way" || no "the unit does not pass --report"
+
 trouble TROUBLE_DISK_PCT=0 -- read --json
 [ "$rc" = 1 ] && ok "a red reading exits 1" || no "a red reading exits 1 (rc=$rc: $out)"
 for sig in disk guardian questions tells errands loops hyprland unpushed; do
@@ -134,6 +142,8 @@ case "$(note_of "$out" errands)" in *"ghost dead"*) ok "an errand whose pane hol
 case "$(note_of "$out" errands)" in *"sleepy stalled"*) ok "an idle agent silent past the line is stalled" ;; *) no "stalled named ($(note_of "$out" errands))" ;; esac
 case "$(note_of "$out" errands)" in *busy*) no "a working agent is neither dead nor stalled" ;; *) ok "a working agent is neither dead nor stalled" ;; esac
 case "$(note_of "$out" errands)" in *unitname*) no "a unit's own table is not read as an errand ($(note_of "$out" errands))" ;; *) ok "a unit's own table is not read as an errand" ;; esac
+trouble TROUBLE_DISK_PCT=0 -- check --dry-run --as-unit --only disk
+[ "$rc" = 0 ] && ok "the timer's pass (--as-unit) exits 0 on a red reading" || no "--as-unit exits 0 on red (rc=$rc: $out)"
 
 # 1b · the pin: behind past its line for longer than its hours is red; inside the hours it is not
 mkdir -p "$S/trouble"; printf '{"pin": %s}' "$((now - 3 * 3600))" > "$S/trouble/testhost.since.json"

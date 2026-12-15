@@ -17,8 +17,12 @@ A target is one of five kinds:
 - a **pull request** — `pr:https://…`, opened in your own browser;
 - a **Hlidskjalf route** — `yl:fleet`, opened at `http://127.0.0.1:3888/#/fleet`, or the same route on
   Gimlé when that local gate is down;
-- a **Gimlé page** — `gimle:<route>`, on your fleet's online front. A message with no target of its own
-  opens the front.
+- a **Gimlé page** — `gimle:<route>`, on your fleet's online front.
+
+**Every notification opens the app it came from.** A message with no target of its own opens its app:
+an app that has a hall page (Snotra → `yl:snotra`, and a hotline line whose `--source` names one) opens
+that page, Gimlé opens Gimlé, and any other app opens Gimlé's front, or the local seat (`yl:fleet`) when
+no Gimlé is set. `open-target.sh app-target <app>` says which.
 
 ## What you need
 
@@ -29,7 +33,10 @@ not a lost message.
 On GNOME the click comes back over the session bus, which needs python's `gi` (`python3-gi`). Ubuntu
 does not let `notify-send` hear a click.
 
-For Gimlé, copy `config/gimle.env.example` to `<your home>/config/gimle.env` and set the address.
+For Gimlé, copy `config/gimle.env.example` to `<your home>/config/gimle.env`, uncomment the line and set
+your real address. The template's address is a placeholder: the door refuses any `example.org`,
+`example.com` or `example.net` host and names the file, so a copy left unedited gives the seat no Gimlé
+(toasts open the local seat) rather than a link to nowhere.
 
 ## The commands
 
@@ -44,12 +51,15 @@ bin/notify/send.sh --source snotra --severity MEDIUM --message "the digest is re
 
 ## Limits — what it will not do
 
-- **A message that can open nothing says so in its title**: `(no link)`. That is deliberate; you learn at
-  a glance which few messages are dead ends.
+- **A message that can open nothing is refused at send time.** The toast is not shown (exit 4) and the
+  reason is named; its dry run says `(no link)`. A seat whose notifier cannot carry a click back still shows
+  a good target's toast, titled `(no link)`.
+- **A placeholder is never an address.** A target on an `example.org`/`.com`/`.net` host is refused by
+  `open-target.sh vet`, and `send.sh --target` refuses it before anything is written (exit 2).
 - **A test or a git worktree cannot reach you.** Its toast and its Telegram post are refused.
   `YMIR_NOTIFY_ALLOW_TOAST=1` allows one on purpose.
-- **A target that has gone says `(target missing)`**, opens nothing, and files one finding with the
-  hotline so the dead link gets fixed instead of clicked again.
+- **A target that has gone is refused** (`(target missing)` in its dry run), opens nothing, and files one
+  finding with the hotline so the dead link gets fixed instead of clicked again.
 - **A route is not a promise.** If the local gate is down and no Gimlé is configured, the door says
   so (exit 4) and opens nothing.
 - A file opens in your editor when `$VISUAL`/`$EDITOR` names a windowed one, otherwise in the desktop's
@@ -70,7 +80,8 @@ same resolver the click uses, and it says what it found.
 
 ## Files
 
-`bin/notify/open-target.sh` · `bin/notify/send.sh` · `bin/notify/tests/test_open_target.sh`
+`bin/notify/open-target.sh` · `bin/notify/send.sh` · `bin/notify/tests/test_open_target.sh` ·
+`bin/notify/tests/test_notify_opens_its_app.sh` · `.agents/config/gimle.env.example`
 
 ## CHANGE LOG
 
@@ -83,3 +94,9 @@ same resolver the click uses, and it says what it found.
 - **2026-12-10** — rework of PR 1030: a plain MEDIUM line toasts again, as it did before, and only the titles are
   new. Was: "toasts only for what needs you or is done". Why: removing the MEDIUM leg was not asked for and took
   three callers' desktop road. Source: PR 1030 judge, item 1.
+- **2026-12-14** — an Eindri (errand gimle-notify-opens-its-app): every notification opens the app it came
+  from, a toast with no working target is refused instead of shown as `(no link)`, and a placeholder
+  address is refused. Was: "A message with no target of its own opens the front" and "A message that can
+  open nothing says so in its title". Why: a clicked house toast opened the template's placeholder host.
+  Source: the operator's approved plan, steps 1-3; fix note
+  `docs/fixes/notify/2026-12-14-a-notification-opens-its-app.md`.

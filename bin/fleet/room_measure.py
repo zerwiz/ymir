@@ -34,6 +34,11 @@ SYS = os.environ.get("ROOM_SYS", "/sys")
 HARNESS = {"claude", "codex", "pi", "opencode", "grok", "kimi", "hermes"}
 SAMPLE = float(os.environ.get("ROOM_SAMPLE_S", "0.5"))  # the CPU sample that says who is at heavy work
 CPU_CHIPS = ("k10temp", "coretemp", "zenpower", "cpu_thermal", "acpitz", "soc_thermal")
+# A turbo CPU swings 30 °C within seconds, so heat is judged on a short window of samples, never on one reading.
+HEAT_WINDOW_S = 60
+HEAT_EXTRA = 4            # samples taken here when a warm reading has too little history to be judged
+HEAT_WARM_C = 80.0
+HEAT_GAP_S = float(os.environ.get("ROOM_HEAT_GAP_S", "1.5"))
 
 
 def read(path, default=None):
@@ -82,6 +87,26 @@ def meminfo():
     return mem, swap
 
 
+SWAP_WINDOW = float(os.environ.get("ROOM_SWAP_WINDOW_S", "1"))  # the least time the swap traffic is measured over
+CPU_CHIPS = ("k10temp", "coretemp", "zenpower", "cpu_thermal", "acpitz", "soc_thermal")
+
+
+def swap_counters():
+    """→ (pages swapped in, pages swapped out) since boot, or None."""
+    kv = dict(line.split()[:2] for line in (read(os.path.join(PROC, "vmstat"), "") or "").splitlines() if " " in line)
+    try:
+        return int(kv["pswpin"]), int(kv["pswpout"])
+    except (KeyError, ValueError):
+        return None
+
+
+def swap_rates(before, after, seconds):
+    """→ {in_pages_s, out_pages_s}; empty when the counters could not be read (not measured, never zero)."""
+    if not before or not after or seconds <= 0:
+        return {}
+    return {k: round(max(0, b - a) / seconds, 1) for k, a, b in zip(("in_pages_s", "out_pages_s"), before, after)}
+
+
 def cpu_temp():
     """The hottest CPU sensor in °C: hwmon chips named for a CPU first, then the thermal zones."""
     best = None
@@ -121,6 +146,40 @@ def cpu_temp():
         except OSError:
             pass
     return None if best is None else round(best, 1)
+
+
+def heat_state_path():
+    base = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
+    return os.environ.get("YMIR_HEAT_STATE") or os.path.join(base, "ymir", "governor-heat.json")
+
+
+def heat_window(now_c):
+    """→ the mean CPU temperature over the last HEAT_WINDOW_S seconds, this reading included. The samples are kept
+    in one tiny state file; a state that cannot be read or written leaves the samples taken now."""
+    if now_c is None:
+        return None
+    path, now = heat_state_path(), time.time()
+    try:
+        samples = [(float(at), float(c)) for at, c in json.loads(read(path) or "[]")
+                   if 0 <= now - float(at) <= HEAT_WINDOW_S]
+    except (ValueError, TypeError):
+        samples = []
+    samples.append((now, now_c))
+    if now_c >= HEAT_WARM_C and len(samples) <= HEAT_EXTRA:
+        for _ in range(HEAT_EXTRA):
+            time.sleep(HEAT_GAP_S)
+            c = cpu_temp()
+            if c is not None:
+                samples.append((time.time(), c))
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = f"{path}.{os.getpid()}"
+        with open(tmp, "w") as fh:
+            json.dump(samples[-60:], fh)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+    return round(sum(c for _, c in samples) / len(samples), 1)
 
 
 def gpus():
@@ -285,17 +344,26 @@ def chill():
 
 def main():
     mem, swap = meminfo()
+    now_c = cpu_temp()
+    before, start = swap_counters(), time.monotonic()
+    who = agents()  # it samples the CPU over SAMPLE seconds: the swap window runs alongside
+    time.sleep(max(0.0, SWAP_WINDOW - (time.monotonic() - start)))
+    rates = swap_rates(before, swap_counters(), time.monotonic() - start)
+    if swap is not None:
+        swap.update(rates)
+    now_c = cpu_temp()
     doc = {
         "host": socket.gethostname().split(".")[0].lower(),
         "measured_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "cores": cores(),
         "load": load(),
-        "temp_c": cpu_temp(),
+        "temp_c": heat_window(now_c),
+        "temp_now_c": now_c,
         "memory": mem,
         "swap": swap,
         "disk": disk(),
         "gpus": gpus(),
-        "agents": agents(),
+        "agents": who,
         "chill": chill(),
     }
     json.dump(doc, sys.stdout, separators=(",", ":"))

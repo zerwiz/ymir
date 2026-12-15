@@ -10,7 +10,8 @@
 #
 #   bin/agents/eindri-review-spawn.sh <task-id> [--pr-url <url>] [--branch <b>]
 #                              [--dry-run] [--force]
-#   bin/agents/eindri-review-spawn.sh --pr <pr-url> [--project <path>] [--dry-run] [--force]
+#   bin/agents/eindri-review-spawn.sh --pr <pr-url> [--project <path>] [--merger <host>] [--dry-run] [--force]
+#        --merger: the judge sits on another seat than the heart; that host alone carries the verdict out (plan 407).
 #        the PR-ONLY mode (plan 206 §10.3a): judge a pull request this seat did not
 #        author and has no errand record for. The marker is per HEAD, so a moved
 #        head earns a fresh judgement and a second run in the same minute does not.
@@ -42,6 +43,8 @@
 #
 # Output: Galdr TOON.
 set -u
+# the gh this door calls reaches whichever forge serves the repository (bin/forge/forge-lib.sh)
+_fl="$(dirname "${BASH_SOURCE[0]}")/../forge/forge-lib.sh"; [ -r "$_fl" ] && . "$_fl"
 
 VERSION="1.0.0"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -112,6 +115,7 @@ PR_URL_ARG=""
 BRANCH_ARG=""
 PR_ONLY=0
 PROJECT_ARG=""
+MERGER=""
 DRY=0
 FORCE=0
 while [ $# -gt 0 ]; do
@@ -120,6 +124,7 @@ while [ $# -gt 0 ]; do
     --pr=*) PR_ONLY=1; PR_URL_ARG=${1#--pr=}; shift ;;
     --project) PROJECT_ARG="${2-}"; shift 2 ;;
     --project=*) PROJECT_ARG=${1#--project=}; shift ;;
+    --merger) MERGER="${2-}"; shift 2 ;;
     --pr-url) PR_URL_ARG="${2-}"; shift 2 ;;
     --pr-url=*) PR_URL_ARG=${1#--pr-url=}; shift ;;
     --branch) BRANCH_ARG="${2-}"; shift 2 ;;
@@ -265,13 +270,13 @@ if [ -z "$PR_URL" ]; then
   for _sf in "${BROKK_STATE_OVERRIDE:-}/$ID.status" "$TASK_STATE/$ID.status" "$SHARED_STATE/$ID.status"; do
     [ -n "$_sf" ] || continue
     [ -f "$_sf" ] || continue
-    _url=$(grep -oE 'https://github\.com/[^[:space:]]+/pull/[0-9]+' "$_sf" 2>/dev/null | tail -1 || true)
+    _url=$(grep -oE 'https?://[^[:space:]]+/pulls?/[0-9]+' "$_sf" 2>/dev/null | tail -1 || true)
     if [ -n "$_url" ]; then PR_URL="$_url"; break; fi
   done
   unset _sf _url
 fi
 [ -n "$PR_URL" ] || { release_claim; skip "no PR in state/$ID.status (a local-only tip never reviews)"; }
-PR_NUMBER="$(printf '%s' "$PR_URL" | grep -oE '/pull/[0-9]+' | grep -oE '[0-9]+' | tail -1 || true)"
+PR_NUMBER="$(printf '%s' "$PR_URL" | grep -oE '/pulls?/[0-9]+' | grep -oE '[0-9]+' | tail -1 || true)"
 [ -n "$PR_NUMBER" ] || PR_NUMBER="?"
 
 # pr_key <owner/repo> <n> → pr-<owner>--<repo>-<n>, lowercased: the one name a PR has in the
@@ -288,7 +293,7 @@ if [ "$PR_ONLY" = 1 ]; then
     printf 'error: gh is required to judge a PR by url, and it is not on PATH here\nhelp: a judge with no GitHub door cannot read the head it must review\n' >&2
     exit 1
   }
-  SLUG="$(printf '%s' "$PR_URL" | sed -nE 's#^https://github\.com/([^/]+/[^/]+)/pull/([0-9]+).*#\1#p')"
+  SLUG="$(printf '%s' "$PR_URL" | sed -nE 's#^https?://[^/]+/([^/]+/[^/]+)/pulls?/([0-9]+).*#\1#p')"
   [ -n "$SLUG" ] || { printf 'error: cannot read owner/repo from the PR url %s\n' "$PR_URL" >&2; exit 1; }
   _pr_json="$(gh pr view "$PR_NUMBER" -R "$SLUG" --json headRefOid,headRefName,mergeable 2>/dev/null || true)"
   HEAD_SHA="$(printf '%s' "$_pr_json" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("headRefOid",""))' 2>/dev/null || true)"
@@ -324,7 +329,7 @@ fi
 [ -n "$BRANCH" ] || BRANCH="eindri/$ID"
 
 # ── the head the judge is seated for (task mode reads it now; PR-only mode already has it) ──
-_slug="$(printf '%s' "$PR_URL" | sed -nE 's#^https://github\.com/([^/]+/[^/]+)/pull/[0-9]+.*#\1#p')"
+_slug="$(printf '%s' "$PR_URL" | sed -nE 's#^https?://[^/]+/([^/]+/[^/]+)/pulls?/[0-9]+.*#\1#p')"
 if [ -z "$HEAD_SHA" ] && [ -n "$_slug" ] && [ "$PR_NUMBER" != "?" ] && command -v gh >/dev/null 2>&1; then
   HEAD_SHA="$(gh pr view "$PR_NUMBER" -R "$_slug" --json headRefOid -q .headRefOid 2>/dev/null | tr -d '[:space:]' || true)"
 fi
@@ -471,6 +476,9 @@ brief=${brief//'{{INBOX_DIR}}'/$INBOX_DIR}
 brief=${brief//'{{WAKE_QUEUE}}'/$WAKE_QUEUE}
 brief=${brief//'{{TASK_BRIEF}}'/$TASK_BRIEF}
 brief=${brief//'{{TASK_STATUS}}'/$TASK_STATUS}
+if [ -n "$MERGER" ]; then
+  brief+=$'\n\n'"THIS SEAT DOES NOT MERGE (plan 407): the heart ($MERGER) reads your report and carries the verdict out. Write the report and the terminal status line; never run judge-merge.sh or pr-seal.sh here. This stands over THE MERGE paragraph above."
+fi
 mkdir -p "$SHARED_DATA/$REVIEW_ID" || true
 printf '%s\n' "$brief" >"$BRIEF" || {
   release_claim
@@ -507,12 +515,21 @@ stale_holder_dead() {  # <claim.sh's offer text> → 0 proven dead · 1 not prov
     needs-decision)
       printf 'review-spawn: the stale judge claim (errand %s) waits for the Allfather (needs-decision) — not adopted\n' "$herr" >&2; return 1 ;;
   esac
+  seat_stands "$herr"
+  case $? in
+    2) printf 'review-spawn: the stale judge claim (errand %s) reads %s and herdr cannot be asked whether its seat stands — not adopted\n' "$herr" "${st:-nothing}" >&2
+       return 1 ;;
+    0) printf 'review-spawn: the stale judge claim (errand %s) reads %s and its seat still stands — not adopted\n' "$herr" "${st:-nothing}" >&2
+       return 1 ;;
+  esac
+  printf 'review-spawn: the stale judge claim (errand %s) is dead — its record reads %s and no seat stands for it\n' "$herr" "${st:-nothing}" >&2
+  return 0
+}
+seat_stands() {  # <errand> → 0 a herdr seat stands in its .yggdrasil tree · 1 none does · 2 herdr cannot be asked
+  local reader seats
   reader="${YMIR_HERDR_AGENTS:-$SCRIPT_DIR/../seat/herdr-agents.py}"
-  if ! command -v herdr >/dev/null 2>&1 || [ ! -r "$reader" ] || ! seats="$(python3 "$reader" --json 2>/dev/null)"; then
-    printf 'review-spawn: the stale judge claim (errand %s) reads %s and herdr cannot be asked whether its seat stands — not adopted\n' "$herr" "${st:-nothing}" >&2
-    return 1
-  fi
-  if printf '%s' "$seats" | python3 -c '
+  command -v herdr >/dev/null 2>&1 && [ -r "$reader" ] && seats="$(python3 "$reader" --json 2>/dev/null)" || return 2
+  printf '%s' "$seats" | python3 -c '
 import json, sys
 tail = "/.yggdrasil/" + sys.argv[1]
 try:
@@ -520,12 +537,26 @@ try:
 except Exception:
     raise SystemExit(0)  # unreadable: count it as a seat standing (never a licence to adopt)
 raise SystemExit(0 if any(((a.get(k) or "").rstrip("/")).endswith(tail) for a in ags or [] for k in ("cwd", "foreground_cwd")) else 1)
-' "$herr"; then
-    printf 'review-spawn: the stale judge claim (errand %s) reads %s and its seat still stands — not adopted\n' "$herr" "${st:-nothing}" >&2
-    return 1
-  fi
-  printf 'review-spawn: the stale judge claim (errand %s) is dead — its record reads %s and no seat stands for it\n' "$herr" "${st:-nothing}" >&2
-  return 0
+' "$1"
+}
+# A JUDGE THAT NEVER SAT (P-0093, P-0106). The claim is taken before the seat is raised, so a spawn that dies in
+# between leaves a claim no judge will ever release, and every later judge is refused. It is proven unseated when the
+# claim is this machine's, older than the grace, its errand has NO record here and no seat stands for it. The claim
+# is then released through claim.sh's own release (never deleted), as its holder.
+release_unseated_claim() {  # <key> → 0 released · 1 not proven or not released
+  local row state seat herr started age host
+  row="$("$CLAIM_SH" show "$1" --role judge 2>/dev/null | sed -n '2s/^ *"//p')"
+  IFS=$'\t' read -r state seat herr started < <(printf '%s' "${row%\"}" | awk -F'","' '{printf "%s\t%s\t%s\t%s\n", $3, $4, $5, $6}')
+  host="$(hostname -s 2>/dev/null || hostname)"
+  case "${seat:-}" in "${YMIR_SEAT:-$host}"|"$host"|"$host":*) ;; *) return 1 ;; esac
+  case "$state" in held|stale) ;; *) return 1 ;; esac
+  case "$herr" in ''|.*|*[!A-Za-z0-9._-]*) return 1 ;; esac
+  age=$(( ${CLAIM_NOW:-$(date +%s)} - $(date -u -d "$started" +%s 2>/dev/null || date +%s) ))
+  [ "$age" -ge "${YMIR_JUDGE_CLAIM_GRACE:-600}" ] || return 1
+  [ -n "${SHARED_STATE:-}" ] && [ -d "$SHARED_STATE" ] && [ ! -e "$SHARED_STATE/$herr.status" ] || return 1
+  seat_stands "$herr"; [ $? = 1 ] || return 1
+  YMIR_SEAT="$seat" "$CLAIM_SH" release "$1" --role judge >/dev/null 2>&1 || return 1
+  printf 'review-spawn: released the judge claim of errand %s — %s min old, no record and no seat, so it never sat\n' "$herr" $((age / 60)) >&2
 }
 CLAIM_SH="$SCRIPT_DIR/claim.sh"; PR_CLAIM_KEY=""
 if [ -x "$CLAIM_SH" ] && [ "${YMIR_CLAIMS:-on}" != off ] && [ -n "$_slug" ] && [ "$PR_NUMBER" != "?" ]; then
@@ -542,6 +573,9 @@ if [ -x "$CLAIM_SH" ] && [ "${YMIR_CLAIMS:-on}" != off ] && [ -n "$_slug" ] && [
     # is its start, and a claim two hours old belongs to a live judge as often as a dead one. So the door adopts a
     # stale claim only on a SECOND death signal it can see (stale_holder_dead, above) — the old holder recorded by
     # claim.sh, and said on the run's own output. Not proven, or a LIVE claim: the refusal stands exactly as it was.
+    if [ "$_crc" = 1 ] && release_unseated_claim "$PR_CLAIM_KEY"; then
+      _co="$("$CLAIM_SH" take "$PR_CLAIM_KEY" --role judge --errand "$REVIEW_ID" ${HEAD_SHA:+--head "$HEAD_SHA"} 2>&1)"; _crc=$?
+    fi
     if [ "$_crc" = 1 ] && printf '%s' "$_co" | grep -q 'is STALE and offered' && stale_holder_dead "$_co"; then
       printf 'review-spawn: the judge claim is stale — adopting it deliberately (the previous holder is recorded)\n' >&2
       _co="$("$CLAIM_SH" take "$PR_CLAIM_KEY" --role judge --errand "$REVIEW_ID" ${HEAD_SHA:+--head "$HEAD_SHA"} --adopt-stale 2>&1)"; _crc=$?
@@ -599,6 +633,7 @@ JUDGED="$REVIEWED_DIR/$REVIEW_ID.judged"
   printf 'head=%s\n' "$HEAD_SHA"
   printf 'url=%s\n' "$PR_URL"
   printf 'at=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  [ -z "$MERGER" ] || printf 'merger=%s\n' "$MERGER"
 } >"$JUDGED" 2>/dev/null || true
 unset _slug
 

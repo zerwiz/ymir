@@ -28,8 +28,10 @@
 #      with exit 2, so the spawn died before a worker was seated (measured 2026-12-04);
 #   5. records the attempt, so review-watch's next pass judges the new head and judge-merge merges it.
 #
-# Exit: 0 seated or nothing to do · 1 a fault or the bound reached · 2 usage · 3 held: a live rework errand holds the pull request, and this head's items are in its inbox.
+# Exit: 0 seated or nothing to do · 1 a fault or the bound reached · 2 usage · 3 held: a live rework errand holds the pull request, and this head's items are in its inbox · 4 waiting: every local rework slot is taken.
 set -uo pipefail
+# the gh this door calls reaches whichever forge serves the repository (bin/forge/forge-lib.sh)
+_fl="$(dirname "${BASH_SOURCE[0]}")/forge-lib.sh"; [ -r "$_fl" ] && . "$_fl"
 VERSION="1.0.0"
 if [ "${1-}" = "--help" ] || [ "${1-}" = "-h" ]; then
   sed -n '2,/^# Exit:/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
@@ -93,14 +95,16 @@ if [ -n "$REPO" ]; then
   rid="pr-$(printf '%s' "$REPO" | sed 's|/|--|g; s|\.|-|g')-$PR-review"
 fi
 REPORT=""
-for cand in "$REPORTS/$rid.md" "$REPORTS"/pr-*--"$PR"-review.md; do
+# a judge seated from an errand's own done files <errand>-review.md; the judged head names it as surely (P-0108)
+for cand in "$REPORTS/$rid.md" "$REPORTS"/pr-*--"$PR"-review.md "$REPORTS"/*-review.md; do
   [ -f "$cand" ] || continue
   grep -q "judged-head: *$HEAD" "$cand" 2>/dev/null && { REPORT="$cand"; break; }
 done
 # the shelf read is named: a by-hand run from a seat resolves its own private shelf, and a bare
 # 'nothing to rework' would hide that it looked in the wrong place
-[ -n "$REPORT" ] || { printf 'rework-spawn: no verdict on the shelf %s for %s at %s — nothing to rework\n' "$REPORTS" "$PR" "${HEAD:0:12}"; exit 0; }
-grep -qi "NEEDS-REWORK" "$REPORT" || { printf 'rework-spawn: the verdict on %s in %s is not NEEDS-REWORK — nothing to do\n' "$PR" "$REPORT"; exit 0; }
+# Items handed in by the caller need no report here: a cross-repository judge files elsewhere (P-0044).
+[ -n "$REPORT" ] || [ -n "${YMIR_REWORK_ITEMS:-}" ] || { printf 'rework-spawn: no verdict on the shelf %s for %s at %s — nothing to rework\n' "$REPORTS" "$PR" "${HEAD:0:12}"; exit 0; }
+[ -z "$REPORT" ] || grep -qi "NEEDS-REWORK" "$REPORT" || { printf 'rework-spawn: the verdict on %s in %s is not NEEDS-REWORK — nothing to do\n' "$PR" "$REPORT"; exit 0; }
 
 # The items, one per line. judge-merge hands its own extraction (YMIR_REWORK_ITEMS); by hand they are read
 # from the report: the judge's TOON tail (verdict[N]{result,count,list,seal}, the list cell split at its
@@ -193,6 +197,28 @@ if [ -f "$tried" ] && grep -q " $HEAD\$" "$tried" && [ "$FORCE" -ne 1 ]; then
   exit 0
 fi
 
+# A CEILING ON LOCAL REWORK WORKERS (plan 338, 2026-12-10; built by plan 407). Six ran at once on the heart at load
+# 17.7, and every one of them, the judge and the gates slowed down together. At most YMIR_REWORK_MAX_LIVE (default 2)
+# run here; a further rework answers 4, is not counted as an attempt, and the next sweep asks again. 0 lifts it.
+CEILING="${YMIR_REWORK_MAX_LIVE:-2}"
+case "$CEILING" in ''|*[!0-9]*) CEILING=2 ;; esac
+if [ "$FORCE" -ne 1 ] && [ "$CEILING" -gt 0 ]; then
+  live=0; now="$(date +%s)"
+  for st in "$STATE"/rework-*.status; do
+    [ -f "$st" ] || continue
+    case "$st" in *-review.status) continue ;; esac
+    last="$(grep -v '^[[:space:]]*$' "$st" 2>/dev/null | tail -1)"
+    case "$last" in done:*|failed:*|unproven:*|needs-decision:*|"") continue ;; esac
+    [ $(( now - $(stat -c %Y "$st" 2>/dev/null || echo 0) )) -lt "${YMIR_REWORK_LIVE_SECONDS:-7200}" ] || continue
+    live=$((live + 1))
+  done
+  if [ "$live" -ge "$CEILING" ]; then
+    printf 'rework-spawn: %s rework worker(s) already run here (ceiling %s) — %s at %s waits for a free slot\n' \
+      "$live" "$CEILING" "$PR" "${HEAD:0:12}"
+    exit 4
+  fi
+fi
+
 # The return address, passed EXPLICITLY (plan 365 R1). judge-merge reaches this door from a clock or a sweep,
 # where reply-to.sh resolves nothing: no herdr pane, no hermes session, no YMIR_REPLY_TO and no arm owned by that
 # shell, so `reply-to.sh resolve` refused with exit 2 and the spawn died before a worker was seated — the FIX step's
@@ -206,16 +232,28 @@ case "$REPLY_TO" in
 esac
 
 # The project must be a clone of THIS pull request's repository, checked before any brief is written.
-WANT="$(printf '%s' "${REPO:-$(printf '%s' "$URL" | sed -nE 's#^https?://github\.com/([^/]+/[^/]+)/pull/.*#\1#p')}" | tr 'A-Z' 'a-z')"
+WANT="$(printf '%s' "${REPO:-$(printf '%s' "$URL" | sed -nE 's#^https?://[^/]+/([^/]+/[^/]+)/pulls?/.*#\1#p')}" | tr 'A-Z' 'a-z')"
 [ -n "$WANT" ] || { printf 'rework-spawn: the repository of %s is unknown — pass --repo owner/name\n' "$PR" >&2; exit 1; }
 [ -n "$PROJECT" ] || {
   printf 'rework-spawn: no local clone of %s is named — set local_clone: in the registry or YMIR_REWORK_PROJECT\n' "$WANT" >&2; exit 1; }
 git -C "$PROJECT" rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
   printf 'rework-spawn: %s is not a git working tree — set YMIR_REWORK_PROJECT to the repository clone\n' "$PROJECT" >&2; exit 1; }
-HAVE="$(git -C "$PROJECT" remote get-url origin 2>/dev/null | sed -E 's#\.git$##; s#^.*github\.com[:/]##' | tr 'A-Z' 'a-z')"
+HAVE="$(git -C "$PROJECT" remote get-url origin 2>/dev/null | sed -E 's#/+$##; s#\.git$##; s#^.*[:/]([^/:]+/[^/]+)$#\1#' | tr 'A-Z' 'a-z')"
 [ "$HAVE" = "$WANT" ] || {
   printf 'rework-spawn: no local clone of %s is named — %s is a clone of %s; set local_clone: in the registry or YMIR_REWORK_PROJECT\n' \
     "$WANT" "$PROJECT" "${HAVE:-nothing}" >&2; exit 1; }
+
+# The smith's harness and model are the home's word for sindri, never a constant here (P-0119).
+# Only the explicit sindri row counts: agents-config's derived defaults (default_model, the online/local
+# harness rule) must not be mistaken for the operator's choice. With none set, pi and no model as before.
+# The model is asked for AFTER the harness is settled, and formatted for that harness (--harness), so a
+# model-only row seated on pi carries pi's provider name, not opencode's.
+figure() { bash "$ROOT/bin/fleet/agents-config.sh" get sindri "$@" --explicit 2>/dev/null | sed -n '1p'; }
+HARNESS="$(figure harness)"
+case "$HARNESS" in ''|default) HARNESS=pi ;; esac
+MODEL="$(figure model --harness "$HARNESS")"
+case "$MODEL" in ''|default|/) MODEL="" ;; esac
+SMITH=(--harness "$HARNESS" ${MODEL:+--model "$MODEL"})
 
 ID="rework-$PR-${HEAD:0:7}"
 brief="$DATA/$ID/brief.md"
@@ -266,13 +304,13 @@ EOF
 if [ "$DRY" -eq 1 ]; then
   printf 'rework-spawn[1]{pr,head,attempts,report,brief,reply_to,would_seat}\n'
   printf '  "%s","%s","%s/%s","%s","%s","%s","%s"\n' "$PR" "${HEAD:0:12}" "$((count + 1))" "$MAX" "$REPORT" \
-    "$brief" "$REPLY_TO" "$SPAWN $ID $PROJECT --mode local-only --harness pi --effort high --reply-to $REPLY_TO"
+    "$brief" "$REPLY_TO" "$SPAWN $ID $PROJECT --mode local-only ${SMITH[*]} --effort high --reply-to $REPLY_TO"
   exit 0
 fi
 
 said="$(brk budget rework)" || { printf 'rework-spawn: %s — not seating %s\n' "$said" "$PR" >&2; exit 1; }
 [ -x "$SPAWN" ] || { printf 'rework-spawn: no spawn road at %s\n' "$SPAWN" >&2; exit 1; }
-out="$(cd "$PROJECT" && "$SPAWN" "$ID" "$PROJECT" --mode local-only --harness pi --effort high --reply-to "$REPLY_TO" 2>&1)"; rc=$?
+out="$(cd "$PROJECT" && "$SPAWN" "$ID" "$PROJECT" --mode local-only "${SMITH[@]}" --effort high --reply-to "$REPLY_TO" 2>&1)"; rc=$?
 printf '%s\n' "$out" | tail -4
 if [ "$rc" -eq 0 ]; then
   printf '%s %s\n' "$(date -u +%FT%TZ)" "$HEAD" >>"$tried"

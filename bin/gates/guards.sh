@@ -52,7 +52,7 @@ ROOT="$(_root)"
 cd "$ROOT" || exit 2
 
 # ONE list. A new tree ward appears here or it does not run anywhere.
-WARDS=(runtime-guard.sh unit-writer-guard.sh runtime-pinned-guard.sh defaults-guard.sh app-folder-guard.sh app-functional-guard.sh rules-number-guard.sh inventory-guard.sh registers-guard.sh fleet-version-guard.sh subsystem-docs-guard.sh path-ledger-guard.sh path-legality-guard.sh packaging-guard.sh public-data-guard.sh cron-guard.sh features-guard.sh weave-guard.sh vault-guard.sh confidential-guard.sh dead-code-guard.sh docs-claims-guard.sh home-contract-guard.sh language-guard.sh pkill-guard.sh blocking-door-guard.sh skills-share-guard.sh rules-compliance-guard.sh pr-ship-guard.sh model-rows-guard.sh areas-guard.sh desktop-main-guard.sh hypr-door-guard.sh house-colour-guard.sh pr-identity-guard.sh nda-guard.sh hearth-guard.sh bin/gates/agnostic-audit.sh mcp-parity-guard.sh script-hardening-guard.sh card-guard.sh lessons-guard.sh)
+WARDS=(runtime-guard.sh unit-writer-guard.sh runtime-pinned-guard.sh defaults-guard.sh app-folder-guard.sh app-functional-guard.sh rules-number-guard.sh inventory-guard.sh registers-guard.sh fleet-version-guard.sh subsystem-docs-guard.sh path-ledger-guard.sh path-legality-guard.sh packaging-guard.sh public-data-guard.sh cron-guard.sh features-guard.sh weave-guard.sh vault-guard.sh confidential-guard.sh dead-code-guard.sh docs-claims-guard.sh home-contract-guard.sh language-guard.sh pkill-guard.sh blocking-door-guard.sh skills-share-guard.sh rules-compliance-guard.sh pr-ship-guard.sh model-rows-guard.sh areas-guard.sh desktop-main-guard.sh hypr-door-guard.sh house-colour-guard.sh pr-identity-guard.sh nda-guard.sh hearth-guard.sh bin/gates/agnostic-audit.sh mcp-parity-guard.sh script-hardening-guard.sh card-guard.sh lessons-guard.sh mic-guard.sh new-door-guard.sh)
 #
 # agnostic-audit (2026-11-14, plan 287 §6, RULES/04 and RULES/25): the repository is 100 % agnostic —
 # the operator's people, clients, companies, mail domains, host names, user names and tailnet never
@@ -66,6 +66,8 @@ WARDS=(runtime-guard.sh unit-writer-guard.sh runtime-pinned-guard.sh defaults-gu
 #
 # board-engine-guard (2026-11-20, plan 335) left on 2026-12-11 with the board itself (Gimlé plan 359): Plane is
 # retired from Gimlé and Ymir both, so there is no engine left to keep out. Kept in docs/reference/retired/.
+#
+# mic-guard (plan 353): no recorder takes "the default microphone", so no Ymir app flips a Bluetooth headset.
 #
 # mcp-parity-guard (2026-11-22, plan 358): every door in bin/mcp/doors.yaml has its MCP tool, or CI fails.
 #

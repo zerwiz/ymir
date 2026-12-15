@@ -49,11 +49,14 @@
 # Usage:
 #   judge-merge.sh act <review-id> [--dry-run]    act on one finished review
 #   judge-merge.sh sweep [--dry-run]              act on every finished, unsettled review
+#   judge-merge.sh wire <review-id> [task]        search the tree of a judge seated here, for the heart (writes nothing)
 #   judge-merge.sh verdict <report-path>          print the parsed verdict (result<TAB>count<TAB>list)
 #   judge-merge.sh lessons                        which rules the judges keep citing (from state/verdicts.jsonl)
 #
 # Exit: 0 acted or nothing to do · 1 a fault · 2 usage.
 set -u
+# the gh this door calls reaches whichever forge serves the repository (bin/forge/forge-lib.sh)
+_fl="$(dirname "${BASH_SOURCE[0]}")/forge-lib.sh"; [ -r "$_fl" ] && . "$_fl"
 VERSION="1.0.0"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -260,7 +263,7 @@ PY
 
 clone_of() {  # <owner/repo> → the local clone the registry names (this tree for its own origin)
   local r="$1" mine
-  mine="$(git -C "$ROOT" remote get-url origin 2>/dev/null | sed -E 's#\.git$##; s#^.*github\.com[:/]##' | tr 'A-Z' 'a-z')"
+  mine="$(git -C "$ROOT" remote get-url origin 2>/dev/null | sed -E 's#/+$##; s#\.git$##; s#^.*[:/]([^/:]+/[^/]+)$#\1#' | tr 'A-Z' 'a-z')"
   if [ -n "$mine" ] && [ "$mine" = "$(printf '%s' "$r" | tr 'A-Z' 'a-z')" ]; then printf '%s\n' "$ROOT"; return; fi
   python3 - "${PROJECTS_YAML:-$FLEET_HOME/hodd/identity/projects.yaml}" "$r" "$FLEET_HOME" <<'PY' 2>/dev/null
 import os, sys, yaml
@@ -399,24 +402,84 @@ PYSCAN
 # `worktree=` of the judge's own seat record). Returns 0 clean · 1 tripped (VOID_WHY) · 2 it could not search, which
 # is never read as clean. The verb is run from this door's own root: `python3 -m` puts the working directory first on
 # the import path, and this door is often called from inside the judge's tree.
-tripwire() {  # <review-id> <task>
-  local rid="$1" task="$2" tree out rc
+# A JUDGE ON ANOTHER SEAT (plan 407, `seat=` in the judged record): tree and seat record are there, so the wire runs
+# there over the road (`wire`, below). When the heart fetched that verdict, `pull` searched the tree at the moment it
+# still stood and wrote the answer on the judged record as `wire=<code> <words>`; that answer is used first, because
+# the judge's tree is reaped once its work is on the remote and a live question would answer 2 for ever. A record with
+# no such line, or one whose code is not 0 or 1, is asked live. There, no tree to search is 2, never a pass.
+tripwire() {  # <review-id> <task> [strict]
+  local rid="$1" task="$2" strict="${3:-}" tree out rc seat recorded code
+  WIRE_SAID=""
+  seat="$(meta "$REVIEWED/$rid.judged" seat)"
+  if [ -n "$seat" ]; then
+    recorded="$(meta "$REVIEWED/$rid.judged" wire)"
+    if [ -n "$recorded" ]; then
+      code="${recorded%% *}"
+      case "$code" in
+        0) say "judge-merge: $rid — tripwire: ${recorded#* } (recorded when the verdict came home from $seat)"; return 0 ;;
+        1) VOID_WHY="${recorded#* }"; return 1 ;;
+      esac
+      # Any other recorded code is a fault of that moment (a timeout, a seat briefly away), not an answer:
+      # it is never final, so the seat is asked live, and wire_hold still bounds a tree that stays unsearchable.
+      say "judge-merge: $rid — tripwire: the answer recorded at fetch was no search (${recorded#* }); asking $seat again"
+    fi
+    tripwire_far "$rid" "$task" "$seat"; return
+  fi
   tree="$(meta "$STATE/$rid.meta" worktree)"
   if [ -z "$tree" ] || [ ! -d "$tree" ]; then
-    say "judge-merge: $rid — tripwire: no judge tree to search (${tree:-the seat record names none})"
+    WIRE_SAID="no judge tree to search (${tree:-the seat record names none})"
+    say "judge-merge: $rid — tripwire: $WIRE_SAID"
+    [ -z "$strict" ] || return 2
     return 0
   fi
   out="$(cd "$ROOT" && PYTHONPATH="$ROOT" python3 -m ymir tripwire "$tree" ${task:+--task "$task"} 2>&1)"; rc=$?
   if [ "$rc" = 0 ] && printf '%s\n' "$out" | grep -q '^verdict: CLEAN'; then
-    say "judge-merge: $rid — tripwire: $(printf '%s\n' "$out" | grep '^verdict: ')"
+    WIRE_SAID="$(printf '%s\n' "$out" | grep '^verdict: ' | head -1)"
+    say "judge-merge: $rid — tripwire: $WIRE_SAID"
     return 0
   fi
   if [ "$rc" = 1 ] && printf '%s\n' "$out" | grep -q '^verdict: TRIPPED'; then
     VOID_WHY="a worker file is planted in the judge's tree ($(printf '%s\n' "$out" | sed -n 's/^  "\(.*\)"$/\1/p' | head -3 | tr '\n' ' '))"
     return 1
   fi
-  say "judge-merge: $rid — tripwire: could not search $tree (exit $rc: $(printf '%s\n' "$out" | tail -1 | cut -c1-200)); nothing merges, asked again next pass"
+  WIRE_SAID="could not search $tree (exit $rc: $(printf '%s\n' "$out" | tail -1 | cut -c1-200))"
+  say "judge-merge: $rid — tripwire: $WIRE_SAID; nothing merges, asked again next pass"
   return 2
+}
+tripwire_far() {  # <review-id> <task> <seat> — the same three answers, from the seat that holds the tree
+  local out rc why
+  out="$(python3 "$ROOT/bin/forge/judge_place.py" wire --host "$3" --review "$1" ${2:+--task "$2"} 2>&1)"; rc=$?
+  why="$(printf '%s\n' "$out" | sed -n "s/^JUDGE_WIRE $rc //p" | tail -1)"
+  case "$rc:$why" in
+    0:?*) say "judge-merge: $1 — tripwire: $why (searched on $3)"; return 0 ;;
+    1:?*) VOID_WHY="$why"; return 1 ;;
+  esac
+  WIRE_SAID="could not search the judge's tree on $3 (${why:-$(printf '%s\n' "$out" | tail -1 | cut -c1-200)})"
+  say "judge-merge: $1 — tripwire: $WIRE_SAID; nothing merges, asked again next pass"
+  return 2
+}
+# A HOLD THAT NOTHING CAN END IS NOT A HOLD (judge of #1175, plan 407). When the wire cannot search — the judge's tree
+# was reaped before its verdict came home — the approval used to be held in silence, every pass, for ever. The hold
+# still stands (nothing merges on a tree nothing searched), but past YMIR_JUDGE_MAX_AGE seconds (the same bound the
+# placer lets a judge go on, default 7200) the helm is woken once for that head, so a verdict nobody can carry out is
+# a person's to settle, not a queue's to keep.
+wire_hold() {  # <rid> <head> <repo> <n> <why>
+  local rid="$1" head="$2" repo="$3" n="$4" why="$5" side age bound
+  side="$REVIEWED/$rid.judged"
+  bound="${YMIR_JUDGE_MAX_AGE:-7200}"
+  age=$(( $(date +%s) - $(stat -c %Y "$side" 2>/dev/null || date +%s) ))
+  if [ "$age" -lt "$bound" ]; then
+    say "judge-merge: $rid — held at ${head:0:12} until the judge's tree can be searched (${age}s of ${bound}s); nothing merges"
+    return 0
+  fi
+  if [ -e "$REVIEWED/$rid.$head.woke-wire" ]; then
+    say "judge-merge: $rid — held at ${head:0:12} for $(( age / 60 )) min and the helm was already told; nothing merges"
+    return 0
+  fi
+  say "judge-merge: $rid — held at ${head:0:12} for $(( age / 60 )) min with no tree to search; the helm is told once"
+  [ "$DRY" = 1 ] && return 0
+  printf '%s\tclass=report\n' "$(sol_stamped "judge tripwire: $repo#$n head ${head:0:12} — the judge's tree could not be searched ($why), so the verdict is held with nothing to settle it; seat a judge by hand or settle the PR")" >>"$QUEUE"
+  : >"$REVIEWED/$rid.$head.woke-wire"
 }
 
 # THE MERGE RULE FROM THE OPERATOR'S OWN FILE (plan 394, step 2). `bin/records/permissions.sh effective --project <id>`
@@ -555,7 +618,7 @@ PY
       fi
       VOID_WHY=""
       tripwire "$rid" "$task"; local wire=$?
-      [ "$wire" = 2 ] && return 0
+      if [ "$wire" = 2 ]; then wire_hold "$rid" "$head" "$repo" "$n" "${WIRE_SAID:-no tree to search}"; return 0; fi
       if [ "$wire" = 1 ] || verdict_void "$report" "$task" "$repo" "$n"; then
         say "judge-merge: $rid — APPROVE is VOID: $VOID_WHY; nothing merges"
         if [ "$DRY" != 1 ]; then
@@ -665,6 +728,9 @@ PY
              # tries again (the inbox hand is one per head, so a sweep every three minutes does not repeat it).
              held=1
              say "judge-merge: $rid — a live rework errand holds $repo#$n; the items of ${head:0:12} were handed to it and the verdict is left UNSETTLED for the next pass" ;;
+          4) # NO FREE WORKER SLOT (plan 407, plan 338's ceiling): nobody was seated, so nothing is settled
+             held=1
+             say "judge-merge: $rid — every rework slot is taken; the verdict on $repo#$n at ${head:0:12} is left UNSETTLED for the next pass" ;;
           *) say "judge-merge: $rid — the fix step did not seat a worker (exit $_rrc); the items wait for a person" ;;
         esac
         unset _rw _rrc
@@ -678,8 +744,43 @@ PY
   esac
 }
 
+# THE SWEEP READS ONLY OPEN PULL REQUESTS (plan 407, measured on the heart 2026-12-11). A verdict held for a seal
+# (T2) is never settled, so every pass re-read pull requests merged days earlier, several GitHub calls each: a pass
+# took a median of 165 s, and every approval, judge and rework waited behind it. One list per repository now answers
+# which records can still change. Nothing is settled or forgotten here: a closed pull request that is reopened is back
+# in the list and is read again. A list that cannot be read, or that fills its limit, skips nothing.
+declare -A OPEN_PRS=()
+open_prs_of() {  # <owner/repo> → sets OPEN_PRS[repo] once: " 7 9 " or "unknown"
+  local repo="$1" out
+  [ -n "${OPEN_PRS[$repo]:-}" ] && return 0
+  out="$(gh pr list -R "$repo" --state open --limit 200 --json number -q '.[].number' 2>/dev/null)" || { OPEN_PRS[$repo]=unknown; return 0; }
+  if printf '%s\n' "$out" | grep -qvE '^[0-9]*$' || [ "$(printf '%s\n' "$out" | grep -c .)" -ge 200 ]; then
+    OPEN_PRS[$repo]=unknown
+  else
+    OPEN_PRS[$repo]=" $(printf '%s' "$out" | tr '\n' ' ') "
+  fi
+}
+past_acting() {  # <judged record> → 0 when nothing can come of reading it again
+  local side="$1" rid repo n head
+  rid="$(basename "$side" .judged)"; repo="$(meta "$side" repo)"; n="$(meta "$side" pr)"; head="$(meta "$side" head)"
+  [ -n "$repo" ] && [ -n "$n" ] && [ -n "$head" ] || return 1
+  # a verdict not yet logged is read once, open or not, so no round is lost from the record; a settled one is left
+  # to act(), which also knows when a re-seated judge reopens it
+  [ -e "$REVIEWED/$rid.$head.logged" ] && [ ! -e "$REVIEWED/$rid.$head.acted" ] || return 1
+  open_prs_of "$repo"
+  [ "${OPEN_PRS[$repo]}" != unknown ] || return 1
+  case "${OPEN_PRS[$repo]}" in *" $n "*) return 1 ;; esac
+  return 0
+}
+
 case "$ACTION" in
   verdict) [ -n "${ARGS[0]:-}" ] || { printf 'usage: judge-merge.sh verdict <report>\n' >&2; exit 2; }; parse_verdict "${ARGS[0]}" | tr '\037' '\t' ;;
+  wire)    # the seat's side of the heart's tripwire: no tree to search is never a pass here
+    [ -n "${ARGS[0]:-}" ] || { printf 'usage: judge-merge.sh wire <review-id> [task]\n' >&2; exit 2; }
+    VOID_WHY=""; tripwire "${ARGS[0]}" "${ARGS[1]:-}" strict; rc=$?
+    [ "$rc" != 1 ] || WIRE_SAID="$VOID_WHY"
+    printf 'JUDGE_WIRE %s %s\n' "$rc" "$WIRE_SAID"
+    exit "$rc" ;;
   act)     [ -n "${ARGS[0]:-}" ] || { printf 'usage: judge-merge.sh act <review-id>\n' >&2; exit 2; }; act "${ARGS[0]}" ;;
   lessons)
     # which rules the judges keep citing: a rule that comes back is a ward not yet built (2026-12-10)
@@ -706,7 +807,8 @@ PY
     command -v gh >/dev/null 2>&1 || { printf 'judge-merge: gh is not on PATH — no verdict can be carried out here\n' >&2; exit 1; }
     for side in "$REVIEWED"/*.judged; do
       [ -r "$side" ] || continue
+      past_acting "$side" && continue
       act "$(basename "$side" .judged)"
     done ;;
-  *) printf 'judge-merge: unknown action %s (act|sweep|verdict|lessons)\n' "$ACTION" >&2; exit 2 ;;
+  *) printf 'judge-merge: unknown action %s (act|sweep|wire|verdict|lessons)\n' "$ACTION" >&2; exit 2 ;;
 esac

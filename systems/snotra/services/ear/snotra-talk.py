@@ -155,6 +155,16 @@ def page_mouth(path: str) -> bool:
     return True
 
 
+def picked_mic() -> str | None:
+    """The microphone Ymir records from (plan 353), or None where there is no sound server to ask."""
+    door = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "..", "..", "bin", "voice", "mic-pick.sh")
+    try:
+        r = subprocess.run(["bash", door], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return r.stdout.strip() or None
+
+
 def record_chunk(seconds: float, target: str | None, out: str) -> bool:
     """Record one chunk of the ROOM. Returns False if nothing was captured.
 
@@ -176,7 +186,8 @@ def record_chunk(seconds: float, target: str | None, out: str) -> bool:
         except Exception:
             return False
     if shutil.which("pw-record"):
-        cmd = ["pw-record", "--rate", "16000", "--channels", "1", "--format", "s16", out]
+        cmd = ["pw-record", "--rate", "16000", "--channels", "1", "--format", "s16", out]  # mic-ok: target set below
+        target = target or picked_mic()
         if target:
             cmd[1:1] = ["--target", target]
         try:

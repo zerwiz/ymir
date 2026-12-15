@@ -57,4 +57,16 @@ got="$(YMIR_LOUD_STOP_NOTIFY=0 bash "$T/loud/l.sh" 2>&1)"; rc=$?
 
 # plan 389 phase 5: the hardened folders pass the ward
 bash "$ROOT/bin/gates/guards/script-hardening-guard.sh" --scan >/dev/null && ok "every script in a hardened folder stops loudly" || bad "the hardening ward found a silent script"
+# plan 389, done means 2: the arm and the workers are hardened folders, and a planted failure is named AND notified
+for d in bin/agents/ bin/seat/ bin/voice/ bin/forge/ bin/time/ bin/fleet/; do
+  grep -qx "$d" "$ROOT/config/hardened-folders" || bad "$d runs arm or worker scripts and is not a hardened folder"
+done
+mkdir -p "$T/door/bin/gates" "$T/door/bin/notify"
+cp "$ROOT/bin/gates/loud-stop.sh" "$T/door/bin/gates/"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" > "%s/door/told"\n' "$T" > "$T/door/bin/notify/send.sh"; chmod +x "$T/door/bin/notify/send.sh"
+printf '#!/usr/bin/env bash\nset -eu\n. "%s/door/bin/gates/loud-stop.sh" planted-door\nfalse\n' "$T" > "$T/door/s.sh"
+env -u YMIR_LOUD_STOP_NOTIFY bash "$T/door/s.sh" >/dev/null 2>&1
+for _ in $(seq 50); do [ -s "$T/door/told" ] && break; sleep 0.1; done
+grep -q 'planted-door stopped at line 4: false (exit 1)' "$T/door/told" 2>/dev/null \
+  && ok "a planted failure reaches the notify door with its line and command" || bad "the notify door was not told"
 exit "$fail"

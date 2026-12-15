@@ -4,7 +4,7 @@
 One resolver behind three doors: the Projects panel (Hliðskjálf), `ymir projects`, and Eir's brief.
 
   projects-status.sh [--json] [--local] [--no-net] [--refresh] [--all]
-                     [--realm R] [--seat S] [--has-prs] [--red] [--stale] [--public-view]
+                     [--realm R] [--company C] [--seat S] [--has-prs] [--red] [--stale] [--public-view]
 
 What it joins, and where each fact comes from (nothing is kept in this file):
   the registry    $YMIR_HOME/hodd/identity/projects.yaml (plan 345); absent = a solo user with no projects yet
@@ -369,7 +369,7 @@ def build(a) -> dict:
             continue
         git = p.get("git") or {}
         vis = ((p.get("handling") or {}).get("visibility") or {}).get("value") or "unknown"
-        row = {"id": pid, "name": p.get("name", pid), "realm": p.get("realm", ""), "visibility": vis,
+        row = {"id": pid, "name": p.get("name", pid), "realm": p.get("realm", ""), "company": str(p.get("company") or "unknown"), "visibility": vis,
                "remote": f"{git.get('host')}/{git.get('owner')}/{git.get('repo')}" if git.get("owner") else "",
                "where": [], "prs": [], "pr_count": 0, "ci": "none", "health": [], "next": []}
         clone = clone_here(p, here)
@@ -395,7 +395,7 @@ def build(a) -> dict:
         health_next(row)
         row["sessions"] = session_summary(pid) if row["where"] else None
         out.append(row)
-    out = [r for r in out if (not a.realm or r["realm"] == a.realm)
+    out = [r for r in out if (not a.realm or r["realm"] == a.realm) and (not a.company or r.get("company") == a.company)
            and (not a.seat or any(w["seat"] == a.seat for w in r["where"]))
            and (not a.has_prs or r["pr_count"])
            and (not a.red or r["ci"] == "red")
@@ -429,6 +429,7 @@ def main(argv=None) -> int:
     ap.add_argument("--refresh", action="store_true", help="ignore the one-minute PR cache")
     ap.add_argument("--all", action="store_true", help="also list registry rows with no clone on any seat")
     ap.add_argument("--realm")
+    ap.add_argument("--company", help="only this company's projects (hodd/identity/companies.yaml)")
     ap.add_argument("--seat")
     ap.add_argument("--has-prs", action="store_true")
     ap.add_argument("--red", action="store_true")

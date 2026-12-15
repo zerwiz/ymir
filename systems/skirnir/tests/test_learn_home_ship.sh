@@ -126,6 +126,10 @@ git -C "$home" rm -q hodd/docs/a-living-document.md
 git -C "$home" commit -qm "the document is gone"
 git -C "$home" push -q origin HEAD:main
 before="$(count)"
+# a seat cannot ship the removal half of a move, so it retires nothing (P-0154); the card stays
+seat_out="$(YMIR_HOME_DOOR=1 YMIR_HOME="$home" bash "$LEARN" --no-ship 2>&1)"
+[ -f "$home/hodd/identity/assistant/approved/home-doc-hodd-docs-a-living-document-md.md" ] \
+  && ok "a seat retires nothing" || bad "a seat retired a card: $(row "$seat_out")"
 out="$(run)"
 snapshot="$(git -C "$home" ls-tree -r --name-only HEAD)"
 case "$snapshot" in

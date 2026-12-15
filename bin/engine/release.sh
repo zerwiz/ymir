@@ -336,6 +336,20 @@ repoint_roots() {  # <release-dir> — the root configs follow the pin, so a sea
     || say "roots\tFAILED\tbin/seat/runtime-root.sh repoint exited $? — the root configs still name the old release"
 }
 
+write_units() {  # <release-dir> — a pin move re-renders the units (plan 417 §3.11)
+  # The update loop's pin road calls only `flip`, so a release that changed a unit left every seat running the old
+  # text until a hand ran `units.sh write` (heimdall, 2026-12-13). Written from the NEW release, restarting nothing
+  # (the restart below does that). Only when the running pin really is this release: a flip of a scratch shelf
+  # never touches this machine's units.
+  local d="$1"
+  [ "${YMIR_RELEASE_UNITS:-on}" = off ] && { say "units\tskipped\tYMIR_RELEASE_UNITS=off"; return 0; }
+  [ "$(readlink -f "$PIN" 2>/dev/null)" = "$(readlink -f "$d")" ] || return 0
+  [ -x "$d/bin/engine/units.sh" ] || { say "units\tskipped\tno bin/engine/units.sh in $d"; return 0; }
+  say "units[]: "
+  YMIR_RUNTIME_DIR="$PIN" bash "$d/bin/engine/units.sh" write --no-restart \
+    || say "units\tFAILED\tbin/engine/units.sh write exited $? — run it by hand on this seat"
+}
+
 flip() {
   local no_restart=0 a; local args=()
   for a in "$@"; do case "$a" in
@@ -358,6 +372,7 @@ flip() {
   ln -sfn "$d" "$CUR.tmp-$$" && mv_t "$CUR.tmp-$$" "$CUR" || fail "the flip did not land"
   say "current	$d"
   repoint_roots "$d" || true
+  write_units "$d"
   if [ "$no_restart" = 1 ]; then
     say "restart	skipped	--no-restart — the services still run the release they started in"
   else

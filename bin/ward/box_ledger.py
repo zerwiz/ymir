@@ -36,8 +36,8 @@ A unit's history restarts on its oldest process's start time alone: a unit that 
 the same unit, whose memory is the whole cgroup's. A program's history restarts on both, because its row is a SUM
 of its processes and a sum that grows only because one more process joined is no leak.
 
-The operator's switch is the truth (plan 404): a name in BOX_OFF, or a service <state>/desk-switches.json reports
-off, is shown as `off` and never rings. One that is off yet still running is said once, as its own finding.
+The operator's switch is the truth (plan 404): a name in BOX_OFF, or a service the desk switched off (read by
+desk_switch.py, with its units and containers), is shown as `off` and never rings. One that is off yet still running is said once, as its own finding.
 A red signal rings once: box-watch's own state keeps what was already said.
 """
 # card:
@@ -58,16 +58,19 @@ import json
 import os
 import re
 import shutil
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 MB = 1024 * 1024
+sys.path.insert(0, HERE)
+import desk_switch  # noqa: E402 — the desk's switch, read one way by every ward (plan 404)
 
 DEFAULTS = {
     "BOX_LEDGER": "on", "BOX_LEDGER_MINUTES": "5",
     "BOX_LEAK_MB": "50", "BOX_LEAK_HOURS": "6", "BOX_LEAK_CHECKS": "3",
     "BOX_BUDGET_MINUTES": "15",
-    "BOX_IDLE_CPU_PCT": "2", "BOX_IDLE_HOURS": "1", "BOX_IDLE_EXEMPT": "",
+    "BOX_IDLE_CPU_PCT": "2", "BOX_IDLE_HOURS": "1", "BOX_IDLE_EXEMPT": "", "BOX_IDLE_HIGH_PCT": "5",
     "BOX_SWAP_HELD_MB": "200", "BOX_SWAP_HELD_MINUTES": "60",
     "BOX_OFF": "",
 }
@@ -329,18 +332,8 @@ def budget_report() -> str:
 
 
 # ── the operator's switch (plan 404) ────────────────────────────────────────────────────────────
-def switched_off(cfg: dict, state_dir: str) -> set[str]:
-    off = set(cfg.get("BOX_OFF", "").split())
-    try:
-        doc = json.loads(read(os.path.join(state_dir, "desk-switches.json")) or "{}")
-    except ValueError:
-        doc = {}
-    rows = doc.get("services", doc) if isinstance(doc, dict) else doc
-    items = rows.items() if isinstance(rows, dict) else ((r.get("service"), r) for r in rows if isinstance(r, dict))
-    for name, row in items:
-        st = row.get("state") if isinstance(row, dict) else row
-        if name and str(st).lower() in ("off", "stopped", "disabled", "inactive"):
-            off.add(str(name))
+def switched_off(cfg: dict, home: str, state_dir: str) -> set[str]:
+    off = set(cfg.get("BOX_OFF", "").split()) | desk_switch.switched_off(home, state_dir)[0]
     return off | {n + ".service" for n in off if not n.endswith(".service")}
 
 
@@ -411,7 +404,7 @@ def judge(rows: list[dict], hist: dict, marks: dict, cfg: dict, budgets: dict, t
             span = h[-1][0] - first[0]
             pct = 100.0 * (h[-1][2] - first[2]) / span if span > 0 else 0.0
             if pct >= line_pct:
-                red.append({"key": f"idle-burn:{key}", "signal": "idle-burn", "row": row, "line":
+                red.append({"key": f"idle-burn:{key}", "signal": "idle-burn", "row": row, "pct": pct, "line":
                             f"idle-burn: {name} ({kind}) averaged {pct:.1f}% of a core over {human_h(span)} (line "
                             f"{line_pct:g}%); if nobody used it then, it burns idle; next: {next_cmd(row)}"})
         # swap-held
@@ -483,7 +476,7 @@ def tick(cfg: dict, home: str, t: float, host: str, write: bool = True) -> tuple
             for k in [k for k in m if k not in live]:
                 m.pop(k)
         red = judge(rows, hist, marks, cfg, declared_budgets(), t)
-        off = switched_off(cfg, os.path.join(home, "state") if home else d)
+        off = switched_off(cfg, home, os.path.join(home, "state") if home else d)
         said, quiet = [], []
         for r in red:
             (quiet if r["row"]["name"] in off else said).append(r)
@@ -535,6 +528,59 @@ def report(home: str, name: str = "") -> str:
     for r in state.get("off", []):
         out.append(f"off   {r['line']}")
     return "\n".join(out)
+
+
+# ── the weekly letter (plan 409 §4.5) ───────────────────────────────────────────────────────────
+def samples(home: str, since: float):
+    """Every ledger line no older than `since`: the live file and the weeks compressed beside it, streamed."""
+    d = ledger_dir(home)
+    paths = sorted(glob.glob(os.path.join(d, "mem-ledger-*.jsonl.gz"))) + [os.path.join(d, "mem-ledger.jsonl")]
+    for path in paths:
+        try:
+            with (gzip.open if path.endswith(".gz") else open)(path, "rt", encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    try:
+                        row = json.loads(line)
+                        when = datetime.datetime.strptime(row["t"], "%Y-%m-%dT%H:%M:%SZ")
+                        at_s = when.replace(tzinfo=datetime.timezone.utc).timestamp()
+                        if at_s >= since:
+                            yield at_s, row
+                    except (ValueError, KeyError, TypeError):
+                        continue
+        except (OSError, EOFError):
+            continue
+
+
+def letter(home: str, t: float, days: float = 7) -> str:
+    """The week in short prose: the top ten by memory and by CPU, what grew, and what is over its budget."""
+    who: dict[str, dict] = {}
+    for at_s, row in sorted(samples(home, t - days * 86400), key=lambda s: s[0]):
+        name = row.get("name")
+        if not name:
+            continue
+        now_mb = weight(row)
+        seen = who.setdefault(f"{row.get('kind')}:{name}", {"name": name, "first": now_mb, "peak": 0.0, "cpu": 0.0})
+        # CPU time is a counter from the program's start: a restart begins it again, so only a rise is counted
+        if "cpu_s" in row and seen.get("gen") == row.get("gen"):
+            seen["cpu"] += max(0.0, row["cpu_s"] - seen["cpu_s"])
+        seen.update(last=now_mb, peak=max(seen["peak"], now_mb), gen=row.get("gen"), cpu_s=row.get("cpu_s", 0.0))
+    if not who:
+        return f"The memory ledger holds no sample from the last {days:g} days on this seat."
+    rows = list(who.values())
+    out = [f"The last {days:g} days on this seat."]
+    top = sorted(rows, key=lambda r: -r["peak"])[:10]
+    out.append("Most memory: " + "; ".join(f"{r['name']}: {r['peak']:.0f} MB at its highest" for r in top) + ".")
+    busy = [r for r in sorted(rows, key=lambda r: -r["cpu"])[:10] if r["cpu"] >= 1]
+    out.append("Most CPU: " + ("; ".join(f"{r['name']}: {r['cpu']:.0f} CPU seconds" for r in busy)
+                               if busy else "nothing used a full second") + ".")
+    grown = sorted((r for r in rows if r["last"] - r["first"] >= 50), key=lambda r: r["first"] - r["last"])[:10]
+    out.append("What grew: " + ("; ".join(f"{r['name']}, from {r['first']:.0f} to {r['last']:.0f} MB"
+                                           for r in grown) if grown else "nothing by 50 MB or more") + ".")
+    budgets = declared_budgets()
+    over = [f"{r['name']} holds {r['last']:.0f} MB against a budget of {budgets[r['name']]['memory_mb']:.0f} MB"
+            for r in rows if r["name"] in budgets and r["last"] > budgets[r["name"]].get("memory_mb", float("inf"))]
+    out.append("Over budget: " + ("; ".join(over) if over else "nothing with a budget is over it") + ".")
+    return "\n\n".join(out)
 
 
 def usage() -> str:

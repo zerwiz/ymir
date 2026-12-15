@@ -153,7 +153,7 @@ well_busy() {  # 0 when a process holds the store or the well's port answers
 # ── the one hard fault a filesystem can present: two names, one file ──────────
 # ext4 is case-sensitive; the Windows mount is not. Two paths that differ only in
 # case become ONE file on the destination, and a copy that does not say so is a
-# silent data loss. Measured on this home: hodd/machines/DESKTOP-FRS81OR and
+# silent data loss. Measured on this home: hodd/machines/<windows-machine> and
 # hodd/machines/desktop-frs81or both exist, each with plans/README.md, different text.
 case_collisions() {  # prints "GROUP<TAB>relpath" for every group with >1 member
   ( cd "$SRC" && find . -type f -printf '%P\n' 2>/dev/null ) | while IFS= read -r rel; do

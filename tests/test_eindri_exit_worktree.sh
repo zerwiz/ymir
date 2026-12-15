@@ -42,13 +42,34 @@ check "a seat with no worktree still exits 0" test "$rc" = 0
 # 2026-12-14: a closed seat is not idle. seat-reap stamps .<id>.idle-since while a seat sits finished; the exit
 # (and so `ymir_errand close`) must clear it on every shelf, or Eir's seatreap reports a seat already gone.
 printf '%s\n' "$(( $(date +%s) - 600 ))" >"$YMIR_HOME/state/.reaptest-idle.idle-since"
+printf '%s\n' "$(( $(date +%s) - 600 ))" >"$YMIR_HOME/state/.reaptest-idle.handoff-idle"
 mkdir -p "$XDG_STATE_HOME/ymir/seats/reaptest-idle"
 printf '%s\n' "$(( $(date +%s) - 600 ))" >"$XDG_STATE_HOME/ymir/seats/reaptest-idle/.reaptest-idle.idle-since"
+printf '%s\n' "$(( $(date +%s) - 600 ))" >"$XDG_STATE_HOME/ymir/seats/reaptest-idle/.reaptest-idle.handoff-idle"
 printf '%s\n' "$(( $(date +%s) - 600 ))" >"$YMIR_HOME/state/.reaptest-other.idle-since"
+printf '%s\n' "$(( $(date +%s) - 600 ))" >"$YMIR_HOME/state/.reaptest-other.handoff-idle"
 "$CTL" exit reaptest-idle >/dev/null 2>&1
 check "the exit clears the seat's idle-since marker in the home's state" test ! -e "$YMIR_HOME/state/.reaptest-idle.idle-since"
+check "…and its handoff-idle look there" test ! -e "$YMIR_HOME/state/.reaptest-idle.handoff-idle"
 check "…and on the seat's own shelf" test ! -e "$XDG_STATE_HOME/ymir/seats/reaptest-idle/.reaptest-idle.idle-since"
+check "…and its handoff-idle look there" test ! -e "$XDG_STATE_HOME/ymir/seats/reaptest-idle/.reaptest-idle.handoff-idle"
 check "…and leaves another seat's marker alone" test -e "$YMIR_HOME/state/.reaptest-other.idle-since"
+check "…and its handoff-idle look too" test -e "$YMIR_HOME/state/.reaptest-other.handoff-idle"
+
+# P-0179: the exit drops the errand from the governor's paused list BEFORE the pane closes, by the errand's worktree
+# (the entry is named by the worker's cwd, not by the errand id). The herdr stub keeps the list as it was at the close.
+export YMIR_CHILL_STATE="$T/chill.json"
+printf '#!/bin/sh\n[ "$1 $2" = "pane close" ] && cp "%s" "%s"\nexit 0\n' "$YMIR_CHILL_STATE" "$T/at-close.json" >"$T/stub/herdr"
+mkdir -p "$R/.yggdrasil/held/sub"; meta held
+( cd "$R/.yggdrasil/held/sub" && exec sleep 300 ) & kid=$!
+trap 'kill -KILL "$kid" 2>/dev/null; rm -rf "$T"' EXIT
+sleep 0.2; kill -STOP "$kid"
+printf '{"paused": [{"pid": %s, "name": "sub", "pids": [[%s, %s]]}]}' "$kid" "$kid" "$(sed 's/.*) //' "/proc/$kid/stat" | awk '{print $20}')" >"$YMIR_CHILL_STATE"
+"$CTL" exit reaptest-held >/dev/null 2>&1; sleep 0.2
+check "the exit drops the errand from the paused list before its pane closes" \
+  python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["paused"] == []' "$T/at-close.json"
+left="$(sed 's/.*) //' "/proc/$kid/stat" 2>/dev/null | cut -c1)"
+check "…and kills what was stopped there" test "${left:-Z}" = Z
 
 [ "$FAILS" = 0 ] && printf 'test_eindri_exit_worktree: all passed\n' || printf 'test_eindri_exit_worktree: %s failed\n' "$FAILS"
 [ "$FAILS" = 0 ]

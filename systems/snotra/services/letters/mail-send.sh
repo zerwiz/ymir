@@ -234,6 +234,14 @@ draft(){
     --from) from="${2-}"; [ -n "$from" ] || die "--from needs an address"; shift 2 ;;
     --dry-run) dry=1; shift ;;
     *) die "unknown option: $1" ;; esac; done
+  # THE REGISTER (plan 330): a letter to a client's address is never drafted in the house voice.
+  if [ -n "$to" ]; then
+    local words="${html:-$body}"
+    if [ -n "$words" ] && [ -f "$words" ]; then
+      bash "$ROOT/bin/gates/guards/register-guard.sh" --to "$to" "$words" \
+        || die "REFUSED — the draft is not in the register its reader expects; nothing was drafted"
+    fi
+  fi
   # A reply joins the thread it answers (2026-11-12): Gmail threads a message by its threadId, and every
   # other client by In-Reply-To/References — a reply that carries neither starts a new conversation.
   local reply_mid="" reply_refs="" reply_thread=""

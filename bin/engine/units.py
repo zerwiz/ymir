@@ -505,7 +505,28 @@ def retire_unit(name: str, dry: bool, why: str = "this machine's wardens.yaml do
             continue
         systemctl("disable", "--now", u)
         unit = u
+    # a unit that last ran and failed stays `failed` after it is turned off, and counts as trouble for ever
+    if have_systemd():
+        for suffix in ("timer", "service"):
+            if systemctl("is-failed", f"{name}.{suffix}").stdout.strip() == "failed":
+                systemctl("reset-failed", f"{name}.{suffix}")
     return f"turned off — {why} (unit file kept, {unit})"
+
+
+def refresh_off_unit(run: "Run", e: dict, pin: Path, overrides: dict[str, str], udir: Path) -> None:
+    """Re-render the KEPT file of a unit that is turned off, so it is not left on an old tree or old settings.
+
+    Only files already there are written, and nothing is enabled or started.
+    """
+    if e.get("mode") != "render" or e.get("if_present") == "adopt" or not (pin / ".git").exists():
+        return
+    try:
+        files = render_entry(e, pin, overrides)
+    except KeyError:
+        return
+    for fn, text in files.items():
+        if (udir / fn).exists():
+            run.put(udir / fn, text, e["name"], e["kind"])
 
 
 def systemctl(*args: str) -> subprocess.CompletedProcess:
@@ -602,7 +623,15 @@ def cmd_write(args: argparse.Namespace) -> int:
         # install already seated is turned OFF here, never merely skipped: a clock nobody stops is a
         # clock that keeps acting.
         if e["name"] in doors and not doors[e["name"]]:
+            refresh_off_unit(run, e, pin, overrides, udir)
             run.row(e["name"], e["kind"], "not-seated", retire_unit(e["name"], args.dry_run))
+            continue
+        if e["mode"] == "retired":
+            files = [udir / f"{e['name']}.{x}" for x in ("service", "timer")]
+            if any(f.exists() and is_app_unit(f.read_text(encoding="utf-8")) for f in files):
+                run.row(e["name"], e["kind"], "current", "an app's own unit under the apps home — left to the app")
+            elif any(f.exists() for f in files):
+                run.row(e["name"], e["kind"], "not-seated", retire_unit(e["name"], args.dry_run, f"retired: {e.get('why', '')}"))
             continue
         if not want and not owed(e, roles):  # a unit asked for BY NAME is owed; the role gates the sweep
             run.row(e["name"], e["kind"], "skipped", "not this seat's role")
@@ -771,6 +800,15 @@ def _template_door(p: Path, pin: Path) -> str:
     return m.group(1) if m else ""
 
 
+def own_trees(udir: Path, e: dict) -> set[str]:
+    """The tree an entry names on purpose (`own_tree: VAR`), as its unit writes it after `--<var>`."""
+    flag, found = "--" + e["own_tree"].lower(), set()
+    for f in [udir / f"{e['name']}.service", *udir.glob(f"{e['name']}.service.d/*.conf")]:
+        if f.exists():
+            found.update(re.findall(rf"{re.escape(flag)}[ =]([^\s\"']+)", f.read_text(encoding="utf-8")))
+    return found
+
+
 def cmd_check(args: argparse.Namespace) -> int:
     reg, pin = load_register(), pin_dir()
     roles = roles_here()
@@ -788,8 +826,12 @@ def cmd_check(args: argparse.Namespace) -> int:
         label = owner[:-8] if owner.endswith(".service") else owner
         label = label + (f" ({f.parent.name}/{f.name})" if f.parent != udir else "")
         e = entry_for(reg, owner)
+        if e and e.get("mode") == "retired":
+            continue
         keep = tuple(e.get("keep", [])) if e else ()
         roots = stray_roots(text, pin, keep)
+        if e and e.get("own_tree"):
+            roots = [r for r in roots if r not in own_trees(udir, e)]
         registered = e is not None or owner in names
         if roots:
             run.row(label, "unit", "OFF-PIN", f"runs {roots[0]}, not the pin {pin}", bad=True)
