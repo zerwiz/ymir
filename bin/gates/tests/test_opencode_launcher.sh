@@ -112,9 +112,13 @@ case "\$1" in
 esac
 exit 0
 EOF
-  chmod +x "$TMP/bin/tmux"
+  # The seat road checks that the harness exists before it opens a pane; CI has no opencode on PATH.
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$TMP/bin/opencode"
+  chmod +x "$TMP/bin/tmux" "$TMP/bin/opencode"
+  # A unique request per run keeps the derived worktree branch from colliding on a repeated local run.
+  req="write OK to a file and stop, then report done to the coordinator [run $$]"
   (cd "$ROOT" && PATH="$TMP/bin:$PATH" YMIR_HERDR_PANES=0 YMIR_GOVERNOR=off BROKK_STATE_OVERRIDE="$TMP/state" \
-     timeout 90 bin/agents/eindri-start.sh "write OK to a file and stop, then report done to the coordinator" \
+     timeout 90 bin/agents/eindri-start.sh "$req" \
      --role huginn --kind opencode --model "$MODEL" >/dev/null 2>&1)
   if [ -s "$TMP/tmux-window" ]; then
     win="$(cat "$TMP/tmux-window")"

@@ -43,7 +43,10 @@ out="$( cd "$M" && BROKK_STATE_OVERRIDE="$T/xdg/ymir/seats/e1" bash "$ROOT/bin/g
   && ok "worker pre-commit passes in its worktree" || bad "worktree pre-commit refused"
 
 # 5. eindri-start refuses to seat when a Ymir-like checkout has no gates seated
-out="$( cd "$R" && env HOME="$T/home" YMIR_HOME="$T/home" YMIR_STATE_DIR="$T/home/state" YMIR_DATA_DIR="$T/home/hodd/data" \
+U="$T/unseated"; git init -q "$U"; mkdir -p "$U/.githooks"
+for h in pre-commit commit-msg pre-push; do printf '#!/bin/sh\nexit 0\n' >"$U/.githooks/$h"; chmod +x "$U/.githooks/$h"; done
+echo x >"$U/a"; g -C "$U" add a; g -C "$U" -c core.hooksPath=/dev/null commit -qm base
+out="$( cd "$U" && env HOME="$T/home" YMIR_HOME="$T/home" YMIR_STATE_DIR="$T/home/state" YMIR_DATA_DIR="$T/home/hodd/data" \
   YMIR_SETTINGS_DIR="$T/home/config" YMIR_HERDR_PANES=0 YMIR_ENGINE=off YMIR_CLAIMS=off YMIR_GOVERNOR=off \
   bash "$ROOT/bin/agents/eindri-start.sh" "# Task\n\nBuild the thing properly and report." --role sindri 2>&1 )"; rc=$?
 [ "$rc" != 0 ] && grep -q 'hooks-seated' <<<"$out" && ok "eindri-start refuses a checkout with unseated gates" || bad "eindri-start rc=$rc: $out"

@@ -9,7 +9,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 GARMR="$ROOT/bin/ward/garmr"
 TMP="$(mktemp -d)"
 export YMIR_HOME="$TMP/home"   # the resolver must have an answer; the tests never read it
-mkdir -p "$YMIR_HOME/config"
+export HOME="$TMP/home"
+mkdir -p "$YMIR_HOME/config" "$HOME/.pi/agent"
+printf '{"opencode-go":{"key":"garmr-test-key"}}\n' > "$HOME/.pi/agent/auth.json"
 STUB_PIDS=""
 trap 'kill $STUB_PIDS 2>/dev/null || true; rm -rf "$TMP"' EXIT
 fails=0

@@ -20,7 +20,7 @@ START="$ROOT/bin/agents/eindri-start.sh"
 T="$(mktemp -d "${TMPDIR:-/tmp}/lane-hold.XXXXXX")"; trap 'rm -rf "$T"' EXIT
 export YMIR_HOME="$T/home"
 export YMIR_STATE_DIR="$T/home/state"
-unset BROKK_STATE_OVERRIDE YMIR_MODEL_LANES_FILE
+unset BROKK_STATE_OVERRIDE BROKK_CONFIG_OVERRIDE BROKK_DATA_OVERRIDE BROKK_HOME BROKK_ROOT_OVERRIDE YMIR_CONFIG_OVERRIDE YMIR_DATA_DIR YMIR_SETTINGS_DIR YMIR_MODEL_LANES_FILE
 export YMIR_LANE_HOLD_PANE_DIR="$T/panes"
 mkdir -p "$YMIR_HOME/config" "$YMIR_STATE_DIR"
 
@@ -119,6 +119,7 @@ cat >"$T/bin/hdr" <<'HDRA'
 exit 0
 HDRA
 chmod +x "$T/bin/herdr" "$T/bin/hdr"
+cp "$T/pi" "$T/bin/pi"; chmod +x "$T/bin/pi"
 out="$(PATH="$T/bin:$PATH" bash "$START" "write OK to a file and stop" --role developer --model opencode-go/deepseek-v4.1-flash --kind pi 2>&1)"; rc=$?
 [ "$rc" = 0 ] && printf '%s' "$out" | grep -q '"held"' && ok "eindri-start holds a capped errand and exits 0" || bad "eindri-start hold" "rc=$rc $out"
 heldfile="$(ls "$YMIR_STATE_DIR/held"/developer-* 2>/dev/null | head -1)"
