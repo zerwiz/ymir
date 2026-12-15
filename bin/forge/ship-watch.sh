@@ -57,8 +57,9 @@ if [ -n "$TIMER_ACTION" ]; then
   esac
 fi
 
-if [ -f "$STATE/.seal-hold" ]; then
-  printf 'ship-watch[1]{status}:\n  "seal-hold present — nothing merged"\n'
+. "$ROOT/bin/forge/seal-hold-lib.sh"
+if _hold="$(seal_hold_reason "$STATE/.seal-hold")"; then
+  printf 'ship-watch[1]{status}:\n  "seal-hold present — nothing merged (%s)"\n' "$_hold"
   exit 0
 fi
 

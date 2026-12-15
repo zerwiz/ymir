@@ -90,6 +90,7 @@ DRY=0; ARGS=()
 for a in "$@"; do case "$a" in --dry-run) DRY=1 ;; *) ARGS+=("$a") ;; esac; done
 
 say() { printf '%s\n' "$*"; }
+brk() { YMIR_BREAKER_DIR="${YMIR_BREAKER_DIR:-$STATE/breaker}" bash "$ROOT/bin/agents/breaker.sh" "$@"; }
 
 # retry_later <rid> <head> <why> — schedule this act again on a transient user timer (see the header).
 #
@@ -190,13 +191,17 @@ meta() {  # <file> <key>
   sed -n "s/^$2=//p" "$1" 2>/dev/null | tail -1
 }
 
-say_once() {  # <marker> <repo> <n> <text> — one PR comment per marker
-  local marker="$1" repo="$2" n="$3" text="$4"
+say_once() {  # <marker> <repo> <n> <text> — one PR comment per marker (the breaker key is the same promise)
+  local marker="$1" repo="$2" n="$3" text="$4" key bk
   [ -e "$marker" ] && return 0
   if [ "$DRY" = 1 ]; then say "  would comment on $repo#$n: $text"; return 0; fi
+  key="comment:judge:$repo#$n:$(basename "$marker")"
+  bk="$(brk key claim "$key")"; case $? in 0) ;; 10) return 0 ;; 11) return 0 ;; esac
   if gh pr comment "$n" -R "$repo" --body "$text" >/dev/null 2>&1; then
     printf '%s\n' "$text" >"$marker" 2>/dev/null || true
+    brk key done "$key" >/dev/null 2>&1 || true
   else
+    brk key release "$key" >/dev/null 2>&1 || true
     printf 'judge-merge: the comment on %s#%s did not land\n' "$repo" "$n" >&2
   fi
 }
@@ -551,6 +556,17 @@ act() {  # <review-id>
     reopen=1
     [ "$DRY" = 1 ] || mv "$settled" "$settled.reopened-$(date -u +%Y%m%dT%H%M%SZ)" 2>/dev/null || rm -f "$settled"
   fi
+  # A VOIDED REPORT THAT WAS REWORDED IS READ AGAIN (P-0172): the door answered already settled for a head whose
+  # report changed after the void, so a hand had to move records aside. The marker is the void comment; a report
+  # written after it is a fresh reading of the same head.
+  local reingest=0
+  if [ -e "$settled" ] && [ "$reopen" = 0 ] && head -c 5 "$settled" 2>/dev/null | grep -q '^void:' \
+     && [ -e "$REVIEWED/$rid.$head.said-void" ] && [ "$report" -nt "$REVIEWED/$rid.$head.said-void" ]; then
+    say "judge-merge: $rid — the report was reworded after its void; re-reading it"
+    reopen=1; reingest=1
+    [ "$DRY" = 1 ] || mv "$settled" "$settled.aside-$(date -u +%Y%m%dT%H%M%SZ)" 2>/dev/null || rm -f "$settled"
+    [ "$DRY" = 1 ] || mv "$REVIEWED/$rid.$head.said-void" "$REVIEWED/$rid.$head.said-void.aside-$(date -u +%Y%m%dT%H%M%SZ)" 2>/dev/null || true
+  fi
   [ -e "$settled" ] && [ "$reopen" = 0 ] && { say "judge-merge: $rid — already settled for ${head:0:12}"; return 0; }
   # A HELD APPROVAL RESTS (plan 409's first finding, 2026-12-11). An approval the merge tier holds for the Allfather's
   # seal stays unsettled, so every sweep (every three minutes) read its verdict, told the well, asked GitHub for its
@@ -575,10 +591,25 @@ act() {  # <review-id>
     return 0
   fi
 
-  v="$(parse_verdict "$report")"
+  # THE ONE VERDICT RECORD (plan 439): the door reads what judge_place.py validated and wrote, never the prose.
+  local vrec rec_args=(record --repo "$repo" --pr "$n" --head "$head" --review "$rid" --report "$report" --judge-file "$side")
+  [ "$reingest" = 1 ] && rec_args+=(--reingest)
+  local verr="$STATE/.verdict-record.err"
+  if ! vrec="$(python3 "$ROOT/bin/forge/judge_place.py" "${rec_args[@]}" 2>"$verr")"; then
+    say "judge-merge: $rid — the verdict record was refused: $(tail -1 "$verr" 2>/dev/null); nothing merges"
+    return 0
+  fi
+  [ -s "$verr" ] && printf 'judge-merge: %s — %s\n' "$rid" "$(tail -1 "$verr")" >&2
+  v="$(python3 - "$vrec" <<'PYV'
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+print("\x1f".join([str(d.get("verdict") or "UNKNOWN"), str(d.get("count") if d.get("count") is not None else ""),
+                   " ".join(str(x) for x in (d.get("items") or [])), str(d.get("judged_head") or "")]))
+PYV
+)"
   IFS=$'\x1f' read -r result count items named <<<"$v"
   if [ -n "$named" ] && [ "$named" != "$head" ]; then
-    say "judge-merge: $rid — the report judged ${named:0:12} but the spine seated it for ${head:0:12}; refused"
+    say "judge-merge: $rid — the verdict record names ${named:0:12} but the spine seated it for ${head:0:12}; refused"
     return 0
   fi
 
@@ -658,12 +689,19 @@ PY
         return 0
       fi
       if [ "$DRY" = 1 ]; then say "judge-merge: $rid — APPROVE; would run: $SEAL seal $n --repo $repo --head $head --review $rid"; return 0; fi
+      local bk="merge:$repo#$n@${head:0:12}" bkr
+      bkr="$(brk key claim "$bk")"; case $? in
+        10) say "judge-merge: $rid — $bk was already carried out (the breaker's one-side-effect key)"; return 0 ;;
+        11) say "judge-merge: $rid — $bk is in flight in another pass; nothing merges twice"; return 0 ;;
+      esac
       out="$("$SEAL" seal "$n" --repo "$repo" --head "$head" --review "$rid" 2>&1)"; rc=$?
       printf '%s\n' "$out"
       if [ "$rc" = 0 ]; then
+        brk key done "$bk" >/dev/null 2>&1 || true
         printf 'merged %s#%s at %s\n' "$repo" "$n" "$head" >"$settled"
         return 0
       fi
+      brk key release "$bk" >/dev/null 2>&1 || true
       cond="$(printf '%s\n' "$out" | sed -n 's/^  "#[0-9]*","\([^"]*\)","\(.*\)"$/\1/p' | head -1)"
       detail="$(printf '%s\n' "$out" | sed -n 's/^  "#[0-9]*","\([^"]*\)","\(.*\)"$/\2/p' | head -1)"
       case "$cond" in

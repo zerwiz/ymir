@@ -410,11 +410,29 @@ cmd_ask() {
   [ -n "$pane" ] || refuse "the judge is not seated in $clone — review-seat.sh ensure first"
   local line="Review PR #$pr. Fetch its head, run the rules floor and the gates YOURSELF here, then write ONE verdict to $STATE/eindri-reports/pr-$pr-review.md whose first line is PASS or REFUSE. Merge nothing; if you need a hand, ask the lock owner with bin/seat/lock-ask.sh."
   line="$(YMIR_MSG_FROM="${YMIR_MSG_FROM:-script review-seat, Forseti door}" bash "$(dirname "${BASH_SOURCE[0]}")/../agents/msg-origin.sh" "$line")"   # where it came from (2026-11-14)
+  local prompt_ok=0
   if [ "$WAIT" = 1 ]; then
-    herdr agent prompt "$pane" "$line" --wait --until working >/dev/null 2>&1 \
-      || die "the judge did not take the prompt (pane $pane)"
+    herdr agent prompt "$pane" "$line" --wait --until working >/dev/null 2>&1 && prompt_ok=1
   else
-    herdr agent prompt "$pane" "$line" >/dev/null 2>&1 || die "the judge did not take the prompt (pane $pane)"
+    herdr agent prompt "$pane" "$line" >/dev/null 2>&1 && prompt_ok=1
+  fi
+  # A WEDGED IDLE SEAT (P-0071): a live agent that refuses every prompt is not a seat. Close that pane once and
+  # raise a fresh agent through ensure, then ask once more — never leave the PR unjudged on an agent that will
+  # not take a line. Only the seat's own pane at its own clone is touched.
+  if [ "$prompt_ok" = 0 ]; then
+    printf 'review-seat: the judge in %s did not take the prompt — re-seating it once\n' "$pane" >&2
+    herdr pane close "$pane" >/dev/null 2>&1 || true
+    cmd_ensure --clone "$clone" >/dev/null 2>&1 \
+      || die "the judge did not take the prompt (pane $pane) and the seat could not be re-raised"
+    pane="$(seat_pane "$clone")"
+    [ -n "$pane" ] || die "the judge did not take the prompt and no fresh seat stands in $clone"
+    if [ "$WAIT" = 1 ]; then
+      herdr agent prompt "$pane" "$line" --wait --until working >/dev/null 2>&1 \
+        || die "the judge did not take the prompt after re-seating (pane $pane)"
+    else
+      herdr agent prompt "$pane" "$line" >/dev/null 2>&1 \
+        || die "the judge did not take the prompt after re-seating (pane $pane)"
+    fi
   fi
   printf 'asked[3]{pane,pr,state}:\n  "%s","%s","prompted"\n' "$pane" "$pr"
 }

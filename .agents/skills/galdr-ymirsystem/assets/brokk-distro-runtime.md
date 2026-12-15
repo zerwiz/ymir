@@ -132,6 +132,9 @@ stays inside the 60-line budget (measured 48 lines).
 The head is, in order: **the fixed core** (below), **the helm** (the lock, the lease line and
 the Gná arm holder), **what needs the Allfather** (wakes, decisions, questions, his open todos
 as counts), **the live errands**, and **the next step** — then one line naming the sections.
+A `state/.seal-hold` that is in force is named there too, with its reason, owner and expiry;
+an expired hold says so and no longer stops a merge (one reader: `bin/forge/seal-hold-lib.sh`;
+listed by `bin/agents/pr-seal.sh hold`).
 
 ### 3.0 The fixed core, and what is news
 

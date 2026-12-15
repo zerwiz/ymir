@@ -1227,8 +1227,11 @@ build_launch_command() {  # prints the worker command WITHOUT the leading exec
         mkdir -p "$STATE/eindri-briefs"
         "$ROOT/bin/seat/claude-seat.sh" settings "$WT" "$seat_settings" "$SEAT_ROLE" >/dev/null 2>&1 && profile="$seat_settings"
       fi
-      printf 'claude --permission-mode dontAsk --settings %s %s"$(cat %s)"' \
-        "$(shell_quote "$profile")" "$model_flag" "$(shell_quote "$brief_ref")"
+      local _mode
+      _mode="$(sed -n '1p' "$ROOT/.agents/harnesses/claude-seat.mode" 2>/dev/null | tr -d '[:space:]')"
+      [ -n "$_mode" ] || _mode=dontAsk
+      printf 'claude --permission-mode %s --settings %s %s"$(cat %s)"' \
+        "$_mode" "$(shell_quote "$profile")" "$model_flag" "$(shell_quote "$brief_ref")"
       ;;
     pi|pi-signed)
       # `-ne` plus every extension named ONCE from the worktree — the door's shape, never ours.
