@@ -23,7 +23,8 @@ class SandboxStep(unittest.TestCase):
         (tmp / "bwrap").write_text("")
         env = {"YMIR_USERNS_KNOB": str(tmp / "knob"), "YMIR_APPARMOR_DIR": str(tmp / "apparmor.d"),
                "XDG_CONFIG_HOME": str(tmp / "config"), "YMIR_APPS_HOME": str(tmp / "apps"),
-               "YMIR_RUNTIME_DIR": str(tmp / "pin/current"), "YMIR_BWRAP_BIN": str(tmp / "bwrap")}
+               "YMIR_RUNTIME_DIR": str(tmp / "pin/current"), "YMIR_BWRAP_BIN": str(tmp / "bwrap"),
+               "YMIR_DESK_ROLE": "dev"}  # pinned: seat_has_desk() must not read this seat's real role
         return tmp, env
 
     def run_step(self, knob_value: str, app: dict = APP, seated: str | None = None) -> tuple[str, Path]:
@@ -64,6 +65,14 @@ class SandboxStep(unittest.TestCase):
         with mock.patch.dict(os.environ, env), mock.patch.dict(os.environ, {"YMIR_DESK_ROLE": "heart"}):
             self.assertEqual(apps.sandbox_step(APP), "")
             self.assertEqual(apps.apparmor_status()["state"], "skip")
+
+    def test_a_non_dev_role_yields_no_sandbox_step(self):
+        for role in ("forge", "hand", "heart"):
+            tmp, env = self.make_env("1")
+            env["YMIR_DESK_ROLE"] = role
+            with mock.patch.dict(os.environ, env):
+                self.assertEqual(apps.sandbox_step(APP), "", role)
+                self.assertEqual(apps.apparmor_status()["state"], "skip", role)
 
     def test_apparmor_status_reads_the_seated_profile(self):
         tmp, env = self.make_env("1")
