@@ -43,6 +43,8 @@ from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import control_markup  # noqa: E402  (a model's tool-call markup is never spoken or shown)
+
 BASE = ""
 CLIENT = "plain"
 SESSION = "rodd-" + uuid.uuid4().hex[:12]
@@ -69,16 +71,53 @@ def _headers() -> dict[str, str]:
     return h
 
 
-def with_skills(body: bytes | None) -> bytes | None:
-    """The assistant's skills index as it stands on THIS turn, so a changed skill needs no restart.
-    Never costs a turn: anything that fails leaves the request as the engine sent it."""
+
+def _clean_body(payload: bytes, ctype: str) -> bytes:
+    """A whole (non-streamed) answer: control markup out of every choice's text."""
+    if "json" not in ctype:
+        return payload
     try:
-        import voice_skills
-        doc = json.loads(body or b"{}")
-        return json.dumps(doc).encode() if voice_skills.refresh_request(doc) else body
-    except Exception as exc:  # noqa: BLE001
-        print(f"head-proxy: the skills index was not added: {exc}", file=sys.stderr, flush=True)
-        return body
+        doc = json.loads(payload)
+        for ch in doc.get("choices") or []:
+            msg = ch.get("message") or {}
+            if isinstance(msg.get("content"), str):
+                msg["content"] = control_markup.strip(msg["content"])
+        return json.dumps(doc).encode()
+    except Exception:
+        return payload
+
+
+def clean_sse_line(line: bytes, streams: dict) -> list[bytes]:
+    """One SSE line in; the lines to send out. Content deltas pass through a per-choice markup filter."""
+    if not line.startswith(b"data:"):
+        return [line]
+    data = line[5:].strip()
+    if data == b"[DONE]":
+        out = []
+        for idx, st in streams.items():  # what a held-back piece turns out to be
+            tail = st.finish()
+            if tail:
+                out.append(b"data: " + json.dumps({"choices": [{"index": idx, "delta": {"content": tail}}]}).encode() + b"\n")
+                out.append(b"\n")
+        return out + [line]
+    try:
+        doc = json.loads(data)
+    except Exception:
+        return [line]
+    changed = False
+    for ch in doc.get("choices") or []:
+        delta = ch.get("delta") or {}
+        text = delta.get("content")
+        if isinstance(text, str) and text:
+            st = streams.setdefault(ch.get("index", 0), control_markup.Stream())
+            clean = st.feed(text)
+            changed = changed or clean != text
+            delta["content"] = clean
+    if not changed:
+        return [line]
+    empty = all(not (c.get("delta") or {}).get("content") and not ((c.get("delta") or {}).keys() - {"content"}) and not c.get("finish_reason")
+                for c in doc.get("choices") or [])
+    return [] if empty else [b"data: " + json.dumps(doc).encode() + b"\n"]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -112,6 +151,19 @@ class Handler(BaseHTTPRequestHandler):
                 h["Authorization"] = f"Bearer {FALLBACK_LOCAL_KEY}"
             yield base.rstrip("/") + "/chat/completions", json.dumps(dict(doc, model=m)).encode(), h, f"local {m}"
 
+    def _stream_clean(self, r) -> None:
+        """Forward the event stream line by line, with control markup taken out of the spoken text."""
+        streams: dict = {}
+        while True:
+            line = r.readline()
+            if not line:
+                break
+            for out in clean_sse_line(line, streams):
+                self.wfile.write(out)
+            if line in (b"\n", b"\r\n"):
+                self.wfile.flush()
+        self.wfile.flush()
+
     def _forward(self, method: str, body: bytes | None) -> None:
         # the engine asks for /v1/chat/completions; the base already ends with /v1.
         # Joining blindly produced …/v1/v1/chat/completions and a 404 dressed as a refusal
@@ -125,8 +177,6 @@ class Handler(BaseHTTPRequestHandler):
             rest = path.lstrip("/").split("/", 1)
             path = "/" + (rest[1] if len(rest) > 1 else "")
         url = BASE.rstrip("/") + path
-        if method == "POST" and path.endswith("/chat/completions"):
-            body = with_skills(body)
         status, got = self._try(url, body, method, _headers())
         if (status in FAIL_CODES or status == 0) and method == "POST" and path.endswith("/chat/completions"):
             for furl, fbody, fh, label in self._fallbacks(body):
@@ -156,14 +206,9 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_header("Cache-Control", "no-cache")
                     self.end_headers()
                     self.wfile.flush()
-                    while True:
-                        chunk = r.read(1)
-                        if not chunk:
-                            break
-                        self.wfile.write(chunk)
-                        self.wfile.flush()
+                    self._stream_clean(r)
                     return
-                payload = r.read()
+                payload = _clean_body(r.read(), ctype)
                 self.send_header("Content-Length", str(len(payload)))
                 self.end_headers()
                 self.wfile.write(payload)

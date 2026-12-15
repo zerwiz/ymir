@@ -307,6 +307,34 @@ async def main() -> None:
     check("health says unavailable", status == 503)
     server.close()
 
+    print("slot patience")
+    # the engine frees a seat a moment after it was given back: taking it again straight away is tried again, not refused
+    import types
+    session = gate.Session(types.SimpleNamespace(request=types.SimpleNamespace(path="/v1/realtime")), [], False)
+    tries = {"n": 0}
+
+    async def busy_then_free(backend):
+        tries["n"] += 1
+        if tries["n"] < 4:
+            raise gate.Refused("All 1 session slots are in use. Disconnect an existing client first.")
+        return "upstream", ["events"]
+
+    session._try = busy_then_free
+    os.environ["YMIR_VOICE_SLOT_PATIENCE_SECONDS"] = "5"
+    got = await session._try_patiently(None)
+    check("a seat still held for a moment is tried again", got == ("upstream", ["events"]) and tries["n"] == 4, str(tries))
+
+    async def refused(backend):
+        raise gate.Refused("the rail holds the card")
+
+    session._try = refused
+    try:
+        await session._try_patiently(None)
+        check("any other refusal counts at once", False)
+    except gate.Refused:
+        check("any other refusal counts at once", True)
+    os.environ.pop("YMIR_VOICE_SLOT_PATIENCE_SECONDS", None)
+
     print("piper")
     try:
         import numpy as np
