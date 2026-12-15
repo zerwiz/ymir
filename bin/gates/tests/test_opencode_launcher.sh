@@ -119,6 +119,7 @@ EOF
   # A unique request per run keeps the derived worktree branch from colliding on a repeated local run.
   req="write OK to a file and stop, then report done to the coordinator [run $$]"
   (cd "$ROOT" && PATH="$TMP/bin:$PATH" YMIR_HERDR_PANES=0 YMIR_GOVERNOR=off BROKK_STATE_OVERRIDE="$TMP/state" \
+     GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=.githooks \
      timeout 90 bin/agents/eindri-start.sh "$req" \
      --role huginn --kind opencode --model "$MODEL" >/dev/null 2>&1)
   if [ -s "$TMP/tmux-window" ]; then
