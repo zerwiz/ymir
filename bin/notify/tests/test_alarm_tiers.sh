@@ -101,6 +101,7 @@ b = dict(a, pid="2")
 va, vb = rules.evaluate(a, {}), rules.evaluate(b, {})
 assert brain.alert_key(va, a) == brain.alert_key(vb, b)
 assert "chmod (pid 1" in va["line"]
+assert rules.evaluate({"kind": "sensitive_open", "comm": "git", "target": ""}, {})["severity"] == "HIGH"
 PY
 
 printf 'alarm-tiers: %d passed, %d failed\n' "$pass" "$fail"
