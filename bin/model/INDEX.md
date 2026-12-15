@@ -47,7 +47,7 @@ bin[22]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "models-detect.sh","models-detect.sh — detect the LOCAL model runtimes present on this machine and","tool","wired","keep",3,150,"unproven","own"
   "models-report.sh","models-report — the user's OWN models, read from the ROOT pi home.","tool","wired","keep",1,31,"unproven","stamped"
   "providers-catalog.sh","providers-catalog.sh — the open catalog of AI providers (models.dev), cached once per machine (plan 275).","tool","wired","keep",0,48,"no-caller","own"
-  "rail-resolve.sh","rail-resolve.sh — the DOOR to the living rail resolver (plan 51, Parts 9a/9b/9c).","tool","tested","keep",6,72,"tested","own"
+  "rail-resolve.sh","rail-resolve.sh — the DOOR to the living rail resolver (plan 51, Parts 9a/9b/9c).","tool","tested","keep",7,72,"tested","own"
   "test_jev_doors.sh","The ward for bin/model/jev-doors.sh — the door register that told four lies in a row.","tool","wired","keep",0,54,"unproven","-"
   "test_vram_ledger.sh","test_vram_ledger.sh — the house can say who holds the card (plan 275 item 23).","tool","wired","keep",1,90,"unproven","-"
   "vram-ledger.sh","vram-ledger.sh — WHO HOLDS THE CARD, and how much of it.","tool","wired","keep",1,157,"unproven","own"

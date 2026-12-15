@@ -88,7 +88,7 @@ bin[63]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_seat_lock_unit.py","'''Every seat that hosts a helm owns the seat-lock unit, written from the register.","tool","wired","keep",0,92,"unproven","-"
   "test_seat_report.sh","test_seat_report.sh — plan 334 phase A: one read-only seat report.","tool","wired","keep",2,38,"unproven","-"
   "topology.sh","topology.sh — what IS this machine in the fleet, and is it talking to the heart?","tool","tested","keep",9,139,"tested","own"
-  "work.py","'''work.py — `ymir work`: the one door to the work road (plan 365).","tool","tested","keep",8,388,"tested","own"
+  "work.py","'''work.py — `ymir work`: the one door to the work road (plan 365).","tool","tested","keep",8,424,"tested","own"
   "work.sh","work.sh — `ymir work`: the one door to the work road (plan 365).","tool","tested","keep",20,13,"tested","forwards"
   "ymir-fleet.sh","ymir-fleet.sh — FLEET MODE, one command for npm users.","tool","wired","keep",0,19,"no-caller","own"
   "ymir-platform.sh","ymir-platform.sh — the portability layer.","tool","tested","keep",52,370,"tested","exempt"
