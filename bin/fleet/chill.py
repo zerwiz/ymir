@@ -195,6 +195,7 @@ def main(argv):
         return 2
     home, state_dir = argv[0], argv[1]
     host = room.this_host()
+    room.set_home(home)
     if argv[2:3] == ["forget"] and argv[3:4]:
         return forget(state_dir, argv[3], argv[4] if argv[4:5] else "")
     old = load()

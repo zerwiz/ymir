@@ -43,6 +43,7 @@ import concurrent.futures
 import hashlib
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -107,6 +108,64 @@ def fleet_hosts(hosts, me):
 
 
 # ── measuring ────────────────────────────────────────────────────────────────
+# The home's CPU power cap for a machine (config/power-cap.yaml: host → pl1_w, pl2_w), read so a hot machine's verdict
+# can say whether its limit is above the value the house chose (bin/fleet/power-cap.sh is the door that sets it).
+HOME_FOR_CAP = [None]
+
+
+def set_home(home):
+    HOME_FOR_CAP[0] = home
+
+
+def home_cap(host):
+    """→ {"pl1_w": float|None, "pl2_w": float|None} the home holds for `host`, or None when it holds nothing."""
+    home = HOME_FOR_CAP[0]
+    if not home or not host:
+        return None
+    try:
+        lines = open(os.path.join(home, "config", "power-cap.yaml")).read().splitlines()
+    except OSError:
+        return None
+    out, inside, indent = {}, False, 0
+    for line in lines:
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        pad = len(line) - len(line.lstrip())
+        if re.match(rf"\s*{re.escape(host)}\s*:", line):
+            inside, indent = True, pad
+            out.update({k: float(v) for k, v in re.findall(r"(pl[12]_w)\s*:\s*([0-9.]+)", line)})
+            if "{" in line:
+                break
+            continue
+        if inside:
+            if pad <= indent:
+                break
+            out.update({k: float(v) for k, v in re.findall(r"(pl[12]_w)\s*:\s*([0-9.]+)", line)})
+    return out or None
+
+
+def cap_note(m):
+    """What a hot machine's CPU power cap is, in words, for the end of a heat reason: the limits, the live watts, the
+    home's value, and whether the limit is above it (the cause of the heat on a laptop part left at its firmware limit).
+    Empty when the machine did not report a cap (an older release, a platform without powercap)."""
+    cap = (m or {}).get("power_cap")
+    if cap is None or "power_cap" not in (m or {}):
+        return ""
+    live = f", drawing {cap['watts']:.0f} W live" if cap.get("watts") is not None else ""
+    if cap.get("pl1_w") is None and cap.get("pl2_w") is None:
+        return f" — this machine exposes no CPU power limit to set{live}; the heat is the load"
+    have = " / ".join(f"{cap[k]:.0f}" for k in ("pl1_w", "pl2_w") if cap.get(k) is not None)
+    text = f" — the CPU is capped at {have} W{live}"
+    want = home_cap((m or {}).get("host") or this_host())
+    if not want:
+        return text + "; the home holds no cap for this machine (set one in config/power-cap.yaml)"
+    shown = " / ".join(f"{want[k]:.0f}" for k in ("pl1_w", "pl2_w") if want.get(k) is not None)
+    above = [k for k in ("pl1_w", "pl2_w") if want.get(k) is not None and cap.get(k) is not None and cap[k] > want[k] + 0.5]
+    if above:
+        return text + f"; the home holds {shown} W, so the limit is above it: run bin/fleet/power-cap.sh apply"
+    return text + f"; that is the home's {shown} W, so the heat is the load"
+
+
 def measure_here():
     fixture = os.environ.get("YMIR_ROOM_FIXTURE")  # tests: a measurement read from a file, never /proc
     if fixture:
@@ -231,7 +290,7 @@ def judge(m, row, heavy=False):
     if t is not None:
         lim = limit(row, "temp_c", heavy)
         if t >= lim:
-            reasons.append(f"CPU at {t:.0f} °C (limit {lim:.0f} °C)")
+            reasons.append(f"CPU at {t:.0f} °C (limit {lim:.0f} °C){cap_note(m)}")
     else:
         unmeasured.append("heat")
     mem = m.get("memory") or {}
@@ -275,7 +334,7 @@ def strain(m, row):
         if value is not None:
             lim = limit(row, name, False)
             if value >= lim:
-                why.append(f"{label} at {value:.0f} °C")
+                why.append(f"{label} at {value:.0f} °C" + (cap_note(m) if label == "CPU" else ""))
             clear = clear and value < lim - 5
     avail = (m.get("memory") or {}).get("available_pct")
     if avail is not None:
@@ -511,6 +570,7 @@ def main(argv):
         print(__doc__)
         return 2
     home, verb, args = argv[0], argv[1], argv[2:]
+    set_home(home)
     js, fresh, heavy = "--json" in args, "--fresh" in args, "--heavy" in args
     me = this_host()
     hosts = registry(home)

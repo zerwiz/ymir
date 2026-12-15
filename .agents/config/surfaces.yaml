@@ -42,6 +42,7 @@ surfaces:
   - { name: memory,      risk: safe,  roles: all, why: "raises the well and runs the grading pass, which never lowers the count" }
   - { name: mail,        risk: safe,  roles: all, why: "re-seats Ymir's own mail desk unit from its source; the account is the operator's and is never mended" }
   - { name: unitdrift,   risk: safe,  roles: all, why: "re-renders a Ymir unit that still runs a value its source retired" }
+  - { name: powercap,    risk: never, roles: all, why: "setting the CPU power limit needs root: the row names the one sudo command (bin/fleet/power-cap.sh apply) and never runs it" }
   - { name: mcp,         risk: safe,  roles: all, why: "re-seats Ymir's MCP entries in the harness configs" }
   - { name: browser,     risk: safe,  roles: all, why: "re-seats Ymir's MCP entries, which carry the Playwright browser door; fetching the headless shell is named, never run" }
   - { name: huginn,      risk: safe,  roles: all, why: "raises Huginn's Firecrawl stack from its main checkout and joins SearXNG; only on a seat that owns the stack" }
