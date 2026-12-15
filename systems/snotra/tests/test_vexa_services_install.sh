@@ -19,7 +19,7 @@ STUB
 printf '#!/bin/sh\n[ "$1 $2" = "network inspect" ] && echo 192.0.2.1\nexit 0\n' > "$T/bin/docker"
 printf '#!/bin/sh\necho "$*" >> "%s/systemctl.log"\n' "$T" > "$T/bin/systemctl"
 printf '#!/bin/sh\n[ "$1 $2" = "--has opencode-go/o1" ]\n' > "$T/bin/catalog"
-printf '[ "$*" = "get secrets/platform.env OPENCODE_GO_API_KEY" ] && echo go-key-stand-in\n' > "$T/bin/vault"
+printf '[ "$*" = "names secrets/platform.env" ] && echo OPENCODE_GO_API_KEY\n[ "$1 $2 $3 $4" = "get secrets/platform.env OPENCODE_GO_API_KEY --out" ] && echo go-key-stand-in > "$5"\nexit 0\n' > "$T/bin/vault"
 printf 'exit 1\n' > "$T/bin/vault-empty"
 chmod +x "$T/bin/"*
 

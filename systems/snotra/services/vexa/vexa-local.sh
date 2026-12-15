@@ -90,7 +90,7 @@ PORT="${VEXA_LOCAL_MODEL_PORT:-$(rail port)}"; KEY_NAME="${VEXA_LOCAL_KEY_NAME:-
   echo "vexa-local: the rail resolver answered no port or key name (bin/model/rail-resolve.sh); set VEXA_LOCAL_MODEL_PORT and VEXA_LOCAL_KEY_NAME" >&2; exit 1; }
 case "$ROUTE" in auto|local) ;; *) echo "vexa-local: --route is auto or local" >&2; exit 2 ;; esac
 KEY="${VEXA_LOCAL_MODEL_KEY:-}"
-[ -n "$KEY" ] || KEY="$(bash "$ROOT/bin/vault/hodd.sh" get secrets/platform.env "$KEY_NAME" 2>/dev/null || true)"
+[ -n "$KEY" ] || { . "$ROOT/bin/vault/hodd-lib.sh"; hodd_read KEY "$KEY_NAME" 2>/dev/null || KEY=""; }
 [ -n "$KEY" ] || { echo "vexa-local: no model key in the vault under $KEY_NAME" >&2; exit 1; }
 GW="${VEXA_LOCAL_GATEWAY:-$(docker network inspect "${PROJECT}_vexa" --format '{{(index .IPAM.Config 0).Gateway}}')}"
 [ -n "$GW" ] || { echo "vexa-local: cannot read the gateway of ${PROJECT}_vexa" >&2; exit 1; }
@@ -98,7 +98,7 @@ GW="${VEXA_LOCAL_GATEWAY:-$(docker network inspect "${PROJECT}_vexa" --format '{
 ONLINE_BASE="$VEXA_GO_URL"; ONLINE_KEY=""; CHOSEN=local
 if [ -n "$ONLINE" ] && [ "$ROUTE" = auto ]; then
   ONLINE_KEY="${VEXA_LOCAL_ONLINE_KEY:-}"
-  [ -n "$ONLINE_KEY" ] || ONLINE_KEY="$(bash "$ROOT/bin/vault/hodd.sh" get secrets/platform.env OPENCODE_GO_API_KEY 2>/dev/null || true)"
+  [ -n "$ONLINE_KEY" ] || { . "$ROOT/bin/vault/hodd-lib.sh"; hodd_read ONLINE_KEY OPENCODE_GO_API_KEY 2>/dev/null || ONLINE_KEY=""; }
   probe="${VEXA_LOCAL_ONLINE_PROBE:-}"
   if [ -z "$probe" ] && [ -n "$ONLINE_KEY" ]; then
     code="$(curl -sS -m 60 -o /dev/null -w '%{http_code}' "$ONLINE_BASE/v1/messages" \

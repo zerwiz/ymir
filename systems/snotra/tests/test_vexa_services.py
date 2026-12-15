@@ -61,7 +61,7 @@ def post(url, body, headers):
 def proxy_checks(tmp):
     proxy = load("go-proxy")
     door_script = tmp / "vault-door.sh"
-    door_script.write_text('[ "$*" = "get secrets/platform.env OPENCODE_GO_API_KEY" ] && echo go-key-stand-in\n')
+    door_script.write_text('[ "$1 $2 $3 $4" = "get secrets/platform.env OPENCODE_GO_API_KEY --out" ] && echo go-key-stand-in > "$5"\n')
     upstream, base = serve(Upstream)
     os.environ.update(YMIR_VAULT_DOOR=str(door_script), OPENCODE_GO_ANTHROPIC_URL=base + "/anthropic")
     os.environ.pop("OPENCODE_GO_API_KEY", None)
