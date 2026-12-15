@@ -9,6 +9,8 @@ loopback HTTP:
     POST /tool           {"name": ..., "arguments": {...}} → {"output": ..., "create_response": bool}
     GET  /health         liveness
     GET  /wake[?ack=N]   notices of new lines in any arm's room, never their words (bin/voice/rodd_wake.py)
+    GET  /sessions       the kept conversations, newest first; /sessions/<id>[?last=N] one with its turns (plan 451 part 5)
+    GET  /talk · POST /talk {"host"}   which arm holder he talks to; GET /talk/say?text=&host= speaks a line in its voice (part 6)
     GET  /desk           what the window needs to say WHY a call failed: is the engine answering,
                          who holds the microphone (plan 271)
     POST /engine         {"action": "start"} — raise the voice engine from the window's own button;
@@ -41,6 +43,8 @@ from urllib.parse import urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import voice_tools  # noqa: E402
 import rodd_wake  # noqa: E402
+import rodd_talk  # noqa: E402
+import arm_voice  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 HOME = Path(os.environ.get("YMIR_HOME") or (Path.home() / "Documents" / "ymirhome"))
@@ -390,6 +394,37 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self) -> None:  # noqa: N802
+        if self.path.startswith("/sessions"):
+            # the kept conversations (plan 451 part 5): GET /sessions → newest first; GET /sessions/<id>?last=N → its turns
+            parts = urlsplit(self.path)
+            ident = parts.path[len("/sessions"):].strip("/")
+            if not ident:
+                return self._json(200, {"sessions": voice_tools.list_sessions()})
+            m = re.search(r"(?:^|&)last=(\d+)", parts.query)
+            found = voice_tools.read_session(ident, int(m.group(1)) if m else 0)
+            return self._json(200 if found else 404, found or {"error": "no such conversation"})
+        if self.path.startswith("/talk/say"):
+            # one line in the chosen arm holder's own voice, through the one engine (plan 451 part 6)
+            from urllib.parse import parse_qs
+            query = parse_qs(urlsplit(self.path).query)
+            text = (query.get("text") or [""])[0]
+            host = (query.get("host") or [rodd_talk.target()])[0]
+            voice = arm_voice.voice_for(host) if host else arm_voice.RODD_VOICE
+            try:
+                audio, engine = arm_voice.say(text, voice)
+            except RuntimeError as exc:
+                return self._json(503, {"ok": False, "detail": str(exc)[:300]})
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/wav")
+            self.send_header("Content-Length", str(len(audio)))
+            self.send_header("X-Ymir-Engine", engine)
+            self.send_header("Cache-Control", "no-store")
+            self._cors()
+            self.end_headers()
+            self.wfile.write(audio)
+            return
+        if self.path.startswith("/talk"):
+            return self._json(200, rodd_talk.state())
         if self.path.startswith("/wake"):
             m = re.search(r"[?&]ack=(\d+)", self.path)
             return self._json(200, _wake_poll(int(m.group(1)) if m else 0))
@@ -427,7 +462,7 @@ class Handler(BaseHTTPRequestHandler):
                     "parameters": t.get("parameters", {"type": "object", "properties": {}}),
                 })
             return self._json(200, {"tools": defs})
-        return self._json(404, {"error": "unknown path", "paths": ["/tools", "/tool", "/head", "/head/models", "/head/presets", "/head/provider", "/settings", "/memory", "/health", "/desk", "/loss", "/engine"]})
+        return self._json(404, {"error": "unknown path", "paths": ["/tools", "/tool", "/head", "/head/models", "/head/presets", "/head/provider", "/settings", "/memory", "/sessions", "/talk", "/health", "/desk", "/loss", "/engine"]})
 
     def do_POST(self) -> None:  # noqa: N802
         length = int(self.headers.get("Content-Length") or 0)
@@ -445,6 +480,10 @@ class Handler(BaseHTTPRequestHandler):
             if code:
                 return self._json(code, {"ok": False, "detail": why})
             return self._json(200, _engine_start())
+
+        if self.path.startswith("/talk"):
+            # which arm holder he talks to: one choice, kept in the home (plan 451 part 6)
+            return self._json(200, rodd_talk.pick(str((payload or {}).get("host") or "")))
 
         if self.path.startswith("/session"):
             # one press of the orb is one session; the window hands it over when it ends (plan 275)
