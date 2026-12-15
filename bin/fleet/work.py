@@ -27,17 +27,52 @@ MODES = ("solo", "fleet", "offline")
 FREE = {"triage": "opencode/mimo-v2.6-flash-free", "worker": "opencode/deepseek-v4.1-flash-free",
         "judge": "opencode/nemotron-3.5-super-vl-free", "mender": "opencode/deepseek-v4.1-flash-free"}
 EFFORT = {"triage": "low", "worker": "medium", "judge": "high", "mender": "medium"}
+LOCAL = "@local"   # no model id is a default (RULES/07-A): the rail and the seat's own choice say which
+
+
+def local_model():
+    """The local model this seat serves: YMIR_LOCAL_MODEL, else pi's own default when it is a
+    llama-swap one, else the first model the live rail lists. Empty when none answers."""
+    env = os.environ.get("YMIR_LOCAL_MODEL", "").strip()
+    if env:
+        return env
+    try:
+        st = json.load(open(os.path.join(os.path.expanduser("~"), ".pi", "agent", "settings.json")))
+        if st.get("defaultProvider") == "llama-swap" and st.get("defaultModel"):
+            return "llama-swap/" + st["defaultModel"]
+    except Exception:
+        pass
+    try:
+        got = subprocess.run(["bash", os.path.join(ROOT, "bin", "model", "rail-resolve.sh"), "resolve", "--json"],
+                             capture_output=True, text=True, timeout=30)
+        models = (json.loads(got.stdout).get("serving") or {}).get("models") or []
+        return "llama-swap/" + models[0] if models else ""
+    except Exception:
+        return ""
+
+
+def _resolve_local(node, cache=[]):
+    """Replace every LOCAL marker in a profile with the seat's local model (asked once)."""
+    if isinstance(node, dict):
+        return {k: _resolve_local(v) for k, v in node.items()}
+    if node == LOCAL:
+        if not cache:
+            cache.append(local_model())
+        return cache[0]
+    return node
+
+
 DEFAULTS = {
     "mode": "solo",
     "roles": {r: {"harness": "opencode", "model": FREE[r], "effort": EFFORT[r]} for r in ROLES},
     "modes": {
         "solo": {"about": "this machine runs the queue, the judge and the merges; heavy-slot lanes"},
         "fleet": {"about": "the heart runs the queue, the judge and the merges; workers on the heart and any seat that offers lanes",
-                  "lanes": {"forge": {"harness": "pi", "model": "llama-swap/qwen3.6-35b-a3b@q4_k_xl-mtp", "for": "heavy and local-only work"}}},
+                  "lanes": {"forge": {"harness": "pi", "model": LOCAL, "for": "heavy and local-only work"}}},
         "offline": {"about": "this machine, local models only; the queue is journaled",
-                    "roles": {"worker": {"harness": "pi", "model": "llama-swap/qwen3.6-35b-a3b@q4_k_xl-mtp", "effort": "medium"},
-                              "mender": {"harness": "pi", "model": "llama-swap/qwen3.6-35b-a3b@q4_k_xl-mtp", "effort": "medium"},
-                              "triage": {"harness": "pi", "model": "llama-swap/qwen3.6-35b-a3b@q4_k_xl-mtp", "effort": "low"},
+                    "roles": {"worker": {"harness": "pi", "model": LOCAL, "effort": "medium"},
+                              "mender": {"harness": "pi", "model": LOCAL, "effort": "medium"},
+                              "triage": {"harness": "pi", "model": LOCAL, "effort": "low"},
                               "judge": {"harness": "pi", "model": "llama-swap/apodex-1.0-mini", "effort": "high"}}},
     },
     "merge": {"t0": "auto", "t1": "off", "t2": "allfather", "max_mend_rounds": 3},
@@ -84,6 +119,7 @@ def merged(cfg, mode=None):
     roles = {r: dict(v) for r, v in out["roles"].items()}
     for r, v in (out["modes"].get(mode, {}).get("roles") or {}).items():
         roles[r] = {**roles.get(r, {}), **v}
+    roles, out = _resolve_local(roles), _resolve_local(out)
     return mode, roles, out
 
 

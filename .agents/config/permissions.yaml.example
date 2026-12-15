@@ -1,8 +1,7 @@
 # permissions.yaml — one file, your permissions (plan 394). Copy it to <home>/config/permissions.yaml and edit it.
 # Shape: config/permissions.schema.json. Check it: bin/records/permissions.sh check
 # Every name below is an example. The values are the cautious ones; widen them only on purpose.
-# `check` names every setting nothing reads yet. Read today: review, merge, autonomy.stop, tools' read-only mode,
-# outbound.default `never` and outbound.never_say.
+# Today only the `review` section changes what a door does; `check` names every section nothing reads yet.
 version: 1
 
 tools:

@@ -17,7 +17,7 @@ Environment (vexa-services.sh writes it into the unit):
   VEXA_GO_PROXY_TOKEN_FILE   required: callers present this as Bearer or x-api-key
   OPENCODE_GO_ANTHROPIC_URL  required: the Go plan's Anthropic-compatible door
   OPENCODE_GO_API_KEY        the Go key; unset, it is asked of the vault door
-  YMIR_VAULT_DOOR            bin/vault/hodd.sh, asked for secrets/platform.env OPENCODE_GO_API_KEY
+  YMIR_VAULT_DOOR            bin/vault/hodd.sh, asked, with --out, for secrets/platform.env OPENCODE_GO_API_KEY
   VEXA_GO_MODEL              when set, every call is sent as this model
 Nothing about a request or a key is logged beyond method, path and status.
 """
@@ -27,6 +27,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import threading
 import urllib.error
 import urllib.request
@@ -48,9 +49,17 @@ def go_key():
         key = os.environ.get("OPENCODE_GO_API_KEY", "")
         door = os.environ.get("YMIR_VAULT_DOOR", "")
         if not key and door:
-            out = subprocess.run(["bash", door, "get", "secrets/platform.env", "OPENCODE_GO_API_KEY"],
-                                 capture_output=True, text=True, timeout=60)
-            key = out.stdout.strip() if not out.returncode else ""
+            # the door prints no value (P-0105): it writes the one value to a private file
+            fd, path = tempfile.mkstemp(prefix="go-key-")
+            os.close(fd)
+            try:
+                out = subprocess.run(["bash", door, "get", "secrets/platform.env", "OPENCODE_GO_API_KEY",
+                                      "--out", path], capture_output=True, text=True, timeout=60)
+                if not out.returncode:
+                    with open(path) as fh:
+                        key = fh.read().strip()
+            finally:
+                os.unlink(path)
         if not key:
             raise KeyError("OPENCODE_GO_API_KEY")
         KEY_CACHE["key"] = key

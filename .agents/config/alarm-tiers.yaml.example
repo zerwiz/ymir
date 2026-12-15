@@ -54,6 +54,9 @@ rules:
   - {name: blocking-question-many, tier: page, key: '^trouble:[^:]+:several', message: '(questions|clock)'}
   - {name: errand-question, tier: page, source: '^errand$', message: '\b(question|needs a decision|is waiting on)\b'}
 
+  # ── a stale runtime-candidate marker (plan 434): a machine left on a candidate nobody judged ──
+  - {name: candidate-stale, tier: page, source: '^runtime-candidate$', key: '^runtime-candidate-stale', window_hours: 24}
+
   # ── verdicts are a record, not a wake ──
   - {name: review-verdict, tier: digest, source: '^review$'}
 

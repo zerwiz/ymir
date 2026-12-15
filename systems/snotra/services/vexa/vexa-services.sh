@@ -65,7 +65,7 @@ VAULT_DOOR="${YMIR_VAULT_DOOR:-$ROOT/bin/vault/hodd.sh}"
 for f in "$CALENDAR_DOOR" "$VAULT_DOOR"; do
   [ -f "$f" ] || { echo "vexa-services: $f is missing" >&2; exit 1; }
 done
-[ -n "$(YMIR_HOME="$HOMEDIR" bash "$VAULT_DOOR" get secrets/platform.env OPENCODE_GO_API_KEY 2>/dev/null || true)" ] || {
+YMIR_HOME="$HOMEDIR" bash "$VAULT_DOOR" names secrets/platform.env 2>/dev/null | grep -qx OPENCODE_GO_API_KEY || {
   echo "vexa-services: no OPENCODE_GO_API_KEY in the vault (secrets/platform.env)" >&2; exit 1; }
 
 PROJECT="$(vexa_env COMPOSE_PROJECT_NAME "$ENVF")"; PROJECT="${PROJECT:-vexa-v012}"
