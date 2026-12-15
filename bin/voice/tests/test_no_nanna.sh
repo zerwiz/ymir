@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test_no_nanna.sh — Rödd's voice is Vár (the Allfather, 2026-12-15: "Nanna should have changed name").
+# test_no_nanna.sh — Rödd's voice is Vár (the Allfather's rename, 2026-12-15).
 # No string a person or an agent reads from the voice side may say Nanna: the voice scripts, the seat render, the
 # contract, the naming table, the skill docs. Exempt: a line marked `legacy-id` (it recognises old room lines or
 # saved data), a CHANGE LOG line (`Prior text:`), the history under docs/, and lower-case identifiers (nanna_memory).

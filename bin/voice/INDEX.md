@@ -60,7 +60,7 @@ bin[66]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_kokoro_serve_start.sh","test_kokoro_serve_start.sh — kokoro-serve's start refuses a taken port at once, and starts on a free one","tool","wired","keep",1,49,"unproven","-"
   "test_mic_check.sh","test_mic_check.sh — the level door tells a steady voice from a pumping one, and names its band.","tool","wired","keep",0,39,"unproven","-"
   "test_mic_pick.sh","test_mic_pick.sh — Ymir records from a mic that is not the Bluetooth headset, and a ward refuses a recorder that","tool","wired","keep",0,46,"unproven","-"
-  "test_no_nanna.sh","test_no_nanna.sh — Rödd's voice is Vár (the Allfather, 2026-12-15: 'Nanna should have changed name').","tool","wired","keep",0,23,"unproven","-"
+  "test_no_nanna.sh","test_no_nanna.sh — Rödd's voice is Vár (the Allfather's rename, 2026-12-15).","tool","wired","keep",0,23,"unproven","-"
   "test_rodd_arm.sh","test_rodd_arm.sh — Rödd may knock on the arm, and only on a LIVE arm: the whole point of","tool","wired","keep",3,253,"unproven","-"
   "test_rodd_helm.sh","test_rodd_helm.sh — Vár's duty loop and the one-client role claim, headless (plan 254).","tool","wired","keep",1,199,"unproven","-"
   "test_rodd_pin.sh","test_rodd_pin.sh — plan 257 H7: Rödd runs the PINNED runtime, never a working tree.","tool","wired","keep",0,61,"unproven","-"
