@@ -222,6 +222,14 @@ build() {
     url="$(git -C "$from" remote get-url origin 2>/dev/null)"; [ -n "$url" ] && git -C "$tmp" remote set-url origin "$url"
     git -C "$tmp" checkout -q -B main "$sha" || exit 11
     git -C "$tmp" branch -q --set-upstream-to=origin/main main 2>/dev/null || true
+    # GENERATED REGISTERS ARE BUILT HERE (plan 443): they are ignored by git and never committed by
+    # a PR, so a release is the one place they are materialised for the runtime that reads them.
+    if [ -f "$tmp/bin/gates/registers.sh" ]; then
+      ( cd "$tmp" && bash bin/gates/registers.sh generate ) >> "$log" 2>&1 || exit 20
+    fi
+    if [ -f "$tmp/bin/records/weave-features.sh" ]; then
+      ( cd "$tmp" && bash bin/records/weave-features.sh ) >> "$log" 2>&1 || exit 20
+    fi
     prev="$(readlink -f "$CUR" 2>/dev/null)"
     # the dependency closure — a release whose lock files match the running one borrows its modules as hard links
     for m in . apps/bilskirnir apps/rodd; do

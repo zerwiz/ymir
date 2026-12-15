@@ -114,6 +114,27 @@ done
 err() { printf 'error: %s\n' "$1" >&2; [ -n "${2:-}" ] && printf 'help: %s\n' "$2" >&2; exit "${3:-1}"; }
 g() { git -C "$MAIN_ROOT" "$@"; }
 
+# GENERATED REGISTERS ARE BUILT, NEVER COMMITTED (plan 443). They are a function of the tree, so
+# a merge that stops on them is mended by regenerating and re-reading — never by leaving the helm
+# with an empty conflict list.
+is_generated_path() {
+  # ERE: only a one-folder bin/<folder>/INDEX.md is generated; the nested collab template is not.
+  [[ "$1" =~ ^(FEATURES\.md|bin/README\.md|bin/INDEX\.md|bin/[^/]+/INDEX\.md|bin/\.agents/assets/agents/capabilities\.md|\.agents/backend/README\.md|\.agents/assets/agents/capabilities\.md|\.agents/assets/agents/capabilities/[^/]+\.md)$ ]]
+}
+all_generated_paths() {
+  local f
+  [ -n "${1:-}" ] || return 1
+  for f in $1; do is_generated_path "$f" || return 1; done
+  return 0
+}
+regenerate_generated_in() {  # <worktree>
+  local wtp="$1"
+  [ -f "$wtp/bin/gates/registers.sh" ] && ( cd "$wtp" && bash bin/gates/registers.sh generate ) >/dev/null 2>&1 || true
+  [ -f "$wtp/bin/records/weave-features.sh" ] && ( cd "$wtp" && bash bin/records/weave-features.sh ) >/dev/null 2>&1 || true
+  return 0
+}
+unmerged_files_in() { git -C "$1" diff --name-only --diff-filter=U 2>/dev/null | tr '\n' ' '; }
+
 # plan 290 §3 — the shared law every outward door keeps (bin/forge/warden-lib.sh). A gather pushes a
 # branch and opens a PR, so it acts only on the operator's own repository and only as the identity
 # this machine names for the duty. `--dry-run` and `--no-pr` write nothing outward, but the repository
@@ -295,13 +316,35 @@ while :; do
     sed -i "0,/^todo=/s//merged=/" "$MANIFEST"
     printf 'gather: merged %s\n' "$br"
   else
-    files="$(git -C "$WTP" diff --name-only --diff-filter=U | tr '\n' ' ')"
+    files="$(unmerged_files_in "$WTP")"
+    orig_files="$files"
+    clean_after_regeneration=0
+    # A stop on generated registers (or with no conflicted file, where a hook left regenerated
+    # INDEX files staged) is answered by regenerating from the merged tree and reading again.
+    if [ -z "$files" ] || all_generated_paths "$files"; then
+      regenerate_generated_in "$WTP"
+      for f in $files; do
+        if is_generated_path "$f" && [ -e "$WTP/$f" ]; then git -C "$WTP" add -- "$f" 2>/dev/null || true; fi
+      done
+      files="$(unmerged_files_in "$WTP")"
+      clean_after_regeneration=1
+      if [ -z "$files" ] && [ -n "$orig_files" ] && git -C "$WTP" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
+        if git -C "$WTP" commit -q --no-edit >/dev/null 2>&1; then
+          sed -i "0,/^todo=/s//merged=/" "$MANIFEST"
+          printf 'gather: merged %s — clean after regeneration\n' "$br"
+          continue
+        fi
+      fi
+    fi
     sed -i "0,/^todo=/s//pending=/" "$MANIFEST"
     if [ -z "$files" ]; then
       # No conflicted file: a hook or git itself stopped the merge. Its words are the report; nothing is committed
-      # past a hook here.
-      printf 'stopped[1]{branch,reason,worktree}:\n  "%s","the merge was stopped with no conflicted file","%s"\n' "$br" "$WTP" >&2
+      # past a hook here. The registers were regenerated before this was said.
+      reason="the merge was stopped with no conflicted file"
+      [ "$clean_after_regeneration" = 1 ] && reason="$reason — clean after regeneration"
+      printf 'stopped[1]{branch,reason,worktree}:\n  "%s","%s","%s"\n' "$br" "$reason" "$WTP" >&2
       printf '%s\n' "$said" | tail -20 >&2
+      [ "$clean_after_regeneration" = 1 ] && printf 'gather: clean after regeneration\n' >&2
     else
       printf 'conflict[1]{branch,files,worktree}:\n  "%s","%s","%s"\n' "$br" "$files" "$WTP" >&2
     fi
@@ -327,7 +370,17 @@ catch_up() {
     printf 'gather: %s/%s had moved %s commit(s) — merged into the batch, not refused\n' "$REMOTE" "$BASE" "$behind"
     return 10
   fi
-  files="$(git -C "$WTP" diff --name-only --diff-filter=U | tr '\n' ' ')"
+  files="$(unmerged_files_in "$WTP")"
+  if [ -z "$files" ] || all_generated_paths "$files"; then
+    regenerate_generated_in "$WTP"
+    files="$(unmerged_files_in "$WTP")"
+    if [ -z "$files" ] && git -C "$WTP" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1 \
+       && git -C "$WTP" commit -q --no-edit >/dev/null 2>&1; then
+      printf 'gather: %s/%s had moved %s commit(s) — clean after regeneration, merged into the batch\n' "$REMOTE" "$BASE" "$behind"
+      return 10
+    fi
+    [ -z "$files" ] && printf 'gather: %s/%s — clean after regeneration\n' "$REMOTE" "$BASE" >&2
+  fi
   printf 'conflict[1]{branch,files,worktree}:\n  "%s/%s","%s","%s"\n' "$REMOTE" "$BASE" "$files" "$WTP" >&2
   printf 'help: the moved base conflicts with the batch — resolve in %s, git add, git commit --no-edit, then: bin/forge/gather.sh --continue %s\n' "$WTP" "$BATCH" >&2
   exit 3

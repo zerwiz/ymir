@@ -81,6 +81,17 @@ if [ -x "$ROOT/bin/records/weave-features.sh" ]; then
     printf '  "%s","NOTE","%s"\n' weave-driver "the merge driver could not be seated in this clone"
 fi
 
+# GENERATED REGISTERS ARE BUILT, NEVER COMMITTED (plan 443). They left git, so CI renders them
+# once here for the gates that read them; a fresh checkout (PR or main) has none until this runs.
+if [ -x "$ROOT/bin/gates/registers.sh" ]; then
+  bash "$ROOT/bin/gates/registers.sh" generate >/dev/null 2>&1 || \
+    printf '  "%s","NOTE","%s"\n' registers-generated "registers.sh generate failed — a gate that reads them will name the fault"
+fi
+if [ -x "$ROOT/bin/records/weave-features.sh" ]; then
+  bash "$ROOT/bin/records/weave-features.sh" >/dev/null 2>&1 || \
+    printf '  "%s","NOTE","%s"\n' features-generated "weave-features.sh failed — features-guard names the fault"
+fi
+
 # ── the gates, in C order, one file each ────────────────────────────────────
 # C order is not a detail: the rows print in the order the files sort, and two hands reading one
 # run must see one order. The names are zero-padded so that order is the number on the file. A

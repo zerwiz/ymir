@@ -52,6 +52,15 @@ echo called >> "$GATHER_TEST_PRLOG"
 echo "https://example.invalid/pull/1"
 EOF
 printf 'shared line\n' > "$REPO/docs/shared.md"
+# a stand-in generated-register generator: the batch must regenerate and re-read instead of reporting
+# an empty conflict (P-0040 / plan 443).
+mkdir -p "$REPO/bin/gates"
+cat > "$REPO/bin/gates/registers.sh" <<'REGEN'
+#!/usr/bin/env bash
+printf 'merged generated register\n' > bin/README.md
+REGEN
+chmod +x "$REPO/bin/gates/registers.sh"
+printf 'base generated\n' > "$REPO/bin/README.md"
 printf '.yggdrasil/\n' > "$REPO/.gitignore"
 git -C "$REPO" add -A >/dev/null
 git -C "$REPO" commit -qm base
@@ -129,6 +138,18 @@ out="$(bash "$G" --continue "$batch" --no-pr 2>&1)"; rc=$?
 [ "$rc" = 0 ] && ok "--continue finishes the batch" || bad "--continue failed ($rc): $out"
 [ -f "$wt/docs/c3.md" ] && ok "the branch after the conflict was merged" || bad "c3 was not merged after the conflict"
 [ "$(grep -c gate-ran "$TMP/gate.log")" = 1 ] && ok "the gates ran once for the resumed batch" || bad "gates ran $(grep -c gate-ran "$TMP/gate.log") times"
+
+# ── a generated-register conflict is regenerated, re-read and committed (P-0040, plan 443) ──
+branch eindri/g1 bin/README.md "g1 generation"
+branch eindri/g2 bin/README.md "g2 generation"
+: > "$TMP/gate.log"
+out="$(bash "$G" g1 g2 --no-pr 2>&1)"; rc=$?
+[ "$rc" = 0 ] && ok "a generated-only conflict is regenerated and the batch completes" || bad "a generated-only conflict failed ($rc): $out"
+case "$out" in *"clean after regeneration"*) ok "the batch says clean after regeneration" ;; *) bad "the batch did not say clean after regeneration: $out" ;; esac
+case "$out" in *"conflict["*|*"files=\'\'"*) bad "a generated-only conflict was reported as a conflict: $out" ;; *) ok "a generated-only conflict is not reported as an empty conflict" ;; esac
+gw="$(ls -dt "$REPO"/.yggdrasil/gather-* 2>/dev/null | head -1)"
+[ -n "$gw" ] && grep -q 'merged generated register' "$gw/bin/README.md" 2>/dev/null && ok "the regenerated register is from the merged tree" || bad "the merged generated register was not regenerated"
+[ "$(grep -c gate-ran "$TMP/gate.log" 2>/dev/null)" = 1 ] && ok "the gates ran once after the regenerated merge" || bad "gates ran $(grep -c gate-ran "$TMP/gate.log" 2>/dev/null) times after regeneration"
 
 # ── a refusing gate stops the batch before any push ─────────────────────────
 printf '#!/usr/bin/env bash\ncat >/dev/null\nexit 1\n' > "$GATE"
