@@ -6,16 +6,11 @@
     permissions.sh get <dotted.key>
     permissions.sh effective [--project ID]
     permissions.sh explain <agent> [--on ROLE] [--project ID]
-    permissions.sh gate spawn [--project ID] [--work plan|build|review|research]
-    permissions.sh gate send < message.eml
 
 Exit: 0 answered · 1 the file is invalid or cannot be judged (nothing is answered from it) · 2 usage ·
 3 there is no permissions file, or the key is not set: the caller keeps its own setting.
-A gate answers 0 allowed (also with no file) or 1 refused, with the reason on stderr; a file it cannot judge refuses.
 Env: YMIR_PERMISSIONS names the file; else <home>/config/permissions.yaml.
 """
-import email
-import email.policy
 import json
 import os
 import subprocess
@@ -26,14 +21,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SCHEMA = ROOT / "config/permissions.schema.json"
 # What a door reads today. A section outside this table is declared, not enforced, and is said to be so.
 READ_BY = {"review": {"harness", "model", "effort"},
-           "merge": {"default_stage", "stages", "projects", "stage", "rule"},
-           "tools": {"default", "projects", "mode"},
-           "autonomy": {"stop"},
-           "outbound": {"default", "never_say"}}
-SPAWN = "bin/agents/eindri-start.sh and einherjar-spawn.sh"
-SEND = "systems/snotra/services/letters/mail-send.sh"
-READER = {"review": "bin/agents/eindri-review-spawn.sh", "merge": "bin/forge/judge-merge.sh",
-          "tools": SPAWN, "autonomy": "bin/agents/eindri-start.sh (autonomy.stop only)", "outbound": SEND}
+           "merge": {"default_stage", "stages", "projects", "stage", "rule"}}
+READER = {"review": "bin/agents/eindri-review-spawn.sh", "merge": "bin/forge/judge-merge.sh"}
 DEFAULT_STAGES = {"dev": "keeper", "stable": "click", "archived": "never"}
 RULE_WORDS = {"keeper": "the reviewing machine merges on green gates and the judge's approval",
               "click": "the judge approves and the user merges",
@@ -179,41 +168,6 @@ def enforced(setting: str) -> str:
     return READER[section] if key in READ_BY.get(section, ()) else "nothing yet: declared, not enforced"
 
 
-def gate_spawn(doc: dict, project: str, work: str) -> str:
-    """Why no worker may be seated, or "". autonomy.stop stops every spawn; a read-only project takes no build."""
-    if (doc.get("autonomy") or {}).get("stop"):
-        return "autonomy.stop is set: no new worker is seated until you clear it"
-    tools = doc.get("tools") or {}
-    mode = ((tools.get("projects") or {}).get(project) or {}).get("mode") or tools.get("default")
-    if mode == "read-only" and work not in ("plan", "review", "research"):
-        where = f"tools.projects.{project}.mode" if ((tools.get("projects") or {}).get(project) or {}).get("mode") \
-            else "tools.default"
-        return f"{where} is read-only: only plan, review or research work may be sent (--work)"
-    return ""
-
-
-def gate_send(doc: dict, raw: bytes) -> str:
-    """Why this letter may not leave, or "". Names the never_say entry by number, never its text."""
-    outbound = doc.get("outbound") or {}
-    if outbound.get("default") == "never":
-        return "outbound.default is never: nothing is sent"
-    phrases = outbound.get("never_say") or []
-    if not phrases:
-        return ""
-    message = email.message_from_bytes(raw, policy=email.policy.default)
-    words = [str(message.get(h, "")) for h in ("Subject", "To", "Cc", "Bcc")]
-    for part in message.walk():
-        words.append(part.get_filename() or "")
-        if part.get_content_maintype() == "text":
-            try:
-                words.append(part.get_content())
-            except (LookupError, ValueError):
-                words.append((part.get_payload(decode=True) or b"").decode("utf-8", "replace"))
-    flat = " ".join(" ".join(words).split()).casefold()
-    hit = [str(i + 1) for i, phrase in enumerate(phrases) if " ".join(phrase.split()).casefold() in flat]
-    return f"the letter carries outbound.never_say entry {', '.join(hit)}" if hit else ""
-
-
 def table(name: str, head: str, rows: list[tuple]) -> None:
     print(f"{name}[{len(rows)}]{{{head}}}:")
     for row in rows:
@@ -227,7 +181,7 @@ def main(argv: list[str]) -> int:
     verb, rest, opts = argv[0], [], {}
     i = 1
     while i < len(argv):
-        if argv[i] in ("--project", "--on", "--work") and i + 1 < len(argv):
+        if argv[i] in ("--project", "--on") and i + 1 < len(argv):
             opts[argv[i][2:]] = argv[i + 1]
             i += 2
             continue
@@ -236,10 +190,10 @@ def main(argv: list[str]) -> int:
             return 2
         rest.append(argv[i])
         i += 1
-    need = {"path": 0, "check": 0, "effective": 0, "get": 1, "explain": 1, "gate": 1}
+    need = {"path": 0, "check": 0, "effective": 0, "get": 1, "explain": 1}
     if verb not in need or len(rest) != need[verb]:
         print("permissions: path | check | get <key> | effective [--project ID] | "
-              "explain <agent> [--on ROLE] [--project ID] | gate spawn|send", file=sys.stderr)
+              "explain <agent> [--on ROLE] [--project ID]", file=sys.stderr)
         return 2
     try:
         file = path()
@@ -247,18 +201,6 @@ def main(argv: list[str]) -> int:
             print(file)
             return 0
         doc = load(file)
-        if verb == "gate":
-            if rest[0] not in ("spawn", "send"):
-                print("permissions: gate spawn | send", file=sys.stderr)
-                return 2
-            if doc is None:
-                return 0
-            why = gate_spawn(doc, opts.get("project", ""), opts.get("work", "")) if rest[0] == "spawn" \
-                else gate_send(doc, sys.stdin.buffer.read())
-            if why:
-                print(f"permissions: REFUSED — {why} ({file})", file=sys.stderr)
-                return 1
-            return 0
         if doc is None:
             print(f"permissions: no file at {file} — every door keeps its own setting "
                   "(start from config/permissions.yaml.example)", file=sys.stderr)
