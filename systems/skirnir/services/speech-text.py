@@ -38,7 +38,7 @@ PAIRS = [
 
 
 def strip_markdown(text: str) -> str:
-    """Strip the Markdown syntax a chat reply carries before it is read aloud (Josef, 2026-12-15).
+    """Strip the Markdown syntax a chat reply carries before it is read aloud (the Allfather, 2026-12-15).
 
     **/__ bold, *_ italics, backticks and code fences, # headings, table pipes and separator rows,
     list bullets, link syntax [text](url) -> text, and HTML comments are removed; whitespace collapses

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""test_voice_markdown.py — the Telegram voice reply strips Markdown before it speaks (Josef, 2026-12-15)."""
+"""test_voice_markdown.py — the Telegram voice reply strips Markdown before it speaks (the Allfather, 2026-12-15)."""
 import importlib.util
 import subprocess
 import sys
