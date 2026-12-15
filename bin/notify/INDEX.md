@@ -30,7 +30,7 @@ folder rewrites one file instead of colliding on every branch.
 
 bin[35]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "approve.sh","approve.sh — one gesture answers one question.","tool","wired","keep",8,63,"unproven","stamped"
-  "digest.py","'''digest.py — the day's alarms of this machine in one short report, written without a model (plan 430).","tool","wired","migrate → src/ymir_runtime/sessions/digest.py",1,281,"unproven","own"
+  "digest.py","'''digest.py — the day's alarms of this machine in one short report, written without a model (plan 430).","tool","wired","migrate → src/ymir_runtime/sessions/digest.py",1,284,"unproven","own"
   "digest.sh","digest.sh — the day's alarms in one report, one wake (plan 430).","tool","wired","migrate → src/ymir_runtime/sessions/digest.py",6,6,"unproven","forwards"
   "intake-gate.sh","intake-gate.sh — is this message signal, or noise?","tool","wired","keep",0,82,"unproven","stamped"
   "mail.sh","mail.sh — the operator-only mail door: a system tells the Allfather, and nobody else.","tool","wired","keep",8,226,"unproven","own"

@@ -37,7 +37,7 @@ bin[31]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "grein-home.py","'''grein-home.py — lay out and check a Grein's own home (a domain, RULES/01).","tool","wired","keep",1,168,"unproven","own"
   "hnitbjorg-ensure.sh","hnitbjorg-ensure.sh — ensure the vault's tooling stands and its path is sound.","tool","wired","keep",2,111,"unproven","own"
   "hnitbjorg.sh","hnitbjorg.sh — Hnitbjörg: the encrypted document vault.","tool","wired","keep",3,250,"unproven","own"
-  "hoard-lib.sh","hoard-lib.sh — where the operator's HOME lives, and the two roots beneath it.","lib","tested","keep",455,251,"tested","-"
+  "hoard-lib.sh","hoard-lib.sh — where the operator's HOME lives, and the two roots beneath it.","lib","tested","keep",456,251,"tested","-"
   "hodd-lib.sh","shellcheck shell=bash","lib","wired","keep",22,59,"unproven","-"
   "hodd-set.sh","hodd-set.sh — set, replace or remove ONE key in an age-encrypted secret file.","tool","wired","keep",17,235,"unproven","own"
   "hodd.sh","hodd.sh — the Allfather's private hoard: path, init, ls, load, run, emit, get, names, tenant.","tool","tested","keep",56,228,"tested","own"
