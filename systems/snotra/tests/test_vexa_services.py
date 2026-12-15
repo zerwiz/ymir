@@ -60,9 +60,11 @@ def post(url, body, headers):
 
 def proxy_checks(tmp):
     proxy = load("go-proxy")
-    (tmp / "auth.json").write_text(json.dumps({"opencode-go": {"key": "go-key-stand-in"}}))
+    door_script = tmp / "vault-door.sh"
+    door_script.write_text('[ "$*" = "get secrets/platform.env OPENCODE_GO_API_KEY" ] && echo go-key-stand-in\n')
     upstream, base = serve(Upstream)
-    os.environ.update(VEXA_GO_KEY_FILE=str(tmp / "auth.json"), VEXA_GO_BASE=base)
+    os.environ.update(YMIR_VAULT_DOOR=str(door_script), OPENCODE_GO_ANTHROPIC_URL=base + "/anthropic")
+    os.environ.pop("OPENCODE_GO_API_KEY", None)
     os.environ.pop("VEXA_GO_MODEL", None)
     proxy.Handler.token = "local-token"
     proxy.Handler.log_message = lambda *args: None

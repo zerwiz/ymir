@@ -34,6 +34,7 @@ does not switch in the middle of a turn: run `render` and `up` again.
 **What goes online.** Chat prompts and whatever the agent reads from its workspace, meeting
 transcripts included. Sound and transcription stay on your machine. For a confidential meeting,
 render with `--route local`.
+`vexa-services.sh` ([the small services](vexa-local-services.md)) refuses such an install unless you give it `--online`.
 
 ## What works, and what does not yet
 
@@ -59,3 +60,4 @@ Vexa itself says Jitsi transcripts are not proven. Do not rely on Jitsi for meet
 
 - 2026-12-14 — errand vexa-whynot: first written, from the first install and its test (plan 427).
 - 2026-12-14 — errand vexa-whynot: owner and model checks added, after the review of PR 1264.
+- 2026-12-15 — errand rework-1281-5a8f090: the services install refuses a local route without `--online`; why: the review of PR 1281.

@@ -12,6 +12,7 @@
 | exec-bits.sh | exec-bits.sh — a new door leaves the errand executable, or the errand  | tested | keep (a human or a cron row must run it) |
 | finding-log.sh | --help is answered before anything runs (bin/gates/help-line.py) | tested | keep (a human or a cron row must run it) |
 | finding-tally.sh | --help is answered before anything runs (bin/gates/help-line.py) | tested | keep (a human or a cron row must run it) |
+| forge-lib.sh | forge-lib.sh — sourced by every door that opens, reads, judges or merg | tested | keep (a human or a cron row must run it) |
 | gather-notice.sh | gather-notice.sh — when the LAST errand of a batch finishes, the helm  | tested+named | keep (a human or a cron row must run it) |
 | gather.sh | gather.sh — gather a batch of errand branches into ONE push and ONE PR | tested+named | keep (a human or a cron row must run it) |
 | github-deploy.sh | github-deploy.sh — zero-trust deploys (W0035). Sync secrets from the l | tested+named | keep (a human or a cron row must run it) |

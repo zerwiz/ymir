@@ -11,11 +11,11 @@ recording and transcript.
   calendar-mirror.py            mirror once
   calendar-mirror.py --check    change nothing; exit 1 unless every upcoming meeting is in Vexa
 
-Environment:
-  VEXA_API_URL          default http://127.0.0.1:18056
+Environment (vexa-services.sh writes it into the unit; nothing is guessed):
+  VEXA_API_URL          required: Vexa's gateway
   VEXA_API_KEY_FILE     required: the Vexa user's API key
-  VEXA_MIRROR_STATE     default <home>/state/vexa/calendar-mirror.json
-  VEXA_CALENDAR_DOOR    default ~/ymir-runtime/systems/snotra/services/calendar/calendar-ask.sh
+  VEXA_MIRROR_STATE     required: where the mirror remembers the rows it made
+  VEXA_CALENDAR_DOOR    required: calendar-ask.sh
   VEXA_MIRROR_DAYS      how far ahead, default 30
 """
 import json
@@ -32,23 +32,16 @@ PLATFORMS = ("google_meet", "zoom", "teams")
 PLANNED = ("idle", "scheduled")
 
 
-def home():
-    if os.environ.get("YMIR_HOME"):
-        return os.environ["YMIR_HOME"]
-    try:
-        with open(os.path.expanduser("~/.config/ymir/home")) as fh:
-            recorded = fh.readline().strip()
-        if recorded:
-            return recorded
-    except OSError:
-        pass
-    return os.path.expanduser("~/Documents/ymirhome")
+def required(name):
+    value = os.environ.get(name)
+    if not value:
+        raise SystemExit(f"calendar-mirror: {name} is not set (vexa-services.sh install writes it); nothing changed")
+    return value
 
 
 def read_calendar(days, cache):
     """A fresh read into the mirror's own cache: the door's shared cache ignores the window asked."""
-    door = os.environ.get("VEXA_CALENDAR_DOOR") or os.path.expanduser(
-        "~/ymir-runtime/systems/snotra/services/calendar/calendar-ask.sh")
+    door = required("VEXA_CALENDAR_DOOR")
     # into a file, not a pipe: a reader that exits right after writing cuts a pipe off at 64 KB
     with tempfile.TemporaryFile("w+") as out:
         subprocess.run(["bash", door, "json", f"{days}d", "--refresh", "--cache", cache],
@@ -81,7 +74,7 @@ def wanted(events, now_ms, days):
 
 class Vexa:
     def __init__(self):
-        self.base = os.environ.get("VEXA_API_URL", "http://127.0.0.1:18056").rstrip("/")
+        self.base = required("VEXA_API_URL").rstrip("/")
         try:
             with open(os.environ.get("VEXA_API_KEY_FILE", "")) as fh:
                 self.key = fh.read().strip()
@@ -156,7 +149,8 @@ def mirror(vexa, rows, state):
 def main():
     check = "--check" in sys.argv[1:]
     days = int(os.environ.get("VEXA_MIRROR_DAYS", "30"))
-    path = os.environ.get("VEXA_MIRROR_STATE") or os.path.join(home(), "state", "vexa", "calendar-mirror.json")
+    path = required("VEXA_MIRROR_STATE")
+    required("VEXA_CALENDAR_DOOR")
     try:
         with open(path) as fh:
             state = json.load(fh)

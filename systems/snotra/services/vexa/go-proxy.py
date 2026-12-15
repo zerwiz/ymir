@@ -5,19 +5,20 @@ Go wants a stable `x-opencode-session` header and a real user agent on every cha
 cannot send them. This forwards the two dialects Vexa speaks, adds both, and swaps a local token for
 the Go key, so Vexa never holds the Go key.
 
-  /v1/messages, /v1/messages/count_tokens   -> <base>/anthropic/...
-  /chat/completions, /v1/chat/completions   -> <base>/openai/v1/chat/completions
+  /v1/messages, /v1/messages/count_tokens   -> <Go Anthropic URL>/...
+  /chat/completions, /v1/chat/completions   -> <its sibling>/openai/v1/chat/completions
   /health                                   -> ok (no token, no upstream call)
 
-Environment:
-  VEXA_GO_PROXY_PORT        default 8327
-  VEXA_GO_PROXY_HOST        default 127.0.0.1
-  VEXA_GO_PROXY_NETWORK     a docker network: also listen on its gateway, so the stack reaches the
-                            door (a host-only bridge address, never a LAN one)
-  VEXA_GO_PROXY_TOKEN_FILE  required: callers present this as Bearer or x-api-key
-  VEXA_GO_KEY_FILE          default ~/.pi/agent/auth.json (entry "opencode-go")
-  VEXA_GO_BASE              default https://opencode.ai/inference/go
-  VEXA_GO_MODEL             when set, every call is sent as this model
+Environment (vexa-services.sh writes it into the unit):
+  VEXA_GO_PROXY_PORT         required
+  VEXA_GO_PROXY_HOST         default 127.0.0.1
+  VEXA_GO_PROXY_NETWORK      a docker network: also listen on its gateway, so the stack reaches the
+                             door (a host-only bridge address, never a LAN one)
+  VEXA_GO_PROXY_TOKEN_FILE   required: callers present this as Bearer or x-api-key
+  OPENCODE_GO_ANTHROPIC_URL  required: the Go plan's Anthropic-compatible door
+  OPENCODE_GO_API_KEY        the Go key; unset, it is asked of the vault door
+  YMIR_VAULT_DOOR            bin/vault/hodd.sh, asked for secrets/platform.env OPENCODE_GO_API_KEY
+  VEXA_GO_MODEL              when set, every call is sent as this model
 Nothing about a request or a key is logged beyond method, path and status.
 """
 import hashlib
@@ -33,19 +34,34 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 UA = "ymir-vexa-go-proxy/1.0"
 MAX_BODY = 32 * 1024 * 1024
-ROUTES = {
-    "/v1/messages": "/anthropic/v1/messages",
-    "/v1/messages/count_tokens": "/anthropic/v1/messages/count_tokens",
-    "/chat/completions": "/openai/v1/chat/completions",
-    "/v1/chat/completions": "/openai/v1/chat/completions",
-}
+ANTHROPIC_ROUTES = ("/v1/messages", "/v1/messages/count_tokens")
+OPENAI_ROUTES = ("/chat/completions", "/v1/chat/completions")
 PASS_HEADERS = ("content-type", "accept", "anthropic-version", "anthropic-beta")
 
 
+KEY_CACHE = {}
+
+
 def go_key():
-    path = os.environ.get("VEXA_GO_KEY_FILE") or os.path.expanduser("~/.pi/agent/auth.json")
-    with open(path) as fh:
-        return json.load(fh)["opencode-go"]["key"]
+    """The key from the environment, else from the vault door; kept until the provider refuses it."""
+    if not KEY_CACHE.get("key"):
+        key = os.environ.get("OPENCODE_GO_API_KEY", "")
+        door = os.environ.get("YMIR_VAULT_DOOR", "")
+        if not key and door:
+            out = subprocess.run(["bash", door, "get", "secrets/platform.env", "OPENCODE_GO_API_KEY"],
+                                 capture_output=True, text=True, timeout=60)
+            key = out.stdout.strip() if not out.returncode else ""
+        if not key:
+            raise KeyError("OPENCODE_GO_API_KEY")
+        KEY_CACHE["key"] = key
+    return KEY_CACHE["key"]
+
+
+def upstream_url(path):
+    base = os.environ["OPENCODE_GO_ANTHROPIC_URL"].rstrip("/")
+    if path in ANTHROPIC_ROUTES:
+        return base + path
+    return base.removesuffix("/anthropic") + "/openai/v1/chat/completions"
 
 
 def session_id(headers, body):
@@ -94,8 +110,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(404, {"error": "no such door"})
 
     def do_POST(self):
-        route = ROUTES.get(self.path.split("?", 1)[0])
-        if not route:
+        route = self.path.split("?", 1)[0]
+        if route not in ANTHROPIC_ROUTES + OPENAI_ROUTES:
             return self.reply(404, {"error": "no such door"})
         if not self.authorised():
             return self.reply(401, {"error": "wrong or missing token"})
@@ -115,13 +131,14 @@ class Handler(BaseHTTPRequestHandler):
         try:
             headers.update({"authorization": "Bearer " + go_key(), "user-agent": UA,
                             "x-opencode-session": session})
-        except (OSError, KeyError, ValueError):
+        except (OSError, KeyError, ValueError, subprocess.SubprocessError):
             return self.reply(502, {"error": "no Go key to read"})
-        base = os.environ.get("VEXA_GO_BASE", "https://opencode.ai/inference/go").rstrip("/")
-        request = urllib.request.Request(base + route, json.dumps(body).encode(), headers)
+        request = urllib.request.Request(upstream_url(route), json.dumps(body).encode(), headers)
         try:
             upstream = urllib.request.urlopen(request, timeout=600)
         except urllib.error.HTTPError as err:
+            if err.code in (401, 403):
+                KEY_CACHE.clear()  # a rotated key is read again on the next call
             upstream = err
         except Exception as err:  # unreachable or timed out: name the kind, never the address
             return self.reply(502, {"error": "upstream unreachable: " + type(err).__name__})
@@ -160,7 +177,10 @@ def main():
         pass
     if not Handler.token:
         raise SystemExit("go-proxy: VEXA_GO_PROXY_TOKEN_FILE must name a file holding a token")
-    port = int(os.environ.get("VEXA_GO_PROXY_PORT", "8327"))
+    missing = [k for k in ("VEXA_GO_PROXY_PORT", "OPENCODE_GO_ANTHROPIC_URL") if not os.environ.get(k)]
+    if missing:
+        raise SystemExit("go-proxy: not set: " + ", ".join(missing) + " (vexa-services.sh install writes them)")
+    port = int(os.environ["VEXA_GO_PROXY_PORT"])
     hosts = [os.environ.get("VEXA_GO_PROXY_HOST", "127.0.0.1")]
     if os.environ.get("VEXA_GO_PROXY_NETWORK"):
         hosts.append(network_gateway(os.environ["VEXA_GO_PROXY_NETWORK"]))
