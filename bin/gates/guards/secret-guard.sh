@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # secret-guard.sh — refuse to commit obvious secrets or private env files.
 #
+#   bin/gates/guards/secret-guard.sh --session-scan [--home DIR] [--transcript-file FILE] ...
 #   bin/gates/guards/secret-guard.sh            # scan the staged change (used as pre-commit)
 #   bin/gates/guards/secret-guard.sh --install  # wire it into .git/hooks/pre-commit
 #   bin/gates/guards/secret-guard.sh --all      # scan every tracked file once
@@ -89,6 +90,11 @@ scan_list() {
 
 # SCAN_REV is what `git show <rev>:<path>` reads: the index (empty) for a commit, a commit for a range.
 SCAN_REV=""
+if [ "${1:-}" = "--session-scan" ]; then
+  shift
+  # Plan 440 item 1: the session-end hook scans the transcript and recent scratch files for a secret.
+  exec python3 "$SCRIPT_DIR/../../vault/session_scan.py" "$@"
+fi
 if [ "${1:-}" = "--all" ]; then
   scan_list < <(git -C "$ROOT" ls-files)
 elif [ "${1:-}" = "--range" ]; then
