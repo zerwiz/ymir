@@ -25,6 +25,10 @@ if [ "${YMIR_SKIP_CLAIM_GUARD:-0}" = 1 ]; then
   cat >/dev/null; exit 0
 fi
 [ -x "$CLAIM" ] || { cat >/dev/null; exit 0; }
+# A slow claims ledger must not eat the push budget (P-0158): one call has this long, then the
+# ward says what it waited for and fails open.
+GUARD_TIMEOUT="${CLAIM_GUARD_TIMEOUT:-30}"
+limited() { if command -v timeout >/dev/null 2>&1; then timeout "$GUARD_TIMEOUT" "$@"; else "$@"; fi; }
 
 remote="${1:-origin}"; url="${2:-}"
 [ -n "$url" ] || url="$(git remote get-url "$remote" 2>/dev/null || true)"
@@ -33,13 +37,21 @@ if [ -z "$slug" ]; then cat >/dev/null; exit 0; fi   # no forge remote (a local 
 
 ZERO=0000000000000000000000000000000000000000
 refused=0
+synced=0
 while read -r _lref lsha rref _rsha; do
   [ -n "${rref:-}" ] || continue
   [ "${lsha:-$ZERO}" = "$ZERO" ] && continue             # deleting a branch is not a push of work
   case "$rref" in refs/heads/*) ;; *) continue ;; esac
   branch="${rref#refs/heads/}"
-  out="$("$CLAIM" check "branch:$slug:$branch" --role coder --sync 2>&1 >/dev/null)"; rc=$?
-  if [ "$rc" = 1 ]; then
+  if [ "$synced" = 0 ]; then
+    synced=1
+    out="$(limited "$CLAIM" check "branch:$slug:$branch" --role coder --sync 2>&1 >/dev/null)"; rc=$?
+  else
+    out="$(CLAIM_NO_SYNC=1 limited "$CLAIM" check "branch:$slug:$branch" --role coder 2>&1 >/dev/null)"; rc=$?
+  fi
+  if [ "$rc" = 124 ]; then
+    printf 'claim-guard: timed out after %ss waiting for the claims ledger for %s (claim.sh check --sync → home-sync begin) — failing open\n' "$GUARD_TIMEOUT" "$branch" >&2
+  elif [ "$rc" = 1 ]; then
     printf '⛔ claim-guard: %s is claimed by another seat — a push from this seat would collide.\n' "$branch" >&2
     printf '   %s\n' "$out" >&2
     printf 'help: ask the holder, or wait until its claim is released or goes stale (claim.sh show branch:%s:%s)\n' "$slug" "$branch" >&2

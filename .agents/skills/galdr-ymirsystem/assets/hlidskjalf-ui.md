@@ -410,6 +410,13 @@ so the hot readers are memoised and the probes now run off the event loop:
 Measured: `/api/checks` 442ms → 4ms warm; `/api/runtime` 312ms → 5ms warm;
 20 parallel `/api/runes` in 8ms.
 
+**The compliance read is one cached pass (plan 448, P-0169).** `/api/reviews` and `/api/checks`
+both read `compliance-check.sh --json` through `server/compliance.ts` (`createComplianceReader`):
+one answer is held for five minutes, concurrent polls share the in-flight run, and the check gets
+120 s instead of being killed at 12 s. After a pin flip the hall no longer starts secret-guard
+hundreds of times in a burst. The gate is `bin/gates/checks.d/9355-hlidskjalf-compliance.sh`
+(`server/compliance.test.ts`).
+
 **Ports are environment-driven.** The SPA (Vite) and the gate API read
 `HLIDSKJALF_PORT` (default `3888`) and `HLIDSKJALF_API_PORT` (default `3889`);
 `scripts/start.sh` passes the API port to the server as `PORT`, and the visualizer
