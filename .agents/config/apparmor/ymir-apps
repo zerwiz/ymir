@@ -1,0 +1,27 @@
+# ymir-apps — the one AppArmor profile that lets Electron and bwrap create a user namespace.
+#
+# Ubuntu restricts unprivileged user namespaces (apparmor_restrict_unprivileged_userns=1).
+# Without a profile granting userns, Electron's sandbox aborts and bwrap cannot wall a shadow
+# room. The installer renders this template with the real paths and seats the result at
+# /etc/apparmor.d/ymir-apps (one-time sudo step: bin/apps/apps.sh apparmor).
+#
+# The pin's Electron runs under ~/.local/share/ymir/releases/<sha>, not only under
+# ~/.local/share/ymir-apps/<app>/releases/<sha>; both are covered here.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile ymir-apps-electron-apps @APPS_HOME@/*/releases/*/{,**/}node_modules/electron/dist/electron flags=(unconfined) {
+  userns,
+}
+
+profile ymir-apps-electron-pin @PIN_ROOT@/releases/*/{,**/}node_modules/electron/dist/electron flags=(unconfined) {
+  userns,
+}
+
+profile ymir-apps-electron-pin-link @PIN_LINK@/{,**/}node_modules/electron/dist/electron flags=(unconfined) {
+  userns,
+}
+
+profile ymir-apps-bwrap @BWRAP@ flags=(unconfined) {
+  userns,
+}

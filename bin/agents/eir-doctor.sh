@@ -452,8 +452,8 @@ s_bilskirnir(){ local h; h="$(_hall_dir)"; [ -x "$h/setup.sh" ] || return 0; "$h
 f_bilskirnir(){ local h; h="$(_hall_dir)"; [ -x "$h/setup.sh" ] && "$h/setup.sh" >/dev/null 2>&1; }
 # The apps in their own homes (the split, plan 01, 2026-11-19): every app the registry gives a contract
 # answers its own --check; an app still in Ymir's tree is on the legacy road and is not this surface's.
-s_apps(){ [ -x "$ROOT/bin/apps/apps.sh" ] || return 0; "$ROOT/bin/apps/apps.sh" check >/dev/null 2>&1; }
-f_apps(){ [ -x "$ROOT/bin/apps/apps.sh" ] && "$ROOT/bin/apps/apps.sh" install --all >/dev/null 2>&1; }
+s_apps(){ [ -x "$ROOT/bin/apps/apps.sh" ] || return 0; "$ROOT/bin/apps/apps.sh" check >/dev/null 2>&1 || return 1; "$ROOT/bin/apps/apps.sh" preflight --all >/dev/null 2>&1 || return 1; "$ROOT/bin/apps/apps.sh" apparmor --check >/dev/null 2>&1; }
+f_apps(){ [ -x "$ROOT/bin/apps/apps.sh" ] || return 0; "$ROOT/bin/apps/apps.sh" install --all >/dev/null 2>&1; [ "$ROOT/bin/apps/apps.sh" apparmor >/dev/null 2>&1 ] || true; }
 # Hnoss — the design smithy's model door (2026-11-10). The MCP bridge is only as good as
 # the door it reaches a model through; a hand-placed launcher plus a rail/BYOK mismatch
 # made every design generation die silently. The ensure door seats the launcher and the
@@ -1253,7 +1253,7 @@ detail() { # <name> -> the command that prints one short fact
     ward)      printf '%s\n' "door_reason $SCRIPT_DIR/../ward/security-audit.sh check" ;;
     hermes)    printf '%s\n' "have hermes && echo present || echo absent" ;;
     sessrumnir)printf '%s\n' "[ -d $APP_SESSRUMNIR/out ] && echo built || echo 'not built'" ;;
-    apps)      printf '%s\n' "$ROOT/bin/apps/apps.sh check 2>&1 | tail -n +2 | tr -d '\"' | paste -sd ';' -" ;;
+    apps)      printf '%s\n' "{ $ROOT/bin/apps/apps.sh apparmor --check 2>&1 | grep -v '\"skip\"'; $ROOT/bin/apps/apps.sh preflight --all 2>&1 | grep -v '\"ok\"'; $ROOT/bin/apps/apps.sh check 2>&1; } | grep -vE '^[a-z0-9-]+\\[' | tr -d '\"' | paste -sd ';' - | cut -c1-300" ;;
     bilskirnir)printf '%s\n' "h=\"\$(. $ROOT/bin/desktop/app-lib.sh; app_dir bilskirnir d; printf %s \"\$d\")\"; [ -x \"\$h/setup.sh\" ] && { \"\$h/setup.sh\" --check 2>&1 | tail -1; } || echo 'not on this machine (bin/apps/apps.sh install bilskirnir)'" ;;
     well)      printf '%s\n' well_detail ;;
     memory)    printf '%s\n' memory_detail ;;
