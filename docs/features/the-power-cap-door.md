@@ -37,4 +37,4 @@ governor still reports the temperature.
 
 ## CHANGE LOG
 
-- **2026-12-14** — written with the door (Eindri `sindri-finish-the-governor-powe-44e56cf7`, for the helm on heimdall): status, apply, install, drift; the governor's heat note; Eir's `powercap` surface.
+- **2026-12-14** — written with the door (Eindri `sindri-finish-the-governor-powe-44e56cf7`, for the helm): status, apply, install, drift; the governor's heat note; Eir's `powercap` surface.

@@ -112,12 +112,14 @@ out="$(POWER_CAP_SYSFS="$TMP/none" "$DOOR" status)"; rc=$?
 # ── install and unit ──────────────────────────────────────────────────────────
 out="$(POWER_CAP_SYSFS="$R" "$DOOR" install)"; rc=$?
 if command -v systemctl >/dev/null 2>&1; then
-  [ "$rc" = 0 ] && has "$out" "sudo install -m 0644" && has "$out" "systemctl enable --now ymir-power-cap.service" && ok "install prints the one sudo command" || bad "install" "rc=$rc $out"
+  [ "$rc" = 0 ] && has "$out" "install-root" && has "$out" "--pl1 '35'" && has "$out" "--pl2 '50'" && ok "install prints the one sudo install-root command with the home's value" || bad "install" "rc=$rc $out"
 else
   has "$out" "no systemd" && ok "install without systemd says so" || bad "install no systemd" "$out"
 fi
 out="$("$DOOR" unit)"
-has "$out" "Type=oneshot" && has "$out" "power-cap.sh apply" && has "$out" "WantedBy=multi-user.target" && ok "the unit runs apply at boot" || bad "unit" "$out"
+has "$out" "Type=oneshot" && has "$out" "/usr/local/lib/ymir/power-cap.sh apply" && has "$out" "WantedBy=multi-user.target" && ok "the unit runs the root-owned door copy at boot" || bad "unit" "$out"
+has "$out" "POWER_CAP_PL1_W=35" && has "$out" "POWER_CAP_PL2_W=50" && ok "the unit carries the values as numbers, not a path into the home" || bad "unit values" "$out"
+has "$out" "$HOME" && bad "the unit must not run from the user's home" || ok "the unit names no user-writable path"
 has "$out" "alpha" && bad "the unit must not name a machine" || ok "the unit names no machine"
 "$DOOR" bogus >/dev/null 2>&1; [ $? = 2 ] && ok "an unknown verb exits 2" || bad "usage"
 

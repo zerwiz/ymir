@@ -18,7 +18,7 @@ one command (`sudo bin/fleet/power-cap.sh apply`). Eir never runs it: setting th
 ## Proof
 
 `bin/agents/tests/test_eir_register.sh`: 19 passed with the new row; `eir-doctor.sh check` prints
-`"powercap","ok","the CPU power limit matches the home …"` on heimdall; the drift reading itself is covered by
+`"powercap","ok","the CPU power limit matches the home …"` on that machine; the drift reading itself is covered by
 `bin/fleet/tests/test_power_cap.sh` (drift names both limits; silent after apply; silent with no road).
 
 ## CHANGE LOG

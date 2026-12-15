@@ -59,6 +59,12 @@ num_ok()  { case "${1:-}" in ''|*[!0-9.]*|*.*.*) return 1 ;; esac; }
 
 # want <key> → this machine's value from the home ("" when none)
 want() {
+  # The root boot unit gets its values as environment (POWER_CAP_PL1_W / POWER_CAP_PL2_W) so it never reads a
+  # user-writable file: those win over the home file (LPE fix, judge item 1 of 2026-12-15).
+  case "$1" in
+    pl1_w) [ -n "${POWER_CAP_PL1_W:-}" ] && { printf '%s' "$POWER_CAP_PL1_W"; return 0; } ;;
+    pl2_w) [ -n "${POWER_CAP_PL2_W:-}" ] && { printf '%s' "$POWER_CAP_PL2_W"; return 0; } ;;
+  esac
   [ -f "$CONF" ] || return 0
   awk -v host="$HOST" -v key="$1" '
     function val(s,   m) {
@@ -224,7 +230,10 @@ cmd_drift() {
 }
 
 cmd_unit() {
-  local door="${1:-$ROOT/bin/fleet/power-cap.sh}"
+  local door="${1:-/usr/local/lib/ymir/power-cap.sh}" h1 h2 env=""
+  h1="$(want pl1_w)"; h2="$(want pl2_w)"
+  [ -n "$h1" ] && env+="Environment=POWER_CAP_PL1_W=${h1}\n"
+  [ -n "$h2" ] && env+="Environment=POWER_CAP_PL2_W=${h2}\n"
   cat <<UNIT
 [Unit]
 Description=Ymir power cap: apply this machine's CPU power limit from the home
@@ -233,36 +242,69 @@ After=sysinit.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-Environment=HOME=${HOME}
-ExecStart=${door} apply
+${env}ExecStart=${door} apply
 
 [Install]
 WantedBy=multi-user.target
 UNIT
 }
 
+# install-root — run ONCE as root by the operator's sudo line. Everything the root unit executes sits in a
+# root-owned place (the door is copied to /usr/local/lib/ymir, 0755 root:root) and the values are written into
+# the root-owned unit as numbers, so no user-writable file is ever executed or read at boot (LPE fix).
+cmd_install_root() {
+  local h1="" h2=""
+  [ "$(id -u)" = 0 ] || { echo "power-cap: install-root needs root (run the printed sudo line)" >&2; return 3; }
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --pl1) h1="${2:-}"; shift 2 ;;
+      --pl2) h2="${2:-}"; shift 2 ;;
+      *) echo "power-cap: install-root: unknown argument $1" >&2; return 2 ;;
+    esac
+  done
+  num_ok "$h1" 2>/dev/null || h1=""; num_ok "$h2" 2>/dev/null || h2=""
+  [ -n "$h1$h2" ] || { echo "power-cap: install-root needs --pl1 <W> and/or --pl2 <W>" >&2; return 2; }
+  platform_ok || { echo "power-cap: not Linux — no boot unit to seat here (nothing to do)"; return 0; }
+  command -v systemctl >/dev/null 2>&1 || { echo "power-cap: no systemd here — nothing to install"; return 0; }
+  install -d -m 0755 /usr/local/lib/ymir
+  install -m 0755 -o root -g root "$0" /usr/local/lib/ymir/power-cap.sh
+  {
+    printf '[Unit]\nDescription=Ymir power cap: apply this machine\x27s CPU power limit\nAfter=sysinit.target\n\n[Service]\nType=oneshot\nRemainAfterExit=yes\n'
+    [ -n "$h1" ] && printf 'Environment=POWER_CAP_PL1_W=%s\n' "$h1"
+    [ -n "$h2" ] && printf 'Environment=POWER_CAP_PL2_W=%s\n' "$h2"
+    printf 'ExecStart=/usr/local/lib/ymir/power-cap.sh apply\n\n[Install]\nWantedBy=multi-user.target\n'
+  } > /etc/systemd/system/$UNIT_NAME
+  chmod 0644 /etc/systemd/system/$UNIT_NAME
+  systemctl daemon-reload
+  systemctl enable --now $UNIT_NAME
+  echo "power-cap: the root unit is installed (root-owned door /usr/local/lib/ymir/power-cap.sh, values in the unit)"
+  return 0
+}
+
 cmd_install() {
   platform_ok || { echo "power-cap: not Linux — no boot unit to seat here (nothing to do)"; return 0; }
   command -v systemctl >/dev/null 2>&1 || { echo "power-cap: no systemd here — nothing to install"; return 0; }
-  [ -n "$(want pl1_w)$(want pl2_w)" ] || { echo "power-cap: the home holds no value for '$HOST' ($CONF) — fill it first, then install"; return 0; }
-  # The boot unit runs from the pin, never from a working tree.
-  local door="$HOME/ymir-runtime/bin/fleet/power-cap.sh" tmp
-  [ -x "$door" ] || door="$ROOT/bin/fleet/power-cap.sh"
-  tmp="$(mktemp "${TMPDIR:-/tmp}/ymir-power-cap.XXXXXX")"
-  cmd_unit "$door" >"$tmp"
-  echo "power-cap: run this once as root (the door never stores a password):"
-  echo "  sudo install -m 0644 $tmp /etc/systemd/system/$UNIT_NAME && sudo systemctl daemon-reload && sudo systemctl enable --now $UNIT_NAME"
+  local h1 h2; h1="$(want pl1_w)"; h2="$(want pl2_w)"
+  [ -n "$h1$h2" ] || { echo "power-cap: the home holds no value for '$HOST' ($CONF) — fill it first, then install"; return 0; }
+  echo "power-cap: run this once as root (the door never stores a password). It copies the door to a root-owned"
+  echo "  place and writes the values into the root-owned unit, so nothing user-writable runs or is read at boot:"
+  printf '  sudo %s install-root' "$ROOT/bin/fleet/power-cap.sh"
+  [ -n "$h1" ] && printf " --pl1 '%s'" "$h1"
+  [ -n "$h2" ] && printf " --pl2 '%s'" "$h2"
+  echo
   [ -f "/etc/systemd/system/$UNIT_NAME" ] && echo "power-cap: a unit by this name is already seated; the line above replaces it"
   return 0
 }
+
 
 case "${1:-}" in
   status) shift; cmd_status "$@" ;;
   apply) shift; cmd_apply "$@" ;;
   install) cmd_install ;;
+  install-root) shift; cmd_install_root "$@" ;;
   unit) cmd_unit ;;
   drift) cmd_drift ;;
   -h|--help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   "") sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
-  *) echo "power-cap: unknown verb $1 (status | apply | install | unit | drift)" >&2; exit 2 ;;
+  *) echo "power-cap: unknown verb $1 (status | apply | install | install-root | unit | drift)" >&2; exit 2 ;;
 esac
