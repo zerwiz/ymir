@@ -11,3 +11,11 @@ bash -n tools/mill/worker.sh || { echo "FAIL: tools/mill/worker.sh does not pars
 grep -q "sys.argv\[2\]" tools/mill/worker.sh && grep -q '"\$prompt" "\$MILL_MODEL"' tools/mill/worker.sh \
   || { echo "FAIL: the mill worker does not send MILL_MODEL"; exit 1; }
 echo "PASS: no shipped default names a retired model"
+# No model id is a default (RULES/07-A): the offline roles and the forge lane take the seat's local model.
+got="$(YMIR_LOCAL_MODEL=llama-swap/seat-chosen python3 -c "
+import sys; sys.path.insert(0, 'bin/fleet'); import work
+m, roles, out = work.merged({}, 'offline')
+print(roles['worker']['model'], roles['triage']['model'], out['modes']['fleet']['lanes']['forge']['model'])")"
+[ "$got" = "llama-swap/seat-chosen llama-swap/seat-chosen llama-swap/seat-chosen" ] \
+  || { echo "FAIL: the offline roles do not take the seat's local model: $got"; exit 1; }
+echo "PASS: the local roles resolve the seat's model, not a literal"

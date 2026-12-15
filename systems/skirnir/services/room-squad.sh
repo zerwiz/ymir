@@ -53,14 +53,14 @@ H="$(home_or_die)"
 
 agent_model() {  # <figure> → a provider/id
   python3 - "$H/config/agents.yaml" "$1" "$ONLINE_MODEL" "$ROAD" <<'PY'
-import sys, yaml
+import os, sys, yaml
 cfg_path, figure, online, road = sys.argv[1:5]
 try:
     cfg = yaml.safe_load(open(cfg_path)) or {}
 except Exception:
     cfg = {}
 row = (cfg.get("agents") or {}).get(figure) or {}
-model = row.get("model") or cfg.get("default_model") or "llama-swap/qwen4-35b-a3b@iq2_xxs-mtp"
+model = row.get("model") or cfg.get("default_model") or os.environ.get("YMIR_LOCAL_MODEL", "")
 if road == "online":
     model = online
 elif road == "local":
@@ -93,6 +93,7 @@ cmd_ask() {
   # enough that a conversation stops feeling like one; --local still forces it.
   ROAD="${ROAD:-online}"
   [ -n "$model" ] || model="$(agent_model "$figure")"
+  [ -n "$model" ] || { printf 'squad[1]{error}: "no model for %s — set default_model in config/agents.yaml (or YMIR_LOCAL_MODEL)"\n' "$figure" >&2; exit 2; }
   local persona; persona="$(agent_file "$figure")" || {
     printf 'squad[1]{error}: "no persona file for %s under .agents/agents/"\n' "$figure" >&2; exit 2; }
 
