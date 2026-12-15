@@ -79,23 +79,13 @@ def _vault_key(name: str) -> str:
         return ""
     if name.startswith("pi:"):
         return _pi_key(name[3:])
-    for door in (REPO / "bin" / "vault" / "hodd.sh",):
-        if not door.is_file():
-            continue
-        try:
-            out = subprocess.run(["bash", str(door), "emit", "secrets/platform.env"],
-                                 capture_output=True, text=True, timeout=20)
-        except Exception:
-            continue
-        if out.returncode != 0:
-            continue
-        for line in out.stdout.splitlines():
-            line = line.strip()
-            if line.startswith("export "):
-                line = line[len("export "):]
-            if line.startswith(name + "="):
-                return line.split("=", 1)[1].strip().strip('"').strip("'")
-    return ""
+    sys.path.insert(0, str(REPO / "bin" / "vault"))
+    import hodd_read  # the door prints no value (P-0105)
+
+    try:
+        return hodd_read.read_key(name, door=REPO / "bin" / "vault" / "hodd.sh", timeout=20).strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
 
 
 def resolve() -> dict[str, str]:
