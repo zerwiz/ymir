@@ -797,6 +797,46 @@ def seat(
     # `seat=no` with the evidence, and the status line says `failed:` so the
     # heartbeat, the sweep and the operator all read the same fact.
     if not seat_pane:
+        # A CAPPED MODEL LANE HOLDS THE ERRAND, NOT KILLS IT (plan 437): read the pane's
+        # own refusal through the one door, record the lane's reset time, queue the errand
+        # for state/held/<id>, then hand it back so the shell road holds it in its own shape.
+        lane = "claude" if selection.name == "claude" else (
+            selection.model.split("/", 1)[0] if "/" in selection.model else selection.name
+        )
+        hold_door = roots.root / "bin" / "agents" / "lane-hold.sh"
+        catalog_door = roots.root / "bin" / "model" / "catalog.sh"
+        probed = False
+        try:
+            probed = hold_door.is_file() and proc.ok(
+                runner(["bash", str(hold_door), "probe", lane, placed.target, placed.backend])
+            )
+        except Exception:  # noqa: BLE001 - the failure below still stands
+            probed = False
+        if probed:
+            import json as _json
+            until, detail = "-", "capped"
+            try:
+                lines = (runner([str(catalog_door), "--lane-state", lane]).stdout or "").splitlines()
+                if len(lines) > 1:
+                    cells = _json.loads("[" + lines[1].strip() + "]")
+                    until = str(cells[2] or "-")
+                    detail = str(cells[3] or "capped")
+            except Exception:  # noqa: BLE001
+                pass
+            replay = [str(roots.root / "bin" / "agents" / "einherjar-spawn.sh"), seat_id, "--relaunch"]
+            try:
+                runner(["bash", str(hold_door), "hold", seat_id, lane, until, f"capped · {detail}",
+                        "--kind", "spawn", "--cwd", str(project), "--", *replay])
+            except Exception:  # noqa: BLE001
+                pass
+            heartbeat.append(
+                state, seat_id,
+                f"held: lane {lane} capped until {until} — the errand waits in state/held/{seat_id} ({detail})",
+            )
+            raise EngineRefusal(
+                f"lane {lane} is capped until {until} — errand held at state/held/{seat_id}",
+                "bin/agents/lane-hold.sh release (Nornir starts it when the lane opens)",
+            )
         heartbeat.append(
             state,
             seat_id,

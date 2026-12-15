@@ -39,6 +39,7 @@
 # Every spawn prints:
 #   spawned <id> harness=<h> kind=<kind> [mode=<m> yolo=<y>] backend=<b> target=<t> worktree=<wt> isolation=<on|off>
 set -eu
+ORIG_ARGS=("$@")
 # The ONE resolver (Rule 07): env -> the recorded choice -> the one default.
 if [ -z "${YMIR_HOARD_LIB_LOADED:-}" ]; then
   for _yc in "${ROOT:-}/bin/vault/hoard-lib.sh" \
@@ -887,6 +888,32 @@ else
   allow_gate "$HARNESS" "${MODEL:-}"
 fi
 
+# --- A CAPPED MODEL LANE HOLDS THE ERRAND (plan 437) -------------------------
+# The lane state lives in bin/model/catalog.sh (written by the dispatcher from the
+# first refusal). Checked BEFORE a worktree, launch script or pane is made: a capped
+# or absent lane writes state/held/<id> with the reset time, tells the helm once and
+# exits 0. The Nornir row bin/time/nornir-job-held-lanes.sh starts it when the lane opens.
+CATALOG_DOOR="$SCRIPT_DIR/../model/catalog.sh"
+LANE_HOLD_DOOR="$SCRIPT_DIR/lane-hold.sh"
+LANE=""
+if [ -x "$CATALOG_DOOR" ]; then
+  LANE="$("$CATALOG_DOOR" --lane-of "$HARNESS" "${MODEL:-}" 2>/dev/null || printf '%s' "$HARNESS")"
+  if [ "$DRY" -eq 0 ] && ! "$CATALOG_DOOR" --lane-open "$LANE" >/dev/null 2>&1; then
+    _lh_row="$("$CATALOG_DOOR" --lane-state "$LANE" 2>/dev/null || true)"
+    _lh_state="$(printf '%s\n' "$_lh_row" | sed -n '2p' | awk -F'","' '{gsub(/^ *"/,"",$2); gsub(/"/,"",$2); print $2}')"
+    _lh_until="$(printf '%s\n' "$_lh_row" | sed -n '2p' | awk -F'","' '{gsub(/"/,"",$3); print $3}')"
+    _lh_detail="$(printf '%s\n' "$_lh_row" | sed -n '2p' | awk -F'","' '{gsub(/"/,"",$4); print $4}')"
+    _lh_state="${_lh_state:-capped}"; _lh_until="${_lh_until:--}"; _lh_detail="${_lh_detail:-lane $_lh_state}"
+    if [ -x "$LANE_HOLD_DOOR" ]; then
+      bash "$LANE_HOLD_DOOR" hold "$ID" "$LANE" "$_lh_until" "$_lh_state · $_lh_detail" \
+        --kind spawn --cwd "$PWD" -- "${ORIG_ARGS[@]}" >/dev/null || true
+    fi
+    printf 'einherjar-spawn[1]{id,state,lane,until}:\n  "%s","held","%s","%s"\n' "$ID" "$LANE" "$_lh_until"
+    printf 'held %s lane=%s until=%s\n' "$ID" "$LANE" "$_lh_until"
+    exit 0
+  fi
+fi
+
 # --- isolation: the brief DECLARES it; the spawn validates it (D2) ----------
 # herdr is the ordinary road (no container). Utgard is the exception, chosen
 # for untrusted code or an outsized task. `--isolation auto` honours the
@@ -1605,6 +1632,26 @@ fi
 # the claim is corrected here — with the pane named — and Gná carries the word to
 # the seat (bin/notify/send.sh) instead of a cheerful summary line.
 if [ "$SEAT_PROVEN" != yes ]; then
+  # A CAPPED LANE IS A HELD ERRAND, NOT A DEAD WORKER (plan 437): read the pane's own
+  # refusal, record the lane's reset time, queue the errand, and say so plainly.
+  if [ "$SEAT_QUEUED" != yes ] && [ -x "$LANE_HOLD_DOOR" ] && [ -n "$LANE" ]; then
+    if bash "$LANE_HOLD_DOOR" probe "$LANE" "$SEAT_PANE" "$RESOLVED_BACKEND" >/dev/null 2>&1; then
+      _lh_row="$("$CATALOG_DOOR" --lane-state "$LANE" 2>/dev/null || true)"
+      _lh_until="$(printf '%s\n' "$_lh_row" | sed -n '2p' | awk -F'","' '{gsub(/"/,"",$3); print $3}')"
+      _lh_detail="$(printf '%s\n' "$_lh_row" | sed -n '2p' | awk -F'","' '{gsub(/"/,"",$4); print $4}')"
+      _lh_until="${_lh_until:--}"
+      _replay=("$SCRIPT_DIR/einherjar-spawn.sh" "$ID" "--relaunch" "--backend" "$RESOLVED_BACKEND")
+      [ -n "${SEAT_ROLE:-}" ] && _replay+=(--role "$SEAT_ROLE")
+      [ -n "${SENDER:-}" ] && _replay+=(--sender "$SENDER")
+      [ -n "${MODEL:-}" ] && _replay+=(--model "$MODEL")
+      [ -n "${EFFORT:-}" ] && _replay+=(--effort "$EFFORT")
+      bash "$LANE_HOLD_DOOR" hold "$ID" "$LANE" "$_lh_until" "capped · $_lh_detail" \
+        --kind spawn --cwd "$PWD" -- "${_replay[@]}" >/dev/null || true
+      printf 'held: %s lane=%s until=%s\n' "$ID" "$LANE" "$_lh_until" >> "$STATE/$ID.status" 2>/dev/null || true
+      printf 'einherjar-spawn[1]{id,state,lane,until}:\n  "%s","held","%s","%s"\n' "$ID" "$LANE" "$_lh_until"
+      exit 0
+    fi
+  fi
   printf 'failed: the launch produced NO agent — pane %s (%s backend) holds no agent after %ss and no agent stands in %s (herdr agent list)\n' \
     "$SEAT_PANE" "$RESOLVED_BACKEND" "${SEAT_SETTLE:-60}" "$WT" >> "$STATE/$ID.status" 2>/dev/null || true
   printf 'seat=unproven pane=%s\n' "$SEAT_PANE" >> "$META" 2>/dev/null || true

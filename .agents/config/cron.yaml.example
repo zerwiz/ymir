@@ -173,6 +173,9 @@
 # `--permission-mode dontAsk --settings` (alive, and refused every tool). `bin/agents/eindri-revive.sh revive <errand>`
 # restarts that session with its original flags.
 @every:5 bin/time/nornir-job-eindri-liveness.sh
+# — A CAPPED MODEL LANE HOLDS THE ERRAND, IT DOES NOT KILL IT (plan 437) — every five minutes, any held
+# errand whose lane in bin/model/catalog.sh is open again is started with the argv it was held with.
+@every:5 bin/time/nornir-job-held-lanes.sh
 
 # — THE TEMP DIRECTORY MUST NOT RUN OUT OF INODES (2026-12-04: 986,022 of 1,048,576 on the tmpfs, gcc aborted) —
 # Hourly: Claude task outputs and finished errand scratch older than two days are removed (never what a live process
