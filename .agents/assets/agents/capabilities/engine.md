@@ -9,6 +9,7 @@
 
 - **generated $FRAG_STAMP** — rows for this folder, from the tree, by bin/gates/capabilities.sh.
 | autoboot-lib.sh | autoboot-lib.sh — the boot policy: fleet roles → the Ymir programs t | tested+named | keep (a human or a cron row must run it) |
+| candidate-lib.sh | candidate-lib.sh — which branch the pinned runtime follows: the RULES/ | tested | keep (a human or a cron row must run it) |
 | hermes-ensure.sh | hermes-ensure.sh — ensure the Hermes agent runtime is present. | tested+named | keep (a human or a cron row must run it) |
 | home-seed.sh | home-seed.sh — make a home that a fresh user can understand, and offer | tested+named | keep (a human or a cron row must run it) |
 | launchd-ensure.sh | launchd-ensure.sh — seat the macOS service layer: `systemctl --user` a | tested+named | keep (a human or a cron row must run it) |
@@ -21,6 +22,7 @@
 | release-lib.sh | release-lib.sh — the ONE place that knows where a release lives and ho | tested+named | keep (a human or a cron row must run it) |
 | release-services.sh | release-services.sh — which long-running services run from a RELEASE,  | tested | keep (a human or a cron row must run it) |
 | release.sh | release.sh — Ymir runs from a RELEASE: a complete, built, proved copy  | tested+named | keep (a human or a cron row must run it) |
+| runtime-candidate.sh | runtime-candidate.sh — the candidate marker: keeps this machine's pin  | tested | keep (a human or a cron row must run it) |
 | runtime-deploy.sh | runtime-deploy.sh — move the PINNED runtime checkout to the merged tre | tested+named | keep (a human or a cron row must run it) |
 | runtime-seat.sh | runtime-seat.sh — SEAT the pinned runtime: the checkout every Ymir ser | tested+named | keep (a human or a cron row must run it) |
 | test_background_units_yield.sh | test_background_units_yield.sh — the minute failsafe and the update lo | tested | keep (a human or a cron row must run it) |
@@ -28,6 +30,7 @@
 | test_heavy_slot.sh | test_heavy_slot.sh — plan 002 §6.1: the machine's heavy lock is real. | tested+named | keep (a human or a cron row must run it) |
 | test_launchd_step_skips.sh | test_launchd_step_skips.sh — the macOS service step skips cleanly on L | tested | keep (a human or a cron row must run it) |
 | test_release_borrow_closure.sh | test_release_borrow_closure.sh — the release's borrowed dependency clo | tested+named | keep (a human or a cron row must run it) |
+| test_runtime_candidate.sh | test_runtime_candidate.sh — plan 434: the candidate marker, with a fak | tested | keep (a human or a cron row must run it) |
 | test_runtime_deploy_arm_first.sh | test_runtime_deploy_arm_first.sh — bin/engine/runtime-deploy.sh restar | tested | keep (a human or a cron row must run it) |
 | test_runtime_deploy_stable.sh | test_runtime_deploy_stable.sh — plan 275 S6 and S1 for bin/engine/runt | tested | keep (a human or a cron row must run it) |
 | test_seat_keeps_home_shelves.sh | test_seat_keeps_home_shelves.sh — the home-shape migrations move nothi | tested | keep (a human or a cron row must run it) |

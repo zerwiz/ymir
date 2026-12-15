@@ -53,7 +53,7 @@ bin[35]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "test_notify_opens_its_app.sh","test_notify_opens_its_app.sh — every house notification opens the app it came from, and a","tool","wired","keep",0,94,"unproven","-"
   "test_open_target.sh","test_open_target.sh — every kind of target resolves, and every dead one says so (plan 230 §6).","tool","wired","keep",0,162,"unproven","-"
   "test_send_buttons.py","'''The proofs for the controls `bin/notify/send.sh` carries — a nag that cannot be acted on.","tool","wired","keep",1,170,"unproven","-"
-  "test_send_collapse.sh","test_send_collapse.sh — a loud source gets ONE collapse line an hour, and the next line carries the count.","tool","wired","keep",1,41,"unproven","-"
+  "test_send_collapse.sh","test_send_collapse.sh — a loud source is NOT turned into a 'more than 8 events' line (plan 430 retires that","tool","wired","keep",1,37,"unproven","-"
   "test_send_names_the_machine.sh","test_send_names_the_machine.sh — every alarm line says WHICH MACHINE raised it.","tool","wired","keep",1,37,"unproven","-"
   "test_silence_family.sh","Silencing a watcher once quiets its next notice too, though each notice has its own key (P-0077).","tool","wired","keep",0,18,"unproven","-"
   "test_silence_survives.sh","test_silence_survives.sh — a silence is never lost to another writer of state/notify/state.json (P-0069: 15 tunnel","tool","wired","keep",1,18,"unproven","-"

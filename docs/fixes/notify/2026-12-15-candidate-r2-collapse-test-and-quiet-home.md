@@ -14,7 +14,7 @@ Merging plan 430 (alarm tiers) with the base batch left two reds in the whole-tr
 
 - The test now asserts the new behaviour: no collapse line is made, the arm hears the first eight pages, the rest wait in
   the digest, and the next hour's first page is said. The quiet backlog after a flip stays proven by its own test.
-- `house_quiet.py` resolves the home through `bin/vault/hoard-lib.sh` (the way `alarms.py` does); `$YMIR_HOME` still wins.
+- `house_quiet.py` and `digest.py` resolve the home through `bin/vault/hoard-lib.sh` (the way `alarms.py` does); `$YMIR_HOME` still wins.
 
 ## Proof
 

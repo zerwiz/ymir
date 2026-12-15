@@ -61,7 +61,7 @@ bin[69]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "house-mend.py","'''house-mend.py — Eir's restart and the Nornir's reap for the house's containers (plan 337).","tool","wired","keep",3,151,"unproven","own"
   "house-status.sh","house-status.sh — the heart's answer: what it hosts, and whether it is up.","tool","wired","keep",0,229,"unproven","stamped"
   "house_probe.py","'''house_probe.py — measure the disk and the containers, and say what is wrong (plan 337).","tool","wired","keep",5,252,"unproven","own"
-  "house_quiet.py","'''house_quiet.py — the faults that stop the house without a word (plan 430).","tool","wired","keep",2,178,"unproven","own"
+  "house_quiet.py","'''house_quiet.py — the faults that stop the house without a word (plan 430).","tool","wired","keep",2,190,"unproven","own"
   "malware-check.py","'''malware-check.py — a read-only pass for miners, stealers and hijackers on this seat (plan 259 §15.8).","tool","tested","keep",1,348,"tested","own"
   "notify.py","'''notify.py — the hound's mouth: one message to the phone, and a record that it landed.","tool","tested","keep",7,228,"tested","own"
   "redact.py","'''redact.py — the guardian's own ward (plan 98 §6, §'the redaction rule').","tool","wired","keep",5,113,"unproven","-"

@@ -51,7 +51,10 @@ def home() -> Path:
 
         return Path(common.ymir_home())
     except Exception:
-        return Path(os.path.expanduser(os.environ.get("YMIR_HOME", "~/Documents/ymirhome")))
+        # the resolver is out of reach: the house's own bash resolver names the home, a guess never does
+        out = subprocess.run(["bash", "-c", '. "$1/bin/vault/hoard-lib.sh" && ymir_home_root H && printf %s "$H"', "-", str(ROOT)],
+                             capture_output=True, text=True, timeout=15).stdout.strip()
+        return Path(os.path.expanduser(os.environ.get("YMIR_HOME") or out))
 
 
 def text(path: Path) -> str:

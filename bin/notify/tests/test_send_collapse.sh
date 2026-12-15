@@ -20,7 +20,7 @@ queue="$T/home/state/.wake-queue"
 for i in $(seq 1 50); do send "$i" >>"$T/out" 2>&1 || echo "rc $?" >>"$T/out"; done
 t "no collapse line is made" "$(cat "$queue" 2>/dev/null | grep -c 'more than 8 garmr events')" 0
 t "the arm hears the first eight pages only" "$(wc -l <"$queue" | tr -d ' ')" 8
-t "the other 42 wait in the digest with their own words" "$(cat "$T"/home/state/alarms/digest-*.jsonl | grep -c '"tier": "digest"')" 42
+t "the other 42 wait in the digest with their own words" "$(cat "$T/home/state/alarms/"digest-*.jsonl | grep -c '"tier": "digest"')" 42
 t "no send failed" "$(grep -c '^rc ' "$T/out")" 0
 # an hour later the window is open again: the next page is said at once
 python3 - "$T/home/state/notify/state.json" <<'PY'
