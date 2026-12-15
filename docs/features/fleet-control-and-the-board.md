@@ -33,6 +33,7 @@ full, and two workers took the same task. Nothing counted Cloudroom threads, and
 | `bin/fleet/governor.sh chill` | one pass on running work: pause or resume a heavy worker (the timer runs it each minute) |
 | `bin/fleet/governor.sh chill thaw` | resume everything the governor paused |
 | `bin/fleet/governor.sh log` | the governor's last holds and pauses on this machine |
+| `bin/seat/ssh-scope.sh install` | seat the ssh ceiling block in `~/.ssh/rc` on a declaring seat (no sudo) |
 
 ## When a machine holds new work
 
@@ -77,6 +78,13 @@ as above. Closing an errand drops it from the paused list and kills what was sto
 - A worker it cannot pause is named on the board as the one to hand over, and you are told.
 - Every act is in `governor.sh log`, on the board (`paused,` and `hand-over,` lines) and in a notice to you.
 
+## Work that arrives over ssh enters the ceiling
+
+An `ssh` session on a seat that declares it (`$YMIR_HOME/config/machines/<host>/ssh-ceiling`) is adopted into the
+build-nice scope before sshd starts the shell or remote command, so interactive work and `ssh host 'command'` inherit
+the CPU/IO weight and nice level. `bin/seat/ssh-scope.sh exec -- <command...>` wraps a forced command; `install` seats
+the `~/.ssh/rc` block once (mode 600, no sudo). `YMIR_SSH_CEILING=1` declares it for a single check.
+
 ## The board in Bilskirnir
 
 Open **Fleet board** in the sidebar, or go to `#fleet` on the hall's address. For each machine you see the
@@ -104,3 +112,6 @@ machine. You see who it will reach first, and nothing is sent until the second t
   the errand's brief and plan 419 part 7.
 - **2026-12-14** — sindri (errand fix three fleet faults), for the operator: CPU heat is judged on the mean of the last
   60 s, not on one reading, so a turbo spike no longer holds an idle machine. Source: the problem register.
+- **2026-12-15** — plan 448: ssh sessions and forced commands enter the build-nice ceiling on a declaring
+  seat (`bin/seat/ssh-scope.sh`), so work over ssh is counted by the governor and paced by the ceiling. Source: the
+  errand brief and plan 448.

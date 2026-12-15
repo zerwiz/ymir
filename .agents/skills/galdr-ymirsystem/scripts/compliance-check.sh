@@ -371,40 +371,16 @@ fi
 # pointed at a whole layout (smidja/, gunnlod, hamr, saga, ymir, open-design)
 # that no longer existed. A line marked planned/legacy/superseded is exempt by
 # intent — an index may name what is coming or gone, but not what never was.
-real_skills="$(find -L "$ROOT/.agents/skills" -mindepth 2 -maxdepth 2 -name SKILL.md -printf '%h\n' 2>/dev/null | while read -r d; do basename "$d"; done | sort)"
-# An entry marked planned/legacy/superseded/… is exempt by intent, and so is one
-# marked `app-provided`: the smithy's skill lives in its own app repo, cloned by
-# step_apps — absent in a fresh clone or worktree until that step runs, present in
-# a working tree. Exempting the MARKED entry keeps the index honest without
-# demanding a path that only exists after the app clone. The exemption must drop
-# the skill from BOTH sides (real + indexed) — the symlink's SKILL.md is found on
-# disk even when the row is marked, so the real-side must forget it too.
-app_provided="$(grep -E '^  "[A-Za-z0-9._-]+"' "$ROOT/.agents/skills/README.md" 2>/dev/null | grep -iE 'app-provided' | grep -oE '^  "[A-Za-z0-9._-]+"' | tr -d ' "')"
-real_skills="$(printf '%s\n' "$real_skills" | grep -viF "$app_provided" | sed '/^[[:space:]]*$/d' | sort)"
-indexed="$(grep -E '^  "[A-Za-z0-9._-]+"' "$ROOT/.agents/skills/README.md" 2>/dev/null \
-  | grep -viE 'planned|legacy|superseded|removed|abandoned|retired|former|app-provided' \
-  | grep -oE '^  "[A-Za-z0-9._-]+"' | tr -d ' "' | sort -u)"
-missing_index="$(comm -23 <(printf '%s\n' "$real_skills") <(printf '%s\n' "$indexed") | tr '\n' ' ')"
-extra_index="$(comm -13 <(printf '%s\n' "$real_skills") <(printf '%s\n' "$indexed") | tr '\n' ' ')"
-dead_refs=""
-while IFS= read -r line; do
-  case "$line" in
-    *planned*|*Planned*|*legacy*|*Legacy*|*superseded*|*Superseded*|*removed*|*Removed*|*abandoned*|*retired*|*former*) continue ;;
-  esac
-  for ref in $(printf '%s' "$line" | grep -oE '\.agents/skills/[A-Za-z0-9._-]+' | sort -u); do
-    case "$ref" in *.md) continue ;; esac   # a file in the tree, not a skill dir
-    # An APP-PROVIDED skill lives with its app — in its own repo once the app has left this tree (the
-    # split, 2026-11-19) — so a citation of it is not dead here; the same mark the index already honours.
-    printf '%s\n' "$app_provided" | grep -qxF "${ref##*/}" && continue
-    [ -d "$ROOT/$ref" ] || dead_refs="$dead_refs $ref"
-  done
-done < <(cat "$GALDR"/assets/*.md "$ROOT/.agents/agents/brokk.md" 2>/dev/null)
+# ONE PASS, NOT ONE grep PER ASSET LINE (plan 448, P-0169/P-0163): the scan is
+# .agents/skills/galdr-ymirsystem/scripts/skill-index-scan.py.
+skill_out="$(python3 "$SCRIPT_DIR/skill-index-scan.py" "$ROOT" 2>/dev/null || true)"
+IFS=$'\t' read -r real_count missing_index extra_index dead_refs <<<"$skill_out"
 skill_detail=""
-[ -n "$(printf '%s' "$missing_index" | tr -d ' ')" ] && skill_detail="unindexed skills:$missing_index"
-[ -n "$(printf '%s' "$extra_index" | tr -d ' ')" ] && skill_detail="$skill_detail indexed-but-absent:$extra_index"
-[ -n "$(printf '%s' "$dead_refs" | tr -d ' ')" ] && skill_detail="$skill_detail dead skill paths:$dead_refs"
+[ -n "$(printf '%s' "${missing_index:-}" | tr -d ' ')" ] && skill_detail="unindexed skills:$missing_index"
+[ -n "$(printf '%s' "${extra_index:-}" | tr -d ' ')" ] && skill_detail="$skill_detail indexed-but-absent:$extra_index"
+[ -n "$(printf '%s' "${dead_refs:-}" | tr -d ' ')" ] && skill_detail="$skill_detail dead skill paths:$dead_refs"
 if [ -z "$skill_detail" ]; then
-  add skillindex "skill index + cited skill paths" PASS "$(printf '%s\n' "$real_skills" | grep -c .) skills, all indexed and cited paths resolve"
+  add skillindex "skill index + cited skill paths" PASS "${real_count:-0} skills, all indexed and cited paths resolve"
 else
   add skillindex "skill index + cited skill paths" FAIL "$skill_detail"
 fi
@@ -539,60 +515,25 @@ else
 fi
 
 # --- config (Rule 07) -------------------------------------------------------
-# Two classes of hardcoding that only appear on someone else's machine, and that
-# no other gate catches:
-#
-#   models/providers — every user's differ, so a model id or provider name used
-#     as a VALUE in shipped code or a tracked config is a claim about a machine
-#     the author does not own. The user's own live in $YMIR_HOME/hodd/, read from
-#     a YAML file there; the repo ships only a template.
-#   absolute paths — a path naming a user (/home/<user>, /Users/<user>,
-#     C:\Users\<user>) is not portable. Paths are relative to a resolved root or
-#     come from env/config.
-#
-# Exempt by intent: comments (documentation may name an example), templates
-# (*.example — placeholders are the point), CHANGELOG* (the record), and
-# assets/reference/ (provenance — it records what was, not what runs).
+# ONE PASS, NOT ONE sed|grep PER FILE (plan 448, P-0169): the two classes stay the same; the
+# implementation is .agents/skills/galdr-ymirsystem/scripts/config-scan.py.
 config_bad=""
 config_checked=0
-
-# Shipped surfaces: the runtime, the skills' tools, the tracked configs.
-config_files=$(git -C "$ROOT" ls-files -- 'bin/*.sh' 'scripts/*.sh' \
-  '.agents/skills/*/scripts/*' 'config/*' '*.json' '*.yaml' '*.yml' 2>/dev/null \
-  | grep -vE '(^|/)(CHANGELOG|assets/reference/|node_modules/|\.yggdrasil/)' \
-  | grep -vE '\.example$|\.template$' || true)
-
-# A TEST IS A FIXTURE, NOT A CONFIGURATION (measured 2026-11-14). A test that proves a door's parity must
-# NAME the model it hands the door — there is nothing else to hand it — and that is not a claim about the
-# author's machine. So the model class judges shipped surfaces only; `tests/` files are skipped. The path
-# class still judges tests: a machine's own home path in a test is the same leak as anywhere.
-config_surfaces=$(printf '%s\n' $config_files | grep -vE '(^|/)tests?/' || true)
-
-# A model id or provider name as a VALUE. The pattern is deliberately narrow: a
-# known provider prefix followed by a model token, in a VALUE POSITION only —
-# after `:`, `=`, or a JSON/YAML key. Prose that merely mentions
-# "llama.cpp/llama-swap" in a sentence is documentation, not configuration, and
-# must not trip the gate.
-for f in $config_surfaces; do
-  [ -f "$ROOT/$f" ] || continue
-  config_checked=$((config_checked + 1))
-  hits=$(sed -E 's/(^|[[:space:]])#.*$//' "$ROOT/$f" 2>/dev/null \
-    | grep -nE '(^|[[:space:]])(model|models|default_model|provider|providers)[[:space:]]*[:=][[:space:]]*"?[A-Za-z0-9._-]+/(llama\.cpp|llamacpp|opencode-go|apodex|openrouter|lmstudio)/|[":=][[:space:]]*"(llama\.cpp|llamacpp|opencode-go|apodex|openrouter|lmstudio)/[A-Za-z0-9._@-]+"' \
-    | head -3)
-  [ -n "$hits" ] && config_bad="$config_bad ${f}(model)"
-done
-
-# An absolute path naming a user. The path must BEGIN a token: measured 2026-11-14, the bare pattern also
-# matched `"$T/home/state"` (a test's temp dir) because it never asked where the match started, and filed
-# a relative temp path as a user path. A real absolute path follows a space, a quote, `=` or a line start;
-# a path inside a variable does not.
-for f in $config_files; do
-  [ -f "$ROOT/$f" ] || continue
-  hits=$(sed -E 's/(^|[[:space:]])#.*$//' "$ROOT/$f" 2>/dev/null \
-    | grep -nE "(^|[[:space:]\"'=(:,])/home/[a-z][a-z0-9_-]+/|(^|[[:space:]\"'=(:,])/Users/[A-Za-z][A-Za-z0-9_-]+/|(^|[[:space:]\"'=(:,])[Cc]:\\\\Users\\\\" \
-    | head -3)
-  [ -n "$hits" ] && config_bad="$config_bad ${f}(path)"
-done
+if [ -f "$SCRIPT_DIR/config-scan.py" ]; then
+  cfg_out="$(python3 "$SCRIPT_DIR/config-scan.py" "$ROOT" 2>/dev/null || true)"
+  case "$cfg_out" in
+    clean$'\t'*)
+      config_checked="$(printf '%s' "$cfg_out" | cut -f2)"
+      ;;
+    bad$'\t'*)
+      config_checked="$(printf '%s' "$cfg_out" | cut -f2)"
+      config_bad=" $(printf '%s' "$cfg_out" | cut -f3)"
+      ;;
+    *)
+      config_bad=" (config-scan gave no answer)"
+      ;;
+  esac
+fi
 
 if [ -z "$config_bad" ]; then
   add config "no hardcoded models, providers, or user paths (Rule 07)" PASS \
