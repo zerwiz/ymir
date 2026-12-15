@@ -293,6 +293,12 @@ contract:
     door: "-"
     required: true
     why: "the schedule; absent, the shipped default runs and the operator's edits have nowhere to live"
+  - path: config/batch-delivery.json
+    kind: defaulted
+    template: .agents/config/batch-delivery.json.example
+    door: "-"
+    required: false
+    why: "the machines, repositories and app commands of batched delivery (plan 391); absent, nothing is gathered or installed"
   - path: config/reap-repos.txt
     kind: defaulted
     template: .agents/config/reap-repos.txt.example
