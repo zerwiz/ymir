@@ -552,7 +552,7 @@ if items:
       END { for (p in open) printf "  problems %s: %d open, %d with no owner\n", p, open[p], free[p] }' \
     "$YMIR_HOME"/hodd/reports/problems/*.md 2>/dev/null
   # plan 388: an open decision is shown with its recommendation, not only as a count
-  DECISION_STATE="$STATE" timeout 4 bash "$SCRIPT_DIR/../agents/decision.sh" head 3 2>/dev/null
+  DECISION_STATE="$STATE" timeout 4 bash "$SCRIPT_DIR/../agents/decision.sh" head 5 2>/dev/null
   [ "$questions" -gt 0 ] 2>/dev/null && printf '  questions filed for the helm: %s — %s\n' "$questions" "$(ls "$STATE/eindri-questions" 2>/dev/null | head -3 | tr '\n' ' ')"
   return 0
 }

@@ -5,20 +5,29 @@ One decision is one file of events, appended to and never rewritten:
   open       <state>/<id>.decision             (the files the session head and the wake drain already count)
   answered   <state>/decisions/<id>.decision   (moved once, kept for ever)
 
-  decision.sh check "<question>"                 has this been asked? exit 0 answered · 3 open · 1 no
+  decision.sh check "<question>"                 has this been asked? exit 0 answered/closed · 3 open · 1 no
   decision.sh ask "<question>" --recommend "<answer>" --why "<reason>" [--kind product|judgement]
-        [--change-if "<when>"] [--blocks <errand>]… [--by <who>]
+        [--change-if "<when>"] [--blocks <errand>]… [--by <who>] [--default-on YYYY-MM-DD] [--reversible]
+        [--plan <n>]
                                                  answered: prints the answer (exit 0) · open: joins it (exit 3) ·
-                                                 new: records it (exit 4)
+                                                 new: records it (exit 4). Every decision gets a default-on date
+                                                 (7 days unless given) and is never reversible when it touches money,
+                                                 a secret, a public repository or another person.
   decision.sh answer <id> "<answer>" --word "<where the operator said it>"
                                                  record the operator's answer and tell every errand it blocked
   decision.sh tell <id>                          tell the blocked errands again (the ones not yet reached)
   decision.sh list [--all] [--json] [--fleet] · show <id> · head [N]
+  decision.sh sweep [--now YYYY-MM-DD] [--dry-run]
+                                                 apply due reversible defaults (recording "applied by default") and
+                                                 close decisions whose plan is built, shipped, done or retired
+  decision.sh digest [--now YYYY-MM-DD] [--dry-run] [--force]
+                                                 ONE daily Telegram digest: the head's top five, with buttons
   decision.sh answer … --on <machine>           the decision lives in that machine's ledger: answer it there
 
-EVERY MACHINE KEEPS ITS OWN LEDGER. `list --fleet` and `head` also read the others over ssh (the fleet registry,
-hodd/data/fleet.json), and name the machine on each row. A NEW decision is sent to the operator once, with buttons
-(bin/notify/send.sh --ask), from the real ledger only; a scratch ledger notifies nobody.
+EVERY MACHINE KEEPS ITS OWN LEDGER. `list --fleet`, `head` and `digest` also read the others over ssh (the fleet
+registry, hodd/data/fleet.json), and name the machine on each row. The head shows at most five, ranked: blocks a
+worker, security, money, then age. The daily digest (bin/time/nornir-job-decision-digest.sh) is the one Telegram
+message with buttons, from the real ledger only; a scratch ledger notifies nobody. The rest wait in the ledger.
   decision.sh seed [--dir <questions>]           group filed questions that are the same one; writes nothing
 
 KINDS. `product` (a name, a default, a layout, a price): the asker may go on with its recommendation, which needs a
@@ -36,12 +45,29 @@ import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 ID = re.compile(r"D-\d{4,}")
 SAME = 0.8  # share of words two questions must have in common; a missed match only asks twice
+DEFAULT_DAYS = 7
+HEAD_CAP = 5
+CLOSED_PLAN_WORDS = {"retired", "built", "shipped", "done", "superseded", "closed", "complete", "completed",
+                     "finished"}
+SENSITIVE = {
+    "secret": re.compile(r"\b(secrets?|keys?|tokens?|credentials?|passwords?|passphrases?|oauth|api[ -]?keys?|"
+                         r"ssh[ -]?keys?|keystore|encrypt(?:ed|ion)?|vault|certificates?|authentication|"
+                         r"authorization|auth)\b", re.I),
+    "money": re.compile(r"\b(money|spend|spends|spent|spending|pay|pays|paid|payment|payments|bill|bills|billing|"
+                        r"cost|costs|price|prices|pricing|invoice|invoices|subscription|subscriptions|charge|charges|"
+                        r"refund|salary|purchase|purchases|buy|buying|expense|expenses|dollars?|usd|eur|euro|euros)\b",
+                        re.I),
+    "public": re.compile(r"\b(public[ -]repository|public[ -]repo|publish(?:ed|ing)?|make[ -]public|github|"
+                         r"github[ -]actions|open[ -]source|upstream)\b", re.I),
+    "person": re.compile(r"\b(another[ -]person|someone[ -]else|third[ -]party|clients?|customers?|employees?|"
+                         r"recipients?|personal[ -]data|real[ -]name|people)\b", re.I),
+}
 STOP = set("a an the is are do does we i you it to of in on for or and be should shall can could would will this that "
            "with which what how please".split())
 
@@ -55,6 +81,70 @@ def state() -> Path:
 
 def stamp() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def today() -> date:
+    raw = os.environ.get("DECISION_TODAY") or os.environ.get("YMIR_NOW") or ""
+    if raw:
+        try:
+            return date.fromisoformat(raw[:10])
+        except ValueError:
+            pass
+    return datetime.now(timezone.utc).date()
+
+
+def sensitive_cats(d: dict) -> list[str]:
+    blob = " ".join(str(d.get(k) or "") for k in ("question", "recommend", "why", "change_if"))
+    return [cat for cat in ("secret", "money", "public", "person") if SENSITIVE[cat].search(blob)]
+
+
+def plan_refs(d: dict) -> list[str]:
+    refs = re.findall(r"\d+", str(d.get("plan") or ""))
+    blob = " ".join(str(d.get(k) or "") for k in ("question", "why", "change_if"))
+    refs += re.findall(r"\bplan\s+(\d+)\b", blob, re.I)
+    return list(dict.fromkeys(refs))
+
+
+def plans_root() -> Path | None:
+    raw = os.environ.get("DECISION_PLANS_DIR")
+    if raw:
+        return Path(raw)
+    home = os.environ.get("DECISION_HOME")
+    return Path(home) / "svartalfaheim" if home else None
+
+
+def plan_status(ref: str) -> tuple[str, Path] | None:
+    root = plans_root()
+    if not root or not root.exists():
+        return None
+    patterns = [f"{ref}-*.md"]
+    if ref.isdigit():
+        patterns += [f"{int(ref):03d}-*.md", f"{int(ref):04d}-*.md"]
+    paths = []
+    for pattern in patterns:
+        paths += sorted(root.rglob(pattern))
+    for path in dict.fromkeys(paths):
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        got = re.search(r"^Status:\s*(.+)$", text, re.M)
+        if got:
+            return got.group(1).strip().lower(), path
+    return None
+
+
+def rank_key(d: dict) -> tuple:
+    cats = sensitive_cats(d)
+    if d.get("blocks"):
+        tier = 0
+    elif "secret" in cats:
+        tier = 1
+    elif "money" in cats:
+        tier = 2
+    else:
+        tier = 3
+    return (tier, -len(d.get("blocks") or []), str(d.get("at") or "0000"), str(d.get("id") or ""))
 
 
 def words(text: str) -> set[str]:
@@ -73,7 +163,8 @@ def same(a: str, b: str) -> bool:
 
 
 def read(path: Path) -> dict:
-    d: dict = {"id": path.stem, "path": path, "blocks": [], "told": [], "status": "open", "asked_as": []}
+    d: dict = {"id": path.stem, "path": path, "blocks": [], "told": [], "status": "open", "asked_as": [],
+               "default_on": "", "reversible": False, "by_default": False, "pointer": ""}
     for line in path.read_text(encoding="utf-8").splitlines():
         try:
             e = json.loads(line)
@@ -86,7 +177,11 @@ def read(path: Path) -> dict:
         elif kind == "joined":
             d["asked_as"].append(e.get("question", ""))
         elif kind == "answered":
-            d.update(status="answered", answer=e.get("answer"), answered_at=e.get("at"), word=e.get("word"))
+            d.update(status="answered", answer=e.get("answer"), answered_at=e.get("at"), word=e.get("word"),
+                     by_default=bool(e.get("by_default")))
+        elif kind == "closed":
+            d.update(status="closed", closed_at=e.get("at"), pointer=e.get("pointer", ""),
+                     closed_reason=e.get("reason", ""))
         elif kind == "told":
             d["told"].append(e.get("errand"))
         d["blocks"] += [b for b in e.get("blocks", []) if b not in d["blocks"]]
@@ -100,8 +195,12 @@ def every() -> list[dict]:
 
 def match(question: str) -> dict | None:
     hits = [d for d in every() if any(same(question, q) for q in d["asked_as"])]
-    # an answer already given beats an open twin
-    return next((d for d in hits if d["status"] == "answered"), hits[0] if hits else None)
+    # an answer or a closed plan already settled beats an open twin
+    for status in ("answered", "closed"):
+        found = next((d for d in hits if d["status"] == status), None)
+        if found:
+            return found
+    return hits[0] if hits else None
 
 
 def append(path: Path, event: str, **fields: object) -> None:
@@ -120,8 +219,8 @@ def opts(args: list[str]) -> tuple[list[str], dict]:
     words_, got, i = [], {"blocks": []}, 0
     while i < len(args):
         a = args[i]
-        if a in ("--all", "--json", "--fleet"):
-            got[a[2:]], i = True, i + 1
+        if a in ("--all", "--json", "--fleet", "--reversible", "--dry-run", "--force", "--local"):
+            got[a[2:].replace("-", "_")], i = True, i + 1
         elif a.startswith("--"):
             if i + 1 >= len(args):
                 raise SystemExit(f"decision: {a} needs a value")
@@ -138,11 +237,24 @@ def opts(args: list[str]) -> tuple[list[str], dict]:
 
 def say(d: dict) -> None:
     if d["status"] == "answered":
-        print(f"{d['id']} answered {d['answered_at'][:10]}: {d['answer']}")
+        suffix = f" — applied by default on {d.get('default_on', '')}" if d.get("by_default") else ""
+        print(f"{d['id']} answered {d['answered_at'][:10]}: {d['answer']}{suffix}")
         print(f"  question: {d['question']}\n  use it and cite {d['id']}")
+        return
+    if d["status"] == "closed":
+        print(f"{d['id']} closed: {d.get('pointer') or 'its plan is built or retired'}")
+        print(f"  question: {d['question']}")
         return
     print(f"{d['id']} open: {d['question']}")
     print(f"  recommended: {d['recommend']} — {d['why']}")
+    cats = sensitive_cats(d)
+    if d.get("reversible") and not cats and d.get("default_on"):
+        print(f"  default-on: {d['default_on']} — the recommendation applies then if unanswered (reversible)")
+    else:
+        why = "not marked reversible"
+        if cats:
+            why = "touches " + ", ".join(cats) + "; never defaults"
+        print(f"  default-on: {d.get('default_on') or 'none'} — no automatic default ({why})")
     if d.get("kind") == "product":
         print(f"  product value: go on with the recommendation, cite {d['id']}; change if {d.get('change_if')}. "
               f"The merge or publish waits.")
@@ -195,26 +307,36 @@ def elsewhere(args: list[str], wait: float) -> tuple[list[dict], list[str]]:
     return rows, silent
 
 
-def tell_operator(ident: str, question: str, recommend: str) -> None:
-    """One message with buttons for a new decision, so one tap can answer it."""
+def who_label(d: dict) -> str:
+    return f"{d['id']}@{d['machine']}" if d.get("machine") else d["id"]
+
+
+def open_rows(with_fleet: bool, wait: float) -> tuple[list[dict], list[str]]:
+    rows = [d for d in every() if d["status"] == "open"]
+    if not with_fleet:
+        return rows, []
+    far, silent = elsewhere([], wait)
+    return rows + far, silent
+
+
+def head_line(d: dict) -> str:
+    line = f"  {who_label(d)} {d['question'][:90]} → recommended: {d['recommend'][:60]}"
+    if d.get("blocks"):
+        line += f" · blocks {len(d['blocks'])}"
+    cats = sensitive_cats(d)
+    if d.get("reversible") and not cats and d.get("default_on"):
+        line += f" · default-on {d['default_on']}"
+    else:
+        line += " · no default"
+    return line
+
+
+def notify_door() -> str:
     door = os.environ.get("DECISION_NOTIFY_DOOR")
     real = os.environ.get("DECISION_HOME_STATE")
     if not door and real and os.path.realpath(real) == os.path.realpath(state()):
         door = str(ROOT / "bin" / "notify" / "send.sh")
-    if not door:
-        return
-    at = f"{ident}@{me()}"
-    args = ["bash", door, "--source", "errand", "--severity", "INFO", "--ask", "--key", f"decision:{at}",
-            "--message", f"Decision {at}: {question} — recommended: {recommend}",
-            "--button", f"✅ Take the recommendation on {ident}|{at}: take the recommendation, decision.sh answer",
-            "--button", f"📄 Explain {ident} before I choose|Explain decision {at}, do not answer it",
-            "--button", f"⏸ Leave {ident} open for now|Leave decision {at} open"]
-    try:
-        r = subprocess.run(args, capture_output=True, text=True, timeout=45, stdin=subprocess.DEVNULL)
-        if r.returncode:
-            print(f"decision: the operator was not messaged (send.sh exit {r.returncode})", file=sys.stderr)
-    except (subprocess.TimeoutExpired, OSError) as error:
-        print(f"decision: the operator was not messaged ({error})", file=sys.stderr)
+    return door
 
 
 def cmd_check(args: list[str]) -> int:
@@ -226,7 +348,7 @@ def cmd_check(args: list[str]) -> int:
         print("not in the ledger")
         return 1
     say(d)
-    return 0 if d["status"] == "answered" else 3
+    return 0 if d["status"] in ("answered", "closed") else 3
 
 
 def cmd_ask(args: list[str]) -> int:
@@ -245,7 +367,7 @@ def cmd_ask(args: list[str]) -> int:
                 if new or question not in d["asked_as"]:
                     append(d["path"], "joined", question=question, blocks=new, by=by)
             say(read(d["path"]))
-            return 0 if d["status"] == "answered" else 3
+            return 0 if d["status"] in ("answered", "closed") else 3
         if not o.get("recommend") or not o.get("why"):
             print("decision: a new decision comes with --recommend and --why: a question without one is a design "
                   "session somebody has to schedule", file=sys.stderr)
@@ -256,12 +378,27 @@ def cmd_ask(args: list[str]) -> int:
         if kind == "product" and not o.get("change_if"):
             print("decision: a product value you go on with needs --change-if", file=sys.stderr)
             return 2
+        cats = sensitive_cats({"question": question, "recommend": o["recommend"], "why": o["why"],
+                               "change_if": o.get("change_if", "")})
+        reversible = bool(o.get("reversible"))
+        if reversible and cats:
+            print(f"decision: --reversible refused — this decision touches {', '.join(cats)}; money, secrets, "
+                  f"a public repository and another person never default", file=sys.stderr)
+            return 2
+        if o.get("default_on"):
+            try:
+                due = date.fromisoformat(str(o["default_on"]))
+            except ValueError:
+                print("decision: --default-on needs a date as YYYY-MM-DD", file=sys.stderr)
+                return 2
+        else:
+            due = today() + timedelta(days=DEFAULT_DAYS)
         number = max([int(x["id"][2:]) for x in every()] + [0]) + 1
         path = state() / f"D-{number:04d}.decision"
         append(path, "asked", question=question, recommend=o["recommend"], why=o["why"], kind=kind,
-               change_if=o.get("change_if", ""), blocks=o["blocks"], by=by)
+               change_if=o.get("change_if", ""), blocks=o["blocks"], by=by,
+               default_on=due.isoformat(), reversible=reversible, plan=o.get("plan", ""))
     say(read(path))
-    tell_operator(path.stem, question, o["recommend"])
     return 4
 
 
@@ -322,6 +459,10 @@ def cmd_answer(args: list[str]) -> int:
             print(f"decision: {d['id']} is already answered ({d['answer']}); a new answer is a new decision that "
                   f"cites it", file=sys.stderr)
             return 1
+        if d["status"] == "closed":
+            print(f"decision: {d['id']} is already closed ({d.get('pointer') or 'its plan is built or retired'})",
+                  file=sys.stderr)
+            return 1
         append(d["path"], "answered", answer=" ".join(w[1].split()), word=o["word"])
         kept = state() / "decisions" / d["path"].name
         kept.parent.mkdir(exist_ok=True)
@@ -373,20 +514,139 @@ def cmd_show(args: list[str]) -> int:
 
 
 def cmd_head(args: list[str]) -> int:
-    most = int(args[0]) if args else 3
-    rows = [d for d in every() if d["status"] == "open"]
-    # the ones holding up the most work first
-    for d in sorted(rows, key=lambda d: -len(d["blocks"]))[:most]:
-        print(f"  {d['id']} {d['question'][:90]} → recommended: {d['recommend'][:60]}"
-              + (f" · blocks {len(d['blocks'])}" if d["blocks"] else ""))
-    if len(rows) > most:
-        print(f"  … {len(rows) - most} more: bin/agents/decision.sh list")
-    sys.stdout.flush()  # the local rows stand even when the session head's clock cuts the far ones off
-    far, _ = elsewhere([], 3)
-    for d in far[:most]:
-        print(f"  {d['id']}@{d['machine']} {d['question'][:90]} → recommended: {d.get('recommend', '')[:60]}")
-    if len(far) > most:
-        print(f"  … {len(far) - most} more elsewhere: bin/agents/decision.sh list --fleet")
+    most = HEAD_CAP
+    if args:
+        try:
+            most = max(1, min(int(args[0]), HEAD_CAP))
+        except ValueError:
+            print("usage: decision.sh head [N]  (N is capped at five)", file=sys.stderr)
+            return 2
+    rows, _silent = open_rows(True, 3)
+    ranked = sorted(rows, key=rank_key)
+    for d in ranked[:most]:
+        print(head_line(d))
+    if len(ranked) > most:
+        print(f"  … {len(ranked) - most} more: bin/agents/decision.sh list --fleet")
+    return 0
+
+
+def cmd_sweep(args: list[str]) -> int:
+    _, o = opts(args)
+    if o.get("now"):
+        try:
+            now = date.fromisoformat(str(o["now"]))
+        except ValueError:
+            print("decision: --now needs a date as YYYY-MM-DD", file=sys.stderr)
+            return 2
+    else:
+        now = today()
+    dry = bool(o.get("dry_run"))
+    applied: list[tuple[dict, str]] = []
+    closed: list[tuple[dict, str]] = []
+    kept: list[dict] = []
+    deliveries: list[dict] = []
+    with locked():
+        for d in [x for x in every() if x["status"] == "open"]:
+            pointer = ""
+            for ref in plan_refs(d):
+                found = plan_status(ref)
+                if found and found[0].split()[0].strip("*") in CLOSED_PLAN_WORDS:
+                    pointer = f"plan {ref} is {found[0]} ({found[1].name})"
+                    break
+            if pointer:
+                closed.append((d, pointer))
+                if not dry:
+                    append(d["path"], "closed", pointer=pointer, reason="plan closed")
+                    kept_path = state() / "decisions" / d["path"].name
+                    kept_path.parent.mkdir(exist_ok=True)
+                    d["path"].rename(kept_path)
+                continue
+            cats = sensitive_cats(d)
+            if d.get("reversible") and not cats and d.get("default_on") and d["default_on"] <= now.isoformat():
+                applied.append((d, d["recommend"]))
+                if not dry:
+                    append(d["path"], "answered", answer=d["recommend"],
+                           word=f"applied by default on {d['default_on']}", by_default=True)
+                    kept_path = state() / "decisions" / d["path"].name
+                    kept_path.parent.mkdir(exist_ok=True)
+                    d["path"].rename(kept_path)
+                    deliveries.append(read(kept_path))
+            else:
+                kept.append(d)
+    action = ("would-apply", "would-close") if dry else ("applied", "closed")
+    print(f"sweep[{len(applied) + len(closed)}]{{action,id,detail}}:")
+    for d, answer in applied:
+        print(f'  "{action[0]}","{d["id"]}","default-on {d.get("default_on", "")} → {answer}"')
+    for d, pointer in closed:
+        print(f'  "{action[1]}","{d["id"]}","{pointer}"')
+    print(f"kept[{len(kept)}]{{id,default_on,reversible}}:")
+    for d in kept:
+        print(f'  "{d["id"]}","{d.get("default_on", "")}","{bool(d.get("reversible"))}"')
+    failed = 0
+    for d in deliveries:
+        failed += deliver(d)
+    return 1 if failed else 0
+
+
+def cmd_digest(args: list[str]) -> int:
+    _, o = opts(args)
+    if o.get("now"):
+        try:
+            now = date.fromisoformat(str(o["now"]))
+        except ValueError:
+            print("decision: --now needs a date as YYYY-MM-DD", file=sys.stderr)
+            return 2
+    else:
+        now = today()
+    rows, _silent = open_rows(not o.get("local"), 12)
+    shown = sorted(rows, key=rank_key)[:HEAD_CAP]
+    if not shown:
+        print("digest[0]: nothing waits on the operator")
+        return 0
+    lines = [f"Decisions waiting on you: {len(rows)} open, showing {len(shown)}."]
+    buttons = []
+    for n, d in enumerate(shown, 1):
+        cats = sensitive_cats(d)
+        if d.get("reversible") and not cats and d.get("default_on"):
+            due = f"default {d['default_on']} (reversible)"
+        else:
+            due = f"no default ({'touches ' + ', '.join(cats) if cats else 'not reversible'})"
+        lines.append(f"{n}. {who_label(d)} {d['question'][:100]} → {d.get('recommend', '')[:60]} · {due}")
+        at = f"{d['id']}@{d.get('machine') or me()}"
+        buttons.append(f"✅ Take {d['id']} recommendation|{at}: take the recommendation, decision.sh answer")
+    if len(rows) > len(shown):
+        lines.append(f"… {len(rows) - len(shown)} more wait in the ledger: bin/agents/decision.sh list --fleet")
+    message = "\n".join(lines)
+    if o.get("dry_run"):
+        print(f"digest[{len(shown)}]{{id,machine}}:")
+        for d in shown:
+            print(f'  "{d["id"]}","{d.get("machine") or me()}"')
+        print(message)
+        for b in buttons:
+            print(f"  button: {b}")
+        return 0
+    marker = state() / ".decision-digest"
+    if not o.get("force") and marker.exists() and marker.read_text(encoding="utf-8").strip() == now.isoformat():
+        print(f"digest: already sent today ({now.isoformat()})")
+        return 0
+    door = notify_door()
+    if not door:
+        print("digest: no notify door — a scratch ledger notifies nobody", file=sys.stderr)
+        return 0
+    argv = ["bash", door, "--source", "errand", "--severity", "INFO", "--ask", "--key",
+            f"decision:digest:{now.isoformat()}", "--message", message]
+    for b in buttons:
+        argv += ["--button", b]
+    try:
+        done = subprocess.run(argv, capture_output=True, text=True, timeout=45, stdin=subprocess.DEVNULL)
+    except (subprocess.TimeoutExpired, OSError) as error:
+        print(f"digest: the operator was not messaged ({error})", file=sys.stderr)
+        return 1
+    if done.returncode:
+        print(f"digest: the operator was not messaged (send.sh exit {done.returncode})", file=sys.stderr)
+        return 1
+    marker.write_text(now.isoformat() + "\n", encoding="utf-8")
+    print(f"digest[{len(shown)}]: sent {len(shown)} decision(s) for {now.isoformat()}")
     return 0
 
 
@@ -415,7 +675,7 @@ def cmd_seed(args: list[str]) -> int:
 
 def main(argv: list[str]) -> int:
     verbs = {"check": cmd_check, "ask": cmd_ask, "answer": cmd_answer, "tell": cmd_tell, "list": cmd_list,
-             "show": cmd_show, "head": cmd_head, "seed": cmd_seed}
+             "show": cmd_show, "head": cmd_head, "seed": cmd_seed, "sweep": cmd_sweep, "digest": cmd_digest}
     if argv and argv[0] in verbs:
         return verbs[argv[0]](argv[1:])
     print(__doc__)

@@ -38,6 +38,12 @@
 # Queued answers are re-sent every minute until the sender's turn is free (plan 365 R2). Any role: the sender may be anywhere.
 @every:1 bin/agents/answer.sh retry
 @heart 07:00 bin/time/nornir-job-daily-briefing.sh
+# THE DECISIONS LEDGER (plan 447): every decision carries a default and a date; the head shows at most five,
+# ranked (blocks a worker, security, money, then age). The daily sweep applies a due reversible recommendation as
+# "applied by default" and closes a decision whose plan is built or retired; the daily digest is the ONE Telegram
+# message with buttons for the top five, so the rest wait in the ledger without waking anyone (P-0055).
+@heart 07:35 bin/time/nornir-job-decision-sweep.sh
+@heart 07:45 bin/time/nornir-job-decision-digest.sh
 # The fleet's shared work (plan 386): each machine re-measures what it can run, and a stalled piece of a shared job is
 # said once. Any role: every machine owns its own record.
 @every:15 bin/time/nornir-job-fleet-jobs.sh

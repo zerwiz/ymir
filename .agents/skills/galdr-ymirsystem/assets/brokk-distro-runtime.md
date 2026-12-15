@@ -136,6 +136,11 @@ A `state/.seal-hold` that is in force is named there too, with its reason, owner
 an expired hold says so and no longer stops a merge (one reader: `bin/forge/seal-hold-lib.sh`;
 listed by `bin/agents/pr-seal.sh hold`).
 
+The decisions block calls `bin/agents/decision.sh head 5`: at most five open decisions across the
+fleet, ranked by blocks a worker, security, money, then age, each with its recommendation and
+default-on date. Plan 447: one daily Telegram digest (`bin/time/nornir-job-decision-digest.sh`)
+carries the same five with buttons; the rest wait in the ledger without waking anyone.
+
 ### 3.0 The fixed core, and what is news
 
 `bin/time/saga-head-core.md` is **one file** and the only copy: `~/ymir` is public and delivers
