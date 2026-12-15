@@ -11,6 +11,9 @@ touched and no unit is started. The claims:
   5. HEALTH    asking /v1/pool or /gate/health wakes nothing.
   6. REFUSE    with no engine able to serve, the window is told why.
   7. PIPER     the loopback mouth returns 24 kHz PCM.
+  8. SESSION   a lease is beaten while ANY window lives — also while its seat is lent back — and the gate in front
+               tells the card seat's gate (GET /gate/keepalive) so the card's idle watchers never lower it under a
+               live call; with no window the beat stops (2026-12-15).
 """
 import asyncio
 import base64
@@ -21,6 +24,7 @@ import struct
 import sys
 import tempfile
 import threading
+import time
 import urllib.request
 from http import HTTPStatus
 
@@ -193,6 +197,7 @@ def audio(level: int) -> str:
 
 
 async def main() -> None:
+    os.environ["YMIR_VOICE_SESSION_LEASE"] = os.path.join(tempfile.mkdtemp(), "session.lease")   # never this machine's own
     os.environ["YMIR_VOICE_SEAT_QUIET_SECONDS"] = "1"
     os.environ["YMIR_VOICE_CARD_PROBE_SECONDS"] = "1"
 
@@ -306,6 +311,44 @@ async def main() -> None:
     status, _ = await get_json(f"http://127.0.0.1:{port}/gate/health")
     check("health says unavailable", status == 503)
     server.close()
+
+    print("session lease · keep-alive")
+    lease_dir = tempfile.mkdtemp()
+    near_lease, far_lease = os.path.join(lease_dir, "near.lease"), os.path.join(lease_dir, "far.lease")
+    os.environ["YMIR_VOICE_SESSION_BEAT"] = "0.2"
+    engine = FakeEngine()
+    far_gate, far_port = await start_gate([Local(engine, free_port())])        # the card seat's own gate
+    card = gate.Card(far_port)                                                  # reached on a port already forwarded
+    near_gate, near_port = await start_gate([card, Local(engine, free_port())])
+    age = lambda f: (time.time() - os.stat(f).st_mtime) if os.path.exists(f) else 1e9  # noqa: E731
+    os.environ["YMIR_VOICE_SESSION_LEASE"] = near_lease
+    beating = asyncio.create_task(gate.beat([card]))
+    check("no window, no lease", age(near_lease) > 5)
+    async with connect(f"ws://127.0.0.1:{near_port}/v1/realtime") as ws:
+        await until(ws, "session.created")
+        status, body = await get_json(f"http://127.0.0.1:{near_port}/gate/health")
+        check("health counts the open window", body.get("windows", 0) >= 1, str(body))   # 2 here: both gates share this process
+        for _ in range(60):          # the quiet window gives the seat back; the window stays
+            if engine.open == 0:
+                break
+            await asyncio.sleep(0.1)
+        check("the seat is lent back while the window is open", engine.open == 0)
+        await asyncio.sleep(1.2)
+        check("the window's lease is fresh although the pool says nobody is here", age(near_lease) < 1.0, f"{age(near_lease):.1f}s")
+    os.environ["YMIR_VOICE_SESSION_LEASE"] = far_lease
+    # the far gate shares this process, so its lease is the same env path: prove the endpoint itself
+    os.remove(far_lease) if os.path.exists(far_lease) else None
+    status, body = await get_json(f"http://127.0.0.1:{far_port}/gate/keepalive")
+    check("GET /gate/keepalive touches the lease and wakes nothing", status == 200 and age(far_lease) < 1.0 and body.get("ok") is True, str(body))
+    await asyncio.sleep(0.5)
+    os.environ["YMIR_VOICE_SESSION_LEASE"] = near_lease
+    before = age(near_lease)
+    await asyncio.sleep(1.0)
+    check("with the window closed the beat stops", age(near_lease) >= before + 0.8, f"{before:.1f}→{age(near_lease):.1f}")
+    beating.cancel()
+    near_gate.close()
+    far_gate.close()
+    await engine.stop()
 
     print("piper")
     try:
