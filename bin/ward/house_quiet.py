@@ -154,6 +154,18 @@ def gate_files(home: Path) -> list[tuple[str, str]]:
     return out
 
 
+def _resolved_home() -> str:
+    """The home through the house resolver (bin/vault/hoard-lib.sh), never a guessed path."""
+    root = Path(__file__).resolve().parents[2]
+    out = os.environ.get("YMIR_HOME", "").strip()
+    if not out:
+        out = subprocess.run(["bash", "-c", '. "$1/bin/vault/hoard-lib.sh" && ymir_home_root H && printf %s "$H"',
+                              "-", str(root)], capture_output=True, text=True, timeout=15).stdout.strip()
+    if not out:
+        raise SystemExit("house-quiet: no home resolved (set $YMIR_HOME)")
+    return os.path.expanduser(out)
+
+
 def main(argv: list[str]) -> int:
     if argv[:1] in (["-h"], ["--help"]):
         print(__doc__.split("\n")[0])
@@ -161,7 +173,7 @@ def main(argv: list[str]) -> int:
     if argv and (argv[0] != "--home" or len(argv) != 2):
         print("usage: house_quiet.py [--home DIR]", file=sys.stderr)
         return 2
-    home = Path(argv[1] if argv else os.path.expanduser(os.environ.get("YMIR_HOME") or "~/Documents/ymirhome"))
+    home = Path(argv[1] if argv else _resolved_home())
     state = Path(os.environ.get("YMIR_STATE_DIR") or home / "state")
     for probe in (lambda: disk(state), lambda: home_deleted(home), lambda: corrupt(home, state), usage_limit,
                   lambda: review_seats(state), lambda: gate_files(home)):
