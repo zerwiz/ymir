@@ -8,49 +8,49 @@
 ## CHANGE LOG
 
 - **generated $FRAG_STAMP** — rows for this folder, from the tree, by bin/gates/capabilities.sh.
-| autoboot-lib.sh | autoboot-lib.sh — the boot policy: fleet roles → the Ymir programs t | tested+named | keep (a human or a cron row must run it) |
-| candidate-lib.sh | candidate-lib.sh — which branch the pinned runtime follows: the RULES/ | tested | keep (a human or a cron row must run it) |
+| autoboot-lib.sh | autoboot-lib.sh — the boot policy: fleet roles → the Ymir programs they  | tested+named | keep (a human or a cron row must run it) |
+| candidate-lib.sh | candidate-lib.sh — which branch the pinned runtime follows: the RULES/59 | tested | keep (a human or a cron row must run it) |
 | hermes-ensure.sh | hermes-ensure.sh — ensure the Hermes agent runtime is present. | tested+named | keep (a human or a cron row must run it) |
-| home-seed.sh | home-seed.sh — make a home that a fresh user can understand, and offer | tested+named | keep (a human or a cron row must run it) |
-| launchd-ensure.sh | launchd-ensure.sh — seat the macOS service layer: `systemctl --user` a | tested+named | keep (a human or a cron row must run it) |
-| pin-refresh.sh | pin-refresh.sh — bring the PINNED runtime to main, from a tree that is | tested | keep (a human or a cron row must run it) |
+| home-seed.sh | home-seed.sh — make a home that a fresh user can understand, and offer t | tested+named | keep (a human or a cron row must run it) |
+| launchd-ensure.sh | launchd-ensure.sh — seat the macOS service layer: `systemctl --user` ans | tested+named | keep (a human or a cron row must run it) |
+| pin-refresh.sh | pin-refresh.sh — bring the PINNED runtime to main, from a tree that is N | tested | keep (a human or a cron row must run it) |
 | prereq-ensure.sh | prereq-ensure.sh — self-healing prerequisite engine for Ymir. | tested+named | keep (a human or a cron row must run it) |
 | prove-install.sh | prove-install.sh — THE INSTALL CLAUSE, proven or NAMED as a gap. | tested | keep (a human or a cron row must run it) |
-| release-build.sh | release-build.sh — forge an IMMUTABLE release from one commit (plan 22 | tested+named | keep (a human or a cron row must run it) |
-| release-flip.sh | release-flip.sh — make one release live, in ONE rename, health first ( | tested+named | keep (a human or a cron row must run it) |
+| release-build.sh | release-build.sh — forge an IMMUTABLE release from one commit (plan 221, | tested+named | keep (a human or a cron row must run it) |
+| release-flip.sh | release-flip.sh — make one release live, in ONE rename, health first (pl | tested+named | keep (a human or a cron row must run it) |
 | release-health.sh | release-health.sh — can THIS directory serve the apps? (plan 221, P2) | tested+named | keep (a human or a cron row must run it) |
-| release-lib.sh | release-lib.sh — the ONE place that knows where a release lives and ho | tested+named | keep (a human or a cron row must run it) |
-| release-services.sh | release-services.sh — which long-running services run from a RELEASE,  | tested | keep (a human or a cron row must run it) |
-| release.sh | release.sh — Ymir runs from a RELEASE: a complete, built, proved copy  | tested+named | keep (a human or a cron row must run it) |
-| runtime-candidate.sh | runtime-candidate.sh — the candidate marker: keeps this machine's pin  | tested | keep (a human or a cron row must run it) |
-| runtime-deploy.sh | runtime-deploy.sh — move the PINNED runtime checkout to the merged tre | tested+named | keep (a human or a cron row must run it) |
-| runtime-seat.sh | runtime-seat.sh — SEAT the pinned runtime: the checkout every Ymir ser | tested+named | keep (a human or a cron row must run it) |
-| test_background_units_yield.sh | test_background_units_yield.sh — the minute failsafe and the update lo | tested | keep (a human or a cron row must run it) |
-| test_flip_renders_units.sh | test_flip_renders_units.sh — a pin move re-renders the units (plan 417 | tested | keep (a human or a cron row must run it) |
+| release-lib.sh | release-lib.sh — the ONE place that knows where a release lives and how  | tested+named | keep (a human or a cron row must run it) |
+| release-services.sh | release-services.sh — which long-running services run from a RELEASE, an | tested | keep (a human or a cron row must run it) |
+| release.sh | release.sh — Ymir runs from a RELEASE: a complete, built, proved copy be | tested+named | keep (a human or a cron row must run it) |
+| runtime-candidate.sh | runtime-candidate.sh — the candidate marker: keeps this machine's pin on | tested | keep (a human or a cron row must run it) |
+| runtime-deploy.sh | runtime-deploy.sh — move the PINNED runtime checkout to the merged tree, | tested+named | keep (a human or a cron row must run it) |
+| runtime-seat.sh | runtime-seat.sh — SEAT the pinned runtime: the checkout every Ymir servi | tested+named | keep (a human or a cron row must run it) |
+| test_background_units_yield.sh | test_background_units_yield.sh — the minute failsafe and the update loop | tested | keep (a human or a cron row must run it) |
+| test_flip_renders_units.sh | test_flip_renders_units.sh — a pin move re-renders the units (plan 417 § | tested | keep (a human or a cron row must run it) |
 | test_heavy_slot.sh | test_heavy_slot.sh — plan 002 §6.1: the machine's heavy lock is real. | tested+named | keep (a human or a cron row must run it) |
-| test_launchd_step_skips.sh | test_launchd_step_skips.sh — the macOS service step skips cleanly on L | tested | keep (a human or a cron row must run it) |
-| test_release_borrow_closure.sh | test_release_borrow_closure.sh — the release's borrowed dependency clo | tested+named | keep (a human or a cron row must run it) |
-| test_runtime_candidate.sh | test_runtime_candidate.sh — plan 434: the candidate marker, with a fak | tested | keep (a human or a cron row must run it) |
-| test_runtime_deploy_arm_first.sh | test_runtime_deploy_arm_first.sh — bin/engine/runtime-deploy.sh restar | tested | keep (a human or a cron row must run it) |
-| test_runtime_deploy_stable.sh | test_runtime_deploy_stable.sh — plan 275 S6 and S1 for bin/engine/runt | tested | keep (a human or a cron row must run it) |
-| test_seat_keeps_home_shelves.sh | test_seat_keeps_home_shelves.sh — the home-shape migrations move nothi | tested | keep (a human or a cron row must run it) |
-| test_unit_path_shims.sh | test_unit_path_shims.sh — every house unit's PATH can reach the house' | tested | keep (a human or a cron row must run it) |
-| test_units.sh | test_units.sh — plan 269: every Ymir service and app runs from the pin | tested | keep (a human or a cron row must run it) |
-| test_units_drift.sh | test_units_drift.sh — plan 278, problem 17: an installed unit that sti | tested | keep (a human or a cron row must run it) |
-| test_units_off.sh | test_units_off.sh — a unit that is turned off, or retired, leaves noth | tested | keep (a human or a cron row must run it) |
-| test_update_loop_pin_road.sh | test_update_loop_pin_road.sh — the update loop moves the pin that ever | tested | keep (a human or a cron row must run it) |
-| test_update_loop_proof.sh | test_update_loop_proof.sh — plan 002 §6.2: a candidate is PROVEN ONCE | tested | keep (a human or a cron row must run it) |
-| unit-settle-lib.sh | unit-settle-lib.sh — every script that writes a unit hands it to the r | tested | keep (a human or a cron row must run it) |
-| units.sh | units.sh — the ONE writer of every Ymir systemd user unit and desktop  | tested+named | keep (a human or a cron row must run it) |
+| test_launchd_step_skips.sh | test_launchd_step_skips.sh — the macOS service step skips cleanly on Lin | tested | keep (a human or a cron row must run it) |
+| test_release_borrow_closure.sh | test_release_borrow_closure.sh — the release's borrowed dependency closu | tested+named | keep (a human or a cron row must run it) |
+| test_runtime_candidate.sh | test_runtime_candidate.sh — plan 434: the candidate marker, with a fake  | tested | keep (a human or a cron row must run it) |
+| test_runtime_deploy_arm_first.sh | test_runtime_deploy_arm_first.sh — bin/engine/runtime-deploy.sh restarts | tested | keep (a human or a cron row must run it) |
+| test_runtime_deploy_stable.sh | test_runtime_deploy_stable.sh — plan 275 S6 and S1 for bin/engine/runtim | tested | keep (a human or a cron row must run it) |
+| test_seat_keeps_home_shelves.sh | test_seat_keeps_home_shelves.sh — the home-shape migrations move nothing | tested | keep (a human or a cron row must run it) |
+| test_unit_path_shims.sh | test_unit_path_shims.sh — every house unit's PATH can reach the house's  | tested | keep (a human or a cron row must run it) |
+| test_units.sh | test_units.sh — plan 269: every Ymir service and app runs from the pinne | tested | keep (a human or a cron row must run it) |
+| test_units_drift.sh | test_units_drift.sh — plan 278, problem 17: an installed unit that still | tested | keep (a human or a cron row must run it) |
+| test_units_off.sh | test_units_off.sh — a unit that is turned off, or retired, leaves nothin | tested | keep (a human or a cron row must run it) |
+| test_update_loop_pin_road.sh | test_update_loop_pin_road.sh — the update loop moves the pin that every  | tested | keep (a human or a cron row must run it) |
+| test_update_loop_proof.sh | test_update_loop_proof.sh — plan 002 §6.2: a candidate is PROVEN ONCE, a | tested | keep (a human or a cron row must run it) |
+| unit-settle-lib.sh | unit-settle-lib.sh — every script that writes a unit hands it to the reg | tested | keep (a human or a cron row must run it) |
+| units.sh | units.sh — the ONE writer of every Ymir systemd user unit and desktop la | tested+named | keep (a human or a cron row must run it) |
 | update-loop.sh | update-loop.sh — the heart keeps itself on latest main (plan 233 §10) | tested+named | keep (a human or a cron row must run it) |
-| version-stamp.sh | version-stamp.sh — a seat says exactly which build it runs (2026-09-22 | tested | keep (a human or a cron row must run it) |
-| ymir-autoboot.sh | ymir-autoboot.sh — the boot proof: what this seat's roles OWE, and whe | tested+named | keep (a human or a cron row must run it) |
-| ymir-config.sh | ymir-config.sh — the operator's own preferences, honoured and remember | tested | keep (a human or a cron row must run it) |
-| ymir-edit.sh | ymir-edit.sh — open a file in the Allfather's editor, on its own deskt | tested | keep (a human or a cron row must run it) |
+| version-stamp.sh | version-stamp.sh — a seat says exactly which build it runs (2026-09-22). | tested | keep (a human or a cron row must run it) |
+| ymir-autoboot.sh | ymir-autoboot.sh — the boot proof: what this seat's roles OWE, and wheth | tested+named | keep (a human or a cron row must run it) |
+| ymir-config.sh | ymir-config.sh — the operator's own preferences, honoured and remembered | tested | keep (a human or a cron row must run it) |
+| ymir-edit.sh | ymir-edit.sh — open a file in the Allfather's editor, on its own desktop | tested | keep (a human or a cron row must run it) |
 | ymir-engine-ensure.sh | ymir-engine-ensure.sh — materialize the engine's private python home. | tested+named | keep (a human or a cron row must run it) |
 | ymir-engine.sh | ymir-engine.sh — the DOOR to the engine (`src/ymir_runtime/`). | tested+named | keep (a human or a cron row must run it) |
-| ymir-install.sh | ymir-install.sh — THE FIRST SETUP. Stand the full Ymir up for the oper | tested+named | keep (a human or a cron row must run it) |
-| ymir-isolation.sh | ymir-isolation.sh — capability-probed confinement for a single agent c | tested | keep (a human or a cron row must run it) |
-| ymir-migrate.sh | ymir-migrate.sh — versioned STRUCTURE migrations for existing Ymir hom | tested+named | keep (a human or a cron row must run it) |
-| ymir-release.sh | ymir-release.sh — `ymir release`: npm is the T2 door (plan 365); every | tested | keep (a human or a cron row must run it) |
+| ymir-install.sh | ymir-install.sh — THE FIRST SETUP. Stand the full Ymir up for the operat | tested+named | keep (a human or a cron row must run it) |
+| ymir-isolation.sh | ymir-isolation.sh — capability-probed confinement for a single agent com | tested | keep (a human or a cron row must run it) |
+| ymir-migrate.sh | ymir-migrate.sh — versioned STRUCTURE migrations for existing Ymir homes | tested+named | keep (a human or a cron row must run it) |
+| ymir-release.sh | ymir-release.sh — `ymir release`: npm is the T2 door (plan 365); every o | tested | keep (a human or a cron row must run it) |
 | ymir-validate.sh | ymir-validate.sh — verify the installation actually works. | tested+named | keep (a human or a cron row must run it) |

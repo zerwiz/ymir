@@ -46,7 +46,7 @@ bin[55]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "release-lib.sh","release-lib.sh — the ONE place that knows where a release lives and how a flip happens.","lib","wired","keep",6,290,"unproven","-"
   "release-services.sh","release-services.sh — which long-running services run from a RELEASE, and whether that release is the pin.","tool","wired","keep",3,169,"unproven","own"
   "release.sh","release.sh — Ymir runs from a RELEASE: a complete, built, proved copy behind one link (plan 275 S9; plans 80 and 226).","tool","tested","keep",20,445,"tested","stamped"
-  "runtime-candidate.sh","runtime-candidate.sh — the candidate marker: keeps this machine's pin on the RULES/59 candidate until it merges.","tool","tested","keep",6,200,"tested","own"
+  "runtime-candidate.sh","runtime-candidate.sh — the candidate marker: keeps this machine's pin on the RULES/59 candidate until it merges.","tool","tested","keep",7,200,"tested","own"
   "runtime-deploy.sh","runtime-deploy.sh — move the PINNED runtime checkout to the merged tree, and prove what is running.","tool","wired","keep",15,243,"unproven","own"
   "runtime-seat.sh","runtime-seat.sh — SEAT the pinned runtime: the checkout every Ymir service and app runs from (plan 269).","tool","wired","keep",10,94,"unproven","own"
   "tea_ensure.py","card:","tool","wired","keep",3,96,"unproven","own"

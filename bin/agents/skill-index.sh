@@ -143,7 +143,7 @@ ex() {
   done < <(sed -n '1,20p' "$f" 2>/dev/null)
   [ -z "$name" ] && name="$(basename "$(dirname "$f")")"
   if [ -z "$desc" ]; then
-    desc="$(grep -m1 '^#' "$f" 2>/dev/null | sed 's/^#*[[:space:]]*//' | cut -c1-160)"
+    desc="$(grep -m1 '^#' "$f" 2>/dev/null | sed 's/^#*[[:space:]]*//' | python3 -c 'import sys; l=sys.stdin.buffer.readline().decode("utf-8","replace").rstrip("\n")[:160]; sys.stdout.buffer.write((l+"\n").encode())')"
   fi
   [ -z "$desc" ] && desc="(no description captured — unfindable; add a description: to the front matter)"
   desc="$(printf '%s' "$desc" | tr '\n\r' '  ' | sed 's/[[:space:]]\+/ /g; s/^ //; s/ $//')"

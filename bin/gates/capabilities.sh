@@ -206,7 +206,7 @@ for f in $(find bin -name '*.sh' -not -path '*/.git/*' -not -path 'bin/collab/ki
   n=$(basename "$f")
   case "$n" in inventory.sh|capabilities.sh|queue.sh|update-notes.sh|verify-seat.sh) continue ;; esac
   # the first sentence of its own header is the job, from the door itself
-  job=$(sed -n '2,12p' "$f" | grep -m1 -E '^#' | sed 's/^# \{0,1\}//' | cut -c1-72)
+  job=$(sed -n '2,12p' "$f" | grep -m1 -E '^#' | sed 's/^# \{0,1\}//' | python3 -c 'import sys; l=sys.stdin.buffer.readline().decode("utf-8","replace").rstrip("\n")[:72]; sys.stdout.buffer.write((l+"\n").encode())')
   [ -z "$job" ] && job="(no header line)"
   # `tested` is NOT recomputed here. Two generators each deciding the same question is how one
   # register reported 188 doors tested while the other reported 115 and declared 64

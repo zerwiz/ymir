@@ -8,47 +8,47 @@
 ## CHANGE LOG
 
 - **generated $FRAG_STAMP** — rows for this folder, from the tree, by bin/gates/capabilities.sh.
-| browserkill-install.sh | browserkill-install.sh — seat the kill tracer and its GPU note (plan 1 | tested | keep (a human or a cron row must run it) |
-| browserkill-note.sh | browserkill-note.sh — at every browser/Discord death, write down the G | tested | keep (a human or a cron row must run it) |
-| 10-nightly-renewal.sh | The nightly renewal ran, and finished, on this machine: Gróa's unit is  | tested | keep (a human or a cron row must run it) |
+| browserkill-install.sh | browserkill-install.sh — seat the kill tracer and its GPU note (plan 152 | tested | keep (a human or a cron row must run it) |
+| browserkill-note.sh | browserkill-note.sh — at every browser/Discord death, write down the GPU | tested | keep (a human or a cron row must run it) |
+| 10-nightly-renewal.sh | The nightly renewal ran, and finished, on this machine: Gróa's unit is n | tested | keep (a human or a cron row must run it) |
 | 20-house-units.sh | No user unit of the house sits `failed`. Caught on 2026-11-22: housewatc | tested | keep (a human or a cron row must run it) |
 | 30-review-once-per-head.sh | The review watcher hands one head to review once. Caught on 2026-11-22:  | tested | keep (a human or a cron row must run it) |
 | 40-arm-receipts.sh | A report handed to the arm gets its RECEIVED (plan 350 B): none waits pa | tested | keep (a human or a cron row must run it) |
 | 50-well-recall.sh | A recall from the well returns episodes (plan 350 E): the well is not me | tested | keep (a human or a cron row must run it) |
-| contracts.sh | contracts.sh — is every system BEHAVING as it should, today, on this m | tested | keep (a human or a cron row must run it) |
-| door-token.sh | door-token.sh — the record doors' tokens, one per seat: issue, rotate, | tested | keep (a human or a cron row must run it) |
-| freshness.sh | freshness.sh — the freshness ward: every repeating duty declares its i | tested | keep (a human or a cron row must run it) |
-| garmr-bite-test.sh | garmr-bite-test.sh — the laws of the bite, proven offline (no real bit | tested | keep (a human or a cron row must run it) |
-| garmr-bite.sh | garmr-bite.sh — GARMR'S TEETH. The hound may contain, within a written | tested | keep (a human or a cron row must run it) |
+| contracts.sh | contracts.sh — is every system BEHAVING as it should, today, on this mac | tested | keep (a human or a cron row must run it) |
+| door-token.sh | door-token.sh — the record doors' tokens, one per seat: issue, rotate, r | tested | keep (a human or a cron row must run it) |
+| freshness.sh | freshness.sh — the freshness ward: every repeating duty declares its int | tested | keep (a human or a cron row must run it) |
+| garmr-bite-test.sh | garmr-bite-test.sh — the laws of the bite, proven offline (no real bite  | tested | keep (a human or a cron row must run it) |
+| garmr-bite.sh | garmr-bite.sh — GARMR'S TEETH. The hound may contain, within a written a | tested | keep (a human or a cron row must run it) |
 | garmr-canary.sh | garmr-canary.sh — the deletion tripwire: files that must never vanish. | tested | keep (a human or a cron row must run it) |
-| garmr-smoke.sh | garmr-smoke.sh — GARMR's smoke test. Is the hound listening, or merely | tested | keep (a human or a cron row must run it) |
+| garmr-smoke.sh | garmr-smoke.sh — GARMR's smoke test. Is the hound listening, or merely r | tested | keep (a human or a cron row must run it) |
 | garmr.sh | garmr.sh — GARMR, the hound at the gate: the door to Ymir's guardian. | tested | keep (a human or a cron row must run it) |
-| harden.sh | harden.sh — Vörðr's hands: the MENDS, written out, and the safe ones | tested | keep (a human or a cron row must run it) |
+| harden.sh | harden.sh — Vörðr's hands: the MENDS, written out, and the safe ones app | tested | keep (a human or a cron row must run it) |
 | host-watch.sh | host-watch.sh — the watcher a hand can actually have. | tested | keep (a human or a cron row must run it) |
-| house-status.sh | house-status.sh — the heart's answer: what it hosts, and whether it is | tested | keep (a human or a cron row must run it) |
-| restart-storm.sh | restart-storm.sh — the ward that stops a unit spinning on its own face | tested | keep (a human or a cron row must run it) |
-| security-audit.sh | security-audit.sh — Vörðr's eyes: WHAT IS THIS MACHINE ACTUALLY EXPO | tested | keep (a human or a cron row must run it) |
+| house-status.sh | house-status.sh — the heart's answer: what it hosts, and whether it is u | tested | keep (a human or a cron row must run it) |
+| restart-storm.sh | restart-storm.sh — the ward that stops a unit spinning on its own face ( | tested | keep (a human or a cron row must run it) |
+| security-audit.sh | security-audit.sh — Vörðr's eyes: WHAT IS THIS MACHINE ACTUALLY EXPOSING | tested | keep (a human or a cron row must run it) |
 | services-register.sh | services-register.sh — is the register of doors READ, or is it prose? | tested | keep (a human or a cron row must run it) |
-| soak-sampler.sh | soak-sampler.sh — the leak ledger: one row per house service and per E | tested+named | keep (a human or a cron row must run it) |
-| test_box_ledger.sh | test_box_ledger.sh — the memory ledger and its four signals (plan 409  | tested | keep (a human or a cron row must run it) |
-| test_box_watch.sh | test_box_watch.sh — the box watch names the culprit, says it once, and | tested | keep (a human or a cron row must run it) |
-| test_browserkill_install.sh | test_browserkill_install.sh — the tracer unit the installer writes is  | tested | keep (a human or a cron row must run it) |
-| test_browserkill_note.sh | test_browserkill_note.sh — plan 271 piece 5: a planted scope stop is n | tested | keep (a human or a cron row must run it) |
+| soak-sampler.sh | soak-sampler.sh — the leak ledger: one row per house service and per Ele | tested+named | keep (a human or a cron row must run it) |
+| test_box_ledger.sh | test_box_ledger.sh — the memory ledger and its four signals (plan 409 §4 | tested | keep (a human or a cron row must run it) |
+| test_box_watch.sh | test_box_watch.sh — the box watch names the culprit, says it once, and n | tested | keep (a human or a cron row must run it) |
+| test_browserkill_install.sh | test_browserkill_install.sh — the tracer unit the installer writes is re | tested | keep (a human or a cron row must run it) |
+| test_browserkill_note.sh | test_browserkill_note.sh — plan 271 piece 5: a planted scope stop is nam | tested | keep (a human or a cron row must run it) |
 | test_contracts.sh | test_contracts.sh — plan 350 F: the behaviour contracts. | tested | keep (a human or a cron row must run it) |
-| test_freshness.sh | test_freshness.sh — the freshness ward's proof, on a planted home with | tested | keep (a human or a cron row must run it) |
-| test_garmr_identity_named.sh | test_garmr_identity_named.sh — a CRITICAL must name what changed, or i | tested | keep (a human or a cron row must run it) |
-| test_house_probe.sh | test_house_probe.sh — plan 337: the probe finds a full btrfs, a stray  | tested | keep (a human or a cron row must run it) |
-| test_malware_check.sh | test_malware_check.sh — the malware check finds what is planted, says  | tested | keep (a human or a cron row must run it) |
-| test_restart_storm.sh | test_restart_storm.sh — the storm ward's proof, with no real fault (pl | tested | keep (a human or a cron row must run it) |
-| test_security_view.sh | test_security_view.sh — the security scan is a view: it reads the ward | tested | keep (a human or a cron row must run it) |
-| test_soak_sampler.sh | test_soak_sampler.sh — the leak ledger's proof, without a real leak (p | tested | keep (a human or a cron row must run it) |
-| test_trouble.sh | test_trouble.sh — the trouble panel's proof, with no real fault (plan  | tested | keep (a human or a cron row must run it) |
-| test_trouble_veil.sh | test_trouble_veil.sh — plan 350 B in the trouble panel: a Veil report  | tested | keep (a human or a cron row must run it) |
-| test_usage_census.sh | test_usage_census.sh — plan 416: an uncalled door is found, a called o | tested | keep (a human or a cron row must run it) |
-| trouble.sh | trouble.sh — the trouble panel: the house says it is in trouble before | tested+named | keep (a human or a cron row must run it) |
+| test_freshness.sh | test_freshness.sh — the freshness ward's proof, on a planted home with a | tested | keep (a human or a cron row must run it) |
+| test_garmr_identity_named.sh | test_garmr_identity_named.sh — a CRITICAL must name what changed, or it  | tested | keep (a human or a cron row must run it) |
+| test_house_probe.sh | test_house_probe.sh — plan 337: the probe finds a full btrfs, a stray st | tested | keep (a human or a cron row must run it) |
+| test_malware_check.sh | test_malware_check.sh — the malware check finds what is planted, says ho | tested | keep (a human or a cron row must run it) |
+| test_restart_storm.sh | test_restart_storm.sh — the storm ward's proof, with no real fault (plan | tested | keep (a human or a cron row must run it) |
+| test_security_view.sh | test_security_view.sh — the security scan is a view: it reads the ward's | tested | keep (a human or a cron row must run it) |
+| test_soak_sampler.sh | test_soak_sampler.sh — the leak ledger's proof, without a real leak (pla | tested | keep (a human or a cron row must run it) |
+| test_trouble.sh | test_trouble.sh — the trouble panel's proof, with no real fault (plan 33 | tested | keep (a human or a cron row must run it) |
+| test_trouble_veil.sh | test_trouble_veil.sh — plan 350 B in the trouble panel: a Veil report wi | tested | keep (a human or a cron row must run it) |
+| test_usage_census.sh | test_usage_census.sh — plan 416: an uncalled door is found, a called one | tested | keep (a human or a cron row must run it) |
+| trouble.sh | trouble.sh — the trouble panel: the house says it is in trouble before i | tested+named | keep (a human or a cron row must run it) |
 | usage-census.sh | usage-census.sh — find what is built and not used (plan 416). | tested | keep (a human or a cron row must run it) |
 | verdr.sh | verdr.sh — VÖRÐR, the warden: the standing report. | tested | keep (a human or a cron row must run it) |
-| vidarr-agent.sh | vidarr-agent.sh — seat the DEFENDER as a live pi agent on the fast roa | tested | keep (a human or a cron row must run it) |
+| vidarr-agent.sh | vidarr-agent.sh — seat the DEFENDER as a live pi agent on the fast road. | tested | keep (a human or a cron row must run it) |
 | vidarr.sh | vidarr.sh — VÍÐARR, the silent avenger: the defender's own door. | tested | keep (a human or a cron row must run it) |
-| ward-answer.sh | ward-answer.sh — answer a ward decision. close · keep (with a reason) | tested | keep (a human or a cron row must run it) |
+| ward-answer.sh | ward-answer.sh — answer a ward decision. close · keep (with a reason) ·  | tested | keep (a human or a cron row must run it) |
 | ward-ask.sh | ward-ask.sh — Vörðr reports, then ASKS. A finding is not a decision. | tested | keep (a human or a cron row must run it) |
