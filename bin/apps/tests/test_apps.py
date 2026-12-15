@@ -242,6 +242,16 @@ class Lifecycle(unittest.TestCase):
         os.environ["YMIR_ROLE"] = "dev"
         self.assertEqual(apps.update(app, sweeping=True)["state"], "updated")
 
+    def test_an_app_absent_by_choice_is_skip_not_absent(self):
+        app = apps.find("toy")
+        os.environ["YMIR_ROLE"] = "dev"
+        self.assertFalse(apps.default_here(app))
+        self.assertEqual(apps.check(app)["state"], "skip")
+        self.assertEqual(apps.preflight(app)["state"], "skip")
+        app["install_default"] = "dev"
+        self.assertEqual(apps.check(app)["state"], "absent")
+        self.assertEqual(apps.preflight(app)["state"], "absent")
+
     def test_remove_needs_yes(self):
         self.state("install")
         with self.assertRaises(apps.Refusal):

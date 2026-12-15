@@ -615,6 +615,9 @@ def preflight(app: dict, release: Path | None = None) -> dict:
     if release is None:
         cur = home / "current"
         if not cur.is_symlink():
+            if not default_here(app):
+                return {**base, "state": "skip", "preflight": "skip",
+                        "detail": "absent by choice on this seat — bin/apps/apps.sh install " + app["id"]}
             return {**base, "state": "absent", "preflight": "absent",
                     "detail": "not installed — bin/apps/apps.sh install " + app["id"]}
         release = cur.resolve()
@@ -764,6 +767,9 @@ def check(app: dict) -> dict:
     home = apps_home() / app["home"]
     cur = home / "current"
     if not cur.is_symlink():
+        if not default_here(app):
+            return {"app": app["id"], "state": "skip",
+                    "detail": "absent by choice on this seat — bin/apps/apps.sh install " + app["id"]}
         return {"app": app["id"], "state": "absent", "detail": "bin/apps/apps.sh install " + app["id"]}
     out = sh(["bash", str(cur / "install.sh"), "--check"], cwd=cur, env=app_env(app, cur.resolve()), timeout=300)
     pend = (home / "pending-flip").read_text().strip() if (home / "pending-flip").exists() else ""

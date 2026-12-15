@@ -1374,7 +1374,7 @@ detail() { # <name> -> the command that prints one short fact
     ward)      printf '%s\n' "door_reason $SCRIPT_DIR/../ward/security-audit.sh check" ;;
     hermes)    printf '%s\n' "have hermes && echo present || echo absent" ;;
     sessrumnir)printf '%s\n' "[ -d $APP_SESSRUMNIR/out ] && echo built || echo 'not built'" ;;
-    apps)      printf '%s\n' "{ $ROOT/bin/apps/apps.sh apparmor --check 2>&1 | grep -v '\"skip\"'; $ROOT/bin/apps/apps.sh preflight --all 2>&1 | grep -v '\"ok\"'; $ROOT/bin/apps/apps.sh check 2>&1; } | grep -vE '^[a-z0-9-]+\\[' | tr -d '\"' | paste -sd ';' - | cut -c1-300" ;;
+    apps)      printf '%s\n' "{ $ROOT/bin/apps/apps.sh apparmor --check 2>&1 | grep -v '\"skip\"'; $ROOT/bin/apps/apps.sh preflight --all 2>&1 | grep -vE '\"(ok|skip)\"'; $ROOT/bin/apps/apps.sh check 2>&1 | grep -vE '\"(green|legacy|archived|skip)\"'; } | grep -vE '^[a-z0-9-]+\\[' | tr -d '\"' | paste -sd ';' - | cut -c1-300" ;;
     bilskirnir)printf '%s\n' "h=\"\$(. $ROOT/bin/desktop/app-lib.sh; app_dir bilskirnir d; printf %s \"\$d\")\"; [ -x \"\$h/setup.sh\" ] && { \"\$h/setup.sh\" --check 2>&1 | tail -1; } || echo 'not on this machine (bin/apps/apps.sh install bilskirnir)'" ;;
     well)      printf '%s\n' well_detail ;;
     memory)    printf '%s\n' memory_detail ;;
