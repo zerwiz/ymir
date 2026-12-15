@@ -151,6 +151,10 @@ out="$REPORT_DIR/findings.txt"
 while IFS=$'\t' read -r cat pattern; do
   [ -z "${pattern:-}" ] && continue
   # exclude the guard itself, the docs that teach the patterns, and vendored/node_modules
+  # THE EXCLUDES ARE RELATIVE TO THE REPO ROOT (2026-12-15): ripgrep matches `-g` globs against the
+  # caller's cwd, and Nornir runs a row with cwd = the home, so the rooted search path escaped every
+  # `!` rule and the ward scripts were reported as secrets. `cd "$REPO"` makes the excludes hold
+  # whatever cwd the clock runs from.
   while IFS= read -r hit; do
     [ -z "$hit" ] && continue
     if [ -f "$allow_file" ] && printf '%s' "$hit" | grep -qvE '^\s*(#|$)' && \
@@ -159,7 +163,7 @@ while IFS=$'\t' read -r cat pattern; do
     fi
     printf '%s\t%s\n' "$cat" "$hit" >> "$out"
     findings=$((findings+1))
-  done < <(rg --no-heading --line-number --color never -e "$pattern" \
+  done < <(cd "$REPO" && rg --no-heading --line-number --color never -e "$pattern" \
              -g '!node_modules' -g '!.git' -g '!docs/fixes/**' \
              -g '!bin/gates/guards/**' -g '!.pi/**' -g '!*.lock' \
              -g '!docs/features/**' -g '!RULES/**' \

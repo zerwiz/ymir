@@ -162,5 +162,22 @@ case "$out" in *"not seating another"*) ok "a seat matched by its foreground cwd
 seat w9:p3 idle "$REPO/.yggdrasil/something-else"; sweep
 case "$out" in *"seating an errand"*) ok "another worktree's seat holds nothing here" ;; *) bad "another worktree's seat holds nothing here" "$out" ;; esac
 
+# ── 8 · the excludes hold whatever cwd the clock runs from (2026-12-15) ─────────────────────────
+# Nornir runs a row with cwd = the home, not the repository. ripgrep matches `-g` globs against that
+# cwd, so `!bin/gates/guards/**` did not exclude the ward that spells a key-shaped example as bait. A
+# guard file is planted and the sweep is run from outside the repo: it must stay excluded.
+mkdir -p "$REPO/bin/gates/guards"
+printf 'example AKIAIOSFODNN7EXAMPLE\n' >"$REPO/bin/gates/guards/bait-guard.sh"
+cat >"$REPO/bin/gates/agnostic-audit.sh" <<'AUD'
+#!/usr/bin/env bash
+printf ''
+exit 0
+AUD
+chmod +x "$REPO/bin/gates/agnostic-audit.sh"
+out="$(cd "$T" && YMIR_REPO="$REPO" YMIR_HOME="$HOME_DIR" timeout 120 bash "$DOOR" --report 2>&1)"; rc=$?
+rc_is 0 "$rc" "a sweep from another cwd runs"
+case "$out" in *bait-guard.sh*) bad "the guards directory stays excluded from another cwd" "$out" ;; *) ok "the guards directory stays excluded from another cwd" ;; esac
+case "$out" in *clean*) ok "the sweep is clean with only an excluded guard" ;; *) bad "the sweep is clean with only an excluded guard" "$out" ;; esac
+
 printf 'private-scan-exit: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
