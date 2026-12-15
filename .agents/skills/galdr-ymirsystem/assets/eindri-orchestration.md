@@ -652,6 +652,26 @@ BROKK_STATE_OVERRIDE=/tmp/s bin/agents/eindri-acclaim-silent.sh agent    # wakes
 - Keep `VERIFIED_HARNESSES`, the dispatch profiles, and `bin/fleet/hamr-harness.sh`'s adapter set in
   agreement; a mismatch is a compliance failure (see `runtime-compliance.md`).
 
+## 14. A capped model lane holds the errand (plan 437)
+
+Before a seat is made, `bin/agents/eindri-start.sh` and `bin/agents/einherjar-spawn.sh` ask the one
+catalogue door for the target lane (`bin/model/catalog.sh --lane-of <harness> <model>` and
+`--lane-open <lane>`). The lane states are `up`, `capped` (with a reset time), `absent` and
+`signed-in-as`, recorded in `<home>/state/model-lanes.json`.
+
+- A blocked lane writes the errand to `<home>/state/held/<id>` with its reset time and the exact
+  argv to start it again; no worktree, claim or pane is made.
+- The helm is told once (`bin/seat/seat-wake.sh <id> held`, keyed by its own ledger).
+- `bin/time/nornir-job-held-lanes.sh` (`@every:5`) runs `bin/agents/lane-hold.sh release`: an
+  errand whose lane reads open starts again, and its held record is removed.
+- When a launch dies at start, the spawner/engine reads the pane's own refusal through
+  `lane-hold.sh probe`, which records the cap in the catalogue from that first refusal.
+- `bin/model/catalog.sh --has` / `--require` refuse an unknown model with the nearest listed model
+  named; `test_catalog_names.sh` scans the live configs for a name the catalogue lacks.
+- `bin/agents/agent-run.sh --selftest` runs every harness one-shot form against a stub binary
+  (Hermes takes `hermes -z PROMPT`).
+
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-15** — plan 437: a capped lane holds the errand at state/held, the catalogue records lane state and names the nearest listed model, and agent-run is self-tested.

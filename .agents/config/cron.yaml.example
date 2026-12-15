@@ -38,6 +38,12 @@
 # Queued answers are re-sent every minute until the sender's turn is free (plan 365 R2). Any role: the sender may be anywhere.
 @every:1 bin/agents/answer.sh retry
 @heart 07:00 bin/time/nornir-job-daily-briefing.sh
+# THE DECISIONS LEDGER (plan 447): every decision carries a default and a date; the head shows at most five,
+# ranked (blocks a worker, security, money, then age). The daily sweep applies a due reversible recommendation as
+# "applied by default" and closes a decision whose plan is built or retired; the daily digest is the ONE Telegram
+# message with buttons for the top five, so the rest wait in the ledger without waking anyone (P-0055).
+@heart 07:35 bin/time/nornir-job-decision-sweep.sh
+@heart 07:45 bin/time/nornir-job-decision-digest.sh
 # The fleet's shared work (plan 386): each machine re-measures what it can run, and a stalled piece of a shared job is
 # said once. Any role: every machine owns its own record.
 @every:15 bin/time/nornir-job-fleet-jobs.sh
@@ -78,6 +84,10 @@
 # much work exists ONLY on this machine. REPORT ONLY — removing a worktree is a human's
 # `bin/forge/housekeeping.sh clean --yes`, never a cron row's decision.
 @heart 00:45 bin/time/nornir-job-worktree-housekeeping.sh
+# THE BUILD CACHE (plan 436): one shared, capped target per project, reaped hourly — the least recently used
+# target goes until the cache is under config/builds.yaml's cap, and ONE wake an hour while free space on that
+# filesystem is still under the build floor. Not role-gated: every machine that builds owns its own cache.
+@hourly:41 bin/engine/build-cache-reap.sh
 # The accumulation watch: a dry run of bin/forge/reap.sh over the repositories in config/reap-repos.txt,
 # and ONE wake when any holds over 20 worktrees or 100 branches. REPORT ONLY — it never deletes.
 # Not role-gated: every machine counts its own checkouts.
@@ -169,6 +179,9 @@
 # `--permission-mode dontAsk --settings` (alive, and refused every tool). `bin/agents/eindri-revive.sh revive <errand>`
 # restarts that session with its original flags.
 @every:5 bin/time/nornir-job-eindri-liveness.sh
+# — A CAPPED MODEL LANE HOLDS THE ERRAND, IT DOES NOT KILL IT (plan 437) — every five minutes, any held
+# errand whose lane in bin/model/catalog.sh is open again is started with the argv it was held with.
+@every:5 bin/time/nornir-job-held-lanes.sh
 
 # — THE TEMP DIRECTORY MUST NOT RUN OUT OF INODES (2026-12-04: 986,022 of 1,048,576 on the tmpfs, gcc aborted) —
 # Hourly: Claude task outputs and finished errand scratch older than two days are removed (never what a live process
@@ -265,3 +278,9 @@
 # looking. Both only read and record. A machine with no coredumpctl says skip.
 @dev,forge @every:15 bin/host/crash-sense.sh check --quiet
 @dev,forge @every:5 bin/host/browser-watch.sh snapshot
+
+# — BATCHED DELIVERY (plan 391) — OFF until the operator turns it on: uncomment on ONE seat, after
+# $YMIR_HOME/config/batch-delivery.json names the machines. Two batch runs a day; the urgent lane every 10 minutes.
+# @heart 12:00 bin/forge/batch-delivery.sh run
+# @heart 20:00 bin/forge/batch-delivery.sh run
+# @heart @every:10 bin/forge/batch-delivery.sh urgent

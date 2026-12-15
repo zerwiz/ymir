@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# apps.sh — one door over every app: list · install · update · check · rollback · remove.
+# apps.sh — one door over every app: list · install · update · check · preflight · apparmor · rollback · remove.
 # The logic is bin/apps/apps.py (stdlib Python); this is its door. `apps.sh help` for the verbs.
 #
 # The long verbs (install · update · rollback) clone, install and build — an hour a person watches.
 # They run under the terminal cloth (bin/desktop/ymir-style.sh): a rune turning, one ending line,
 # the noisy output kept in a log. apps.py's own rows still reach stdout, unchanged and complete.
 # --help is answered before anything runs (bin/gates/help-line.py)
-if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'apps.sh — one door over every app: list · install · update · check · rollback · remove.'; exit 0 ;; esac; fi
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) printf '%s\n' 'apps.sh — one door over every app: list · install · update · check · preflight · apparmor · rollback · remove.'; exit 0 ;; esac; fi
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PY="$HERE/apps.py"
 case "${1:-}" in

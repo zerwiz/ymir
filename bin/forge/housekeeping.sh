@@ -19,8 +19,10 @@
 #                                              # be working in it)
 #   housekeeping.sh check           # exit 1 when any work is unpushed (for a cron/gate)
 #   housekeeping.sh tmp [--yes]     # the temp directory: Claude task outputs and finished errand scratch older
-#                                   # than 2 days (never what a live process holds, never a running errand's);
-#                                   # exit 3 when inode use is still at or over 80% (bin/forge/tmp_sweep.py)
+#                                   # than 2 days (never what a live process holds, never a running errand's), and
+#                                   # oldest-first until the scratch is under config/builds.yaml's size cap;
+#                                   # exit 3 when inode use is still at or over 80% or the size is over the cap
+#                                   # (bin/forge/tmp_sweep.py)
 #
 # Verdicts:
 #   reclaimable:merged   every commit is already in origin/main — the worktree/branch is a copy
@@ -71,6 +73,11 @@ if [ "$CMD" = "tmp" ]; then
   [ -r "$ROOT/bin/vault/hoard-lib.sh" ] && . "$ROOT/bin/vault/hoard-lib.sh" 2>/dev/null && hoard_state_dir _state 2>/dev/null
   _args=(--state "${YMIR_STATE_DIR:-$_state}")
   [ -z "${YMIR_TMP_ROOT:-}" ] || _args+=(--root "$YMIR_TMP_ROOT")
+  # the temp filesystem's SIZE budget lives with the build's (config/builds.yaml `tmp_max_gb`, plan 436)
+  if [ -z "${YMIR_TMP_MAX_GB:-}" ] && [ -x "$ROOT/bin/engine/build-cache.sh" ]; then
+    _cap="$("$ROOT/bin/engine/build-cache.sh" tmp-max-gb 2>/dev/null || true)"
+    case "$_cap" in ''|*[!0-9.]*) ;; *) export YMIR_TMP_MAX_GB="$_cap" ;; esac
+  fi
   [ "$YES" = 1 ] && _args+=(--yes)
   exec python3 -I "$ROOT/bin/forge/tmp_sweep.py" "${_args[@]}"
 fi

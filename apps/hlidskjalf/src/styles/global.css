@@ -160,3 +160,12 @@ a {
 .hidden {
   display: none;
 }
+
+/* plan 428 — an idle or unwatched window repaints nothing for decoration (src/services/rest.ts). Only the
+   endless animations are paused: a one-shot entrance paused at its start would leave a new toast invisible. */
+html[data-ymir-rest] .fleet-edge,
+html[data-ymir-rest] .live-dot,
+html[data-ymir-rest] .ember,
+html[data-ymir-rest] .dots i {
+  animation-play-state: paused;
+}

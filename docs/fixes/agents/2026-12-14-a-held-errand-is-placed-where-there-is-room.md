@@ -46,10 +46,10 @@ held machine left an unused worktree behind.
 - `eindri-start` leaves no worktree when it places.
 
 Before this change the file did not exist. `test_room_governor.sh` (44 cases) runs its eindri-start case with
-`YMIR_PLACE=off`. Gate: `bin/gates/checks.d/9331-fleet-placement.sh`.
+`YMIR_PLACE=off`. Gate: `bin/gates/checks.d/9384-fleet-placement.sh`.
 
 ### Files
 
 `bin/agents/eindri-place.sh`, `bin/agents/eindri-start.sh`, `bin/fleet/tests/test_fleet_placement.sh`,
-`bin/fleet/tests/test_room_governor.sh`, `bin/gates/checks.d/9331-fleet-placement.sh`,
+`bin/fleet/tests/test_room_governor.sh`, `bin/gates/checks.d/9384-fleet-placement.sh`,
 `docs/features/fleet-control-and-the-board.md`

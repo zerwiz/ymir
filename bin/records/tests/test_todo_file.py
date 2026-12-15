@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""test_todo_file — his to-do through its one door, from the command line and from Nanna's tools (fenced home).
+"""test_todo_file — his to-do through its one door, from the command line and from Vár's tools (fenced home).
 
 Run: python3 bin/records/tests/test_todo_file.py
 """
@@ -87,7 +87,7 @@ def main() -> int:
         code, out = door("move", "no such thing", "Done")
         check("no match is refused", code == 1 and "no item matches" in out, out)
 
-        # Nanna's tools, the road that failed with "unknown tool list_cards"
+        # Vár's tools, the road that failed with "unknown tool list_cards"
         sys.path.insert(0, str(ROOT / "bin" / "voice"))
         import voice_tools as vt
 
@@ -103,6 +103,18 @@ def main() -> int:
         check("todo_done ticks it", "Ticked" in said and tid in say(vt._tool_todo_list, status="done"), said)
         check("todo_reopen opens it", "Reopened" in say(vt._tool_todo_reopen, id="spoken test"))
         check("unknown item is said plainly", "No item" in say(vt._tool_todo_done, id="zzz-nothing"))
+
+        # P-0167: a write ships through the home door, so one dirty to-do never holds the clock
+        (Path(tmp) / ".git").mkdir()
+        log = state / "home-sync.log"
+        script = state / "fake-sync.sh"
+        script.write_text(f'#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "{log}"\n')
+        script.chmod(0o755)
+        os.environ["YMIR_HOME_SYNC"] = str(script)
+        code, out = door("add", "A shipped item")
+        shipped = log.read_text() if log.is_file() else ""
+        check("the to-do door ships through home-sync (P-0167)",
+              code == 0 and "ship todo: update the to-do life/personal/me/todo.md" in shipped, out)
 
     print(f"{'PASS' if not FAILS else 'FAIL'}: {len(FAILS)} failed")
     return 1 if FAILS else 0

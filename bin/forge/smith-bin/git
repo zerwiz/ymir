@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# smith-bin/git — the `git` a worker sees: its delivery mode and its worktree are enforced, not trusted.
+#
+# P-0175 / plan 441: a worker whose brief says report-only (delivery=report) may not push or open a PR;
+# a worker may push only to a repository the operator's project registry claims; and a worker never
+# switches or commits in the main checkout (P-0037). Every other call goes to the real git untouched.
+set -u
+SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
+SELF_REAL="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || printf '%s' "$SELF")"
+ROOT="$(cd "$(dirname "$SELF_REAL")" && pwd)"
+while [ "$ROOT" != / ] && [ ! -x "$ROOT/bin/agents/delivery-mode.sh" ]; do ROOT="$(dirname "$ROOT")"; done
+if [ "${YMIR_SMITH_GIT_PID:-}" = "$$" ]; then
+  echo "error: the smith git shim re-entered itself (pid $$) — no real git was found past the shim on PATH" >&2
+  exit 2
+fi
+export YMIR_SMITH_GIT_PID=$$
+
+is_worker() {
+  [ -n "${YMIR_SMITH:-}${YMIR_ERRAND_ID:-}" ] && return 0
+  case "$PWD/" in */.yggdrasil/*) return 0 ;; esac
+  case "${BROKK_STATE_OVERRIDE:-${BROKK_MACHINE_STATE_DIR:-}}" in */ymir/seats/*) return 0 ;; esac
+  return 1
+}
+
+real_git() {
+  local d
+  IFS=: read -ra _dirs <<<"${PATH:-}"
+  for d in "${_dirs[@]}"; do
+    [ -n "$d" ] || continue
+    [ -x "$d/git" ] || continue
+    [ "$(readlink -f "$d/git" 2>/dev/null)" = "$SELF_REAL" ] && continue
+    printf '%s/git' "$d"; return 0
+  done
+  return 1
+}
+
+GIT="$(real_git || true)"
+[ -n "$GIT" ] || { echo "error: no git on PATH beyond the smith shim" >&2; exit 2; }
+
+# Parse the global options, then the subcommand.
+args=("$@"); i=0; target_dir=""
+while [ "$i" -lt "${#args[@]}" ]; do
+  a="${args[$i]}"
+  case "$a" in
+    -C) target_dir="${args[$((i+1))]:-}"; i=$((i+2)) ;;
+    -c|--git-dir|--work-tree|--namespace|--super-prefix|--config-env) i=$((i+2)) ;;
+    -p|-P|--no-pager|--paginate|--bare|--no-replace-objects|--literal-pathspecs|--glob-pathspecs|--noglob-pathspecs|--icase-pathspecs|--no-optional-locks) i=$((i+1)) ;;
+    --*) i=$((i+1)) ;;
+    -*) i=$((i+1)) ;;
+    *) break ;;
+  esac
+done
+sub="${args[$i]:-}"
+
+if is_worker; then
+  case "$sub" in
+    push)
+      if [ -r "$ROOT/bin/agents/delivery-mode.sh" ]; then
+        bash "$ROOT/bin/agents/delivery-mode.sh" check-push-args "${args[@]:$((i+1))}" || exit 1
+      fi ;;
+    checkout|switch|commit|reset)
+      probe="${target_dir:-$PWD}"
+      gd="$(env -u GIT_DIR -u GIT_WORK_TREE "$GIT" -C "$probe" rev-parse --show-toplevel 2>/dev/null || true)"
+      gdir="$("$GIT" -C "$probe" rev-parse --path-format=absolute --git-dir 2>/dev/null || true)"
+      cdir="$("$GIT" -C "$probe" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+      if [ -n "$gdir" ] && [ "$gdir" = "$cdir" ]; then
+        printf 'refused: a worker does not %s in the main checkout (%s)\n' "$sub" "${gd:-$probe}" >&2
+        printf 'help: work in the errand worktree — cd .yggdrasil/<errand> (git worktree list)\n' >&2
+        exit 1
+      fi ;;
+  esac
+fi
+exec "$GIT" "$@"

@@ -103,14 +103,14 @@ class Lifecycle(unittest.TestCase):
         self.repo = t / "upstream"
         self.repo.mkdir()
         self.git("init", "-q", "-b", "main")
-        (self.repo / "app.yaml").write_text("name: toy\nkind: electron\nunits: []\n")
+        (self.repo / "app.yaml").write_text("name: toy\nkind: service\nunits: []\n")
         (self.repo / "install.sh").write_text(INSTALL)
         (self.repo / "VERSION").write_text("1\n")
         self.commit("v1")
         reg = t / "app-repos.yaml"
         reg.write_text("- id: toy\n  name: Toy\n  repo: apps/toy\n"
                        "  git: { host: example.invalid, owner: x, repo: toy, remote: origin, default_branch: main, auth: gh }\n"
-                       "  home: toy\n  kind: electron\n  contract: 1\n")
+                       "  home: toy\n  kind: service\n  contract: 1\n")
         desk = t / "in-call.sh"
         desk.write_text("#!/usr/bin/env bash\n[ -f \"$(dirname \"$0\")/CALL\" ] && echo someone\nexit 0\n")
         desk.chmod(0o755)
@@ -241,6 +241,16 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual(apps.update(app, sweeping=True)["state"], "not installed")
         os.environ["YMIR_ROLE"] = "dev"
         self.assertEqual(apps.update(app, sweeping=True)["state"], "updated")
+
+    def test_an_app_absent_by_choice_is_skip_not_absent(self):
+        app = apps.find("toy")
+        os.environ["YMIR_ROLE"] = "dev"
+        self.assertFalse(apps.default_here(app))
+        self.assertEqual(apps.check(app)["state"], "skip")
+        self.assertEqual(apps.preflight(app)["state"], "skip")
+        app["install_default"] = "dev"
+        self.assertEqual(apps.check(app)["state"], "absent")
+        self.assertEqual(apps.preflight(app)["state"], "absent")
 
     def test_remove_needs_yes(self):
         self.state("install")

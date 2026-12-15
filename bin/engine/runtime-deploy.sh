@@ -239,4 +239,16 @@ fi
 if [ -n "$STATE_RT" ] && mkdir -p "$STATE_RT" 2>/dev/null; then
   printf '%s %s %s\n' "$(git -C "$RUN_DIR" rev-parse HEAD)" "$(date -u +%FT%TZ)" "$(hostname -s 2>/dev/null)" > "$STATE_RT/last-good"
 fi
+
+# 4. THE FLIP'S EXIT LIST (plan 435 item 1). A unit the register does not own, and a scheduler loop a
+#    session started, keep the release they started in. This door reads every process that names a
+#    release, restarts what is registered and exits non-zero naming the rest — a red flip, not a quiet
+#    night with two schedulers.
+SETTLE="$RUN_DIR/bin/engine/flip-settle.sh"
+if [ -x "$SETTLE" ]; then
+  if ! YMIR_RUNTIME_DIR="$RUN_DIR" YMIR_RELEASES="${YMIR_RELEASES:-$HOME/.local/share/ymir}" bash "$SETTLE"; then
+    printf 'FAIL\ta process or unit still runs an older release\tthe flip is red: read the rows above, then: bin/engine/flip-settle.sh\n'
+    exit 1
+  fi
+fi
 printf 'deployed\t%s\t%s\tthe pinned runtime moved and every unit settled\n' "$now" "$RUN_DIR"

@@ -323,7 +323,7 @@ build_host_argv() {
     --llm_backend chat-completions --responses_api_base_url "$HEAD_URL"
     --responses_api_stream true --model_name "$HEAD_MODEL"
     --init_chat_role system
-    --init_chat_prompt "You are $VOICE_NAME, $OPERATOR_NAME's voice. Speak in one or two short sentences. $(answer_language_clause) When he asks about his own notes, plans, lists or files, use search_home and read_home_file (never the vault — it is closed to you); when he asks you to record something, use add_todo; for any request with more than one step, FIRST call plan_write and read the numbered steps back to him, and only send after he approves the STEPS; check context_left on a long conversation so you summarise before the window fills; when he asks for work to be done, ask him out loud for permission first — call hand_over WITHOUT confirm, hear his yes, then call again with confirm=true; never send a worker on your own reading of his intent; after sending, tell him you will report when he asks, and when he asks whether a worker is done use errand_state and answer from it — never say a worker finished without checking; when a question is about past work or decisions, call recall first. Never claim a merge or a push: you dispatch, he decides. $(python3 "$ROOT/bin/voice/house_names.py" glossary)"
+    --init_chat_prompt "You are $VOICE_NAME, the voice of Rödd and $OPERATOR_NAME's voice. If he speaks while you are answering, his microphone may interrupt you — that is normal; stop and answer his new words at once. Speak in one or two short sentences. $(answer_language_clause) When he asks about his own notes, plans, lists or files, use search_home and read_home_file (never the vault — it is closed to you); when he asks you to record something, use add_todo; for any request with more than one step, FIRST call plan_write and read the numbered steps back to him, and only send after he approves the STEPS; check context_left on a long conversation so you summarise before the window fills; when he asks for work to be done, ask him out loud for permission first — call hand_over WITHOUT confirm, hear his yes, then call again with confirm=true; never send a worker on your own reading of his intent; after sending, tell him you will report when he asks, and when he asks whether a worker is done use errand_state and answer from it — never say a worker finished without checking; when a question is about past work or decisions, call recall first. Never claim a merge or a push: you dispatch, he decides. $(python3 "$ROOT/bin/voice/house_names.py" glossary)"
     --vad silero --thresh "$VAD_THRESH" --min_speech_ms "$MIN_SPEECH_MS" --min_silence_ms "$MIN_SILENCE_MS" --speculative_reopen_ms "$REOPEN_MS"
     --smart_turn_max_wait_ms "$SMART_TURN_WAIT_MS"
     --num_pipelines "$PIPELINES" --chat_size "${CHAT_SIZE:-12}"
@@ -548,10 +548,19 @@ cmd_host() {
   local _vgpu="${YMIR_VOICE_GPU:-}"
   [ -n "$_vgpu" ] || _vgpu="$(sed -n 's/^[[:space:]]*YMIR_VOICE_GPU[[:space:]]*=[[:space:]]*//p' "${XDG_CONFIG_HOME:-$HOME/.config}/ymir/voice.env" 2>/dev/null | tail -1 | tr -d "\"'")"
   if [ "$_vgpu" = on ] && command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L >/dev/null 2>&1; then
-    STT_DEVICE=cuda; STT_COMPUTE="${YMIR_VOICE_STT_COMPUTE:-$(card_compute_type)}"
-    engine_pin=(--device cuda)
-    unset CUDA_VISIBLE_DEVICES
-    say "voice on the GPU (YMIR_VOICE_GPU=on for this machine)"
+    # A call on a dev seat keeps the engine on the CPU even through --now: the dev card drives the
+    # display and the call's browser shares its driver state (test_voice_beside_call.sh, plan 271).
+    if [ "$desk_role" = dev ] && ! "$ROOT/bin/desk/in-call.sh" check --what "the voice engine" >/dev/null 2>&1; then
+      STT_DEVICE=cpu; STT_COMPUTE=int8
+      engine_pin=(--device cpu)
+      CUDA_VISIBLE_DEVICES=""
+      say "voice on the CPU beside a call (a dev seat's card belongs to the call)"
+    else
+      STT_DEVICE=cuda; STT_COMPUTE="${YMIR_VOICE_STT_COMPUTE:-$(card_compute_type)}"
+      engine_pin=(--device cuda)
+      unset CUDA_VISIBLE_DEVICES
+      say "voice on the GPU (YMIR_VOICE_GPU=on for this machine)"
+    fi
   elif [ "$_vgpu" = off ] || [ "$desk_role" = dev ]; then
     STT_DEVICE=cpu; STT_COMPUTE=int8
     engine_pin=(--device cpu)

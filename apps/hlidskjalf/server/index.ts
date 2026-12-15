@@ -22,6 +22,7 @@ import { A2A_PROTOCOL, type AgentInterface } from '../../../packages/contracts/s
 import { readDigest } from './digest.ts';
 import { readSoakHealth } from './health.ts';
 import { houseRoute } from './house/index.ts';
+import { createComplianceReader, COMPLIANCE_TTL_MS, COMPLIANCE_TIMEOUT_S } from './compliance.ts';
 import { verdictFor } from './verdicts.ts';
 import { createScansHandler } from './scans.ts';
 
@@ -195,6 +196,11 @@ async function runAsync(cmd: string[], ttlMs = 3000, killAfterS = 12): Promise<s
     }
   });
 }
+
+const complianceChecks = createComplianceReader(
+  () => runAsync(['bash', '.agents/skills/galdr-ymirsystem/scripts/compliance-check.sh', '--json'], COMPLIANCE_TTL_MS, COMPLIANCE_TIMEOUT_S),
+  COMPLIANCE_TTL_MS,
+);
 
 /* ---- Yggdrasil worktrees ------------------------------------------------- */
 async function worktrees(): Promise<Array<{ id: string; branch: string; path: string; head: string; agent: string }>> {
@@ -1237,15 +1243,9 @@ async function boundedMap<T, R>(items: T[], limit: number, fn: (t: T) => Promise
 /** The lint + compliance card: Ymir's own gate, NOT a pull request. It is
  *  memoised on its own so changing the board's scope never re-runs it. */
 async function complianceCard(): Promise<unknown> {
-  return memoAsync('reviews-compliance', 60_000, async () => {
+  return memoAsync('reviews-compliance', COMPLIANCE_TTL_MS, async () => {
     const out = await runAsync(['bash', 'bin/agents/brokk-lint.sh', '--quiet'], 60000);
-    const compliance = await runAsync(['bash', '.agents/skills/galdr-ymirsystem/scripts/compliance-check.sh', '--json'], 60000);
-    let gates: { id: string; status: string; detail: string }[] = [];
-    try {
-      gates = JSON.parse(compliance).checks ?? [];
-    } catch {
-      /* ignore */
-    }
+    const gates = (await complianceChecks()) as { id: string; status: string; detail: string }[];
     const lintOk = out.trim() === '';
     const failing = !lintOk || gates.some((g) => g.status !== 'PASS');
     return {
@@ -2029,7 +2029,7 @@ async function loaders() {
 }
 async function checks() {
   try {
-    return (JSON.parse(await runAsync(['bash', '.agents/skills/galdr-ymirsystem/scripts/compliance-check.sh', '--json'], 60000)).checks ?? []) as unknown[];
+    return await complianceChecks();
   } catch {
     return [];
   }
@@ -3188,7 +3188,10 @@ const server = Bun.serve({
         return json(await viewDoor(probe ? 'fleet:probe' : 'fleet', ['bash', 'bin/fleet/fleet-registry.sh', ...(probe ? ['--probe'] : [])], probe ? 60_000 : 10_000, 40));
       }
       if (p === '/api/loaders') return json(await loaders());
-      if (p === '/api/checks') return json(await checks());
+      if (p === '/api/checks') {
+        srv.timeout(req, COMPLIANCE_TIMEOUT_S + 10);
+        return json(await checks());
+      }
       if (p === '/api/smidja/health') return json(smidjaHealth());
       if (p === '/api/smidja/sessions') return json(smidjaSessions());
       if (p === '/api/smidja/decisions') return json(smidjaDecisions());

@@ -211,8 +211,17 @@ fi
 extra=()
 if [ "$CEILING" = 1 ]; then
   mapfile -t extra < <(ceiling_props)
+  # THE DISK BUDGET (plan 436): the seat's environment carries the one shared build cache, so a
+  # worker's cargo build never writes a private target under ~/.cache whatever door it came through.
+  _benv=()
+  _bc="$SCRIPT_DIR/../engine/build-cache.sh"
+  if [ -x "$_bc" ]; then
+    while IFS= read -r _kv; do
+      case "$_kv" in *=*) _benv+=("$_kv") ;; esac
+    done < <("$_bc" env-pairs 2>/dev/null || true)
+  fi
   # inside the scope: the agent at low priority, and its scope named so its builds stay in it (build-nice.sh)
-  set -- env "YMIR_CEILING_SCOPE=$NAME.scope" nice -n "$NICE" "$@"
+  set -- env "YMIR_CEILING_SCOPE=$NAME.scope" ${_benv[@]+"${_benv[@]}"} nice -n "$NICE" "$@"
 fi
 # --collect: a dead scope leaves no failed unit behind (a transient residue is not a record).
 set -- systemd-run --user --scope --collect --quiet \

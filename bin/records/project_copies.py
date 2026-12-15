@@ -190,9 +190,14 @@ def save_ledger(machine: str, doc: dict) -> Path:
     head = ("# The fleet's project ledger for one machine — MACHINE-WRITTEN by `projects.sh scan` (bin/records/\n"
             "# project_copies.py). Do not hand-edit: the next scan rewrites it. Claims: `projects.sh claim|release`.\n"
             "# Shape: config/projects.schema.json $defs.copies_ledger. Hand-kept policy: ../project-copies.yaml\n")
-    tmp = f.with_suffix(".yaml.tmp")
-    tmp.write_text(head + yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=120), encoding="utf-8")
-    os.replace(tmp, f)
+    text = head + yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=120)
+    try:
+        from registry_guard import write_validated
+        write_validated(f, text)
+    except ImportError:
+        tmp = f.with_suffix(".yaml.tmp")
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, f)
     return f
 
 
@@ -1535,6 +1540,14 @@ def archive_copy(r: dict, drive: dict, machine: str, out: list[str]) -> str | No
     return dest
 
 
+def room_cli_env() -> dict:
+    """Node's fetch reaches Cloudroom over IPv4 first (P-0090: dual-stack tries all four addresses)."""
+    opts = [o for o in os.environ.get("NODE_OPTIONS", "").split() if o]
+    if "--dns-result-order=ipv4first" not in opts:
+        opts.append("--dns-result-order=ipv4first")
+    return {"NODE_OPTIONS": " ".join(opts)}
+
+
 def blocker(r: dict, rows: list[dict]) -> str:
     """Why this copy must not be removed or moved, beyond its own state ('' = nothing stops it)."""
     path = r["path"]
@@ -1552,7 +1565,8 @@ def blocker(r: dict, rows: list[dict]) -> str:
     if r.get("kind") == "scratch" and not r.get("project") and not path.startswith("/tmp/"):
         return "unregistered scratch outside /tmp (a tool's cache, perhaps); a person must say"
     if m:
-        rc, out = run([os.environ.get("COPIES_ROOM_CLI", "room-cli"), "thread", "show", m.group(1), "--json"], timeout=60)
+        rc, out = run([os.environ.get("COPIES_ROOM_CLI", "room-cli"), "thread", "show", m.group(1), "--json"],
+                      timeout=60, env=room_cli_env())
         try:
             t = json.loads(out)
             t = t.get("thread", t)

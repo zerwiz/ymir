@@ -401,9 +401,15 @@ def follow_audit(path: str, on_findings, on_tick=None, max_ticks: int | None = N
                 break
             lines += 1
             # Cheap key test BEFORE any regex: a record this hound wants carries its key as
-            # `key="ymir-…"` on the line. Everything else is somebody else's audit traffic.
+            # `key="ymir-…"` on the line. Everything else is somebody else's audit traffic —
+            # except the companion records (PATH, EXECVE, PROCTITLE, CWD) of an open group,
+            # which carry no key of their own but share its audit id (P-0164).
             if 'key="ymir-' not in line:
-                continue
+                if not group:
+                    continue
+                _m = MSG.search(line)
+                if not _m or _m.group(2) != group.get("_id"):
+                    continue
             group, emitted = parse_audit_line(line, group)
             if emitted:
                 on_findings(emitted)
@@ -442,7 +448,12 @@ def read_audit_once(path: str) -> list[dict]:
             # before the field regex is the difference between parsing 17,000 lines a minute and
             # parsing the few hundred that matter — the guardian's cost, not its evidence.
             if "ymir-" not in line:
-                continue
+                if not group:
+                    continue
+                # PATH/EXECVE/PROCTITLE/CWD records of the open group carry no key (P-0164).
+                _m = MSG.search(line)
+                if not _m or _m.group(2) != group.get("_id"):
+                    continue
             group, emitted = parse_audit_line(line, group)
             if emitted:
                 findings.extend(emitted)

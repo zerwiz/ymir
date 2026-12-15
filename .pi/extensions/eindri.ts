@@ -17,7 +17,7 @@
 
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 
 
@@ -48,6 +48,30 @@ function resolveRoot(): string {
 
 const ROOT = resolveRoot();
 
+// A LONG-LIVED SESSION FOLLOWS THE PIN (plan 435 item 2; P-0123). `.ymir-root` records the RELEASE the
+// session started on. A flip moves `~/ymir-runtime` to a new release, but this process kept the old path
+// and every `ymir_errand` call ran the old release's doors. When the recorded root is a release on the
+// same shelf the pin names, the door is the pin's, asked at call time. A working tree or a checkout on
+// another shelf stays its own: a person testing a change must not be handed the pinned code.
+function pinForRelease(root: string): string {
+  const pin = process.env.YMIR_RUNTIME_DIR?.trim() || join(homedir(), "ymir-runtime");
+  try {
+    const from = realpathSync(root);
+    const to = realpathSync(pin);
+    const shelf = (p: string) => join(p, "..", "..");
+    if (shelf(from) === shelf(to) && realpathSync(join(to, "..")).endsWith("releases")
+        && existsSync(join(to, "bin"))) return to;
+  } catch {
+    // not a release, or no pin: keep the recorded root
+  }
+  return root;
+}
+
+/** The root a door runs from NOW, asked at every call. */
+export function resolveRootNow(): string {
+  return pinForRelease(ROOT);
+}
+
 // ── WHERE THE ERRAND'S RECORD LIVES (2026-11-20) ─────────────────────────────────────────────
 // An errand's status and meta are the HOME's (`<home>/state/<id>.meta`), never the checkout's:
 // the home is where the helm writes, and a seat that read `<root>/state` answered "NOTHING
@@ -59,7 +83,7 @@ const ROOT = resolveRoot();
 export function resolveHome(): string {
   const fromEnv = process.env.YMIR_HOME?.trim();
   if (fromEnv) return fromEnv;
-  const hodd = run("bash", [join(ROOT, "bin", "vault", "hodd.sh"), "path"]);
+  const hodd = run("bash", [join(resolveRootNow(), "bin", "vault", "hodd.sh"), "path"]);
   const hoard = hodd.rc === 0 ? hodd.out.trim() : "";
   if (hoard) return hoard.replace(/\/hodd$/, "");
   return "";
@@ -203,7 +227,7 @@ export default function eindri(pi: any) {
 
         case "start": {
           if (!args.project) return piOut("start needs `project` (the repo root).");
-          const r = run("bash", [`${ROOT}/bin/agents/einherjar-spawn.sh`, id, String(args.project),
+          const r = run("bash", [`${resolveRootNow()}/bin/agents/einherjar-spawn.sh`, id, String(args.project),
             "--mode", String(args.mode || "direct-PR"),
             ...(args.harness ? ["--harness", String(args.harness)] : []),
             ...(args.model ? ["--model", String(args.model)] : [])]);
@@ -213,18 +237,18 @@ export default function eindri(pi: any) {
 
         case "steer": {
           if (!args.message) return piOut("steer needs `message` (one line).");
-          const r = run("bash", [`${ROOT}/bin/fleet/fleet-tell.sh`, "--steer", "--to", id, "--", String(args.message)]);
+          const r = run("bash", [`${resolveRootNow()}/bin/fleet/fleet-tell.sh`, "--steer", "--to", id, "--", String(args.message)]);
           return piOut(`steered ${id}: rc=${r.rc}\n${brief(r.out)}`);
         }
 
         case "close": {
           const term = String(args.terminal || "done");
-          const c = run("bash", [`${ROOT}/bin/agents/eindri-acclaim.sh`, id, "--terminal", term,
+          const c = run("bash", [`${resolveRootNow()}/bin/agents/eindri-acclaim.sh`, id, "--terminal", term,
             ...(args.note ? ["--line", String(args.note)] : []),
             // the PR is what a done close proves itself by: without it the claim ended rc 3 or rc 5, every time
             ...(term === "done" ? ["--pr", String(args.pr || "auto")] : [])]);
           // and stop the seat, so a closed errand leaves nothing running
-          const x = run("bash", [`${ROOT}/bin/agents/eindri-control.sh`, "exit", id]);
+          const x = run("bash", [`${resolveRootNow()}/bin/agents/eindri-control.sh`, "exit", id]);
           return piOut(`closed ${id} as ${term}\n  claim rc=${c.rc} ${c.out.split("\n").slice(0, 2).join(" · ")}\n` +
               `  seat  rc=${x.rc} ${x.out.split("\n").slice(0, 2).join(" ").trim()}\n` +
               `  a closed errand leaves no running seat and one durable record.`);

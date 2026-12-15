@@ -222,6 +222,14 @@ build() {
     url="$(git -C "$from" remote get-url origin 2>/dev/null)"; [ -n "$url" ] && git -C "$tmp" remote set-url origin "$url"
     git -C "$tmp" checkout -q -B main "$sha" || exit 11
     git -C "$tmp" branch -q --set-upstream-to=origin/main main 2>/dev/null || true
+    # GENERATED REGISTERS ARE BUILT HERE (plan 443): they are ignored by git and never committed by
+    # a PR, so a release is the one place they are materialised for the runtime that reads them.
+    if [ -f "$tmp/bin/gates/registers.sh" ]; then
+      ( cd "$tmp" && bash bin/gates/registers.sh generate ) >> "$log" 2>&1 || exit 20
+    fi
+    if [ -f "$tmp/bin/records/weave-features.sh" ]; then
+      ( cd "$tmp" && bash bin/records/weave-features.sh ) >> "$log" 2>&1 || exit 20
+    fi
     prev="$(readlink -f "$CUR" 2>/dev/null)"
     # the dependency closure — a release whose lock files match the running one borrows its modules as hard links
     for m in . apps/bilskirnir apps/rodd; do
@@ -377,6 +385,13 @@ flip() {
     say "restart	skipped	--no-restart — the services still run the release they started in"
   else
     if restart_services "$d" && [ "${YMIR_RELEASE_RESTART:-on}" != off ]; then "${brk[@]}" key done "$key"; fi
+  fi
+  # THE FLIP'S EXIT LIST (plan 435 item 1): a scheduler loop or a stray process that still names an
+  # older release is restarted when the register owns it, and named (non-zero) when it does not.
+  if [ "${YMIR_RELEASE_SETTLE:-on}" != off ] && [ -x "$d/bin/engine/flip-settle.sh" ]; then
+    say "settle[]: "
+    YMIR_RUNTIME_DIR="$PIN" YMIR_RELEASES="$BASE" bash "$d/bin/engine/flip-settle.sh" \
+      || fail "the flip is red: a process or unit still runs an older release (bin/engine/flip-settle.sh)"
   fi
   # keep KEEP releases besides current and previous; never delete either. This runs AFTER the restart, so the
   # pruner sees an honest picture: a release a *desktop window* still runs from is kept, one only a service held

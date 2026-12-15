@@ -184,21 +184,23 @@ def main() -> int:
             panes = [
                 {"pane_id": a.get("pane_id"), "workspace_id": a.get("workspace_id"),
                  "agent": a.get("agent"), "agent_status": a.get("agent_status"),
-                 "foreground_cwd": a.get("foreground_cwd") or a.get("cwd")}
+                 "cwd": a.get("cwd"), "foreground_cwd": a.get("foreground_cwd") or a.get("cwd")}
                 for a in agents
             ]
         for p in panes:
-            cwd = (p.get("foreground_cwd") or p.get("cwd") or "").rstrip("/")
-            if not cwd:
+            fg = (p.get("foreground_cwd") or "").rstrip("/")
+            cwd = (p.get("cwd") or "").rstrip("/")
+            shown = fg or cwd
+            if not shown:
                 continue
-            if want_cwd and cwd != want_cwd:
+            if want_cwd and want_cwd not in (fg, cwd):
                 continue
             print("\t".join([
                 p.get("pane_id") or "?",
                 p.get("workspace_id") or "",
                 p.get("agent") or "",
                 (p.get("agent_status") or "").lower(),
-                cwd,
+                shown,
             ]))
         return 0
 

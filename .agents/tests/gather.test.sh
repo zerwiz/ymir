@@ -52,6 +52,15 @@ echo called >> "$GATHER_TEST_PRLOG"
 echo "https://example.invalid/pull/1"
 EOF
 printf 'shared line\n' > "$REPO/docs/shared.md"
+# a stand-in generated-register generator: the batch must regenerate and re-read instead of reporting
+# an empty conflict (P-0040 / plan 443).
+mkdir -p "$REPO/bin/gates"
+cat > "$REPO/bin/gates/registers.sh" <<'REGEN'
+#!/usr/bin/env bash
+printf 'merged generated register\n' > bin/README.md
+REGEN
+chmod +x "$REPO/bin/gates/registers.sh"
+printf 'base generated\n' > "$REPO/bin/README.md"
 printf '.yggdrasil/\n' > "$REPO/.gitignore"
 git -C "$REPO" add -A >/dev/null
 git -C "$REPO" commit -qm base
@@ -130,6 +139,18 @@ out="$(bash "$G" --continue "$batch" --no-pr 2>&1)"; rc=$?
 [ -f "$wt/docs/c3.md" ] && ok "the branch after the conflict was merged" || bad "c3 was not merged after the conflict"
 [ "$(grep -c gate-ran "$TMP/gate.log")" = 1 ] && ok "the gates ran once for the resumed batch" || bad "gates ran $(grep -c gate-ran "$TMP/gate.log") times"
 
+# ── a generated-register conflict is regenerated, re-read and committed (P-0040, plan 443) ──
+branch eindri/g1 bin/README.md "g1 generation"
+branch eindri/g2 bin/README.md "g2 generation"
+: > "$TMP/gate.log"
+out="$(bash "$G" g1 g2 --no-pr 2>&1)"; rc=$?
+[ "$rc" = 0 ] && ok "a generated-only conflict is regenerated and the batch completes" || bad "a generated-only conflict failed ($rc): $out"
+case "$out" in *"clean after regeneration"*) ok "the batch says clean after regeneration" ;; *) bad "the batch did not say clean after regeneration: $out" ;; esac
+case "$out" in *"conflict["*|*"files=\'\'"*) bad "a generated-only conflict was reported as a conflict: $out" ;; *) ok "a generated-only conflict is not reported as an empty conflict" ;; esac
+gw="$(ls -dt "$REPO"/.yggdrasil/gather-* 2>/dev/null | head -1)"
+[ -n "$gw" ] && grep -q 'merged generated register' "$gw/bin/README.md" 2>/dev/null && ok "the regenerated register is from the merged tree" || bad "the merged generated register was not regenerated"
+[ "$(grep -c gate-ran "$TMP/gate.log" 2>/dev/null)" = 1 ] && ok "the gates ran once after the regenerated merge" || bad "gates ran $(grep -c gate-ran "$TMP/gate.log" 2>/dev/null) times after regeneration"
+
 # ── a refusing gate stops the batch before any push ─────────────────────────
 printf '#!/usr/bin/env bash\ncat >/dev/null\nexit 1\n' > "$GATE"
 branch eindri/d1 docs/d1.md "d1"
@@ -167,6 +188,53 @@ case "$out" in *"no local branch"*) bad "from the pin, the release was read as t
 out="$(cd "$TMP" && env -u GATHER_REPO bash "$REL/bin/forge/gather.sh" r1 --dry-run 2>&1)"; rc=$?
 [ "$rc" = 1 ] && case "$out" in *"$REL is a release"*GATHER_REPO*) true ;; *) false ;; esac \
   && ok "with no clone to find, the release is refused by name" || bad "no clone: expected a named refusal ($rc): $out"
+
+# ── only the proven head ships, and it is gated once ──
+printf '#!/usr/bin/env bash\ncat >/dev/null\necho gate-ran >> %s/gate.log\n' "$TMP" >"$GATE"
+branch eindri/x1 docs/x1.md "x1"
+: >"$TMP/gate.log"
+out="$(bash "$G" x1 --no-pr 2>&1)"
+batch="$(printf '%s\n' "$out" | sed -n 's/^gather: batch \([^ ]*\) in .*/\1/p')"
+wt="$(grep '^worktree=' "$STATE/gather/$batch.manifest" | cut -d= -f2-)"
+proven="$(git -C "$wt" rev-parse HEAD)"
+bash "$G" --continue "$batch" --no-pr >/dev/null 2>&1
+[ "$(grep -c gate-ran "$TMP/gate.log")" = 1 ] && ok "a head that passed the gates is not gated again" || bad "gated $(grep -c gate-ran "$TMP/gate.log") times"
+git -C "$wt" commit -q --allow-empty -m moved
+before="$(git --git-dir="$ORIGIN" for-each-ref refs/heads | wc -l)"; prs="$(grep -c called "$TMP/pr.log")"
+out="$(GATHER_EXPECT_HEAD="$proven" bash "$G" --continue "$batch" 2>&1)"; rc=$?
+[ "$rc" = 5 ] && ok "a moved head exits 5" || bad "a moved head exited $rc: $out"
+[ "$(git --git-dir="$ORIGIN" for-each-ref refs/heads | wc -l)" = "$before" ] && [ "$(grep -c called "$TMP/pr.log")" = "$prs" ] \
+  && ok "a moved head pushes nothing and opens no PR" || bad "a moved head shipped"
+
+# ── a repository with no forge scripts: the house's doors act on IT, never on the house ──
+HOUSE_DIR="$TMP/house"; OTHER="$TMP/other"
+mkdir -p "$HOUSE_DIR/bin/forge"
+for f in gather.sh yggdrasil.sh warden-lib.sh github-reach-lib.sh release-clone-lib.sh forge-lib.sh pr-open.sh pr-patterns.sh pr-body.sh maker-names.py; do
+  cp "$ROOT/bin/forge/$f" "$HOUSE_DIR/bin/forge/"
+done
+git init -q -b main "$HOUSE_DIR"; git -C "$HOUSE_DIR" remote add origin "$TMP/house-origin.git"
+git init -q --bare -b main "$TMP/other-origin.git"; git init -q -b main "$OTHER"
+git -C "$OTHER" remote add origin "$TMP/other-origin.git"
+git -C "$OTHER" config user.email t@t; git -C "$OTHER" config user.name t
+printf '.yggdrasil/\n' >"$OTHER/.gitignore"; git -C "$OTHER" add .gitignore; git -C "$OTHER" commit -qm base; git -C "$OTHER" push -q origin main
+git -C "$OTHER" checkout -q -b eindri/o1; echo o >"$OTHER/o.txt"; git -C "$OTHER" add o.txt; git -C "$OTHER" commit -qm o1; git -C "$OTHER" checkout -q main
+cat >"$TMP/shim/gh" <<P
+#!/usr/bin/env bash
+case "\$1 \$2" in
+  "api user") echo scratch-login ;;
+  "pr create") echo "\$(git rev-parse --show-toplevel)|\$(git branch --show-current)|\$(git remote get-url origin)" >"$TMP/created"
+    while [ \$# -gt 0 ]; do [ "\$1" = --body-file ] && cp "\$2" "$TMP/body"; shift; done
+    echo https://github.com/o/r/pull/7 ;;
+  "pr view") cat "$TMP/body" ;;
+  *) exit 1 ;;
+esac
+P
+out="$(GATHER_REPO="$OTHER" bash "$HOUSE_DIR/bin/forge/gather.sh" o1 2>&1)"; rc=$?
+[ "$rc" = 0 ] && ok "a repository with no forge scripts gathers and opens its PR" || bad "foreign repository ($rc): $out"
+IFS='|' read -r at on_branch origin <"$TMP/created"
+case "$at" in "$OTHER"/.yggdrasil/gather-*) ok "the PR is opened from the gathered checkout" ;; *) bad "the PR was opened from $at" ;; esac
+case "$on_branch" in yggdrasil/gather-*) ok "on the batch branch" ;; *) bad "on branch $on_branch" ;; esac
+[ "$origin" = "$TMP/other-origin.git" ] && ok "in the gathered repository, not the house" || bad "origin was $origin"
 
 printf '\n%s\n' "----------------------------------------"
 if [ "$fail" = 0 ]; then printf 'gather.test.sh: all passed\n'; else printf 'gather.test.sh: FAILED\n' >&2; fi

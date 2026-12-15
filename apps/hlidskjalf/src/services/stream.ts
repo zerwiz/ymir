@@ -1,4 +1,5 @@
 import { isDesktopSeat } from './api';
+import { restingBatch } from './rest';
 import { useYmir } from '../state/store';
 import type { StreamEvent } from '../types';
 
@@ -18,14 +19,16 @@ export function startStream(): () => void {
     const base = (import.meta.env.VITE_API_URL as string | undefined) ?? '';
     // EventSource cannot set headers, so the desktop marker rides the query.
     const source = new EventSource(`${base}/api/stream${isDesktopSeat() ? '?surface=desktop' : ''}`);
+    // A burst of runes is one render, not one each: delivered together, on the window's own pace.
+    const batch = restingBatch<StreamEvent>((events) => events.forEach((ev) => useYmir.getState().pushStream(ev)));
     source.onmessage = (e) => {
       try {
-        useYmir.getState().pushStream(JSON.parse(e.data) as StreamEvent);
+        batch.add(JSON.parse(e.data) as StreamEvent);
       } catch {
         /* ignore malformed frame */
       }
     };
-    close = () => source.close();
+    close = () => { source.close(); batch.stop(); };
   }
 
   return () => {

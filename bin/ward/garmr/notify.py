@@ -162,7 +162,7 @@ def send(severity: str, line: str, rune: str = "", cfg: dict | None = None) -> d
         state.setdefault("sent", []).append(time.time())
         _save_state(state)
         return {"sent": True, "id": data.get("id"), "channel": "gotify", "priority": PRIORITY.get(severity, 4)}
-    except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, ValueError) as err:
+    except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, ValueError, OSError) as err:
         return {"sent": False, "reason": f"gotify refused: {err}"}
 
 
@@ -199,7 +199,7 @@ def send_ntfy(severity: str, line: str, rune: str, cfg: dict) -> dict:
         _save_state(state)
         return {"sent": True, "id": data.get("id"), "channel": "ntfy",
                 "priority": NTFY_PRIORITY.get(severity, 3)}
-    except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, ValueError) as err:
+    except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, ValueError, OSError) as err:
         return {"sent": False, "reason": f"ntfy refused: {err}"}
 
 

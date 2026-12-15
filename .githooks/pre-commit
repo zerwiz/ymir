@@ -50,9 +50,9 @@ weave_woven_files() {
     now="$(wov_hash "$f")"
     was="$(printf '%s' "$pre" | awk -v k="$f" 'index($0, k "=") == 1 { print substr($0, length(k) + 2); exit }')"
     [ "$now" = "$was" ] && continue
-    # A woven file that left git (plan 243: FEATURES.md, bin/README.md … are built, not tracked) is
-    # written and NOT staged — `git add` of an ignored path fails and used to abort every commit
-    # that touched the feature catalogue (found 2026-11-11, plan 250).
+    # A woven file that left git (plan 243, plan 443: every generated register is built at release,
+    # not tracked) is written and NOT staged — `git add` of an ignored path fails and used to abort
+    # every commit that touched the feature catalogue (found 2026-11-11, plan 250).
     git -C "$root" check-ignore -q -- "$f" && continue
     git -C "$root" add -- "$f" || exit 1
     printf 'weave: wove and staged %s (a woven file — the only kind a hook may write)\n' "$f"
@@ -60,6 +60,11 @@ weave_woven_files() {
   return 0
 }
 weave_woven_files
+
+# ── 1b. generated registers are built at release, never staged in a PR (plan 443) ──────────────
+# The weave above writes registers where they are read; since they left git (plan 443) it never
+# stages them. This guard catches a force-added or hand-staged generated file and unstages it.
+[ ! -x "$root/.githooks/generated-guard.sh" ] || "$root/.githooks/generated-guard.sh" --staged || exit 1
 
 # ── 2. the staged wards — one refusal each, named ─────────────────────────────────────────────
 G="$root/bin/gates/guards"

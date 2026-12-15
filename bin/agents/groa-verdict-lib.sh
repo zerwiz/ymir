@@ -29,15 +29,18 @@ groa_accepted() {  # <file> → surface names, comments and blanks dropped
   sed -e 's/#.*//' -e 's/[[:space:]]//g' "$1" | grep -v '^$' || true
 }
 
-groa_verdict() {  # <owed-lines> <stopped-steps> <accepted-names> → closing line; rc 0 whole, 4 not whole
-  local owed="${1-}" stopped="${2-}" accepted="${3-}" s r failing="" held="" cmds=""
+groa_verdict() {  # <owed-lines> <stopped-steps> <accepted-names> [failed-mends] → closing line; rc 0 did its work, 4 failed
+  # Plan 444 (P-0147): Gróa's exit code is what Gróa DID. A night that mended what it could and
+  # REPORTS the rest (an ask/never surface, a package need) did its job and exits 0; only a failed
+  # mend or a stopped step is a non-zero night. The owed rows are still named in full.
+  local owed="${1-}" stopped="${2-}" accepted="${3-}" failed="${4-}" s r failing="" held="" cmds="" reported=""
   while read -r s r; do
     [ -n "$s" ] || continue
     if printf '%s\n' "$accepted" | grep -qxF "$s"; then
       held="${held:+$held, }$s"
       continue
     fi
-    failing="${failing:+$failing, }$s ($r)"
+    reported="${reported:+$reported, }$s ($r)"
     case "$r" in
       never) cmds="${cmds}  $s: report only — read its row in bin/agents/eir-doctor.sh check\n" ;;
       *)     cmds="${cmds}  $s: bin/agents/eir-doctor.sh fix $s\n" ;;
@@ -45,14 +48,28 @@ groa_verdict() {  # <owed-lines> <stopped-steps> <accepted-names> → closing li
   done <<EOF
 $owed
 EOF
+  for s in $failed; do
+    [ -n "$s" ] || continue
+    failing="${failing:+$failing, }$s"
+    cmds="${cmds}  $s: bin/agents/eir-doctor.sh fix $s\n"
+  done
   stopped="$(printf '%s' "$stopped" | sed 's/^ *//; s/ *$//; s/  */, /g')"
   if [ -z "$failing" ] && [ -z "$stopped" ]; then
+    if [ -n "$reported" ] || [ -n "$held" ]; then
+      printf 'groa-update: done — every mend ran; reported:'
+      [ -n "$reported" ] && printf ' owed: %s;' "$reported"
+      [ -n "$held" ] && printf ' accepted as owed: %s;' "$held"
+      printf '\n'
+      [ -n "$cmds" ] && printf 'groa-update: the exact commands —\n%b' "$cmds"
+      return 0
+    fi
     printf 'groa-update: whole — every surface answers%s\n' "${held:+ (accepted as owed: $held)}"
     return 0
   fi
   printf 'groa-update: NOT whole —'
-  [ -n "$failing" ] && printf ' owed: %s;' "$failing"
+  [ -n "$failing" ] && printf ' failed mends: %s;' "$failing"
   [ -n "$stopped" ] && printf ' steps stopped at their limit: %s;' "$stopped"
+  [ -n "$reported" ] && printf ' owed reported: %s;' "$reported"
   [ -n "$held" ] && printf ' accepted as owed: %s;' "$held"
   printf '\n'
   [ -n "$cmds" ] && printf 'groa-update: the exact commands —\n%b' "$cmds"

@@ -14,6 +14,8 @@ Measured on the fallback's CPU, Kokoro took 2.7 to 3.8 s to its first sound and 
 Env, else ~/.config/ymir/voice.env: YMIR_VOICE_PIPER_PORT (default 22491) · YMIR_VOICE_PIPER_MODEL (a .onnx voice
 with its .json beside it; no default, unset is refused). Run it with a python that has piper-tts.
 """
+from __future__ import annotations
+
 # --help is answered before anything runs (bin/gates/help-line.py)
 if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
     print('piper-serve.py — card: id: piper-serve does: serve the fast CPU mouth (Piper) on a loopback port in the shape the voice engine asks for when: CPU voice too slo…')

@@ -24,6 +24,12 @@
 # roles: the fleet roles the unit belongs on (heart forge dev hand), or `all`. A seat whose role
 # is not resolved owes everything (a clean install owes before it knows).
 #
+# capabilities: optional hardware/software this seat must have for the unit to be enabled (plan 444),
+# e.g. `[gpu]` or `[voice]` (a meeting ear / voice engine). The list is the seat's own
+# `config/machines/<host>/capabilities.yaml`, `capabilities` in its fleet registry row, plus `gpu`
+# and `ear`/`voice` derived from that row. A seat that lacks a capability never seats the unit and
+# turns off an old copy; an unresolved seat owes everything, as with roles.
+#
 # budget: { memory_mb: <MB>, idle_cpu_pct: <% of one core> } — what the unit may hold and burn at rest
 # (plan 409 §4.3). The box watch's memory ledger rings `budget` when the unit holds more for 15 minutes,
 # and `idle-burn` past its idle_cpu_pct. A unit with no line is reported as "no budget", never guessed
@@ -418,12 +424,21 @@ units:
   # the two below ran unregistered, so `runtimepin` was owed every night (2026-12-14). Each keeps its own writer:
   # the home's one writer on the heart (tools/mill/systemd/home-door.service) and the voice gate (bin/voice/voice-door.sh)
   - { name: home-door,         mode: adopt, kind: service, roles: all }
-  - { name: ymir-voice-gate,   mode: adopt, kind: service, roles: all, restart: false }
+  - { name: ymir-voice-gate,   mode: adopt, kind: service, roles: all, restart: false, capabilities: [voice] }
   - { name: smidja,            mode: adopt, kind: service, roles: [heart, dev] }
-  - { name: snotra-detect,     mode: adopt, kind: service, roles: all, restart: false }
-  - { name: snotra-ear,        mode: adopt, kind: service, roles: all, restart: false }
+  - { name: snotra-detect,     mode: adopt, kind: service, roles: all, restart: false, capabilities: [voice] }
+  - { name: snotra-ear,        mode: adopt, kind: service, roles: all, restart: false, capabilities: [voice] }
   # Gróa's agent names the WORKING tree on purpose: it is the checkout she fast-forwards
   - { name: groa-agent,        mode: adopt, kind: service, roles: all, restart: false, keep: [YMIR_REPO] }
   # Eir's night pass, written by bin/agents/groa-agent/seat.sh and fired by Gróa's unit (OnSuccess/OnFailure).
   # Unregistered, `runtimepin` read it as a stray and Gróa exited 4 every night (plan 369 item 6).
   - { name: eir-night,         mode: adopt, kind: service, roles: all, restart: false }
+  # THE UNREGISTERED THREE (plan 435; P-0151). These were installed by their own writers and named on no
+  # row, so `units.sh check` reported a stray that no writer could mend. The register is the list of what
+  # is installed; an adopted unit is moved onto the pin by `write`, never rendered here.
+  # Gimlé's sign-in door, written by the board app's setup.
+  - { name: gimle-oidc,        mode: adopt, kind: service, roles: all, restart: false }
+  # the whiteboard's proof viewer, written by the whiteboard app's setup.
+  - { name: whiteboard-proof,  mode: adopt, kind: service, roles: [dev, hand], restart: false }
+  # the heart's self-update loop, written by bin/engine/update-loop.sh install (service + timer).
+  - { name: ymir-update-loop,  mode: adopt, kind: timer, roles: [heart], restart: false }

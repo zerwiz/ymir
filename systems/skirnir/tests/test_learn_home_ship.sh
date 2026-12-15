@@ -40,6 +40,8 @@ remote="$T/remote.git"; home="$T/home"
 git init -q --bare "$remote"
 mkdir -p "$home/hodd/docs"
 git -C "$home" init -q -b main
+# This fixture commits directly to its throwaway home; the home write guard is proved in bin/vault/tests/.
+mkdir -p "$T/nohooks"; git -C "$home" config core.hooksPath "$T/nohooks"
 git -C "$home" config user.email "test@example.org"
 git -C "$home" config user.name "the test"
 git -C "$home" remote add origin "$remote"

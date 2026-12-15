@@ -18,6 +18,7 @@
 # on any FAIL. A machine without python3 is a clean skip (RULES/25).
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+unset BROKK_ROOT_OVERRIDE BROKK_STATE_OVERRIDE BROKK_CONFIG_OVERRIDE BROKK_DATA_OVERRIDE BROKK_HOME
 fail=0
 ok()   { printf 'ok   %s\n' "$1"; }
 bad()  { printf 'FAIL %s\n' "$1"; fail=$((fail+1)); }
@@ -112,9 +113,14 @@ case "\$1" in
 esac
 exit 0
 EOF
-  chmod +x "$TMP/bin/tmux"
+  # The seat road checks that the harness exists before it opens a pane; CI has no opencode on PATH.
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$TMP/bin/opencode"
+  chmod +x "$TMP/bin/tmux" "$TMP/bin/opencode"
+  # A unique request per run keeps the derived worktree branch from colliding on a repeated local run.
+  req="write OK to a file and stop, then report done to the coordinator [run $$]"
   (cd "$ROOT" && PATH="$TMP/bin:$PATH" YMIR_HERDR_PANES=0 YMIR_GOVERNOR=off BROKK_STATE_OVERRIDE="$TMP/state" \
-     timeout 90 bin/agents/eindri-start.sh "write OK to a file and stop, then report done to the coordinator" \
+     GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=.githooks \
+     timeout 90 bin/agents/eindri-start.sh "$req" \
      --role huginn --kind opencode --model "$MODEL" >/dev/null 2>&1)
   if [ -s "$TMP/tmux-window" ]; then
     win="$(cat "$TMP/tmux-window")"

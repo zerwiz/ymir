@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { desktopHeaders } from '../services/api';
 import { Worktrees } from './Worktrees';
+import { restingInterval } from '../services/rest';
 
 type WT = { id: string; branch: string; path: string; head: string; agent: string; stale: boolean; reason: string };
 type Kit = { seated: boolean; reporting: boolean; version?: string; current?: string; behind?: boolean; guards?: string; update?: string } | null;
@@ -62,8 +63,8 @@ export function Projects() {
       .then((d: Doc) => { if (live) { got.current = true; setDoc(d); setErr(d.error ?? ''); } })
       .catch((e) => { if (live && !got.current) setErr(String(e)); });
     load();
-    const t = setInterval(load, 60_000);
-    return () => { live = false; clearInterval(t); };
+    const stop = restingInterval(load, 60_000);
+    return () => { live = false; stop(); };
   }, [fleet]);
 
   const all = doc?.projects ?? [];

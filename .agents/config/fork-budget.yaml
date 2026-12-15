@@ -1,0 +1,43 @@
+# Fork budget — plan 448. A tool reads a list once; forks must not grow with N.
+# Each row has a fixture that builds N items under {root}, and the run command over it.
+# bin/gates/forkcount.sh runs the tool at N and 10N under strace -f and fails when the
+# process count grows beyond slack or the 10N run exceeds budget.
+# See bin/gates/tests/test_fork_budget.sh and bin/gates/checks.d/9367-fork-budget.sh.
+version: 1
+tools:
+  capabilities:
+    fixture: "bash bin/gates/tests/forkcount/fixtures/capabilities.sh {root} {n}"
+    run: "bash bin/gates/capabilities.sh --root {root} write"
+    n: 4
+    budget: 80
+    slack: 8
+  secret-guard:
+    fixture: "bash bin/gates/tests/forkcount/fixtures/secret_guard.sh {root} {n}"
+    run: "bash bin/gates/guards/secret-guard.sh --repo {root} --all"
+    n: 5
+    budget: 80
+    slack: 8
+  config-scan:
+    fixture: "bash bin/gates/tests/forkcount/fixtures/config_scan.sh {root} {n}"
+    run: "python3 .agents/skills/galdr-ymirsystem/scripts/config-scan.py {root}"
+    n: 5
+    budget: 60
+    slack: 5
+  skill-index-scan:
+    fixture: "bash bin/gates/tests/forkcount/fixtures/skill_index_scan.sh {root} {n}"
+    run: "python3 .agents/skills/galdr-ymirsystem/scripts/skill-index-scan.py {root}"
+    n: 5
+    budget: 60
+    slack: 5
+  claim-list:
+    fixture: "bash bin/gates/tests/forkcount/fixtures/claim_list.sh {root} {n}"
+    run: "env YMIR_HOME={root}/home CLAIM_NO_SYNC=1 bash bin/agents/claim.sh list --all"
+    n: 4
+    budget: 80
+    slack: 8
+  home-door-begin:
+    fixture: "python3 bin/gates/tests/forkcount/fixtures/homedoor.py {root} {n}"
+    run: "python3 bin/gates/tests/forkcount/homedoor_probe.py {root}"
+    n: 4
+    budget: 120
+    slack: 8

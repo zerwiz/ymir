@@ -149,11 +149,19 @@ if [ "$MODE" = install ] || [ "$MODE" = check ] || [ "$MODE" = render ]; then
   NAME="$(bash "$0" "$HOST" 2>/dev/null)" || { printf 'error: %s has no seat identity\n' "$HOST" >&2; exit 1; }
   ROLE="$(python3 -c "import yaml,sys;d=yaml.safe_load(open('$ROSTER'));print(d['seats']['$HOST'].get('role',''))" 2>/dev/null)"
   STATUS="$(python3 -c "import yaml;d=yaml.safe_load(open('$ROSTER'));print(d['seats']['$HOST'].get('status','proposed'))" 2>/dev/null)"
-  # A SEAT'S FILES NEVER NAME A WORKER'S WORKTREE (P-0139): run from one, the role file is the pin's, so a later
-  # session on this seat does not load a branch's text.
-  SEAT_ROOT="$ROOT"
-  case "$ROOT" in */.yggdrasil/*)
-    [ ! -d "${YMIR_RUNTIME_DIR:-$HOME/ymir-runtime}/.agents/agents" ] || SEAT_ROOT="${YMIR_RUNTIME_DIR:-$HOME/ymir-runtime}" ;;
+  # A SEAT'S FILES NEVER NAME A WORKER'S WORKTREE (P-0139): run from one, the role file and core are the
+  # pin's, and a worktree with no pin is REFUSED rather than rendered with a branch's own text.
+  SEAT_ROOT="$ROOT"; _in_wt=0
+  case "$ROOT" in
+    */.yggdrasil/*)
+      _in_wt=1
+      _pin="${YMIR_RUNTIME_DIR:-$HOME/ymir-runtime}"
+      if [ -d "$_pin/.agents/agents" ]; then
+        SEAT_ROOT="$_pin"
+      else
+        printf 'error: seat-identity refuses to render seat files from a worker worktree (%s): the pin %s has no .agents/agents\nhelp: run it from the pin, or set YMIR_RUNTIME_DIR to a built pin\n' "$ROOT" "$_pin" >&2
+        exit 3
+      fi ;;
   esac
   RF="$SEAT_ROOT/.agents/agents/$(role_file "$NAME" "$HOST")"
   # A role file that does not exist is said out loud, never rendered as if it were read.
@@ -175,6 +183,10 @@ if [ "$MODE" = install ] || [ "$MODE" = check ] || [ "$MODE" = render ]; then
       #                   bin/seat/harness-extensions-install.sh), so the core loads once in every directory.
       PIN_CORE="${YMIR_PIN_CORE:-$HOME/ymir-runtime/AGENTS.md}"
       [ -r "$PIN_CORE" ] || PIN_CORE="$SEAT_ROOT/AGENTS.md"
+      if [ "$_in_wt" = 1 ] && [ ! -r "$PIN_CORE" ]; then
+        printf 'error: seat-identity refuses to render the core from a worker worktree: the pin %s has no AGENTS.md\n' "$SEAT_ROOT" >&2
+        exit 3
+      fi
       CORE_DIR="$(dirname "$PIN_CORE")"
       CLAUDE_RENDER="$HOME/.pi/agent/CLAUDE.seat.md"
       # THE REGISTER (plan 330): written only where the home holds config/voice.yaml, with its reason.

@@ -80,7 +80,7 @@ platform[90]{subsystem,norse,role}:
   "The news well","Hvergelmir","the news service (zerwiz/hvergelmir): many streams, one well (plan 374 D1)"
   "Every app in its own home","Élivágar","the rivers that flow from the one spring: each app installs, updates and rolls back from its own repository (bin/apps/apps.sh, config/app-repos.yaml) (plan 374 D1)"
   "The voice window","Rödd","the voice, as an app: the window, the desk shell, the voice in and out (zerwiz/rodd; bin/voice/; kokoro, whisper, the desk wards)"
-  "The one who answers in Rödd","Nanna","the assistant inside Rödd, a she, and never Skírnir"
+  "The one who answers in Rödd","Vár","the assistant inside Rödd, a she, and never Skírnir"
   "Rödd's voice","Vár","the name the spoken voice answers to (YMIR_VOICE_NAME), after the goddess who hears every vow spoken"
   "The assistant","Skírnir","answers people while the operator is away, takes a message, and says honestly when it does not know (systems/skirnir)"
   "The design smithy","Hnoss","prototypes, pages, dashboards, decks, images and motion, made on the operator's own machine (the hnoss MCP; MCP ymir_studio)"

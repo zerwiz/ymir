@@ -28,7 +28,7 @@ from __future__ import annotations
 
 # --help is answered before anything runs (bin/gates/help-line.py)
 if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
-    print('apps.py — one door over every app: list · install · update · check · rollback · remove.')
+    print('apps.py — one door over every app: list · install · update · check · preflight · apparmor · rollback · remove.')
     raise SystemExit(0)
 import json
 import os
@@ -38,6 +38,7 @@ import subprocess
 import sys
 import tarfile
 import io
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -253,6 +254,16 @@ def seat_role() -> str:
 _ROADS_ROLE: dict[str, str] = {}
 
 
+def seat_has_desk() -> bool:
+    """True when this seat has a desk/window (the dev role); heart, forge and hand have none.
+    An unknown role stays strict so CI and a fresh checkout keep the window checks."""
+    raw = os.environ.get("YMIR_DESK_ROLE") or os.environ.get("YMIR_ROLE") or seat_role()
+    roles = {r.strip() for r in (raw or "").split(",") if r.strip()}
+    if not roles:
+        return True
+    return "dev" in roles
+
+
 def default_here(app: dict) -> bool:
     """`install_default:` is `true` (every seat), or a list of roles (`heart, dev`): the roles that carried the app
     while it lived in the tree. A sweep installs a missing app only where it is a default."""
@@ -332,6 +343,11 @@ def update(app: dict, check: bool = False, sweeping: bool = False) -> dict:
     if checked.returncode != 0:
         return {"app": app["id"], "state": "red", "detail": f"{sha} built but its --check is red — not flipped: "
                 f"{(checked.stderr or checked.stdout).strip()[-300:]}"}
+    pf = preflight(app, release=release)
+    if pf["state"] != "ok":
+        return {"app": app["id"], "state": "red",
+                "detail": f"{sha} built but preflight refused ({pf['refusal']}): {pf['detail']} — not flipped; "
+                f"current stays {current_sha(home) or 'none'}"}
     if in_call():
         (home / "pending-flip").write_text(sha + "\n")
         return {"app": app["id"], "state": "built, waiting", "detail": f"{sha} is ready; the desk is in a call, so the "
@@ -362,26 +378,293 @@ def activate(app: dict, home: Path) -> str:
     return "activated" if out.returncode == 0 else f"activate.sh failed: {(out.stderr or out.stdout).strip()[-160:]}"
 
 
+def pin_paths() -> tuple[Path, Path]:
+    """(the directory that holds the pin's releases/, the path a person invokes)."""
+    pin = Path(os.environ.get("YMIR_RUNTIME_DIR") or Path.home() / "ymir-runtime")
+    real = pin.resolve() if pin.exists() else pin
+    if real.parent.name == "releases":
+        root = real.parent.parent
+    elif pin.parent.name == "releases":
+        root = pin.parent.parent
+    else:
+        data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+        root = data / "ymir"
+    return root, pin
+
+
+def bwrap_bin() -> str:
+    return os.environ.get("YMIR_BWRAP_BIN") or shutil.which("bwrap") or "/usr/bin/bwrap"
+
+
+def userns_restricted() -> bool:
+    knob = Path(os.environ.get("YMIR_USERNS_KNOB") or "/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
+    try:
+        return knob.read_text().strip() == "1"
+    except OSError:
+        return False
+
+
+def apparmor_seat() -> Path:
+    return Path(os.environ.get("YMIR_APPARMOR_DIR") or "/etc/apparmor.d") / "ymir-apps"
+
+
+def apparmor_config_path() -> Path:
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "ymir" / "apparmor-ymir-apps"
+
+
+def _apparmor_template() -> str:
+    shipped = ROOT / "config" / "apparmor" / "ymir-apps"
+    if shipped.is_file():
+        return shipped.read_text()
+    return (
+        "abi <abi/4.0>,\ninclude <tunables/global>\n\n"
+        "profile ymir-apps-electron-apps @APPS_HOME@/*/releases/*/{,**/}node_modules/electron/dist/electron "
+        "flags=(unconfined) {\n  userns,\n}\n\n"
+        "profile ymir-apps-electron-pin @PIN_ROOT@/releases/*/{,**/}node_modules/electron/dist/electron "
+        "flags=(unconfined) {\n  userns,\n}\n\n"
+        "profile ymir-apps-electron-pin-link @PIN_LINK@/{,**/}node_modules/electron/dist/electron "
+        "flags=(unconfined) {\n  userns,\n}\n\n"
+        "profile ymir-apps-bwrap @BWRAP@ flags=(unconfined) {\n  userns,\n}\n")
+
+
+def apparmor_text() -> str:
+    pin_root, pin_link = pin_paths()
+    return (_apparmor_template()
+            .replace("@APPS_HOME@", str(apps_home()).rstrip("/"))
+            .replace("@PIN_ROOT@", str(pin_root).rstrip("/"))
+            .replace("@PIN_LINK@", str(pin_link).rstrip("/"))
+            .replace("@BWRAP@", str(bwrap_bin())))
+
+
+def render_apparmor_profile() -> Path:
+    out = apparmor_config_path()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(apparmor_text())
+    return out
+
+
+def apparmor_problems(seat: Path | None = None) -> list[str]:
+    """Why the seated profile does not cover Electron and bwrap, or [] when it does."""
+    seat = seat or apparmor_seat()
+    if not seat.is_file():
+        return [f"{seat} is absent"]
+    text = seat.read_text(errors="replace")
+    pin_root, pin_link = pin_paths()
+    problems = []
+    if "userns," not in text:
+        problems.append("no userns rule")
+    for label, root in (("the apps home", apps_home()), ("the pin releases", pin_root),
+                        ("the pin link", pin_link), ("bwrap", bwrap_bin())):
+        if str(root).rstrip("/") not in text:
+            problems.append(f"does not cover {label} ({root})")
+    return problems
+
+
+def apparmor_status(check_only: bool = False) -> dict:
+    seat = apparmor_seat()
+    if not seat_has_desk():
+        return {"app": "ymir-apps", "state": "skip", "refusal": "",
+                "detail": "no desk/window on this seat — the window AppArmor profile is not owed"}
+    if not userns_restricted():
+        return {"app": "ymir-apps", "state": "skip", "refusal": "",
+                "detail": "user namespaces are not restricted here — no profile needed"}
+    out = apparmor_config_path()
+    if not check_only:
+        render_apparmor_profile()
+    problems = apparmor_problems(seat)
+    render = "" if out.is_file() else "bin/apps/apps.sh apparmor && "
+    step = f"{render}sudo cp {out} {seat} && sudo apparmor_parser -r {seat}"
+    if not problems:
+        return {"app": "ymir-apps", "state": "ok", "refusal": "",
+                "detail": f"seated at {seat}; covers Electron and bwrap"}
+    return {"app": "ymir-apps", "state": "red", "refusal": "AppArmor", "command": step,
+            "detail": "; ".join(problems) + f" — once: {step}"}
+
+
 def sandbox_step(app: dict) -> str:
     """The one root step an Electron window needs where the system refuses it a user namespace (Ubuntu), or "".
-    One AppArmor profile covers every installed app and every release; the file is rendered here, a person installs it."""
-    knob = Path(os.environ.get("YMIR_USERNS_KNOB") or "/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
-    seat = Path(os.environ.get("YMIR_APPARMOR_DIR") or "/etc/apparmor.d") / "ymir-apps"
-    try:
-        refused = knob.read_text().strip() == "1"
-    except OSError:
+    One AppArmor profile covers every installed app, the pin and bwrap; the file is rendered here, a person installs it."""
+    if app.get("kind") != "electron" or not userns_restricted() or not seat_has_desk():
         return ""
-    if app.get("kind") != "electron" or not refused or seat.is_file():
+    out = render_apparmor_profile()
+    seat = apparmor_seat()
+    if not apparmor_problems(seat):
         return ""
-    conf = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "ymir"
-    conf.mkdir(parents=True, exist_ok=True)
-    out = conf / "apparmor-ymir-apps"
-    out.write_text(
-        "# Electron's sandbox needs a user namespace. This grants that one thing to the installed apps' own Electron.\n"
-        "abi <abi/4.0>,\ninclude <tunables/global>\n\n"
-        f"profile ymir-apps {apps_home()}/*/releases/*/{{,**/}}node_modules/electron/dist/electron flags=(unconfined) {{\n"
-        "  userns,\n}\n")
     return f"its window cannot start until, once: sudo cp {out} {seat} && sudo apparmor_parser -r {seat}"
+
+
+def find_electron_bin(release: Path) -> Path | None:
+    names = ("electron", "electron.exe")
+    candidates = [release / "node_modules" / "electron" / "dist" / n for n in names]
+    candidates += [release / "electron" / "dist" / n for n in names]
+    for pattern in ("node_modules/*/node_modules/electron/dist/electron",
+                    "node_modules/@*/*/node_modules/electron/dist/electron"):
+        candidates += list(release.glob(pattern))
+    for c in candidates:
+        if c.is_file() and os.access(c, os.X_OK):
+            return c
+    return None
+
+
+def find_house_electron_bin() -> Path | None:
+    """The house Electron (scripts/electron.sh / electron-lib.sh): the pin's runtime an app in its own
+    home opens through, never bundled node_modules/electron. An explicit YMIR_RUNTIME_DIR is honored
+    alone, so a fixture without a runtime is not rescued by the operator's real pin."""
+    configured = os.environ.get("YMIR_RUNTIME_DIR")
+    roots = [Path(configured).expanduser()] if configured else [Path.home() / "ymir-runtime"]
+    if not configured:
+        _, pin = pin_paths()
+        if pin not in roots:
+            roots.append(pin)
+    for base in roots:
+        candidates = [base]
+        try:
+            candidates.append(base.resolve())
+        except OSError:
+            pass
+        for root in candidates:
+            for sub in ("node_modules/electron/dist", "electron/dist"):
+                for exe in ("electron", "electron.exe"):
+                    c = root / sub / exe
+                    if c.is_file() and os.access(c, os.X_OK):
+                        return c
+            current = root / "current"
+            if current.is_symlink():
+                try:
+                    real = current.resolve()
+                except OSError:
+                    real = None
+                if real:
+                    for sub in ("node_modules/electron/dist", "electron/dist"):
+                        for exe in ("electron", "electron.exe"):
+                            c = real / sub / exe
+                            if c.is_file() and os.access(c, os.X_OK):
+                                return c
+    return None
+
+
+def _throwaway_env(app: dict, release: Path) -> tuple[Path, dict]:
+    tmp = Path(tempfile.mkdtemp(prefix="ymir-preflight-"))
+    env = os.environ.copy()
+    real_config = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config")) / app["home"]
+    for var, sub in (("HOME", "home"), ("XDG_CONFIG_HOME", "config"), ("XDG_CACHE_HOME", "cache"),
+                     ("XDG_DATA_HOME", "data"), ("XDG_STATE_HOME", "state")):
+        p = tmp / sub
+        p.mkdir(parents=True, exist_ok=True)
+        env[var] = str(p)
+    state = Path(env["XDG_STATE_HOME"]) / app["home"]
+    config = Path(env["XDG_CONFIG_HOME"]) / app["home"]
+    state.mkdir(parents=True, exist_ok=True)
+    config.mkdir(parents=True, exist_ok=True)
+    # An app's own --check may need the secrets its real config carries (hvergelmir's DNA tokens in
+    # .env): carry that config into the throwaway profile (mode-preserving, removed with the temp dir),
+    # never point the check at the real directory it could write to.
+    if real_config.is_dir():
+        try:
+            for dirpath, _dirnames, filenames in os.walk(real_config):
+                rel = Path(dirpath).relative_to(real_config)
+                (config / rel).mkdir(parents=True, exist_ok=True)
+                for name in filenames:
+                    src = Path(dirpath) / name
+                    if src.is_file() and not src.is_symlink():
+                        dst = config / rel / name
+                        shutil.copy2(src, dst)
+                        try:
+                            os.chmod(dst, os.stat(src).st_mode & 0o777)
+                        except OSError:
+                            pass
+        except OSError:
+            pass
+    env.update({"YMIR_APP_NAME": app["home"], "YMIR_APP_RELEASE": str(release),
+                "YMIR_APP_STATE_DIR": str(state), "YMIR_APP_CONFIG_DIR": str(config),
+                "YMIR_APPS_HOME": str(apps_home()), "YMIR_APP_PREFLIGHT": "1"})
+    pin = Path(env.get("YMIR_RUNTIME_DIR") or Path(env["HOME"]) / "ymir-runtime")
+    env.setdefault("YMIR_RUNTIME_DIR", str(pin if (pin / "bin").is_dir() else ROOT))
+    return tmp, env
+
+
+def classify_refusal(output: str) -> str:
+    low = (output or "").lower()
+    if "apparmor" in low:
+        return "AppArmor"
+    if any(k in low for k in ("gpu", "gles", "egl", "mesa", "opengl", "vulkan", "dri3")):
+        return "GPU flags"
+    if any(k in low for k in ("user namespace", "userns", "uid map", "unshare", "sandbox", "bwrap")):
+        return "userns"
+    if any(k in low for k in ("download", "electron-v", "install-electron", "runtime")):
+        return "runtime download"
+    return "launch"
+
+
+def _probe(argv: list[str], env: dict, timeout: int = 30) -> tuple[int, str]:
+    try:
+        done = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=timeout)
+        return done.returncode, ((done.stderr or "") + (done.stdout or ""))
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return 124 if isinstance(exc, subprocess.TimeoutExpired) else 126, str(exc)
+
+
+def preflight(app: dict, release: Path | None = None) -> dict:
+    """Start the app or its real runtime in a throwaway profile and name the first refusal."""
+    base = {"app": app["id"], "state": "ok", "preflight": "ok", "refusal": "", "detail": ""}
+    if app.get("status") == "archived":
+        return {**base, "state": "skip", "preflight": "skip", "detail": "archived — never installed"}
+    if app["contract"] < 1:
+        return {**base, "state": "skip", "preflight": "skip", "detail": "in the Ymir tree (legacy)"}
+    home = apps_home() / app["home"]
+    if release is None:
+        cur = home / "current"
+        if not cur.is_symlink():
+            if not default_here(app):
+                return {**base, "state": "skip", "preflight": "skip",
+                        "detail": "absent by choice on this seat — bin/apps/apps.sh install " + app["id"]}
+            return {**base, "state": "absent", "preflight": "absent",
+                    "detail": "not installed — bin/apps/apps.sh install " + app["id"]}
+        release = cur.resolve()
+
+    def fail(refusal: str, detail: str) -> dict:
+        return {**base, "state": "refused", "preflight": "refused", "refusal": refusal,
+                "detail": detail}
+
+    tmp, env = _throwaway_env(app, release)
+    try:
+        if app.get("kind") == "electron":
+            eb = find_electron_bin(release)
+            if eb is None:
+                eb = find_house_electron_bin()
+            if eb is None:
+                return fail("runtime download",
+                            f"no Electron runtime under {release} (node_modules/electron/dist/electron) — "
+                            "run install.sh or npm ci")
+            if not seat_has_desk():
+                return {**base, "detail": f"{eb.name} starts headless in a throwaway profile "
+                                            "(no desk/window — the window's userns profile is skipped)"}
+            if userns_restricted():
+                problems = apparmor_problems(apparmor_seat())
+                if problems:
+                    out = render_apparmor_profile()
+                    seat = apparmor_seat()
+                    return fail("AppArmor",
+                                "unprivileged user namespaces are refused and " + "; ".join(problems) +
+                                f" — once: sudo cp {out} {seat} && sudo apparmor_parser -r {seat}")
+            bw = Path(bwrap_bin())
+            if bw.is_file() and os.access(bw, os.X_OK):
+                rc, out = _probe([str(bw), "--ro-bind", "/", "/", "--dev", "/dev", "--", "true"], env, 15)
+                if rc != 0:
+                    return fail(classify_refusal(out), f"bwrap is refused in a throwaway profile: {out.strip()[:300]}")
+            rc, out = _probe([str(eb), "--version"], env, 30)
+            if rc != 0:
+                return fail(classify_refusal(out), f"{eb.name} refused in a throwaway profile: {out.strip()[:300]}")
+            return {**base, "detail": f"{eb.name} starts headless in a throwaway profile"}
+        script = release / "install.sh"
+        if script.is_file():
+            done = sh(["bash", str(script), "--check"], cwd=release, env=env, timeout=300)
+            if done.returncode != 0:
+                out = (done.stderr or "") + (done.stdout or "")
+                return fail(classify_refusal(out), f"{app['id']} check failed in a throwaway profile: {out.strip()[:300]}")
+        return {**base, "detail": f"{app['id']} starts headless in a throwaway profile"}
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def units_of(release: Path) -> list[str]:
@@ -484,6 +767,9 @@ def check(app: dict) -> dict:
     home = apps_home() / app["home"]
     cur = home / "current"
     if not cur.is_symlink():
+        if not default_here(app):
+            return {"app": app["id"], "state": "skip",
+                    "detail": "absent by choice on this seat — bin/apps/apps.sh install " + app["id"]}
         return {"app": app["id"], "state": "absent", "detail": "bin/apps/apps.sh install " + app["id"]}
     out = sh(["bash", str(cur / "install.sh"), "--check"], cwd=cur, env=app_env(app, cur.resolve()), timeout=300)
     pend = (home / "pending-flip").read_text().strip() if (home / "pending-flip").exists() else ""
@@ -499,6 +785,8 @@ USAGE = """usage: apps.sh <verb> [<app>|--all] [--check] [--yes] [--json]
   install <app>|--all       clone into its own home and build its first release
   update  <app>|--all       fetch, build a release, check it, flip on green (desk law)
   check   [<app>|--all]     each installed app's own --check
+  preflight [<app>|--all]   start in a throwaway profile; name the first refusal (userns, AppArmor, GPU flags, runtime download)
+  apparmor                  render the one AppArmor profile for Electron and bwrap (--check: status only)
   rollback <app>            current <-> previous
   remove  <app> --yes       releases and clone; never state or config
   home                      where the apps home is"""
@@ -513,12 +801,24 @@ def main(argv: list[str]) -> int:
         return 0 if args else 2
     verb, rest = args[0], args[1:]
     try:
-        targets = registry() if ("--all" in flags or (verb == "check" and not rest)) else [find(n) for n in rest]
         if verb == "list":
             code, rows = cmd_list(rest)
         elif verb == "home":
             code, rows = 0, [{"apps_home": str(apps_home())}]
+        elif verb == "preflight":
+            if "--all" in flags:
+                pf_targets = registry()
+            elif rest:
+                pf_targets = [find(n) for n in rest]
+            else:
+                raise Refusal("preflight which app?", "name one, or --all")
+            rows = [preflight(a) for a in pf_targets]
+            code = 1 if any(r["state"] in ("red", "refused") for r in rows) else 0
+        elif verb == "apparmor":
+            rows = [apparmor_status(check_only="--check" in flags)]
+            code = 1 if rows[0]["state"] in ("red", "refused") else 0
         elif verb in ("install", "update", "check", "rollback", "remove"):
+            targets = registry() if ("--all" in flags or (verb == "check" and not rest)) else [find(n) for n in rest]
             if not targets:
                 raise Refusal(f"{verb} which app?", "name one, or --all")
             sweeping = "--all" in flags

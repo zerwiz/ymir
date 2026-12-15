@@ -37,6 +37,8 @@ NOT_A_REPO = {
     'house-colour-guard.py': 'the engine of house-colour-guard.sh; the root is its argument',
     'ndalib.py': 'a library',
     'target.py': 'the resolver under test',
+    'attribution-strip.py': 'a commit message or PR argument text, not a repository',
+    'home-write-guard.sh': 'the private home repository at the door (YMIR_HOME or --repo)',
 }
 
 SECRET = 'AKIA' + 'ABCDEFGHIJKLMNOP'
@@ -178,6 +180,15 @@ def _(r, planted):
 def _(r, planted):
     if planted:
         r.git('checkout', '-q', '-b', 'main')
+
+
+@ward('add-all-guard.sh')
+def _(r, planted):
+    if planted:
+        r.script('bin/records/rescue.sh', 'git add -A')
+    else:
+        r.script('bin/records/rescue.sh', 'git add -A -- "$1"')
+    r.commit()
 
 
 @ward('card-guard.sh', '--enforce')

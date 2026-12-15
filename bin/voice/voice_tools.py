@@ -1826,7 +1826,7 @@ async def _tool_home_recent(args):
 
 
 # ── sessions as memory (plan 275, 2026-11-12) ──────────────────────────────────────────────────────────────────
-# His word: "every time I talk to Nanna, that should be a session … needs to be a memory". One press of the orb is one
+# His word: "every time I talk to Vár, that should be a session … needs to be a memory". One press of the orb is one
 # session; Stop (or closing the window) ends it, and the window hands the whole conversation to the toolbox, which
 # keeps it here: one readable file per session and one index line, in the private home. last_session and
 # search_sessions read these first, and the engine's raw log only as a fallback.
@@ -1835,7 +1835,46 @@ def _sessions_dir():
     return _home() / "hodd" / "memory" / "rodd" / "sessions"
 
 
+def _session_title(turns: list, given: str = "") -> str:
+    """A session's name: the one he gave, else the opening of what he first said (80 characters)."""
+    named = " ".join(str(given or "").split())
+    if named:
+        return named[:80]
+    first = next((t["text"] for t in turns if t.get("who") == "Allfather"), turns[0]["text"] if turns else "")
+    return " ".join(str(first).split())[:80] or "a conversation"
+
+
+def _local_stamp(value) -> str:
+    # the window stamps in UTC ("…Z"); a session is kept in HIS time zone (23:13, not 22:13)
+    import datetime as _dt
+    try:
+        return _dt.datetime.fromisoformat(str(value).replace("Z", "+00:00")).astimezone().isoformat(timespec="seconds")
+    except Exception:
+        return _dt.datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def _index_rows() -> list[dict]:
+    """The index's rows, oldest first. A re-saved session appends a newer row; the newest row of an id wins."""
+    import json as _json
+    path = _sessions_dir() / "index.jsonl"
+    rows = []
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                row = _json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(row, dict) and row.get("id"):
+                rows.append(row)
+    except OSError:
+        pass
+    return rows
+
+
 def save_session(payload: dict) -> dict:
+    """Keep one conversation. The same id is the same conversation: saving it again REPLACES its file, so a window
+    can save as it goes (a dropped line leaves the words kept) and a continued conversation extends its own record
+    instead of starting a second one (plan 451 part 5)."""
     import datetime as _dt
     import json as _json
     import re as _re
@@ -1843,44 +1882,72 @@ def save_session(payload: dict) -> dict:
     if not turns:
         return {"ok": False, "detail": "an empty session is not kept"}
     sid = _re.sub(r"[^A-Za-z0-9-]", "", str(payload.get("id") or ""))[:40] or _dt.datetime.now().strftime("%H%M%S")
-    def _local(v):
-        # the window stamps in UTC ("…Z"); a session is kept in HIS time zone (23:13, not 22:13)
-        try:
-            return _dt.datetime.fromisoformat(str(v).replace("Z", "+00:00")).astimezone().isoformat(timespec="seconds")
-        except Exception:
-            return _dt.datetime.now().astimezone().isoformat(timespec="seconds")
-    started = _local(payload.get("started") or "")
-    ended = _local(payload.get("ended") or "")
+    previous = next((r for r in reversed(_index_rows()) if r.get("id") == sid), None)
+    started = _local_stamp(payload.get("started") or (previous or {}).get("started") or "")
+    ended = _local_stamp(payload.get("ended") or "")
     for t in turns:
-        t["at"] = _local(t.get("at") or "")
+        t["at"] = _local_stamp(t.get("at") or "")
+    title = _session_title(turns, payload.get("title") or (previous or {}).get("title") or "")
     day = started[:10]
     d = _sessions_dir() / day
     d.mkdir(parents=True, exist_ok=True)
     f = d / f"{started[11:19].replace(':', '')}-{sid[:8]}.md"
-    first = next((t["text"] for t in turns if t.get("who") == "Allfather"), turns[0]["text"])
-    body = [f"# Rödd · a conversation with Nanna — {started[:16].replace('T', ' ')}", "",
-            f"- started: {started}", f"- ended: {ended}", f"- turns: {len(turns)}", f"- mind: {payload.get('mind') or ''}", "",
-            "## The conversation", ""]
+    body = [f"# Rödd · a conversation with Vár — {started[:16].replace('T', ' ')}", "",
+            f"- title: {title}", f"- started: {started}", f"- ended: {ended}", f"- turns: {len(turns)}",
+            f"- mind: {payload.get('mind') or ''}", "", "## The conversation", ""]
     for t in turns:
-        body.append(f"**{t.get('who') or '?'}** ({str(t.get('at') or '')[11:19]}): {str(t['text']).strip()}")
+        body.append(f"**{t.get('who') or '?'}** ({str(t.get('at') or '')[11:19]}): {' '.join(str(t['text']).split())}")
         body.append("")
     tmp = f.with_name(f.name + ".tmp")
     tmp.write_text("\n".join(body), encoding="utf-8")
     tmp.replace(f)
     with (_sessions_dir() / "index.jsonl").open("a", encoding="utf-8") as fh:
-        fh.write(_json.dumps({"id": sid, "started": started, "ended": ended, "turns": len(turns),
-                              "first": first[:200], "file": str(f.relative_to(_home()))}) + "\n")
-    # the house's memory: one episode in the well, so every agent can recall it (never blocks the window)
+        fh.write(_json.dumps({"id": sid, "started": started, "ended": ended, "turns": len(turns), "title": title,
+                              "first": title[:200], "file": str(f.relative_to(_home()))}) + "\n")
+    # the house's memory: one episode in the well, so every agent can recall it (never blocks the window).
+    # Only a first save writes it — a conversation saved as it goes would fill the well with copies.
     try:
         mimir = Path(__file__).resolve().parents[2] / "bin" / "records" / "mimir.sh"
-        if mimir.is_file():
+        if previous is None and mimir.is_file() and not os.environ.get("YMIR_SESSIONS_NO_WELL"):
             subprocess.Popen(["bash", str(mimir), "observe",
-                              f"Rödd session {started[:16].replace('T', ' ')}, {len(turns)} turns — he began: {first[:160]} (record: {f.relative_to(_home())})",
+                              f"Rödd session {started[:16].replace('T', ' ')}, {len(turns)} turns — he began: {title[:160]} (record: {f.relative_to(_home())})",
                               "--source", "rodd", "--tags", "rodd,session"],
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     except Exception:
         pass
-    return {"ok": True, "file": str(f.relative_to(_home())), "turns": len(turns)}
+    return {"ok": True, "id": sid, "title": title, "file": str(f.relative_to(_home())), "turns": len(turns)}
+
+
+def list_sessions(limit: int = 40) -> list[dict]:
+    """The kept conversations, newest first: id, date, title, turns. One row per id."""
+    newest: dict[str, dict] = {}
+    for row in _index_rows():
+        newest[row["id"]] = row
+    rows = sorted(newest.values(), key=lambda r: str(r.get("started") or ""), reverse=True)
+    return [{"id": r["id"], "date": str(r.get("started") or "")[:16].replace("T", " "), "started": r.get("started", ""),
+             "title": r.get("title") or r.get("first") or "a conversation", "turns": int(r.get("turns") or 0)}
+            for r in rows[:max(1, min(int(limit), 200))]]
+
+
+def read_session(sid: str, last: int = 0) -> dict | None:
+    """One kept conversation with its turns (the last `last` when given), or None. Parsed from the readable file."""
+    import re as _re
+    sid = _re.sub(r"[^A-Za-z0-9-]", "", str(sid or ""))[:40]
+    row = next((r for r in reversed(_index_rows()) if r.get("id") == sid), None) if sid else None
+    if not row:
+        return None
+    try:
+        text = (_home() / str(row.get("file") or "")).read_text(encoding="utf-8")
+    except OSError:
+        return None
+    turns = []
+    for line in text.splitlines():
+        m = _re.match(r"\*\*([^*]+)\*\* \(([^)]*)\): (.*)$", line)
+        if m:
+            turns.append({"who": m.group(1), "at": m.group(2), "text": m.group(3)})
+    if last > 0:
+        turns = turns[-last:]
+    return {"id": sid, "started": row.get("started", ""), "title": row.get("title") or row.get("first") or "", "turns": turns}
 
 
 def _session_files():
@@ -1934,7 +2001,7 @@ async def _tool_last_session(args):
     for text in lines[:cut]:
         m = _re.search(r"(USER:|ASSISTANT:)\s*(.*)", text)
         if m:
-            said.append(("Allfather" if m.group(1) == "USER:" else "Nanna") + ": " + m.group(2)[:180])
+            said.append(("Allfather" if m.group(1) == "USER:" else "Vár") + ": " + m.group(2)[:180])
     if not said:
         return ToolResult("No earlier spoken turns are in the host's log yet.")
     return ToolResult(f"The conversation before this session — {min(turns, len(said))} of {len(said)} turns:\n"
@@ -1960,7 +2027,7 @@ async def _tool_search_sessions(args):
         if query.lower() in line.lower():
             m = _re.search(r"(USER:|ASSISTANT:)\s*(.*)", line)
             if m:
-                who = "Allfather" if m.group(1) == "USER:" else "Nanna"
+                who = "Allfather" if m.group(1) == "USER:" else "Vár"
                 hits.append(f"[session {session} · {stamp}] {who}: {m.group(2)[:200]}")
     if not hits:
         return ToolResult(f"Nothing about {query!r} appears in any recorded voice session.")
@@ -2093,7 +2160,7 @@ async def _tool_todo_add(args):
     import datetime as _dt
     door.flush()
     res = door.add(item, "Today" if due == _dt.date.today().isoformat() else "Inbox", due=due, priority=priority,
-                   project=project, source="spoken to Nanna")
+                   project=project, source="spoken to Vár")
     said = "Already on his to-do" if res["verdict"] == "exists" else "Added to his to-do"
     return ToolResult(f"{said} as {res['card']}: {res['title']}.", create_response=True)
 
@@ -2143,7 +2210,7 @@ async def _tool_todo_update(args):
         line = m.group(1) + f"**{fields['item']}**"
     notes = [f"{k} {v}" for k, v in fields.items() if v and k != "item"]
     lines[t["line"]] = line
-    lines[t["end"]] = lines[t["end"]] + f" *({'; '.join(notes + ['updated by Nanna, ' + _stamp()])})*"
+    lines[t["end"]] = lines[t["end"]] + f" *({'; '.join(notes + ['updated by Vár, ' + _stamp()])})*"
     _todo_write(lines)
     return ToolResult("Updated in his to-do: " + ", ".join(f"{k} → {v}" for k, v in fields.items() if v), create_response=True)
 
@@ -2266,7 +2333,7 @@ async def _tool_letter_draft(args):
                       create_response=True)
 
 
-# ── Nanna's own memory (bin/records/nanna_memory.py, the same store nanna-memory.sh reads) ─
+# ── Vár's own memory (bin/records/nanna_memory.py, the same store nanna-memory.sh reads) ─
 
 def _nanna():
     records = str(ROOT / "bin" / "records")
@@ -2477,7 +2544,7 @@ def _sessions() -> list[dict]:
             cur["at"] = m_time.group(1)
         m = _re.search(r"(USER:|ASSISTANT:)\s*(.*)", line)
         if m:
-            who = "Allfather" if m.group(1) == "USER:" else "Nanna"
+            who = "Allfather" if m.group(1) == "USER:" else "Vár"
             cur["lines"].append(who + ": " + m.group(2)[:200])
             if not cur["first"]:
                 cur["first"] = m.group(2)[:80]
@@ -2853,7 +2920,7 @@ def _hear_one(host, asked_at, count: int) -> tuple[list[tuple[str, str, str]], s
             if len(fields) != 3 or line.count(",") < 2:
                 continue
             at, sender, text = (json.loads('"' + f + '"') for f in fields)
-            if sender == "Nanna" and text.startswith(("hold:", "release:")):
+            if sender in ("Nanna", "Vár") and text.startswith(("hold:", "release:")):  # legacy-id: old room lines say Nanna
                 continue
             when = _reply_epoch(at)
             # the room's time is shown to the minute, so the question's own minute counts

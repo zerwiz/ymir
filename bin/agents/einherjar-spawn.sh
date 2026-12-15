@@ -39,6 +39,7 @@
 # Every spawn prints:
 #   spawned <id> harness=<h> kind=<kind> [mode=<m> yolo=<y>] backend=<b> target=<t> worktree=<wt> isolation=<on|off>
 set -eu
+ORIG_ARGS=("$@")
 # The ONE resolver (Rule 07): env -> the recorded choice -> the one default.
 if [ -z "${YMIR_HOARD_LIB_LOADED:-}" ]; then
   for _yc in "${ROOT:-}/bin/vault/hoard-lib.sh" \
@@ -552,6 +553,14 @@ else
   fi
 fi
 
+# THE DELIVERY MODE written to the errand record and read by every shipping door (plan 441, P-0175).
+if [ "$KIND" = scout ]; then
+  DELIVERY=report
+else
+  DELIVERY="$(bash "$SCRIPT_DIR/delivery-mode.sh" canonical "$MODE" 2>/dev/null | tr -d '\n')"
+  [ -n "$DELIVERY" ] || DELIVERY=branch
+fi
+
 # --- worth-a-smith: refuse a smith for work that does not need one ----------
 # D7 (2026-09-24): the first law lives in einherjar-spawn too, not only in
 # bin/seat/herdr-run.sh. The errand is the brief's # Task text. A refusal is LOUD
@@ -877,6 +886,32 @@ else
   allow_gate "$HARNESS" "${MODEL:-}"
 fi
 
+# --- A CAPPED MODEL LANE HOLDS THE ERRAND (plan 437) -------------------------
+# The lane state lives in bin/model/catalog.sh (written by the dispatcher from the
+# first refusal). Checked BEFORE a worktree, launch script or pane is made: a capped
+# or absent lane writes state/held/<id> with the reset time, tells the helm once and
+# exits 0. The Nornir row bin/time/nornir-job-held-lanes.sh starts it when the lane opens.
+CATALOG_DOOR="$SCRIPT_DIR/../model/catalog.sh"
+LANE_HOLD_DOOR="$SCRIPT_DIR/lane-hold.sh"
+LANE=""
+if [ -x "$CATALOG_DOOR" ]; then
+  LANE="$("$CATALOG_DOOR" --lane-of "$HARNESS" "${MODEL:-}" 2>/dev/null || printf '%s' "$HARNESS")"
+  if [ "$DRY" -eq 0 ] && ! "$CATALOG_DOOR" --lane-open "$LANE" >/dev/null 2>&1; then
+    _lh_row="$("$CATALOG_DOOR" --lane-state "$LANE" 2>/dev/null || true)"
+    _lh_state="$(printf '%s\n' "$_lh_row" | sed -n '2p' | awk -F'","' '{gsub(/^ *"/,"",$2); gsub(/"/,"",$2); print $2}')"
+    _lh_until="$(printf '%s\n' "$_lh_row" | sed -n '2p' | awk -F'","' '{gsub(/"/,"",$3); print $3}')"
+    _lh_detail="$(printf '%s\n' "$_lh_row" | sed -n '2p' | awk -F'","' '{gsub(/"/,"",$4); print $4}')"
+    _lh_state="${_lh_state:-capped}"; _lh_until="${_lh_until:--}"; _lh_detail="${_lh_detail:-lane $_lh_state}"
+    if [ -x "$LANE_HOLD_DOOR" ]; then
+      bash "$LANE_HOLD_DOOR" hold "$ID" "$LANE" "$_lh_until" "$_lh_state · $_lh_detail" \
+        --kind spawn --cwd "$PWD" -- "${ORIG_ARGS[@]}" >/dev/null || true
+    fi
+    printf 'einherjar-spawn[1]{id,state,lane,until}:\n  "%s","held","%s","%s"\n' "$ID" "$LANE" "$_lh_until"
+    printf 'held %s lane=%s until=%s\n' "$ID" "$LANE" "$_lh_until"
+    exit 0
+  fi
+fi
+
 # --- isolation: the brief DECLARES it; the spawn validates it (D2) ----------
 # herdr is the ordinary road (no container). Utgard is the exception, chosen
 # for untrusted code or an outsized task. `--isolation auto` honours the
@@ -1077,6 +1112,16 @@ if [ -z "$WT" ]; then
   fi
 fi
 [ -d "$WT" ] || { echo "error: Yggdrasil worktree missing: $WT" >&2; exit 1; }
+# HOOKS SEATED AT SEAT TIME (plan 441): Ymir's own .githooks must be seated; a plain project repository
+# gets Ymir's worker hooks in its worktree config; a missing gate refuses the seat.
+_hd="$SCRIPT_DIR/../gates/hooks-seated.sh"
+if [ "$DRY" = 0 ] && [ -x "$_hd" ] && git -C "$WT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  if [ ! -x "$WT/.githooks/pre-push" ] || [ ! -x "$WT/.githooks/pre-commit" ] || [ ! -x "$WT/.githooks/commit-msg" ]; then
+    bash "$_hd" --seat "$WT" --ymir "$ROOT" >&2 || { echo "error: hooks-seated: could not seat worker hooks in $WT — refusing to seat" >&2; exit 1; }
+  fi
+  bash "$_hd" --check "$WT" >&2 || { echo "error: hooks-seated: $WT has no gates seated — refusing to seat a worker" >&2; exit 1; }
+fi
+unset _hd
 
 # Keep pi from loading extensions twice: a worktree is a copy of the project, so
 # its .pi/extensions/ collides with the project's own (pi walks up the tree and
@@ -1226,9 +1271,17 @@ build_launch_command() {  # prints the worker command WITHOUT the leading exec
         local seat_settings="$STATE/eindri-briefs/$ID.claude-settings.json"
         mkdir -p "$STATE/eindri-briefs"
         "$ROOT/bin/seat/claude-seat.sh" settings "$WT" "$seat_settings" "$SEAT_ROLE" >/dev/null 2>&1 && profile="$seat_settings"
+        if ! python3 "$ROOT/src/ymir_runtime/claude_seat.py" verify "$seat_settings" >/dev/null 2>&1; then
+          echo "error: the Claude worker settings file failed verification — a seat that would hit a permission prompt is refused" >&2
+          python3 "$ROOT/src/ymir_runtime/claude_seat.py" verify "$seat_settings" >&2 || true
+          return 1
+        fi
       fi
-      printf 'claude --permission-mode dontAsk --settings %s %s"$(cat %s)"' \
-        "$(shell_quote "$profile")" "$model_flag" "$(shell_quote "$brief_ref")"
+      local _mode
+      _mode="$(sed -n '1p' "$ROOT/.agents/harnesses/claude-seat.mode" 2>/dev/null | tr -d '[:space:]')"
+      [ -n "$_mode" ] || _mode=dontAsk
+      printf 'claude --permission-mode %s --settings %s %s"$(cat %s)"' \
+        "$_mode" "$(shell_quote "$profile")" "$model_flag" "$(shell_quote "$brief_ref")"
       ;;
     pi|pi-signed)
       # `-ne` plus every extension named ONCE from the worktree — the door's shape, never ours.
@@ -1318,7 +1371,7 @@ fi
 # the Utgard path too (inside the sandbox HOME=/tmp, so it is inert there).
 SEAT_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/ymir/seats/$ID"
 mkdir -p "$SEAT_STATE_DIR" 2>/dev/null || true
-PANE_CMD="BROKK_MACHINE_STATE_DIR=$(shell_quote "$SEAT_STATE_DIR") BROKK_STATE_OVERRIDE=$(shell_quote "$SEAT_STATE_DIR") $PANE_CMD"
+PANE_CMD="BROKK_MACHINE_STATE_DIR=$(shell_quote "$SEAT_STATE_DIR") BROKK_STATE_OVERRIDE=$(shell_quote "$SEAT_STATE_DIR") YMIR_ERRAND_ID=$(shell_quote "$ID") YMIR_SMITH=$(shell_quote "$ID") YMIR_DELIVERY_MODE=$(shell_quote "$DELIVERY") PATH=$(shell_quote "$ROOT/bin/forge/smith-bin:$PATH") $PANE_CMD"
 
 # --- the machine's BUILDER BUDGET (2026-11-18) -------------------------------
 # The Allfather: "we can only have one builder at the time. here. … the server can handle more
@@ -1382,7 +1435,7 @@ launch_herdr() {  # -> prints pane id
     mkdir -p "$STATE" 2>/dev/null || true
     [ -n "$REUSE_WS" ] && printf '%s' "$REUSE_WS" >"$STATE/.$ID.ws" 2>/dev/null || true
     date +%s >"$STATE/.$ID.launched" 2>/dev/null || true
-    herdr pane send-text "$REUSE_PANE" "YMIR_SMITH=$(shell_quote "$ID")${SMITH_PR_ENV:+ YMIR_SMITH_PR=direct} PATH=$(shell_quote "$ROOT/bin/forge/smith-bin:$PATH") $PANE_CMD" 2>/dev/null || {
+    herdr pane send-text "$REUSE_PANE" "YMIR_SMITH=$(shell_quote "$ID") YMIR_ERRAND_ID=$(shell_quote "$ID") YMIR_DELIVERY_MODE=$(shell_quote "$DELIVERY")${SMITH_PR_ENV:+ YMIR_SMITH_PR=direct} PATH=$(shell_quote "$ROOT/bin/forge/smith-bin:$PATH") $PANE_CMD" 2>/dev/null || {
       echo "error: could not reach the errand's own seat $REUSE_PANE" >&2; return 1; }
     herdr pane send-keys "$REUSE_PANE" Enter 2>/dev/null || true
     echo "relaunch: reused the errand's seat $REUSE_PANE — no second pane" >&2
@@ -1400,6 +1453,8 @@ launch_herdr() {  # -> prints pane id
     --env "BROKK_MACHINE_STATE_DIR=$SEAT_STATE_DIR" \
     --env "BROKK_STATE_OVERRIDE=$SEAT_STATE_DIR" \
     --env "YMIR_SMITH=$ID" \
+    --env "YMIR_ERRAND_ID=$ID" \
+    --env "YMIR_DELIVERY_MODE=$DELIVERY" \
     --env "YMIR_SMITH_PR=${SMITH_PR_ENV:+direct}" \
     --env "PATH=$ROOT/bin/forge/smith-bin:$PATH" 2>/dev/null) || {
     echo "error: herdr workspace create failed (is a herdr server running? try: herdr)" >&2
@@ -1526,6 +1581,7 @@ META_TMP="$STATE/.$ID.meta.${BASHPID:-$$}"
     printf 'mode=%s\n' "$MODE"
     printf 'yolo=%s\n' "$YOLO"
   fi
+  printf 'delivery=%s\n' "$DELIVERY"
   printf 'harness=%s\n' "$HARNESS"
   if [ -n "$SEAT_ROLE" ]; then printf 'role=%s\n' "$SEAT_ROLE"; fi
   printf 'raw_launch=%s\n' "$RAW_LAUNCH"
@@ -1560,6 +1616,8 @@ META_TMP="$STATE/.$ID.meta.${BASHPID:-$$}"
 mv "$META_TMP" "$META"
 # the errand's own record names its sender and the road back
 [ -z "$SENDER" ] || "$SCRIPT_DIR/sender.sh" record "$ID" --sender "$SENDER" --meta "$META" >/dev/null || true
+# one lifecycle record per errand (plan 438): seated is written through the one writer
+BROKK_STATE_OVERRIDE="$STATE" bash "$SCRIPT_DIR/eindri-control.sh" life "$ID" seated "pane=$SEAT_PANE worktree=$WT" >/dev/null 2>&1 || true
 
 # --- arm the silence watch, AND PROVE IT ARMED -------------------------------
 # This used to be `|| true`, so a seat could be launched with no watchdog and nobody knew:
@@ -1595,6 +1653,26 @@ fi
 # the claim is corrected here — with the pane named — and Gná carries the word to
 # the seat (bin/notify/send.sh) instead of a cheerful summary line.
 if [ "$SEAT_PROVEN" != yes ]; then
+  # A CAPPED LANE IS A HELD ERRAND, NOT A DEAD WORKER (plan 437): read the pane's own
+  # refusal, record the lane's reset time, queue the errand, and say so plainly.
+  if [ "$SEAT_QUEUED" != yes ] && [ -x "$LANE_HOLD_DOOR" ] && [ -n "$LANE" ]; then
+    if bash "$LANE_HOLD_DOOR" probe "$LANE" "$SEAT_PANE" "$RESOLVED_BACKEND" >/dev/null 2>&1; then
+      _lh_row="$("$CATALOG_DOOR" --lane-state "$LANE" 2>/dev/null || true)"
+      _lh_until="$(printf '%s\n' "$_lh_row" | sed -n '2p' | awk -F'","' '{gsub(/"/,"",$3); print $3}')"
+      _lh_detail="$(printf '%s\n' "$_lh_row" | sed -n '2p' | awk -F'","' '{gsub(/"/,"",$4); print $4}')"
+      _lh_until="${_lh_until:--}"
+      _replay=("$SCRIPT_DIR/einherjar-spawn.sh" "$ID" "--relaunch" "--backend" "$RESOLVED_BACKEND")
+      [ -n "${SEAT_ROLE:-}" ] && _replay+=(--role "$SEAT_ROLE")
+      [ -n "${SENDER:-}" ] && _replay+=(--sender "$SENDER")
+      [ -n "${MODEL:-}" ] && _replay+=(--model "$MODEL")
+      [ -n "${EFFORT:-}" ] && _replay+=(--effort "$EFFORT")
+      bash "$LANE_HOLD_DOOR" hold "$ID" "$LANE" "$_lh_until" "capped · $_lh_detail" \
+        --kind spawn --cwd "$PWD" -- "${_replay[@]}" >/dev/null || true
+      printf 'held: %s lane=%s until=%s\n' "$ID" "$LANE" "$_lh_until" >> "$STATE/$ID.status" 2>/dev/null || true
+      printf 'einherjar-spawn[1]{id,state,lane,until}:\n  "%s","held","%s","%s"\n' "$ID" "$LANE" "$_lh_until"
+      exit 0
+    fi
+  fi
   printf 'failed: the launch produced NO agent — pane %s (%s backend) holds no agent after %ss and no agent stands in %s (herdr agent list)\n' \
     "$SEAT_PANE" "$RESOLVED_BACKEND" "${SEAT_SETTLE:-60}" "$WT" >> "$STATE/$ID.status" 2>/dev/null || true
   printf 'seat=unproven pane=%s\n' "$SEAT_PANE" >> "$META" 2>/dev/null || true

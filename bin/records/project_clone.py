@@ -20,6 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import projects_status as ps  # noqa: E402 — the one reader of the registry and of "this seat's clone"
+from registry_guard import RegistryError, write_validated  # noqa: E402
 
 # Directories a build or an install makes again; an ignored file anywhere else may be the only copy of something.
 REBUILDABLE = {"node_modules", "dist", "build", "target", "out", ".venv", "venv", "__pycache__", ".next",
@@ -96,7 +97,10 @@ def set_clone(pid: str, who: str, path: str | None) -> None:
             lines.insert(last, f"{key}  {who}: {path}\n")
         else:
             lines[have] = f"{key}  {who}: {path}\n"
-    reg.write_text("".join(lines), encoding="utf-8")
+    try:
+        write_validated(reg, "".join(lines))
+    except RegistryError as why:
+        die(f"refused to write {reg}: {why}", "fix the registry so it loads; nothing was written")
     ship(f"projects: {pid} {'cloned on' if path else 'evicted from'} {who}")
 
 

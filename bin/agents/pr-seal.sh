@@ -219,9 +219,29 @@ for pr in prs:
 PY
 }
 
-hold_reason() {  # 0 when held (prints why), 1 when the brake is clear
-  [ -e "$HOLD" ] || return 1
-  printf '%s' "$(head -3 "$HOLD" 2>/dev/null | tr '\n' ' ')"
+# THE BRAKE CARRIES ITS OWN EXPIRY (plan 439): state/.seal-hold is read through bin/forge/seal-hold-lib.sh, so an
+# expired hold no longer refuses every merge for weeks; a key=value file names reason, owner and expires.
+. "$SCRIPT_DIR/../forge/seal-hold-lib.sh"
+hold_reason() {  # 0 when held (prints why), 1 when the brake is clear or expired
+  seal_hold_reason "$HOLD"
+}
+hold_list() {  # print the hold, or say none, with its owner and expiry
+  local info
+  info="$(seal_hold_info "$HOLD")"
+  printf 'hold[1]{state,reason,owner,expires}:\n'
+  printf '  "%s","%s","%s","%s"\n' "$(printf '%s' "$info" | cut -d'|' -f1)" "$(printf '%s' "$info" | cut -d'|' -f2)" \
+    "$(printf '%s' "$info" | cut -d'|' -f3)" "$(printf '%s' "$info" | cut -d'|' -f4)"
+}
+
+main_red_reason() {  # <gh-cmd> <repo-or-empty> — 0 when a main-red issue is open (plan 445)
+  local g="$1" repo="${2-}" out
+  if [ -n "$repo" ]; then
+    out="$( "$g" issue list -R "$repo" --label main-red --state open --json number --jq '.[0].number // empty' 2>/dev/null || true)"
+  else
+    out="$( cd "$ROOT" && "$g" issue list --label main-red --state open --json number --jq '.[0].number // empty' 2>/dev/null || true)"
+  fi
+  [ -n "$out" ] || return 1
+  printf '#%s' "$out"
   return 0
 }
 
@@ -289,6 +309,17 @@ watch() {
       verdict="SEAL"; why="all six conditions hold — the seat merges now"
     fi
     printf '  "%s","%s","%s","%s","%s"\n' "#$num" "$head" "${ci_v%%:*}" "${merge_v%%:*}" "$verdict"
+    # A GREEN PR THE MERGE DOOR HOLDS FOR THE ALLFATHER MUST NOT WAKE THE SEAT TO SEAL IT (P-0141). The green-PR
+    # notice reads the same merge tier the door reads before it tells anyone to seal.
+    if [ "$verdict" = "SEAL" ]; then
+      local _repo _tier _twhy _tact _trow
+      _repo="$(printf '%s' "$url" | sed -nE 's#^https?://[^/]+/([^/]+/[^/]+)/pulls?/.*#\1#p')"
+      _trow="$(python3 "$ROOT/bin/forge/merge-tier.py" "$num" ${_repo:+--repo "$_repo"} 2>/dev/null || true)"
+      _tier="$(printf '%s' "$_trow" | cut -f1)"; _twhy="$(printf '%s' "$_trow" | cut -f2)"; _tact="$(printf '%s' "$_trow" | cut -f3)"
+      if [ -z "$_tier" ] || [ "$_tact" != "merge" ]; then
+        verdict="HELD"; why="held for the Allfather's seal (${_tier:-unknown} tier${_twhy:+: $_twhy})"
+      fi
+    fi
     if [ "$verdict" = "SEAL" ]; then
       local marker="$SEEN_DIR/$num.$sha"
       if [ -e "$marker" ]; then
@@ -311,7 +342,7 @@ watch() {
 
 # --- seal -------------------------------------------------------------------
 seal() {
-  local n=${1-} json rows own_v ci_v merge_v num head sha url hold own_count tmp own_tmp
+  local n=${1-} json rows own_v ci_v merge_v num head sha url hold own_count tmp own_tmp mr
   [ -n "$n" ] || { printf 'error: seal needs a PR number\nhelp: pr-seal.sh seal <n>\n' >&2; return 2; }
   case "$n" in ''|*[!0-9]*) printf 'error: <%s> is not a PR number\n' "$n" >&2; return 2 ;; esac
   command -v gh >/dev/null 2>&1 || { printf 'error: gh is not installed\n' >&2; return 1; }
@@ -319,6 +350,11 @@ seal() {
   if hold="$(hold_reason)"; then
     printf 'seal-refused[1]{pr,condition,detail}:\n  "#%s","the brake","state/.seal-hold is present: %s"\n' "$n" "$hold"
     printf 'seal-refused: the seat merges nothing while state/.seal-hold exists — remove it only by the Allfather'"'"'s word\n' >&2
+    return 1
+  fi
+  if mr="$(main_red_reason gh "")"; then
+    printf 'seal-refused[1]{pr,condition,detail}:\n  "#%s","main is red","main is red (%s) — merges are blocked until main is green"\n' "$n" "$mr"
+    printf 'seal-refused: main is red (%s) — a red main is fixed before anything merges into it\n' "$mr" >&2
     return 1
   fi
 
@@ -411,7 +447,7 @@ seal_judged() {
   # ownership of the branch, and says so in the merge body, the Runes entry and the wake.
   local ROAD="${SEAL_ROAD:-judge}"
   local n="${1-}" repo="${2-}" want="${3-}" review="${4-}" tmp login owner row
-  local num head sha title ci ci_detail mstate draft held url branch
+  local num head sha title ci ci_detail held url branch mr
   [ -n "$n" ] || { printf 'error: seal needs a PR number\n' >&2; return 2; }
   case "$n" in *[!0-9]*) printf 'error: <%s> is not a PR number\n' "$n" >&2; return 2 ;; esac
   [ -n "$repo" ] || { printf 'error: the judge'"'"'s road needs --repo <owner/repo>\n' >&2; return 2; }
@@ -426,6 +462,9 @@ seal_judged() {
 
   if hold="$(hold_reason)"; then
     judged_refuse "$n" "the brake" "state/.seal-hold is present: $hold" 4; return
+  fi
+  if mr="$(main_red_reason "$GH" "$repo")"; then
+    judged_refuse "$n" "main is red" "main is red ($mr) — merges are blocked until main is green" 4; return
   fi
   # 1 · the repository is the house's — the registry's git{} blocks, never a guess
   if ! python3 "$WARDEN_POLICY" owns "$repo" >/dev/null 2>&1; then
@@ -513,10 +552,11 @@ PY
     # that errand. A branch name alone is forgeable (git symbolic-ref); these are still script checks.
     local _wt _top _here _me="${YMIR_ERRAND_ID:-}"
     case "${BROKK_MACHINE_STATE_DIR:-}" in */seats/?*) [ -n "$_me" ] || _me="${BROKK_MACHINE_STATE_DIR##*/}" ;; esac
-    local _mode
+    local _mode _delivery
     _mode="$(sed -n 's/^mode=//p' "$_meta" | head -1)"
-    if [ "$_mode" != direct-PR ]; then
-      judged_refuse "$n" "the brief does not say push and merge" "errand '$_eid' has mode '${_mode:-none}'; the author's road needs mode direct-PR" 1; return
+    _delivery="$(sed -n 's/^delivery=//p' "$_meta" | head -1)"
+    if [ "$_delivery" != merge ] && [ "$_mode" != direct-PR ]; then
+      judged_refuse "$n" "the brief does not say push and merge" "errand '$_eid' has delivery '${_delivery:-${_mode:-none}}'; the author's road needs delivery merge (or legacy mode direct-PR)" 1; return
     fi
     _wt="$(sed -n 's/^worktree=//p' "$_meta" | head -1)"
     _wt="$(realpath -q "${_wt:-/nonexistent}" 2>/dev/null || true)"
@@ -596,6 +636,7 @@ PY
 
 case "$ACTION" in
   watch) watch "$@" ;;
+  hold) hold_list ;;
   seal)
     _n="${1-}"; shift || true
     _repo=""; _head=""; _review=""
@@ -636,6 +677,6 @@ case "$ACTION" in
       esac
     done
     SEAL_ROAD=operator seal_judged "$_n" "$_repo" "$_head" "" ;;
-  *) printf 'error: unknown action %s (watch|seal|own|operator)\nhelp: pr-seal.sh watch | pr-seal.sh seal <n> | pr-seal.sh own <n> --repo <r> --head <sha> | pr-seal.sh operator <n> --repo <r> --head <sha>\n' "$ACTION" >&2; exit 2 ;;
+  *) printf 'error: unknown action %s (watch|hold|seal|own|operator)\nhelp: pr-seal.sh watch | pr-seal.sh hold | pr-seal.sh seal <n> | pr-seal.sh own <n> --repo <r> --head <sha> | pr-seal.sh operator <n> --repo <r> --head <sha>\n' "$ACTION" >&2; exit 2 ;;
 esac
 exit $?

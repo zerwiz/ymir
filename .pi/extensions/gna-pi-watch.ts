@@ -40,9 +40,9 @@ function resolveHome(): string {
 // callbacks from a prior generation are no-ops against the active replacement.
 import { execFile, execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, resolve, sep, join } from "node:path";
+import { basename, dirname, isAbsolute, resolve, sep, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, Theme } from "@earendil-works/pi-coding-agent";
 import { Box, Container, Text, type Component } from "@earendil-works/pi-tui";
@@ -120,6 +120,26 @@ const extensionDir = dirname(extensionFile);
 const root = resolveYmirRoot(extensionDir);
 const fmHome = process.env.BROKK_HOME || process.env.BROKK_ROOT_OVERRIDE || root;
 const fmRoot = process.env.BROKK_ROOT_OVERRIDE || root;
+// THE SUCCESSOR TAKES THE PIN, NOT THE SESSION'S ORIGIN RELEASE (plan 435 item 2; P-0068). `.ymir-root`
+// records the release this session started on. A flip moves `~/ymir-runtime`, but the extension kept
+// spawning a successor from the old release, so a long-lived session kept running old code. The pin is
+// asked at each spawn: when fmRoot is a release on the pin's shelf, the successor's own root is the pin.
+export function pinRootFor(fromRoot: string): string {
+  const pin = process.env.YMIR_RUNTIME_DIR?.trim() || join(homedir(), "ymir-runtime");
+  try {
+    const from = realpathSync(fromRoot);
+    const to = realpathSync(pin);
+    if (dirname(from) === dirname(to) && basename(dirname(to)) === "releases"
+        && existsSync(join(to, "bin"))) return to;
+  } catch {
+    // a working tree, or no pin: the session's own root stays
+  }
+  return fromRoot;
+}
+
+function supervisorRoot(): string {
+  return pinRootFor(fmRoot);
+}
 // The runtime's records live in the OPERATOR'S HOME (Rule 04), and every shell
 // tool resolves that through bin/vault/hoard-lib.sh: $YMIR_HOME -> the recorded choice
 // (~/.config/ymir/home) -> $HOME/Documents/ymirhome. The extension MUST resolve
@@ -965,17 +985,18 @@ export default function (pi: ExtensionAPI) {
     }
     sweepHandoffCatchUp();
     const id = ++owner.seq;
+    const spawnRoot = supervisorRoot();
     const env = {
       ...process.env,
       BROKK_HOME: fmHome,
-      BROKK_ROOT_OVERRIDE: fmRoot,
+      BROKK_ROOT_OVERRIDE: spawnRoot,
       BROKK_CONFIG_OVERRIDE: config,
-      BROKK_WATCH_ARM_SCRIPT: armScript,
+      BROKK_WATCH_ARM_SCRIPT: `${spawnRoot}/bin/pi/syn-watch-arm.sh`,
       BROKK_WATCH_PREDECESSOR_ARM_PID: predecessorArmPid,
       BROKK_SESSION_PID: String(process.pid),
     };
     const armChild = spawn("bash", ["-lc", "config_dir=\"${BROKK_CONFIG_OVERRIDE:-$BROKK_HOME/config}\"; [ -f \"$config_dir/x-mode.env\" ] && . \"$config_dir/x-mode.env\"; c=\"\"; [ -r \"$BROKK_ROOT_OVERRIDE/bin/pi/arm-pin-lib.sh\" ] && . \"$BROKK_ROOT_OVERRIDE/bin/pi/arm-pin-lib.sh\" && arm_pin_client c; exec \"${c:-$BROKK_WATCH_ARM_SCRIPT}\" --restart"], {
-      cwd: fmRoot,
+      cwd: spawnRoot,
       env,
       stdio: ["ignore", "pipe", "pipe"],
     });

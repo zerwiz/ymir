@@ -112,6 +112,12 @@ bash .agents/skills/galdr-ymirsystem/scripts/compliance-check.sh | grep harnesse
 # "harnesses","harness surfaces + skill discovery","PASS","50 agent links resolve; no phantom skills"
 ```
 
+> **One pass (plan 448).** `secret-guard.sh --all`, the Rule 07 config scan
+> (`.agents/skills/galdr-ymirsystem/scripts/config-scan.py`) and the skill-index scan
+> (`.agents/skills/galdr-ymirsystem/scripts/skill-index-scan.py`) each read the tree in one Python pass; a gate that
+> reads a list never forks per item. `bin/gates/forkcount.sh` and `config/fork-budget.yaml` keep the process count
+> flat at N and 10N items.
+
 ### G15 — the skill index is true (the registry guard)
 
 `.agents/skills/README.md` is the canonical index. It drifted to 23 entries

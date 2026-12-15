@@ -51,7 +51,10 @@ while IFS= read -r line; do
   verdict="$(printf '%s' "$line" | sed -n 's/^  "[^"]*","[^"]*",[0-9]*,[0-9]*,"\([^"]*\)".*/\1/p')"
   broke="not broken (NIDHOGG_BREAK=off)"
   if [ "${NIDHOGG_BREAK:-on}" != off ]; then
-    if timeout 60 bash "$NID" break "$agent" >/dev/null 2>&1; then broke="broken at rung 1 (interrupted and steered)"; else broke="the break failed"; fi
+    brkout="$(timeout 60 bash "$NID" break "$agent" 2>&1)" && broke="broken at rung 1 (interrupted and steered)" || {
+      why="$(printf '%s\n' "$brkout" | sed -n '2s/^  "[^"]*","[^"]*","\(.*\)"$/\1/p' | head -1)"
+      broke="not delivered: ${why:-the break failed}"
+    }
   fi
   tell_once "agent:$agent:$(date +%Y%m%d%H)" "Níðhöggr on $host: $agent — $verdict; $broke. Read it: herdr agent read $agent"
 done <<<"$scan_out"

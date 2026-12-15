@@ -99,16 +99,26 @@ comment_once() {  # <issue> <body>
   if gh issue comment "$1" --repo "$REPO" --body "$2" >/dev/null 2>&1; then brk key done "$key" >/dev/null
   else brk key release "$key" >/dev/null; return 1; fi
 }
+# THE TWO ISSUES THAT ARE P-ROWS (plan 445): main-red (red main) and gate-budget (a slow gate).
+# One P-row per issue, deduplicated by issue number; it moves to fixed when the issue closes.
+prow() {  # <label> <state> <number> <title>
+  [ "$DRY" = 0 ] || return 0
+  bash "$ROOT/bin/forge/issue-prow.sh" --label "$1" --state "$2" --issue "$3" --title "$4" --repo "$REPO" \
+    >/dev/null 2>&1 || true
+}
 if printf '%s' "$issues" | grep -q 'main-red\|main is red'; then
-  n=$(printf '%s' "$issues" | python3 -c '
+  row=$(printf '%s' "$issues" | python3 -c '
 import json,sys
 for i in json.load(sys.stdin):
     if any(l["name"]=="main-red" for l in (i.get("labels") or [])) or "main is red" in i["title"].lower():
-        print(i["number"]); break')
+        print(str(i["number"]) + "\t" + (i["title"] or "")); break')
+  n="${row%%$'\t'*}"; title="${row#*$'\t'}"
   if [ -n "$n" ] && [ "$DRY" = 0 ]; then
+    prow main-red open "$n" "$title"
     if timeout 900 bash "$ROOT/bin/gates/ci-verify.sh" >/tmp/iw-ci.log 2>&1; then
       comment_once "$n" "main is green again (\`bin/gates/ci-verify.sh\` PASS at $(git -C "$ROOT" rev-parse --short HEAD)). Closing, as this issue's own text asks."
       gh issue close "$n" --repo "$REPO" >/dev/null 2>&1 && say "issue #$n closed: main is green again" "issue:$n"
+      prow main-red closed "$n" "$title"
       warden_runes closed "closed issue #$n on $REPO — bin/gates/ci-verify.sh answered green at $(git -C "$ROOT" rev-parse --short HEAD)" >/dev/null
     else
       first=$(grep -m1 '"FAIL"' /tmp/iw-ci.log | cut -c1-160)
@@ -116,5 +126,25 @@ for i in json.load(sys.stdin):
         warden_runes commented "commented on issue #$n on $REPO — main still red; first failing gate: ${first:-unknown}" >/dev/null
       fi
     fi
+  fi
+fi
+if printf '%s' "$issues" | grep -q 'gate-budget'; then
+  row=$(printf '%s' "$issues" | python3 -c '
+import json,sys
+for i in json.load(sys.stdin):
+    if any(l["name"]=="gate-budget" for l in (i.get("labels") or [])):
+        print(str(i["number"]) + "\t" + (i["title"] or "")); break')
+  n="${row%%$'\t'*}"; title="${row#*$'\t'}"
+  [ -n "$n" ] && prow gate-budget open "$n" "$title"
+fi
+if [ "$DRY" = 0 ]; then
+  closed=$(github_call gh issue list --repo "$REPO" --label gate-budget --state closed --limit 1 --json number,title 2>/dev/null || true)
+  if [ -n "$closed" ] && [ "$closed" != "[]" ]; then
+    row=$(printf '%s' "$closed" | python3 -c '
+import json,sys
+d=json.load(sys.stdin)
+if d: print(str(d[0]["number"]) + "\t" + (d[0].get("title") or ""))' 2>/dev/null || true)
+    n="${row%%$'\t'*}"; title="${row#*$'\t'}"
+    [ -n "$n" ] && prow gate-budget closed "$n" "$title"
   fi
 fi

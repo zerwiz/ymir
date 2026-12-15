@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # test_groa_verdict.sh — plan 278: the last line of an update tells the truth.
 #   1. nothing owed and nothing stopped: "whole", exit 0
-#   2. a surface still owed: named with its risk and its exact command, exit 4
-#   3. a step that hit its limit is a failure in the verdict, not a note
+#   2. a surface still owed: named with its risk and its exact command, and exits 0 (plan 444, P-0147)
+#   3. a failed mend or a step that hit its limit is a failure in the verdict (exit 4)
 #   4. a surface the operator accepted as owed is still named, but no longer fails the update
 #   5. the owed rows are read from Eir's own `owed:` lines, and nothing else
 #   6. a fault report is written once per NEW owed set, and not again while it is unchanged
@@ -20,13 +20,18 @@ out="$(groa_verdict "" "" "")"; rc=$?
 t "whole: exit 0" [ "$rc" -eq 0 ]
 t "whole: the line says whole" grep -q '^groa-update: whole — every surface answers$' <<<"$out"
 
-# 2
+# 2 — owed surfaces are REPORTED, and a night that did its work exits 0 (plan 444)
 out="$(groa_verdict "$(printf 'voice ask\nroddhelm never')" "" "")"; rc=$?
-t "owed: exit 4" [ "$rc" -eq 4 ]
+t "owed: a night that did its work exits 0" [ "$rc" -eq 0 ]
+t "owed: the line says done and names the reported set" grep -q '^groa-update: done — every mend ran; reported: owed: voice (ask), roddhelm (never);$' <<<"$out"
 t "owed: each surface is named with its risk" grep -q 'owed: voice (ask), roddhelm (never);' <<<"$out"
 t "owed: the exact command for a mendable surface" grep -q '  voice: bin/agents/eir-doctor.sh fix voice' <<<"$out"
 t "owed: a never surface is report-only" grep -q '  roddhelm: report only' <<<"$out"
 t "owed: the line never says whole" bash -c '! grep -q "whole — every" <<<"$0"' "$out"
+# a mend that failed is a non-zero night
+out="$(groa_verdict "voice ask" "" "" "bilskirnir")"; rc=$?
+t "a failed mend fails the verdict (exit 4)" [ "$rc" -eq 4 ]
+t "a failed mend is named apart from the reported owed" bash -c 'grep -q "failed mends: bilskirnir;" <<<"$0" && grep -q "owed reported: voice (ask);" <<<"$0"' "$out"
 
 # 3
 out="$(groa_verdict "" " bilskirnir" "")"; rc=$?
@@ -61,6 +66,8 @@ G="$HERE/../groa-update.sh"
 t "Gróa mends the safe surfaces after the check" grep -q 'eir-doctor.sh" fix --safe' "$G"
 t "Gróa re-checks after mending" grep -q 'gstep eir-recheck' "$G"
 t "Gróa's closing line is the verdict" grep -q 'groa_verdict "\$EIR_OWED" "\$GSTEP_STOPPED"' "$G"
+t "Gróa names a failed safe mend rather than letting it pass" grep -q "could not mend" "$G"
+t "Gróa passes failed mends to the verdict" grep -q 'EIR_FAILED' "$G"
 t "the update-notes call is no longer after the final exit" bash -c 'awk "/^exit /{e=1} e && /update-notes.sh/{bad=1} END{exit bad}" "$0"' "$G"
 
 printf 'test_groa_verdict: %s passed, %s failed\n' "$pass" "$fail"

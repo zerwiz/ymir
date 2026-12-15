@@ -181,7 +181,8 @@ foreign_owner() {
   local lock owner p i
   [ -n "${BROKK_MACHINE_STATE_DIR:-}" ] || [ -f "$STATE/.lock-path" ] || return 1
   lock=$(lock_to_watch "$STATE"); lock=${lock%%$'\t'*}
-  owner=$(tr -d '[:space:]' 2>/dev/null <"$lock")
+  [ -r "$lock" ] || return 1
+  owner=$(tr -d '[:space:]' 2>/dev/null <"$lock" || true)
   case "$owner" in ''|*[!0-9]*) return 1 ;; esac
   kill -0 "$owner" 2>/dev/null || return 1
   p=$$
@@ -340,13 +341,25 @@ scheduler='
       if [ -r "$_runner" ]; then bash "$_runner" "$home" "$state" "$confdir" "$root" "$cmd" >"$_out" 2>"$_err"
       else bash -lc "$cmd" >"$_out" 2>"$_err"; fi
       _rc=$?
-      cat "$_out" "$_err" >>"$log" 2>/dev/null
+      # The row output and its done line are ONE block in the shared log:
+      # otherwise another cron run line splits them and --last reads the
+      # wrong words as this job note (measured 2026-12-15 on snotra-mail).
+      if command -v flock >/dev/null 2>&1; then
+        {
+          flock 9
+          cat "$_out" "$_err" >>"$log" 2>/dev/null
+          printf "%s cron done rc=%s %ss seat=%s: %s\n" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$_rc" "$(( $(date +%s) - _t0 ))" "$(hostname -s 2>/dev/null)" "$cmd" >>"$log" 2>/dev/null
+        } 9>>"$log.lock"
+      else
+        cat "$_out" "$_err" >>"$log" 2>/dev/null
+        printf "%s cron done rc=%s %ss seat=%s: %s\n" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$_rc" "$(( $(date +%s) - _t0 ))" "$(hostname -s 2>/dev/null)" "$cmd" >>"$log" 2>/dev/null
+      fi
     else
       if [ -r "$_runner" ]; then bash "$_runner" "$home" "$state" "$confdir" "$root" "$cmd" >>"$log" 2>&1
       else bash -lc "$cmd" >>"$log" 2>&1; fi
       _rc=$?
+      printf "%s cron done rc=%s %ss seat=%s: %s\n" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$_rc" "$(( $(date +%s) - _t0 ))" "$(hostname -s 2>/dev/null)" "$cmd" >>"$log" 2>/dev/null
     fi
-    printf "%s cron done rc=%s %ss seat=%s: %s\n" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$_rc" "$(( $(date +%s) - _t0 ))" "$(hostname -s 2>/dev/null)" "$cmd" >>"$log" 2>/dev/null
     if [ "$_rc" -eq 0 ]; then rm -f "$_out" "$_err"; return 0; fi
     # A door this machine does not run (not its door) is a clean skip, never a failure (RULES/25; exit 78 = EX_CONFIG).
     if [ "$_rc" -eq "${WARDEN_RC_NOT_HERE:-78}" ]; then
@@ -416,7 +429,8 @@ scheduler='
       # grace period and re-check before retiring (2026-11-22: three retirements around flips).
       _grace=${BROKK_CRON_LOCK_GRACE:-600}; _waited=0
       while :; do
-        owner=$(tr -d "[:space:]" 2>/dev/null <"$lockf" || true)
+        owner=""
+        [ -r "$lockf" ] && owner=$(tr -d "[:space:]" 2>/dev/null <"$lockf" || true)
         st=$(ps -o stat= -p "$owner" 2>/dev/null | tr -d " ")
         if [ -n "$owner" ] && [ "$owner" != "1" ] && [ -d "/proc/$owner" ] \
            && [ "${st#Z}" = "$st" ] && [ "${st#X}" = "$st" ]; then _live=1; break; fi
@@ -549,13 +563,14 @@ case "${1-}" in
     if pid=$(running_pid); then _st="running	$pid"; else _st="stopped	"; fi
     printf '#state\t%s\n#now\t%s\t%s\n#log\t%s\n' "$_st" "$(date +%s)" "$(date +%z)" "$LOG_FILE"
     [ -r "$LOG_FILE" ] && tail -n 60000 "$LOG_FILE" | awk '
-      / cron run: /  { ts=$1; c=$0; sub(/^[^ ]+ cron run: /,"",c); run[c]=ts; cur=c; want=1; next }
+      / cron run: /  { ts=$1; c=$0; sub(/^[^ ]+ cron run: /,"",c); run[c]=ts; buf=""; next }
       / cron FAIL rc=/ { ts=$1; c=$0; sub(/^[^ ]+ cron FAIL rc=/,"",c); rc=c; sub(/ .*/,"",rc); sub(/^[0-9]+ /,"",c); sub(/ :: .*/,"",c);
-                         fail[c]=ts; frc[c]=rc; want=0; next }
-      / cron SKIP /  { want=0; next }
-      / cron done rc=[0-9]+ / { c=$0; rc=c; sub(/^[^ ]+ cron done rc=/,"",rc); sub(/ .*/,"",rc); sub(/^[^ ]+ cron done rc=[0-9]+ [^:]*: /,"",c); drc[c]=rc; next }
-      /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]+Z cron / { next }
-      want && cur != "" && !(cur in note) && length($0) { note[cur]=substr($0,1,90); want=0 }
+                         fail[c]=ts; frc[c]=rc; buf=""; next }
+      / cron SKIP /  { buf=""; next }
+      / cron done rc=[0-9]+ / { c=$0; rc=c; sub(/^[^ ]+ cron done rc=/,"",rc); sub(/ .*/,"",rc); sub(/^[^ ]+ cron done rc=[0-9]+ [^:]*: /,"",c); drc[c]=rc;
+                         if (buf != "" && !(c in note)) note[c]=substr(buf,1,90); buf=""; next }
+      /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]+Z cron / { buf=""; next }
+      length($0) && buf == "" { buf=$0 }
       END { for (c in run) printf "%s\t%s\t%s\t%s\t%s\t%s\n", c, run[c], (c in fail ? fail[c] : ""), (c in frc ? frc[c] : ""), (c in note ? note[c] : ""), (c in drc ? drc[c] : "") }'
     exit 0
     ;;

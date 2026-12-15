@@ -26,6 +26,7 @@ export YMIR_NO_INJECT=1 YMIR_CLAIMS=off YMIR_HERDR_AGENT_WAIT=0 YMIR_AGENT_SCOPE
 export YMIR_ACCLAIM_WELL=/bin/true WELL_BRIEF_DOOR=/bin/true YMIR_AUTO_REVIEW=off YMIR_SEAT_SETTLE=1 YMIR_BUILDER_BUDGET_ENFORCE=0 YMIR_GOVERNOR=off
 export HERDR_ENV=1 LAUNCHED="$T/launched"
 export YMIR_CLAUDE_SEAT_CHECKS=" "   # no 20 s and 60 s look at a stand-in pane
+export YMIR_TEST_ROOT="$T"
 mkdir -p "$YMIR_STATE_DIR" "$YMIR_DATA_DIR" "$YMIR_SETTINGS_DIR" "$XDG_CONFIG_HOME" "$T/bin" "$LAUNCHED"
 
 # a 0.7 herdr: its `agent` verbs name no --kind, so the harness is typed into the pane

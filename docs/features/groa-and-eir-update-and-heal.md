@@ -86,7 +86,9 @@ journalctl --user -u groa-agent.service -u eir-night.service --since today
 - **Gróa touches code, not projects.** She moves Brokk repos and their worktrees; she
   never touches `projects/`.
 - **Eir is safe by construction.** `fix` only runs repairs that cannot lose work; where
-  a fix needs a human, she says so rather than guessing.
+  a fix needs a human, she says so rather than guessing. `bin/agents/eir-doctor.sh check --contract`
+  fails any owed surface with no safe mend, no decision row and no `declared_off` for this seat
+  (plan 444).
 - **Neither seals a merge.** Gróa pulls and mends; delivery is still a PR (Rule 08).
 
 ## If it does not work
@@ -106,3 +108,5 @@ journalctl --user -u groa-agent.service -u eir-night.service --since today
   surface with its exact command (exit 4). Eir's surfaces and their risk classes are in `config/surfaces.yaml`.
   The full page: [an-update-finishes-the-installs.md](an-update-finishes-the-installs.md).
 - **2026-11-22** — appended: *Every night: Gróa, then Eir* (plan 350 C).
+- **2026-12-15** — plan 444: Eir's contract (`check --contract`) gives every owed surface a route; Gróa's
+  exit code reports what she did. See [an-update-finishes-the-installs.md](an-update-finishes-the-installs.md).

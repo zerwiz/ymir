@@ -44,6 +44,23 @@ READ_TOOLS = "read,grep,find,ls"
 PANE_GRACE = 60  # seconds past the seat's own timeout before the caller gives the pane up
 
 
+def require_model(model: str, harness: str) -> bool:
+    """Refuse a model this seat's catalogue does not serve, naming the nearest listed one (plan 437)."""
+    door = Path(__file__).resolve().parents[2] / "bin" / "model" / "catalog.sh"
+    if not door.is_file():
+        return True
+    try:
+        r = subprocess.run(["bash", str(door), "--require", model, "--harness", harness or "pi"],
+                           capture_output=True, text=True)
+    except OSError:
+        return True
+    if r.returncode != 0:
+        msg = (r.stderr or r.stdout or "the model catalogue refused it").strip()
+        print(msg, file=sys.stderr)
+        return False
+    return True
+
+
 def seat_argv(pi: str, model: str, persona: str) -> list[str]:
     argv = [pi, "-p", "--mode", "json", "--no-session", "--no-extensions", "--model", model, "--tools", READ_TOOLS]
     return argv + (["--append-system-prompt", persona] if persona else [])
@@ -173,6 +190,9 @@ def spent_already(sitting: Path, allowance: str = "seats") -> int:
 
 
 def ask(args: argparse.Namespace, prompt: str) -> int:
+    if not require_model(args.model, args.harness):
+        print(f"seat {args.seat}: model {args.model} is refused — no seat was run", file=sys.stderr)
+        return 3
     sitting = Path(args.sitting).resolve()
     sitting.mkdir(parents=True, exist_ok=True)
     if spent_already(sitting, args.allowance) >= args.max_chars:

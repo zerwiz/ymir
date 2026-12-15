@@ -84,7 +84,7 @@ unlock_clock() {
 # the briefs the review seat and the dispatch write for each errand (hodd/data/<errand>/brief|prompt|context.md).
 # They were committed by hand ("sync the uncommitted record by name") whenever someone noticed. They are records,
 # never scratch, so the clock commits them BY NAME, as it commits the runes.
-RECORDS='^(hodd/memory/runes_audit\.md|hodd/rooms/.*\.jsonl|hodd/memory/daily/.*\.md|hodd/memory/comms/.*\.jsonl|hodd/memory/mail/[^/]+\.jsonl|hodd/memory/well/.*\.jsonl|hodd/machines/[^/]+/[^/]+\.(yaml|md)|hodd/identity/(names|services)\.yaml|hodd/data/[^/]+/(brief|prompt|context)\.md)$'
+RECORDS='^(hodd/memory/runes_audit\.md|hodd/rooms/.*\.jsonl|hodd/memory/daily/.*\.md|hodd/memory/comms/.*\.jsonl|hodd/memory/mail/[^/]+\.jsonl|hodd/memory/well/.*\.jsonl|hodd/machines/[^/]+/[^/]+\.(yaml|md)|hodd/identity/(names|services)\.yaml|hodd/data/[^/]+/(brief|prompt|context)\.md|life/personal/me/todo\.md)$'
 # a tracked record that changed, or a NEW record of the same kinds (a new errand's brief)
 rec=$( { git status --porcelain | grep -v '^??' | awk '{print $2}'; git status --porcelain --untracked-files=all | sed -n 's/^?? //p'; } | grep -E "$RECORDS")
 # The mail logs travel only through the redaction filter. If it is not seated (setup above failed), they are left
@@ -96,7 +96,7 @@ other=$(git status --porcelain | grep -v '^??' | awk '{print $2}' | grep -vE "$R
 if [ -n "$rec" ] && [ -z "$other" ] && [ "$DRY" = 0 ]; then
   lock_clock
   printf '%s\n' "$rec" | xargs -r git add -- 2>/dev/null
-  git -c user.name="home-sync-clock" -c user.email="home-sync-clock@ymir" commit -q -m "records: what the house wrote itself (runes, rooms, logs, machine records, registers, errand briefs), by the clock" -- $(printf '%s\n' "$rec" | tr '\n' ' ') 2>/dev/null || true
+  git -c user.name="home-sync-clock" -c user.email="home-sync-clock@ymir" commit -q -m "records: what the house wrote itself (runes, rooms, logs, machine records, registers, errand briefs), by the clock" -m "Home-Clock: yes" -- $(printf '%s\n' "$rec" | tr '\n' ' ') 2>/dev/null || true
   unlock_clock
 fi
 # NETWORK, IN THE OPEN: no lock is held across the fetch or the push below.
@@ -142,10 +142,29 @@ dirty_paths() {
 dirty=$(dirty_paths | grep -c .)
 ahead=$(git rev-list --count origin/main..HEAD 2>/dev/null)
 if [ "${dirty:-0}" -gt 0 ]; then
-  printf 'held,%s dirty file(s) and %s local commit(s) — the clock never commits a scratch file: %s\n' "$dirty" "$ahead" \
-    "$(dirty_paths | head -3 | tr '\n' ' ')"
+  HOLD_N="${HOME_SYNC_HOLD_N:-20}"
+  first="$(dirty_paths | head -1)"
+  if [ "${dirty:-0}" -gt "$HOLD_N" ]; then
+    printf 'held,dirty=%s,threshold=%s,cause=too-many-uncommitted-files,path=%s\n' "$dirty" "$HOLD_N" "$first"
+    if [ "$DRY" = 1 ]; then :; else
+      marker="$HOME_DIR/state/.home-clock-held-notified"
+      if [ ! -f "$marker" ]; then
+        mkdir -p "$HOME_DIR/state" 2>/dev/null || true
+        printf '%s %s\n' "$dirty" "$first" >"$marker" 2>/dev/null || true
+        tell_cmd="${HOME_SYNC_ARM_TELL:-$ROOT/bin/voice/rodd-arm.sh}"
+        if [ -x "$tell_cmd" ] || command -v "$tell_cmd" >/dev/null 2>&1; then
+          "$tell_cmd" tell --from "script home-sync-clock" \
+            "home-sync-clock held: $dirty uncommitted file(s), first: $first — bin/vault/home-sync.sh ship <msg> $first" >/dev/null 2>&1 || true
+        fi
+      fi
+    fi
+  else
+    printf 'held,%s dirty file(s) and %s local commit(s) — the clock never commits a scratch file: %s\n' "$dirty" "$ahead" \
+      "$(dirty_paths | head -3 | tr '\n' ' ')"
+  fi
   exit 3
 fi
+[ -f "$HOME_DIR/state/.home-clock-held-notified" ] && rm -f "$HOME_DIR/state/.home-clock-held-notified" 2>/dev/null || true
 if [ "${ahead:-0}" -gt 0 ]; then
   [ "$DRY" = 1 ] && { printf 'would-push,%s\n' "$ahead"; exit 0; }
   github_call git push origin main >/dev/null 2>&1; rc=$?

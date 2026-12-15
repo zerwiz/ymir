@@ -17,10 +17,14 @@
  * It is decorative: the canvas is given `pointer-events: none` and
  * `aria-hidden`, and a reader who has asked their machine for less motion gets a
  * still, single-frame hearth instead of an animation.
+ *
+ * It draws at 30 frames a second, and not at all while the page is hidden or its
+ * <html> wears `data-ymir-rest` (nobody is looking): the last frame stays.
  */
 
 const EMBERS = 30;
 const HAZE = 6;
+const FRAME_MS = 1000 / 30;
 const EMBER_RGB = '236,166,84';
 const HAZE_RGB = '214,138,64';
 
@@ -108,16 +112,17 @@ export function startEmbers(host) {
     }
   }
 
-  function frame() {
-    t += 0.016;
+  // `k` is how many 60 Hz steps this frame stands for, so the fire keeps its pace at any frame rate.
+  function frame(k) {
+    t += 0.016 * k;
     for (const ha of haze) {
-      ha.x += ha.v;
+      ha.x += ha.v * k;
       if (ha.x < -ha.r) ha.x = W + ha.r;
       if (ha.x > W + ha.r) ha.x = -ha.r;
     }
     for (const e of embers) {
-      e.y -= e.v;
-      e.x += Math.sin(t * e.sp + e.ph) * 0.18;
+      e.y -= e.v * k;
+      e.x += Math.sin(t * e.sp + e.ph) * 0.18 * k;
       if (e.y < -6) {
         e.y = H + 6;
         e.x = Math.random() * W;
@@ -127,18 +132,40 @@ export function startEmbers(host) {
     paint(ctx, W, H, embers, haze);
   }
 
-  function loop() {
-    frame();
+  let last = 0;
+  function loop(now) {
     raf = requestAnimationFrame(loop);
+    if (now - last < FRAME_MS - 4) return;
+    const k = last ? Math.min((now - last) / (1000 / 60), 4) : 1;
+    last = now;
+    frame(k);
+  }
+
+  const root = document.documentElement;
+  const resting = () => document.hidden || root.hasAttribute('data-ymir-rest');
+  function pace() {
+    if (reduced) return;
+    if (resting()) {
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      last = 0;
+    } else if (!raf) {
+      raf = requestAnimationFrame(loop);
+    }
   }
 
   size();
   reseed();
-  if (!reduced) raf = requestAnimationFrame(loop);
+  pace();
+  const mo = new MutationObserver(pace);
+  mo.observe(root, { attributes: true, attributeFilter: ['data-ymir-rest'] });
+  document.addEventListener('visibilitychange', pace);
 
   const onResize = () => {
     size();
     reseed();
+    // A resize clears the canvas; a resting hearth is painted once so it does not go dark.
+    if (!reduced && resting()) paint(ctx, W, H, embers, haze);
   };
   window.addEventListener('resize', onResize);
 
@@ -166,6 +193,8 @@ export function startEmbers(host) {
 
   return () => {
     if (raf) cancelAnimationFrame(raf);
+    mo.disconnect();
+    document.removeEventListener('visibilitychange', pace);
     window.removeEventListener('resize', onResize);
     if (ro) ro.disconnect();
   };

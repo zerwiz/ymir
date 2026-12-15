@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """rodd-head.py — whose mind answers in Rödd's window, and where that key lives.
 
-Rödd is the app. The head is the model Nanna thinks with, and it is chosen when her
+Rödd is the app. The head is the model Vár thinks with, and it is chosen when her
 host is raised — the realtime engine carries no per-session model switch (its
 `session.update` logs `model` and rebuilds nothing), so a different head means a
 different `speech-to-speech serve` command.

@@ -59,6 +59,7 @@ case "$1 $2" in
       *" -q .files"*) python3 -c 'import json,sys;[print(f["path"]) for f in json.load(open(sys.argv[1])).get("files",[])]' "$F/pr.json" ;;
       *) cat "$F/pr.json" ;;
     esac ;;
+  "issue list") [ -f "$FIX/main-red" ] && cat "$FIX/main-red" || true ;;
   "pr merge") printf 'MERGE %s\n' "$*" >>"$GHLOG" ;;
   *) echo "fake gh: unhandled $*" >&2; exit 1 ;;
 esac
@@ -124,6 +125,8 @@ fresh; pr_json "$HEAD_B" green; out="$(op)"
 [ "$(merges)" = 0 ] && printf '%s\n' "$out" | grep -q "head moved" && ok "a head that moved since he looked never merges" || bad "moved head merged" "$out"
 fresh; pr_json "$HEAD_A" green; printf 'moving house\n' >"$T/home/state/.seal-hold"; out="$(op)"
 [ "$(merges)" = 0 ] && ok "state/.seal-hold merges nothing" || bad "hold file ignored" "$out"
+fresh; pr_json "$HEAD_A" green; printf '42\n' >"$FIX/main-red"; out="$(op)"
+[ "$(merges)" = 0 ] && printf '%s' "$out" | grep -q "main is red" && ok "a red main (main-red issue) blocks every merge" || bad "main-red issue did not block" "$out"
 fresh; pr_json "$HEAD_A" green; printf 'someone-else\n' >"$FIX/login"; out="$(op)"
 [ "$(merges)" = 0 ] && ok "a gh identity that is not the operator's never merges" || bad "wrong identity merged" "$out"
 fresh; pr_json "$HEAD_A" green; out="$(SEAL_ROAD=author bash "$SEAL" operator 7 --repo acme/closed --head "$HEAD_A" 2>&1)"

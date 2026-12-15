@@ -242,6 +242,27 @@ if [ "$KEEPER" = 1 ]; then
   fi
   [ -x "$JM" ] && { "$JM" sweep $([ "$DRY" = 1 ] && echo --dry-run) || printf 'review-watch: the verdict sweep faulted — read judge-merge.sh sweep\n' >&2; }
   mkdir -p "$STATE/.reviewed" 2>/dev/null || true
+  # THE ARM REPLAYS A STUCK STEP ITSELF (plan 439): a void settle older than YMIR_REPLAY_AFTER seconds is replayed
+  # once through pr-replay.sh (release claim · clear void · re-seat the judge once), never moved aside by hand.
+  if [ "$DRY" != 1 ] && [ -x "$ROOT/bin/forge/pr-replay.sh" ]; then
+    _replay_after="${YMIR_REPLAY_AFTER:-1800}"
+    case "$_replay_after" in ''|*[!0-9]*) _replay_after=1800 ;; esac
+    _now="$(date +%s)"
+    for _a in "$STATE/.reviewed"/*.acted; do
+      [ -f "$_a" ] || continue
+      head -c 5 "$_a" 2>/dev/null | grep -q '^void:' || continue
+      _age=$(( _now - $(stat -c %Y "$_a" 2>/dev/null || echo "$_now") ))
+      [ "$_age" -ge "$_replay_after" ] || continue
+      _rid="$(basename "$_a" .acted)"; _rid="${_rid%.*}"
+      _side="$STATE/.reviewed/$_rid.judged"
+      [ -r "$_side" ] || continue
+      _rpr="$(sed -n 's/^pr=//p' "$_side" | tail -1)"; _rrepo="$(sed -n 's/^repo=//p' "$_side" | tail -1)"
+      _rhead="$(sed -n 's/^head=//p' "$_side" | tail -1)"
+      [ -n "$_rpr" ] && [ -n "$_rrepo" ] && [ -n "$_rhead" ] || continue
+      timeout 120 bash "$ROOT/bin/forge/pr-replay.sh" "$_rpr" --repo "$_rrepo" --head "$_rhead" 2>&1 | tail -2 || true
+    done
+    unset _replay_after _now _a _age _rid _side _rpr _rrepo _rhead
+  fi
   max_age="${YMIR_JUDGE_MAX_AGE:-7200}"
   # how many judges are in flight HERE: a judged record younger than max_age whose review has
   # not written a terminal line since it was seated

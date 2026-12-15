@@ -51,6 +51,7 @@ STATE=""; hoard_state_dir STATE 2>/dev/null || true
 
 PROJECTS="$HOME_DIR/hodd/identity/projects.yaml"
 MAIL="$ROOT/bin/notify/mail.sh"
+. "$ROOT/bin/forge/seal-hold-lib.sh"
 RUNES="$ROOT/bin/records/runes-append.sh"
 DEFAULT_REPO="${YMIR_SHIP_REPO:-zerwiz/ymir}"
 
@@ -101,7 +102,9 @@ PY
 [ "$DELIVERY" = "reviewer-merges" ] || refuse "project '$REPO' declares delivery: $DELIVERY — a merge on this project is the Allfather's hand (RULES/08). Only a project that says 'reviewer-merges' may be shipped by a reviewer"
 
 # ── 6 (early) · the brake, before anything is read ────────────────────────────────────────────
-[ -f "$STATE/.seal-hold" ] && refuse "state/.seal-hold is present — this house merges NOTHING while it exists: $(head -1 "$STATE/.seal-hold" 2>/dev/null)"
+if _hold="$(seal_hold_reason "$STATE/.seal-hold")"; then
+  refuse "state/.seal-hold is present — this house merges NOTHING while it exists: $_hold"
+fi
 
 # ── 2 · the PR's own state ────────────────────────────────────────────────────────────────────
 info="$(gh pr view "$PR" -R "$REPO" --json number,title,state,isDraft,mergeable,headRefOid,headRefName,statusCheckRollup,author 2>/dev/null)" \

@@ -10,7 +10,7 @@ ok() { if eval "$2"; then pass=$((pass + 1)); else fail=$((fail + 1)); printf 'F
 
 mkdir -p "$T/bin" "$T/state/eindri-reports" "$T/data" "$T/proj"
 git -C "$T/proj" init -q; git -C "$T/proj" remote add origin https://github.com/o/r.git
-HEAD1=1111111aaaaaaa0000000000000000000000000000; HEAD2=2222222bbbbbbb0000000000000000000000000000
+HEAD1=1111111aaaaaaa00000000000000000000000000; HEAD2=2222222bbbbbbb00000000000000000000000000
 printf '%s' "$HEAD1" >"$T/head"
 cat >"$T/bin/gh" <<'GH'
 #!/usr/bin/env bash
@@ -24,6 +24,7 @@ grep -q '^Delivery contract: mode=local-only' "$b" || { echo "no contract" >&2; 
 t="$(sed -n '/^# Task/,/^# \(Delivery contract\|Setup\|Rules\)/{ /^# /d; p; }' "$b")"
 [ "${#t}" -gt 1 ] || { echo "no # Task" >&2; exit 1; }
 printf '%s\n' "$*" >>"$SPAWN_LOG"
+[ "${SPAWN_SLEEP:-0}" = 0 ] || sleep "$SPAWN_SLEEP"
 SP
 # a stand-in for bin/agents/eindri-dispatch.sh steer: the inbox file IS the steer, and no live lane is typed into
 cat >"$T/steer" <<'SD'
@@ -235,6 +236,17 @@ run 7; rc=$?; ok "an errand-named review is found by its judged head" '[ $rc = 0
 fresh_case
 YMIR_REWORK_ITEMS="1. fix the other repo" run 7; rc=$?
 ok "handed items seat a rework with no report" '[ $rc = 0 ] && grep -q "fix the other repo" "$T/data/rework-7-1111111/brief.md"'
+
+# P-0192: two callers at once for the same pull request and head seat ONE worker, not two in one worktree.
+fresh_case; verdict "$HEAD1"
+( SPAWN_SLEEP=1 run 7 >/dev/null 2>&1 ) &
+p1=$!
+sleep 0.2
+( SPAWN_SLEEP=1 run 7 >/dev/null 2>&1 ) &
+p2=$!
+wait "$p1" "$p2"
+ok "two concurrent callers on one PR/head: one worker seated" '[ "$(grep -c . "$T/log")" = 1 ]'
+rm -f "$T/state/.rework"/seat-*.lock
 
 printf 'rework-spawn: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

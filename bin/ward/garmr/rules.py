@@ -82,13 +82,21 @@ def evaluate(finding: dict, cfg: dict) -> dict:
                     f"MEDIUM: {comm} (pid {pid}, uid {uid}) executed {target} at {ts}", suppress=False)
 
     if kind == "listener":
-        port = _port_of(finding.get("addr", ""))
+        addr = str(finding.get("addr") or "")
+        port = _port_of(addr)
         known = {int(p) for p in allow.get("listen_ports", [])}
         if port in known:
             return _out("INFO", "known listener",
-                        f"INFO: {comm} (pid {pid}) listens on {finding.get('addr')}", suppress=True)
+                        f"INFO: {comm} (pid {pid}) listens on {addr}", suppress=True)
+        # A loopback-only listener is not a door off this machine; short-lived
+        # loopback ports from editors, sandboxes and tests are noise, not a page
+        # (plan 430). A listener on any other address is still HIGH.
+        host = addr.rsplit(":", 1)[0].strip("[]")
+        if host == "localhost" or host.startswith("127.") or host == "::1":
+            return _out("INFO", "a loopback listener",
+                        f"INFO: {comm} (pid {pid}) listens on {addr} (loopback only)", suppress=True)
         return _out("HIGH", "a new listener appeared",
-                    f"HIGH: {comm} (pid {pid}) is listening on {finding.get('addr')} at {ts}", suppress=False)
+                    f"HIGH: {comm} (pid {pid}) is listening on {addr} at {ts}", suppress=False)
 
     if kind == "egress":
         peer = (finding.get("peer") or "").split(":")[0]

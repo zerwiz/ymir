@@ -37,9 +37,11 @@
 #
 # Env: GATHER_STATE (default the home's state, bin/vault/hoard-lib.sh; then <main checkout>/state) · GATHER_REMOTE (origin) · GATHER_BASE (main)
 #      GATHER_SKIP_WELL=1 (tests) · GATHER_GATES (default .githooks/pre-push in the worktree)
+#      GATHER_EXPECT_HEAD (ship only this head: the one the caller built and trialled)
 #
 # Exit: 0 gathered (or would, on --dry-run) · 1 a fault · 2 usage · 3 a merge conflict (named)
-#       · 4 the batch changes nothing against the base (its errands already shipped, e.g. squashed).
+#       · 4 the batch changes nothing against the base (its errands already shipped, e.g. squashed)
+#       · 5 the head is not GATHER_EXPECT_HEAD.
 
 # card:
 #   id: gather
@@ -113,6 +115,27 @@ done
 
 err() { printf 'error: %s\n' "$1" >&2; [ -n "${2:-}" ] && printf 'help: %s\n' "$2" >&2; exit "${3:-1}"; }
 g() { git -C "$MAIN_ROOT" "$@"; }
+
+# GENERATED REGISTERS ARE BUILT, NEVER COMMITTED (plan 443). They are a function of the tree, so
+# a merge that stops on them is mended by regenerating and re-reading — never by leaving the helm
+# with an empty conflict list.
+is_generated_path() {
+  # ERE: only a one-folder bin/<folder>/INDEX.md is generated; the nested collab template is not.
+  [[ "$1" =~ ^(FEATURES\.md|bin/README\.md|bin/INDEX\.md|bin/[^/]+/INDEX\.md|bin/\.agents/assets/agents/capabilities\.md|\.agents/backend/README\.md|\.agents/assets/agents/capabilities\.md|\.agents/assets/agents/capabilities/[^/]+\.md)$ ]]
+}
+all_generated_paths() {
+  local f
+  [ -n "${1:-}" ] || return 1
+  for f in $1; do is_generated_path "$f" || return 1; done
+  return 0
+}
+regenerate_generated_in() {  # <worktree>
+  local wtp="$1"
+  [ -f "$wtp/bin/gates/registers.sh" ] && ( cd "$wtp" && bash bin/gates/registers.sh generate ) >/dev/null 2>&1 || true
+  [ -f "$wtp/bin/records/weave-features.sh" ] && ( cd "$wtp" && bash bin/records/weave-features.sh ) >/dev/null 2>&1 || true
+  return 0
+}
+unmerged_files_in() { git -C "$1" diff --name-only --diff-filter=U 2>/dev/null | tr '\n' ' '; }
 
 # plan 290 §3 — the shared law every outward door keeps (bin/forge/warden-lib.sh). A gather pushes a
 # branch and opens a PR, so it acts only on the operator's own repository and only as the identity
@@ -274,7 +297,7 @@ else
   # Plan 339.4: the batch worktree is recorded under road `gather`; `done:` lands in
   # state/<batch>.status once its PR is open, and the reaper removes it when the branch is held.
   out="$(YMIR_WORKTREE_ROAD=gather YMIR_WORKTREE_OWNER="${YMIR_WORKTREE_OWNER:-helm}" \
-    bash "$MAIN_ROOT/bin/forge/yggdrasil.sh" create "$BATCH" --repo "$MAIN_ROOT" --base "$REMOTE/$BASE" 2>&1)" \
+    bash "$([ -r "$MAIN_ROOT/bin/forge/yggdrasil.sh" ] && echo "$MAIN_ROOT" || echo "$HERE_ROOT")/bin/forge/yggdrasil.sh" create "$BATCH" --repo "$MAIN_ROOT" --base "$REMOTE/$BASE" 2>&1)" \
     || err "could not make the integration worktree: $out"
   WTP="$MAIN_ROOT/.yggdrasil/$BATCH"
   MANIFEST="$GDIR/$BATCH.manifest"
@@ -295,13 +318,35 @@ while :; do
     sed -i "0,/^todo=/s//merged=/" "$MANIFEST"
     printf 'gather: merged %s\n' "$br"
   else
-    files="$(git -C "$WTP" diff --name-only --diff-filter=U | tr '\n' ' ')"
+    files="$(unmerged_files_in "$WTP")"
+    orig_files="$files"
+    clean_after_regeneration=0
+    # A stop on generated registers (or with no conflicted file, where a hook left regenerated
+    # INDEX files staged) is answered by regenerating from the merged tree and reading again.
+    if [ -z "$files" ] || all_generated_paths "$files"; then
+      regenerate_generated_in "$WTP"
+      for f in $files; do
+        if is_generated_path "$f" && [ -e "$WTP/$f" ]; then git -C "$WTP" add -- "$f" 2>/dev/null || true; fi
+      done
+      files="$(unmerged_files_in "$WTP")"
+      clean_after_regeneration=1
+      if [ -z "$files" ] && [ -n "$orig_files" ] && git -C "$WTP" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
+        if git -C "$WTP" commit -q --no-edit >/dev/null 2>&1; then
+          sed -i "0,/^todo=/s//merged=/" "$MANIFEST"
+          printf 'gather: merged %s — clean after regeneration\n' "$br"
+          continue
+        fi
+      fi
+    fi
     sed -i "0,/^todo=/s//pending=/" "$MANIFEST"
     if [ -z "$files" ]; then
       # No conflicted file: a hook or git itself stopped the merge. Its words are the report; nothing is committed
-      # past a hook here.
-      printf 'stopped[1]{branch,reason,worktree}:\n  "%s","the merge was stopped with no conflicted file","%s"\n' "$br" "$WTP" >&2
+      # past a hook here. The registers were regenerated before this was said.
+      reason="the merge was stopped with no conflicted file"
+      [ "$clean_after_regeneration" = 1 ] && reason="$reason — clean after regeneration"
+      printf 'stopped[1]{branch,reason,worktree}:\n  "%s","%s","%s"\n' "$br" "$reason" "$WTP" >&2
       printf '%s\n' "$said" | tail -20 >&2
+      [ "$clean_after_regeneration" = 1 ] && printf 'gather: clean after regeneration\n' >&2
     else
       printf 'conflict[1]{branch,files,worktree}:\n  "%s","%s","%s"\n' "$br" "$files" "$WTP" >&2
     fi
@@ -327,7 +372,17 @@ catch_up() {
     printf 'gather: %s/%s had moved %s commit(s) — merged into the batch, not refused\n' "$REMOTE" "$BASE" "$behind"
     return 10
   fi
-  files="$(git -C "$WTP" diff --name-only --diff-filter=U | tr '\n' ' ')"
+  files="$(unmerged_files_in "$WTP")"
+  if [ -z "$files" ] || all_generated_paths "$files"; then
+    regenerate_generated_in "$WTP"
+    files="$(unmerged_files_in "$WTP")"
+    if [ -z "$files" ] && git -C "$WTP" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1 \
+       && git -C "$WTP" commit -q --no-edit >/dev/null 2>&1; then
+      printf 'gather: %s/%s had moved %s commit(s) — clean after regeneration, merged into the batch\n' "$REMOTE" "$BASE" "$behind"
+      return 10
+    fi
+    [ -z "$files" ] && printf 'gather: %s/%s — clean after regeneration\n' "$REMOTE" "$BASE" >&2
+  fi
   printf 'conflict[1]{branch,files,worktree}:\n  "%s/%s","%s","%s"\n' "$REMOTE" "$BASE" "$files" "$WTP" >&2
   printf 'help: the moved base conflicts with the batch — resolve in %s, git add, git commit --no-edit, then: bin/forge/gather.sh --continue %s\n' "$WTP" "$BATCH" >&2
   exit 3
@@ -338,6 +393,8 @@ GATES="${GATHER_GATES:-$WTP/.githooks/pre-push}"
 [ -r "$GATES" ] || err "no gates at $GATES" "a batch never ships ungated"
 run_gates() {
   HEAD_SHA="$(git -C "$WTP" rev-parse HEAD)"
+  # this exact head already passed them (an earlier --no-pr pass of this batch): the gate runs once
+  grep -qx "gated=$HEAD_SHA" "$MANIFEST" && return 0
   remote_sha="$(git -C "$WTP" rev-parse "$REMOTE/$BASE")"
   printf 'refs/heads/%s %s refs/heads/%s %s\n' "$BRANCH" "$HEAD_SHA" "$BRANCH" "$remote_sha" \
     | ( cd "$WTP" && bash "$GATES" ) || err "the gates refused the gathered head $HEAD_SHA — see the rows above" "fix in $WTP, commit, then --continue $BATCH"
@@ -351,8 +408,14 @@ refuse_empty() {
   err "the batch changes nothing against $REMOTE/$BASE: every errand in it already shipped (a squash hides it from git's ancestry)" \
       "nothing to ship — mark the errands shipped, remove the worktree $WTP, and keep or delete their branches by hand" 4
 }
+# A caller that PROVED one head (bin/forge/batch-delivery.sh: built and trialled it) ships that head or none.
+expect_head() {
+  [ -z "${GATHER_EXPECT_HEAD:-}" ] || [ "$(git -C "$WTP" rev-parse HEAD)" = "$GATHER_EXPECT_HEAD" ] \
+    || err "the batch head is no longer the proven ${GATHER_EXPECT_HEAD:0:12} (the base or the batch moved)" "prove the new head first" 5
+}
 catch_up || true
 refuse_empty
+expect_head
 run_gates
 # Main may move WHILE the wards run. Catch up again before the push; a moved base means a new head,
 # and a new head is gated again (its stamp is new). Twice at most — a base moving faster than the
@@ -367,6 +430,7 @@ while [ "$NOPR" = 0 ]; do
 done
 printf 'gated=%s\n' "$HEAD_SHA" >>"$MANIFEST"
 refuse_empty
+expect_head
 
 if [ "$NOPR" = 1 ]; then
   printf 'gather: gathered and gated on %s in %s — not pushed (--no-pr)\n' "$BRANCH" "$WTP"
@@ -406,7 +470,8 @@ BODY="$(mktemp)"; trap 'rm -f "$BODY"' EXIT
   done
 } >"$BODY"
 n="$(grep -c '^merged=' "$MANIFEST")"
-url="$(cd "$WTP" && bash bin/forge/pr-open.sh --role helm --house "$HOUSE" --fleet "$FLEET" --errand "$BATCH" \
+PR_OPEN=bin/forge/pr-open.sh; [ -r "$WTP/$PR_OPEN" ] || PR_OPEN="$HERE_ROOT/$PR_OPEN"  # another repository ships no door: ours acts on its checkout
+url="$(cd "$WTP" && PR_OPEN_DIR="$WTP" bash "$PR_OPEN" --role helm --house "$HOUSE" --fleet "$FLEET" --errand "$BATCH" \
   --authority "RULES/08 batch road; the Allfather merges" --proves "gates passed once on ${HEAD_SHA:0:12}" \
   --title "gather: $n errands in one batch ($BATCH)" --body-file "$BODY")"; open_rc=$?
 # exit 4 is pr-open's read-back (plan 387): the PR stands, its body did not land as written — said, not fatal

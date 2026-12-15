@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# worker-hooks/pre-commit — a worker commits in its own worktree (P-0037), then the repository's own hook runs.
+set -u
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+YMIR_ROOT="$(cd "$SELF_DIR/../../.." && pwd)"
+if [ -x "$YMIR_ROOT/bin/gates/guards/worker-checkout-guard.sh" ]; then
+  "$YMIR_ROOT/bin/gates/guards/worker-checkout-guard.sh" || exit 1
+fi
+repo="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+for cand in "$repo/.githooks/pre-commit" "${common:+$common/hooks/pre-commit}"; do
+  [ -n "${cand:-}" ] && [ -x "$cand" ] || continue
+  [ "$(readlink -f "$cand" 2>/dev/null)" = "$(readlink -f "$SELF_DIR/pre-commit" 2>/dev/null)" ] && continue
+  exec "$cand" "$@"
+done
+exit 0

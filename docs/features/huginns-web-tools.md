@@ -62,6 +62,9 @@ A seat with no stack and no borrow address reports Firecrawl as `down` with road
 - A cold start races RabbitMQ's health check, so `up` tries up to three times; the first full start after a `down` takes about a minute and a half.
 - `up` builds nothing. If the images are missing it says so and, with under 50 GiB free on `/`, refuses to build.
 - SearXNG leaves the stack's network when it is recreated; `up` joins it again every time.
+- If the main checkout has no compose override, `up` writes `docker-compose.override.yml` with
+  `restart: unless-stopped` and a `ymir.owner` label on every service; if the SearXNG container is absent
+  it raises it through `bin/voice/search-ensure.sh ensure` (plan 444, P-0149).
 
 ## If it does not work
 
@@ -72,3 +75,5 @@ A seat with no stack and no borrow address reports Firecrawl as `down` with road
 ## CHANGE LOG
 
 - 2026-11-25 — page opened with plan 373: the browser door and Huginn's status, up and down.
+- **2026-12-15** — plan 444 (P-0149): `up` writes the missing container-law override and raises SearXNG
+  through its search door instead of refusing for ever.

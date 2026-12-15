@@ -4,6 +4,7 @@ import { Overlay } from '../components/Overlay';
 import { EmberBackground } from '../components/EmberBackground';
 import { gateApi } from '../services/api';
 import { startStream } from '../services/stream';
+import { restingInterval } from '../services/rest';
 import { gateFromHash, useYmir } from '../state/store';
 
 /** The seat, drawn before the gate has answered. Deliberately not the shell: it must not look admitted. */
@@ -47,11 +48,11 @@ export default function App() {
   // gates pick up a newly-written run without a page reload.
   useEffect(() => {
     if (!session) return;
-    const id = window.setInterval(() => { void useYmir.getState().refreshSmidja(); void useYmir.getState().refreshAgents(); void useYmir.getState().refreshA2A(); void useYmir.getState().refreshDoors(); }, 5000);
-    const reviewsId = window.setInterval(() => { void useYmir.getState().refreshReviews(); }, 30_000);
+    const stopBeat = restingInterval(() => { void useYmir.getState().refreshSmidja(); void useYmir.getState().refreshAgents(); void useYmir.getState().refreshA2A(); void useYmir.getState().refreshDoors(); }, 5000);
+    const stopReviews = restingInterval(() => { void useYmir.getState().refreshReviews(); }, 30_000);
     // The well beats on its own too, so a cold first read warms without a reload (plan 369 item 3).
-    const wellId = window.setInterval(() => { void useYmir.getState().refreshWell(); }, 30_000);
-    return () => { window.clearInterval(id); window.clearInterval(reviewsId); window.clearInterval(wellId); };
+    const stopWell = restingInterval(() => { void useYmir.getState().refreshWell(); }, 30_000);
+    return () => { stopBeat(); stopReviews(); stopWell(); };
   }, [session]);
 
   useEffect(() => {

@@ -19,6 +19,11 @@ its page here in the same change (see `AGENTS.md` → *Feature how-tos*).
 | Borrow a mailbox grant (a letter leaves when the grant is on another seat) | [borrow-a-mailbox-grant.md](borrow-a-mailbox-grant.md) |
 | The collaboration doors (who is with us, and how far) | [the-collaboration-doors.md](the-collaboration-doors.md) |
 
+**Built 2026-12-15:**
+
+- Replay a stuck pull-request step — release a stale judge claim, clear a void and re-seat the judge once:
+  [replay-a-stuck-pr-step.md](replay-a-stuck-pr-step.md)
+
 **Built 2026-12-14:**
 
 - A second forge — pull requests on Forgejo, chosen by the repository's remote:
@@ -136,6 +141,7 @@ Talk to Skírnir in Hlidskjalf: [talk-to-skirnir.md](talk-to-skirnir.md).
 No helm, no errand — the seat door refuses a worker with no live arm, and the arm and Rödd run the pin: [no-helm-no-errand.md](no-helm-no-errand.md).
 
 The private home has one writer, the heart; every other machine keeps a backup: [the-home-lives-on-the-heart.md](the-home-lives-on-the-heart.md).
+A capped model lane holds the errand instead of killing it: [capped-lanes-hold-the-errand.md](capped-lanes-hold-the-errand.md).
 
 ## CHANGE LOG
 

@@ -31,6 +31,21 @@ Env (all optional):
   YMIR_VOICE_WAKE_SECONDS       how long a cold engine may take               (default 150)
   YMIR_VOICE_CARD_PROBE_SECONDS how long the other seat has to answer         (default 3)
   YMIR_VOICE_WAKE_CMD / _CAN_CMD  raise the local engine / may it be raised   (default: this tree's voice-door.sh)
+  YMIR_VOICE_SESSION_LEASE      the file touched while ANY window is connected (default $XDG_RUNTIME_DIR/ymir-voice-session.lease);
+                                the idle watchers (voice-idle.sh, kokoro-idle-stop.sh) read it, so an engine is never
+                                lowered under a live session even when the gate has lent its seat back
+  YMIR_VOICE_SESSION_BEAT       seconds between beats                         (default 10)
+  YMIR_VOICE_KOKORO_URL         where this machine's own Kokoro speaks (default: bin/voice/kokoro-lib.sh's one value)
+  YMIR_VOICE_KOKORO_WAKE_CMD    raise this machine's own Kokoro when it does not answer
+                                (default: systemctl --user start kokoro-serve.service)
+
+SAY (plan 451 part 6): GET /gate/say?text=…&voice=… answers the words as a WAV, spoken by the SAME engine a window
+would reach — the card seat's Kokoro first (this gate asks that seat's gate), then this machine's own. Any seat that
+runs a gate, or reaches one, speaks to the Allfather through it (bin/voice/say.sh); no seat keeps a second engine.
+
+A live session is the WINDOW, not the engine seat: the gate gives the seat back after a quiet, and the engine's pool
+then reads "nobody here" while the window is still open. So the gate beats a lease while a window lives, here and —
+through GET /gate/keepalive — on the card seat it forwards to (2026-12-15: the card was idle-stopped under a live call).
 """
 # --help is answered before anything runs (bin/gates/help-line.py)
 if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
@@ -48,12 +63,15 @@ import socket
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from http import HTTPStatus
 
 from websockets.asyncio.client import connect
 from websockets.asyncio.server import serve
+from websockets.datastructures import Headers
 from websockets.exceptions import ConnectionClosed
+from websockets.http11 import Response
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from voice_env import load_machine_env  # noqa: E402
@@ -67,6 +85,41 @@ MAX_BYTES = 32 * 1024 * 1024
 
 def _env(name: str, default: str = "") -> str:
     return os.environ.get(name) or default
+
+
+WINDOWS: set = set()   # every window connected to this gate, seated or not
+
+
+def lease_path() -> str:
+    run = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    return _env("YMIR_VOICE_SESSION_LEASE", os.path.join(run, "ymir-voice-session.lease"))
+
+
+def touch_lease() -> None:
+    """Say a session is live: one file's mtime, read by the idle watchers."""
+    path = lease_path()
+    try:
+        with open(path, "a"):
+            pass
+        os.utime(path, None)
+    except OSError as error:
+        log(f"cannot touch the session lease {path}: {error}")
+
+
+async def beat(choices: list) -> None:
+    """While any window lives, keep this seat's lease fresh and tell every card seat we forward to."""
+    every = float(_env("YMIR_VOICE_SESSION_BEAT", "10"))
+    while True:
+        if WINDOWS:
+            touch_lease()
+            for backend in choices:
+                if isinstance(backend, Card):
+                    try:
+                        await backend.forward()
+                        await asyncio.to_thread(http_json, f"http://127.0.0.1:{backend.port}/gate/keepalive", 3)
+                    except Exception as error:  # best effort: a card that does not answer has nothing to keep
+                        log(f"keep-alive to the card seat failed: {error!r}")
+        await asyncio.sleep(every)
 
 
 def log(text: str) -> None:
@@ -272,11 +325,24 @@ class Session:
             await upstream.close()
             raise
 
+    async def _try_patiently(self, backend):
+        """The engine frees a seat a moment after the gate gave it back: a window taking its seat again straight away
+        met "All 1 session slots are in use" and was closed (2026-12-15, a call dropped after the quiet lending). A refusal
+        that says the slot is still held is tried again for a few seconds before it counts."""
+        deadline = time.monotonic() + float(_env("YMIR_VOICE_SLOT_PATIENCE_SECONDS", "8"))
+        while True:
+            try:
+                return await self._try(backend)
+            except Refused as error:
+                if "slots are in use" not in str(error) or time.monotonic() >= deadline:
+                    raise
+                await asyncio.sleep(0.4)
+
     async def attach(self) -> None:
         reasons = []
         for backend in self.choices:
             try:
-                upstream, events = await self._try(backend)
+                upstream, events = await self._try_patiently(backend)
             except (Refused, OSError, ConnectionClosed, asyncio.TimeoutError, ValueError) as error:
                 reasons.append(f"{backend.kind} :{backend.port}: {error or type(error).__name__}")
                 log(f"cannot use the {backend.kind} engine on :{backend.port}: {error or type(error).__name__}")
@@ -472,9 +538,10 @@ async def health(choices: list) -> dict:
     for backend in choices:
         state = await backend.health()
         if state.get("can_serve"):
-            return {**state, "fallback": bool(reasons), "why": "; ".join(reasons) or state.get("why", "")}
+            return {**state, "fallback": bool(reasons), "why": "; ".join(reasons) or state.get("why", ""),
+                    "windows": len(WINDOWS)}
         reasons.append(f"{backend.kind} :{backend.port}: {state.get('why')}")
-    return {"can_serve": False, "up": False, "engine": "none", "why": "; ".join(reasons)}
+    return {"can_serve": False, "up": False, "engine": "none", "why": "; ".join(reasons), "windows": len(WINDOWS)}
 
 
 async def pool(choices: list) -> dict | None:
@@ -493,6 +560,70 @@ async def pool(choices: list) -> dict | None:
     return None
 
 
+# ── say: the house's mouth for any seat (plan 451 part 6) ───────────────────────────────────────────────────────
+SAY_MAX_CHARS = 2000
+
+
+def http_bytes(url: str, timeout: float, data: bytes | None = None, headers: dict | None = None) -> bytes:
+    request = urllib.request.Request(url, data=data, headers=headers or {})
+    with urllib.request.urlopen(request, timeout=timeout) as r:
+        return r.read()
+
+
+def kokoro_speech_url() -> str:
+    explicit = _env("YMIR_VOICE_KOKORO_URL")
+    if explicit:
+        return explicit.rstrip("/") + ("" if explicit.rstrip("/").endswith("/v1/audio/speech") else "/v1/audio/speech")
+    import kokoro_url
+    return kokoro_url.speech()
+
+
+def _kokoro_speak(text: str, voice: str, timeout: float) -> bytes:
+    body = json.dumps({"model": "kokoro", "voice": voice, "input": text, "response_format": "wav"}).encode()
+    return http_bytes(kokoro_speech_url(), timeout, body, {"Content-Type": "application/json"})
+
+
+async def say_here(text: str, voice: str) -> bytes:
+    """This machine's own Kokoro: raised when it sleeps (the idle watcher lowers it), then asked once more."""
+    wait = float(_env("YMIR_VOICE_WAKE_SECONDS", "150"))
+    try:
+        return await asyncio.to_thread(_kokoro_speak, text, voice, 60)
+    except (urllib.error.URLError, OSError, ConnectionError):
+        pass
+    code, line = await run(_env("YMIR_VOICE_KOKORO_WAKE_CMD", "systemctl --user start kokoro-serve.service"), 60)
+    if code not in (0, 1):
+        raise Refused(f"the mouth could not be raised: {line}")
+    began = time.monotonic()
+    while True:
+        try:
+            return await asyncio.to_thread(_kokoro_speak, text, voice, 60)
+        except (urllib.error.URLError, OSError, ConnectionError) as error:
+            if time.monotonic() - began > min(wait, 90):
+                raise Refused(f"the mouth did not come up: {error}")
+            await asyncio.sleep(1)
+
+
+async def say(choices: list, text: str, voice: str) -> tuple[bytes, str]:
+    """Speak through the first seat that can. Returns (WAV bytes, which engine spoke). Raises Refused with every why."""
+    reasons = []
+    query = urllib.parse.urlencode({"text": text, "voice": voice})
+    for backend in choices:
+        state = await backend.health()
+        if not state.get("can_serve"):
+            reasons.append(f"{backend.kind} :{backend.port}: {state.get('why')}")
+            continue
+        try:
+            if isinstance(backend, Card):
+                audio = await asyncio.to_thread(http_bytes, f"http://127.0.0.1:{backend.port}/gate/say?{query}", 90)
+            else:
+                audio = await say_here(text, voice)
+        except (Refused, urllib.error.URLError, OSError, ConnectionError, ValueError) as error:
+            reasons.append(f"{backend.kind} :{backend.port}: {error or type(error).__name__}")
+            continue
+        return audio, backend.kind
+    raise Refused("; ".join(reasons) or "no engine is configured")
+
+
 def pick_subprotocol(connection, offered):
     """A browser offers `realtime` and drops the line unless it is chosen; other clients offer nothing."""
     return "realtime" if "realtime" in offered else None
@@ -503,6 +634,29 @@ def make_handlers(choices: list):
         if request.headers.get("Upgrade", "").lower() == "websocket":
             return None
         path = request.path.split("?")[0]
+        if path == "/gate/keepalive":   # a gate in front of us says its window lives: nothing is woken, one file is touched
+            touch_lease()
+            response = connection.respond(HTTPStatus.OK, json.dumps({"ok": True, "windows": len(WINDOWS)}) + "\n")
+            del response.headers["Content-Type"]
+            response.headers["Content-Type"] = "application/json"
+            return response
+        if path == "/gate/say":   # the house's mouth: the words come back as one WAV (plan 451 part 6)
+            query = urllib.parse.parse_qs(request.path.partition("?")[2])
+            text = " ".join((query.get("text") or [""])[0].split())[:SAY_MAX_CHARS]
+            voice = (query.get("voice") or ["af_nicole"])[0][:40]
+            if not text:
+                return connection.respond(HTTPStatus.BAD_REQUEST, json.dumps({"detail": "say needs text"}) + "\n")
+            touch_lease()   # the mouth is in use: its idle watcher must not lower it mid-sentence
+            try:
+                audio, engine = await say(choices, text, voice)
+            except Refused as error:
+                response = connection.respond(HTTPStatus.SERVICE_UNAVAILABLE, json.dumps({"detail": str(error)}) + "\n")
+                del response.headers["Content-Type"]
+                response.headers["Content-Type"] = "application/json"
+                return response
+            log(f"said {len(text)} characters in {voice} on the {engine} engine")
+            return Response(200, "OK", Headers([("Content-Type", "audio/wav"), ("Content-Length", str(len(audio))),
+                                                 ("X-Ymir-Engine", engine)]), audio)
         if path == "/v1/pool":
             body = await pool(choices)
         else:
@@ -516,7 +670,12 @@ def make_handlers(choices: list):
 
     async def handler(client):
         nested = bool(client.request.headers.get(GATE_HEADER))
-        await Session(client, choices, nested).run()
+        WINDOWS.add(client)
+        touch_lease()
+        try:
+            await Session(client, choices, nested).run()
+        finally:
+            WINDOWS.discard(client)
 
     return process_request, handler
 
@@ -532,6 +691,7 @@ async def main() -> int:
         print(f"error: an engine port equals the gate's own port {port}", file=sys.stderr)
         return 2
     process_request, handler = make_handlers(choices)
+    beating = asyncio.create_task(beat(choices))
     async with serve(handler, "127.0.0.1", port, process_request=process_request, max_size=MAX_BYTES,
                      select_subprotocol=pick_subprotocol):
         log(f"gate on 127.0.0.1:{port} → " + " then ".join(f"{b.kind}:{b.port}" for b in choices))

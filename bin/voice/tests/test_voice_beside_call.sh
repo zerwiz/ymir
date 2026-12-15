@@ -22,9 +22,18 @@ P
 for t in pw-record parecord arecord; do
   printf '#!/usr/bin/env bash\necho "%s $*" >> "$OPENED"\n' "$t" > "$T/bin/$t"
 done
+# A stand-in card so the GPU branch is exercised on every seat: YMIR_VOICE_GPU=on must still
+# keep a dev desk's engine on the CPU while a call holds the microphone (plan 271).
+cat > "$T/bin/nvidia-smi" <<'N'
+#!/usr/bin/env bash
+case "$*" in
+  *--query-gpu=compute_cap*) echo "8.6" ;;
+  *) echo "GPU 0: Test Card (UUID: GPU-test)" ;;
+esac
+N
 chmod +x "$T"/bin/*
 export PATH="$T/bin:$PATH" FAKE_OUTS="$T/outs" OPENED="$T/opened" YMIR_DESK_ROLE=dev \
-  YMIR_VOICE_DRY=1 YMIR_VOICE_HEAD_MODEL=stand-in-model YMIR_VOICE_PANE=0
+  YMIR_VOICE_GPU=on YMIR_VOICE_DRY=1 YMIR_VOICE_HEAD_MODEL=stand-in-model YMIR_VOICE_PANE=0
 : > "$OPENED"
 fail=0; ok() { printf 'ok   %s\n' "$1"; }; no() { printf 'FAIL %s\n' "$1"; fail=1; }
 

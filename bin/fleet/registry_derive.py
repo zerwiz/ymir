@@ -70,6 +70,11 @@ def store_dir(root):
 
 def roads(name, row):
     """The ssh targets of a row, best first: the operator's ssh alias, then the roads the registry names."""
+    # A host the operator marks `ours: false` (a separate seat, e.g. a rented
+    # host) is not measured by this house: its key is not ours to hold and a
+    # refused key must not read as an `unread` fleet failure (2026-12-15).
+    if row.get("ours") is False:
+        return []
     named = [row.get(k) for k in ("tailnet", "lan", "address")]
     named = [a for a in named if a and a != "dynamic"]
     if not named:

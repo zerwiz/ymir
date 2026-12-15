@@ -37,11 +37,11 @@ cleanup() {   # kill only what this test started: its pids by number, and what s
   local c p
   for p in "${MINE[@]}"; do   # by number, and only while it is still this test's (a reused pid is not)
     [ -n "$p" ] && { tr '\0' ' ' <"/proc/$p/cmdline"; } 2>/dev/null | grep -qE 'sleep 9[12][0-9]|chrome-headless-shell 9[23]|harness\.py|mcp\.py|agent-scope|wait' \
-      && kill -9 "$p" 2>/dev/null
+      && kill -9 "$p" 2>/dev/null   # kill: a test fixture pid must die
   done
   for c in "${CGS[@]}"; do
     case "$c" in */ymir-test-*-"$$".scope) ;; *) continue ;; esac   # never a cgroup this test did not make
-    for p in $(procs_of "$c"); do kill -9 "$p" 2>/dev/null; done
+    for p in $(procs_of "$c"); do kill -9 "$p" 2>/dev/null; done   # kill: test fixture pids
   done
   rm -rf "$TMP"
 }
@@ -168,7 +168,7 @@ case "$(cg "$stray")" in */"$u1.scope") bad "the orphan should stand outside the
 # and a browser that cleared its environment, left its parent and its cgroup, but kept the worker's worktree as its cwd
 (cd "$TMP/wt" && env -i setsid -f "$TMP/chrome-headless-shell" 932 </dev/null >/dev/null 2>&1)
 wait_for '[ -n "$(pgrep -f "^$TMP/chrome-headless-shell 932")" ]'; lost="$(pgrep -f "^$TMP/chrome-headless-shell 932")"; MINE+=("$lost")
-kill -9 "$lead"; wait "$lead" 2>/dev/null
+kill -9 "$lead"; wait "$lead" 2>/dev/null   # kill: test fixture lead
 python3 "$E" scopes reap --agents "$TMP/agents.json" --grace 1 >"$TMP/out.ended"
 wait_for '! up "$srv" && ! up "$stray" && ! up "$lost"'
 ! up "$lost" && ok "ENDED: a browser that left the cgroup, its parent and its environment is found by the worktree" || bad "lost browser still runs: $(cat "$TMP/out.ended")"
@@ -190,7 +190,7 @@ CGS+=("$(cg "$r")")
 sleep 1.2
 (cd "$TMP/repo" && env -i setsid -f "$TMP/chrome-headless-shell" 933 </dev/null >/dev/null 2>&1)
 wait_for '[ -n "$(pgrep -f "^$TMP/chrome-headless-shell 933")" ]'; shared="$(pgrep -f "^$TMP/chrome-headless-shell 933")"; MINE+=("$shared")
-kill -9 "$r"; wait "$r" 2>/dev/null
+kill -9 "$r"; wait "$r" 2>/dev/null   # kill: test fixture
 python3 "$E" scopes reap --grace 1 >"$TMP/out.repo"
 sleep 0.5
 up "$shared" && ok "ENDED: a browser in a primary checkout (a .git directory) is not linked to the worker" \

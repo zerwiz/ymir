@@ -28,12 +28,15 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 from contextlib import contextmanager
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from home_shelves import shelf  # noqa: E402
+from home_shelves import shelf, home as home_root  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
 
 LANES = ("Inbox", "Today", "This week", "Waiting", "Someday", "Done")
 ADDED = "## Added in conversation"
@@ -123,6 +126,31 @@ def write(lines):
             tmp.unlink()
         except OSError:
             pass
+    _ship(path)
+
+
+def _ship(path: Path) -> None:
+    """Commit the to-do through the home door so one dirty file never holds the clock (P-0167)."""
+    home = home_root()
+    if not (home / ".git").is_dir():
+        return
+    script = Path(os.environ.get("YMIR_HOME_SYNC") or (ROOT / "bin" / "vault" / "home-sync.sh"))
+    if not script.is_file():
+        return
+    try:
+        rel = path.resolve().relative_to(home.resolve()).as_posix()
+    except ValueError:
+        return
+    env = {**os.environ, "YMIR_HOME": str(home)}
+    try:
+        done = subprocess.run(["bash", str(script), "ship", "todo: update the to-do", rel],
+                              capture_output=True, text=True, env=env, timeout=120)
+    except (OSError, subprocess.SubprocessError) as why:
+        print(f"todo: written, not shipped — {why}", file=sys.stderr)
+        return
+    if done.returncode != 0:
+        said = (done.stderr or done.stdout).strip().splitlines()[-1:] or ["home-sync refused"]
+        print(f"todo: written, not shipped — {said[0]}", file=sys.stderr)
 
 
 def find(needle: str):

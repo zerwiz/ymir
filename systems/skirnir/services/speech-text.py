@@ -37,6 +37,37 @@ PAIRS = [
 ]
 
 
+def strip_markdown(text: str) -> str:
+    """Strip the Markdown syntax a chat reply carries before it is read aloud (the Allfather, 2026-12-15).
+
+    **/__ bold, *_ italics, backticks and code fences, # headings, table pipes and separator rows,
+    list bullets, link syntax [text](url) -> text, and HTML comments are removed; whitespace collapses
+    to single spaces. The words stay — only the punctuation that a speech engine would say aloud goes.
+    """
+    t = text or ""
+    t = re.sub(r"<!--.*?-->", " ", t, flags=re.S)
+    # code fences: drop the fence lines (and their language label), keep the code words
+    t = re.sub(r"(?m)^[ \t]*(?:```|~~~)[^\n]*$", " ", t)
+    t = re.sub(r"`+([^`]*)`+", r"\1", t)
+    t = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", t)
+    t = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", t)
+    t = re.sub(r"(?m)^[ \t]{0,3}#{1,6}[ \t]*", "", t)
+    t = re.sub(r"(?m)^[ \t]{0,3}>[ \t]?", "", t)
+    t = re.sub(r"(?m)^[ \t]{0,3}(?:[-*+]|\d+[.)])[ \t]+", "", t)
+    # table separator rows and horizontal rules; then the cell pipes become spaces
+    t = re.sub(r"(?m)^[ \t]*\|?[ \t:|\-]*-{3,}[ \t:|\-]*\|?[ \t]*$", " ", t)
+    t = re.sub(r"(?m)^[ \t]*(?:\*{3,}|_{3,})[ \t]*$", " ", t)
+    t = t.replace("|", " ")
+    t = re.sub(r"\*\*(.+?)\*\*", r"\1", t, flags=re.S)
+    t = re.sub(r"__(.+?)__", r"\1", t, flags=re.S)
+    t = re.sub(r"~~(.+?)~~", r"\1", t, flags=re.S)
+    t = re.sub(r"(?<!\w)\*([^*\n]+)\*", r"\1", t)
+    t = re.sub(r"(?<!\w)_([^_\n]+)_(?!\w)", r"\1", t)
+    t = t.replace("`", "")
+    t = re.sub(r"\s+", " ", t).strip()
+    return t
+
+
 def spoken(text: str) -> str:
     t = (text or "")
     t = (t.replace("\u2019", "'").replace("\u2018", "'")
@@ -72,4 +103,7 @@ def spoken(text: str) -> str:
 
 
 if __name__ == "__main__":
-    sys.stdout.write(spoken(sys.stdin.read()))
+    if "--markdown" in sys.argv[1:]:
+        sys.stdout.write(strip_markdown(sys.stdin.read()))
+    else:
+        sys.stdout.write(spoken(sys.stdin.read()))

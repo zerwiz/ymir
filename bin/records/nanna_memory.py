@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Nanna's own memory: what the voice has learned, kept by her and correctable by hand.
+"""Vár's own memory: what the voice has learned, kept by her and correctable by hand.
 
 The truth is an append-only log, `$YMIR_HOME/hodd/memory/rodd/memories.jsonl`, which travels with the home.
 `nanna-memory.db` beside it is a SQLite full-text index rebuilt from the log on each machine and never
@@ -76,22 +76,36 @@ def _now() -> str:
 
 
 class Store:
-    def __init__(self, base: Path | None = None):
+    def __init__(self, base: Path | None = None, state_dir: Path | None = None):
         self.base = base or (home() / "hodd" / "memory" / "rodd")
         self.log = self.base / "memories.jsonl"
         self.db = self.base / "nanna-memory.db"
+        # Runtime lock lives on the state shelf, never in the record (plan 442, P-0152).
+        if state_dir is None:
+            env_state = os.environ.get("YMIR_STATE_DIR")
+            env_home = os.environ.get("YMIR_HOME")
+            if env_state:
+                state_dir = Path(env_state)
+            elif env_home:
+                state_dir = Path(env_home) / "state"
+            elif self.base.parent.name == "memory":
+                state_dir = self.base.parents[2] / "state"
+            else:
+                state_dir = self.base / ".state"
+        self.lock = Path(state_dir) / "nanna-memory" / "rodd.lock"
 
     # ── the log ──────────────────────────────────────────────────────────────
     def _ready(self) -> None:
         self.base.mkdir(parents=True, exist_ok=True)
         ignore = self.base / ".gitignore"
         if not ignore.exists():
-            ignore.write_text("# the index is per machine; memories.jsonl is the truth\nnanna-memory.db*\n.lock\n", encoding="utf-8")
+            ignore.write_text("# the index is per machine; memories.jsonl is the truth\nnanna-memory.db*\n", encoding="utf-8")
 
     @contextmanager
     def _locked(self):
         self._ready()
-        with open(self.base / ".lock", "w", encoding="utf-8") as fh:
+        self.lock.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.lock, "w", encoding="utf-8") as fh:
             fcntl.flock(fh, fcntl.LOCK_EX)
             yield
 
@@ -230,7 +244,7 @@ def sheet_memories(path: Path):
 
 
 def well_memories(path: Path):
-    """The voice's own episodes: what Nanna asked the well to keep."""
+    """The voice's own episodes: what Vár asked the well to keep."""
     for raw in (path.read_text(encoding="utf-8", errors="replace").splitlines() if path.is_file() else []):
         try:
             row = json.loads(raw)

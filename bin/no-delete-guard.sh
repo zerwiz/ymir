@@ -93,6 +93,26 @@ if [ -r "$REG" ]; then
   fi
 fi
 
+# ── a generated register leaving version control is a MOVE TO THE BUILD (plan 443) ──
+# FEATURES.md, the bin/ inventory indexes, the backend README and the capability register are
+# built at release and never committed by a PR. Untracking them removes a derived copy, never a
+# source: the generator and the tree it reads stay tracked. This is the same shape as an app that
+# moved with its history — the file is not deleted from the tree, it is built from the tree.
+is_generated_register() {
+  # ERE: only a one-folder bin/<folder>/INDEX.md is generated; the nested collab template is not.
+  [[ "$1" =~ ^(FEATURES\.md|bin/README\.md|bin/INDEX\.md|bin/[^/]+/INDEX\.md|bin/\.agents/assets/agents/capabilities\.md|\.agents/backend/README\.md|\.agents/assets/agents/capabilities\.md|\.agents/assets/agents/capabilities/[^/]+\.md)$ ]]
+}
+built=0; left=""
+while IFS= read -r _f; do
+  [ -n "$_f" ] || continue
+  if is_generated_register "$_f"; then built=$((built+1)); else left="${left}${_f}"$'\n'; fi
+done <<< "$deleted"
+deleted="${left%$'\n'}"
+if [ "$built" -gt 0 ]; then
+  printf 'no-delete-guard: %s generated register(s) left version control for the release build (plan 443) — a move to the generator, never a lost source\n' "$built" >&2
+fi
+[ -n "$deleted" ] || { printf 'no-delete-guard[1]{deleted,verdict}:\n  "%s","clear — every removal is a generated register built at release"\n' "$built"; exit 0; }
+
 count=$(printf '%s\n' "$deleted" | grep -c . || true)
 reason="${YMIR_ALLOW_DELETE:-}"
 

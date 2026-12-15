@@ -36,6 +36,7 @@ full, and two workers took the same task. Nothing counted Cloudroom threads, and
 | `bin/fleet/room.sh place` | every other machine with room, roomiest first: where a held errand goes |
 | `bin/agents/eindri-place.sh take <errand>` | the arm holder's one command: seat an errand another machine placed here |
 | `bin/agents/eindri-place.sh list` | the errands this machine placed elsewhere or took in, and where each went |
+| `bin/seat/ssh-scope.sh install` | seat the ssh ceiling block in `~/.ssh/rc` on a declaring seat (no sudo) |
 
 ## When a machine holds new work
 
@@ -107,6 +108,13 @@ as above. Closing an errand drops it from the paused list and kills what was sto
 - A worker it cannot pause is named on the board as the one to hand over, and you are told.
 - Every act is in `governor.sh log`, on the board (`paused,` and `hand-over,` lines) and in a notice to you.
 
+## Work that arrives over ssh enters the ceiling
+
+An `ssh` session on a seat that declares it (`$YMIR_HOME/config/machines/<host>/ssh-ceiling`) is adopted into the
+build-nice scope before sshd starts the shell or remote command, so interactive work and `ssh host 'command'` inherit
+the CPU/IO weight and nice level. `bin/seat/ssh-scope.sh exec -- <command...>` wraps a forced command; `install` seats
+the `~/.ssh/rc` block once (mode 600, no sudo). `YMIR_SSH_CEILING=1` declares it for a single check.
+
 ## The board in Bilskirnir
 
 Open **Fleet board** in the sidebar, or go to `#fleet` on the hall's address. For each machine you see the
@@ -140,3 +148,6 @@ machine. You see who it will reach first, and nothing is sent until the second t
   most measured room through its arm holder, passed on when a machine refuses, and waits in one line when the whole
   fleet holds; the new commands are added to the table. Source: the Allfather through Rödd, 2026-12-14, and plan 419
   part 7.
+- **2026-12-15** — plan 448: ssh sessions and forced commands enter the build-nice ceiling on a declaring
+  seat (`bin/seat/ssh-scope.sh`), so work over ssh is counted by the governor and paced by the ceiling. Source: the
+  errand brief and plan 448.

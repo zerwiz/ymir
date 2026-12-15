@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# rodd-helm.sh — Nanna's duty loop: she holds the helm and carries its five duties.
+# rodd-helm.sh — Vár's duty loop: she holds the helm and carries its five duties.
 #
-# Nanna is the agent inside Rödd (the voice). Holding the helm without the duties
+# Vár is the agent inside Rödd (the voice). Holding the helm without the duties
 # is the thing plan 254 refuses, so the loop lives HERE and it is THIN: it calls
 # the doors that own each duty rather than re-implementing them.
 #
@@ -106,7 +106,7 @@ refuse_aloud() {  # <reason> <wake line>
   local reason="$1" asked key
   asked="$(instruction_of "$2")"
   key="$(refusal_key "$asked")"
-  room_append "Nanna" "refused ($reason): $asked [key $key]"
+  room_append "Vár" "refused ($reason): $asked [key $key]"
   [ -x "$NOTIFY" ] || [ -r "$NOTIFY" ] || return 0
   bash "$NOTIFY" --source rodd --severity MEDIUM --key "$key" --no-telegram \
     --message "Rödd refused: $asked — $reason" >/dev/null 2>&1 || true
@@ -146,14 +146,14 @@ dispatch_errand() {  # <wake>
   id="$(printf '%s\n' "$wake" | sed -n 's/.*\berrand:\([^ ]*\).*/\1/p')"
   project="$(printf '%s\n' "$wake" | sed -n 's/.*\bproject:\([^ ]*\).*/\1/p')"
   mode="$(printf '%s\n' "$wake" | sed -n 's/.*\bmode:\([^ ]*\).*/\1/p')"
-  [ -n "$id" ] && [ -n "$project" ] || { room_append "Nanna" "cannot dispatch — $wake names no errand or project"; return 1; }
+  [ -n "$id" ] && [ -n "$project" ] || { room_append "Vár" "cannot dispatch — $wake names no errand or project"; return 1; }
   case "$mode" in
     direct-PR|no-mistakes) ;;
     *) refuse_aloud "mode '$mode' is not direct-PR or no-mistakes" "$wake"; return 1 ;;
   esac
-  [ -x "$SPAWN" ] || { room_append "Nanna" "cannot dispatch — the errand door is missing"; return 1; }
+  [ -x "$SPAWN" ] || { room_append "Vár" "cannot dispatch — the errand door is missing"; return 1; }
   "$SPAWN" "$id" "$project" --mode "$mode" >/dev/null 2>&1 \
-    && room_append "Nanna" "dispatched errand $id in $project (mode $mode)" \
+    && room_append "Vár" "dispatched errand $id in $project (mode $mode)" \
     || refuse_aloud "Rödd's dispatch was refused" "errand $id in $project — the errand door refused it (no helm, no errand?)"
 }
 
@@ -185,7 +185,7 @@ run_pass() {
     if dispatch_requested "$line"; then
       dispatch_errand "$line" || true
     fi
-    room_append "Nanna" "heard: $line"
+    room_append "Vár" "heard: $line"
     answered=$((answered + 1))
   done <<<"$out"
 

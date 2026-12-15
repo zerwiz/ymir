@@ -75,6 +75,21 @@ def parse(line: str) -> tuple[str, str]:
     return ("from", first) if first else ("none", "")
 
 
+def strip_stamps(text: str) -> str:
+    rest = WRAP.sub("", text or "").lstrip()
+    while True:
+        m = STAMP.match(rest)
+        if not m:
+            return rest
+        rest = rest[m.end():]
+
+
+def is_receipt(text: str) -> bool:
+    """A receipt is a machine's acknowledgement, never a message that owes another receipt (P-0198)."""
+    body = strip_stamps(text).strip().lower()
+    return body.startswith(("receipt:", "receipt :", "this is a receipt", "receipt to "))
+
+
 def present(who: str) -> bool:
     """Is the operator there? Only a message stamped as his own says so; an agent or a script means he is not."""
     return who.startswith(("the Allfather", "Rödd", "a person at terminal"))
@@ -184,6 +199,15 @@ def finished_errand(pane: str) -> str:
             continue
         if last.split(":", 1)[0].strip().lower() in FINISHED:
             return meta.stem
+        # the one lifecycle record (plan 438): a reported or closed errand is finished even if a pane lingers
+        life = box / "errands" / f"{meta.stem}.life"
+        try:
+            for line in life.read_text(encoding="utf-8", errors="replace").splitlines():
+                fields = line.split("\t")
+                if len(fields) >= 2 and fields[1] in ("reported", "closed", "closed-by-hand", "vanished-by-hand"):
+                    return meta.stem
+        except OSError:
+            pass
     return ""
 
 
@@ -269,6 +293,10 @@ def deliver(r: dict, answer: str) -> tuple[bool, str]:
         if is_holder(r):  # its input box is often in use: the wake queue is its road (the fixed core)
             return to_holder(r, line, origin)
         if here:
+            errand = finished_errand(r["address"])
+            if errand:
+                drop_gone(r, line, errand)
+                return True, f"filed, no wake: the pane belongs to finished errand {errand}"
             rc, out = run(["bash", door("YMIR_REPLY_SEND", "agents/eindri-send.sh"), r["address"], line],
                           env={"EINDRI_SEND_WAIT": os.environ.get("EINDRI_SEND_WAIT", "4")})
         else:
@@ -409,6 +437,8 @@ def turn_end(doc: dict) -> int:
     his = his or any(w.get("his") for w in wakes)  # a proven line of Rödd's in the drain is him in the turn
     for n, msg in enumerate([*messages, *wakes]):
         text = str(msg.get("text") or "")
+        if is_receipt(text):
+            continue  # a receipt is never answered with another receipt (P-0198)
         kind, origin = parse(text)
         if kind != "from":
             continue

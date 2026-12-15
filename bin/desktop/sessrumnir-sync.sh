@@ -193,15 +193,15 @@ export GIT_COMMITTER_NAME="Brokk" GIT_COMMITTER_EMAIL="brokk@ymir.local"
 
 # base commit (pristine upstream at PIN)
 rsync -a --exclude=.git "$SCRATCH/base/" ./
-git add -A -f; BASE_T=$(git write-tree); BASE_C=$(git commit-tree "$BASE_T" -m "base")
+git add -A -f -- .; BASE_T=$(git write-tree); BASE_C=$(git commit-tree "$BASE_T" -m "base")
 # clean worktree + index for ours (branded fork, owned+fork excluded by design)
 git rm -rf --quiet . 2>/dev/null; git clean -fd >/dev/null 2>&1
 rsync -a --exclude=.git "$SCRATCH/ours.tmp/" ./
-git add -A -f; OURS_T=$(git write-tree); OURS_C=$(git commit-tree "$OURS_T" -p "$BASE_C" -m "ours")
+git add -A -f -- .; OURS_T=$(git write-tree); OURS_C=$(git commit-tree "$OURS_T" -p "$BASE_C" -m "ours")
 # clean again for theirs (new upstream)
 git rm -rf --quiet . 2>/dev/null; git clean -fd >/dev/null 2>&1
 rsync -a --exclude=.git "$SCRATCH/theirs/" ./
-git add -A -f; THEIRS_T=$(git write-tree); THEIRS_C=$(git commit-tree "$THEIRS_T" -p "$BASE_C" -m "theirs")
+git add -A -f -- .; THEIRS_T=$(git write-tree); THEIRS_C=$(git commit-tree "$THEIRS_T" -p "$BASE_C" -m "theirs")
 # branches + merge
 git update-ref refs/heads/ours "$OURS_C"
 git update-ref refs/heads/theirs "$THEIRS_C"

@@ -58,13 +58,34 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 STALE="${CLAIM_STALE_SECONDS:-7200}"
 SHIP_EVERY="${CLAIM_SHIP_EVERY:-1200}"
+# A slow home must not look like a hung claim (P-0107/P-0158, plan 448): every call into the home
+# door has a budget, and over it the door says what it waited for instead of hanging.
+CLAIM_TIMEOUT="${CLAIM_TIMEOUT:-30}"
 
 usage() { sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'; }
 case "${1-}" in ""|-h|--help) usage; [ -n "${1-}" ] && exit 0; exit 2 ;; -v|-V|--version) echo "$VERSION"; exit 0 ;; esac
 
-now() { printf '%s' "${CLAIM_NOW:-$(date +%s)}"; }
+NOW_EPOCH="${CLAIM_NOW:-$(date +%s)}"
+now() { printf '%s' "${CLAIM_NOW:-$NOW_EPOCH}"; }
 iso() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ; }
-epoch() { date -u -d "$1" +%s 2>/dev/null || echo 0; }
+# A timestamp already in the ledger's own ISO form is converted in pure bash: a list of N claims
+# must not fork `date` twice per item (plan 448, P-0107/P-0158).
+epoch() {
+  local s="$1"
+  if [[ "$s" =~ ^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})Z$ ]]; then
+    local y=$((10#${BASH_REMATCH[1]})) m=$((10#${BASH_REMATCH[2]})) d=$((10#${BASH_REMATCH[3]}))
+    local hh=$((10#${BASH_REMATCH[4]})) mm=$((10#${BASH_REMATCH[5]})) ss=$((10#${BASH_REMATCH[6]}))
+    if [ "$m" -le 2 ]; then y=$((y - 1)); m=$((m + 12)); fi
+    local era=$(( (y >= 0 ? y : y - 399) / 400 ))
+    local yoe=$(( y - era * 400 ))
+    local doy=$(( (153 * (m - 3) + 2) / 5 + d - 1 ))
+    local doe=$(( yoe * 365 + yoe / 4 - yoe / 100 + doy ))
+    local days=$(( era * 146097 + doe - 719468 ))
+    printf '%s' $(( days * 86400 + hh * 3600 + mm * 60 + ss ))
+    return
+  fi
+  date -u -d "$s" +%s 2>/dev/null || echo 0
+}
 HOST_NAME="$(hostname -s 2>/dev/null || hostname)"
 if [ -n "${YMIR_SEAT:-}" ]; then SEAT="$YMIR_SEAT"
 elif [ -n "${ROOM_THREAD_ID:-}" ]; then SEAT="$HOST_NAME:$ROOM_THREAD_ID"   # each Cloudroom thread is its own agent
@@ -117,18 +138,28 @@ key_dir() {  # <canonical key> → a readable, collision-safe directory name
 valid_role() { case "$1" in coder|judge|shipper) return 0 ;; *) return 1 ;; esac; }
 
 # ── one claim file ────────────────────────────────────────────────────────────
-f_get() { grep -m1 "^$2=" "$1" 2>/dev/null | cut -d= -f2-; }
+f_get() {
+  local f="$1" key="$2" line
+  [ -r "$f" ] || return 0
+  while IFS= read -r line; do
+    case "$line" in
+      "$key="*) printf '%s' "${line#*=}"; return 0 ;;
+    esac
+  done < "$f"
+}
 claim_file() { printf '%s/%s/%s' "$CLAIMS" "$(key_dir "$1")" "$2"; }
 
 # verdict <file> → free | held | stale | done  (a released, open or missing claim is free)
 verdict() {
-  local f="$1" st hb
+  local f="$1" st hb ttl
   [ -f "$f" ] || { echo free; return; }
   st="$(f_get "$f" state)"
   [ "$st" != done ] || { echo done; return; }
   [ "$st" = held ] || { echo free; return; }
   hb="$(epoch "$(f_get "$f" heartbeat)")"
-  if [ $(( $(now) - hb )) -gt "$STALE" ]; then echo stale; else echo held; fi
+  ttl="$(f_get "$f" ttl)"
+  case "$ttl" in ''|*[!0-9]*) ttl="$STALE" ;; esac
+  if [ $(( $(now) - hb )) -gt "$ttl" ]; then echo stale; else echo held; fi
 }
 age_h() {  # <iso> → "12m" / "3h05m"
   local s=$(( $(now) - $(epoch "$1") )); [ "$s" -ge 0 ] || s=0
@@ -140,15 +171,29 @@ holder_line() {  # <file>
 }
 
 # ── the home, through the one door ────────────────────────────────────────────
+run_limited() {  # <seconds> <command...> — over the budget it dies, and the caller names the wait
+  local secs="$1"; shift
+  if command -v timeout >/dev/null 2>&1; then timeout "$secs" "$@"; else "$@"; fi
+}
 sync_in() {  # pull the fleet's claims before reading or taking
   [ "${CLAIM_NO_SYNC:-0}" = 1 ] && return 0
-  YMIR_HOME="$HOME_DIR" bash "$HS" begin >/dev/null 2>&1
+  local rc
+  run_limited "$CLAIM_TIMEOUT" env YMIR_HOME="$HOME_DIR" bash "$HS" begin >/dev/null 2>&1; rc=$?
+  if [ "$rc" = 124 ]; then
+    printf 'claim: timed out after %ss waiting for the home clock refresh (home-sync begin) — reading the local copy\n' "$CLAIM_TIMEOUT" >&2
+    return 124
+  fi
+  return "$rc"
 }
 rel() { printf 'state/claims/%s/%s' "$(key_dir "$1")" "$2"; }
 ship_claim() {  # <canonical key> <role> <message> → 0 shared · 3 the race was lost · 4 not shared
   local k="$1" role="$2" msg="$3" rc
   [ "${CLAIM_NO_SYNC:-0}" = 1 ] && return 0
-  YMIR_HOME="$HOME_DIR" bash "$HS" ship "$msg" "$(rel "$k" "$role")" >/dev/null 2>&1; rc=$?
+  run_limited "$CLAIM_TIMEOUT" env YMIR_HOME="$HOME_DIR" bash "$HS" ship "$msg" "$(rel "$k" "$role")" >/dev/null 2>&1; rc=$?
+  if [ "$rc" = 124 ]; then
+    printf 'claim: timed out after %ss waiting for the home push (home-sync ship %s) — kept locally, not shared yet\n' "$CLAIM_TIMEOUT" "$(rel "$k" "$role")" >&2
+    return 4
+  fi
   [ "$rc" = 0 ] && return 0
   [ "$rc" = 3 ] && return 3
   return 4
@@ -189,10 +234,13 @@ write_claim() {  # <file> <key> <role> <errand> <head> <extra-note>
     printf 'role=%s\n' "$3"
     printf 'state=held\n'
     printf 'seat=%s\n' "$SEAT"
+    printf 'owner=%s:%s\n' "$SEAT" "$4"
     printf 'errand=%s\n' "$4"
     printf 'head=%s\n' "$5"
     printf 'started=%s\n' "$(iso "$t")"
     printf 'heartbeat=%s\n' "$(iso "$t")"
+    printf 'ttl=%s\n' "$STALE"
+    printf 'expires=%s\n' "$(iso "$((t + STALE))")"
     [ -n "${6:-}" ] && printf 'note=%s\n' "$6"
     [ -n "$kept" ] && printf '%s\n' "$kept"
   } >"$f"
@@ -342,7 +390,15 @@ case "$cmd" in
     ;;
 
   check)
-    need_key; [ "$SYNC" = 1 ] && { sync_in || echo "claim: the home could not be pulled — checking the local view" >&2; }
+    need_key
+    if [ "$SYNC" = 1 ]; then
+      sync_in; src=$?
+      if [ "$src" = 124 ]; then
+        printf 'claim: timed out after %ss waiting for the claims ledger refresh (home-sync begin) — cannot judge %s\n' "$CLAIM_TIMEOUT" "$KEY" >&2
+        exit 2
+      fi
+      [ "$src" = 0 ] || echo "claim: the home could not be pulled — checking the local view" >&2
+    fi
     f="$(claim_file "$KEY" "$ROLE")"; v="$(verdict "$f")"
     if [ "$v" = held ] && [ "$(f_get "$f" seat)" != "$SEAT" ]; then
       printf 'claim: %s is held by another seat — %s\n' "$KEY" "$(holder_line "$f")" >&2; exit 1
@@ -404,20 +460,75 @@ case "$cmd" in
       fi
     fi
     [ "$FLEET" = 1 ] && { sync_in || echo "claim: the home could not be pulled — this is the LOCAL view" >&2; }
-    printf 'claims[]{key,role,seat,errand,state,heartbeat_age}:\n'
-    n=0
-    if [ -d "$CLAIMS" ]; then
-      while IFS= read -r f; do
-        v="$(verdict "$f")"
-        { [ "$v" = free ] || [ "$v" = done ]; } && [ "$ALL" = 0 ] && continue
-        [ "$FLEET" = 0 ] && [ "$(f_get "$f" seat)" != "$SEAT" ] && continue
-        [ "$v" = free ] && v=released
-        printf '  "%s","%s","%s","%s","%s","%s"\n' "$(f_get "$f" key)" "$(f_get "$f" role)" "$(f_get "$f" seat)" \
-          "$(f_get "$f" errand)" "$v" "$(age_h "$(f_get "$f" heartbeat)")"
-        n=$((n+1))
-      done < <(find "$CLAIMS" -mindepth 2 -maxdepth 2 -type f | sort)
-    fi
-    [ "$n" -gt 0 ] || printf '  # nothing is claimed%s\n' "$([ "$FLEET" = 1 ] && echo ' by any seat' || echo " by seat $SEAT")"
+    # ONE PASS OVER THE CLAIMS (plan 448, P-0107/P-0158): the per-claim shell substitutions
+    # forked a subshell per field. Python reads the same claim files and prints the same rows.
+    python3 - "$CLAIMS" "$SEAT" "$ALL" "$FLEET" "$STALE" "$(now)" <<'PYCLAIMS'
+import os, sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+claims, seat, all_flag, fleet, stale, now = sys.argv[1:7]
+all_flag, fleet, stale, now = int(all_flag), int(fleet), int(stale), int(now)
+
+
+def fields(path):
+    out = {}
+    try:
+        for line in Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
+            if "=" in line:
+                k, v = line.split("=", 1)
+                if k not in out:
+                    out[k] = v
+    except OSError:
+        pass
+    return out
+
+
+def epoch(s):
+    try:
+        return int(datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp())
+    except (ValueError, TypeError):
+        return 0
+
+
+def verdict(f):
+    st = fields(f).get("state", "")
+    if st == "done":
+        return "done"
+    if st != "held":
+        return "free"
+    hb = epoch(fields(f).get("heartbeat", ""))
+    return "stale" if now - hb > stale else "held"
+
+
+def age_h(hb):
+    s = now - epoch(hb)
+    if s < 0:
+        s = 0
+    if s < 3600:
+        return f"{s // 60}m"
+    return f"{s // 3600}h{(s % 3600) // 60:02d}m"
+
+
+print("claims[]{key,role,seat,errand,state,heartbeat_age}:")
+n = 0
+root = Path(claims)
+files = sorted(p for p in root.glob("*/*") if p.is_file()) if root.is_dir() else []
+for f in files:
+    v = verdict(f)
+    if v in ("free", "done") and all_flag == 0:
+        continue
+    d = fields(f)
+    if fleet == 0 and d.get("seat", "") != seat:
+        continue
+    if v == "free":
+        v = "released"
+    print(f'  "{d.get("key", "")}","{d.get("role", "")}","{d.get("seat", "")}",'
+          f'"{d.get("errand", "")}","{v}","{age_h(d.get("heartbeat", ""))}"')
+    n += 1
+if n == 0:
+    print("  # nothing is claimed" + (" by any seat" if fleet == 1 else f" by seat {seat}"))
+PYCLAIMS
     ;;
 
   *) echo "claim: unknown command $cmd" >&2; usage >&2; exit 2 ;;

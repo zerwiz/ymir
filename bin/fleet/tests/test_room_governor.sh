@@ -238,6 +238,22 @@ out="$(chill "$TMP/c-after.json")"
   || bad "closed errand" "$first $left $out"
 rm -f "$YMIR_CHILL_STATE"
 
+# a closed errand's lifecycle record drops it from the paused list on the next pass, even without forget (P-0179)
+worker; LH=$H; LW=$W; sleep 0.2
+reading "$TMP/c-life.json" 95 "$LH:ymir:true"
+chill "$TMP/c-life.json" >/dev/null
+first="$(state_of "$LW")"
+mkdir -p "$TMP/home/state/errands"
+printf '2026-12-15T00:00:00Z\tclosed\tstopped by the close door\n' >"$TMP/home/state/errands/w$LH.life"
+reading "$TMP/c-life-cool.json" 60 "$LH:ymir:true"
+out="$(chill "$TMP/c-life-cool.json")"
+left="$(state_of "$LW")"
+[ "$first" = T ] && { [ -z "$left" ] || [ "$left" = Z ]; } && ! grep -q "$LH" "$YMIR_CHILL_STATE" \
+  && case "$out" in *resume*) false ;; *) true ;; esac \
+  && ok "a closed errand's lifecycle record removes it from the paused list and its stopped work is killed" \
+  || bad "closed life record" "$first $left $out"
+rm -f "$TMP/home/state/errands/w$LH.life" "$YMIR_CHILL_STATE"
+
 # the road a real close takes: an errand id and its worktree. The entry is named by the cwd's basename, here a folder
 # below the worktree and never the errand id, so only the worktree match can find it. Another errand's entry stays.
 mkdir -p "$TMP/.yggdrasil/errand-x/sub" "$TMP/.yggdrasil/errand-x2"
@@ -378,14 +394,14 @@ for tool in herdr hdr tmux; do
   printf '#!/bin/sh\necho "%s $*" >>"%s"\nexit 1\n' "$tool" "$TMP/seat-calls" >"$TMP/noseat/$tool"; chmod +x "$TMP/noseat/$tool"
 done
 PATH="$TMP/noseat:$PATH"; unset HDR
-out="$(cd "$proj" && YMIR_PLACE=off YMIR_ROOM_FIXTURE="$TMP/hot.json" YMIR_CLAIMS=off YMIR_ENGINE=off timeout 60 \
+out="$(cd "$proj" && YMIR_PLACE=off YMIR_TEST_ROOT="$TMP" YMIR_ROOM_FIXTURE="$TMP/hot.json" YMIR_CLAIMS=off YMIR_ENGINE=off timeout 60 \
        bash "$ROOT/bin/agents/eindri-start.sh" "write the file and stop" --kind pi --pane 2>&1)"; rc=$?
 if [ "$rc" = 3 ] && case "$out" in *"holds new workers"*"elsewhere,gamma"*|*"elsewhere,gamma"*"holds new workers"*) true ;; *) false ;; esac; then
   ok "eindri-start refuses to seat on a held machine and names the roomiest"
 else bad "eindri-start on a held machine" "$rc $(printf '%s' "$out" | tail -5)"; fi
 # with the governor off, the seat attempt must land on the stand-ins and nowhere else
 : >"$TMP/seat-calls"
-(cd "$proj" && YMIR_GOVERNOR=off YMIR_CLAIMS=off YMIR_ENGINE=off timeout 60 \
+(cd "$proj" && YMIR_TEST_ROOT="$TMP" YMIR_GOVERNOR=off YMIR_CLAIMS=off YMIR_ENGINE=off timeout 60 \
   bash "$ROOT/bin/agents/eindri-start.sh" "write the file and stop" --kind pi --pane >/dev/null 2>&1)
 [ -s "$TMP/seat-calls" ] && ok "a governor that does not refuse reaches only stand-in seat tools" \
   || bad "the seat attempt did not reach the stand-ins" "no call recorded"

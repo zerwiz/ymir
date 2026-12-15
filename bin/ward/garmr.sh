@@ -184,7 +184,16 @@ arm_senses() {
   )
   local run=(sudo)
   [ "$dry" = 1 ] && run=(echo "would run:")
-  "${run[@]}" mkdir -p /var/log/ymir/garmr
+  # The judge runs as the operator and reads fixes from /var/log/ymir/garmr; a
+  # root-only /var/log/ymir (0700, seen on 2026-12-15) makes it blind. Create
+  # the directories with the operator group and modes that let it read them.
+  local _op_user="${SUDO_USER:-$(id -un)}" _op_group=""
+  _op_group="$(id -gn "$_op_user" 2>/dev/null || id -gn 2>/dev/null || true)"
+  [ -n "$_op_group" ] || _op_group=root
+  "${run[@]}" install -d -m 0755 /var/log/ymir
+  "${run[@]}" install -d -m 2755 -g "$_op_group" /var/log/ymir/garmr
+  "${run[@]}" chgrp -R "$_op_group" /var/log/ymir/garmr 2>/dev/null || true
+  "${run[@]}" chmod -R g+rX /var/log/ymir/garmr 2>/dev/null || true
   rules_text "$HOME_DIR" | "${run[@]}" tee /etc/audit/rules.d/ymir.rules >/dev/null
   # `auditctl -R` aborts on the first rule that already exists, so each line is
   # loaded on its own and an existing rule is not an error. augenrules does the

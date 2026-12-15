@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# test_rodd_helm.sh — Nanna's duty loop and the one-client role claim, headless (plan 254).
+# test_rodd_helm.sh — Vár's duty loop and the one-client role claim, headless (plan 254).
 #
 # The whole helm is proved without an agent: a synthetic state dir, a fake harness
 # pid (comm set to `pi` via prctl), a queued wake, and `rodd-helm.sh run` driven once.
 # What this proves:
-#   1. a wake lands in Nanna's room within one pass, and is acked once (the queue loses no line);
+#   1. a wake lands in Vár's room within one pass, and is acked once (the queue loses no line);
 #   2. a wake asking for a MERGE is refused aloud and the helm is released — never dropped;
 #   3. `--check` names a known role and a writable room;
 #   4. `syn-watch-arm.sh --holder rodd` writes the role sidecar; an unknown role is refused
@@ -79,9 +79,9 @@ write_lease rodd "$$"
 printf 'working: an errand finished and filed its report\n' > "$T/state/.wake-queue"
 bash "$HELM" run >"$T/out1" 2>"$T/err1"; rc1=$?
 [ "$rc1" = 0 ] && ok "a duty pass over a queued wake exits 0" || bad "a duty pass over a queued wake exits 0" "rc=$rc1 err=$(cat "$T/err1")"
-[ -s "$T/state/rodd/room.jsonl" ] && ok "Nanna's answer landed in the room" || bad "Nanna's answer landed in the room" "no room file"
-grep -q '"from": "Nanna"' "$T/state/rodd/room.jsonl" 2>/dev/null && ok "the room line is Nanna's" \
-  || bad "the room line is Nanna's" "$(cat "$T/state/rodd/room.jsonl" 2>/dev/null)"
+[ -s "$T/state/rodd/room.jsonl" ] && ok "Vár's answer landed in the room" || bad "Vár's answer landed in the room" "no room file"
+grep -q '"from": "Vár"' "$T/state/rodd/room.jsonl" 2>/dev/null && ok "the room line is Vár's" \
+  || bad "the room line is Vár's" "$(cat "$T/state/rodd/room.jsonl" 2>/dev/null)"
 grep -q 'errand finished' "$T/state/rodd/room.jsonl" 2>/dev/null && ok "the wake's text reached the room" \
   || bad "the wake's text reached the room" "$(cat "$T/state/rodd/room.jsonl" 2>/dev/null)"
 [ ! -s "$T/state/.wake-queue" ] && ok "the handled wake was acked (the queue is empty)" \

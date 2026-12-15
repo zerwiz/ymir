@@ -68,7 +68,10 @@ The door is `bin/forge/gather-notice.sh <errand-id>`; run it by hand to see what
 
 ## When there is a conflict
 
-The door stops with exit code 3 and prints the branch, the files and the worktree path. Then:
+If a merge stops only on generated registers (or a hook left regenerated index files staged), the gather
+regenerates them from the merged tree, re-reads the conflicts and, when the tree is clean again, completes the
+merge and says `clean after regeneration`. A real file conflict still stops with exit code 3 and prints the
+branch, the files and the worktree path. Then:
 
 1. go to that worktree and fix the files;
 2. run `git add` on them and `git commit --no-edit`;
@@ -130,6 +133,8 @@ range qualifies.
 - 2026-11-14 — added: the gather reads a packet's base branch and merges it first (plan 293 part 7).
 - 2026-12-04 — added: the gather refuses a batch that changes nothing against the base (exit 4), before the gates
   and again before the push.
+- 2026-12-15 — a generated-register stop is regenerated and re-read; the batch says `clean after regeneration`
+  (plan 443).
 
 ## 2026-11-14 — under `reviewer-merges`, the heart gathers, not the helm
 

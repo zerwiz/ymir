@@ -52,7 +52,8 @@ F
 run() { YMIR_EIR_TEST=1 YMIR_EIR_TEST_SURFACES="$T/fake.sh" YMIR_EIR_REGISTER="$T/surfaces.yaml" YMIR_EIR_ROLES="" \
         bash "$EIR" "$@" 2>&1; }
 
-out="$(run fix --safe)"
+out="$(run fix --safe)"; fix_rc=$?
+t "fix --safe exits 0 when only owed surfaces remain" [ "$fix_rc" -eq 0 ]
 t "fix --safe mends the safe surface" grep -q '^eir: mended tsafe$' <<<"$out"
 t "fix --safe leaves the ask surface alone" [ ! -f "$T/task.ok" ]
 t "the ask surface is owed, with the exact command" grep -q '^eir: owed task (ask) — bin/agents/eir-doctor.sh fix task$' <<<"$out"

@@ -31,6 +31,7 @@ CLI (bin/seat/claude-seat.sh is its door):
   claude_seat.py trust <dir>
   claude_seat.py profile <ymir-tree> [role]     -> the profile path for that role
   claude_seat.py settings <profile.json> <seat-cwd> <out.json>
+  claude_seat.py verify <settings.json>
   classify < pane-text            -> prints `<state>\t<reason>`
 """
 
@@ -172,6 +173,21 @@ def mcp_servers(seat_cwd: str | Path, env: Mapping[str, str] | None = None) -> l
 HARNESS_DIR = Path(".agents") / "harnesses"
 WORKER_PROFILE = HARNESS_DIR / "claude-worker.settings.json"
 JUDGE_PROFILE = HARNESS_DIR / "claude-judge.settings.json"
+MODE_FILE = HARNESS_DIR / "claude-seat.mode"
+
+
+def permission_mode(tree: str | Path | None = None) -> str:
+    """The ONE launch mode for every Claude seat (plan 439): read from .agents/harnesses/claude-seat.mode.
+
+    Both the launch roads and the liveness detector read this file, so the seat and the check that judges it
+    cannot disagree. A missing or empty file keeps the documented default, dontAsk.
+    """
+    base = Path(tree) if tree else Path(__file__).resolve().parents[2]
+    try:
+        value = (base / MODE_FILE).read_text(encoding="utf-8").splitlines()[0].strip()
+    except (OSError, IndexError):
+        value = ""
+    return value or "dontAsk"
 # The roles that may merge through the door. One today: the judge. A role is added here only
 # by a rule that names it (RULES/08); the name is the figure's, never a person's or a machine's.
 JUDGE_ROLES = frozenset({"forseti"})
@@ -212,9 +228,41 @@ def settings(profile: str | Path, seat_cwd: str | Path, env: Mapping[str, str] |
         if rule not in allow:
             allow.append(rule)
     perms["allow"] = allow
-    perms["defaultMode"] = "dontAsk"
+    perms["defaultMode"] = permission_mode()
+    # RULES/53 (plan 441, P-0181): no Claude seat adds an AI co-author trailer or a "Generated with" PR footer.
+    base["includeCoAuthoredBy"] = False
+    base["attribution"] = {"commit": "", "pr": ""}
     _point_the_push_guard(base)
     return base
+
+
+def verify_settings(path: str | Path) -> list[str]:
+    """Reasons a seat's settings file would drop permissions or allow AI attribution (plan 441, P-0165/P-0181)."""
+    bad: list[str] = []
+    try:
+        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return [f"settings file cannot be read: {exc}"]
+    if not isinstance(doc, dict):
+        return ["settings file is not a JSON object"]
+    if doc.get("includeCoAuthoredBy") is not False:
+        bad.append("includeCoAuthoredBy is not false")
+    attr = doc.get("attribution")
+    if not isinstance(attr, dict) or attr.get("commit", None) != "" or attr.get("pr", None) != "":
+        bad.append("attribution is not off (commit/pr must be empty)")
+    perms = doc.get("permissions")
+    if not isinstance(perms, dict):
+        bad.append("permissions block is missing")
+        return bad
+    if perms.get("defaultMode") != "dontAsk":
+        bad.append(f"defaultMode is {perms.get('defaultMode')!r}, not 'dontAsk'")
+    allow = perms.get("allow") or []
+    if not any(rule == "Bash" or (isinstance(rule, str) and rule.startswith("Bash(")) for rule in allow):
+        bad.append("Bash is not allowed, so a worker's commit is refused at the permission prompt")
+    deny = perms.get("deny") or []
+    if not any(isinstance(r, str) and "pr merge" in r for r in deny):
+        bad.append("raw gh pr merge is not denied")
+    return bad
 
 
 def _point_the_push_guard(profile: dict) -> None:
@@ -299,8 +347,19 @@ def main(argv: list[str]) -> int:
             Path(rest[2]).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
             print(rest[2])
             return EXIT_OK
+        if cmd == "verify" and len(rest) == 1:
+            bad = verify_settings(rest[0])
+            if bad:
+                for reason in bad:
+                    print(f"refused: {reason}")
+                return EXIT_REFUSED
+            print("ok")
+            return EXIT_OK
         if cmd == "profile" and 1 <= len(rest) <= 2:
             print(profile_for(rest[0], rest[1] if len(rest) == 2 else None))
+            return EXIT_OK
+        if cmd == "mode" and len(rest) == 1:
+            print(permission_mode(rest[0]))
             return EXIT_OK
         if cmd == "classify":
             state = rest[0] if rest else ""

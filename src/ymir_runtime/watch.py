@@ -26,6 +26,8 @@ The state, all under the resolved state dir (Rule 04: the home, never the tree):
     .arm.gen            the recovery-generation counter
     .wake-queue         the durable wake queue the raise reads (owned elsewhere)
     .wake-last-hash     the flood brake: one signal per DISTINCT queue content
+    .wake-window        when the batch window opened (epoch); a held queue raises ONE wake at its end
+    .wake-raised        digests of the queue lines already raised, so only a NEW urgent line raises at once
     *.signal / *.check  one-shot raise triggers, consumed as they are raised
     .watcher-stop       the operator's stop request, raised as `stale:`
     .arm.errand-woke    the errand ledger: "<id>|dead|done|stall" -> the fact last raised
@@ -52,6 +54,7 @@ from pathlib import Path
 from typing import Callable, Mapping, MutableMapping, Sequence
 
 from . import heartbeat
+from . import lifecycle
 from . import reseat as reseat_mod
 from . import identity as identity_mod
 from . import paths as paths_mod
@@ -147,8 +150,11 @@ FALSE_DONE_PREFIX = "false-done:"
 NO_COMMIT_MODES = ("scout", "review", "recon")
 # Errands that owe a pushed branch; a record that says `local only` is short of it.
 PUSHING_MODES = ("direct-PR", "no-mistakes", "pr")
-_SHA = re.compile(r"\b([0-9a-f]{7,40})\b")
-_ONELINE = re.compile(r"^\s*[`>*-]*\s*([0-9a-f]{7,40})\s+\S")
+# A date such as 20261215 is not a commit. An all-digit run is refused only when it is shaped like a date (YYYYMMDD):
+# about 4 in 100 real 7-character abbreviations have no a-f letter, and those must still count.
+_NOT_A_DATE = r"(?!20[0-9]{2}[01][0-9][0-3][0-9]\b)"
+_SHA = re.compile(r"\b" + _NOT_A_DATE + r"([0-9a-f]{7,40})\b")
+_ONELINE = re.compile(r"^\s*[`>*-]*\s*" + _NOT_A_DATE + r"([0-9a-f]{7,40})\s+\S")
 
 # ── the arm's fourth eye: the unanswered question (plan 339.3) ──────────────
 # An errand that files `eindri-questions/<id>.md` stands waiting, and the hall shows it
@@ -156,6 +162,9 @@ _ONELINE = re.compile(r"^\s*[`>*-]*\s*([0-9a-f]{7,40})\s+\S")
 # reaches the operator as one line through the hotline (bin/notify/send.sh).
 DEFAULT_QUESTION_WAKE_SECONDS = 900
 DEFAULT_QUESTION_ESCALATE_SECONDS = 3600
+# The wake queue is raised in batches: at most one `signal: wake queue` per window, with everything queued
+# in it. People, pages and a worker's question raise at once. 0 restores the old, immediate raise.
+DEFAULT_WAKE_BATCH_SECONDS = 1200
 # A question is answered when the file carries an answer line, when the helm spoke into
 # the worker's pane after it was filed, or when the worker moved on (a new status line).
 _ANSWER_LINE = re.compile(r"^\s*(?:#+\s*answer|answer(?:ed)?\s*[:\u2014-])", re.IGNORECASE)
@@ -168,6 +177,34 @@ def _positive_int(value: str | None, default: int) -> int:
     except (TypeError, ValueError):
         return default
     return number if number > 0 else default
+
+
+def _nonneg_int(value: str | None, default: int) -> int:
+    """Like `_positive_int`, but 0 is a real answer (the batch window off)."""
+    try:
+        number = int(str(value).strip())
+    except (TypeError, ValueError):
+        return default
+    return number if number >= 0 else default
+
+
+def _watch_env_value(config_dir: Path, key: str) -> str | None:
+    """`key` from the home's `config/watch.env` (KEY=value lines), or None."""
+    try:
+        text = (config_dir / "watch.env").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    found: str | None = None
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("export "):
+            stripped = stripped[len("export "):].strip()
+        if not stripped or stripped.startswith("#") or "=" not in stripped:
+            continue
+        name, value = stripped.split("=", 1)
+        if name.strip() == key:
+            found = value.strip().strip('"').strip("'")
+    return found
 
 
 @dataclass(frozen=True)
@@ -184,6 +221,15 @@ class ArmPaths:
     errand_stall_seconds: int = DEFAULT_ERRAND_STALL_SECONDS
     question_wake_seconds: int = DEFAULT_QUESTION_WAKE_SECONDS
     question_escalate_seconds: int = DEFAULT_QUESTION_ESCALATE_SECONDS
+    wake_batch_seconds: int = DEFAULT_WAKE_BATCH_SECONDS
+
+    @property
+    def wake_window(self) -> Path:
+        return self.state / ".wake-window"
+
+    @property
+    def wake_raised(self) -> Path:
+        return self.state / ".wake-raised"
 
     @property
     def questions(self) -> Path:
@@ -271,6 +317,10 @@ def arm_paths(
     """Resolve every path and threshold the arm uses, from the home law."""
     environ = dict(os.environ) if env is None else dict(env)
     roots = paths_mod.resolve(environ)
+    # env wins, then the home's config/watch.env (so every machine gets it from the home), then the default
+    batch_raw = environ.get("BROKK_WATCH_WAKE_BATCH_SECONDS")
+    if batch_raw is None or not batch_raw.strip():
+        batch_raw = _watch_env_value(roots.config, "BROKK_WATCH_WAKE_BATCH_SECONDS")
     return ArmPaths(
         state=roots.state,
         root=roots.root,
@@ -293,6 +343,7 @@ def arm_paths(
         question_escalate_seconds=_positive_int(
             environ.get("BROKK_WATCH_QUESTION_ESCALATE_SECONDS"), DEFAULT_QUESTION_ESCALATE_SECONDS
         ),
+        wake_batch_seconds=_nonneg_int(batch_raw, DEFAULT_WAKE_BATCH_SECONDS),
     )
 
 
@@ -546,6 +597,83 @@ def _lock_owner(env: Mapping[str, str]) -> str:
 # ── the raise ───────────────────────────────────────────────────────────────
 
 
+_PAGE_LINE = re.compile(r" notify \S+ CRITICAL\b")
+_URGENT_CLASSES = ("class=voice", "class=ask")
+
+
+def _line_digest(line: bytes) -> str:
+    return hashlib.md5(line).hexdigest()  # noqa: S324 - a dedup key, not a security control
+
+
+def _wake_is_urgent(line: bytes) -> bool:
+    """People first: the Allfather's voice, a worker's blocking question, a CRITICAL page.
+
+    Everything else (reports, canaries, MEDIUM and HIGH notices, rows, done lines) waits for the batch.
+    """
+    text = line.decode("utf-8", errors="replace").rstrip("\r\n")
+    if text.rsplit("\t", 1)[-1] in _URGENT_CLASSES:
+        return True
+    return bool(_PAGE_LINE.search(text))
+
+
+def _forget_wake_batch(paths: ArmPaths) -> None:
+    for marker in (paths.wake_window, paths.wake_raised):
+        try:
+            marker.unlink()
+        except OSError:
+            pass
+
+
+def _wake_due(paths: ArmPaths, payload: bytes, now: float | None) -> bool:
+    """Whether a CHANGED queue raises now. False HOLDS it: the hash is not advanced, nothing is lost.
+
+    With the window off (0) every change raises, as before. Otherwise a new urgent line raises at once; a
+    queue of ordinary lines waits until the window, opened by the first of them, has run its length, and
+    then ONE wake carries everything queued.
+    """
+    if paths.wake_batch_seconds <= 0:
+        return True
+    stamp = time.time() if now is None else now
+    lines = [line for line in payload.splitlines() if line.strip()]
+    digests = [_line_digest(line) for line in lines]
+    try:
+        raised = set(paths.wake_raised.read_text(encoding="utf-8").split())
+    except OSError:
+        raised = set()
+    fresh = [line for line, one in zip(lines, digests) if one not in raised]
+
+    def raise_now() -> bool:
+        try:
+            paths.wake_raised.write_text("\n".join(digests) + "\n", encoding="utf-8")
+        except OSError:
+            pass
+        try:
+            paths.wake_window.unlink()
+        except OSError:
+            pass
+        return True
+
+    if not fresh:
+        # the queue only shrank (a partial drain): nothing new to say, so no wake and no window
+        try:
+            paths.wake_raised.write_text("\n".join(digests) + "\n", encoding="utf-8")
+        except OSError:
+            pass
+        return False
+    if any(_wake_is_urgent(line) for line in fresh):
+        return raise_now()
+    opened = _cursor(paths.wake_window)
+    if not paths.wake_window.exists():
+        try:
+            paths.wake_window.write_text(f"{stamp}\n", encoding="utf-8")
+        except OSError:
+            pass
+        return False
+    if stamp - opened >= paths.wake_batch_seconds:
+        return raise_now()
+    return False
+
+
 def raise_line(paths: ArmPaths, *, runner: proc.Runner = proc.run, now: float | None = None) -> str:
     """The ONE actionable line the arm owes, or "" when nothing is due.
 
@@ -559,14 +687,16 @@ def raise_line(paths: ArmPaths, *, runner: proc.Runner = proc.run, now: float | 
         payload = paths.wake_queue.read_bytes()
     except OSError:
         payload = b""
-    if payload:
+    if not payload:
+        _forget_wake_batch(paths)
+    else:
         digest = hashlib.md5(payload).hexdigest()  # noqa: S324 - a dedup key, not a security control
         previous = ""
         try:
             previous = paths.wake_hash.read_text(encoding="utf-8")
         except OSError:
             previous = ""
-        if previous != digest:
+        if previous != digest and _wake_due(paths, payload, now):
             try:
                 paths.wake_hash.write_text(digest, encoding="utf-8")
             except OSError:
@@ -1221,6 +1351,8 @@ def errand_wake(
 
         if head.startswith(ERRAND_ENDED_PREFIXES):
             continue
+        if lifecycle.is_closed(paths.state, seat_id):
+            continue  # closed is terminal: a gone pane is not a vanish to judge
         pane = meta.get("seat_pane", "") or (meta.get("window", "") if meta.get("backend", "") == "herdr" else "")
         if not pane:
             continue

@@ -34,6 +34,9 @@ fi
 command -v hoard_state_dir >/dev/null 2>&1 && hoard_state_dir YMIR_STATE_DIR 2>/dev/null
 STATE="${YMIR_STATE_DIR:?no state shelf}"
 CONTINUE="${YMIR_REVIVE_MESSAGE:-continue — your session was restarted with its original permissions; carry on from where you stopped.}"
+# ONE LAUNCH MODE (plan 439): the seat, the revive and the liveness check read the same file.
+SEAT_MODE="$(sed -n '1p' "$SCRIPT_DIR/../../.agents/harnesses/claude-seat.mode" 2>/dev/null | tr -d '[:space:]')"
+[ -n "$SEAT_MODE" ] || SEAT_MODE=dontAsk
 
 case "${1-}" in
   -h|--help|"") sed -n '13,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
@@ -75,8 +78,17 @@ verdict() {  # <id> → "<word>\t<evidence>"
   if hit="$(pane_claude "$pane")"; then
     cmd="${hit#*$'\t'}"
     case " $cmd " in
-      *" --permission-mode dontAsk "*|*" --permission-mode=dontAsk "*)
+      *" --permission-mode $SEAT_MODE "*|*" --permission-mode=$SEAT_MODE "*)
         case "$cmd" in *--settings*) printf 'ok\t%s\n' "the claude in $pane carries its permission mode and settings"; return ;; esac ;;
+    esac
+    # A JUDGE PROFILE IS A PERMITTED PROFILE (P-0162): an acceptEdits seat carrying claude-judge.settings.json
+    # was called refused while it was running its tools and giving verdicts. The judge's own profile is accepted.
+    case "$cmd" in
+      *claude-judge.settings.json*)
+        case " $cmd " in
+          *" --permission-mode acceptEdits "*|*" --permission-mode=acceptEdits "*)
+            case "$cmd" in *--settings*) printf 'ok\t%s\n' "the claude in $pane is a judge with its own profile"; return ;; esac ;;
+        esac ;;
     esac
     printf 'unpermitted\tthe claude in %s runs without its worker permissions: %s\n' "$pane" "$cmd"; return
   fi
@@ -125,9 +137,9 @@ except Exception:
   kill -TERM "$pid" 2>/dev/null || true
   for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
   kill -0 "$pid" 2>/dev/null && kill -KILL "$pid" 2>/dev/null
-  line="cd $(printf '%q' "${wt:-$PWD}") && claude --resume $(printf '%q' "$session") --permission-mode dontAsk --settings $(printf '%q' "$settings") $(printf '%q' "$CONTINUE")"
+  line="cd $(printf '%q' "${wt:-$PWD}") && claude --resume $(printf '%q' "$session") --permission-mode $(printf '%q' "$SEAT_MODE") --settings $(printf '%q' "$settings") $(printf '%q' "$CONTINUE")"
   herdr pane run "$pane" "$line" >/dev/null 2>&1 || { printf 'revive: herdr refused to run the line in %s\n' "$pane" >&2; return 1; }
-  printf 'revive: %s restarted in %s with --permission-mode dontAsk --settings %s\n' "$id" "$pane" "$settings"
+  printf 'revive: %s restarted in %s with --permission-mode %s --settings %s\n' "$id" "$pane" "$SEAT_MODE" "$settings"
 }
 
 case "$ACTION" in

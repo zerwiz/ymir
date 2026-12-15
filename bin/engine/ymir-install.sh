@@ -584,6 +584,42 @@ step_apps() {
   if [ "$fail" -gt 0 ]; then add apps WARN "$fail app clone(s) failed (offline?)"; fi
 }
 
+# ── 2b2. the AppArmor profile for Electron and bwrap ──────────────────────────
+# Ubuntu restricts unprivileged user namespaces (apparmor_restrict_unprivileged_userns=1).
+# One shipped profile covers the apps home, the pin's releases and bwrap; the installer
+# renders it and seats it when it can (non-interactive sudo), else names the one-time command.
+step_apparmor() {
+  role_gate apparmor heart,forge,dev "the AppArmor profile Electron and bwrap need" || return 0
+  local door="$SCRIPT_DIR/../apps/apps.py"
+  [ -f "$door" ] || { add apparmor SKIP "no apps door"; return 0; }
+  local knob="${YMIR_USERNS_KNOB:-/proc/sys/kernel/apparmor_restrict_unprivileged_userns}"
+  [ -r "$knob" ] && [ "$(cat "$knob" 2>/dev/null)" = 1 ] || {
+    add apparmor PASS "user namespaces are not restricted here — no profile needed"; return 0; }
+  local json row state command detail
+  if [ "$CHECK" = 1 ]; then
+    json="$(python3 "$door" apparmor --check --json 2>/dev/null)"
+  else
+    json="$(python3 "$door" apparmor --json 2>/dev/null)"
+  fi
+  row="$(printf '%s' "$json" | python3 -c 'import json,sys
+r=json.load(sys.stdin)[0]
+print("\t".join([r.get("state",""), r.get("command",""), r.get("detail","")]))' 2>/dev/null)"
+  IFS=$'\t' read -r state command detail <<<"$row"
+  case "$state" in
+    ok) add apparmor OK "seated — covers Electron and bwrap" ;;
+    skip) add apparmor PASS "$detail" ;;
+    *)
+      if [ "$CHECK" = 0 ] && [ -n "$command" ] && sudo -n true 2>/dev/null; then
+        local out="${XDG_CONFIG_HOME:-$HOME/.config}/ymir/apparmor-ymir-apps"
+        local seat="${YMIR_APPARMOR_DIR:-/etc/apparmor.d}/ymir-apps"
+        if sudo -n cp "$out" "$seat" 2>/dev/null && sudo -n apparmor_parser -r "$seat" 2>/dev/null; then
+          add apparmor OK "seated at $seat — covers Electron and bwrap"; return 0
+        fi
+      fi
+      add apparmor WARN "${detail:-profile missing} — one-time: $command" ;;
+  esac
+}
+
 # ── 3. engines ───────────────────────────────────────────────────────────────
 step_engines() {
   [ "$SKIP_ENGINES" = 1 ] && { add engines SKIP "--skip-engines"; return; }
@@ -880,7 +916,7 @@ step_sessrumnir() {
 }
 
 # ── 3b3. Bilskirnir, the business hall ──────────────────────────────────────
-# apps/bilskirnir (plan 259): Bot HQ's face, Nanna answering through her own Hermes home. Its one setup
+# apps/bilskirnir (plan 259): Bot HQ's face, Vár answering through her own Hermes home. Its one setup
 # door renders her soul from the home, writes the managed .env block, installs the dependencies from the
 # lock files and seats the launcher entry. Gróa re-runs the same door after every fast-forward; Eir reads
 # its --check. The hall is the operator's (dev) and, later, the always-on host's (heart).
@@ -2017,6 +2053,7 @@ run_step step_runtime "the pinned runtime"
 run_step step_launchd "the macOS service layer"
 run_step step_clients "the client register"
 run_step step_apps "apps"
+run_step step_apparmor "AppArmor profile for Electron and bwrap"
 run_step step_engines "engines"
 run_step step_models "models"
 run_step step_work "work road"

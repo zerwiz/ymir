@@ -27,8 +27,9 @@ take the GitHub token from the vault by reference — never pasted, never export
 2. git merge --no-edit origin/main      # NEVER rebase, NEVER force-push
 3. Resolve every conflict by rule — never by choosing one side blindly:
    - GENERATED registers (bin/README.md, .agents/assets/agents/capabilities.md, bin/gates/inventory.sh,
-     bin/gates/capabilities.sh, FEATURES.md): never hand-edit — run
-     `bash bin/gates/registers.sh generate` and `git add` the result.
+     bin/gates/capabilities.sh, FEATURES.md): never hand-edit and never commit them (plan 443) — run
+     `bash bin/gates/registers.sh generate` locally; the response is already built at release. If a generated
+     file is tracked from the base, untrack it (`git rm --cached <file>`) and commit the source merge.
    - APPEND-ONLY records (docs/fixes/** notes, RULES/**, language.allow): KEEP BOTH sides. A
      correction is a NEW dated file, never a rewrite of an existing note.
    - .review-rules.yaml: it must EXIST. `bash bin/forge/review-rules.sh <worktree>` must print a
@@ -53,3 +54,5 @@ REPORT: conflicted files · how each was resolved · ward tally · pushed sha or
 - 2026-11-14 · the machine's own checkout left the brief: `@REPO@` is substituted by
   `review-watch.sh` from the tree it runs in, so the public repository carries no home directory.
   Found by the private-scan sweep (RULES/04, RULES/07).
+- 2026-12-15 · generated registers are built at release, never committed by a PR (plan 443): the smith
+  regenerates locally and never stages the result.

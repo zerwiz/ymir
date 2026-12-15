@@ -224,6 +224,40 @@ write_record() {
   } >>"$shelf"
 }
 
+# A REWORK IS A COMMIT OR A REFUSAL (plan 439, P-0132): a rework errand that ends with no new commit on its
+# pull request writes a `rework-empty` record naming why, re-opens the PR item, and wakes the arm — so half of the
+# rework errands can no longer end silently with zero commits and nothing warned.
+rework_no_commit() {  # <repo>
+  local repo="${1-}" id="$AGENT" pr head7 count slug marker rec now
+  case "$id" in rework-*) ;; *) return 0 ;; esac
+  pr="${id#rework-}"; pr="${pr%%-*}"
+  case "$pr" in ''|*[!0-9]*) return 0 ;; esac
+  head7="${id##*-}"
+  [ -n "$repo" ] || return 0
+  if git -C "$repo" rev-parse -q --verify "${head7}^{commit}" >/dev/null 2>&1; then
+    count="$(git -C "$repo" rev-list --count "${head7}..HEAD" 2>/dev/null || echo 0)"
+  else
+    count="$(git -C "$repo" rev-list --count origin/main..HEAD 2>/dev/null || echo 0)"
+  fi
+  [ "${count:-0}" -gt 0 ] 2>/dev/null && return 0
+  now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  mkdir -p "$STATE/rework-empty" "$STATE/.rework" 2>/dev/null || true
+  rec="$STATE/rework-empty/pr-$pr-$id.md"
+  printf '# rework-empty — PR #%s\n\n- pr: %s\n- errand: %s\n- repo: %s\n- at: %s\n- reason: the rework errand ended with no new commit on the pull request branch (HEAD %s)\n- action: the PR item is re-opened; re-seat only with a different brief\n' \
+    "$pr" "$pr" "$id" "$repo" "$now" "$(git -C "$repo" rev-parse --short HEAD 2>/dev/null || echo unknown)" >"$rec"
+  printf 'working: re-opened — rework-empty\n' >"$STATE/.rework/pr-$pr.reopen"
+  printf '%s — rework-empty: %s ended with no commit on PR #%s — the item is re-opened; re-seat with a different brief\tclass=report\n' \
+    "$now" "$id" "$pr" >>"$STATE/.wake-queue" 2>/dev/null || true
+  marker="$STATE/.rework/pr-$pr.$id.empty-commented"
+  slug="$(git -C "$repo" remote get-url origin 2>/dev/null | sed -E 's#/+$##; s#\.git$##; s#^.*[:/]([^/:]+/[^/]+)$#\1#' | tr 'A-Z' 'a-z')"
+  if [ ! -e "$marker" ] && [ -n "$slug" ] && command -v gh >/dev/null 2>&1; then
+    gh pr comment "$pr" -R "$slug" --body "rework-empty: the rework errand ended with no new commit on this pull request — the item is re-opened for a different brief." >/dev/null 2>&1 \
+      && : >"$marker" 2>/dev/null || true
+  fi
+  printf 'rework-empty: %s ended with no commit on PR #%s — the item is re-opened; record %s\n' "$id" "$pr" "$rec" >&2
+  return 0
+}
+
 # 1. The worker's own terminal act, when it passes its line: append the status
 #    line and file the shelf as ONE act, so neither half is ever deferred. Done
 #    before delivery so the same shelf the failsafe sweeps is what gets queued.
@@ -260,8 +294,10 @@ if [ -n "$TERMINAL" ] && [ -n "$LINE" ]; then
   if [ "$TERMINAL" = "done" ] && ! printf '%s' "$LINE" | grep -qE 'https?://[^[:space:]]+/pulls?/[0-9]+'; then
     # The spawn records its meta in <repo>/state; the home's state may be a different dir — read both.
     mode="$(sed -n 's/^mode=//p' "$STATE/$AGENT.meta" "$ROOT/state/$AGENT.meta" 2>/dev/null | head -1)"
+    delivery="$(sed -n 's/^delivery=//p' "$STATE/$AGENT.meta" "$ROOT/state/$AGENT.meta" 2>/dev/null | head -1)"
+    [ -n "$mode" ] || mode="$delivery"
     case "${mode:-}" in
-      local-only|batch|scout|review|recon|'') ;;   # no PR owed: a local tip never reviews; a batch ships through the gatherer's one PR; a scout (dispatch writes mode=scout, spawn omits it) and review/recon errands deliver a report
+      local-only|batch|scout|review|recon|report|branch|'') ;;   # no PR owed: a local tip never reviews; a batch ships through the gatherer's one PR; a report/branch errand opens no PR
       *)
         printf 'refused: a %s errand cannot acclaim done without its pull request\n' "$mode" >&2
         printf 'help: put the url in the line — --line "done: opened PR https://github.com/<owner>/<repo>/pull/<n> — …"\n' >&2
@@ -308,6 +344,7 @@ if [ -n "$TERMINAL" ] && [ -n "$LINE" ]; then
   [ "$last" = "$TERMINAL: $LINE" ] || { printf '%s: %s\n' "$TERMINAL" "$LINE" >>"$status_file"; NEWS=1
     case "$TERMINAL" in done) _why=success ;; needs-decision) _why=escalated ;; *) _why=blocked ;; esac
     YMIR_BREAKER_DIR="${YMIR_BREAKER_DIR:-$STATE/breaker}" bash "$SCRIPT_DIR/breaker.sh" end errand "$AGENT" "$_why" >/dev/null 2>&1 || true; }
+  BROKK_STATE_OVERRIDE="$STATE" bash "$SCRIPT_DIR/eindri-control.sh" life "$AGENT" reported "$TERMINAL" >/dev/null 2>&1 || true
   case "$TERMINAL" in
     needs-decision) shelf="$STATE/eindri-questions/$AGENT.md" ;;
     *)              shelf="$STATE/eindri-reports/$AGENT.md" ;;
@@ -327,6 +364,9 @@ if [ -n "$TERMINAL" ] && [ -n "$LINE" ]; then
   fi
   if { [ "$TERMINAL" = "done" ] || [ "$TERMINAL" = "unproven" ]; } && ! grep -q '^## Record' "$shelf" 2>/dev/null; then
     write_record "$shelf"
+  fi
+  if [ "$TERMINAL" = "done" ] || [ "$TERMINAL" = "unproven" ]; then
+    rework_no_commit "$(find_repo)"
   fi
   # THE RESULT (plan 395 item 11): the same facts as fields, so a reader takes status, where, pr and tests from a
   # block instead of the first `where:` line. It is built from the shelf this act just wrote; a failure here never

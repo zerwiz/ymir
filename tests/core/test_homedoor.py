@@ -142,6 +142,37 @@ def test_a_stale_write_is_refused_and_nothing_is_lost(fleet):
     assert fleet.says(DOC) == "from a\n"
 
 
+def test_a_stale_write_that_merges_cleanly_is_rebased_and_ships(fleet):
+    """Plan 442 (P-0020, P-0094): a stale write is re-based on the heart's copy when the two edits
+    do not overlap, and sent again without a hand."""
+    a, b = fleet.seat("a"), fleet.seat("b")
+    base = "line one\nline two\nline three\nline four\nline five\n"
+    write(a, DOC, base)
+    assert a.ship("base", [DOC])["refused"] == []
+    b.refresh()
+    write(a, DOC, "heart changed one\nline two\nline three\nline four\nline five\n")
+    assert a.ship("heart edit", [DOC])["refused"] == []
+    write(b, DOC, "line one\nline two\nline three\nline four\nseat changed five\n")
+
+    report = b.ship("seat edit", [DOC])
+
+    assert report["refused"] == [] and report["rebased"] >= 1, report
+    assert fleet.says(DOC) == "heart changed one\nline two\nline three\nline four\nseat changed five\n"
+    assert b.refused() == []
+
+
+def test_the_queue_state_is_visible_in_the_home(tmp_path):
+    from ymir.resolve import Resolver
+    home = tmp_path / "home"
+    home.mkdir()
+    tree = tmp_path / "tree"
+    for name in (".pi", "RULES", "bin"):
+        (tree / name).mkdir(parents=True, exist_ok=True)
+    resolver = Resolver({"HOME": str(tmp_path / "user"), "YMIR_HOME": str(home),
+                         "YMIR_ROOT": str(tree), "PATH": os.environ["PATH"]}, hostname="a", system="Linux")
+    assert cli.state_dir(resolver) == home / "state" / "home-queue"
+
+
 def test_a_refused_seat_takes_the_hearts_copy_and_ships_again(fleet):
     a, b = fleet.seat("a"), fleet.seat("b")
     write(a, DOC, "from a\n")
@@ -512,3 +543,31 @@ def test_a_tracked_file_missing_on_a_seat_comes_back(fleet):
     assert (seat.home / "moved-away.md").is_file()                 # nothing is deleted
     assert report["refreshed"]["restored"] == [DOC]
     assert DOC in (seat.state / "restored.log").read_text()
+
+
+def test_retired_saves_and_runtime_locks_are_not_held_and_are_archived(fleet):
+    """Plan 442 (P-0197): a held retired saves/lock path is dropped from the held set, archived
+    once outside the record, and is not restored if a seat removes it."""
+    a, b = fleet.seat("a"), fleet.seat("b")
+    keeps = "hodd/saves/assistant/a/2026-01-01/identity/card.md"
+    lock = "hodd/memory/rodd/.lock"
+    notes = b.notes()
+    notes["held"][keeps] = "absent"
+    notes["held"][lock] = "absent"
+    b.save(notes)
+    write(b, keeps, "a save only here\n")
+    write(b, lock, "lock only here\n")
+    write(a, DOC, "moved on\n")
+    assert a.ship("move", [DOC])["refused"] == []
+
+    report = b.refresh()
+
+    assert report["held"] == [], report
+    assert b.notes()["held"] == {}
+    assert (b.state / "retired" / keeps).read_text() == "a save only here\n"
+    assert (b.state / "retired" / lock).read_text() == "lock only here\n"
+    (b.home / DOC).unlink()
+    b.sync()
+    assert not (b.home / DOC).exists() or (b.home / DOC).read_text() == "moved on\n"
+    assert hold_reason(keeps, b"") == "a retired path"
+    assert "runtime artefact" in hold_reason(lock, b"")

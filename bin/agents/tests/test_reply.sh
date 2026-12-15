@@ -130,6 +130,15 @@ printf 'id=w-live\nwindow=w1:pL\n' >"$YMIR_REPLY_SHELF/w-live.meta"; printf 'wor
 reset; turn g1 fin "[from agent G · herdr pane w1:pG · $ME] q" | GONE_PANE=w1:pG as w1:pB B bash "$REPLY" --turn-end >/dev/null 2>&1
 [ ! -s "$SENTLOG" ] && ! has "$(cat "$DOORS")" "arm tell" && has "$(cat "$XDG_STATE_HOME/ymir/replies/dropped/answers.log")" "w-done" \
   && good "a gone pane whose errand finished: the answer is filed, the arm is not woken" || bad "gone finished" "$(cat "$DOORS")"
+# P-0198: a closed errand's pane stays alive and its turn-end answers with a receipt: never send to it, and a receipt
+# is never answered with another receipt.
+mkdir -p "$YMIR_REPLY_SHELF/errands"; printf '%s\tclosed\tstopped\n' "2026-12-15T00:00:00Z" >"$YMIR_REPLY_SHELF/errands/w-done.life"
+reset; turn g4 ping "[from agent G · herdr pane w1:pG · $ME] how goes it?" | as w1:pB B bash "$REPLY" --turn-end >/dev/null 2>&1
+[ ! -s "$SENTLOG" ] && has "$(cat "$XDG_STATE_HOME/ymir/replies/dropped/answers.log")" "w-done" \
+  && good "a closed errand's lingering pane is never woken by a reply" || bad "closed pane reply" "$(cat "$SENTLOG" "$DOORS")"
+reset; turn r0 "Receipt: your line was read here" "[from agent G · herdr pane w1:pG · $ME] Receipt: this is a receipt to agent pi" | as w1:pB B bash "$REPLY" --turn-end >/dev/null 2>&1
+[ ! -s "$SENTLOG" ] && good "a receipt is never answered with a receipt" || bad "receipt loop" "$(cat "$SENTLOG")"
+rm -f "$YMIR_REPLY_SHELF/errands/w-done.life"
 reset; turn g2 fin "[from agent L · herdr pane w1:pL · $ME] q" | GONE_PANE=w1:pL as w1:pB B bash "$REPLY" --turn-end >/dev/null 2>&1
 has "$(cat "$DOORS")" "undelivered answer for pane w1:pL" && good "a gone pane whose errand still works: the arm is woken" || bad "gone owed" "$(cat "$DOORS")"
 reset; turn g3 fin "[from agent U · herdr pane w1:pU · $ME] q" | GONE_PANE=w1:pU as w1:pB B bash "$REPLY" --turn-end >/dev/null 2>&1

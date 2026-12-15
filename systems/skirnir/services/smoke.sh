@@ -217,11 +217,15 @@ fi
 
 # ── 11 · the guardrails that keep the above true ─────────────────────────────────────────────
 if [ "$SPEECH" = 0 ]; then skip "idle-stop" "no speech is served on this seat"
-elif [ -f "$HOME/.local/bin/kokoro-idle-stop.sh" ]; then
+elif [ ! -f "$HOME/.local/bin/kokoro-idle-stop.sh" ]; then
+  # THE HOUSE NEVER INSTALLS IT (P-0199). A check that demands a file no install ships fails the check,
+  # not the machine: the smoke skips it, and the install's own test is where a missing helper is red.
+  skip "idle-stop" "no install ships ~/.local/bin/kokoro-idle-stop.sh"
+else
   grep -q "tts.lease" "$HOME/.local/bin/kokoro-idle-stop.sh" \
     && ok "the idle-stop consults the lease" || bad "idle-stop" "does not consult Skírnir's lease"
-else bad "idle-stop" "~/.local/bin/kokoro-idle-stop.sh is missing"; fi
-[ -d "$H/hodd/saves/assistant" ] && ok "the ledger has a nightly snapshot" \
+fi
+[ -d "$H/state/saves/assistant" ] && ok "the ledger has a nightly snapshot" \
   || skip "backup" "no snapshot yet — bin/assistant/backup.sh"
 G="$(bash "$ROOT/bin/people/group-members.sh" 2>/dev/null | grep -c '","')"
 [ "${G:-0}" -ge 1 ] && ok "the group door lists ${G} group(s)" || skip "group members" "no groups allowed yet"
@@ -311,6 +315,7 @@ fi
 
 # ── G · the idle-stop respects the lease, and lowers a truly idle card ──────────────────────
 if [ "$SPEECH" = 0 ]; then skip "idle-stop lease" "no speech is served on this seat"
+elif [ ! -f "$HOME/.local/bin/kokoro-idle-stop.sh" ]; then skip "idle-stop lease" "no install ships kokoro-idle-stop.sh"
 else
 bash "$ROOT/systems/snotra/services/tts-lease/tts-lease.sh" touch >/dev/null 2>&1
 bash "$HOME/.local/bin/kokoro-idle-stop.sh" >/dev/null 2>&1

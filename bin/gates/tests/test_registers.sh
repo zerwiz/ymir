@@ -27,12 +27,12 @@ count=$("$DOOR" list | grep -c '^  "bin/gates/')
 "$DOOR" list | grep -q 'capabilities.sh' && ok "the capability generator is on the list" || bad "the capability generator is on the list"
 "$DOOR" list | grep -q 'inventory.sh' && ok "the inventory generator is on the list" || bad "the inventory generator is on the list"
 
-# A register that has drifted must be DETECTED, never passed. Touching a door's
-# line count is enough: the inventory register records lines per file.
+# A source fault must be DETECTED, never passed. The registers left git (plan 443), so --check
+# judges the SOURCE tree; a tracked door that does not parse is that source finding.
 victim="$ROOT/bin/notify/telegram-buttons.sh"
 cp "$victim" "$victim.bak-test"
-printf '\n# drift\n' >>"$victim"
-if "$DOOR" check >/dev/null 2>&1; then bad "a stale register is detected" "check passed with a drifted tree"; else ok "a stale register is detected"; fi
+printf '\nif then\n' >>"$victim"
+if "$DOOR" check >/dev/null 2>&1; then bad "a source fault is detected" "check passed with an unparsable door"; else ok "a source fault is detected"; fi
 mv "$victim.bak-test" "$victim"
 
 "$DOOR" generate >/dev/null 2>&1 && ok "generate runs every generator" || bad "generate runs every generator"

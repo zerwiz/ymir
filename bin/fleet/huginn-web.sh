@@ -105,6 +105,45 @@ except Exception: sys.exit(1)
 sys.exit(0 if d.get("success") and d.get("data") else 1)' 2>/dev/null
 }
 
+# ensure_override — the container law (plan 444, P-0149): a Firecrawl main checkout may have no
+# override yet. Write the one the law names — restart: unless-stopped and ymir.owner on every
+# service — instead of refusing to raise the stack for ever. Existing override with the label is kept.
+ensure_override() {
+  local ov="" f svcs
+  for f in "$FC_DIR"/docker-compose.override.y*ml "$FC_DIR"/compose.override.y*ml; do
+    [ -f "$f" ] && { ov="$f"; break; }
+  done
+  [ -n "$ov" ] || ov="$FC_DIR/docker-compose.override.yml"
+  if [ -f "$ov" ] && grep -q 'ymir.owner' "$ov"; then return 0; fi
+  svcs="$( (cd "$FC_DIR" && docker compose -p "$FC_PROJECT" config --services 2>/dev/null) | sed '/^$/d' | sort -u )"
+  if [ -z "$svcs" ] && [ -f "$FC_DIR/docker-compose.yaml" ]; then
+    svcs="$(python3 - "$FC_DIR/docker-compose.yaml" <<'PY' 2>/dev/null || true
+import re, sys
+inside, out = False, []
+for raw in open(sys.argv[1], encoding="utf-8", errors="replace"):
+    if re.match(r"^services:\s*$", raw):
+        inside = True; continue
+    if inside and re.match(r"^\S", raw):
+        break
+    if inside:
+        m = re.match(r"^  ([A-Za-z0-9_.-]+):\s*$", raw)
+        if m:
+            out.append(m.group(1))
+print("\n".join(sorted(set(out))))
+PY
+)"
+  fi
+  [ -n "$svcs" ] || { echo "huginn up: cannot tell which services $FC_DIR declares — no compose override written" >&2; return 1; }
+  {
+    printf '# written by bin/fleet/huginn-web.sh — container law: restart: unless-stopped and ymir.owner\n'
+    printf 'services:\n'
+    for s in $svcs; do
+      printf '  %s:\n    restart: unless-stopped\n    labels:\n      ymir.owner: "%s"\n' "$s" "$FC_PROJECT"
+    done
+  } >"$ov" || return 1
+  echo "huginn up: wrote $ov (restart: unless-stopped + ymir.owner on: $(printf '%s' "$svcs" | tr '\n' ' ' | sed 's/ $//'))"
+}
+
 cmd_up() {
   have docker || { echo 'huginn up: docker is not installed here — set YMIR_FIRECRAWL_BORROW_URL to borrow another machine'"'"'s Firecrawl' >&2; return 1; }
   # look before you raise
@@ -116,8 +155,7 @@ cmd_up() {
     case "$(cd "$FC_DIR" && pwd -P)" in
       */.yggdrasil/*|/tmp/*|/var/tmp/*|*/scratchpad/*) echo "huginn up: $FC_DIR is a worktree or scratch path; a stack is raised only from the main checkout" >&2; return 1 ;;
     esac
-    grep -q 'ymir.owner' "$FC_DIR"/docker-compose.override.y*ml 2>/dev/null \
-      || { echo "huginn up: $FC_DIR has no override giving the containers 'restart: unless-stopped' and a ymir.owner label (container law)" >&2; return 1; }
+    ensure_override || return 1
     local free; free="$(df -BG --output=avail / | tail -1 | tr -dc '0-9')"
     # A cold start races RabbitMQ's healthcheck (measured: the first `up` after a `down` reports it
     # unhealthy, and it is healthy a minute later), so the raise is tried up to three times.
@@ -134,13 +172,18 @@ cmd_up() {
       sleep 25
     done
   fi
-  # SearXNG joins the stack's network (lost whenever it is recreated, so it is done every time)
+  # SearXNG: raise the house's own search container through its one door (bin/voice/search-ensure.sh)
+  # when it is missing, then join it to the stack's network (lost whenever it is recreated).
+  if ! docker inspect "$SX_NAME" >/dev/null 2>&1 && [ -r "$HERE/../voice/search-ensure.sh" ]; then
+    YMIR_SEARCH_CONTAINER="$SX_NAME" YMIR_SEARCH_URL="$SX_URL" bash "$HERE/../voice/search-ensure.sh" ensure >/dev/null 2>&1 || true
+  fi
   if docker inspect "$SX_NAME" >/dev/null 2>&1; then
     docker network inspect "$NETWORK" >/dev/null 2>&1 || { echo "huginn up: network $NETWORK is missing" >&2; return 1; }
     docker inspect "$SX_NAME" --format '{{json .NetworkSettings.Networks}}' | grep -q "\"$NETWORK\"" \
       || docker network connect "$NETWORK" "$SX_NAME" >/dev/null 2>&1 || { echo "huginn up: could not join $SX_NAME to $NETWORK" >&2; return 1; }
   else
-    echo "huginn up: no SearXNG container named $SX_NAME — Firecrawl will scrape but not search" >&2
+    echo "huginn up: no SearXNG container named $SX_NAME — raise it: bin/voice/search-ensure.sh ensure" >&2
+    return 1
   fi
   local i=0; until alive "$FC_URL"; do i=$((i+1)); [ $i -gt 30 ] && { echo "huginn up: $FC_URL did not answer in 60 s" >&2; return 1; }; sleep 2; done
   if prove_search; then echo "huginn up: ready — Firecrawl answers at $FC_URL and one search returned a result"

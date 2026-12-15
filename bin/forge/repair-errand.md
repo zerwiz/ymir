@@ -21,8 +21,9 @@ Rules of the work:
 2. Fix ONLY what the verdict names, plus the mechanically-required consequences (a regenerated
    register, a fix note for what you changed). Nothing else — a repair that widens scope is a new
    PR's worth of risk hiding in a refusal.
-3. Never hand-edit a generated register: run `bash bin/gates/registers.sh generate` and add the result.
-   Append-only records take a NEW dated file; never rewrite an existing note (§RULES/06).
+3. Never hand-edit a generated register: run `bash bin/gates/registers.sh generate` locally (it is built at
+   release and never committed by a PR, plan 443). Append-only records take a NEW dated file; never rewrite
+   an existing note (§RULES/06).
 4. `bash bin/gates/guards.sh` must pass before you push. If a ward is red on `origin/main` too
    (`main_baseline[]` says so), note it and continue; if it is red only here, fix it or report BLOCKED.
 5. Commit (`repair: the findings the reviewer named (PR #@PR@)`), then `git push origin HEAD:<branch>`
@@ -37,6 +38,8 @@ Rules of the work:
 - 2026-11-14 · the machine's own paths left the brief: `@REPO@` and `@REVIEW@` are substituted by
   `review-verdict.sh` from the checkout it runs in and the verdict file it just wrote, so the
   public tree carries no home directory. Found by the private-scan sweep (RULES/04, RULES/07).
+- 2026-12-15 · generated registers are built at release, never committed by a PR (plan 443): the smith
+  regenerates locally and does not stage the result.
 
 ## YOUR MOUTH — say it when you are done (plan 206 §12)
 

@@ -717,9 +717,9 @@ cmd_hold() {
   local role="${want_role:-$(hold_role_of "$sess")}"
   printf 'role=%s session=%s seat=%s charter=%s\n' "$role" "$sess" "$seat" "$charter" > "$side/.arm.role" 2>/dev/null || true
   if [ "$role" = rodd ]; then
-    room_append "$STATE_ROOT" "Nanna" "hold: Rödd takes the helm (session $sess)" || true
+    room_append "$STATE_ROOT" "Vár" "hold: Rödd takes the helm (session $sess)" || true
   else
-    room_append "$STATE_ROOT" "Nanna" "hold: the $role ($seat) takes the helm (session $sess)" || true
+    room_append "$STATE_ROOT" "Vár" "hold: the $role ($seat) takes the helm (session $sess)" || true
   fi
   printf 'rodd-arm-hold[1]{verb,holder_pid,role,state_dir,speaks}:\n  "hold","%s","%s","%s","yes (session pid %s stands in the process tree)"\n' \
     "$sess" "$role" "$STATE_ROOT" "$_sp_sess"
@@ -746,9 +746,9 @@ cmd_release() {
   gleipnir_lock_release
   rm -f "$side/.arm.role" "$STATE_ROOT/.arm.role" 2>/dev/null || true
   if [ "$role" = rodd ]; then
-    room_append "$STATE_ROOT" "Nanna" "release: Rödd gives the helm back (session $sess)" || true
+    room_append "$STATE_ROOT" "Vár" "release: Rödd gives the helm back (session $sess)" || true
   else
-    room_append "$STATE_ROOT" "Nanna" "release: the $role gives the helm back (session $sess)" || true
+    room_append "$STATE_ROOT" "Vár" "release: the $role gives the helm back (session $sess)" || true
   fi
   printf 'rodd-arm-release[1]{verb,released,state_dir}:\n  "release","yes","%s"\n' "$STATE_ROOT"
   telegram_follows_arm --released
