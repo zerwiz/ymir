@@ -60,7 +60,7 @@ try:
 except Exception:
     cfg = {}
 row = (cfg.get("agents") or {}).get(figure) or {}
-model = row.get("model") or cfg.get("default_model") or "llama-swap/qwen3.6-35b-a3b@q4_k_xl-mtp"
+model = row.get("model") or cfg.get("default_model") or "llama-swap/qwen4-35b-a3b@iq2_xxs-mtp"
 if road == "online":
     model = online
 elif road == "local":

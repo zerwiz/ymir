@@ -23,7 +23,7 @@ enabled:
 # NDA work; true coarsens the metadata (paths and destinations lose their detail) before it leaves.
 advisor_online: false
 model_name: opencode-go/deepseek-v4.1-flash
-model_fallback: llama-swap/qwen3.6-35b-a3b@q4_k_xl-mtp
+model_fallback: llama-swap/qwen4-35b-a3b@iq2_xxs-mtp
 
 # Peers that are NEVER blocked — by name, never by a LAN address (the network law).
 peers:

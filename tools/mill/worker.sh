@@ -20,6 +20,7 @@ WELL_VENV="${WELL_VENV:-$HOME/.venvs/well}"
 YMIR_ROOT="${YMIR_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 VECTOR_INDEX="${MILL_VECTOR_INDEX:-$MILL_HOME/vector-index.jsonl}"
 PIPER_MODEL="${PIPER_MODEL:-$MILL_HOME/voices/en_US-lessac-medium.onnx}"
+MILL_MODEL="${MILL_MODEL:-qwen4-35b-a3b@iq2_xxs-mtp}" # the rail id it asks; a seat that serves another names it here
 
 # The hoard emits the platform env (keys, endpoints) in memory; nothing is inlined.
 emit_platform_env() {
@@ -96,7 +97,7 @@ except Exception: print(5)" <<<"$job" 2>/dev/null)"
       recent="$(curl -s --max-time 5 "http://127.0.0.1:4602/recent?limit=$scope")"
       emit_platform_env
       prompt="Summarize the Ymir well's recent state in 3 terse lines (what stands, what is open). Well health: ${h:0:120} Recent: ${recent:0:400}"
-      body="$(python3 -c "import json,sys;print(json.dumps({'model':'qwen3.6-35b-a3b','messages':[{'role':'user','content':sys.argv[1]}],'max_tokens':200}))" "$prompt")"
+      body="$(python3 -c "import json,sys;print(json.dumps({'model':sys.argv[2],'messages':[{'role':'user','content':sys.argv[1]}],'max_tokens':200}))" "$prompt" "$MILL_MODEL")"
       reply="$(curl -s --max-time 180 http://127.0.0.1:8080/v1/chat/completions -H "Authorization: Bearer ${LLAMA_SWAP_API_KEY:-}" -H "Content-Type: application/json" -d "$body")"
       text="$(python3 -c "import sys,json
 try: print(json.load(sys.stdin.read())['choices'][0]['message']['content'])
@@ -171,7 +172,7 @@ except Exception: print('HEAD~5..HEAD')" <<<"$job" 2>/dev/null)"
       diffstat="$(git -C "$repo" diff "$range" --stat 2>/dev/null | tail -14)"
       emit_platform_env
       prompt="Review this git range tersely (risks, standards drift, what to seal). Log: ${logline} Diff stat: ${diffstat}"
-      body="$(python3 -c "import json,sys;print(json.dumps({'model':'qwen3.6-35b-a3b','messages':[{'role':'user','content':sys.argv[1]}],'max_tokens':220}))" "$prompt")"
+      body="$(python3 -c "import json,sys;print(json.dumps({'model':sys.argv[2],'messages':[{'role':'user','content':sys.argv[1]}],'max_tokens':220}))" "$prompt" "$MILL_MODEL")"
       reply="$(curl -s --max-time 180 http://127.0.0.1:8080/v1/chat/completions -H "Authorization: Bearer ${LLAMA_SWAP_API_KEY:-}" -H "Content-Type: application/json" -d "$body")"
       text="$(python3 -c "import sys,json
 try: print(json.load(sys.stdin.read())['choices'][0]['message']['content'])
