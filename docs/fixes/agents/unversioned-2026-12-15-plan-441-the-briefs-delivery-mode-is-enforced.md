@@ -20,7 +20,7 @@ the read-only judge.
 
 ### Verified
 
-`bash bin/agents/tests/test_delivery_mode.sh` (gate `9354-delivery-mode`) ·
+`bash bin/agents/tests/test_delivery_mode.sh` (gate `9365-delivery-mode`) ·
 `bash bin/agents/tests/test_seat_render_from_worktree.sh` (gate `9352-seat-render-worktree`) ·
 `bash bin/agents/tests/test_eindri_role.sh` (gate `9331-eindri-role-guess`).
 
@@ -32,4 +32,4 @@ the read-only judge.
 - `bin/agents/seat-identity.sh`
 - `bin/agents/tests/test_delivery_mode.sh`, `bin/agents/tests/test_eindri_role.sh`,
   `bin/agents/tests/test_seat_render_from_worktree.sh`, `bin/agents/tests/test_sender_direct.sh`
-- `bin/gates/checks.d/9354-delivery-mode.sh`
+- `bin/gates/checks.d/9365-delivery-mode.sh`

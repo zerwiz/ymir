@@ -24,7 +24,7 @@ the schedule.
 - `bin/forge/tmp_sweep.py` + `bin/forge/housekeeping.sh`: the temp filesystem gets a SIZE cap as well as an age one
   (P-0091's 17 GB of state copies in a 63 GB tmpfs), oldest known scratch first, still never a held path or a
   running errand's.
-- Gates: `bin/gates/checks.d/9354-build-budget.sh`, `bin/gates/checks.d/9355-electron-cache.sh`.
+- Gates: `bin/gates/checks.d/9362-build-budget.sh`, `bin/gates/checks.d/9372-electron-cache.sh`.
 
 ### Files
 - `bin/engine/build-cache.sh`, `bin/engine/build-cache-reap.sh`, `bin/engine/tests/test_build_budget.sh`
@@ -32,7 +32,7 @@ the schedule.
 - `bin/agents/build-nice.sh`, `bin/seat/agent-scope.sh`
 - `bin/forge/tmp_sweep.py`, `bin/forge/housekeeping.sh`, `bin/forge/tests/test_tmp_sweep.sh`
 - `bin/desktop/electron-lib.sh`, `bin/desktop/tests/test_electron_cache.sh`
-- `bin/gates/checks.d/9354-build-budget.sh`, `bin/gates/checks.d/9355-electron-cache.sh`
+- `bin/gates/checks.d/9362-build-budget.sh`, `bin/gates/checks.d/9372-electron-cache.sh`
 
 ### Proving it
 `bash bin/agents/build-nice.sh -- bash bin/engine/tests/test_build_budget.sh` — a fake build writes 3x the cap and

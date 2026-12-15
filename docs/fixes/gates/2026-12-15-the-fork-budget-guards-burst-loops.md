@@ -11,7 +11,7 @@ of hot-path tools it holds to a flat process count.
   budget. `--row`, `--list`, `--config` and `--check` (default) are its verbs.
 - `config/fork-budget.yaml` names the hot paths: `capabilities.sh`, `secret-guard.sh --all`, `config-scan.py`,
   `skill-index-scan.py`, `claim.sh list --all` and the home door's `begin`/`sync`.
-- `bin/gates/checks.d/9354-fork-budget.sh` runs the proof in CI; `bin/gates/tests/test_fork_budget.sh` proves a
+- `bin/gates/checks.d/9367-fork-budget.sh` runs the proof in CI; `bin/gates/tests/test_fork_budget.sh` proves a
   per-item loop is refused for growing with N, a one-pass reader passes, and every row over budget fails.
 
 ### Test
@@ -23,4 +23,4 @@ secret-guard 10→10, config-scan 1→1, skill-index-scan 0→0, claim-list 26�
 ### Files
 
 `bin/gates/forkcount.sh`, `.agents/config/fork-budget.yaml`, `bin/gates/tests/test_fork_budget.sh`,
-`bin/gates/tests/forkcount/`, `bin/gates/checks.d/9354-fork-budget.sh`
+`bin/gates/tests/forkcount/`, `bin/gates/checks.d/9367-fork-budget.sh`

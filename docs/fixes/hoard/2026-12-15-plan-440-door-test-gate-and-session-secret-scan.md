@@ -1,7 +1,7 @@
 # No door prints a value, and a transcript or scratch file is scanned at session end (plan 440 item 1)
 
 The secrets door's no-value test (P-0105) rides its own branch; this change puts it in a gate
-(`bin/gates/checks.d/9354-plan-440-secrets.sh`) and adds the second half of the class fix:
+(`bin/gates/checks.d/9364-plan-440-secrets.sh`) and adds the second half of the class fix:
 
 - `bin/gates/guards/secret-guard.sh --session-scan` scans the session transcript and recent scratch files for a
   key-shaped string or a value from the home's plaintext secret shelf, printing only the path and shape, never

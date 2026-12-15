@@ -9,7 +9,7 @@ A test a PR added could run in no gate (P-0131), the whole-tree gate runs close 
 - `bin/gates/tests/ungated-tests.txt` (the frozen legacy list; it may only shrink)
 - `bin/gates/timing.sh`, `bin/gates/ci-verify.sh`, `.github/workflows/ymir-gates.yml`
 - `bin/gates/tests/test_gate_timing.sh`
-- `bin/gates/checks.d/9354-every-test-runs.sh`, `9356-gate-timing.sh`
+- `bin/gates/checks.d/9366-every-test-runs.sh`, `9381-gate-timing.sh`
 
 ### What
 - **Every live `test_*.sh` / `*.test.*` belongs to exactly one gate.** The meta-test reads every

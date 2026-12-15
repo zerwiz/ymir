@@ -20,7 +20,7 @@ attribution off.
 
 ### Verified
 
-`bash tests/test_claude_seat_attribution.sh` (gate `9356-claude-attribution`) ·
+`bash tests/test_claude_seat_attribution.sh` (gate `9380-claude-attribution`) ·
 `bash tests/test_claude_seat_roles.sh` · `python3 -m unittest` for seat, cli, harness, claude_seat, push_guard and
 worktree.
 

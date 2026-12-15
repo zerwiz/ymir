@@ -2,7 +2,7 @@
 # Each row has a fixture that builds N items under {root}, and the run command over it.
 # bin/gates/forkcount.sh runs the tool at N and 10N under strace -f and fails when the
 # process count grows beyond slack or the 10N run exceeds budget.
-# See bin/gates/tests/test_fork_budget.sh and bin/gates/checks.d/9354-fork-budget.sh.
+# See bin/gates/tests/test_fork_budget.sh and bin/gates/checks.d/9367-fork-budget.sh.
 version: 1
 tools:
   capabilities:

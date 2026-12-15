@@ -3,7 +3,7 @@
 #   id: plan-440-outbound
 #   does: gate P-0124/P-0142/P-0161 — branch-guard outbound checks and no bare git add -A
 #   when: CI; plan 440 proof
-#   run: bin/gates/checks.d/9355-plan-440-outbound.sh
+#   run: bin/gates/checks.d/9374-plan-440-outbound.sh
 #   effect: read
 # end card
 # plan-440-outbound — P-0124/P-0142/P-0161 (plan 440 item 2): outbound content is gated at the push.

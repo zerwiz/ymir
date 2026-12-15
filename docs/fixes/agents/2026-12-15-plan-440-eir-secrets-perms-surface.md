@@ -6,4 +6,4 @@ agent config directories; any regular file with group or world read permission t
 fails the surface. It prints only the path and mode. Reported-only (`never`): the operator chmods it to 600.
 
 `bin/agents/surfaces.py` accepts a hyphen in a surface name. Proof: `bin/agents/tests/test_secrets_perms.sh`,
-run by `bin/gates/checks.d/9354-plan-440-secrets.sh`.
+run by `bin/gates/checks.d/9364-plan-440-secrets.sh`.

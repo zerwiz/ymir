@@ -10,7 +10,7 @@ refuse it seated three real workers on a limited machine (P-0114).
 - `bin/fleet/tests/test_room_governor.sh`
 - `bin/agents/tests/test_sender_direct.sh`, `test_dispatch_outside_pane.sh`, `test_start_over_ssh.sh`
 - `bin/seat/tests/test_seat_launch_and_names.sh`
-- `bin/gates/checks.d/9355-start-test-root.sh`
+- `bin/gates/checks.d/9376-start-test-root.sh`
 
 ### What
 When `YMIR_TEST_ROOT` is set, `eindri-start.sh` refuses (exit 3, before any backend, claim or

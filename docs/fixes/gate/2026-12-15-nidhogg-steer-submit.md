@@ -14,8 +14,8 @@ Two gate files wire the plan-438 lifecycle test and the Níðhöggr test into CI
 - `bin/gates/nidhogg.sh`
 - `bin/time/nornir-job-nidhogg.sh`
 - `bin/gates/tests/test_nidhogg_break.sh`
-- `bin/gates/checks.d/9354-errand-lifecycle.sh`
-- `bin/gates/checks.d/9355-nidhogg-break.sh`
+- `bin/gates/checks.d/9368-errand-lifecycle.sh`
+- `bin/gates/checks.d/9373-nidhogg-break.sh`
 
 ### Test
 

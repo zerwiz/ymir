@@ -13,7 +13,7 @@ own poll, with a 12 s kill on a check that took over a minute.
 - The compliance check itself is ~7 s after the one-pass scans in `docs/fixes/gates/2026-12-15-secret-and-compliance-scans-read-once.md`.
 - `apps/hlidskjalf/server/compliance.test.ts` proves one run answers callers inside the window, concurrent polls share
   one pass, a broken answer is empty rows, and the TTL/timeout are large enough. Gate:
-  `bin/gates/checks.d/9355-hlidskjalf-compliance.sh`.
+  `bin/gates/checks.d/9377-hlidskjalf-compliance.sh`.
 
 ### Test
 
@@ -24,4 +24,4 @@ own poll, with a 12 s kill on a check that took over a minute.
 
 `apps/hlidskjalf/server/compliance.ts`, `apps/hlidskjalf/server/compliance.test.ts`,
 `apps/hlidskjalf/server/index.ts`, `.agents/skills/galdr-ymirsystem/assets/hlidskjalf-ui.md`,
-`bin/gates/checks.d/9355-hlidskjalf-compliance.sh`
+`bin/gates/checks.d/9377-hlidskjalf-compliance.sh`

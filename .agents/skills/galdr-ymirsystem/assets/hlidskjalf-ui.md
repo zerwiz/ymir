@@ -414,7 +414,7 @@ Measured: `/api/checks` 442ms → 4ms warm; `/api/runtime` 312ms → 5ms warm;
 both read `compliance-check.sh --json` through `server/compliance.ts` (`createComplianceReader`):
 one answer is held for five minutes, concurrent polls share the in-flight run, and the check gets
 120 s instead of being killed at 12 s. After a pin flip the hall no longer starts secret-guard
-hundreds of times in a burst. The gate is `bin/gates/checks.d/9355-hlidskjalf-compliance.sh`
+hundreds of times in a burst. The gate is `bin/gates/checks.d/9377-hlidskjalf-compliance.sh`
 (`server/compliance.test.ts`).
 
 **Ports are environment-driven.** The SPA (Vite) and the gate API read

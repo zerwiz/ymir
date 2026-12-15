@@ -3,7 +3,7 @@
 #   id: plan-440-secrets
 #   does: gate P-0105/P-0183 — no secrets door prints a value; session scan; Eir secrets-perms
 #   when: CI; plan 440 proof
-#   run: bin/gates/checks.d/9354-plan-440-secrets.sh
+#   run: bin/gates/checks.d/9364-plan-440-secrets.sh
 #   effect: read
 # end card
 # plan-440-secrets — P-0105/P-0183 (plan 440 items 1 and 3): no door prints a value; config perms.

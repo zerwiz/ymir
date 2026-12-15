@@ -13,11 +13,11 @@ and only Ymir's own commit-msg hook knew about AI attribution.
 - Every seat road (`eindri-start.sh`, `herdr-run.sh`, `einherjar-spawn.sh`, the engine) checks or seats the worktree
   and main checkout before launching; a missing gate on a Ymir-like checkout refuses the seat.
 - `.githooks/commit-msg` strips AI attribution before maker-guard; `.githooks/pre-push` asks the delivery guard first.
-- Three new gates in `bin/gates/checks.d/`: `9354-delivery-mode`, `9355-hooks-seated`, `9356-claude-attribution`.
+- Three new gates in `bin/gates/checks.d/`: `9365-delivery-mode`, `9375-hooks-seated`, `9380-claude-attribution`.
 
 ### Verified
 
-`bash bin/gates/tests/test_hooks_seated.sh` (gate `9355-hooks-seated`) ·
+`bash bin/gates/tests/test_hooks_seated.sh` (gate `9375-hooks-seated`) ·
 `bash bin/agents/tests/test_delivery_mode.sh` · `bash bin/gates/tests/test_worker_main_checkout.sh`.
 
 ### Files
@@ -25,5 +25,5 @@ and only Ymir's own commit-msg hook knew about AI attribution.
 - `bin/gates/hooks-seated.sh`
 - `bin/gates/worker-hooks/{pre-commit,commit-msg,pre-push}`
 - `bin/gates/guards/attribution-strip.py`
-- `bin/gates/checks.d/9354-delivery-mode.sh`, `9355-hooks-seated.sh`, `9356-claude-attribution.sh`
+- `bin/gates/checks.d/9365-delivery-mode.sh`, `9375-hooks-seated.sh`, `9380-claude-attribution.sh`
 - `.githooks/pre-push`, `.githooks/commit-msg`

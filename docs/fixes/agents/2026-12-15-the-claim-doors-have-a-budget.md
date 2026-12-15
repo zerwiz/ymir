@@ -12,7 +12,7 @@ subshell per field per claim.
   (26→26 forks at N=4/40 instead of 81→297).
 - `bin/gates/guards/claim-guard.sh` bounds `claim.sh check` with `CLAIM_GUARD_TIMEOUT` (default 30 s), says
   "timed out ... waiting for the claims ledger ... failing open", and syncs the home only once per push.
-- `bin/agents/tests/test_claim_timeout.sh` (gate `9356-claim-doors-timeout.sh`) proves both timeouts and the message;
+- `bin/agents/tests/test_claim_timeout.sh` (gate `9382-claim-doors-timeout.sh`) proves both timeouts and the message;
   the `claim-list` row of `config/fork-budget.yaml` proves the list stays flat.
 
 ### Test
@@ -23,4 +23,4 @@ bin/gates/forkcount.sh --row claim-list` PASS.
 ### Files
 
 `bin/agents/claim.sh`, `bin/gates/guards/claim-guard.sh`, `bin/agents/tests/test_claim_timeout.sh`,
-`bin/gates/checks.d/9356-claim-doors-timeout.sh`, `bin/gates/tests/forkcount/fixtures/claim_list.sh`
+`bin/gates/checks.d/9382-claim-doors-timeout.sh`, `bin/gates/tests/forkcount/fixtures/claim_list.sh`

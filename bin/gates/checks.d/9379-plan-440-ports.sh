@@ -3,7 +3,7 @@
 #   id: plan-440-ports
 #   does: gate P-0026/P-0028 — an unnamed wide bind is HIGH, a declared one is a note
 #   when: CI; plan 440 proof
-#   run: bin/gates/checks.d/9356-plan-440-ports.sh
+#   run: bin/gates/checks.d/9379-plan-440-ports.sh
 #   effect: read
 # end card
 # plan-440-ports — P-0026/P-0028 (plan 440 item 4): a new unnamed wide bind is a red ward.

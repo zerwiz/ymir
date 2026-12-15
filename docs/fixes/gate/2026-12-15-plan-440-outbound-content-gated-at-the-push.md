@@ -15,4 +15,4 @@ the fleet pushes to, public or private (P-0124, P-0142, P-0161).
 A new ward, `add-all-guard.sh`, refuses a bare `git add -A`/`-a` in a non-test `bin/` script; the one existing
 script in a scratch repository (`sessrumnir-sync.sh`) now names its pathspec. Test:
 `bin/gates/tests/test_branch_guard_outbound.sh` and `bin/gates/tests/test_add_all_guard.sh`; both run in
-`bin/gates/checks.d/9355-plan-440-outbound.sh`.
+`bin/gates/checks.d/9374-plan-440-outbound.sh`.
