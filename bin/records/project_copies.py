@@ -190,9 +190,14 @@ def save_ledger(machine: str, doc: dict) -> Path:
     head = ("# The fleet's project ledger for one machine — MACHINE-WRITTEN by `projects.sh scan` (bin/records/\n"
             "# project_copies.py). Do not hand-edit: the next scan rewrites it. Claims: `projects.sh claim|release`.\n"
             "# Shape: config/projects.schema.json $defs.copies_ledger. Hand-kept policy: ../project-copies.yaml\n")
-    tmp = f.with_suffix(".yaml.tmp")
-    tmp.write_text(head + yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=120), encoding="utf-8")
-    os.replace(tmp, f)
+    text = head + yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=120)
+    try:
+        from registry_guard import write_validated
+        write_validated(f, text)
+    except ImportError:
+        tmp = f.with_suffix(".yaml.tmp")
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, f)
     return f
 
 

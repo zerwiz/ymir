@@ -1116,8 +1116,13 @@ hoard_refusals() {
   while IFS= read -r f; do
     [ -n "$f" ] && printf '%s · %s\n' "$f" "a runtime artefact inside the record — runtime belongs in \$YMIR_HOME/state (plan 331)"
   done < <(find "$h" \( -path "$h/secrets" -o -path "$h/state" -o -path "$h/life" -o -name .git \) -prune -o -type f \
-             \( -name '*.pid' -o -name '*.sock' -o -name '*.lock' -o -name '*.lease' -o -name '*.woke' -o -name '*.launch.sh' \) \
+             \( -name '*.pid' -o -name '*.sock' -o -name '*.lock' -o -name '*.lease' -o -name '*.woke' -o -name '*.launch.sh' \
+                -o -name '*.status' -o -name '.status' \) \
              -print 2>/dev/null | head -20)
+  # 1b. the retired identity-save shelf (plan 442, P-0197)
+  if [ -d "$h/saves/assistant" ] && [ -n "$(ls -A "$h/saves/assistant" 2>/dev/null)" ]; then
+    printf '%s · %s\n' "$h/saves/assistant" "a retired shelf inside the record — archive it to \$YMIR_HOME/state/retired/saves and remove it from the tree (plan 442)"
+  fi
   # 2. the operator's own material in the record
   if [ -d "$h/life" ] && [ ! -L "$h/life" ]; then
     printf '%s · %s\n' "$h/life" "the operator's own material inside the record — it belongs in \$YMIR_HOME/life (plan 331; migration 0026 moves it)"
@@ -1214,6 +1219,26 @@ s_hoard() {
 f_hoard() {
   local h; h="$(_hoard_root)"
   mkdir -p "$h" 2>/dev/null || return 1
+  # Runtime artefacts and the retired identity-save shelf are moved out of the record to the
+  # state shelf, never deleted (plan 442, P-0152, P-0197).
+  local f rel dest
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    rel="${f#"$h"/}"; dest="$YMIR_HOME/state/retired-runtime/$rel"
+    mkdir -p "${dest%/*}" 2>/dev/null && mv -f "$f" "$dest" 2>/dev/null || true
+  done < <(find "$h" \( -path "$h/secrets" -o -path "$h/state" -o -path "$h/life" -o -name .git \) -prune -o -type f \
+             \( -name '*.pid' -o -name '*.sock' -o -name '*.lock' -o -name '*.lease' -o -name '*.woke' -o -name '*.launch.sh' \
+                -o -name '*.status' -o -name '.status' \) -print 2>/dev/null)
+  if [ -d "$h/saves/assistant" ] && [ -n "$(ls -A "$h/saves/assistant" 2>/dev/null)" ]; then
+    dest="$YMIR_HOME/state/retired/saves-$(date +%Y%m%d-%H%M%S)"
+    mkdir -p "$YMIR_HOME/state/retired" 2>/dev/null && mv "$h/saves/assistant" "$dest" 2>/dev/null || true
+    if [ -d "$YMIR_HOME/.git" ]; then
+      git -C "$YMIR_HOME" add -u -- hodd/saves/assistant >/dev/null 2>&1 || true
+      YMIR_ALLOW_DELETE="retired identity saves archived to state/retired" \
+        git -C "$YMIR_HOME" commit -q -m "hoard: retired identity saves archived in state/" \
+          -m "Home-Backup: eir" -- hodd/saves/assistant >/dev/null 2>&1 || true
+    fi
+  fi
   # A flat duplicate beside hodd/ is the drift: merge it in, never clobber.
   local k
   for k in identity data docs secrets tenants; do

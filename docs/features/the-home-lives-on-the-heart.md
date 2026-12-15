@@ -78,8 +78,9 @@ bin/vault/home-sync.sh status
   travel by themselves every 5 minutes.
 - **The off-site push never holds the door.** The home's writer lock is taken for local work only — a merge, a
   commit — and dropped before any fetch or push, so a GitHub that is slow or absent costs a seat's write nothing.
-- **Heart down:** you read your backup. Your writes wait in a journal and are sent in order later. You cannot take a
-  new plan number until the heart answers.
+- **Heart down:** you read your backup. Your writes wait in `state/home-queue` (visible in the home's state shelf) and are sent in order later. Your write's answer says `QUEUED, not saved`. You cannot take a new plan number until the heart answers.
+- **A stale write re-bases itself.** When someone else changed the file first and the two edits do not overlap, the door merges your copy onto the heart's and ships it without a hand. A real conflict is still refused and waits for `take`.
+- **The home refuses a hand-made commit.** A pre-commit/commit-msg guard installed by `home-sync.sh setup` refuses a direct `git commit` in `$YMIR_HOME` and names the owner of each path in `bin/vault/home-writers.yaml`; write through `home-sync.sh ship` or the home door instead.
 - **A file you have changed and not shipped is never overwritten** by the backup refresh.
 - **A refresh that is cut short finishes itself.** The backup writes the heart's files first and moves its HEAD last,
   and it records the move it is making before it starts, so a timeout, a killed probe or a crash is picked up by the
@@ -91,7 +92,7 @@ bin/vault/home-sync.sh status
 
 | You see | Do this |
 |---|---|
-| `REFUSED — stale base` | Someone changed the file first. Run `bin/vault/home-door.sh take <file>`. Your version is set aside, the heart's takes its place. Make your change again and ship. The refusal clears when that file ships again, so the canary's "Needs you" row goes on its own. |
+| `REFUSED — stale base` | If the edits do not overlap the door re-bases and ships them itself. When it still refuses, someone changed the same lines: run `bin/vault/home-door.sh take <file>`. Your version is set aside, the heart's takes its place. Make your change again and ship. The refusal clears when that file ships again, so the canary's "Needs you" row goes on its own. |
 | `QUEUED — the heart does not answer` | Nothing is lost. Check the heart is on. The writes go when it answers. |
 | `the bearer token is not one this door knows` | Issue this seat a token: `bin/ward/door-token.sh issue <seat>`. |
 | You want the old behaviour back | Set `"home_door": false` in `hodd/data/fleet.json` on each machine. |
@@ -105,3 +106,6 @@ bin/vault/home-sync.sh status
 - **2026-12-11** — an Eindri (errand rework-1042-ba71226): *Notes and limits* now says a refresh that is cut short
   finishes itself. Why: the judge on pull request #1042 found the refresh could leave the heart's newer files behind
   as stale copies, which the next ship sent back over the heart's own text (source: the judge's item on PR #1042).
+- **2026-12-15** — Eindri fix-plan-442: a stale write now re-bases itself by a clean three-way merge, the queue is
+  visible at `state/home-queue`, and the home refuses a commit written outside its door. Source: plan 442
+  (P-0094, P-0020, P-0013, P-0154).

@@ -74,6 +74,11 @@ setup() {
   # `merge=ours` is not built in; it needs a driver per clone. union is built in.
   [ "$(g config --get merge.ours.driver 2>/dev/null)" = "true" ] || g config merge.ours.driver true
   seat_redaction
+  # Seat the home's write guard (plan 442): a direct `git commit` in the home is refused; every write
+  # goes through this door or the home door, and both stamp the commit.
+  if [ -x "$ROOT/bin/gates/guards/hoard-guard.sh" ]; then
+    YMIR_HOME="$HOME_DIR" bash "$ROOT/bin/gates/guards/hoard-guard.sh" --install >/dev/null 2>&1 || true
+  fi
 }
 
 # ── the redaction filter is SEATED, not remembered (2026-11-20, plan 116 §18) ────────────────────
@@ -265,7 +270,8 @@ ship() {
   done
   if g diff --cached --quiet -- "$@"; then echo "home-sync: nothing staged in the named paths"; else
     # `-- "$@"`: another seat's staged files stay staged and out of this commit
-    g commit -q -m "$msg" -- "$@" || { echo "home-sync: commit refused (a guard?) — see above" >&2; exit 1; }
+    g commit -q -m "$msg" -m "Home-Sync: $(hostname -s 2>/dev/null || echo seat)" -- "$@" \
+      || { echo "home-sync: commit refused (a guard?) — see above" >&2; exit 1; }
   fi
   unlock_home          # the push is network: it never holds the door's writer
   push_loop "$@"

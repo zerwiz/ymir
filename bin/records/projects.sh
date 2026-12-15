@@ -78,20 +78,43 @@ case "$cmd" in
     [ -n "$id" ] || id="$(printf '%s' "$repo" | tr 'A-Z_' 'a-z-')"
     seat="${YMIR_SEAT:-$(hostname -s)}"
     mkdir -p "$(dirname "$REG")"
-    python3 - "$REG" "$id" "$repo" "$realm" "$clone" "$seat" "$owner" <<'PY' || exit $?
-import os, sys
-reg, pid, repo, realm, clone, seat, owner = sys.argv[1:8]
-text = open(reg).read() if os.path.isfile(reg) else ""
+    python3 - "$REG" "$id" "$repo" "$realm" "$clone" "$seat" "$owner" "$ROOT/bin/records" <<'PY' || exit $?
+import os, re, sys
+reg, pid, repo, realm, clone, seat, owner, lib = sys.argv[1:9]
+sys.path.insert(0, lib)
+from registry_guard import RegistryError, validate_text, write_validated
+text = open(reg, encoding="utf-8").read() if os.path.isfile(reg) else ""
 if f"- id: {pid}\n" in text or (owner and f"    repo: {repo}\n" in text and f"    owner: {owner}\n" in text):
     sys.stderr.write(f"error: {pid} is already registered\nhelp: the registry is append-only; edit the row by hand\n"); sys.exit(1)
 row = f"- id: {pid}\n  name: {repo}\n  realm: {realm}\n  repo: {clone}\n  clones:\n    {seat}: {clone}\n"
 if owner:
     row += f"  git:\n    host: github.com\n    owner: {owner}\n    repo: {repo}\n    remote: origin\n    default_branch: main\n    auth: gh\n"
+line = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*:\s*(#.*)?$")
 if not text.strip():
-    text = "projects:\n"
-elif not text.endswith("\n"):
-    text += "\n"
-open(reg, "w").write(text + row)
+    new = "projects:\n" + row
+else:
+    lines = text.splitlines(keepends=True)
+    start = next((i for i, l in enumerate(lines) if l.rstrip("\n") == "projects:"), None)
+    if start is None:
+        sys.stderr.write(f"error: {reg} has no top-level `projects:` section — refusing to append at EOF\n")
+        sys.exit(1)
+    end = len(lines)
+    for i in range(start + 1, len(lines)):
+        if line.match(lines[i]):
+            end = i
+            break
+    if end and not lines[end - 1].endswith("\n"):
+        lines[end - 1] += "\n"
+    lines[end:end] = [row]
+    new = "".join(lines)
+try:
+    doc = validate_text(reg, new)
+    rows = doc.get("projects") if isinstance(doc, dict) else None
+    if not isinstance(rows, list) or not any(isinstance(r, dict) and str(r.get("id")) == pid for r in rows):
+        raise RegistryError(f"{reg}: the new row is not under `projects:`")
+    write_validated(reg, new)
+except RegistryError as why:
+    sys.stderr.write(f"error: refused to write {reg}: {why}\nhelp: fix the registry so it loads; nothing was written\n"); sys.exit(1)
 PY
     printf 'added %s (%s) — clone %s\n' "$id" "$realm" "$clone"
     python3 "$ROOT/bin/records/project_copies.py" scan --path "$clone" >/dev/null 2>&1 \

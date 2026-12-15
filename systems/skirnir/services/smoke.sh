@@ -225,7 +225,7 @@ else
   grep -q "tts.lease" "$HOME/.local/bin/kokoro-idle-stop.sh" \
     && ok "the idle-stop consults the lease" || bad "idle-stop" "does not consult Skírnir's lease"
 fi
-[ -d "$H/hodd/saves/assistant" ] && ok "the ledger has a nightly snapshot" \
+[ -d "$H/state/saves/assistant" ] && ok "the ledger has a nightly snapshot" \
   || skip "backup" "no snapshot yet — bin/assistant/backup.sh"
 G="$(bash "$ROOT/bin/people/group-members.sh" 2>/dev/null | grep -c '","')"
 [ "${G:-0}" -ge 1 ] && ok "the group door lists ${G} group(s)" || skip "group members" "no groups allowed yet"

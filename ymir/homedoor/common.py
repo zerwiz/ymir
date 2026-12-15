@@ -22,7 +22,9 @@ APPEND_PATTERNS = (
     "hodd/saves/*.jsonl",
     "svartalfaheim/*.jsonl",
 )
-RETIRED = ("hodd/state/", "hodd/life/", "hodd/workspaces/")  # retired-path-ok: the hold that refuses them
+RETIRED = ("hodd/state/", "hodd/life/", "hodd/workspaces/", "hodd/saves/assistant/")  # retired-path-ok: the hold that refuses them
+# Runtime artefacts that belong on the home's state shelf, never inside the record (plan 442).
+RUNTIME_NAME = re.compile(r"(^|/)([^/]*\.(lock|pid|sock|lease|woke)|[^/]*\.status)$")
 BACKUP_NAME = re.compile(r"(\.(bak|orig|rej|swp|tmp)([.\-_].*)?$)|(~$)|(\.bak\b)|(\.pre-[^/]*$)")
 SECRET_NAME = re.compile(r"(^|/)(id_(rsa|ed25519|ecdsa)|[^/]*\.(pem|key|p12|pfx))$")
 SECRET_TEXT = re.compile(
@@ -208,6 +210,11 @@ def is_log(rel: str) -> bool:
     return rel.endswith(".jsonl") or rel == "hodd/memory/runes_audit.md"
 
 
+def is_retired_runtime(rel: str) -> bool:
+    """A path that is runtime state, not record: never shipped and never a held file (plan 442)."""
+    return rel.startswith(RETIRED) or bool(RUNTIME_NAME.search(rel))
+
+
 def hold_reason(rel: str, data: bytes) -> str:
     """Why the one-time migration leaves a file where it is, or ''."""
     if BACKUP_NAME.search(rel.rsplit("/", 1)[-1]):
@@ -216,6 +223,8 @@ def hold_reason(rel: str, data: bytes) -> str:
         return "per-seat config"
     if rel.startswith(RETIRED):
         return "a retired path"
+    if RUNTIME_NAME.search(rel):
+        return "a runtime artefact — it belongs in state/"
     if plaintext_secret_path(rel) or SECRET_NAME.search(rel):
         return "a secret's path"
     if not rel.endswith(".age") and SECRET_TEXT.search(data):
