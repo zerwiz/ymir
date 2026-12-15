@@ -132,6 +132,10 @@ stays inside the 60-line budget (measured 48 lines).
 The head is, in order: **the fixed core** (below), **the helm** (the lock, the lease line and
 the Gná arm holder), **what needs the Allfather** (wakes, decisions, questions, his open todos
 as counts), **the live errands**, and **the next step** — then one line naming the sections.
+The decisions block calls `bin/agents/decision.sh head 5`: at most five open decisions across the
+fleet, ranked by blocks a worker, security, money, then age, each with its recommendation and
+default-on date. Plan 447: one daily Telegram digest (`bin/time/nornir-job-decision-digest.sh`)
+carries the same five with buttons; the rest wait in the ledger without waking anyone.
 
 ### 3.0 The fixed core, and what is news
 

@@ -80,8 +80,13 @@ S
 o="$(DECISION_NOTIFY_DOOR="$T/notify.sh" YMIR_REPLY_ARM="$T/tell.sh" bash "$ROOT/bin/agents/reply.sh" --ask --errand w2 "May I rotate the hall log weekly?" --recommend yes --why "it grows" 2>&1)"
 has "reply --ask records a new question with its recommendation" "May I rotate the hall log weekly?" "$(bash "$D" list)"
 grep -q 'recommend' "$T/state/eindri-questions/w2.md" && bad "the flags leaked into the question" || good "the flags are not part of the question"
-has "the operator is messaged with --ask" "--ask" "$(cat "$T/notified")"
+[ -s "$T/notified" ] && bad "a new decision woke him on its own" || good "a new decision does not wake him on its own"
+o="$(DECISION_NOTIFY_DOOR="$T/notify.sh" bash "$D" digest --now 2030-01-01 2>&1)"
+has "the daily digest messages him once with --ask" "--ask" "$(cat "$T/notified")"
 has "a button takes the recommendation" "take the recommendation, decision.sh answer" "$(cat "$T/notified")"
+: >"$T/notified"
+DECISION_NOTIFY_DOOR="$T/notify.sh" bash "$D" digest --now 2030-01-01 >/dev/null 2>&1
+[ -s "$T/notified" ] && bad "a second digest on the same day messaged him again" || good "one digest a day"
 : >"$T/notified"
 DECISION_NOTIFY_DOOR="$T/notify.sh" bash "$D" ask "May I rotate the hall log weekly?" --recommend yes --why x >/dev/null
 [ -s "$T/notified" ] && bad "a repeated question messaged him again" || good "a repeated question is not sent again"
@@ -105,5 +110,72 @@ has "a machine that does not answer is named" "not read (no answer): silent" "$o
 has "the session head shows it too" "D-0001@there" "$(fleet head 3)"
 : >"$T/sshlog"; fleet answer D-0001 "no" --word "a tap" --on there >/dev/null
 has "an answer goes to the ledger that holds it" "x@there | bash ~/ymir-runtime/bin/agents/decision.sh answer D-0001 no --word 'a tap'" "$(cat "$T/sshlog")"
+
+# — plan 447: every decision has a default and a date; the sweep applies or closes it —
+S2="$T/state2"; H2="$T/home2"; mkdir -p "$S2" "$H2" "$T/plans/whynotproductions/projects/ymir/plans"
+d2() { DECISION_STATE="$S2" YMIR_STATE_DIR="$S2" DECISION_HOME="$H2" DECISION_PLANS_DIR="$T/plans" \
+  DECISION_ANSWER_DOOR="$T/answer.sh" DECISION_TELL_DOOR="$T/tell.sh" "$@"; }
+o="$(DECISION_TODAY=2026-12-15 d2 bash "$D" ask "Which colour should the banner use?" --recommend bronze --why "the cloth says so" --kind product --change-if "another colour is named" --blocks w9 2>&1)"; rc_is "a new decision with no date records one" 4 $?
+show="$(d2 bash "$D" show D-0001)"
+has "its default-on date is seven days out" '"default_on": "2026-12-22"' "$show"
+has "and it is not reversible unless marked" '"reversible": false' "$show"
+o="$(d2 bash "$D" ask "Should we spend money on a paid font licence?" --recommend yes --why "it costs 40 euros a month" --reversible 2>&1)"; rc_is "--reversible is refused on money" 2 $?
+has "and says why" "never default" "$o"
+o="$(d2 bash "$D" ask "Should the hall use the bronze config switch?" --recommend yes --why "a reversible switch line" --kind product --change-if "the look changes" --reversible --default-on 2026-12-16 --blocks w10 2>&1)"; rc_is "a reversible decision is recorded" 4 $?
+: >"$T/told"
+o="$(d2 bash "$D" sweep --now 2026-12-15 2>&1)"
+has "before the date the sweep leaves both open" "kept[2]" "$o"
+o="$(d2 bash "$D" sweep --now 2026-12-16 2>&1)"
+has "on the date the recommendation is applied by default" '"applied","D-0002"' "$o"
+has "and the blocked errand is told" "answer w10 | Decision D-0002 is answered: yes" "$(cat "$T/told")"
+show="$(d2 bash "$D" show D-0002)"
+has "the entry records that it was applied by default" '"by_default": true' "$show"
+has "with the default date" 'applied by default on 2026-12-16' "$show"
+cat > "$T/plans/whynotproductions/projects/ymir/plans/099-old-thing.md" <<'P'
+# Plan 99
+Status: retired
+P
+o="$(d2 bash "$D" ask "Should we build the thing plan 99 asks for?" --recommend no --why "plan 99 covers it" --plan 99 --reversible --default-on 2027-01-01 2>&1)"; rc_is "a decision tied to a plan is recorded" 4 $?
+o="$(d2 bash "$D" sweep --now 2026-12-16 2>&1)"
+has "the sweep closes a decision whose plan is retired" '"closed","D-0003","plan 99 is retired' "$o"
+show="$(d2 bash "$D" show D-0003)"
+has "with the closed status" '"status": "closed"' "$show"
+has "and a pointer to the plan" 'plan 99 is retired' "$show"
+o="$(d2 bash "$D" sweep --now 2027-01-01 2>&1)"
+has "a non-reversible decision past its date still waits" "kept[1]" "$o"
+has "and names it" '"D-0001"' "$o"
+
+# — plan 447: the head caps at five and ranks blocks, security, money, then age —
+S3="$T/state3"; H3="$T/home3"; mkdir -p "$S3" "$H3"
+row() { printf '{"event":"asked","at":"%s","question":"%s","recommend":"yes","why":"y","kind":"judgement","change_if":"","blocks":%s,"by":"t","default_on":"2026-12-21","reversible":false}\n' "$2" "$3" "$4" >"$S3/$1.decision"; }
+row D-0001 2026-12-14T00:00:00Z "Plain newest?" "[]"
+row D-0002 2026-12-05T00:00:00Z "Should we pay money for the plan?" "[]"
+row D-0003 2026-12-06T00:00:00Z "Rotate the secret token?" "[]"
+row D-0004 2026-12-07T00:00:00Z "Does this block a worker?" '["w1"]'
+row D-0005 2026-12-01T00:00:00Z "Plain oldest?" "[]"
+row D-0006 2026-12-10T00:00:00Z "Plain middle?" "[]"
+head3() { DECISION_STATE="$S3" YMIR_STATE_DIR="$S3" DECISION_HOME="$H3" bash "$D" head "$@"; }
+o="$(head3 9)"
+has "the head ranks a blocking decision first" "D-0004 Does this block a worker?" "$(sed -n 1p <<<"$o")"
+has "then a security decision" "D-0003 Rotate the secret token?" "$(sed -n 2p <<<"$o")"
+has "then a money decision" "D-0002 Should we pay money for the plan?" "$(sed -n 3p <<<"$o")"
+has "then the oldest plain one" "D-0005 Plain oldest?" "$(sed -n 4p <<<"$o")"
+has "then the next oldest plain one" "D-0006 Plain middle?" "$(sed -n 5p <<<"$o")"
+has "the head caps at five and says one more waits" "1 more" "$o"
+head3 5 | grep -q "D-0001" && bad "the sixth decision stayed off the head" || good "the sixth decision stayed off the head"
+
+# — plan 447: one digest a day carries the top five with a button each —
+notified3="$(mktemp)"; trap 'rm -f "$notified3"; rm -rf "$T"' EXIT
+cat >"$T/notify3.sh" <<S
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$notified3"
+S
+chmod +x "$T/notify3.sh"
+o="$(DECISION_NOTIFY_DOOR="$T/notify3.sh" DECISION_STATE="$S3" YMIR_STATE_DIR="$S3" DECISION_HOME="$H3" bash "$D" digest --now 2026-12-15 2>&1)"
+has "the digest sends five buttons, one per shown decision" "5" "$(grep -o 'take the recommendation, decision.sh answer' "$notified3" | wc -l | tr -d ' ')"
+grep -q 'decision:digest:2026-12-15' "$notified3" && good "with one daily key" || bad "digest key" "$(cat "$notified3")"
+: >"$notified3"
+DECISION_NOTIFY_DOOR="$T/notify3.sh" DECISION_STATE="$S3" YMIR_STATE_DIR="$S3" DECISION_HOME="$H3" bash "$D" digest --now 2026-12-15 >/dev/null 2>&1
+[ -s "$notified3" ] && bad "a second digest on the same day sent again" || good "a second digest on the same day sends nothing"
 
 printf '\ndecision ledger: %s ok, %s failed\n' "$ok" "$fail"; [ "$fail" = 0 ]

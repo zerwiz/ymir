@@ -752,8 +752,21 @@ Setup (the database address, julia's door) is in `docs/features/sessions.md`.
 | `06:35 bin/time/well-vault-sync.sh --mode sync` | every seat | unions the well's log with the home; the fetch is retried, for a machine that has just woken |
 | `@forge,dev 00:20 bin/records/mimir.sh grade --apply --no-documents` | forge and dev | grades the seat's own engram; the heart grades its own inside `nornir-job-memory-housekeeping.sh` and moves the shared documents |
 
+## The decision ledger rows (plan 447)
+
+| row | seats | what |
+|---|---|---|
+| `@heart 07:35 bin/time/nornir-job-decision-sweep.sh` | the heart | applies a due reversible decision's recommendation as "applied by default" and closes a decision whose plan is built, shipped, done or retired, with a pointer to the plan |
+| `@heart 07:45 bin/time/nornir-job-decision-digest.sh` | the heart | the ONE daily Telegram digest of the head's top five open decisions, each with a take-recommendation button; the rest wait in the ledger |
+
+Every decision carries a default and a date (`bin/agents/decision.sh ask --default-on` / `--reversible`); money,
+secrets, a public repository and another person never default. The head shows at most five, ranked: blocks a
+worker, security, money, then age. `bin/agents/decision.sh head`, `list --fleet`, `sweep` and `digest` share the
+same ranking.
+
 ## CHANGE LOG
 
+- **2026-12-15** — fix-plan-447: added *The decision ledger rows* (`nornir-job-decision-sweep.sh`, `nornir-job-decision-digest.sh`) to the example schedule.
 - **2026-12-11** — errand council-fix-well-vault: added *The well rows*, because grading had been scheduled on the heart only.
 - **2026-12-10** — added the session rows (`cron.yaml.example`), with plan 368's fleet scanner.
 - **2026-11-08** — Appended with the job, its three roads, the model resolved from the home, and the four faults found
