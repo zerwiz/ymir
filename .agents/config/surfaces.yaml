@@ -66,6 +66,7 @@ surfaces:
   - { name: containers,  risk: ask,   roles: all, why: "restarts an owned house container that is unhealthy or cannot resolve its siblings, once an hour" }
   - { name: projects,    risk: never, roles: [heart, dev], why: "reports a project or repository with no row, or a row the forge disagrees with; the registry is the operator's to fill" }
   - { name: vaultkeys,   risk: never, roles: all, why: "reports whether this seat opens the secrets vault and whether its declared GitHub keys still match; a re-lock changes who may read the vault, so it is the operator's step (bin/vault/vault-relock.sh)" }
+  - { name: secrets-perms, risk: never, roles: all, why: "reports a group/world-readable gate, home or seat config file that carries a key-shaped value; the operator chmods it to 600 (plan 440, P-0183)" }
   - { name: ward,        risk: ask,   roles: all, why: "hardens the machine; may need root" }
   - { name: seats,       risk: safe,  roles: all, why: "applies the seat migration and seats the sweep hook" }
   - { name: seatreap,    risk: ask,   roles: all, why: "closes finished worker seats; a person may still be reading one" }

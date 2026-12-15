@@ -168,7 +168,7 @@ surface_detail_skip() {
 }
 
 # Each surface: `s_<name>` = healthy? (exit 0), `f_<name>` = the repair.
-SURFACES=(floors seatpaths hooks renewal packaging herdr a2abridge agentroad hermes snotra voice council sessrumnir bilskirnir apps hnoss shells graphics well memory mail unitdrift powercap mcp browser huginn harness pidoor pirun claudehooks opencode arm armpin runtimepin roddhelm lock gates gatepack migrations hoard autoboot vault vaultkeys ward seats seatreap models nornir headset containers projects tea)
+SURFACES=(floors seatpaths hooks renewal packaging herdr a2abridge agentroad hermes snotra voice council sessrumnir bilskirnir apps hnoss shells graphics well memory mail unitdrift powercap mcp browser huginn harness pidoor pirun claudehooks opencode arm armpin runtimepin roddhelm lock gates gatepack migrations hoard autoboot vault vaultkeys secrets-perms ward seats seatreap models nornir headset containers projects tea)
 
 # ── the register (plan 278): config/surfaces.yaml names the surfaces, their roles and their risk class ──
 # The array above is the FALLBACK, kept until every seat carries the register. Without the register every
@@ -496,6 +496,17 @@ s_vaultkeys() {
   local h; h=""; ymir_home_root h 2>/dev/null || return 0
   [ -r "$h/hodd/secrets/platform.env.age" ] || return 0
   "$r" --check --quiet >/dev/null 2>&1
+}
+# Config permissions (plan 440 item 3, P-0183): a gate, home or seat config file that is
+# group/world readable and holds a key-shaped value is a fault. The scan prints path and mode only.
+s_secrets-perms() {
+  local h; h=""; ymir_home_root h 2>/dev/null || true
+  python3 "$SCRIPT_DIR/../ward/secrets_perms.py" ${h:+--home "$h"} --quiet >/dev/null 2>&1
+}
+f_secrets-perms() { return 1; }
+secrets_perms_detail() {
+  local h; h=""; ymir_home_root h 2>/dev/null || true
+  python3 "$SCRIPT_DIR/../ward/secrets_perms.py" ${h:+--home "$h"} 2>&1 | head -3 | paste -sd';' -
 }
 # ── the house containers (plan 337): healthy = none unhealthy, DNS-broken or dead. No docker is a
 # clean pass. The mend is house-mend.py: owned containers only, once an hour, never during a call.
@@ -1266,6 +1277,7 @@ detail() { # <name> -> the command that prints one short fact
     council)   printf '%s\n' "door_reason $SCRIPT_DIR/../pi/logretta-ensure.sh status" ;;
     vault)     printf '%s\n' "door_reason $SCRIPT_DIR/../vault/hnitbjorg-ensure.sh status" ;;
     vaultkeys) printf '%s\n' "$SCRIPT_DIR/../vault/vault-relock.sh --check 2>&1 | grep -E '\"(opens|identity|declared|undeclared|plain-text tracked|legacy key tracked)\"' | sed -E 's/^ *\"([^\"]*)\",\"([^\"]*)\".*/\\1: \\2/' | paste -sd';' - | cut -c1-240" ;;
+    secrets-perms) printf '%s\n' secrets_perms_detail ;;
     containers) printf '%s\n' "containers_broken | head -3 | paste -sd';' - | grep . || echo 'no unhealthy or DNS-broken container'" ;;
     projects)  printf '%s\n' "$SCRIPT_DIR/../records/project.sh --audit --quiet; $SCRIPT_DIR/../records/project.sh --github 2>/dev/null | grep '^  - ' | head -3 | tr -d '\"' | paste -sd';' -" ;;
     ward)      printf '%s\n' "door_reason $SCRIPT_DIR/../ward/security-audit.sh check" ;;
@@ -1317,6 +1329,7 @@ ok_text() {
     council) printf 'the council roster stands' ;;
     vault)   printf 'the vault tooling stands (a sealed vault is healthy)' ;;
     vaultkeys) printf "the vault opens with this seat's SSH key, and the declarations match GitHub" ;;
+    secrets-perms) printf 'every config file that carries a key-shaped value is mode 600' ;;
     ward)    printf 'no door above the floor' ;;
     # the slow surfaces: a healthy row needs no second reading to say what its detail would have said
     # (measured 2026-12-13 under load: agentroad 156 s + 155 s, claudehooks 168 s + 126 s)

@@ -214,7 +214,9 @@ if [ -n "$SS_OUT" ]; then
            if [ -n "$why" ]; then
              note_wide "$port" "$proc" "declared: $why"
            else
-             add MEDIUM "an unnamed wide bind" "0.0.0.0:$port ($proc)" "write down why it listens on every interface in config/declared-ports.txt, or bind it to loopback"
+             # Plan 440 item 4: a new door starts closed. An unnamed wide bind is RED the same day,
+             # not a MEDIUM note that waits for someone to read the report.
+             add HIGH "an unnamed wide bind" "0.0.0.0:$port ($proc)" "write down why it listens on every interface in config/declared-ports.txt, or bind it to loopback"
            fi ;;
     esac
   done < <(printf '%s\n' "$SS_OUT" | awk 'NR>1 && /LISTEN/')

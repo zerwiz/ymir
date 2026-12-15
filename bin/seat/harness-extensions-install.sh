@@ -353,6 +353,9 @@ desired = [
         "hooks": [{"type": "command",
                    "command": 'bash "$HOME/.claude/hooks/ymir-arm.sh"',
                    "asyncRewake": True, "timeout": 28800}]}),
+    ("claude-session-secret", "SessionEnd", "session-end-secret.sh", {
+        "hooks": [{"type": "command",
+                   "command": 'bash "$HOME/.claude/hooks/session-end-secret.sh"', "timeout": 60}]}),
 ]
 
 try:

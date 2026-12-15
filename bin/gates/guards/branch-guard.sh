@@ -11,6 +11,13 @@
 #
 #   bin/gates/guards/branch-guard.sh --documents <base> <head>
 #                                    # exit 0 when base..head changes documents only
+#   bin/gates/guards/branch-guard.sh --range <base> <head>
+#                                    # judge the OUTBOUND diff: identity, keystore names, deny list
+#
+# OUTBOUND (plan 440 item 2): every push, to any branch and in any repository the fleet pushes to,
+# is judged over the diff it sends: a personal mailbox in an added commit (identity-guard), a
+# keystore/*.jks/keystore.properties asset or password in what it adds, and the home's deny list
+# (public-guard --strict-names) on the added lines. A refusal names the rule, never the value.
 #
 # THE DOCUMENT ROAD (RULES/08, appended 2026-11-12). A push that lands on `main`
 # is allowed when EVERY file it changes is a document, by this exact set:
@@ -99,6 +106,69 @@ documents_only() {  # <base> <head> — exit 0 when base..head changes documents
   return 0
 }
 
+WARD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BASE_WHY=""
+range_base() {  # <local_sha> <remote_sha> — where a pushed range starts
+  local lsha="$1" rsha="$2" ZERO=0000000000000000000000000000000000000000
+  if [ -n "${rsha:-}" ] && [ "$rsha" != "$ZERO" ] && git -C "$ROOT" cat-file -e "$rsha^{commit}" 2>/dev/null; then
+    printf '%s' "$rsha"; return 0
+  fi
+  git -C "$ROOT" merge-base "$lsha" origin/main 2>/dev/null \
+    || git -C "$ROOT" merge-base "$lsha" origin/master 2>/dev/null \
+    || git -C "$ROOT" rev-list --max-parents=0 "$lsha" 2>/dev/null | tail -1
+}
+
+outbound_judge() {  # <base> <head> [label] — exit 1 when the diff must not leave
+  local base="$1" head="$2" label="${3:-$2}" f i
+  local -a files=()
+  BASE_WHY=""
+  git -C "$ROOT" cat-file -e "$base^{commit}" 2>/dev/null \
+    || { printf 'branch-guard: outbound refused %s — the base %s is not in this clone\n' "$label" "$base" >&2; return 1; }
+  git -C "$ROOT" cat-file -e "$head^{commit}" 2>/dev/null \
+    || { printf 'branch-guard: outbound refused %s — cannot read %s\n' "$label" "$head" >&2; return 1; }
+  while IFS= read -r f; do [ -n "$f" ] && files+=("$f"); done \
+    < <(git -C "$ROOT" diff --name-only --diff-filter=ACMR "$base" "$head")
+
+  # 1. identity: no commit in the pushed range may carry a personal mailbox
+  if [ -r "$WARD_DIR/identity-guard.sh" ]; then
+    local ident_out
+    if ! ident_out="$(bash "$WARD_DIR/identity-guard.sh" --repo "$ROOT" --range "$base" "$head" 2>&1)"; then
+      printf '%s\n' "$ident_out" >&2
+      printf 'branch-guard: outbound refused %s — identity-guard refused a commit mailbox\n' "$label" >&2
+      return 1
+    fi
+  fi
+
+  # 2. keystore assets and password files never leave by any push, public or private
+  for f in "${files[@]}"; do
+    case "$(basename "$f")" in
+      *.jks|*.keystore|*.p12|*.pfx|keystore.properties|release.keystore)
+        printf 'branch-guard: outbound refused %s — a signing keystore file is in the diff: %s\n' "$label" "$f" >&2
+        return 1 ;;
+    esac
+    case "$f" in
+      bin/gates/guards/*|bin/gates/tests/*|*/tests/*|docs/*|*.md) continue ;;
+    esac
+    if git -C "$ROOT" diff -U0 --no-color "$base" "$head" -- "$f" 2>/dev/null \
+       | grep -E '^\+' | grep -vE '^\+\+\+' | grep -vE '^\+\s*#' \
+       | grep -Eq '(storePassword[[:space:]]*=|keyPassword[[:space:]]*=|keyAlias[[:space:]]*=|android\.key\.alias)'; then
+      printf 'branch-guard: outbound refused %s — a keystore password/alias is in the diff: %s\n' "$label" "$f" >&2
+      return 1
+    fi
+  done
+
+  # 3. the home's deny list (operator words, machine names, private addresses) over the added lines
+  if [ "${#files[@]}" -gt 0 ] && [ -r "$WARD_DIR/public-guard.py" ]; then
+    local deny_out
+    if ! deny_out="$(YMIR_GUARD_ROOT="$ROOT" python3 "$WARD_DIR/public-guard.py" --added "$base" "${files[@]}" --strict-names 2>&1)"; then
+      printf '%s\n' "$deny_out" >&2
+      printf 'branch-guard: outbound refused %s — the deny list refused what the diff adds\n' "$label" >&2
+      return 1
+    fi
+  fi
+  return 0
+}
+
 case "${1:-}" in
   -v|-V|--version) printf '1.1.0\n'; exit 0 ;;
   --documents)
@@ -112,6 +182,10 @@ case "${1:-}" in
     b="${2:-}"; [ -n "$b" ] || usage
     is_protected "$b" && block "$b"
     printf 'branch-guard[1]{gate,result}:\n  "branch","ok"\n'; exit 0 ;;
+  --range)
+    { [ -n "${2:-}" ] && [ -n "${3:-}" ]; } || usage
+    outbound_judge "$2" "$3" "$2..$3" || exit 1
+    printf 'branch-guard[1]{gate,result}:\n  "outbound","clean"\n'; exit 0 ;;
   "") : ;;
   *) usage ;;
 esac
@@ -128,6 +202,12 @@ while read -r _local_ref local_sha remote_ref remote_sha; do
   [ -n "${remote_ref:-}" ] || continue
   saw_ref=1
   rb="${remote_ref#refs/heads/}"
+  if [ "${local_sha:-$ZERO}" != "$ZERO" ]; then
+    _base="$(range_base "$local_sha" "${remote_sha:-$ZERO}")"
+    if [ -n "$_base" ] && [ "$_base" != "$local_sha" ]; then
+      outbound_judge "$_base" "$local_sha" "$rb" || exit 1
+    fi
+  fi
   is_protected "$rb" || continue
   # The document road: an existing protected branch, moved forward, by documents only.
   # A creation or a deletion of a protected branch is never a document change.

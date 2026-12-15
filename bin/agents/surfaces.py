@@ -16,6 +16,7 @@ from __future__ import annotations
 if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
     print("surfaces.py — read config/surfaces.yaml, the ONE register of Eir's surfaces (plan 278).")
     raise SystemExit(0)
+import re
 import sys
 from pathlib import Path
 
@@ -39,7 +40,7 @@ def main(argv: list[str]) -> int:
             return 1
         name = str(r.get("name", "")).strip()
         risk = str(r.get("risk", "")).strip()
-        if not name.isidentifier() or name in seen or risk not in RISKS:
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", name) or name in seen or risk not in RISKS:
             return 1  # a malformed row would make the whole list untrustworthy
         seen.add(name)
         roles = r.get("roles", "all")

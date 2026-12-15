@@ -180,6 +180,15 @@ def _(r, planted):
         r.git('checkout', '-q', '-b', 'main')
 
 
+@ward('add-all-guard.sh')
+def _(r, planted):
+    if planted:
+        r.script('bin/records/rescue.sh', 'git add -A')
+    else:
+        r.script('bin/records/rescue.sh', 'git add -A -- "$1"')
+    r.commit()
+
+
 @ward('card-guard.sh', '--enforce')
 def _(r, planted):
     r.script('bin/door.sh', 'echo' if planted else '# card:\n#   id: door\n# end card')
