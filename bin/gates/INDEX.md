@@ -150,7 +150,7 @@ bin[239]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "rules-number-guard.sh","defaults-guard: prose-only — $YMIR_HOME appears here only in help, messages or fixtures; nothing here resolves the home","tool","tested","keep",2,100,"tested","stamped"
   "run-gates.sh","run-gates.sh — the one door to this repository's gates.","tool","wired","keep",10,166,"unproven","exempt"
   "runtime-guard.sh","cache: tree — this ward's verdict is a pure function of the tracked tree (no $YMIR_HOME read,","tool","wired","keep",2,134,"unproven","own"
-  "runtime-pinned-guard.sh","runtime-pinned-guard.sh — a unit that executes from a WORKING tree is a machine running whatever branch","tool","wired","keep",6,79,"unproven","stamped"
+  "runtime-pinned-guard.sh","runtime-pinned-guard.sh — a unit that executes from a WORKING tree is a machine running whatever branch","tool","wired","keep",7,81,"unproven","stamped"
   "script-audit.py","card:","tool","wired","keep",2,175,"unproven","own"
   "script-hardening-guard.sh","cache: tree","tool","wired","keep",3,77,"unproven","own"
   "seat-woven-driver.sh","seat-woven-driver.sh — seat the engine behind `merge=regenerate`, and PROVE it runs.","tool","wired","keep",2,101,"unproven","own"

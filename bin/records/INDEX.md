@@ -93,7 +93,7 @@ bin[107]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "runes-append.sh","runes-append.sh — the append-only Runes ledger, a THIN SHIM.","tool","tested","keep",46,117,"tested","own"
   "runes-project.sh","runes-project.sh — the DAG projector, regenerates runes_audit.md from events.","tool","wired","keep",0,67,"unproven","stamped"
   "running-inventory.sh","running-inventory.sh — what is actually running on this machine, generated rather than remembered, with the restart count of every containe…","tool","wired","keep",2,161,"unproven","stamped"
-  "sessions.sh","sessions.sh — `ymir sessions`: every agent session on this machine, from every tool (plan 368).","tool","wired","keep",3,6,"unproven","forwards"
+  "sessions.sh","sessions.sh — `ymir sessions`: every agent session on this machine, from every tool (plan 368).","tool","wired","keep",4,6,"unproven","forwards"
   "sessions_index.py","'''sessions_index.py — every agent session on this machine, from every tool, read into one seat index (plan 368).","tool","wired","keep",2,785,"unproven","own"
   "snotra-ladder.sh","snotra-ladder.sh — the meeting ladder: transcript → minutes → promises → todos, and a stop that says so.","tool","wired","keep",0,619,"unproven","stamped"
   "snotra-what.sh","snotra-what.sh — Snotra's own voice: what the ear is doing, said in one sentence.","tool","wired","keep",1,640,"unproven","own"

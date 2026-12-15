@@ -31,7 +31,7 @@ folder rewrites one file instead of colliding on every branch.
 bin[63]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "agents-config.sh","agents-config.sh — one YAML for the Allfather's agent/harness/model combination.","tool","wired","keep",18,332,"unproven","own"
   "arm-holder-pane.sh","arm-holder-pane.sh — which herdr pane holds this machine's arm?","tool","wired","keep",5,29,"unproven","stamped"
-  "arm-send.sh","arm-send.sh — the wire between the fleet's arm holders (plan 253 phase 3 'the wire'; plan 234; RULES/49).","tool","wired","keep",15,82,"unproven","own"
+  "arm-send.sh","arm-send.sh — the wire between the fleet's arm holders (plan 253 phase 3 'the wire'; plan 234; RULES/49).","tool","wired","keep",16,82,"unproven","own"
   "chill.py","'''chill.py — the governor acts on RUNNING work: it pauses a heavy worker on a strained machine and resumes it","tool","wired","keep",3,286,"unproven","own"
   "dispatch-profile.sh","dispatch-profile.sh — decide which Eindri dispatch profile is ACTIVE, and","tool","tested","keep",2,277,"tested","own"
   "fleet-apply.sh","fleet-apply.sh — apply fleet-wide preferences to every registered Eindri-home.","tool","wired","keep",1,83,"unproven","own"

@@ -36,7 +36,7 @@ bin[109]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "arm-seat.sh","arm-seat.sh — the arm comes back by itself: seat the primary agent on the HEART (plan 392 step 1).","tool","wired","keep",3,352,"unproven","own"
   "arm-talk.sh","arm-talk.sh — the heart speaks into every seat's pane, over that seat's own road (plan 234 P1).","tool","wired","keep",1,195,"unproven","stamped"
   "arm-watch.sh","arm-watch.sh — the OUTSIDE watcher of the heart's arm (plan 392 rule 5: it never runs on the heart).","tool","wired","keep",2,140,"unproven","own"
-  "armpin.sh","armpin.sh — does every surface that SUPERVISES run the pin, and is the pin current?","tool","wired","keep",1,103,"unproven","own"
+  "armpin.sh","armpin.sh — does every surface that SUPERVISES run the pin, and is the pin current?","tool","wired","keep",1,104,"unproven","own"
   "backend.sh","backend.sh — the six verbs, for whichever backend a target names.","tool","tested","migrate → src/ymir_runtime/backend.py",29,27,"tested","own"
   "base.py","'''The six verbs a backend answers, and the one resolver that picks a backend.","tool","wired","keep",0,57,"unproven","-"
   "broken.sh","broken.sh — the register of broken things (RULES/50).","tool","tested","keep",3,167,"tested","stamped"
