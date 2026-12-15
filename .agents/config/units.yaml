@@ -24,6 +24,12 @@
 # roles: the fleet roles the unit belongs on (heart forge dev hand), or `all`. A seat whose role
 # is not resolved owes everything (a clean install owes before it knows).
 #
+# capabilities: optional hardware/software this seat must have for the unit to be enabled (plan 444),
+# e.g. `[gpu]` or `[voice]` (a meeting ear / voice engine). The list is the seat's own
+# `config/machines/<host>/capabilities.yaml`, `capabilities` in its fleet registry row, plus `gpu`
+# and `ear`/`voice` derived from that row. A seat that lacks a capability never seats the unit and
+# turns off an old copy; an unresolved seat owes everything, as with roles.
+#
 # budget: { memory_mb: <MB>, idle_cpu_pct: <% of one core> } — what the unit may hold and burn at rest
 # (plan 409 §4.3). The box watch's memory ledger rings `budget` when the unit holds more for 15 minutes,
 # and `idle-burn` past its idle_cpu_pct. A unit with no line is reported as "no budget", never guessed
@@ -418,10 +424,10 @@ units:
   # the two below ran unregistered, so `runtimepin` was owed every night (2026-12-14). Each keeps its own writer:
   # the home's one writer on the heart (tools/mill/systemd/home-door.service) and the voice gate (bin/voice/voice-door.sh)
   - { name: home-door,         mode: adopt, kind: service, roles: all }
-  - { name: ymir-voice-gate,   mode: adopt, kind: service, roles: all, restart: false }
+  - { name: ymir-voice-gate,   mode: adopt, kind: service, roles: all, restart: false, capabilities: [voice] }
   - { name: smidja,            mode: adopt, kind: service, roles: [heart, dev] }
-  - { name: snotra-detect,     mode: adopt, kind: service, roles: all, restart: false }
-  - { name: snotra-ear,        mode: adopt, kind: service, roles: all, restart: false }
+  - { name: snotra-detect,     mode: adopt, kind: service, roles: all, restart: false, capabilities: [voice] }
+  - { name: snotra-ear,        mode: adopt, kind: service, roles: all, restart: false, capabilities: [voice] }
   # Gróa's agent names the WORKING tree on purpose: it is the checkout she fast-forwards
   - { name: groa-agent,        mode: adopt, kind: service, roles: all, restart: false, keep: [YMIR_REPO] }
   # Eir's night pass, written by bin/agents/groa-agent/seat.sh and fired by Gróa's unit (OnSuccess/OnFailure).

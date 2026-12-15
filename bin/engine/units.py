@@ -26,6 +26,7 @@ import glob
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -111,6 +112,81 @@ def roles_here() -> set[str]:
 def owed(entry: dict, roles: set[str]) -> bool:
     want = entry.get("roles", "all")
     return want == "all" or not roles or bool(roles & set(want))
+
+
+# ── machine capabilities (plan 444) ───────────────────────────────────────────
+# A unit that needs hardware/software this seat does not have (a GPU, a meeting ear, a voice engine)
+# is enabled only where the capability list says it is. The list comes from the test seam, the
+# machine's own `config/machines/<host>/capabilities.yaml`, and the fleet registry row (`capabilities`
+# plus the GPU and ear facts it already records). An unresolved seat owes everything (like roles).
+_CAPS: list = []
+
+
+def capabilities_here() -> set[str] | None:
+    if len(_CAPS) > 0:
+        return _CAPS[0]
+    raw = os.environ.get("YMIR_UNITS_CAPABILITIES")
+    if raw is not None:
+        got = {c for c in re.split(r"[\s,]+", raw) if c}
+        _CAPS.append(got)
+        return got
+    caps: set[str] = set()
+    known = False
+    host = (os.environ.get("YMIR_UNITS_HOST") or socket.gethostname().split(".")[0]).lower()
+    cf = ymir_home() / "config" / "machines" / host / "capabilities.yaml"
+    if cf.is_file():
+        try:
+            doc = yaml.safe_load(cf.read_text(encoding="utf-8")) or {}
+            val = doc.get("capabilities", doc) if isinstance(doc, dict) else doc
+            if isinstance(val, str):
+                caps.update(c for c in re.split(r"[\s,]+", val) if c)
+            elif isinstance(val, list):
+                caps.update(str(c) for c in val)
+            known = True
+        except OSError:
+            pass
+    reg = Path(os.environ.get("YMIR_FLEET_REGISTRY") or ymir_home() / "hodd" / "data" / "fleet.json")
+    if reg.is_file():
+        try:
+            import json
+            doc = json.loads(reg.read_text(encoding="utf-8"))
+            hosts = doc.get("hosts") or {}
+            if host in hosts:
+                row = hosts.get(host) or {}
+                known = True
+                val = row.get("capabilities")
+                if isinstance(val, str):
+                    caps.update(c for c in re.split(r"[\s,]+", val) if c)
+                elif isinstance(val, list):
+                    caps.update(str(c) for c in val)
+                if row.get("gpu"):
+                    caps.add("gpu")
+                if host in (doc.get("ear") or []):
+                    caps.add("ear")
+                    caps.add("voice")
+                if "gpu" in caps:
+                    caps.add("voice")
+        except (OSError, ValueError):
+            pass
+    if os.path.isdir("/dev") and any(p.name.startswith("nvidia") and p.name != "nvidiactl"
+                                      for p in Path("/dev").glob("nvidia*")):
+        caps.add("gpu")
+        known = True
+    got = caps if known else None
+    _CAPS.append(got)
+    return got
+
+
+def missing_capabilities(entry: dict, caps: set[str] | None = None) -> set[str]:
+    want = entry.get("capabilities")
+    if not want:
+        return set()
+    caps = capabilities_here() if caps is None else caps
+    if caps is None:
+        return set()  # unresolved: owes everything, as with roles
+    need = set(re.split(r"[\s,]+", want)) if isinstance(want, str) else set(str(x) for x in want)
+    need.discard("")
+    return need - caps
 
 
 _HEART: list = []
@@ -636,6 +712,14 @@ def cmd_write(args: argparse.Namespace) -> int:
         if not want and not owed(e, roles):  # a unit asked for BY NAME is owed; the role gates the sweep
             run.row(e["name"], e["kind"], "skipped", "not this seat's role")
             continue
+        miss_caps = missing_capabilities(e)
+        if miss_caps:
+            why = "this seat lacks capability " + ",".join(sorted(miss_caps))
+            if any((udir / f"{e['name']}.{x}").exists() for x in ("service", "timer")):
+                run.row(e["name"], e["kind"], "not-seated", retire_unit(e["name"], args.dry_run, why))
+            else:
+                run.row(e["name"], e["kind"], "skipped", why)
+            continue
         # a gated unit holds even when asked for by name: a second arm, or a heart watching itself, is the
         # fault the gate stops. A machine that changed sides has the old unit turned off (its file kept).
         gate = gate_open(e)
@@ -779,7 +863,7 @@ def cmd_drift(args: argparse.Namespace) -> int:
     run = Run(True, False)
     udir = unit_dir()
     for e in reg["units"]:
-        if not owed(e, roles):
+        if not owed(e, roles) or missing_capabilities(e):
             continue
         for suffix in ("service", "timer"):
             f = udir / f"{e['name']}.{suffix}"
@@ -828,6 +912,13 @@ def cmd_check(args: argparse.Namespace) -> int:
         e = entry_for(reg, owner)
         if e and e.get("mode") == "retired":
             continue
+        if e:
+            miss_caps = missing_capabilities(e)
+            if miss_caps:
+                run.row(label, "unit", "CAPABILITY",
+                        "this seat lacks capability " + ",".join(sorted(miss_caps)) + " — bin/engine/units.sh write turns it off",
+                        bad=True)
+                continue
         keep = tuple(e.get("keep", [])) if e else ()
         roots = stray_roots(text, pin, keep)
         if e and e.get("own_tree"):
@@ -844,7 +935,7 @@ def cmd_check(args: argparse.Namespace) -> int:
             else:
                 run.row(label, "unit", "UNREGISTERED", "names a Ymir tree but is not in config/units.yaml", bad=True)
     for e in reg["units"]:
-        if owed(e, roles) and e["mode"] == "render" and gate_open(e):
+        if owed(e, roles) and not missing_capabilities(e) and e["mode"] == "render" and gate_open(e):
             if not (udir / f"{e['name']}.service").exists():
                 run.row(e["name"], e["kind"], "absent", "not installed here (units.sh write seats it)")
     for d in launcher_dirs():
@@ -876,7 +967,7 @@ def cmd_list(args: argparse.Namespace) -> int:
     if args.names or args.restart:
         out = []
         for e in reg["units"]:
-            if not owed(e, roles) or not gate_open(e):
+            if not owed(e, roles) or missing_capabilities(e) or not gate_open(e):
                 continue
             if args.restart and e.get("restart") is False:
                 continue
