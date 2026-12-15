@@ -44,7 +44,7 @@ bin[25]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "gna_store.py","'''Gná's store: one message once, and the account is the boundary.","tool","wired","keep",0,273,"unproven","-"
   "handle.sh","handle.sh — the operator's own marks on a mail thread: done (with one line how), read, and their undo.","tool","wired","keep",5,125,"unproven","own"
   "inbound-test.sh","inbound-test.sh — THE acceptance test for 'people can mail us' (plan 116 §15.3.4).","tool","wired","keep",3,141,"unproven","own"
-  "install.sh","install.sh — seat Gná's desk on THIS machine.","tool","tested","keep",77,59,"tested","own"
+  "install.sh","install.sh — seat Gná's desk on THIS machine.","tool","tested","keep",78,59,"tested","own"
   "ledger.sh","ledger.sh — the one mail record: what went out, what came in, and when.","tool","wired","keep",10,279,"unproven","own"
   "mail-scan.sh","mail-scan.sh — read-only: the last N hours of a mailbox, as compact JSON.","tool","wired","keep",3,82,"unproven","stamped"
   "test_cursor.py","'''The cursor (2026-12-14): mail behind the high-water mark that the store does not hold is still asked for, and the","data","wired","keep",0,209,"unproven","-"

@@ -3,7 +3,7 @@
 #
 #   vexa-services.sh install <vexa-checkout> --owner <name> --email <Vexa sign-in address>
 #                            --model <opencode-go model> [--door-allow <tailnet machine or address>]
-#                            [--public-url https://<the name the gate serves>]
+#                            [--public-url https://<the name the gate serves>] [--online]
 #
 # install does, and can be run again:
 #   ymir-vexa-go-proxy    the model door for the OpenCode Go plan (go-proxy.py)
@@ -14,20 +14,29 @@
 #   --public-url          Vexa's sign-in callback moves to that address, but only once your own
 #                         issuer accepts it (it is asked first); until then nothing changes
 #   Vexa's platform model setting -> "custom endpoint" = the model door
+# ONLINE: this sends Vexa's chat and meeting model to the OpenCode Go plan. A Vexa whose .env points
+# at a local model (vexa-local.sh --route local: confidential meetings) is refused without --online.
+# Ports: Vexa's own are read from its .env. The model door's is VEXA_GO_PROXY_PORT, else the one this
+# install already has, else the default below. The Go key is the vault's OPENCODE_GO_API_KEY.
+# The home (hoard-lib.sh) and the code tree are written into the units: run this from the pin.
+# Seams for tests: YMIR_CATALOG_BIN, YMIR_VAULT_DOOR.
 # Secrets stay in files of mode 600 under ~/.config/ymir/vexa; none is printed or put on a command line.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 . "$ROOT/bin/gates/loud-stop.sh" vexa-services
+. "$ROOT/bin/vault/hoard-lib.sh"
+. "$ROOT/systems/snotra/services/vexa/vexa-lib.sh"
 HERE="$ROOT/systems/snotra/services/vexa"
 usage() { awk 'NR>1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "${BASH_SOURCE[0]}"; }
 case "${1-}" in -h|--help) usage; exit 0 ;; install) ;; *) usage >&2; exit 2 ;; esac
 DIR="${2-}"; shift; shift || true
-OWNER=""; EMAIL=""; MODEL=""; ALLOW=""; PUBLIC=""
+OWNER=""; EMAIL=""; MODEL=""; ALLOW=""; PUBLIC=""; ONLINE=0
 while [ $# -gt 0 ]; do case "$1" in
   --owner) OWNER="${2-}"; shift 2 ;;
   --email) EMAIL="${2-}"; shift 2 ;;
   --model) MODEL="${2-}"; shift 2 ;;
   --door-allow) ALLOW="${2-}"; shift 2 ;;
+  --online) ONLINE=1; shift ;;
   --public-url) PUBLIC="${2-}"; PUBLIC="${PUBLIC%/}"; shift 2 ;;
   *) echo "vexa-services: unknown argument $1" >&2; exit 2 ;;
 esac; done
@@ -40,16 +49,46 @@ case "$OWNER$MODEL$ALLOW$PUBLIC" in *[!A-Za-z0-9._:/-]*) echo "vexa-services: a 
 bash "${YMIR_CATALOG_BIN:-$ROOT/bin/model/catalog.sh}" --has "opencode-go/$MODEL" >/dev/null 2>&1 || {
   echo "vexa-services: opencode-go/$MODEL is not listed by bin/model/catalog.sh" >&2; exit 2; }
 
-PROJECT="$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' "$ENVF" | head -1)"; PROJECT="${PROJECT:-vexa-v012}"
+# Everything is resolved, or refused, before anything is written.
+CHAT_URL="$(vexa_env ANTHROPIC_BASE_URL "$ENVF")"
+if [ "$ONLINE" = 0 ] && [ -n "$CHAT_URL" ] && [ "${CHAT_URL%/}" != "$VEXA_GO_URL" ]; then
+  echo "vexa-services: this Vexa answers on a local model (vexa-local.sh, perhaps --route local for confidential meetings). This install sends chat and meetings to the online Go plan: give --online if you mean that." >&2
+  exit 1
+fi
+API_PORT="$(vexa_port API_GATEWAY_HOST_PORT "$ENVF")"
+ADMIN_PORT="$(vexa_port ADMIN_API_PORT "$ENVF")"
+UI_PORT=""; [ -z "$ALLOW" ] || UI_PORT="$(vexa_port TERMINAL_PORT "$ENVF")"
+ymir_home_root HOMEDIR; hoard_state_dir STATEDIR
+[ -d "$HOMEDIR" ] || { echo "vexa-services: there is no home at $HOMEDIR (set YMIR_HOME)" >&2; exit 1; }
+CALENDAR_DOOR="$ROOT/systems/snotra/services/calendar/calendar-ask.sh"
+VAULT_DOOR="${YMIR_VAULT_DOOR:-$ROOT/bin/vault/hodd.sh}"
+for f in "$CALENDAR_DOOR" "$VAULT_DOOR"; do
+  [ -f "$f" ] || { echo "vexa-services: $f is missing" >&2; exit 1; }
+done
+[ -n "$(YMIR_HOME="$HOMEDIR" bash "$VAULT_DOOR" get secrets/platform.env OPENCODE_GO_API_KEY 2>/dev/null || true)" ] || {
+  echo "vexa-services: no OPENCODE_GO_API_KEY in the vault (secrets/platform.env)" >&2; exit 1; }
+
+PROJECT="$(vexa_env COMPOSE_PROJECT_NAME "$ENVF")"; PROJECT="${PROJECT:-vexa-v012}"
 CFG="${XDG_CONFIG_HOME:-$HOME/.config}/ymir/vexa"
+# the model door's port: the environment, else what this install already has, else the one default
+PROXY_PORT="${VEXA_GO_PROXY_PORT:-}"
+if [ -z "$PROXY_PORT" ] && [ -f "$CFG/services.env" ]; then PROXY_PORT="$(vexa_env VEXA_GO_PROXY_PORT "$CFG/services.env")"; fi
+PROXY_PORT="${PROXY_PORT:-27854}"
+case "$PROXY_PORT" in *[!0-9]*) echo "vexa-services: VEXA_GO_PROXY_PORT is not a number" >&2; exit 2 ;; esac
+API_URL="http://127.0.0.1:$API_PORT"
+MIRROR_STATE="$STATEDIR/vexa/calendar-mirror.json"
 LIB="${XDG_DATA_HOME:-$HOME/.local/share}/ymir/vexa"
 UNITS="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 umask 077
 mkdir -p "$CFG" "$LIB" "$UNITS"
 install -m 700 "$HERE/go-proxy.py" "$HERE/calendar-mirror.py" "$LIB/"
 [ -s "$CFG/proxy.token" ] || python3 -I -c 'import secrets; print(secrets.token_hex(32))' > "$CFG/proxy.token"
-printf 'VEXA_ENV_FILE=%s\nVEXA_GO_MODEL=%s\nVEXA_NETWORK=%s_vexa\nVEXA_PROJECT=%s\n' \
-  "$ENVF" "$MODEL" "$PROJECT" "$PROJECT" > "$CFG/services.env"
+# read by vexa-health.sh, which sources it: every value is quoted for the shell
+for kv in "VEXA_ENV_FILE=$ENVF" "VEXA_GO_MODEL=$MODEL" "VEXA_NETWORK=${PROJECT}_vexa" "VEXA_PROJECT=$PROJECT" \
+  "VEXA_GO_PROXY_PORT=$PROXY_PORT" "VEXA_API_URL=$API_URL" "VEXA_MIRROR_STATE=$MIRROR_STATE" \
+  "VEXA_CALENDAR_DOOR=$CALENDAR_DOOR" "YMIR_HOME=$HOMEDIR"; do
+  printf '%s=%q\n' "${kv%%=*}" "${kv#*=}"
+done > "$CFG/services.env"
 
 LABEL="Ymir · vexa (ymir.service=vexa, ymir.owner=$OWNER)"
 cat > "$UNITS/ymir-vexa-go-proxy.service" <<EOF
@@ -62,6 +101,10 @@ StartLimitBurst=5
 Environment=VEXA_GO_PROXY_TOKEN_FILE=$CFG/proxy.token
 Environment=VEXA_GO_PROXY_NETWORK=${PROJECT}_vexa
 Environment=VEXA_GO_MODEL=$MODEL
+Environment=VEXA_GO_PROXY_PORT=$PROXY_PORT
+Environment=OPENCODE_GO_ANTHROPIC_URL=$VEXA_GO_URL
+Environment="YMIR_VAULT_DOOR=$VAULT_DOOR"
+Environment="YMIR_HOME=$HOMEDIR"
 ExecStart=/usr/bin/env python3 $LIB/go-proxy.py
 Restart=on-failure
 RestartSec=15
@@ -76,6 +119,10 @@ Description=$LABEL — the house calendar's meetings into Vexa
 [Service]
 Type=oneshot
 Environment=VEXA_API_KEY_FILE=$CFG/api.key
+Environment=VEXA_API_URL=$API_URL
+Environment="VEXA_MIRROR_STATE=$MIRROR_STATE"
+Environment="VEXA_CALENDAR_DOOR=$CALENDAR_DOOR"
+Environment="YMIR_HOME=$HOMEDIR"
 ExecStart=/usr/bin/env python3 $LIB/calendar-mirror.py
 EOF
 cat > "$UNITS/ymir-vexa-calendar.timer" <<EOF
@@ -99,13 +146,13 @@ if [ -n "$ALLOW" ]; then
 	admin off
 	auto_https off
 }
-:13000 {
+:$UI_PORT {
 	bind $SELF
 	@stranger not remote_ip $PEER $SELF
 	respond @stranger 403
 	@debuglogin path /api/auth/login /api/auth/login/*
 	respond @debuglogin 403
-	reverse_proxy 127.0.0.1:13000
+	reverse_proxy 127.0.0.1:$UI_PORT
 }
 EOF
   chmod 644 "$CFG/Caddyfile"
@@ -128,11 +175,12 @@ EOF
 fi
 
 # Vexa's side: the person's key for the mirror, and "custom endpoint" = the model door.
-ENVF="$ENVF" CFG="$CFG" EMAIL="$EMAIL" MODEL="$MODEL" NETWORK="${PROJECT}_vexa" python3 -I - <<'PY'
+ENVF="$ENVF" CFG="$CFG" EMAIL="$EMAIL" MODEL="$MODEL" NETWORK="${PROJECT}_vexa" \
+ADMIN_PORT="$ADMIN_PORT" PROXY_PORT="$PROXY_PORT" python3 -I - <<'PY'
 import json, os, subprocess, urllib.error, urllib.parse, urllib.request
 e = os.environ
 env = dict(l.rstrip("\n").split("=", 1) for l in open(e["ENVF"]) if "=" in l and not l.startswith("#"))
-admin = "http://127.0.0.1:" + env.get("ADMIN_API_PORT", "18057")
+admin = "http://127.0.0.1:" + e["ADMIN_PORT"]
 def call(method, url, headers, body=None):
     req = urllib.request.Request(url, None if body is None else json.dumps(body).encode(),
                                  {"content-type": "application/json", **headers}, method=method)
@@ -150,7 +198,7 @@ gateway = subprocess.run(["docker", "network", "inspect", e["NETWORK"], "--forma
 with open(e["CFG"] + "/proxy.token") as fh:
     token = fh.read().strip()
 call("PUT", f"{admin}/internal/settings/models", {"X-Internal-Secret": env["INTERNAL_API_SECRET"]},
-     {"mode": "custom", "base_url": f"http://{gateway}:8327", "api_key": token,
+     {"mode": "custom", "base_url": f"http://{gateway}:{e['PROXY_PORT']}", "api_key": token,
       "model": e["MODEL"], "meeting_model": e["MODEL"]})
 print("vexa-services: Vexa's custom endpoint is the model door, model " + e["MODEL"])
 PY

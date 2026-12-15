@@ -12,13 +12,18 @@
 # Reads ~/.config/ymir/vexa (written by vexa-services.sh). Prints no secret.
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 set -uo pipefail
+. "$ROOT/systems/snotra/services/vexa/vexa-lib.sh"
 case "${1-}" in -h|--help) awk 'NR>1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "${BASH_SOURCE[0]}"; exit 0 ;; esac
 CHAT=1; [ "${1-}" = "--no-chat" ] && CHAT=0
 CFG="${XDG_CONFIG_HOME:-$HOME/.config}/ymir/vexa"
 [ -f "$CFG/services.env" ] || { echo "vexa-health: not installed (vexa-services.sh install)" >&2; exit 2; }
 # shellcheck disable=SC1091
 . "$CFG/services.env"
-export CFG CHAT VEXA_ENV_FILE VEXA_GO_MODEL VEXA_PROJECT
+for v in VEXA_ENV_FILE VEXA_GO_MODEL VEXA_PROJECT VEXA_GO_PROXY_PORT VEXA_API_URL VEXA_MIRROR_STATE VEXA_CALENDAR_DOOR YMIR_HOME; do
+  [ -n "${!v:-}" ] || { echo "vexa-health: services.env has no $v; run vexa-services.sh install again" >&2; exit 2; }
+done
+vexa_port API_GATEWAY_HOST_PORT "$VEXA_ENV_FILE" >/dev/null && vexa_port ADMIN_API_PORT "$VEXA_ENV_FILE" >/dev/null || exit 2
+export CFG CHAT VEXA_ENV_FILE VEXA_GO_MODEL VEXA_PROJECT VEXA_GO_PROXY_PORT VEXA_API_URL VEXA_MIRROR_STATE VEXA_CALENDAR_DOOR YMIR_HOME
 FAIL=0
 row() { printf '%-13s %-4s %s\n' "$1" "$2" "$3"; [ "$2" = OK ] || FAIL=1; }
 
@@ -28,8 +33,8 @@ import json, os, subprocess, urllib.error, urllib.parse, urllib.request
 e = os.environ
 env = dict(l.rstrip("\n").split("=", 1) for l in open(e["VEXA_ENV_FILE"]) if "=" in l and not l.startswith("#"))
 project, model = e["VEXA_PROJECT"], e["VEXA_GO_MODEL"]
-gw = "http://127.0.0.1:" + env.get("API_GATEWAY_HOST_PORT", "18056")
-admin = "http://127.0.0.1:" + env.get("ADMIN_API_PORT", "18057")
+gw = e["VEXA_API_URL"]
+admin = "http://127.0.0.1:" + env["ADMIN_API_PORT"].split("#")[0].strip()
 def read(path):
     with open(path) as fh:
         return fh.read().strip()
@@ -53,7 +58,7 @@ def say(name, ok, why):
 # model
 def model_check():
     token = read(e["CFG"] + "/proxy.token")
-    status, _ = call("http://127.0.0.1:8327/v1/messages", {"authorization": "Bearer " + token},
+    status, _ = call("http://127.0.0.1:" + e["VEXA_GO_PROXY_PORT"] + "/v1/messages", {"authorization": "Bearer " + token},
                      {"model": model, "max_tokens": 16, "messages": [{"role": "user", "content": "Say ok"}]})
     if status != 200:
         return say("model", False, f"the model door answered HTTP {status}")
