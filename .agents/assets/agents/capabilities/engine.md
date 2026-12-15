@@ -9,6 +9,8 @@
 
 - **generated $FRAG_STAMP** — rows for this folder, from the tree, by bin/gates/capabilities.sh.
 | autoboot-lib.sh | autoboot-lib.sh — the boot policy: fleet roles → the Ymir programs t | tested+named | keep (a human or a cron row must run it) |
+| build-cache-reap.sh | build-cache-reap.sh — the hourly look at the build cache: drop the lea | tested | keep (a human or a cron row must run it) |
+| build-cache.sh | build-cache.sh — a build keeps no private target: one shared, capped c | tested | keep (a human or a cron row must run it) |
 | candidate-lib.sh | candidate-lib.sh — which branch the pinned runtime follows: the RULES/ | tested | keep (a human or a cron row must run it) |
 | flip-settle.sh | flip-settle.sh — a flip's exit list: nothing may keep running the rele | tested | keep (a human or a cron row must run it) |
 | hermes-ensure.sh | hermes-ensure.sh — ensure the Hermes agent runtime is present. | tested+named | keep (a human or a cron row must run it) |
@@ -27,6 +29,7 @@
 | runtime-deploy.sh | runtime-deploy.sh — move the PINNED runtime checkout to the merged tre | tested+named | keep (a human or a cron row must run it) |
 | runtime-seat.sh | runtime-seat.sh — SEAT the pinned runtime: the checkout every Ymir ser | tested+named | keep (a human or a cron row must run it) |
 | test_background_units_yield.sh | test_background_units_yield.sh — the minute failsafe and the update lo | tested | keep (a human or a cron row must run it) |
+| test_build_budget.sh | test_build_budget.sh — the disk is a budget (plan 436): one shared cap | tested | keep (a human or a cron row must run it) |
 | test_flip_renders_units.sh | test_flip_renders_units.sh — a pin move re-renders the units (plan 417 | tested | keep (a human or a cron row must run it) |
 | test_flip_settle.sh | test_flip_settle.sh — a flip's exit list (plan 435 item 1): a process  | tested | keep (a human or a cron row must run it) |
 | test_heavy_slot.sh | test_heavy_slot.sh — plan 002 §6.1: the machine's heavy lock is real. | tested+named | keep (a human or a cron row must run it) |

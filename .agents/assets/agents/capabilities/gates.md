@@ -80,7 +80,7 @@
 | mic-guard.sh | mic-guard.sh — no Ymir recorder takes "the default microphone" (plan 3 | tested | keep (a human or a cron row must run it) |
 | model-rows-guard.sh | model-rows-guard.sh — every agent row names a model THIS machine can a | tested | keep (a human or a cron row must run it) |
 | nda-guard.sh | nda-guard.sh — company, client and NDA-project names never reach the p | tested | keep (a human or a cron row must run it) |
-| new-door-guard.sh | new-door-guard.sh — a new bin/ script must name its caller (plan 416 � | tested | keep (a human or a cron row must run it) |
+| new-door-guard.sh | new-door-guard.sh — a new bin/ script must name its caller (plan 416  | tested | keep (a human or a cron row must run it) |
 | packaging-guard.sh | (no header line) | tested | keep (a human or a cron row must run it) |
 | path-ledger-guard.sh | path-ledger-guard.sh — Rule 25: a path that MOVED may not be reference | tested+named | keep (a human or a cron row must run it) |
 | path-legality-guard.sh | path-legality-guard.sh — a tracked path must be a name EVERY host can  | tested | keep (a human or a cron row must run it) |

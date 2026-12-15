@@ -28,8 +28,10 @@ Every run rewrites this file from the tree; there is no hand-kept content here.
 The tree replaced a single register on 2026-11-06 (plan 211) so that a change in one
 folder rewrites one file instead of colliding on every branch.
 
-bin[58]{file,does,kind,verdict,disposition,callers,lines,state,help}:
+bin[61]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "autoboot-lib.sh","autoboot-lib.sh — the boot policy: fleet roles → the Ymir programs they owe.","lib","wired","keep",4,288,"unproven","-"
+  "build-cache-reap.sh","build-cache-reap.sh — the hourly look at the build cache: drop the least recently used target until the","tool","wired","keep",2,64,"unproven","stamped"
+  "build-cache.sh","build-cache.sh — a build keeps no private target: one shared, capped cache per project, and a build","tool","wired","keep",5,315,"unproven","own"
   "candidate-lib.sh","candidate-lib.sh — which branch the pinned runtime follows: the RULES/59 candidate marker, then","lib","wired","keep",7,86,"unproven","-"
   "elixir_ensure.py","card:","tool","wired","keep",3,121,"unproven","own"
   "flip-settle.sh","flip-settle.sh — a flip's exit list: nothing may keep running the release it replaced.","tool","wired","keep",3,244,"unproven","own"
@@ -53,6 +55,7 @@ bin[58]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "tea_ensure.py","card:","tool","wired","keep",3,96,"unproven","own"
   "test_arm_where_helm.py","'''test_arm_where_helm.py — every seat that hosts a helm owes the arm unit, whatever its role.","tool","wired","keep",0,64,"unproven","-"
   "test_background_units_yield.sh","test_background_units_yield.sh — the minute failsafe and the update loop's proof run yield and are capped (2026-12-06).","tool","wired","keep",0,20,"unproven","-"
+  "test_build_budget.sh","test_build_budget.sh — the disk is a budget (plan 436): one shared capped target per project, a build that","tool","wired","keep",3,129,"unproven","-"
   "test_flip_renders_units.sh","test_flip_renders_units.sh — a pin move re-renders the units (plan 417 §3.11).","tool","wired","keep",0,46,"unproven","-"
   "test_flip_settle.sh","test_flip_settle.sh — a flip's exit list (plan 435 item 1): a process or unit that keeps running the","tool","wired","keep",1,71,"unproven","-"
   "test_gitleaks_ensure.py","'''test_gitleaks_ensure.py — the secret scanner is pinned, verified, and found without a PATH.","tool","wired","keep",0,83,"unproven","-"
@@ -88,8 +91,8 @@ bin[58]{file,does,kind,verdict,disposition,callers,lines,state,help}:
   "ymir-validate.sh","ymir-validate.sh — verify the installation actually works.","tool","wired","keep",4,332,"unproven","own"
   "ymir.js","/**","tool","wired","keep",4,300,"-","own"
 
-**Tally.** verdict: wired=50, tested=8
+**Tally.** verdict: wired=53, tested=8
 
-**Tally.** disposition: keep=58
+**Tally.** disposition: keep=61
 
-**Tally.** state: unproven=49, tested=8, -=1
+**Tally.** state: unproven=52, tested=8, -=1
