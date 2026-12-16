@@ -79,6 +79,13 @@ myth-made-module:
 | **Yggdrasil** | worktree manager | the tree — `.yggdrasil` branches hold parallel work without collision |
 | **Ratatoskr** | event bus / A2A backbone | the messenger — carries every word between all gates |
 
+**The locker and the box.** Utgard has two shapes. The *locker* (`utgard run`) runs one untrusted command in a
+sealed container for thirty seconds and throws it away. The **box** (`utgard box`) is a whole computer for one run:
+its own root, its own copy of the work, its own tools, its own address and its own vanishing point — and nothing of
+ours inside it. The box holds no secret; the door outside keeps the model credential and adds it to the way out. A
+box is ephemeral by law: labelled, timed, and reclaimed — and a host that is not ours is left exactly as it was
+found (the feature page: `docs/features/utgard-boxes.md`).
+
 ---
 
 ## IV. The Well: Mimirsbrunn, Mimir, and Völundr
@@ -806,7 +813,7 @@ Each is named for the figure whose role matches its work.
 | **Mimir** | Mimir | The planner — memory, recall, planning | `.agents/agents/mimir-planner.md` |
 | **Kvasir** | Kvasir | The wisest — scout, reconnaissance | `.agents/agents/kvasir-scout.md` |
 | **Forseti** | Forseti | The reconciler — reviewer, compliance | `.agents/agents/forseti-reviewer.md` |
-| **Snotra** | Snotra | The modest — documenter, docs, runbooks | `.agents/agents/snotra-documenter.md` |
+| **Snotra** | Snotra | The wise-woman — the meeting agent: the ear, the record, minutes, promises, the outbound gate (`systems/snotra/`) | `.agents/agents/snotra-ear.md` |
 | **Galdr** | Galdr | The master builder — runtime, CLI, ergonomics | `.agents/agents/galdr.md` |
 | **Rödd** | Rödd | The voice, as an app — the window, the desk shell, the pipeline | `apps/rodd`, `bin/voice/voice-door.sh` |
 | **Nanna** | Nanna | The one who answers in Rödd — the assistant, a she, and never Skírnir | `apps/rodd/patch/patch-ui.py` |
@@ -1747,6 +1754,11 @@ Prose uses the Old Norse form — **Hliðskjálf, Mjölnir, Mímir, Útgarðr, B
 homepage does. Paths, units and tools stay ASCII, and none is renamed for spelling.
 
 *One giant, one tree, one name for each thing that works in it.*
+
+- **2026-12-17** — Snotra is the meeting agent: the Einherjar table's stale documenter row and
+  `snotra-documenter.md` path (plan 374 renamed her to `.agents/agents/snotra-ear.md`, the documenter craft went to
+  Bragi) corrected. Utgard's two shapes named in the Seven Gates: the locker and the **box** — a whole computer for
+  one run — with the borrowed-host law from `docs/features/utgard-boxes.md` (2026-12-17).
 
 ## CHANGE LOG
 
