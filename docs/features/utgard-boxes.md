@@ -104,6 +104,8 @@ bin/forge/utgard.sh box new myrun --isolation microvm
   one, and `--isolation microvm`.
 - **2026-12-17** — building elsewhere: the borrowed-host cycle (push → disposable container → build/test → delete →
   verify), the isolation levels (container · microVM · gVisor · Docker Sandboxes), and what a build-host door must prove.
+- **2026-12-17 (later)** — keep the work: the delete-order law (branch → commit → push or pull → clean tree →
+  delete; bundle fallback; never a global prune on a shared host; labels; named containers over `--rm`).
 
 ## Added 2026-11-06 — the factory inside, the budget, and the estate
 
@@ -174,4 +176,34 @@ Docker's cloud sandboxes.
 **A build-host door, when it is written, must:** resolve the host from the fleet registry and require `builds: true`
 (never a `hand`, never the `heart`), create one ephemeral container per run, and prove the cleanup check above before
 it calls the run done.
+
+## 2026-12-17 (later) — keep the work: the delete-order law
+
+A container's writable layer dies with the container; `--rm` also takes its anonymous volumes; a named volume
+outlives the container but belongs to whoever's host it is — and a box has its own vanishing point. **Work is only
+durable once it is pushed (or pulled out).** The order is fixed:
+
+1. **Branch before you change anything**, commit early and often (`git add -A && git commit`).
+2. **Push the branch to a remote** (or, in a box, `box pull <name> /box/work <dest>`), and check that it landed.
+3. **Only then delete.** A clean tree is the precondition of every `rm`:
+   `git status --porcelain` prints nothing **and** `git log @{u}..` prints nothing (every commit is on the remote).
+4. If push is impossible, write a **bundle** first: `git bundle create /tmp/work.bundle --all` and copy it out
+   (`docker cp <c>:/tmp/work.bundle .`), then delete.
+
+The door already enforces the last step where it can: `box rm` refuses while the box holds a commit nobody has pulled
+home, `box gc` keeps such a box and says so, and `--discard` is the explicit "I mean it".
+
+**Never run a global sweep on a shared host.** `docker system prune -a`, `docker volume prune --all`,
+`docker rm $(docker ps -aq)`, `docker rmi $(docker images -q)` delete other people's containers, volumes, images and
+networks — on a shared machine that is damage, not cleanup. Delete by **name** or by **label**::
+
+```sh
+docker rm -f $(docker ps -aq --filter label=utgard.run=<run>)
+docker volume rm <named-volume-of-ours>
+```
+
+**Label everything you create** (`--label utgard.run=<name> --label utgard.ttl=<date>`) so the cleanup can find
+exactly yours and nobody else's. Prefer a **named container** for a real build: `--rm` hides the container when the
+build fails or the process exits, leaving nothing to inspect; a named one can be looked at, copied out from, and then
+removed. `docker rm -f` is a kill without a final breath — stop, copy out, then remove.
 
