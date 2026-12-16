@@ -79,7 +79,7 @@ myth-made-module:
 | **Yggdrasil** | worktree manager | the tree — `.yggdrasil` branches hold parallel work without collision |
 | **Ratatoskr** | event bus / A2A backbone | the messenger — carries every word between all gates |
 
-**The locker and the box.** Utgard has two shapes. The *locker* (`utgard run`) runs one untrusted command in a
+**The locker and the box.** Útgarðr has two shapes. The *locker* (`utgard run`) runs one untrusted command in a
 sealed container for thirty seconds and throws it away. The **box** (`utgard box`) is a whole computer for one run:
 its own root, its own copy of the work, its own tools, its own address and its own vanishing point — and nothing of
 ours inside it. The box holds no secret; the door outside keeps the model credential and adds it to the way out. A
