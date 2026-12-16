@@ -102,6 +102,8 @@ bin/forge/utgard.sh box new myrun --isolation microvm
   reach the rail.
 - **2026-12-14** — plan 402: `rm` guards unpulled commits, the probe proves three more laws and exits 1 on a broken
   one, and `--isolation microvm`.
+- **2026-12-17** — building elsewhere: the borrowed-host cycle (push → disposable container → build/test → delete →
+  verify), the isolation levels (container · microVM · gVisor · Docker Sandboxes), and what a build-host door must prove.
 
 ## Added 2026-11-06 — the factory inside, the budget, and the estate
 
@@ -130,3 +132,46 @@ box on purpose.
 
 The copy travels as a tar extracted by the box's own user, so the agent owns its harness and can replace it — and it is
 never a mount, so nothing inside can write home.
+
+## 2026-12-17 — building elsewhere: a borrowed host, one run, nothing left
+
+A box is still **one engine, one machine** — the estate is not yet spread across the fleet, and neither the phone
+(`hand`) nor the machine that holds the record (`heart`) is a build host (`builds: false`). A big build is sent to a
+machine whose row says `builds: true`.
+
+**The cycle on a borrowed build host, over ssh:**
+
+1. **Push** the branch. The host needs no credential of yours to build a public repo.
+2. **Create a disposable container** for one run — never a long-lived one:
+   `docker run -d --name <run> <builder-image> sleep infinity`
+3. **Build and test inside it:** `docker exec <run> bash -lc 'git clone <url> -b <branch> /work && cd /work && … && npm test'`.
+4. **Read the result** (exit code, test output) back over ssh.
+5. **Delete everything:** `docker rm -f <run>`, remove any volume, network, image or temp dir of ours.
+
+**The cleanup check** — run before you leave a borrowed host; every line must print nothing:
+
+```sh
+docker ps -a --format '{{.Names}}' | grep -iE 'utgard|box|build' ; docker volume ls ; \
+docker network ls ; docker images ; ls /tmp
+```
+
+**Nothing of ours is installed there, and nothing of ours stays there** — no Ymir install, no vault, no record.
+
+### Isolation levels
+
+| Where | Isolation | Needs |
+|---|---|---|
+| container (`runc`) | shared kernel, namespaces | Docker/Podman — the default (`--isolation container`) |
+| **microVM** (`--isolation microvm`) | own kernel | `/dev/kvm` **and** Kata or gVisor registered as a Docker runtime; **refused without them**, never quietly a container |
+| **gVisor** (`runsc`) | userspace kernel, no hardware virt | only a registered `runsc` runtime — the no-KVM middle ground |
+| **Docker Sandboxes** (`sbx`, 2026) | one microVM per agent session: own kernel, private Docker daemon inside the VM, no path to the host daemon, workspace mounts, network allow/deny, credentials injected by a host-side proxy | Linux via **KVM**, or Docker-managed **cloud** sandboxes when a job outgrows the machine |
+
+**Measured on a plain rented VPS (2026-12-17):** no `/dev/kvm`, zero `vmx`/`svm` flags in `/proc/cpuinfo`, Docker with
+`runc` only. There a box is a container — a microVM request is refused as the door already specifies. MicroVM-grade
+isolation belongs on a KVM-capable machine (a dev/forge desktop with the virtualization extensions exposed), or on
+Docker's cloud sandboxes.
+
+**A build-host door, when it is written, must:** resolve the host from the fleet registry and require `builds: true`
+(never a `hand`, never the `heart`), create one ephemeral container per run, and prove the cleanup check above before
+it calls the run done.
+
