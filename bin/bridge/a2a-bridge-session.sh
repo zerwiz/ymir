@@ -143,6 +143,10 @@ free_port() {
   for i in $(seq 0 "$SPAN"); do
     p=$((BASE_PORT + i))
     ss -tlnH "sport = :$p" 2>/dev/null | grep -q . && continue
+    # Inside proot/Android `ss` cannot open a netlink socket (Permission denied) and prints
+    # nothing, so the check above says "free" for a port that is busy and the bridge exits 1
+    # silently. A connect probe needs no netlink: if something answers, the port is taken.
+    if (exec 3<>/dev/tcp/127.0.0.1/"$p") 2>/dev/null; then exec 3>&- 2>/dev/null; continue; fi
     if mkdir "$PORTS_DIR/$p" 2>/dev/null; then
       printf '%s' "$p"; return 0
     fi
