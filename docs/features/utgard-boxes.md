@@ -177,6 +177,13 @@ Docker's cloud sandboxes.
 (never a `hand`, never the `heart`), create one ephemeral container per run, and prove the cleanup check above before
 it calls the run done.
 
+**The door (2026-12-17): `bin/forge/utgard-remote.sh`** — `--run <name> --image <img> [--ttl] [--image-rm] -- "<cmd>"` ·
+`--status` · `--rm` · `--cleanup-check` · `--ssh <alias>` when the fleet row's name is not the ssh alias. It resolves
+the host from `$YMIR_HOME/hodd/data/fleet.json` and refuses unless `builds: true`; labels the one container
+(`utgard.run=<name>`, `utgard.ttl=<ttl>`); removes the container on success (and the image with `--image-rm`); **keeps
+the container on failure** for inspection/copy-out and prints the `--rm` line; `--cleanup-check` exits 1 if anything
+of ours prints.
+
 ## 2026-12-17 (later) — keep the work: the delete-order law
 
 A container's writable layer dies with the container; `--rm` also takes its anonymous volumes; a named volume
@@ -206,4 +213,5 @@ docker volume rm <named-volume-of-ours>
 exactly yours and nobody else's. Prefer a **named container** for a real build: `--rm` hides the container when the
 build fails or the process exits, leaving nothing to inspect; a named one can be looked at, copied out from, and then
 removed. `docker rm -f` is a kill without a final breath — stop, copy out, then remove.
-
+- **2026-12-17 (later 2)** — the build-host door: `bin/forge/utgard-remote.sh` (run · status · rm · cleanup-check;
+  keeps the container on failure, removes on success; refuses a host that is not `builds: true`).
