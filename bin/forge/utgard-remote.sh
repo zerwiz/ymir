@@ -18,6 +18,15 @@
 # keep explicit (it is the default). Before you rm: your work is pushed or copied out and
 # `git status --porcelain` + `git log @{u}..` are empty (docs/features/utgard-boxes.md,
 # "keep the work: the delete-order law").
+# card:
+#   id: utgard-remote
+#   name: Utgård's far door
+#   does: run one ephemeral, labelled container on a build host of the fleet over ssh; keeps it on failure, removes it on success; proves the cleanup
+#   when: a big build must leave the phone and the heart; sending it to a host whose fleet row says builds: true
+#   run: bin/forge/utgard-remote.sh <host> [--ssh <alias>] --run <name> --image <img> -- "<command>"
+#   effect: write, network
+#   test: bin/forge/tests/test_utgard_remote.sh
+# end card
 set -u
 VERSION="1.0.0"
 usage() { sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; }
