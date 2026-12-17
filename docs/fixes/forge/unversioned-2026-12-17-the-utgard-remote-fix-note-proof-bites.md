@@ -14,8 +14,10 @@ file, and that the whole-tree gate was green on the unfixed base.
 - On the pre-#1296 tree (`9c98402e7^1`, `889e11044`) the whole-tree ward exits 1 with
   `"uses the home, never resolves it"` for `bin/forge/utgard-remote.sh`; the
   `defaults-guard-seat-paths` gate was red there, not green.
-- The ward's no-argument case is not blind: its empty-argument branch does `set -- check`, so it
-  judges the whole tree. The finding is in the tree it is pointed at, not in the argument parsing.
+- A bare `defaults-guard.sh` is not a whole-tree ward: its empty-argument branch does `set -- check`
+  without re-entering the `check) shift ;;` branch, so `TARGETS` becomes the literal string `check`;
+  the grep and find then read a path that does not exist and the ward exits 0 vacuously. Explicit
+  `defaults-guard.sh check` (with no paths) is what judges the default directories.
 
 ## The fix
 
@@ -24,6 +26,8 @@ restored verbatim to its `origin/main` text, and this new note carries the corre
 `docs/fixes/` is a data log, corrected by a new note citing the old, never rewritten in place). The
 same restore was applied to the other existing fix note this branch had edited in place,
 `docs/fixes/gates/unversioned-2026-12-11-checks-that-lie-the-ward-that-passes-by-testing-the-wrong-thing.md`.
+Neither existing note was edited to add the biting command or the forge-note list; both carry
+exactly their `origin/main` text, and this note is where those additions live.
 
 The reproducible pre-#1296 base is `git show 9c98402e7^1:bin/forge/utgard-remote.sh`:
 
@@ -41,6 +45,7 @@ rm -f "$tmp"
   `bash bin/gates/guards/defaults-guard.sh check "$tmp"` → exit 1, one unresolved home in
   `bin/forge/utgard-remote.sh`.
 - At head: `bash bin/gates/guards/defaults-guard.sh check bin/forge/utgard-remote.sh` → exit 0, none.
-- Whole-tree ward: exit 1 on the pre-#1296 tree (`9c98402e7^1`) with the finding for
-  `bin/forge/utgard-remote.sh`; exit 0 at head.
+- Whole-tree ward, explicit `bash bin/gates/guards/defaults-guard.sh check` (no paths): exit 1 on
+  the pre-#1296 tree (`9c98402e7^1`) with the finding for `bin/forge/utgard-remote.sh`; exit 0 at
+  head. Bare `defaults-guard.sh` exits 0 on the unfixed tree as well, so it proves nothing.
 - `bash bin/forge/tests/test_utgard_remote.sh` → ok=10 fail=0.
