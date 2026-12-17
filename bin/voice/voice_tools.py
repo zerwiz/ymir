@@ -1153,7 +1153,11 @@ def _granted(errand: str) -> bool:
 
 def _new_under_grant(errand: str, kind: str, given: dict) -> bool:
     """May a confirm=true with no waiting question run as a new step of the errand? Only a whole action that has
-    not run; a partial one aimed where one already ran is a second confirm, never a new step."""
+    not run; a partial one aimed where one already ran is a second confirm, never a new step.
+    Bash is never covered by a standing errand grant: every bash command needs its own spoken yes (the operator's
+    word, 2026-12-17)."""
+    if kind == "bash":
+        return False
     grant = _grants().get(errand)
     if not grant or not all(_said(given.get(k)) for k in _WHOLE.get(kind, ())):
         return False
@@ -1202,7 +1206,7 @@ def _pending_take(name: str, given: dict, errand: str = "") -> tuple[dict | None
             path.unlink()
         except Exception:
             return None, "the question could not be cleared, so nothing ran."
-        if record.get("errand_yes"):
+        if record.get("errand_yes") and name != "bash":
             _grant_open(record["errand_yes"], name, {k: record.get(k) for k in given})
     return record, ""
 
@@ -3182,8 +3186,10 @@ def _ask_first(kind: str, ask: str, action: dict, errand: str = "") -> str:
     errand = errand or f"{kind}-{abs(hash(json.dumps(action, sort_keys=True))) % 10**6:06d}"
     _pending_save(kind, **action, errand_yes=errand)
     _log("action.awaiting_confirmation", kind=kind, key=json.dumps(action)[:200])
+    note = (" That yes covers that one bash command only; a new bash command asks again."
+            if kind == "bash" else _yes_note(errand))
     return ("NOT DONE. Say this to him in one short sentence and wait for a spoken yes: "
-            f"\"{ask}\" Then call {kind} again with confirm=true and change nothing else." + _yes_note(errand))
+            f"\"{ask}\" Then call {kind} again with confirm=true and change nothing else." + note)
 
 
 def _confirmed(kind: str, given: dict, errand: str = "") -> tuple[dict | None, str]:
@@ -3306,9 +3312,6 @@ async def _tool_bash(args):
             return ToolResult(refused)
         cmd, cwd = action["command"], str(action.get("cwd") or ROOT)
         yes = action.get("errand_yes") or yes
-    elif _granted(yes) and cmd:
-        _follow_on(yes, "bash", {"command": cmd})
-        cwd = str(args.get("cwd") or ROOT)
     else:
         if not cmd:
             raise ValueError("bash needs a command")
@@ -3326,7 +3329,8 @@ async def _tool_bash(args):
         return ToolResult(f"`{cmd[:80]}` did not finish in {timeout}s; it was stopped.")
     out = ((proc.stdout or "") + (proc.stderr or "")).strip()
     body = out[:2200] + ("\n… (truncated)" if len(out) > 2200 else "")
-    return ToolResult(f"`{cmd[:100]}` exited {proc.returncode}:\n{body or '(no output)'}\n{_yes_note(yes).strip()}")
+    return ToolResult(f"`{cmd[:100]}` exited {proc.returncode}:\n{body or '(no output)'}\n"
+                      "That yes covered that one bash command only; a new bash command asks again.")
 
 
 async def _tool_mcp_tools(args):
