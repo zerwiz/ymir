@@ -4,25 +4,43 @@
 
 ## What was wrong
 
-`docs/fixes/forge/2026-12-17-utgard-remote-resolves-the-home.md` proved the home-resolver fix with
-`bash bin/gates/guards/defaults-guard.sh`. With no argument the ward does not judge the tree: its
-argument case sets the literal word `check` and walks a path named `check`, so it prints `"none"` on
-any tree, including the unfixed `origin/main`. The note also credited the whole-tree
-`defaults-guard-seat-paths` gate, which is green on the unfixed base as well.
+`docs/fixes/forge/2026-12-17-utgard-remote-resolves-the-home.md` proves the home-resolver fix with
+`bash bin/gates/guards/defaults-guard.sh` and credits the whole-tree `defaults-guard-seat-paths` gate.
+The first repair of that proof repeated two false claims: that the check exits 1 on the `origin/main`
+file, and that the whole-tree gate was green on the unfixed base.
+
+- `origin/main` is `9c98402e7` (the merge of PR #1296) and already carries `ymir_home_root` at
+  `bin/forge/utgard-remote.sh:47`, so that check exits 0 there.
+- On the pre-#1296 tree (`9c98402e7^1`, `889e11044`) the whole-tree ward exits 1 with
+  `"uses the home, never resolves it"` for `bin/forge/utgard-remote.sh`; the
+  `defaults-guard-seat-paths` gate was red there, not green.
+- The ward's no-argument case is not blind: its empty-argument branch does `set -- check`, so it
+  judges the whole tree. The finding is in the tree it is pointed at, not in the argument parsing.
 
 ## The fix
 
-The note's finder and proof now name the command that distinguishes base from head:
+No code changed in this repair. `docs/fixes/forge/2026-12-17-utgard-remote-resolves-the-home.md` is
+restored verbatim to its `origin/main` text, and this new note carries the correction (RULES/06 §3:
+`docs/fixes/` is a data log, corrected by a new note citing the old, never rewritten in place). The
+same restore was applied to the other existing fix note this branch had edited in place,
+`docs/fixes/gates/unversioned-2026-12-11-checks-that-lie-the-ward-that-passes-by-testing-the-wrong-thing.md`.
 
-- `bash bin/gates/guards/defaults-guard.sh check bin/forge/utgard-remote.sh` exit 1 on the `origin/main`
-  file, flagging `"uses the home, never resolves it"`.
-- The same command exits 0 at head, with no finding for `bin/forge/utgard-remote.sh`.
+The reproducible pre-#1296 base is `git show 9c98402e7^1:bin/forge/utgard-remote.sh`:
 
-No code changed in this repair; the earlier note is the record of the resolver fix.
+```bash
+tmp="$(mktemp --suffix=.sh)"
+git show 9c98402e7^1:bin/forge/utgard-remote.sh >"$tmp"
+bash bin/gates/guards/defaults-guard.sh check "$tmp"
+rm -f "$tmp"
+# exit 1: "uses the home, never resolves it" for that file
+```
 
 ## Proof
 
-- `bash bin/gates/guards/defaults-guard.sh check bin/forge/utgard-remote.sh` on the `origin/main` file
-  → exit 1, one unresolved home in `bin/forge/utgard-remote.sh`.
-- At head → exit 0, none.
+- Pre-#1296 file (`git show 9c98402e7^1:bin/forge/utgard-remote.sh`):
+  `bash bin/gates/guards/defaults-guard.sh check "$tmp"` → exit 1, one unresolved home in
+  `bin/forge/utgard-remote.sh`.
+- At head: `bash bin/gates/guards/defaults-guard.sh check bin/forge/utgard-remote.sh` → exit 0, none.
+- Whole-tree ward: exit 1 on the pre-#1296 tree (`9c98402e7^1`) with the finding for
+  `bin/forge/utgard-remote.sh`; exit 0 at head.
 - `bash bin/forge/tests/test_utgard_remote.sh` → ok=10 fail=0.
