@@ -1,6 +1,6 @@
 # 2026-12-17: utgard-remote resolves the home through the one resolver
 
-**Component:** forge (`bin/forge/utgard-remote.sh`) · **Found by:** the whole-tree `defaults-guard-seat-paths` gate on PR 1296
+**Component:** forge (`bin/forge/utgard-remote.sh`) · **Found by:** `bash bin/gates/guards/defaults-guard.sh check bin/forge/utgard-remote.sh` on PR 1296 (it flags the `origin/main` file as "uses the home, never resolves it")
 
 ## What was wrong
 
@@ -14,4 +14,4 @@ Source `bin/vault/hoard-lib.sh` and call `ymir_home_root YMIR_HOME_DIR`. The tes
 ## Proof
 
 - `bash bin/forge/tests/test_utgard_remote.sh` → ok=10 fail=0
-- `bash bin/gates/guards/defaults-guard.sh` names no finding for `bin/forge/utgard-remote.sh`
+- `bash bin/gates/guards/defaults-guard.sh check bin/forge/utgard-remote.sh` → exit 0, none for `bin/forge/utgard-remote.sh` at head; on the `origin/main` file it flags `bin/forge/utgard-remote.sh` — "uses the home, never resolves it"

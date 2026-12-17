@@ -14,8 +14,11 @@ What this branch actually changes is recorded in:
 
 - `docs/fixes/mcp/unversioned-2026-12-17-the-mcp-close-test-follows-the-pr-close.md`
 - `docs/fixes/gate/unversioned-2026-12-17-the-two-leftover-tests-are-gated.md`
+- `docs/fixes/forge/2026-12-17-utgard-remote-resolves-the-home.md`
+- `docs/fixes/forge/unversioned-2026-12-17-the-utgard-remote-fix-note-proof-bites.md`
 
 ## CHANGE LOG
 
 - 2026-12-11 — written with the gather branch.
 - 2026-12-17 — corrected: the note's claims were false; it now points to the accurate notes.
+- 2026-12-17 — added the forge note to the list of what the branch changes.
