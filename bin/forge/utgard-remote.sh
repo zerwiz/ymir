@@ -41,7 +41,10 @@ SSH_HOST="$HOST"
 if [ "${1:-}" = "--ssh" ]; then SSH_HOST="${2:?--ssh needs an ssh alias}"; shift 2; fi
 [ "$#" -ge 1 ] || { usage; exit 2; }
 
-YMIR_HOME_DIR="${YMIR_HOME:-$HOME/ymir-home}"
+# The operator home comes through the ONE resolver (Rule 07) — never a guessed default.
+_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$_HERE/../vault/hoard-lib.sh"
+ymir_home_root YMIR_HOME_DIR
 SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=10)
 
 remote() { ssh "${SSH_OPTS[@]}" "$SSH_HOST" "$@"; }
