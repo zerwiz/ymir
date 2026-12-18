@@ -66,3 +66,7 @@ GNOME Wayland gives a client no window list, no focus control and no workspaces 
 
 `docs/runbooks/desktop-screen.md` (the full table, the apt packages, the ssh recipe) ·
 `docs/features/the-hyprland-door.md` (the Hyprland-dialect door underneath).
+
+## CHANGE LOG
+
+- **2026-12-18** — the screen door for Omarchy and Ubuntu (plan 455): `bin/desktop/screen.sh` over `hypr.sh`, `gnome.sh`, `x11.sh`, `session-env.sh`, `wl-input.sh`.
