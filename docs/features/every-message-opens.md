@@ -24,11 +24,34 @@ an app that has a hall page (Snotra → `yl:snotra`, and a hotline line whose `-
 that page, Gimlé opens Gimlé, and any other app opens Gimlé's front, or the local seat (`yl:fleet`) when
 no Gimlé is set. `open-target.sh app-target <app>` says which.
 
+**A line with no target opens the page that shows its problem.** `send.sh` maps a problem line's source
+to the Hlidskjalf page where the answer lives: wards, the engine, tests and failures open **Decisions**;
+a review or a judge verdict opens **Reviews**; a seat, helm or runtime line opens **Runtime**; an errand,
+Eindri or council line opens **Fleet**; any other HIGH or CRITICAL line opens **Decisions**. A source that
+is itself a hall page (Snotra, mail, cron …) keeps its own page instead (`yl:<source>`), and an explicit
+`--target` always wins.
+
+**A toast shows its title and its picture.** The app name travels to the desktop sender as its app-name,
+the title is cleaned to plain words (a leading dash, a `[host · tool/SEVERITY]` tag, a `pid` number and a
+long hex id are dropped), and the Ymir icon is sent as the picture instead of the bullet glyph. A title
+that is nothing but that noise becomes "<app> has something for you to look at".
+
 ## What you need
 
-`xdg-open` (or `open` on macOS) for opening, and either Omarchy's own `omarchy-notification-send` or
-`notify-send` for the toast. If neither notifier exists the message is still recorded — a silent host is
-not a lost message.
+For the toast:
+
+- Omarchy's own `omarchy-notification-send`;
+- `notify-send` on Debian, Ubuntu and the other freedesktop seats;
+- `osascript` on macOS, with `terminal-notifier` for the picture; and
+- PowerShell (`powershell.exe` or `pwsh`) on Windows and WSL.
+
+The text and the picture reach those senders through the environment, never inside the script text, so a
+quote in a title can never become a command. The macOS and Windows roads are proved with stand-in programs
+only: the fleet has no real Mac or Windows desktop. Set `YMIR_NOTIFY_ICON` to show another picture; the
+default is `apps/hlidskjalf/public/ymir-icon.png`.
+
+`xdg-open` (or `open` on macOS) is needed to open a target. If no notifier exists the message is still
+recorded — a silent host is not a lost message.
 
 On GNOME the click comes back over the session bus, which needs python's `gi` (`python3-gi`). Ubuntu
 does not let `notify-send` hear a click.
@@ -65,6 +88,9 @@ bin/notify/send.sh --source snotra --severity MEDIUM --message "the digest is re
 - A file opens in your editor when `$VISUAL`/`$EDITOR` names a windowed one, otherwise in the desktop's
   default handler.
 - Closing a notification opens nothing.
+- **A toast title is cleaned before it shows.** A leading dash, a machine tag (`[host · tool/SEVERITY]`), a
+  `pid` number and long hex ids are dropped; a title that is only noise becomes "<app> has something for you
+  to look at".
 - **A click only opens.** It never runs a job or approves anything by itself; a question opens a dialog
   and waits for your answer.
 - **A toast says what it is when it is one of those.** A line that needs you says `Needs you:`, a question says
@@ -81,7 +107,8 @@ same resolver the click uses, and it says what it found.
 ## Files
 
 `bin/notify/open-target.sh` · `bin/notify/send.sh` · `bin/notify/tests/test_open_target.sh` ·
-`bin/notify/tests/test_notify_opens_its_app.sh` · `.agents/config/gimle.env.example`
+`bin/notify/tests/test_notify_opens_its_app.sh` · `bin/notify/tests/test_toast_plain_and_portable.sh` ·
+`.agents/config/gimle.env.example`
 
 ## CHANGE LOG
 
@@ -100,3 +127,10 @@ same resolver the click uses, and it says what it found.
   open nothing says so in its title". Why: a clicked house toast opened the template's placeholder host.
   Source: the operator's approved plan, steps 1-3; fix note
   `docs/fixes/notify/2026-12-14-a-notification-opens-its-app.md`.
+- **2026-12-18** — an Eindri (errand rework-1300-d8defd5, PR #1300), for the operator. Added the
+  macOS/Windows sender roads (stand-in proof), the toast picture and cleaned titles, the problem-page
+  routing for a line with no target, and the `YMIR_NOTIFY_ICON` setting. Was: "either Omarchy's own
+  `omarchy-notification-send` or `notify-send`" and no default page for a problem line. Why: a toast
+  showed only "-a", titles carried machine noise, and a Mac or Windows seat showed nothing. Source:
+  PR #1300 judge items 1, 3 and 5; fix note
+  `docs/fixes/notify/unversioned-2026-12-18-toasts-readable-clickable-portable.md`.

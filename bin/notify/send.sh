@@ -283,6 +283,20 @@ if [ -r "$ROOT/bin/notify/open-target.sh" ]; then
       ""|*[!a-z0-9-]*) ;;
       *) grep -qE "id: '$SOURCE'" "$ROOT/apps/hlidskjalf/src/data/realms.ts" 2>/dev/null && TARGET="yl:$SOURCE" ;;
     esac
+    # A toast that is about a PROBLEM opens the Hlidskjalf page that shows that problem (2026-12-18), not the
+    # generic fleet page: failures and wards open Decisions ("failures grouped · the fix"), a review or a judge
+    # verdict opens Reviews, a seat or the runtime opens Runtime. Any HIGH or CRITICAL line with no better
+    # page opens Decisions. The pages are checked against the realm list, so a renamed page falls back.
+    if [ -z "$TARGET" ]; then
+      case "$SOURCE" in
+        ward|garmr|engine|groa-agent|forge-builder|eindri-liveness|arm-watch|test|flood|claude-hook) _page=decisions ;;
+        review|judge) _page=reviews ;;
+        seat|runtime-candidate|helm|compact) _page=runtime ;;
+        errand|eindri|council) _page=fleet ;;
+        *) case "$SEVERITY" in HIGH|CRITICAL) _page=decisions ;; *) _page="" ;; esac ;;
+      esac
+      [ -n "${_page:-}" ] && grep -qE "id: '$_page'" "$ROOT/apps/hlidskjalf/src/data/realms.ts" 2>/dev/null && TARGET="yl:$_page"
+    fi
   fi
 fi
 
