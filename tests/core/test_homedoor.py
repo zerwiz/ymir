@@ -571,3 +571,50 @@ def test_retired_saves_and_runtime_locks_are_not_held_and_are_archived(fleet):
     assert not (b.home / DOC).exists() or (b.home / DOC).read_text() == "moved on\n"
     assert hold_reason(keeps, b"") == "a retired path"
     assert "runtime artefact" in hold_reason(lock, b"")
+
+
+def test_safe_path_follows_a_home_symlink_to_the_path_git_tracks(tmp_path):
+    """The 17 Dec home reorg: hodd -> private-hodd. A path through the link is spelled as git tracks it."""
+    from ymir.homedoor.common import safe_path, DoorError
+
+    home = tmp_path / "home"
+    (home / "private-hodd" / "memory").mkdir(parents=True)
+    (home / "hodd").symlink_to("private-hodd")
+    assert safe_path(home, "hodd/memory/notes.md") == "private-hodd/memory/notes.md"
+    assert safe_path(home, "private-hodd/memory/notes.md") == "private-hodd/memory/notes.md"
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (home / "escape").symlink_to(outside)
+    with pytest.raises(DoorError):
+        safe_path(home, "escape/x")
+
+
+def test_a_path_named_through_the_symlinked_hodd_shelf_keeps_its_policy(tmp_path):
+    from ymir.homedoor.common import is_append_only, is_log, plaintext_secret_path, safe_path
+    home = tmp_path / "home"
+    (home / "private-hodd" / "memory").mkdir(parents=True)
+    (home / "hodd").symlink_to("private-hodd")
+    assert plaintext_secret_path("private-hodd/secrets/platform.env") is True
+    assert is_log("private-hodd/memory/runes_audit.md") is True
+    assert safe_path(home, "hodd/memory/runes_audit.md") == "private-hodd/memory/runes_audit.md"
+
+
+def test_a_door_write_named_through_the_symlinked_hodd_shelf_lands_at_private_hodd(tmp_path):
+    home = tmp_path / "home"
+    (home / "private-hodd").mkdir(parents=True)
+    (home / "private-hodd" / "notes.md").write_text("one\n")
+    (home / "hodd").symlink_to("private-hodd")
+    subprocess.run(["git", "init", "-q", "-b", "main", str(home)], check=True)
+    identify(home)
+    (home / ".git" / "info" / "exclude").write_text("/hodd\n")
+    git(home, "add", ".")
+    git(home, "commit", "-qm", "base")
+    store = server.Store(home)
+    base = store.repo.file_hash("private-hodd/notes.md")
+    answer = store.write({"id": "symlink-write-1", "seat": "a", "message": "via hodd",
+                          "files": [{"path": "hodd/notes.md", "base": base,
+                                     "content": base64.b64encode(b"two\n").decode()}]})
+    assert answer["commit"]
+    assert git(home, "show", "HEAD:private-hodd/notes.md") == "two"
+    assert git(home, "ls-files", "hodd") == ""
+    assert git(home, "status", "--porcelain") == ""
