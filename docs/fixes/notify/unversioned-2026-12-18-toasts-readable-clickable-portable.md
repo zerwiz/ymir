@@ -29,3 +29,4 @@ The only desktop senders were Omarchy's and `notify-send`, so a Mac or a Windows
 - `bin/notify/open-target.sh`
 - `bin/notify/send.sh`
 - `bin/notify/tests/test_toast_plain_and_portable.sh`
+- `bin/gates/checks.d/9386-toast-plain-and-portable.sh` (the gate that runs the proof)
