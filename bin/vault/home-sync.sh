@@ -240,6 +240,20 @@ ship() {
   fi
   local msg="${1:-}"; shift || true
   [ -n "$msg" ] && [ $# -gt 0 ] || { echo 'usage: home-sync.sh ship "<message>" <path> [path…]' >&2; exit 2; }
+  # A shelf that is a symlink (the heart's hodd -> private-hodd) is named through git at its target:
+  # hodd/memory/x is tracked as private-hodd/memory/x. Resolve the shelf before the checks and git add,
+  # so a seat writing hodd/... ships instead of being refused as an ignored/untracked path.
+  local _p _canon _paths=()
+  for _p in "$@"; do
+    _canon="$_p"
+    case "$_p" in
+      hodd|hodd/*) if [ -L "$HOME_DIR/hodd" ] && [ -d "$HOME_DIR/private-hodd" ]; then
+                     _canon="private-hodd${_p#hodd}"; _canon="${_canon%/}"
+                   fi ;;
+    esac
+    _paths+=("$_canon")
+  done
+  set -- "${_paths[@]}"
   local p
   for p in "$@"; do
     if [ ! -e "$HOME_DIR/$p" ] && g ls-files --error-unmatch -- "$p" >/dev/null 2>&1; then
