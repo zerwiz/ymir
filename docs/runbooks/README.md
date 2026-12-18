@@ -4,7 +4,7 @@ Task-oriented guides for operating a Ymir home. Each is written for the
 operator, not just the maintainer.
 
 ```
-runbooks[20]{file,subject}:
+runbooks[21]{file,subject}:
   "models.md","choose models per agent; local (llama.cpp) vs hosted; per-machine overlays"
   "agents.md","Eindri profiles: where they live, how to add/run/dispatch one"
   "agent-permissions.md","set what each agent may do — the bash gap and recommended postures"
@@ -25,6 +25,7 @@ runbooks[20]{file,subject}:
   "factories-and-swarms.md","how many agents a task gets: helm, Eindri, team, tiny factory, fleet; how to raise each, how a team is recorded"
   "agents-and-models.md","figures, harnesses, the agents.yaml lanes, local rails and online models, and how a figure gets its model"
   "uis.md","every UI, what it is for and its door: Hlidskjalf, Óðrerir, Sessrúmnir, Smíðja, Bilskirnir and the Gimlé surfaces"
+  "desktop-screen.md","the screen door for both operating systems: Omarchy (Hyprland) and Ubuntu (GNOME Wayland / X11), and what each can do"
 ```
 
 Related: `.agents/skills/galdr-ymirsystem/assets/installation.md` (first setup),
@@ -38,3 +39,4 @@ Related: `.agents/skills/galdr-ymirsystem/assets/installation.md` (first setup),
 - **2026-11-14** — `send-an-eindri.md` added to the shelf (plan 275 item 31).
 - **2026-11-14** — `deliver-across-the-fleet.md` added to the shelf (plan 275).
 - **2026-12-10** — four runbooks added: `loops.md`, `factories-and-swarms.md`, `agents-and-models.md`, `uis.md`; the table's row count corrected.
+- **2026-12-18** — `desktop-screen.md` added: the screen door for Omarchy and Ubuntu (plan 455); rows 20 → 21.
