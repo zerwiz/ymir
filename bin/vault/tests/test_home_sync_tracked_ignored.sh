@@ -38,7 +38,8 @@ git clone -q "$T2/remote.git" "$T2/seed" 2>/dev/null; who "$T2/seed"
 mkdir -p "$T2/seed/private-hodd/memory"
 printf 'one\n' >"$T2/seed/private-hodd/notes.md"
 printf '{"n":0}\n' >"$T2/seed/private-hodd/memory/telegram.jsonl"
-git -C "$T2/seed" add private-hodd; git -C "$T2/seed" commit -qm base; git -C "$T2/seed" push -q origin HEAD:main
+printf 'private-hodd/memory/*.jsonl filter=gna-redact\n' >"$T2/seed/.gitattributes"
+git -C "$T2/seed" add .gitattributes private-hodd; git -C "$T2/seed" commit -qm base; git -C "$T2/seed" push -q origin HEAD:main
 git clone -q "$T2/remote.git" "$T2/home"; who "$T2/home"
 printf '/hodd\n' >>"$T2/home/.git/info/exclude"
 ln -s private-hodd "$T2/home/hodd"
@@ -49,5 +50,12 @@ if hs2 ship --dry-run "via hodd" hodd/notes.md; then
 else bad "dry-run failed: $(cat "$T2/out")"; fi
 if hs2 ship "via hodd" hodd/notes.md; then ok "ship through the symlinked shelf lands"; else bad "ship through the symlinked shelf refused: $(tail -3 "$T2/out")"; fi
 [ "$(git -C "$T2/remote.git" show main:private-hodd/notes.md 2>/dev/null)" = two ] && ok "the write through hodd/... reached origin at private-hodd/notes.md" || bad "the write through hodd/... did not reach origin"
-if hs2 filter-check hodd/memory/telegram.jsonl; then ok "filter-check canonicalizes a hodd/... path"; else bad "filter-check failed for a hodd/... path: $(cat "$T2/out")"; fi
+if hs2 filter-check hodd/memory/telegram.jsonl; then bad "filter-check passed an unconfigured filter through the symlinked shelf: $(cat "$T2/out")"
+else
+  grep -q "private-hodd/memory/telegram.jsonl" "$T2/out" && ok "filter-check names the canonical private-hodd path for a hodd/... path" || bad "filter-check did not name the canonical path: $(cat "$T2/out")"
+fi
+git -C "$T2/home" config filter.gna-redact.clean cat
+git -C "$T2/home" config filter.gna-redact.smudge cat
+git -C "$T2/home" config filter.gna-redact.required true
+if hs2 filter-check hodd/memory/telegram.jsonl; then ok "filter-check passes a hodd/... path once its filter is seated"; else bad "filter-check failed after seating the filter: $(cat "$T2/out")"; fi
 exit "$rc"
