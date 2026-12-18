@@ -13,3 +13,9 @@ of the home is still refused (403).
 
 **Proof.** `tests/core/test_homedoor.py::test_safe_path_follows_a_home_symlink_to_the_path_git_tracks`
 — 34 passed (`python3 -m pytest -q tests/core/test_homedoor.py`).
+
+**Added with it (same day).** When `safe_path` returns `private-hodd/...`, the policy checks must still see the
+logical `hodd/` shelf: `_logical()` maps the tracked prefix for secret paths (`hodd/secrets/`), append-only logs,
+retired paths and hold reasons, and the seat's daily-log check uses it too. `home-sync.sh ship` canonicalises a
+named `hodd/...` path to `private-hodd/...` on the heart before its checks and `git add`. The door suite is now
+36 passed, including a real door write through the symlink landing at `private-hodd/notes.md`.

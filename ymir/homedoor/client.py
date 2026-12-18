@@ -22,7 +22,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
 
-from ymir.homedoor.common import (ABSENT, DoorError, Repo, hold_reason, is_append_only, is_log,
+from ymir.homedoor.common import (ABSENT, DoorError, Repo, _logical, hold_reason, is_append_only, is_log,
                                   is_retired_runtime, locked, safe_path, write_atomic)
 
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
@@ -618,7 +618,7 @@ class Seat:
 
 
 def is_log_or_daily(rel: str) -> bool:
-    return is_log(rel) or rel.startswith("hodd/memory/daily/")
+    return is_log(rel) or _logical(rel).startswith("hodd/memory/daily/")
 
 
 def ward_header(root: Path):

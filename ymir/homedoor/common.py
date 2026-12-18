@@ -183,8 +183,14 @@ class Repo:
         return self.ok("merge-base", "--is-ancestor", old, new)
 
 
+def _logical(rel: str) -> str:
+    """The shelf name the law knows: a tracked shelf that a symlink aliases (the heart's
+    hodd -> private-hodd) is judged under its logical hodd/ name."""
+    return "hodd/" + rel[len("private-hodd/"):] if rel.startswith("private-hodd/") else rel
+
+
 def safe_path(home: Path, rel: str) -> str:
-    """A path inside the home, spelled one way. Anything that could leave it is refused."""
+    """A path inside the home, spelled the way git tracks it. Anything that could leave it is refused."""
     if not isinstance(rel, str) or not rel or "\0" in rel or "\n" in rel or rel.startswith(("/", "-", ":")):
         raise DoorError(f"not a path inside the home: {rel!r}")
     parts = rel.split("/")
@@ -201,32 +207,34 @@ def safe_path(home: Path, rel: str) -> str:
 
 
 def plaintext_secret_path(rel: str) -> bool:
-    return rel.startswith("hodd/secrets/") and not rel.endswith(".age")
+    logical = _logical(rel)
+    return logical.startswith("hodd/secrets/") and not rel.endswith(".age")
 
 
 def is_append_only(repo: Repo, rel: str, merge: str | None = None) -> bool:
     """merge: the path's merge attribute, when the caller already asked for many at once."""
-    return (any(fnmatch.fnmatchcase(rel, p) for p in APPEND_PATTERNS)
+    return (any(fnmatch.fnmatchcase(_logical(rel), p) for p in APPEND_PATTERNS)
             or (repo.attr("merge", rel) if merge is None else merge) == "union")
 
 
 def is_log(rel: str) -> bool:
     """A file where even a reordered union is still right, so added lines can always be appended."""
-    return rel.endswith(".jsonl") or rel == "hodd/memory/runes_audit.md"
+    return rel.endswith(".jsonl") or _logical(rel) == "hodd/memory/runes_audit.md"
 
 
 def is_retired_runtime(rel: str) -> bool:
     """A path that is runtime state, not record: never shipped and never a held file (plan 442)."""
-    return rel.startswith(RETIRED) or bool(RUNTIME_NAME.search(rel))
+    return _logical(rel).startswith(RETIRED) or bool(RUNTIME_NAME.search(rel))
 
 
 def hold_reason(rel: str, data: bytes) -> str:
     """Why the one-time migration leaves a file where it is, or ''."""
+    logical = _logical(rel)
     if BACKUP_NAME.search(rel.rsplit("/", 1)[-1]):
         return "a backup copy"
     if rel.startswith("config/") or rel.rsplit("/", 1)[-1].startswith(".env"):
         return "per-seat config"
-    if rel.startswith(RETIRED):
+    if logical.startswith(RETIRED):
         return "a retired path"
     if RUNTIME_NAME.search(rel):
         return "a runtime artefact — it belongs in state/"
