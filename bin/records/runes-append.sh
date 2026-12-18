@@ -30,7 +30,7 @@
 #   BROKK_HOME           home that owns the ledger lock (default: repo root)
 #   BROKK_RUNES_FILE     explicit ledger path override
 #   BROKK_RUNES_DIR      directory holding runes_audit.md (default $home/hodd/memory)
-#   BROKK_RUNES_LOCK     append lock file (default $BROKK_HOME/state/runes.lock)
+#   BROKK_RUNES_LOCK     append lock file (default $YMIR_STATE_DIR/runes.lock, else $YMIR_HOME/state/runes.lock)
 #
 # Exit: 0 appended, 1 usage/IO error (error + help on stdout).
 set -u

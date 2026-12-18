@@ -135,6 +135,11 @@ else
 fi
 
 # ── symlinks: nothing dangles, nothing escapes, only the shelf is linked ─────
+if bash "$SELF_DIR/../vault/state-link.sh" --check "$REAL_DIR" "$YMIR_SHARED_DIR"; then
+  row state ok "release and shared state resolve to the configured directory"
+else
+  row state FAIL "invalid state link"
+fi
 SHARED_REAL="$(release_real "$YMIR_SHARED_DIR")"
 bad_link=""; escape=""; shelf=""; n_links=0; n_inner=0
 while IFS= read -r link; do
@@ -142,6 +147,7 @@ while IFS= read -r link; do
   n_links=$((n_links + 1))
   tgt="$(release_real "$link")"
   if [ ! -e "$tgt" ]; then bad_link="$bad_link ${link#$REAL_DIR/}"; continue; fi
+  if [ "$link" = "$REAL_DIR/state" ]; then continue; fi  # checked above
   # The DIRECT target decides whether a link is the shelf's business. A shelf entry
   # may itself point onward (shared/state → the operator's real state dir); that is
   # the shelf's business, not an escape from the release.

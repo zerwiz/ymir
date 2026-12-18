@@ -191,6 +191,9 @@ release_prune() {  # [--dry-run] → prints one row per kept/pruned release
     if [ "$n" -le "$keep" ]; then
       printf '  "%s","keep","within the last %s"\n' "$id" "$keep"; continue
     fi
+    if { [ -e "$p/state" ] || [ -L "$p/state" ]; } && ! bash "$(dirname "${BASH_SOURCE[0]}")/../vault/state-link.sh" --check "$p"; then
+      printf '  "%s","keep","conflicting state"\n' "$id"; continue
+    fi
     if [ "$dry" = 1 ]; then
       printf '  "%s","would-prune","older than the last %s"\n' "$id" "$keep"
     else

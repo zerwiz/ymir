@@ -57,6 +57,13 @@ esac
   printf 'help\tgit clone https://github.com/zerwiz/ymir %s && re-point the units\n' "$RUN_DIR"
   exit 1; }
 
+state_guard="$ROOT/bin/vault/state-link.sh"
+if [ "$action" = check ]; then
+  bash "$state_guard" --check "$RUN_DIR" || exit 1
+else
+  bash "$state_guard" "$RUN_DIR" || exit 1
+fi
+
 # which branch: a deploy first asks origin about the candidate (merged → cleared, gone → stale and paged)
 . "$ROOT/bin/engine/candidate-lib.sh"
 if [ "$action" != "check" ]; then
@@ -71,7 +78,8 @@ running=$(git -C "$RUN_DIR" rev-parse --short HEAD 2>/dev/null | tr -d '[:space:
 previous=$(git -C "$RUN_DIR" rev-parse HEAD 2>/dev/null | tr -d '[:space:]')
 
 # where the record lives: the home's state (the canary's last-good) and the hoard's fault shelf
-STATE_RT="${home:+$home/state/runtime}"; FAULTS="${home:+$home/state/groa/faults}"
+hoard_state_dir state_root || exit 1
+STATE_RT="$state_root/runtime"; FAULTS="$state_root/groa/faults"
 . "$ROOT/bin/time/sol-lib.sh" 2>/dev/null || true
 stamp() { if declare -f sol_line >/dev/null 2>&1; then sol_line; else date '+%F %H:%M %Z'; fi; }
 fault() {  # <slug> <title> <body…> — one dated report the operator and Gróa's smith can read
@@ -117,10 +125,15 @@ if [ -L "$RUN_DIR" ] && [ -x "$RELEASE_DOOR" ]; then
     printf 'FAIL\tthe flip did not land\n'; exit 1; }
   RELEASED=1
 else
-  git -C "$RUN_DIR" checkout -q "$BRANCH" && git -C "$RUN_DIR" reset -q --hard "origin/$BRANCH" || {
+  bash "$state_guard" --ref "$merged" "$RUN_DIR" || exit 1
+  if git -C "$RUN_DIR" show-ref --verify --quiet "refs/heads/$BRANCH"; then
+    bash "$state_guard" --ref "refs/heads/$BRANCH" "$RUN_DIR" || exit 1
+  fi
+  git -C "$RUN_DIR" checkout -q "$BRANCH" && git -C "$RUN_DIR" reset -q --hard "$merged" || {
     printf 'FAIL\tthe checkout could not be moved to origin/%s\n' "$BRANCH"; exit 1; }
   RELEASED=0
 fi
+bash "$state_guard" --check "$RUN_DIR" || exit 1
 now=$(git -C "$RUN_DIR" rev-parse --short HEAD | tr -d '[:space:]')
 
 # 2. its dependency closure, because node-based tools (the calendar reader, the MCP faces) need it and a fresh
@@ -228,10 +241,16 @@ if [ "$fail" -ne 0 ]; then
   fi
   # S1: roll back to the commit that was running, so the machine is never left on code that does not start
   printf 'ROLLBACK\ta unit did not settle on %s — moving the pin back to %s\n' "$now" "${previous:0:8}"
-  { if [ "${RELEASED:-0}" = 1 ]; then bash "$RELEASE_DOOR" rollback >/dev/null; else git -C "$RUN_DIR" reset -q --hard "$previous"; fi; } && {
-    [ -x "$UNITS_DOOR" ] && YMIR_RUNTIME_DIR="$RUN_DIR" bash "$UNITS_DOOR" write --no-restart >/dev/null 2>&1
-    systemctl --user daemon-reload
-    restart_units; }
+  if [ "${RELEASED:-0}" = 1 ]; then
+    bash "$RELEASE_DOOR" rollback >/dev/null || { echo "FAIL rollback refused" >&2; exit 1; }
+  else
+    bash "$state_guard" --ref "$previous" "$RUN_DIR" || exit 1
+    git -C "$RUN_DIR" reset -q --hard "$previous" || exit 1
+  fi
+  bash "$state_guard" --check "$RUN_DIR" || exit 1
+  [ -x "$UNITS_DOOR" ] && YMIR_RUNTIME_DIR="$RUN_DIR" bash "$UNITS_DOOR" write --no-restart >/dev/null 2>&1
+  systemctl --user daemon-reload
+  restart_units
   fault rolled-back "The update was rolled back" "Commit $now did not settle (see the unit table above in the update's output); the pin was moved back to ${previous:0:8}, the last good commit, and the units restarted on it." "Fix the cause in the code; the next update tries again."
   printf 'ROLLED-BACK\t%s\t%s\tthe new commit did not settle; the pin stands on the last good commit\n' "${previous:0:8}" "$RUN_DIR"
   exit 4

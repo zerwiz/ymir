@@ -220,6 +220,7 @@ case "$ACTION" in
 esac
 
 command -v npm >/dev/null 2>&1 || { printf 'error: npm not found\nhelp: install node/npm to run the desktop shell\n' >&2; exit 1; }
+bash "$ROOT/bin/vault/state-link.sh" --pin "$ROOT" || exit 1
 mkdir -p "$YMIR_STATE_DIR"
 
 # P3 (2026-09-24): npm workspaces HOIST a member app's deps to the root — an

@@ -14,6 +14,9 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 SHIPPED = (
+    ".gitignore",
+    "bin/vault/hoard-lib.sh",
+    "bin/vault/state-link.sh",
     "bin/agents/groa-update.sh",
     "bin/agents/groa-verdict-lib.sh",
     "bin/agents/groa-agent/groa-agent.sh",
@@ -100,6 +103,22 @@ def test_a_clean_current_tree_is_not_held(seat: Seat) -> None:
     done = seat.update()
     assert done.returncode == 0, done.stdout + done.stderr
     assert "held —" not in done.stdout
+    link = seat.tree / "state"
+    assert link.is_symlink() and link.samefile(seat.home / "ymirhome/state")
+    assert seat.update("--check").returncode == 0
+
+
+def test_a_state_conflict_stops_the_update_without_replacing_either_copy(seat: Seat) -> None:
+    local = seat.tree / "state"
+    shared = seat.home / "ymirhome/state"
+    for folder in (local, shared):
+        folder.mkdir()
+        (folder / "record").write_text(str(folder))
+    result = seat.update()
+    assert result.returncode != 0 and "state-link:" in result.stderr
+    for folder in (local, shared):
+        assert not folder.is_symlink()
+        assert (folder / "record").read_text() == str(folder)
 
 
 def test_a_nonzero_exit_says_why_on_its_last_line(seat: Seat) -> None:

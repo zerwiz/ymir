@@ -52,6 +52,7 @@ line the shell library wrote, and the ledger's own history is the proof.
 from __future__ import annotations
 
 import fcntl
+import sys
 import hashlib
 import os
 import time
@@ -89,11 +90,12 @@ def ymir_home(env: Mapping[str, str] | None = None) -> Path:
         recorded = pointer.joinpath("home").read_text(encoding="utf-8").splitlines()[0].strip()
     except (OSError, IndexError):
         recorded = ""
-    return Path(recorded or paths.DEFAULT_HOME).expanduser()
+    default = "~/ymirhome" if sys.platform == "darwin" else paths.DEFAULT_HOME
+    return Path(recorded or e.get("YMIR_HOME_DEFAULT") or default).expanduser()
 
 
 def home(env: Mapping[str, str] | None = None) -> Path:
-    """`BROKK_HOME` — the home that owns the ledger's lock (the shell contract)."""
+    """`BROKK_HOME` — the code checkout, independent of the shared ledger lock."""
     e = _env(env)
     if e.get("BROKK_HOME"):
         return Path(e["BROKK_HOME"]).expanduser()
@@ -114,7 +116,10 @@ def lock_path(env: Mapping[str, str] | None = None) -> Path:
     e = _env(env)
     if e.get("BROKK_RUNES_LOCK"):
         return Path(e["BROKK_RUNES_LOCK"]).expanduser()
-    return home(e) / "state" / "runes.lock"
+    # First writes can precede installation. Never mkdir a checkout-local state
+    # or use a worker's BROKK_STATE_OVERRIDE for the shared ledger.
+    state = Path(e["YMIR_STATE_DIR"]).expanduser() if e.get("YMIR_STATE_DIR") else ymir_home(e) / "state"
+    return state / "runes.lock"
 
 
 def events_dir(env: Mapping[str, str] | None = None) -> Path:

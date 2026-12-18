@@ -36,6 +36,9 @@ SHA="$(git -C "$R" rev-parse HEAD)"; ID="${SHA:0:12}"; OLD="aaaaaaaaaaaa"
 
 # the REAL doors under test
 cp "$REPO_ROOT/bin/engine/update-loop.sh" "$REPO_ROOT/bin/engine/release-lib.sh" "$R/bin/engine/"
+mkdir -p "$R/bin/vault" "$R/bin/pi"
+cp "$REPO_ROOT/bin/vault/"{state-link,hoard-lib}.sh "$R/bin/vault/"
+cp "$REPO_ROOT/bin/pi/arm-pin-lib.sh" "$R/bin/pi/"
 cp "$REPO_ROOT/bin/heavy-slot.sh" "$R/bin/heavy-slot.sh"
 LOOP="$R/bin/engine/update-loop.sh"
 

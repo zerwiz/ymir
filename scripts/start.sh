@@ -71,6 +71,7 @@ if [ -z "${YMIR_PLATFORM_LOADED:-}" ]; then
 fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+bash "$ROOT/bin/vault/state-link.sh" --pin "$ROOT" || exit 1
 # bun installs to ~/.bun/bin and is often absent from a non-login PATH. Adopt it
 # once, here, so the gate API and the Smiðja visualizer are not needlessly
 # skipped — the installer already does this (bin/engine/ymir-install.sh).

@@ -476,7 +476,7 @@ runes_append "nornir" "briefing.written" --realm way-of --message "daily briefin
 | `BROKK_HOME` | repo root | Home owning the ledger. |
 | `BROKK_RUNES_FILE` | `${BROKK_RUNES_DIR:-$BROKK_HOME/workspace/memory}/runes_audit.md` | Explicit ledger path. |
 | `BROKK_RUNES_DIR` | `$BROKK_HOME/workspace/memory` | Ledger directory. |
-| `BROKK_RUNES_LOCK` | `$BROKK_HOME/state/runes.lock` | Append lock. |
+| `BROKK_RUNES_LOCK` | `runes.lock` under `hoard_state_dir` | Shared append lock, also before first start. |
 
 ### 4.5 Entry shape
 
@@ -797,3 +797,4 @@ The scheduler logs `cron done rc=N Ns seat=S: <job>` after each run. The daily b
 - A private `BROKK_MACHINE_STATE_DIR` without a `BROKK_STATE_OVERRIDE` never writes the home's pointer, and a pointer to a live lock is not repointed.
 - While a session holds the lock, `--stop` is for that session, the unit's own stop, or `--stop --why "<reason>"`. Every stop, refusal and signal is logged.
 - The trouble panel's `clock` row starts a stopped clock once (`bin/ward/trouble.sh check`) and is red only if it stays down.
+- **2026-12-18** — Runtime maintenance. Correct the default Runes lock location used by scheduled writers. See `bin/vault/state-link.sh`.
