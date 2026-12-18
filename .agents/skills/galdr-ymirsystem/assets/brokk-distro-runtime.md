@@ -53,6 +53,18 @@ Resolution order used by every script (all overridable):
 | `BROKK_STATE_OVERRIDE` | `hoard_state_dir` (`$YMIR_STATE_DIR` → `$YMIR_HOME/state`) | lock, cron, metas, status logs, backups |
 | `BROKK_CONFIG_OVERRIDE` | `$BROKK_HOME/config` | cron.yaml, eindri-harness, dispatch rules |
 
+### Shared operator state
+
+Sága and `scripts/start.sh` check the checkout and the configured pin before taking locks
+or launching services. Gróa, pin refresh, deployment and release activation check the same
+destination. A build must never move a state directory into the release or delete one when
+another copy exists. The guard checks the resolved directory and the filesystem identity.
+A conflicting path stops the operation. Read-only checks never create a link.
+
+Runes can be written before the first session. Unless `BROKK_RUNES_LOCK` is explicit,
+the ledger lock lives directly under `YMIR_STATE_DIR` or the chosen home's `state`.
+The code checkout and per-worker state overrides cannot split that lock.
+
 ### 2.1 Tracked surface
 
 | Path | Holds |
@@ -2249,3 +2261,4 @@ The core is the `ymir` package at the root: `pyproject.toml` (hatchling; it also
 
 Tests are `tests/core/` (`uv run --frozen pytest`), gated by `bin/gates/checks.d/9270-pytest.sh`. A release build
 creates `.venv` with `uv sync --frozen --no-dev`. User page: `docs/features/ymir-doctor.md`.
+- **2026-12-18** — Runtime maintenance. Explain startup ordering and the first ledger write. See `bin/vault/state-link.sh`.

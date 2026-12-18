@@ -126,6 +126,14 @@ hoard_local_env  ENVFILE             # → <home>/.env.local
 that points an operator's thing into the tree is the bug the `purity` row exists to
 catch.
 
+### State links at install and update
+
+Once the operator has chosen a home, the installer checks the checkout and any existing pin.
+`runtime-seat.sh` checks the cloned pin before installing its services. Both call
+`bin/vault/state-link.sh`, which obtains the directory from `hoard_state_dir`. The link is
+local and ignored by Git. Its target must be an absolute directory outside the checkout.
+The guard creates missing links atomically and refuses a conflicting entry before proceeding.
+
 ### The engine builds its own home — `src/ymir_runtime/` and its private venv
 
 The agent-execution road (seat · status · send · stop) lives in the tracked tree
@@ -1572,3 +1580,4 @@ is its own heart even when it installed as `dev`. The heart gets `ymir-arm.servi
 machine gets `ymir-arm-watch.timer`. Both units are in `config/units.yaml` with a `gate:`, so
 `units.sh write` seats only the side a machine is on and turns the other off. `--check` and
 `--skip-services` change nothing. How-to: `docs/features/the-arm-comes-back-after-a-boot.md`.
+- **2026-12-18** — Runtime maintenance. Document the shared state check before setup and after cloning. See `bin/vault/state-link.sh`.

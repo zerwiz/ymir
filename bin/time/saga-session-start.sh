@@ -171,6 +171,7 @@ stage_sweep() {
 is_seat() { case "${BROKK_MACHINE_STATE_DIR:-}" in */ymir/seats/*) return 0 ;; esac; return 1; }
 
 stage_prepare() {
+  bash "$SCRIPT_DIR/../vault/state-link.sh" --pin "$ROOT" || exit 1
   load_lock_lib
   gleipnir_lock_reap
   lock_take

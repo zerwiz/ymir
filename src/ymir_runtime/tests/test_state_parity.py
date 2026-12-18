@@ -23,10 +23,10 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[3]
 FIXTURES = REPO / "src" / "ymir_runtime" / "tests" / "fixtures" / "state"
 LEGACY_LOCK = FIXTURES / "gleipnir-lock-lib.legacy.sh"
-SHIM_LOCK = REPO / "bin" / "gleipnir-lock-lib.sh"
+SHIM_LOCK = REPO / "bin" / "vault" / "gleipnir-lock-lib.sh"
 LEGACY_RUNES = FIXTURES / "runes-append.legacy.sh"
-SHIM_RUNES = REPO / "bin" / "runes-append.sh"
-SHIM_WAKE = REPO / "bin" / "brokk-wake-lib.sh"
+SHIM_RUNES = REPO / "bin" / "records" / "runes-append.sh"
+SHIM_WAKE = REPO / "bin" / "time" / "brokk-wake-lib.sh"
 
 FIXED_EPOCH = "1700000000"
 FIXED_STAMP = "2026-01-02T03:04:05Z"

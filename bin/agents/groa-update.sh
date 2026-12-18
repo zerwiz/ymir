@@ -77,6 +77,13 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+# Inspect both ends before moving either one. Registered worker homes have their own state.
+state_guard="$ROOT/bin/vault/state-link.sh"
+state_args=()
+[ "$CHECK" = 0 ] || state_args+=(--check)
+[ "${YMIR_GROA_PIN:-on}" = off ] || state_args+=(--pin)
+bash "$state_guard" "${state_args[@]}" "$ROOT" || { GROA_WHY="check the state link"; exit 1; }
+
 # Resolve remote/branch from the master registry when the resolver is present.
 if [ -x "$SCRIPT_DIR/project-git.sh" ] && "$SCRIPT_DIR/project-git.sh" list 2>/dev/null | grep -q 'ymir-platform'; then
   [ -n "$REMOTE" ] || REMOTE="$("$SCRIPT_DIR/project-git.sh" ymir-platform --field remote 2>/dev/null)"
@@ -154,7 +161,13 @@ ff_home() { # <path> <label>
   if [ "$local_h" = "$target" ]; then FF_STATE="current"; FF_DETAIL="${local_h:0:8}"; return; fi
   if ! git -C "$p" merge-base --is-ancestor "$local_h" "$target"; then FF_STATE="skipped"; FF_DETAIL="diverged"; return; fi
   if [ "$CHECK" = 1 ]; then FF_STATE="behind"; FF_DETAIL="$(git -C "$p" rev-list --count "$local_h..$target") behind"; return; fi
+  if [ "$label" = "$ROOT" ] || [ "$label" = pin ]; then
+    bash "$state_guard" --ref "$target" "$p" || { GROA_WHY="unsafe state in update"; exit 1; }
+  fi
   if git -C "$p" merge --ff-only -q "$target" 2>/dev/null; then
+    if [ "$label" = "$ROOT" ] || [ "$label" = pin ]; then
+      bash "$state_guard" --check "$p" || { GROA_WHY="check the updated state link"; exit 1; }
+    fi
     FF_STATE="updated"; FF_DETAIL="${local_h:0:8}..$(git -C "$p" rev-parse --short HEAD)"
     if [ -n "$(git -C "$p" diff --name-only "$local_h" "$target" -- AGENTS.md bin .agents/skills 2>/dev/null)" ]; then
       [ "$label" = "$ROOT" ] && changed_surface=1

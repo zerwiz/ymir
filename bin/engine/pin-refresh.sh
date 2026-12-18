@@ -143,6 +143,13 @@ if [ "$mode" = apply ]; then
   fi
 fi
 
+state_guard="$HERE/../vault/state-link.sh"
+if [ "$mode" = check ]; then
+  bash "$state_guard" --check "$PIN" || exit 4
+else
+  bash "$state_guard" "$PIN" || exit 4
+fi
+
 # Local edits are reported, never pre-empted: a seat renders its own agent cards into the tree it runs
 # from, so a pin with a modified card is normal, and a fast-forward that does not touch those files is
 # safe. What must never happen is an edit being OVERWRITTEN by a schedule — so the door attempts the
@@ -209,9 +216,11 @@ if [ "$mode" = check ]; then
   exit 3
 fi
 
-if ! git -C "$PIN" merge --ff-only "origin/$BRANCH" >/dev/null 2>&1; then
+bash "$state_guard" --ref "$target" "$PIN" || exit 4
+if ! git -C "$PIN" merge --ff-only "$target" >/dev/null 2>&1; then
   verdict ff-failed "$behind" "git refused the fast-forward (a local edit would be overwritten, or the history diverged) — nothing changed; see git -C $PIN status" 5
 fi
+bash "$state_guard" --check "$PIN" || exit 4
 after="$(git -C "$PIN" rev-parse --short HEAD 2>/dev/null)"
 mkdir -p "$STATE_DIR" 2>/dev/null || true
 printf '%s pin-refresh: %s %s..%s (+%s) from %s\n' \

@@ -45,6 +45,7 @@ SRC="${YMIR_RUNTIME_SOURCE:-$(git -C "$ROOT" remote get-url origin 2>/dev/null)}
 
 if [ "$check" = 1 ]; then
   if [ -d "$PIN/.git" ]; then
+    bash "$ROOT/bin/vault/state-link.sh" --check "$PIN" || exit 1
     printf 'seated\t%s\tthe pinned runtime stands (branch %s)\n' "$PIN" "$(git -C "$PIN" rev-parse --abbrev-ref HEAD 2>/dev/null)"
   else
     printf 'ABSENT\t%s\tno pinned runtime yet — runtime-seat.sh clones it from origin/%s\n' "$PIN" "$BRANCH"; exit 1
@@ -66,6 +67,8 @@ if [ ! -d "$PIN/.git" ]; then
 else
   printf 'present\t%s\tan existing pin is kept\n' "$PIN"
 fi
+
+bash "$ROOT/bin/vault/state-link.sh" --ref HEAD "$PIN" || exit 1
 
 # 2 · the record — append only what is missing
 mkdir -p "$home/config"

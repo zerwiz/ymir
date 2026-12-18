@@ -115,6 +115,10 @@ fi
 [ -d "$DIR" ] || die "no release at $DIR — build it first: bin/engine/release-build.sh ${TARGET}"
 [ -r "$DIR/RELEASE-MANIFEST.json" ] || die "$DIR carries no manifest — it is not a release"
 ID="${DIR##*/}"
+state_guard="$SELF_DIR/../vault/state-link.sh"
+roots=("$DIR" "$YMIR_SHARED_DIR")
+if [ -d "$YMIR_CURRENT_LINK" ]; then roots+=("$YMIR_CURRENT_LINK"); fi
+bash "$state_guard" "${roots[@]}" || die "conflicting release state"
 
 PREV="$(release_current || true)"
 say "flip[1]{from,to,link,window,live}:"
@@ -179,6 +183,7 @@ if [ "$WATCH" = 1 ] && [ "$WINDOW" -gt 0 ]; then
       release_log "flip" "from=$ID" "to=$PREV" "health=degraded" "window=${WINDOW}s" "result=rollback-impossible" "reason=the previous release is gone"
       die "$ID degraded inside the window, and $PREV_DIR is gone — there is nothing to roll back to"
     fi
+    bash "$state_guard" --check "$PREV_DIR" || die "conflicting rollback state"
     release_atomic_link "$PREV_DIR" "$YMIR_CURRENT_LINK" || {
       release_log "flip" "from=$ID" "to=$PREV" "health=degraded" "window=${WINDOW}s" "result=rollback-failed" "reason=the rename failed"
       die "$ID degraded inside the window and the rollback rename failed — $YMIR_CURRENT_LINK still names $ID"

@@ -76,6 +76,13 @@ with the reason.
 - `release-build.sh --prune-only` prunes without building, and never removes the
   current release.
 
+### Protecting runtime state
+
+The release and its shared shelf each link `state` to the operator's configured directory.
+A flip checks both the current release and the target. An old release with a conflicting
+state directory stays on disk during pruning. Resolve that conflict before retrying.
+
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-18** — Runtime maintenance. Document state checks when switching or retiring releases. See `bin/vault/state-link.sh`.

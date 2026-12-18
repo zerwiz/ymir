@@ -62,6 +62,12 @@ galdr router itself is not loaded.
 
 ---
 
+### One state directory
+
+The `state` row runs `bin/vault/state-link.sh --check` on an existing tree entry.
+It rejects dangling links, real directories and links to a different home, even when
+their names look right. A fresh checkout with no link gets a pre-install note.
+
 ## 2. Gate detail
 
 ### G13 — every governed path resolves (the silent-failure guard)
@@ -509,3 +515,4 @@ The shared CI entrypoint `bin/gates/ci-verify.sh` runs `node --test tests/test_c
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
+- **2026-12-18** — Runtime maintenance. Check the configured directory instead of matching its name. See `bin/vault/state-link.sh`.

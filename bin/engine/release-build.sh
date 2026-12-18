@@ -99,6 +99,9 @@ resolved="$(release_resolve "$ROOT" "$ref")" || die "$ref does not name a commit
 SHA="${resolved%% *}"; ID="${resolved##* }"
 DEST="$(release_dir_for "$ID")"
 STAGE="${DEST}.partial-$$"
+state_guard="$SELF_DIR/../vault/state-link.sh"
+mkdir -p "$YMIR_SHARED_DIR" || die "cannot create the shared directory"
+bash "$state_guard" --ref "$SHA" "$ROOT" "$YMIR_SHARED_DIR" || die "conflicting state before build"
 
 say "release[1]{ref,sha,id,dir}:"
 say "  \"$ref\",\"$SHA\",\"$ID\",\"$DEST\""
@@ -110,6 +113,7 @@ say "  \"$ref\",\"$SHA\",\"$ID\",\"$DEST\""
 if [ -d "$DEST" ] && [ -r "$DEST/RELEASE-MANIFEST.json" ]; then
   m_sha="$(release_manifest "$DEST" sha)"
   if [ "$m_sha" = "$SHA" ]; then
+    bash "$state_guard" "$DEST" || die "conflicting release state"
     say "state[1]{verdict,detail}:"
     say "  \"already-built\",\"$DEST names $SHA in its manifest — nothing to do (use release-health.sh to judge it)\""
     exit 0
@@ -122,10 +126,15 @@ say "prune[1]{release,verdict,why}:"
 release_prune
 
 mkdir -p "$YMIR_RELEASES_DIR" || die "cannot create $YMIR_RELEASES_DIR"
-rm -rf -- "$STAGE"
-mkdir -p "$STAGE" || die "cannot create $STAGE"
+[ ! -e "$DEST" ] && [ ! -L "$DEST" ] || die "inspect the existing incomplete release at $DEST"
+mkdir "$STAGE" || die "cannot create $STAGE"
 
-cleanup() { [ -d "$STAGE" ] && rm -rf -- "$STAGE"; }
+cleanup() {
+  if [ -e "$STAGE/state" ] || [ -L "$STAGE/state" ]; then
+    bash "$state_guard" --check "$STAGE" || return 1
+  fi
+  [ -d "$STAGE" ] && rm -rf -- "$STAGE"
+}
 trap cleanup EXIT INT TERM
 
 # ── 2. export the commit (git archive | tar -x) ──────────────────────────────
@@ -170,6 +179,7 @@ done
 [ "$passes" -lt 8 ] || die "symlinks still remained after 8 passes — the tree has a link cycle"
 say "symlinks[1]{resolved,passes}:"
 say "  $resolved_count,$passes"
+bash "$state_guard" "$STAGE" || die "conflicting staged state"
 
 # ── 4. dependencies INSIDE the release ───────────────────────────────────────
 # A release carries its own dependency closure: the whole point is that an update
@@ -242,8 +252,7 @@ say "  \"${assets_built:-none}\",\"${assets_skipped:-none}\""
 # must SURVIVE a release, so a release that writes into itself cannot be rolled
 # back cleanly. The shelf is created once; every release points at it and writes
 # nothing of its own.
-seat_state=""; hoard=""; vault=""
-declare -f hoard_state_dir >/dev/null 2>&1 && hoard_state_dir seat_state
+hoard=""; vault=""
 declare -f hoard_root     >/dev/null 2>&1 && hoard_root hoard
 [ -n "${hoard:-}" ] && vault="$hoard/secrets"
 
@@ -269,7 +278,7 @@ shared_link() {  # <name> <real-dir> — borrow the real thing, or keep a local 
 }
 say "shared[1]{name,state,where}:"
 say "  \"shelf\",\"ready\",\"$YMIR_SHARED_DIR\""
-shared_link state "$seat_state"
+bash "$state_guard" --check "$STAGE" "$YMIR_SHARED_DIR" || die "conflicting release state"
 shared_link hoard "$hoard"
 shared_link vault "$vault"
 shared_link logs  ""
@@ -278,7 +287,7 @@ shared_link cache ""
 
 # The release points at the shelf — absolute targets, because a release must not
 # depend on the caller's working directory.
-for pair in "shared:$YMIR_SHARED_DIR" ".run:$YMIR_SHARED_DIR/run" "state:$YMIR_SHARED_DIR/state" "logs:$YMIR_SHARED_DIR/logs"; do
+for pair in "shared:$YMIR_SHARED_DIR" ".run:$YMIR_SHARED_DIR/run" "logs:$YMIR_SHARED_DIR/logs"; do
   name="${pair%%:*}"; target="${pair#*:}"
   [ -e "$STAGE/$name" ] && [ ! -L "$STAGE/$name" ] && { warn "note: $name exists in the tree; the shared link is skipped"; continue; }
   ln -sfn "$target" "$STAGE/$name" || die "cannot link $STAGE/$name → $target"
@@ -310,7 +319,7 @@ cat >"$STAGE/RELEASE-MANIFEST.json" <<EOF
 EOF
 
 # ── 8. activate the DIRECTORY (the flip activates the link, later) ───────────
-[ -d "$DEST" ] && rm -rf -- "$DEST"          # an incomplete leftover, never a release
+[ ! -e "$DEST" ] && [ ! -L "$DEST" ] || die "another build already placed $DEST"
 mv -- "$STAGE" "$DEST" || die "cannot move the staged release into $DEST"
 trap - EXIT INT TERM
 
