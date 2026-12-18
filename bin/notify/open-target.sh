@@ -464,14 +464,26 @@ verb_vet() {
   return 0
 }
 
+# THE PICTURE (2026-12-18): a toast without an icon shows no picture. The glyph ("•") is a character, not an
+# icon, and every desktop ignores it as one. The Ymir icon ships in the repo; YMIR_NOTIFY_ICON overrides it, and a
+# freedesktop icon name is the last resort so a seat that lost the file still draws a picture.
+toast_icon() {
+  local f="${YMIR_NOTIFY_ICON:-$ROOT/apps/hlidskjalf/public/ymir-icon.png}"
+  if [ -r "$f" ]; then printf '%s' "$f"; else printf 'dialog-information'; fi
+}
+
 # ── the native toast on a seat without notify-send (macOS, Windows, WSL) ────────────────────
 # Debian and Ubuntu ship notify-send (libnotify-bin) and Omarchy its own sender; those roads come first. A
 # Mac has osascript; Windows (Git Bash, MSYS, Cygwin) and WSL reach PowerShell. Neither can carry a click back to
 # a shell script, so the caller already titled such a toast "(no link)". The text travels in the environment,
 # never inside the script text, so a quote in a title can never become a command.
-native_toast() {  # <app> <title> <body>
-  local app="$1" title="$2" body="$3" ps
+native_toast() {  # <app> <title> <body> [icon]
+  local app="$1" title="$2" body="$3" icon="${4-}" ps winicon=""
   export YMIR_TOAST_APP="$app" YMIR_TOAST_TITLE="$title" YMIR_TOAST_BODY="$body"
+  # macOS: terminal-notifier can carry a picture (osascript cannot: macOS gives it the parent app's icon)
+  if [ -n "$icon" ] && [ -r "$icon" ] && command -v terminal-notifier >/dev/null 2>&1; then
+    terminal-notifier -title "$app" -subtitle "$title" -message "${body:- }" -appIcon "$icon" -contentImage "$icon" >/dev/null 2>&1 && return 0
+  fi
   if command -v osascript >/dev/null 2>&1; then
     osascript -e 'display notification (system attribute "YMIR_TOAST_BODY") with title (system attribute "YMIR_TOAST_APP") subtitle (system attribute "YMIR_TOAST_TITLE")' >/dev/null 2>&1
     return $?
@@ -479,12 +491,19 @@ native_toast() {  # <app> <title> <body>
   ps="$(command -v powershell.exe || command -v pwsh.exe || command -v powershell || command -v pwsh || true)"
   if [ -n "$ps" ]; then
     # WSL only forwards the variables it is told to; WSLENV is the documented list
-    export WSLENV="${WSLENV:+$WSLENV:}YMIR_TOAST_APP:YMIR_TOAST_TITLE:YMIR_TOAST_BODY"
+    if [ -n "$icon" ] && [ -r "$icon" ]; then
+      winicon="$(cygpath -w "$icon" 2>/dev/null || wslpath -w "$icon" 2>/dev/null || true)"
+    fi
+    export YMIR_TOAST_ICON="$winicon"
+    export WSLENV="${WSLENV:+$WSLENV:}YMIR_TOAST_APP:YMIR_TOAST_TITLE:YMIR_TOAST_BODY:YMIR_TOAST_ICON"
     "$ps" -NoProfile -NonInteractive -Command '
       $t = $env:YMIR_TOAST_TITLE; $b = $env:YMIR_TOAST_BODY; $a = $env:YMIR_TOAST_APP
       try {
         [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
-        $x = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02)
+        $i = $env:YMIR_TOAST_ICON
+        $tpl = if ($i) { [Windows.UI.Notifications.ToastTemplateType]::ToastImageAndText02 } else { [Windows.UI.Notifications.ToastTemplateType]::ToastText02 }
+        $x = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent($tpl)
+        if ($i) { $x.GetElementsByTagName("image").Item(0).Attributes.GetNamedItem("src").NodeValue = $i }
         $n = $x.GetElementsByTagName("text")
         [void]$n.Item(0).AppendChild($x.CreateTextNode($t)); [void]$n.Item(1).AppendChild($x.CreateTextNode($b))
         [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($a).Show([Windows.UI.Notifications.ToastNotification]::new($x))
@@ -516,7 +535,8 @@ plain_title() {  # <title> <app>
 
 # ── the verbs ───────────────────────────────────────────────────────────────────────────────
 verb_toast() {
-  local title="" body="" target="" urgency="normal" glyph="•" app="$APP_NAME" exec_cmd="" dry=0 expire=""
+  local title="" body="" target="" urgency="normal" glyph="•" app="$APP_NAME" exec_cmd="" dry=0 expire="" icon=""
+  icon="$(toast_icon)"
   while [ $# -gt 0 ]; do case "$1" in
     --title) title="${2-}"; shift 2 ;;
     --body) body="${2-}"; shift 2 ;;
@@ -575,7 +595,7 @@ verb_toast() {
   desktop_env
 
   if command -v omarchy-notification-send >/dev/null 2>&1; then
-    local a=(-u "$urgency" -g "$glyph" --app-name "$app")
+    local a=(-u "$urgency" -g "$glyph" -i "$icon" --app-name "$app")
     [ -n "$click" ] && a+=(--exec "$click")
     if [ -n "$body" ]; then omarchy-notification-send "${a[@]}" "$shown" "$body" >/dev/null 2>&1
     else omarchy-notification-send "${a[@]}" "$shown" >/dev/null 2>&1; fi
@@ -586,7 +606,7 @@ verb_toast() {
     road="$(click_road)"
     if [ "$road" != none ]; then
       # the wait lasts until he acts on it, so the waiting is another process's work
-      spawn_waiter "$road" "$app" "$urgency" "$glyph" "$shown" "$body" "$click" "$expire"
+      spawn_waiter "$road" "$app" "$urgency" "$icon" "$shown" "$body" "$click" "$expire"
       printf 'open-target[1]{sent,click,title}: "desktop","yes","%s"\n' "$shown"
       return 0
     fi
@@ -594,10 +614,10 @@ verb_toast() {
     shown="$title (no link)"; click=""
   fi
   if command -v notify-send >/dev/null 2>&1; then
-    notify-send -a "$app" -u "$urgency" -i "$glyph" ${expire:+-t "$expire"} "$shown" ${body:+"$body"} >/dev/null 2>&1
+    notify-send -a "$app" -u "$urgency" -i "$icon" ${expire:+-t "$expire"} "$shown" ${body:+"$body"} >/dev/null 2>&1
     [ $? -eq 0 ] && { printf 'open-target[1]{sent,click,title}: "desktop","no","%s"\n' "$shown"; return 0; }
   fi
-  if native_toast "$app" "$shown" "$body"; then
+  if native_toast "$app" "$shown" "$body" "$icon"; then
     printf 'open-target[1]{sent,click,title}: "desktop","no","%s"\n' "$shown"; return 0
   fi
   printf 'open-target[1]{sent,click,title}: "none","-" "%s"\n' "$shown"
