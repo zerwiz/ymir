@@ -48,6 +48,7 @@
 # Env (Rule 07 — one documented default each):
 #   YMIR_HLIDSKJALF_PORT  3888        the gate the yl: routes belong to
 #   YMIR_NOTIFY_APP       Ymir        the app name the toast shows
+#   YMIR_NOTIFY_ICON      <repo>/apps/hlidskjalf/public/ymir-icon.png   the picture a toast carries
 #   YMIR_OPEN_TARGET_DRY  1=do not open anything, only say what would happen
 #   YMIR_GIMLE_URL        (none)      Gimlé's base URL; unset → read from <home>/config/gimle.env
 #   YMIR_NOTIFY_ALLOW_TOAST  0        1=a test or a worktree may really reach the operator

@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
-# test_toast_plain_and_portable.sh — a toast is readable, clickable, and shows on every desktop (2026-12-18).
+# test_toast_plain_and_portable.sh — a toast is readable, clickable, and reaches the desktop sender on each platform (2026-12-18).
 #
 # Proves, with shims only (no toast ever reaches a desktop):
 #   1. the Omarchy road gets the app name as --app-name, and the headline is the title, never "-a"
 #   2. a title is cleaned: no leading dash, no [host · tool/CRITICAL] tag, no pid, no long hex id
 #   3. macOS (osascript) and Windows/WSL (powershell) each get the text through the environment
-#   4. a problem-source line with no target opens the Hlidskjalf page that shows the problem
+#   4. send.sh routes a line with no --target to the Hlidskjalf page that shows its problem — behaviourally:
+#      a real send.sh run records the resolved target in the Runes ledger, and an explicit --target wins
 #
 #   bash bin/notify/tests/test_toast_plain_and_portable.sh
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
 DOOR="$ROOT/bin/notify/open-target.sh"
+SEND="$ROOT/bin/notify/send.sh"
 FAILED=0
 pass() { printf '  ok    %s\n' "$1"; }
 fail() { printf '  FAIL  %s%s\n' "$1" "${2:+ — $2}"; FAILED=1; }
@@ -69,10 +71,40 @@ chmod +x "$SHIM/powershell.exe"
 ( PATH="$SHIM:/usr/bin:/bin"; native_toast Ymir 'Backup failed' 'see Decisions' )
 grep -q '^Backup failed|.*YMIR_TOAST_TITLE' "$TMP/win.out" 2>/dev/null && pass "Windows/WSL: powershell gets the text and WSLENV forwards it" || fail "powershell" "$(cat "$TMP/win.out" 2>/dev/null)"
 
-# 4: a problem opens the page that shows it
-for src in ward:decisions review:reviews seat:runtime errand:fleet; do
-  want="${src#*:}"; s="${src%%:*}"
-  grep -qE "id: '$want'" "$ROOT/apps/hlidskjalf/src/data/realms.ts" && grep -q "$s" "$ROOT/bin/notify/send.sh" \
-    && pass "$s opens the $want page (page exists)" || fail "$s → $want"
+# 4: routing is proved by running send.sh, not by grepping its source. Every run gets a throwaway home and its
+# own Runes ledger; the ledger's message carries "(opens <target>)". A quiet hour keeps the desktop leg out of it.
+route() {  # <source> <severity> <want: target | -> [extra send.sh args...]
+  local source="$1" sev="$2" want="$3"; shift 3
+  local h got
+  h="$(mktemp -d "$TMP/route.XXXXXX")"
+  mkdir -p "$h/home/state" "$h/home/hodd/memory"
+  if ! env -u BROKK_STATE_OVERRIDE -u YMIR_STATE_DIR -u BROKK_RUNES_FILE -u BROKK_RUNES_LOCK \
+       -u BROKK_RUNES_DIR -u YMIR_NOTIFY_INNER -u YMIR_GIMLE_URL \
+       HOME="$h" YMIR_HOME="$h/home" BROKK_HOME="$h/home" BROKK_RUNES_FILE="$h/runes.md" \
+       YMIR_NOTIFY_HOUR=03 YMIR_NOTIFY_OWNER_ROAD=0 YMIR_NOTIFY_VAULT=0 YMIR_NOTIFY_HOST=proofhost \
+       YMIR_NOTIFY_CLICK_ROAD=none \
+       timeout 60 bash "$SEND" --source "$source" --severity "$sev" --tier digest --no-telegram \
+       --message "proof line" "$@" >/dev/null 2>&1; then
+    fail "$source/$sev: send.sh failed"
+    return
+  fi
+  got="$(grep -o '(opens [^)]*' "$h/runes.md" 2>/dev/null | head -1 | sed 's/^(opens //')"
+  if [ "$want" = - ]; then
+    if [ -z "$got" ]; then pass "$source/$sev opens no page (no target)"; else fail "$source/$sev opened $got"; fi
+  elif [ "$got" = "$want" ]; then
+    pass "$source/$sev opens $want"
+  else
+    fail "$source/$sev: want $want, got ${got:-none}"
+  fi
+}
+for s in ward garmr engine groa-agent forge-builder eindri-liveness arm-watch test flood claude-hook; do
+  route "$s" HIGH yl:decisions
 done
+for s in review judge; do route "$s" HIGH yl:reviews; done
+for s in seat runtime-candidate helm compact; do route "$s" HIGH yl:runtime; done
+for s in errand eindri council; do route "$s" HIGH yl:fleet; done
+route mystery HIGH yl:decisions              # an unknown source still opens the problem page for a serious line
+route mystery MEDIUM -                       # a plain MEDIUM from an unknown source carries no target
+route snotra HIGH yl:snotra                   # a hall-page source keeps its own page
+route ward HIGH "file:$TMP/doc.md" --target "file:$TMP/doc.md"   # an explicit --target is kept
 exit "$FAILED"
