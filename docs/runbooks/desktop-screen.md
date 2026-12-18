@@ -83,3 +83,7 @@ opens files and URLs; `grim` (Wayland/Wayland wlroots; `apt install grim`) is th
 Plan 455 (2026-12-18). Tests: `bin/desktop/tests/test_screen_suite.sh` (stand-ins, no live display).
 The Wayland keyboard/pointer door is `bin/desktop/wl-input.sh`; `bin/desktop/hypr.sh` remains the
 Hyprland-dialect door, and `screen.sh` routes to it.
+
+## CHANGE LOG
+
+- **2026-12-18** — created with the screen door (plan 455): one door over Hyprland, GNOME Wayland and X11.
