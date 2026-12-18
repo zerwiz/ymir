@@ -224,10 +224,29 @@ unlock_home() {
   flock -u 9 2>/dev/null || true
 }
 
+# A shelf that is a symlink (the heart's hodd -> private-hodd) is named through git at its target:
+# hodd/memory/x is tracked as private-hodd/memory/x. Every path-taking branch canonicalises its named
+# paths through the same helper before checking, previewing or staging them.
+canon_shelf() {  # <path> -> the tracked spelling of a symlinked shelf
+  local p="${1-}"
+  case "$p" in
+    hodd|hodd/*) if [ -L "$HOME_DIR/hodd" ] && [ -d "$HOME_DIR/private-hodd" ]; then
+                   p="private-hodd${p#hodd}"; p="${p%/}"
+                 fi ;;
+  esac
+  printf '%s' "$p"
+}
+canon_args() {  # sets CANON_ARGS to <paths> canonicalised through canon_shelf
+  local _p _out=()
+  for _p in "$@"; do _out+=("$(canon_shelf "$_p")"); done
+  CANON_ARGS=("${_out[@]}")
+}
+
 ship() {
   if [ "${1-}" = "--dry-run" ]; then
     shift; local m="${1:-}"; shift || true
     [ -n "$m" ] && [ $# -gt 0 ] || { echo 'usage: home-sync.sh ship --dry-run "<message>" <path> [path…]' >&2; exit 2; }
+    canon_args "$@"; set -- "${CANON_ARGS[@]}"
     printf 'dry run — nothing staged, nothing committed, nothing pushed.\n  home: %s\n  message: %s\n  paths:\n' "$HOME_DIR" "$m"
     printf '    %s\n' "$@"
     printf '  what git would stage:\n'; g status --porcelain -- "$@" | sed 's/^/    /'
@@ -240,20 +259,7 @@ ship() {
   fi
   local msg="${1:-}"; shift || true
   [ -n "$msg" ] && [ $# -gt 0 ] || { echo 'usage: home-sync.sh ship "<message>" <path> [path…]' >&2; exit 2; }
-  # A shelf that is a symlink (the heart's hodd -> private-hodd) is named through git at its target:
-  # hodd/memory/x is tracked as private-hodd/memory/x. Resolve the shelf before the checks and git add,
-  # so a seat writing hodd/... ships instead of being refused as an ignored/untracked path.
-  local _p _canon _paths=()
-  for _p in "$@"; do
-    _canon="$_p"
-    case "$_p" in
-      hodd|hodd/*) if [ -L "$HOME_DIR/hodd" ] && [ -d "$HOME_DIR/private-hodd" ]; then
-                     _canon="private-hodd${_p#hodd}"; _canon="${_canon%/}"
-                   fi ;;
-    esac
-    _paths+=("$_canon")
-  done
-  set -- "${_paths[@]}"
+  canon_args "$@"; set -- "${CANON_ARGS[@]}"
   local p
   for p in "$@"; do
     if [ ! -e "$HOME_DIR/$p" ] && g ls-files --error-unmatch -- "$p" >/dev/null 2>&1; then
@@ -339,6 +345,7 @@ case "$cmd" in
   setup)  setup; echo "home-sync: merge.ours.driver and filter.$REDACT_NAME seated in $HOME_DIR" ;;
   filter-check)
     [ $# -gt 0 ] || { echo 'usage: home-sync.sh filter-check <path> [path…]' >&2; exit 2; }
+    canon_args "$@"; set -- "${CANON_ARGS[@]}"
     raw="$(check_filtered "$@")"
     if [ -n "$raw" ]; then printf 'home-sync[unfiltered]{path}:' ; printf '\n'; printf '%s\n' "$raw"; exit 1; fi
     echo "home-sync: every named path is filtered on this seat" ;;

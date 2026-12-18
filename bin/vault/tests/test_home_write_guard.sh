@@ -47,4 +47,15 @@ case "$out" in *"retired"*|*"home-write-guard"*) ok "a retired saves path is ref
 git -C "$T/home" rm -q hodd/note.md
 out="$({ git -C "$T/home" commit -qm "delete it" 2>&1; } || true)"
 case "$out" in *"never deleted"*|*"home-write-guard"*) ok "a tracked deletion is refused" ;; *) bad "the deletion was not refused: $out" ;; esac
+# 5. retired paths are refused in their canonical private-hodd spelling too (hodd -> private-hodd)
+git -C "$T/home" reset -q -- hodd/note.md 2>/dev/null || true
+git -C "$T/home" checkout -q -- hodd/note.md 2>/dev/null || true
+git -C "$T/home" reset -q                                   # drop the stale staged hodd/saves path from case 3
+mkdir -p "$T/home/private-hodd/saves/assistant/seat-a/2026-01-01"
+printf 'save\n' >"$T/home/private-hodd/saves/assistant/seat-a/2026-01-01/y.md"
+git -C "$T/home" add private-hodd/saves/assistant/seat-a/2026-01-01/y.md
+out="$({ git -C "$T/home" commit -qm "retired via private-hodd" 2>&1; } || true)"
+case "$out" in *"retired (plan 442)"*"private-hodd/saves/assistant/seat-a/2026-01-01/y.md"*|*"private-hodd/saves/assistant/seat-a/2026-01-01/y.md"*"retired (plan 442)"*)
+  ok "a retired private-hodd path is refused by the ward" ;;
+  *) bad "the private-hodd retired path was not refused or was not named: $out" ;; esac
 exit "$rc"
