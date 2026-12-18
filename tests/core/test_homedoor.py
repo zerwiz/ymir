@@ -571,3 +571,19 @@ def test_retired_saves_and_runtime_locks_are_not_held_and_are_archived(fleet):
     assert not (b.home / DOC).exists() or (b.home / DOC).read_text() == "moved on\n"
     assert hold_reason(keeps, b"") == "a retired path"
     assert "runtime artefact" in hold_reason(lock, b"")
+
+
+def test_safe_path_follows_a_home_symlink_to_the_path_git_tracks(tmp_path):
+    """The 17 Dec home reorg: hodd -> private-hodd. A path through the link is spelled as git tracks it."""
+    from ymir.homedoor.common import safe_path, DoorError
+
+    home = tmp_path / "home"
+    (home / "private-hodd" / "memory").mkdir(parents=True)
+    (home / "hodd").symlink_to("private-hodd")
+    assert safe_path(home, "hodd/memory/notes.md") == "private-hodd/memory/notes.md"
+    assert safe_path(home, "private-hodd/memory/notes.md") == "private-hodd/memory/notes.md"
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (home / "escape").symlink_to(outside)
+    with pytest.raises(DoorError):
+        safe_path(home, "escape/x")

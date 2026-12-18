@@ -190,9 +190,14 @@ def safe_path(home: Path, rel: str) -> str:
     parts = rel.split("/")
     if any(p in ("", ".", "..") or p.lower() == ".git" for p in parts):
         raise DoorError(f"not a path inside the home: {rel!r}")
-    if not (home / rel).resolve().is_relative_to(home.resolve()):
+    real_home = home.resolve()
+    target = (home / rel).resolve()
+    if not target.is_relative_to(real_home):
         raise DoorError(f"{rel} leads out of the home through a link", 403)
-    return rel
+    # A symlink inside the home (the 2026-12-17 reorg: hodd -> private-hodd) is followed, so a path
+    # names the file as git tracks it and `git add` does not refuse a path beyond a symbolic link.
+    real = target.relative_to(real_home)
+    return rel if real == Path(rel) else real.as_posix()
 
 
 def plaintext_secret_path(rel: str) -> bool:
