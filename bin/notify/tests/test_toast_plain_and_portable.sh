@@ -16,14 +16,14 @@ FAILED=0
 pass() { printf '  ok    %s\n' "$1"; }
 fail() { printf '  FAIL  %s%s\n' "$1" "${2:+ — $2}"; FAILED=1; }
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
-SHIM="$TMP/shim"; mkdir -p "$SHIM" "$TMP/home/state"
+SHIM="$TMP/shim"; mkdir -p "$SHIM" "$TMP/home/state"; printf 'x' >"$TMP/doc.md"   # a target that exists on any seat, gate or no gate
 
 # 1 + 2: the real door, a shim for the Omarchy sender that records its words one per line
 printf '#!/bin/sh\nfor a in "$@"; do printf "%%s\\n" "$a"; done >"%s/omarchy.args"\n' "$TMP" >"$SHIM/omarchy-notification-send"
 chmod +x "$SHIM/omarchy-notification-send"
 run_toast() {
   PATH="$SHIM:$PATH" YMIR_HOME="$TMP/home" YMIR_NOTIFY_ALLOW_TOAST=1 YMIR_NOTIFY_VAULT=0 YMIR_NOTIFY_OWNER_ROAD=0 \
-    bash "$DOOR" toast --title "$1" --target yl:fleet >/dev/null 2>&1
+    bash "$DOOR" toast --title "$1" --target "file:$TMP/doc.md" >/dev/null 2>&1
 }
 run_toast "Review ready"
 args="$(cat "$TMP/omarchy.args" 2>/dev/null)"
