@@ -3,12 +3,11 @@
 One door, `bin/desktop/screen.sh`, over three backends, so an agent or a person drives a desk on
 either OS with the same verbs. The backend is probed, never assumed.
 
-```
-backend            desk that answers                                    what the door uses
-hyprland           Omarchy (Hyprland answers hyprctl)                   hypr.sh · grim · wl-input.sh
-gnome              Ubuntu (GNOME on Wayland, org.gnome.Shell on bus)    gnome.sh · wl-input.sh
-x11                Ubuntu (Xorg, DISPLAY set)                          x11.sh
-```
+| Backend | Desk that answers | What the door uses |
+|---|---|---|
+| `hyprland` | Omarchy (Hyprland answers `hyprctl`) | `hypr.sh` · `grim` · `wl-input.sh` |
+| `gnome` | Ubuntu (GNOME on Wayland, `org.gnome.Shell` on the bus) | `gnome.sh` · `wl-input.sh` |
+| `x11` | Ubuntu (Xorg, `DISPLAY` set) | `x11.sh` |
 
 ## Quick start
 
@@ -33,7 +32,7 @@ bin/desktop/screen.sh scroll -3
 |---|---|---|---|
 | `doctor` | dialect + version + grim | capability table | capability table |
 | `windows` / `list` | `hypr.sh windows` | refused: no client window API | `xdotool search` |
-| `find` / `active` / `focus` / `back` | `hypr.sh` | refused by name | `xdotool` |
+| `find` / `active` / `focus` / `back` | `hypr.sh` | refused by name | `xdotool` (focus takes a query or id) |
 | `shot` | `grim` (full screen) | `org.gnome.Shell.Screenshot` | `maim` or `import` |
 | `type` / `paste` / `key` | `hypr.sh type` / `wl-input.sh` | `wl-input.sh` (`ydotool`) | `xdotool` / `xclip` |
 | `click` / `scroll` | `wl-input.sh` | `wl-input.sh` | `xdotool` |
@@ -41,7 +40,7 @@ bin/desktop/screen.sh scroll -3
 | `notify` | `hypr.sh notify` | `org.freedesktop.Notifications` | `notify-send` |
 | `monitors` | `hypr.sh monitors` | Mutter DisplayConfig (raw) | `xrandr` |
 | `workspaces` / `workspace` | `hypr.sh` | refused | `wmctrl` |
-| `move` | `hypr.sh` | refused | `wmctrl -r … -t` |
+| `move` | `hypr.sh` | refused | `wmctrl -i -r <id> -t <n>` (resolves the query) |
 
 On GNOME Wayland the client window list, focus and workspaces do not exist — GNOME turns
 `org.gnome.Shell.Eval` off, so no process may enumerate or focus native Wayland windows. The door
@@ -52,7 +51,8 @@ says so (exit 3) instead of guessing. Screenshots, opening files, notifications 
 
 `bin/desktop/session-env.sh` resolves the seat's own graphical session from uid: the runtime dir
 (`/run/user/<uid>`), the `wayland-<n>` socket, the session bus (`<runtime>/bus`), the mutter
-XWayland cookie, and `DISPLAY` from `systemctl --user show-environment`.
+XWayland cookie, `DISPLAY`, and `HYPRLAND_INSTANCE_SIGNATURE` from `systemctl --user show-environment`
+(or the Hyprland socket under `<runtime>/hypr/*/.socket.sock`).
 
 ```bash
 bin/desktop/session-env.sh show                       # one TOON row
@@ -60,7 +60,8 @@ bin/desktop/session-env.sh env                        # export lines for a shell
 ssh <seat> 'eval "$(bin/desktop/session-env.sh env)"; bin/desktop/screen.sh shot --out /tmp/s.png'
 ```
 
-`gnome.sh` and `screen.sh` call the resolver themselves, so a remote door needs no env to be set.
+`screen.sh`, `hypr.sh`, `gnome.sh`, `x11.sh` and `wl-input.sh` call the resolver themselves in
+their own shell (never only in a probe subshell), so a remote door needs no env to be set.
 
 ## Seating the Ubuntu packages (one time, needs root)
 
@@ -71,9 +72,12 @@ sudo apt install xdotool xclip wmctrl maim x11-xserver-utils libnotify-bin   # X
 sudo apt install ydotool wl-clipboard libglib2.0-bin xdg-utils               # GNOME Wayland input + bus tools
 ```
 
-`ydotool` writes to `/dev/uinput` and needs a `ydotoold` running for the seat; on Ubuntu seat that
-with a udev rule (or `sudo ydotoold &` once). Without it the door refuses `type/paste/key/click`
-naming `ydotool`; it never types into nothing.
+`ydotool` writes to `/dev/uinput` and runs `ydotoold` for the seat; on Ubuntu seat that with a udev
+rule (or `sudo ydotoold &` once). Ubuntu's `ydotool` 0.1.8 takes key names and numeric buttons and
+has no wheel command; 1.0.x takes raw keycodes, hex buttons, `--absolute` and `mousemove --wheel`.
+`wl-input.sh` detects the generation and speaks each CLI; without `ydotool` the door refuses
+`type/paste/key/click` naming it, and on 0.1.8 `scroll` refuses naming 1.0.x. It never types into
+nothing.
 
 `gdbus` (from `libglib2.0-bin`) is what talks to the GNOME session bus; `xdg-open` (`xdg-utils`)
 opens files and URLs; `grim` (Wayland/Wayland wlroots; `apt install grim`) is the Hyprland shot.
@@ -87,3 +91,4 @@ Hyprland-dialect door, and `screen.sh` routes to it.
 ## CHANGE LOG
 
 - **2026-12-18** — created with the screen door (plan 455): one door over Hyprland, GNOME Wayland and X11.
+- **2026-12-18** — rework (PR 1303): the backend table is a real Markdown table (RULES/52), every door resolves its own session env including `HYPRLAND_INSTANCE_SIGNATURE` over ssh, and the `ydotool` 0.1.8/1.0.x CLI split is stated.

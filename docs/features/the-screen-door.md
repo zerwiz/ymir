@@ -18,7 +18,8 @@ assumed.
 - On Omarchy: Hyprland (and `grim` for `shot`; `wtype` for typing through `hypr.sh`; `ydotool`
   for `click`/`scroll`/`paste`/`key`).
 - On Ubuntu GNOME Wayland: `gdbus` (`libglib2.0-bin`), `xdg-open` (`xdg-utils`), and for keyboard
-  and pointer input `ydotool` + `wl-clipboard`, with `/dev/uinput` seated once (root).
+  and pointer input `ydotool` + `wl-clipboard`, with `/dev/uinput` seated once (root). `scroll`
+  needs `ydotool` 1.0.x (0.1.8 has no wheel input); input otherwise adapts to either generation.
 - On Ubuntu X11: `xdotool`, `xclip`, `wmctrl`, `maim` (or ImageMagick `import`), `xrandr`,
   `notify-send`.
 - Over ssh, nothing: `bin/desktop/session-env.sh` resolves the seat's own graphical session.
@@ -40,7 +41,7 @@ bin/desktop/screen.sh click <x> <y> [--right] [--double] · scroll <amount>
 bin/desktop/screen.sh open <file|url>         # open in the live session
 bin/desktop/screen.sh notify "<text>" [--ms N]
 bin/desktop/screen.sh monitors · workspaces · workspace <n>
-bin/desktop/screen.sh move <query> --workspace n | --monitor role
+bin/desktop/screen.sh move <query> --workspace n   # hyprland and x11; --monitor role is hyprland only
 ```
 
 `YMIR_SCREEN_BACKEND=hyprland|gnome|x11|none` overrides the probe (tests, or a seat with two).
@@ -70,3 +71,4 @@ GNOME Wayland gives a client no window list, no focus control and no workspaces 
 ## CHANGE LOG
 
 - **2026-12-18** — the screen door for Omarchy and Ubuntu (plan 455): `bin/desktop/screen.sh` over `hypr.sh`, `gnome.sh`, `x11.sh`, `session-env.sh`, `wl-input.sh`.
+- **2026-12-18** — rework (PR 1303): `focus` and `move` resolve a query on X11 too; `scroll` needs `ydotool` 1.0.x and `wl-input.sh` speaks both 0.1.8 and 1.0.x; the door and every backend resolve session env themselves over ssh.

@@ -9,7 +9,7 @@
 #   x11.sh list [--json]                every window (id, title)
 #   x11.sh find <query> [--title|--class|--pid]
 #   x11.sh active                       the focused window id
-#   x11.sh focus <id>                   activate a window
+#   x11.sh focus <query> [--title|--class|--pid]  activate a window (a numeric id also works)
 #   x11.sh back                         focus what had focus before the last focus/type
 #   x11.sh shot --out <file> [--window <id>]
 #   x11.sh type <text>                  xdotool type into the focused window
@@ -22,16 +22,27 @@
 #   x11.sh monitors                     xrandr connected outputs
 #   x11.sh workspaces                   wmctrl -d
 #   x11.sh workspace <n>                wmctrl -s <n>
-#   x11.sh move <query> --workspace <n> wmctrl -r <title> -t <n>
+#   x11.sh move <query> [--title|--class|--pid] --workspace <n>  wmctrl -i -r <id> -t <n>
 #
 # Exit: 0 ok · 1 a fault · 2 usage · 3 refused (no DISPLAY, or the tool is missing) · 4 not found
 
 set -u
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=session-env.sh
+. "$HERE/session-env.sh"
 VERB="${1:-}"; shift || true
-STATE="${YMIR_X11_STATE:-${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/ymir/x11-focus-back}"
 say()   { printf 'x11: %s\n' "$*" >&2; }
 usage() { say "$*"; say "help: bin/desktop/x11.sh --help"; exit 2; }
 Q()     { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr '\n' ' '; }
+print_help() { awk 'NR==1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"; }
+
+case "$VERB" in
+  -h|--help|help|"") print_help; exit 0 ;;
+  -v|-V|--version) printf '1.0.0\n'; exit 0 ;;
+esac
+
+session_env_resolve >/dev/null 2>&1 || true
+STATE="${YMIR_X11_STATE:-${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/ymir/x11-focus-back}"
 
 need_x11() {
   [ -n "${DISPLAY:-}" ] && return 0
@@ -48,11 +59,23 @@ remember_focus() {
   [ -n "$cur" ] || return 0
   mkdir -p "$(dirname "$STATE")" 2>/dev/null && printf '%s\n' "$cur" >"$STATE"
 }
-
-case "$VERB" in
-  -h|--help|help|"") sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-  -v|-V|--version) printf '1.0.0\n'; exit 0 ;;
-esac
+x11_resolve() {  # <query> <id|title|class|pid> -> one window id on stdout, or exit 4
+  local q="$1" kind="${2:-title}" ids="" n=0
+  if [ "$kind" = id ]; then printf '%s' "$q"; return 0; fi
+  case "$kind" in
+    pid) ids="$(xdotool search --pid "$q" 2>/dev/null || true)" ;;
+    class) ids="$(xdotool search --class "$q" 2>/dev/null || true)" ;;
+    *) ids="$(xdotool search --name "$q" 2>/dev/null || true)" ;;
+  esac
+  ids="$(printf '%s\n' "$ids" | sed '/^[[:space:]]*$/d')"
+  [ -n "$ids" ] && n="$(printf '%s\n' "$ids" | wc -l | tr -d ' ')"
+  [ "$n" -gt 0 ] || { say "no window matches '$q'"; exit 4; }
+  if [ "$n" -gt 1 ]; then
+    say "several windows match '$q': $(printf '%s\n' "$ids" | tr '\n' ' ' | sed 's/ $//')"
+    exit 4
+  fi
+  printf '%s' "$ids"
+}
 
 case "$VERB" in
   doctor)
@@ -110,10 +133,21 @@ case "$VERB" in
 
   focus)
     need_x11 focus; need xdotool xdotool
-    [ $# -ge 1 ] || usage "focus needs a window id"
+    QY=""; KIND=""
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --title) KIND=title ;; --class) KIND=class ;; --pid) KIND=pid ;;
+        -*) usage "unknown flag $1" ;;
+        *) [ -z "$QY" ] && QY="$1" || usage "focus takes one window query" ;;
+      esac
+      shift
+    done
+    [ -n "$QY" ] || usage "focus needs a query: x11.sh focus firefox"
+    if [ -z "$KIND" ]; then case "$QY" in *[!0-9]*) KIND=title ;; *) KIND=id ;; esac; fi
+    id="$(x11_resolve "$QY" "$KIND")" || exit 4
     remember_focus
-    xdotool windowactivate --sync "$1" 2>/dev/null || { say "focus did not land on $1"; exit 4; }
-    printf 'x11-focus[1]{id,state}:\n  "%s","focused"\n' "$1" ;;
+    xdotool windowactivate --sync "$id" 2>/dev/null || { say "focus did not land on $QY ($id)"; exit 4; }
+    printf 'x11-focus[1]{id,state}:\n  "%s","focused"\n' "$id" ;;
 
   back)
     need_x11 back
@@ -133,7 +167,7 @@ case "$VERB" in
     need_x11 shot
     if command -v maim >/dev/null 2>&1; then
       if [ -n "$WIN" ]; then maim -i "$WIN" "$OUT" || { say "maim failed"; exit 1; }
-      else maim -x "$OUT" || { say "maim failed"; exit 1; }; fi
+      else maim "$OUT" || { say "maim failed"; exit 1; }; fi
     elif command -v import >/dev/null 2>&1; then
       if [ -n "$WIN" ]; then import -window "$WIN" "$OUT" || { say "import failed"; exit 1; }
       else import -window root "$OUT" || { say "import failed"; exit 1; }; fi
@@ -228,15 +262,23 @@ for n,a,name in rows: print("  \"%s\",%s,\"%s\"" % (n,a,name.replace("\"","\\\""
     printf 'x11-workspace[1]{workspace,state}:\n  "%s","switched"\n' "$1" ;;
 
   move)
-    need_x11 move; need wmctrl wmctrl
-    MQ=""; WS=""
+    need_x11 move; need xdotool xdotool; need wmctrl wmctrl
+    MQ=""; KIND=""; WS=""
     while [ $# -gt 0 ]; do
-      case "$1" in --workspace) WS="${2:-}"; shift ;; -*) usage "unknown flag $1" ;; *) [ -z "$MQ" ] && MQ="$1" || usage "move takes one window title" ;; esac
+      case "$1" in
+        --workspace) WS="${2:-}"; shift ;;
+        --title) KIND=title ;; --class) KIND=class ;; --pid) KIND=pid ;;
+        -*) usage "unknown flag $1" ;;
+        *) [ -z "$MQ" ] && MQ="$1" || usage "move takes one window query" ;;
+      esac
       shift
     done
-    [ -n "$MQ" ] && [ -n "$WS" ] || usage "move needs a window title and --workspace <n>"
-    wmctrl -r "$MQ" -t "$WS" || { say "wmctrl refused to move '$MQ'"; exit 1; }
-    printf 'x11-move[1]{title,workspace}:\n  "%s","%s"\n' "$(Q "$MQ")" "$WS" ;;
+    [ -n "$MQ" ] && [ -n "$WS" ] || usage "move needs a window query and --workspace <n>"
+    case "$WS" in *[!0-9]*) usage "workspace takes a whole number" ;; esac
+    if [ -z "$KIND" ]; then case "$MQ" in *[!0-9]*) KIND=title ;; *) KIND=id ;; esac; fi
+    id="$(x11_resolve "$MQ" "$KIND")" || exit 4
+    wmctrl -i -r "$id" -t "$WS" || { say "wmctrl refused to move '$MQ' ($id)"; exit 1; }
+    printf 'x11-move[1]{query,workspace}:\n  "%s","%s"\n' "$(Q "$MQ")" "$WS" ;;
 
   *) usage "unknown verb '$VERB'" ;;
 esac

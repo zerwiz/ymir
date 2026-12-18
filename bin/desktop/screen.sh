@@ -23,33 +23,35 @@
 
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=session-env.sh
+. "$HERE/session-env.sh"
 VERB="${1:-}"; shift || true
 say()   { printf 'screen: %s\n' "$*" >&2; }
 usage() { say "$*"; say "help: bin/desktop/screen.sh --help"; exit 2; }
 Q()     { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr '\n' ' '; }
+print_help() { awk 'NR==1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"; }
 
 probe_backend() {
   case "${YMIR_SCREEN_BACKEND:-}" in
     hyprland|gnome|x11|none) printf '%s' "$YMIR_SCREEN_BACKEND"; return ;;
   esac
   if ( . "$HERE/display-lib.sh"; display_up ) >/dev/null 2>&1; then printf 'hyprland'; return; fi
-  if ( . "$HERE/session-env.sh"; session_env_resolve >/dev/null 2>&1 || exit 1
-       [ "$SESSION_TYPE" = wayland ] || exit 1
-       command -v gdbus >/dev/null 2>&1 || exit 1
-       gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
-         --method org.freedesktop.DBus.NameHasOwner org.gnome.Shell 2>/dev/null | grep -q true ); then
+  if [ "$SESSION_TYPE" = wayland ] && command -v gdbus >/dev/null 2>&1 \
+     && gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+        --method org.freedesktop.DBus.NameHasOwner org.gnome.Shell 2>/dev/null | grep -q true; then
     printf 'gnome'; return
   fi
-  if ( . "$HERE/session-env.sh"; session_env_resolve >/dev/null 2>&1 || exit 1
-       [ -n "$SESSION_DISPLAY" ] ); then printf 'x11'; return; fi
+  if [ -n "$SESSION_DISPLAY" ]; then printf 'x11'; return; fi
   printf 'none'
 }
 
 case "$VERB" in
-  -h|--help|help|"") sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help|help|"") print_help; exit 0 ;;
   -v|-V|--version) printf '1.0.0\n'; exit 0 ;;
 esac
 
+# Resolve in THIS shell, never only in a probe subshell: the resolved env must reach the backend.
+session_env_resolve >/dev/null 2>&1 || true
 BACKEND="$(probe_backend)"
 
 if [ "$VERB" = backend ]; then printf '%s\n' "$BACKEND"; exit 0; fi

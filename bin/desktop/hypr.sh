@@ -42,6 +42,9 @@
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
+# shellcheck source=session-env.sh
+. "$HERE/session-env.sh"
+session_env_resolve >/dev/null 2>&1 || true
 # shellcheck source=display-lib.sh
 . "$HERE/display-lib.sh"
 

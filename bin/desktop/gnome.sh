@@ -30,9 +30,10 @@ VERB="${1:-}"; shift || true
 say()   { printf 'gnome: %s\n' "$*" >&2; }
 usage() { say "$*"; say "help: bin/desktop/gnome.sh --help"; exit 2; }
 Q()     { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr '\n' ' '; }
+print_help() { awk 'NR==1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"; }
 
 case "$VERB" in
-  -h|--help|help|"") sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help|help|"") print_help; exit 0 ;;
   -v|-V|--version) printf '1.0.0\n'; exit 0 ;;
 esac
 
@@ -125,7 +126,7 @@ case "$VERB" in
     need_gnome monitors; need_gdbus
     out="$(gdbus call --session --dest org.gnome.Mutter.DisplayConfig --object-path /org/gnome/Mutter/DisplayConfig \
            --method org.gnome.Mutter.DisplayConfig.GetCurrentState 2>&1)" || { say "DisplayConfig.GetCurrentState failed: $out"; exit 1; }
-    printf 'gnome-monitors[1]{raw}:\n  "%s"\n' "$(Q "$(printf '%s' "$out" | cut -c1-300)")"
+    printf 'gnome-monitors[1]{raw}:\n  "%s"\n' "$(Q "$out")"
     ;;
 
   type|paste|key|click|scroll)
