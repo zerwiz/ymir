@@ -464,6 +464,56 @@ verb_vet() {
   return 0
 }
 
+# ── the native toast on a seat without notify-send (macOS, Windows, WSL) ────────────────────
+# Debian and Ubuntu ship notify-send (libnotify-bin) and Omarchy its own sender; those roads come first. A
+# Mac has osascript; Windows (Git Bash, MSYS, Cygwin) and WSL reach PowerShell. Neither can carry a click back to
+# a shell script, so the caller already titled such a toast "(no link)". The text travels in the environment,
+# never inside the script text, so a quote in a title can never become a command.
+native_toast() {  # <app> <title> <body>
+  local app="$1" title="$2" body="$3" ps
+  export YMIR_TOAST_APP="$app" YMIR_TOAST_TITLE="$title" YMIR_TOAST_BODY="$body"
+  if command -v osascript >/dev/null 2>&1; then
+    osascript -e 'display notification (system attribute "YMIR_TOAST_BODY") with title (system attribute "YMIR_TOAST_APP") subtitle (system attribute "YMIR_TOAST_TITLE")' >/dev/null 2>&1
+    return $?
+  fi
+  ps="$(command -v powershell.exe || command -v pwsh.exe || command -v powershell || command -v pwsh || true)"
+  if [ -n "$ps" ]; then
+    # WSL only forwards the variables it is told to; WSLENV is the documented list
+    export WSLENV="${WSLENV:+$WSLENV:}YMIR_TOAST_APP:YMIR_TOAST_TITLE:YMIR_TOAST_BODY"
+    "$ps" -NoProfile -NonInteractive -Command '
+      $t = $env:YMIR_TOAST_TITLE; $b = $env:YMIR_TOAST_BODY; $a = $env:YMIR_TOAST_APP
+      try {
+        [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+        $x = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02)
+        $n = $x.GetElementsByTagName("text")
+        [void]$n.Item(0).AppendChild($x.CreateTextNode($t)); [void]$n.Item(1).AppendChild($x.CreateTextNode($b))
+        [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($a).Show([Windows.UI.Notifications.ToastNotification]::new($x))
+      } catch { exit 1 }' >/dev/null 2>&1
+    return $?
+  fi
+  return 1
+}
+
+native_notifier_name() {
+  if command -v notify-send >/dev/null 2>&1; then printf 'notify-send'
+  elif command -v osascript >/dev/null 2>&1; then printf 'osascript'
+  elif command -v powershell.exe >/dev/null 2>&1 || command -v pwsh.exe >/dev/null 2>&1 \
+    || command -v powershell >/dev/null 2>&1 || command -v pwsh >/dev/null 2>&1; then printf 'powershell'
+  else printf 'none'; fi
+}
+
+# PLAIN WORDS (2026-12-18): a toast is read by a person, so its title is cleaned at the one door every toast
+# passes. A leading dash is dropped (a title that reads as a flag showed as "-a"), machine tags such as
+# "[host · tool/CRITICAL]", "pid 123" and long hex ids are removed, and runs of spaces are folded. A title
+# that is nothing but such noise becomes a plain sentence that names the app, never an empty or coded toast.
+# The sed is POSIX ERE only (no \b, no GNU extensions), so it behaves the same on Linux, macOS and Git Bash.
+plain_title() {  # <title> <app>
+  local t="$1" app="$2"
+  t="$(printf '%s' "$t" | sed -E 's/\[[^]]*\/[A-Za-z]+\]//g; s/\(?pid [0-9]+\)?,?//g; s/(^|[[:space:]])[0-9a-f]{10,}([[:space:]]|$)/ /g; s/^[[:space:]-]+//; s/[[:space:]]+/ /g; s/[[:space:]]+$//')"
+  [ -n "$t" ] || t="$app has something for you to look at"
+  printf '%s' "$t"
+}
+
 # ── the verbs ───────────────────────────────────────────────────────────────────────────────
 verb_toast() {
   local title="" body="" target="" urgency="normal" glyph="•" app="$APP_NAME" exec_cmd="" dry=0 expire=""
@@ -479,6 +529,7 @@ verb_toast() {
     --dry-run) dry=1; shift ;;
     *) printf 'open-target: toast: unknown option %s\n' "$1" >&2; exit 2 ;; esac; done
   [ -n "$title" ] || { printf 'open-target: toast needs --title\n' >&2; exit 2; }
+  title="$(plain_title "$title" "$app")"
 
   # what the click will run: the named command, else the target, else the app's own page (app_target),
   # else the toast is refused. A click is offered only when the target can really open.
@@ -524,7 +575,7 @@ verb_toast() {
   desktop_env
 
   if command -v omarchy-notification-send >/dev/null 2>&1; then
-    local a=(-u "$urgency" -g "$glyph" -a "$app")
+    local a=(-u "$urgency" -g "$glyph" --app-name "$app")
     [ -n "$click" ] && a+=(--exec "$click")
     if [ -n "$body" ]; then omarchy-notification-send "${a[@]}" "$shown" "$body" >/dev/null 2>&1
     else omarchy-notification-send "${a[@]}" "$shown" >/dev/null 2>&1; fi
@@ -546,8 +597,11 @@ verb_toast() {
     notify-send -a "$app" -u "$urgency" -i "$glyph" ${expire:+-t "$expire"} "$shown" ${body:+"$body"} >/dev/null 2>&1
     [ $? -eq 0 ] && { printf 'open-target[1]{sent,click,title}: "desktop","no","%s"\n' "$shown"; return 0; }
   fi
+  if native_toast "$app" "$shown" "$body"; then
+    printf 'open-target[1]{sent,click,title}: "desktop","no","%s"\n' "$shown"; return 0
+  fi
   printf 'open-target[1]{sent,click,title}: "none","-" "%s"\n' "$shown"
-  printf 'open-target: no desktop notifier on this seat (omarchy-notification-send, notify-send)\n' >&2
+  printf 'open-target: no desktop notifier on this seat (omarchy-notification-send, notify-send, osascript, powershell)\n' >&2
   return 1
 }
 
@@ -581,7 +635,7 @@ verb_check() {
     "$(curl -s -m 2 -o /dev/null "http://127.0.0.1:$GATE_PORT/" && echo "up on $GATE_PORT" || echo "down")" \
     "$(gimle_base >/dev/null && echo configured || echo "none (set YMIR_GIMLE_URL or <home>/config/gimle.env)")" \
     "$(command -v omarchy-notification-send >/dev/null 2>&1 && echo omarchy-notification-send \
-       || (command -v notify-send >/dev/null 2>&1 && echo notify-send || echo none))" \
+       || native_notifier_name)" \
     "$(desktop_env; command -v omarchy-notification-send >/dev/null 2>&1 && echo omarchy || click_road)"
   if notify_send_confined; then
     printf 'apparmor[1]{notify_send,means}:\n  "confined","notify-send cannot hear a click here; it comes back over D-Bus"\n'
