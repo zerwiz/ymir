@@ -590,12 +590,17 @@ def test_safe_path_follows_a_home_symlink_to_the_path_git_tracks(tmp_path):
 
 
 def test_a_path_named_through_the_symlinked_hodd_shelf_keeps_its_policy(tmp_path):
-    from ymir.homedoor.common import is_append_only, is_log, plaintext_secret_path, safe_path
+    from ymir.homedoor.common import (hold_reason, is_append_only, is_log, is_retired_runtime,
+                                      plaintext_secret_path, safe_path)
     home = tmp_path / "home"
     (home / "private-hodd" / "memory").mkdir(parents=True)
     (home / "hodd").symlink_to("private-hodd")
     assert plaintext_secret_path("private-hodd/secrets/platform.env") is True
     assert is_log("private-hodd/memory/runes_audit.md") is True
+    assert is_append_only(None, "private-hodd/memory/runes_audit.md", merge="") is True
+    assert is_retired_runtime("private-hodd/saves/assistant/x/card.md") is True
+    assert hold_reason("private-hodd/saves/assistant/x/card.md", b"") == "a retired path"
+    assert "runtime artefact" in hold_reason("private-hodd/memory/rodd/.lock", b"")
     assert safe_path(home, "hodd/memory/runes_audit.md") == "private-hodd/memory/runes_audit.md"
 
 

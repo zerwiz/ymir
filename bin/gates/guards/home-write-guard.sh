@@ -79,8 +79,12 @@ def lookup(path):
             return owner, retired
     return None
 bad = []
+def logical(path):
+    # the 2026-12-17 home reorg: private-hodd/ is tracked where the law still calls the shelf hodd/
+    return "hodd/" + path[len("private-hodd/"):] if path.startswith("private-hodd/") else path
+
 for path in staged:
-    found = lookup(path)
+    found = lookup(logical(path))
     if found is not None and found[1]:
         bad.append((path, found[0]))
 if bad:
@@ -114,8 +118,11 @@ for line in open(registry, encoding="utf-8"):
         owners.append([line.split(":", 1)[1].strip().strip('"'), ""])
     elif owners and line.startswith("    owner:"):
         owners[-1][1] = line.split(":", 1)[1].strip().strip('"')
+def logical(path):
+    return "hodd/" + path[len("private-hodd/"):] if path.startswith("private-hodd/") else path
+
 for path in staged:
-    owner = next((o for g, o in owners if fnmatch.fnmatchcase(path, g)),
+    owner = next((o for g, o in owners if fnmatch.fnmatchcase(logical(path), g)),
                  "not in the write registry — add its owner to bin/vault/home-writers.yaml")
     print(f"  {path} — owner: {owner}")
 PY
