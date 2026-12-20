@@ -421,6 +421,15 @@ def quiet_ui(spec: dict) -> dict:
     return out
 
 
+def pi_native(spec: dict) -> dict:
+    """Pi's own ``mcp.json`` has no ``openUi`` field: the adapter ignores it there and reports the
+    file at startup (its Pi translator keeps only the fields Pi defines). The adapter's own
+    ``mcp-adapter.json`` carries ``openUi``; this file never should."""
+    out = dict(spec)
+    out.pop("openUi", None)
+    return out
+
+
 def seat_pi(want: dict, check: bool, source: str) -> None:
     if not have("pi") and not os.path.exists(source):
         say("pi", "absent", "no pi on this host")
@@ -429,8 +438,9 @@ def seat_pi(want: dict, check: bool, source: str) -> None:
     for p in (os.path.join(d, "mcp-adapter.json"), os.path.join(d, "mcp.json")):
         # pi IS the source: its own specs are kept whole (an oauth block stays where the
         # operator put it); only the engram and the retired names are dropped and the
-        # record doors re-pointed.
-        seat_json_map("pi", p, "mcpServers", want, quiet_ui, check, create=True)
+        # record doors re-pointed. `openUi` belongs only in the adapter's own file.
+        fmt = quiet_ui if os.path.basename(p) == "mcp-adapter.json" else pi_native
+        seat_json_map("pi", p, "mcpServers", want, fmt, check, create=True)
 
 
 def seat_opencode(want: dict, check: bool) -> None:
