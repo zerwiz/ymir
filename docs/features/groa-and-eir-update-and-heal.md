@@ -100,6 +100,17 @@ journalctl --user -u groa-agent.service -u eir-night.service --since today
 | Eir lists a broken surface | Run `fix`; if it stays broken, the row's remedy names the door (`bin/…-ensure.sh`). |
 | A surface mends but breaks again | Something upstream owns it — `bin/agents/eir-doctor.sh` names the component; take it there. |
 
+### If the update reports a state conflict
+
+Run `bash bin/vault/state-link.sh --check --pin .` from the working tree to check both
+the tree and its configured runtime without making changes. Check the chosen home and
+any `YMIR_STATE_DIR` override. Normal startup and update create missing links.
+
+If a directory, file or link points to a different set of records, stop writers first.
+Back up both sets, verify the copies and reconcile differences before moving the conflicting
+entry aside. Keep the original until the check passes and the expected records are present.
+A link never has to be committed to Git.
+
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
@@ -110,3 +121,4 @@ journalctl --user -u groa-agent.service -u eir-night.service --since today
 - **2026-11-22** — appended: *Every night: Gróa, then Eir* (plan 350 C).
 - **2026-12-15** — plan 444: Eir's contract (`check --contract`) gives every owed surface a route; Gróa's
   exit code reports what she did. See [an-update-finishes-the-installs.md](an-update-finishes-the-installs.md).
+- **2026-12-18** — Runtime maintenance. Add the read-only check and recovery steps for conflicting state. See `bin/vault/state-link.sh`.

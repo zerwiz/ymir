@@ -428,15 +428,11 @@ fi
 case "$ROOT" in
   */.yggdrasil/*) add state "one state dir" NOTE "a worktree — the hoard link lives in the main tree" ;;
   *)
-    if [ -e "$ROOT/state" ]; then
-      if [ -L "$ROOT/state" ]; then
-        _st_target="$(readlink "$ROOT/state" 2>/dev/null || true)"
-        case "$_st_target" in
-          *ymirhome*state) add state "one state dir" PASS "tree state -> the hoard (the Phase-0 link)" ;;
-          *) add state "one state dir" FAIL "tree state -> $_st_target — not the hoard" ;;
-        esac
+    if [ -e "$ROOT/state" ] || [ -L "$ROOT/state" ]; then
+      if bash "$ROOT/bin/vault/state-link.sh" --check "$ROOT" 2>/dev/null; then
+        add state "one state dir" PASS "tree state resolves to the configured state directory"
       else
-        add state "one state dir" FAIL "tree state is a REAL directory — the Phase-0 one-state is broken; hoard it and re-link"
+        add state "one state dir" FAIL "conflicting or dangling state entry — back it up and reconcile it"
       fi
     else
       add state "one state dir" NOTE "no tree state yet — the install seats the Phase-0 link"

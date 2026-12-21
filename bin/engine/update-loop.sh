@@ -357,11 +357,11 @@ UNIT
       exit $rc
     fi
     if [ -n "$TO" ]; then
-      "$SELF_DIR/release-flip.sh" "$TO" --no-window >/dev/null 2>&1 || true
+      "$SELF_DIR/release-flip.sh" "$TO" --no-window >/dev/null || die "rollback refused"
       say "rolled back to $TO"
     else
       prev="$(ls -1 "$YMIR_RELEASES_DIR" 2>/dev/null | sort | tail -2 | head -1)"
-      [ -n "$prev" ] && "$SELF_DIR/release-flip.sh" "$prev" --no-window >/dev/null 2>&1 || true
+      [ -n "$prev" ] && "$SELF_DIR/release-flip.sh" "$prev" --no-window >/dev/null || die "rollback refused"
       say "rolled back to ${prev:-unknown}"
     fi
     exit 0
@@ -371,6 +371,11 @@ UNIT
   *)
     usage >&2; exit 2 ;;
 esac
+
+# Check before reading the hold file, even when the candidate is already current.
+if [ "$DRY" = 0 ]; then
+  bash "$SELF_DIR/../vault/state-link.sh" --pin "$ROOT" || die "conflicting update state"
+fi
 
 # run pass
 if [ -f "$HOLD" ]; then
@@ -468,7 +473,7 @@ if [ "$ROAD" = pin ]; then
   rc=$?
   if [ $rc -ne 0 ]; then
     if [ "$(running_sha 2>/dev/null || true)" != "$prev" ]; then
-      pin_rollback >"${TMPDIR:-/tmp}"/ul-rollback.log 2>&1 || true
+      pin_rollback >"${TMPDIR:-/tmp}"/ul-rollback.log 2>&1 || die "rollback refused"
       say "FLIP,FAIL,$rc — the pin had moved; rolled back to $prev through release.sh"
     else
       say "FLIP,FAIL,$rc"
@@ -502,7 +507,7 @@ if [ "$ROAD" = pin ]; then
     why="a service refused its restart: $(grep -F ',"FAIL",' "${TMPDIR:-/tmp}"/ul-flip.log | head -3 | cut -d, -f1 | tr -d ' "' | tr '\n' ' ')"
   fi
   if [ -n "$why" ]; then
-    pin_rollback >"${TMPDIR:-/tmp}"/ul-rollback.log 2>&1 || true
+    pin_rollback >"${TMPDIR:-/tmp}"/ul-rollback.log 2>&1 || die "rollback refused"
     say "WITNESS,FAIL,${why% } — rolled back to $prev through release.sh"
     exit 1
   fi
@@ -512,7 +517,7 @@ else
   rc=$?
   if [ $rc -ne 0 ]; then
     # rollback
-    "$SELF_DIR/release-flip.sh" "$prev" --no-window >/dev/null 2>&1 || true
+    "$SELF_DIR/release-flip.sh" "$prev" --no-window >/dev/null || die "rollback refused"
     say "WITNESS,FAIL,rolled back to $prev"
     exit 1
   fi

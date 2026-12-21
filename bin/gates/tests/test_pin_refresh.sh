@@ -37,8 +37,16 @@ printf 'YMIR_RUNTIME_DIR="%s"\nYMIR_RUNTIME_BRANCH="main"\n' "$W/pin" >"$YMIR_HO
 # the door is exercised from the WORKING TREE's copy of itself: copy the two doors it needs there
 mkdir -p "$W/tree/bin/engine" "$W/tree/bin/vault"
 cp "$DOOR" "$W/tree/bin/engine/pin-refresh.sh"
+cp "$ROOT/bin/vault/state-link.sh" "$W/tree/bin/vault/"
 cp "$ROOT/bin/vault/hoard-lib.sh" "$W/tree/bin/vault/hoard-lib.sh" 2>/dev/null || true
 ( cd "$W/tree" && git add -A && git commit -qm "the door arrives" )
+
+out="$("$W/tree/bin/engine/pin-refresh.sh" --check --quiet 2>&1)"; rc=$?
+[ "$rc" != 0 ] && [ ! -e "$W/pin/state" ]; check $? "check reports a missing link without creating it"
+out="$("$W/tree/bin/engine/pin-refresh.sh" --quiet 2>&1)"; rc=$?
+[ "$rc" = 0 ] && [ -L "$W/pin/state" ] && [ "$W/pin/state" -ef "$YMIR_STATE_DIR" ]; check $? "even a current pin receives the state link"
+printf 'preserve\n' > "$YMIR_STATE_DIR/runes.lock"
+ln "$YMIR_STATE_DIR/runes.lock" "$W/original-lock"
 
 # 1 · current: exit 0, says so
 out="$("$W/tree/bin/engine/pin-refresh.sh" --check --quiet 2>&1)"; rc=$?
@@ -70,6 +78,8 @@ out="$( cd "$W/pin" && YMIR_HOME="$YMIR_HOME" YMIR_STATE_DIR="$YMIR_STATE_DIR" Y
 [ "$rc" = 0 ]; check $? "--auto-tree refreshes from a tree that is not the pin (rc=$rc: $out)"
 [ "$(git -C "$W/pin" rev-parse --short HEAD)" = "$(git -C "$W/seed" rev-parse --short HEAD)" ]
 check $? "--auto-tree moved the pin to origin/main"
+[ "$W/pin/state/runes.lock" -ef "$W/original-lock" ] && [ "$(cat "$W/original-lock")" = preserve ]
+check $? "the fast-forward retains the original lock inode and bytes"
 out="$( cd "$W/pin" && YMIR_HOME="$YMIR_HOME" YMIR_STATE_DIR="$YMIR_STATE_DIR" \
         bash bin/engine/pin-refresh.sh --from-tree "$W/pin" --quiet 2>&1 )"; rc=$?
 [ "$rc" = 4 ]; check $? "naming the pin itself as the source tree is refused (rc=$rc)"
@@ -129,6 +139,14 @@ out="$("$W/tree/bin/engine/pin-refresh.sh" --quiet 2>&1)"; rc=$?
 git -C "$W/relpin" merge -q --ff-only origin/main
 out="$("$W/tree/bin/engine/pin-refresh.sh" --check --quiet 2>&1)"; rc=$?
 case "$rc:$out" in 3:*moved-in-place*) check 0 "a release carrying code it is not named for is named moved-in-place" ;; *) check 1 "moved in place: rc=$rc $out" ;; esac
+
+# A commit that claims the ignored name would overwrite the link on checkout.
+printf 'YMIR_RUNTIME_DIR="%s"\nYMIR_RUNTIME_BRANCH="main"\n' "$W/pin" >"$YMIR_HOME/config/runtime.env"
+( cd "$W/seed" && printf 'incoming\n' >state && git add -f state && git commit -qm tracked && git push -q origin HEAD:main )
+old="$(git -C "$W/pin" rev-parse HEAD)"
+out="$("$W/tree/bin/engine/pin-refresh.sh" --quiet 2>&1)"; rc=$?
+[ "$rc" != 0 ] && [[ "$out" == *"tracks state"* ]] && [ "$(git -C "$W/pin" rev-parse HEAD)" = "$old" ] && [ "$W/pin/state/runes.lock" -ef "$W/original-lock" ]
+check $? "a tracked state path cannot replace a live link during an update"
 
 printf 'pin-refresh tests: %d pass, %d fail\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

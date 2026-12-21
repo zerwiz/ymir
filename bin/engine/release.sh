@@ -24,8 +24,8 @@
 #   YMIR_RUNTIME_DIR    ~/ymir-runtime — after `adopt` a LINK to <YMIR_RELEASES>/current, so every unit, launcher and
 #                       script that names the pin keeps working unchanged
 #   YMIR_RELEASE_KEEP   3 — releases kept beside current
-# State a running Ymir writes inside its tree (.run, state, .a2a, .yggdrasil, opencode.json, …) lives ONCE in shared/
-# and is linked into each release, so a flip never loses it. Private data stays in $YMIR_HOME (RULES/04).
+# Runtime files (.run, .a2a, .yggdrasil, opencode.json, …) live in shared/. State uses hoard_state_dir
+# and is linked directly into each release. Private data stays in $YMIR_HOME (RULES/04).
 
 # card:
 #   id: release
@@ -53,7 +53,9 @@ PIN="${YMIR_RUNTIME_DIR:-$HOME/ymir-runtime}"
 KEEP="${YMIR_RELEASE_KEEP:-3}"
 LOGDIR="$BASE/logs"
 # the state a running tree writes into itself — shared across releases, never rebuilt
-SHARED_PATHS=".run state .a2a .yggdrasil .hermes.md opencode.json .pi/mcp-adapter.json apps/odrerir/public/livehall.json apps/odrerir/dist/livehall.json"
+# state is never moved, removed or seeded by link_shared.
+state_guard="$SELF/../vault/state-link.sh"
+SHARED_PATHS=".run .a2a .yggdrasil .hermes.md opencode.json .pi/mcp-adapter.json apps/odrerir/public/livehall.json apps/odrerir/dist/livehall.json"
 # the desktop apps: name · folder · how it is built · what must exist after the build
 APPS="hlidskjalf odrerir sessrumnir bilskirnir rodd"
 
@@ -84,13 +86,13 @@ link_shared() {  # <release-dir>
       # the release shipped or made one: the shared copy wins once it exists, else this one seeds it
       if [ -e "$SHARED/$p" ]; then rm -rf "$d/$p"; else mv "$d/$p" "$SHARED/$p"; fi
     fi
-    case "$p" in .run|state|.a2a|.yggdrasil) mkdir -p "$SHARED/$p" ;; esac   # the folders; the rest are files
+    case "$p" in .run|.a2a|.yggdrasil) mkdir -p "$SHARED/$p" ;; esac   # the folders; the rest are files
     [ -L "$d/$p" ] || ln -s "$SHARED/$p" "$d/$p"
   done
   # the links and the release's own stamps are the release's, not edits: git is told so, so a release's
   # `git status` stays empty and no reader mistakes them for local changes ("dirty (4)", 2026-11-20)
   if [ -d "$d/.git" ] && mkdir -p "$d/.git/info" 2>/dev/null; then
-    for p in $SHARED_PATHS .release-proved .release-adopted; do
+    for p in $SHARED_PATHS state .release-proved .release-adopted; do
       grep -qxF "/$p" "$d/.git/info/exclude" 2>/dev/null || printf '/%s\n' "$p" >> "$d/.git/info/exclude"
     done
   fi
@@ -208,8 +210,13 @@ build() {
   [ -n "$sha" ] || fail "no commit $ref in $from"
   [ "${YMIR_RELEASE_RESOLVE_ONLY:-0}" = 1 ] && { say "resolved	${sha:0:12}"; return 0; }   # the test seam: which commit would be built
   sha="${sha:0:12}"; d="$REL/$sha"
+  if [ -d "$d" ]; then
+    [ -f "$d/.release-proved" ] || fail "existing unproved release at $d — inspect it before rebuilding"
+    bash "$state_guard" "$SHARED" "$d" || fail "conflicting release state"
+  fi
   if [ -f "$d/.release-proved" ]; then say "release	$d	already built and proved"; return 0; fi
-  tmp="$REL/.building-$sha-$$"; log="$LOGDIR/build-$sha.log"; rm -rf "$tmp"
+  tmp="$(mktemp -d "$REL/.building-$sha-XXXXXXXX")" || fail "cannot stage release"
+  log="$LOGDIR/build-$sha.log"
   say "build	$sha	from $from ($ref) — log $log"
   style_title "release" "building $sha — a release is cut whole, proved, and only then flipped"
   # the build body runs under the cloth's step: one rune while it works, one line when it ends.
@@ -221,6 +228,7 @@ build() {
     git clone -q --no-checkout --local "$from" "$tmp" || exit 10
     url="$(git -C "$from" remote get-url origin 2>/dev/null)"; [ -n "$url" ] && git -C "$tmp" remote set-url origin "$url"
     git -C "$tmp" checkout -q -B main "$sha" || exit 11
+    bash "$state_guard" --ref HEAD "$tmp" "$SHARED" || exit 11
     git -C "$tmp" branch -q --set-upstream-to=origin/main main 2>/dev/null || true
     # GENERATED REGISTERS ARE BUILT HERE (plan 443): they are ignored by git and never committed by
     # a PR, so a release is the one place they are materialised for the runtime that reads them.
@@ -273,6 +281,7 @@ build() {
     fi
     # the house's git guards, as the installer seats them in a working tree (Eir judges the pin's hooks too)
     for h in "$tmp"/.githooks/*; do [ -f "$h" ] && install -m 755 "$h" "$tmp/.git/hooks/$(basename "$h")"; done
+    bash "$state_guard" --check "$tmp" "$SHARED" || exit 11
     link_shared "$tmp"
   )
   # `blog`, not `log`: style_step keeps its own local `log`, and bash scopes locals dynamically
@@ -299,7 +308,7 @@ build() {
   fi
   unset _odrerir_board
   if ! prove "$tmp"; then say "FAIL	the release did not prove — it stays unbuilt at $tmp"; return 1; fi
-  rm -rf "$d"; mv_t "$tmp" "$d"
+  mv_t "$tmp" "$d" || fail "cannot place built release at $d"
   core_venv "$d" "$log" || { say "FAIL	the core's environment did not build — see $log"; return 1; }
   now_iso > "$d/.release-proved"
   say "release	$d	built and proved"
@@ -367,6 +376,9 @@ flip() {
   set -- "${args[@]}"
   local d; d="$(resolve_sha "${1:?flip <sha>}")"
   [ -n "$d" ] && [ -f "$d/.release-proved" ] || fail "no PROVED release for $1"
+  local roots=("$d" "$SHARED")
+  if [ -d "$CUR" ]; then roots+=("$CUR"); fi
+  bash "$state_guard" "${roots[@]}" || fail "conflicting release state"
   # THE RELEASE'S KEY (plan 304 phase 4): a second flip to the release that is current AND was restarted is a no-op;
   # it used to restart every service again and overwrite `previous` with itself, which lost the rollback target.
   local key="release:${d##*/}" brk=(env "YMIR_BREAKER_DIR=${YMIR_BREAKER_DIR:-$BASE/breaker}" bash "$(dirname "${BASH_SOURCE[0]}")/../agents/breaker.sh") said
@@ -403,6 +415,9 @@ flip() {
     # a release a running process still uses (its folder, its command line) is never deleted: an app server
     # started from it would answer 404 the moment its files vanished (a second machine, 2026-11-12: Óðrerir's page)
     if in_use "$r"; then say "kept	$r	(still in use by a running process)"; continue; fi
+    if { [ -e "$r/state" ] || [ -L "$r/state" ]; } && ! bash "$state_guard" --check "$r"; then
+      say "kept	$r	(conflicting state)"; continue
+    fi
     n=$((n+1)); if [ "$n" -gt "$KEEP" ]; then rm -rf "$r" && say "pruned	$r"; fi
   done
   return 0
@@ -428,6 +443,11 @@ rollback() {
 
 # ── adopt: the old in-place pin becomes the first release, and its path becomes the link ───────────────────────
 adopt() {
+  bash "$state_guard" "$PIN" "$SHARED" || fail "conflicting state before adoption"
+  # Moving the checkout would change the meaning of a relative link.
+  if [ ! -L "$PIN" ]; then
+    case "$(readlink "$PIN/state")" in /*) ;; *) fail "use an absolute state link before moving the pin" ;; esac
+  fi
   [ -L "$PIN" ] && { say "adopt	$PIN is already a link → $(readlink "$PIN")"; return 0; }
   [ -d "$PIN/.git" ] || fail "no pin at $PIN"
   local sha d; sha="$(git -C "$PIN" rev-parse --short=12 HEAD)"; d="$REL/$sha"

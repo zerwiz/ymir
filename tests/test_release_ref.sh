@@ -4,7 +4,7 @@ set -u
 ROOT="$(CDPATH='' command cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 T="$(mktemp -d)"; export YMIR_RELEASES="$T/rel" YMIR_RELEASE_RESOLVE_ONLY=1 HOME="$T/h"; mkdir -p "$HOME"
 g() { git -c user.email=a@b -c user.name=t "$@"; }
-g init -q --bare "$T/origin.git"; g clone -q "$T/origin.git" "$T/work" 2>/dev/null
+g init -q --bare -b main "$T/origin.git"; g clone -q "$T/origin.git" "$T/work" 2>/dev/null
 ( cd "$T/work" && echo 1 >f && g add f && g commit -qm one && g branch -M main && g push -q origin main 2>/dev/null )
 g clone -q "$T/origin.git" "$T/runtime" 2>/dev/null
 ( cd "$T/work" && echo 2 >f && g commit -qam two && g push -q origin main 2>/dev/null )

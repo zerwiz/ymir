@@ -432,6 +432,11 @@ gate in `bin/gates/ci-verify.sh`) — 42 because the last three prove the lease:
 one smithy is refused with the pid that holds it, a dry run still answers while it is busy, and
 a stale lease self-heals because the pid is the truth and the file is not.
 
+### Desktop state
+
+The desktop launcher checks the configured state directory before starting a Smíðja
+window. Status, stop and root discovery remain available during state recovery.
+
 ## CHANGE LOG
 
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
@@ -462,3 +467,4 @@ smithy in this tree. **It now lives in `zerwiz/smidja`** (the factory at the roo
 `bin/desktop/smidja-*.sh`, `scripts/smidja` and the `smidja` unit's template, each finding the smithy through the
 resolver. A change to the smithy itself is made in its own repo, with its own fix note there. Fix note:
 `docs/fixes/smidja/unversioned-2026-11-19-the-smithy-leaves-for-its-own-repo.md`.
+- **2026-12-18** — Runtime maintenance. Record the shared startup check in `scripts/electron.sh`.

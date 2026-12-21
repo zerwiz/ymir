@@ -2048,6 +2048,7 @@ run_step() {  # <runner-function> <label spoken to the user>
 run_step step_panes "panes"
 run_step step_prereqs "prerequisites"
 run_step step_home "home"
+if [ "$CHECK" = 0 ]; then bash "$ROOT/bin/vault/state-link.sh" --pin "$ROOT" || exit 1; fi
 run_step step_tree "workspace tree"
 run_step step_runtime "the pinned runtime"
 run_step step_launchd "the macOS service layer"
