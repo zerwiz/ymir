@@ -356,7 +356,17 @@ fi
 # build, --check, flip on green, the desk law. Each side reports its own verdict — a red app never fails Ymir's
 # update, and an app still in Ymir's tree (the legacy road) is left to the lines above.
 if [ -x "$APPROOT/bin/apps/apps.sh" ]; then
-  if gstep apps 1800 "$APPROOT/bin/apps/apps.sh" update --all >/dev/null 2>&1; then
+  # Offline nights must not raise a false alarm (2026-12-23: "Could not resolve host: github.com" made this step
+  # fail in 0 s and page the operator). The app repos live on GitHub: wait for DNS to come back (a flaky line
+  # resolves within ~90 s), then update; if it is still unreachable, skip quietly — the next night updates the apps.
+  _apps_online=0
+  for _try in 1 2 3 4 5 6 7 8 9; do
+    if getent hosts github.com >/dev/null 2>&1; then _apps_online=1; break; fi
+    sleep 10
+  done
+  if [ "$_apps_online" != 1 ]; then
+    printf 'apps: skipped — offline (github.com could not be resolved; the apps update on the next night)\n'
+  elif gstep apps 1800 "$APPROOT/bin/apps/apps.sh" update --all >/dev/null 2>&1; then
     printf 'apps: every app in its own home is current (bin/apps/apps.sh list)\n'
   else
     printf 'apps: an app did not update — bin/apps/apps.sh update --all names which; Ymir itself is updated\n'
