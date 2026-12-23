@@ -359,11 +359,21 @@ if [ -x "$APPROOT/bin/apps/apps.sh" ]; then
   # Offline nights must not raise a false alarm (2026-12-23: "Could not resolve host: github.com" made this step
   # fail in 0 s and page the operator). The app repos live on GitHub: wait for DNS to come back (a flaky line
   # resolves within ~90 s), then update; if it is still unreachable, skip quietly — the next night updates the apps.
+  # GROA-DNS-BEGIN — portable probe: getent (Linux), dscacheutil (macOS), host, nslookup; with no resolver tool at all
+  # the update runs rather than skips. Tries and pause are overridable for the test.
+  _groa_dns_up() {
+    if command -v getent >/dev/null 2>&1; then getent hosts github.com >/dev/null 2>&1; return; fi
+    if command -v dscacheutil >/dev/null 2>&1; then dscacheutil -q host -a name github.com 2>/dev/null | grep -q ip_address; return; fi
+    if command -v host >/dev/null 2>&1; then host github.com >/dev/null 2>&1; return; fi
+    if command -v nslookup >/dev/null 2>&1; then nslookup github.com >/dev/null 2>&1; return; fi
+    return 0
+  }
   _apps_online=0
-  for _try in 1 2 3 4 5 6 7 8 9; do
-    if getent hosts github.com >/dev/null 2>&1; then _apps_online=1; break; fi
-    sleep 10
+  for _try in $(seq 1 "${YMIR_GROA_DNS_TRIES:-9}"); do
+    if _groa_dns_up; then _apps_online=1; break; fi
+    sleep "${YMIR_GROA_DNS_WAIT:-10}"
   done
+  # GROA-DNS-END
   if [ "$_apps_online" != 1 ]; then
     printf 'apps: skipped — offline (github.com could not be resolved; the apps update on the next night)\n'
   elif gstep apps 1800 "$APPROOT/bin/apps/apps.sh" update --all >/dev/null 2>&1; then
