@@ -6,3 +6,4 @@ The DNS probe used `getent`, which macOS lacks, so every Darwin seat waited 90 s
 ### Files
 - `bin/agents/groa-update.sh`
 - `bin/gates/tests/test_groa_dns_wait.sh`
+- `bin/gates/checks.d/0077-groa-dns-wait.sh` (the gate that runs the test, so `test_every_test_runs.sh` lists it)
