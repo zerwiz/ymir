@@ -326,7 +326,9 @@ words, and a turn it starts may only read: she acts after you answer. With no li
 is waiting. To write to her: `bin/voice/rodd-arm.sh tell --to rodd --from "<who>" "<line>"`, or from another machine
 `bin/fleet/arm-send.sh --to rodd <machine> "<line>"`. A worker does it with one command —
 `bin/agents/reply.sh --to-rodd "<line>"` — when it is done or blocked; an answer to a line Vár sent a worker goes
-into her room the same way on the turn end, so a worker never has to call the arm holder to relay it.
+into her room the same way on the turn end, so a worker never has to call the arm holder to relay it. The terminal
+act (`bin/agents/eindri-acclaim.sh`) does it for every finished errand — one line per terminal word, carrying the
+verdict and any pull request link — so she learns of it without reading panes (`YMIR_NOTIFY_VAR=off` turns it off).
 
 Both call **one door**, `bin/voice/rodd-arm.sh`, so a person, a script and the voice all take the
 same road.
@@ -565,3 +567,4 @@ and its two siblings of the same day.
 - **2026-12-14** — kvasir (errand rodd-is-his-voice): the voice answers to Vár, the Allfather's naming; the house's words are heard and spoken right (`bin/voice/house-names.tsv`).
 - **2026-12-15** — eindri (errand rodd-seat-wake): a line in an arm's room now wakes her; at the Allfather's word through Vár.
 - **2026-12-24** — the Allfather's word through Rödd: a worker's way back to this seat (`reply.sh --to-rodd`, and a reply to a line from her goes to her room directly through her own door).
+- **2026-12-24** — sleep-not-stop-fix worker: the terminal act now tells Vár directly when an errand finishes (one line per terminal word through `reply.sh --to-rodd`), so she learns of it without a pane read.
