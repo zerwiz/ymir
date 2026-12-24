@@ -98,7 +98,11 @@ rodd="[from the Allfather, by voice through Rödd · $ME] how goes it?"
 reset; turn r1 well "$rodd" | as w1:pB B bash "$REPLY" --turn-end >/dev/null 2>&1
 has "$(cat "$DOORS")" "room reply" && [ ! -s "$SENTLOG" ] && good "Rödd is answered into the room" || bad "room" "$(cat "$DOORS")"
 reset; turn r2 well "$rodd" | ROOM_RC=3 as w1:pB B bash "$REPLY" --turn-end >/dev/null 2>&1
-has "$(cat "$DOORS")" "arm tell" && has "$(cat "$DOORS")" "relay it there" && good "not the helm: the arm holder is asked to relay it" || bad "relay" "$(cat "$DOORS")"
+has "$(cat "$DOORS")" "arm tell --to rodd --from agent B" && has "$(cat "$DOORS")" "well" && good "not the helm: the reply goes straight into Rödd's room through her door" || bad "worker to Rödd" "$(cat "$DOORS")"
+reset; o="$(ROOM_RC=3 as w1:pB B bash "$REPLY" --to-rodd "done: the fix is pushed" 2>&1)"; rc=$?
+has "$(cat "$DOORS")" "arm tell --to rodd --from agent B" && has "$(cat "$DOORS")" "done: the fix is pushed" && [ "$rc" = 0 ] && good "--to-rodd sends a worker's line straight to Vár's seat" || bad "--to-rodd" "$rc $o $(cat "$DOORS")"
+reset; o="$(as w1:pB B bash "$REPLY" --to-rodd "" 2>&1)"; rc=$?
+[ "$rc" = 2 ] && ! has "$(cat "$DOORS")" "arm tell" && good "--to-rodd with no line is refused, nothing sent" || bad "--to-rodd empty" "$rc $o"
 reset; turn t1 ok "[from the Allfather, via Telegram · $ME] ping" | as w1:pB B bash "$REPLY" --turn-end >/dev/null 2>&1
 has "$(cat "$DOORS")" "notify --source errand" && good "Telegram is answered through the notify door" || bad "telegram" "$(cat "$DOORS")"
 reset; turn h1 ok "[from agent hermes · hermes session abc123 · $ME] ping" | as w1:pB B bash "$REPLY" --turn-end >/dev/null 2>&1

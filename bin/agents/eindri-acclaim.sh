@@ -434,6 +434,30 @@ if [ "${NEWS:-0}" = 1 ] && [ "${YMIR_REPLY_AUTO:-1}" != 0 ] && [ -x "$SCRIPT_DIR
 fi
 unset _told
 
+# 1a2. THE VÁR SEAT IS TOLD DIRECTLY (the Allfather, 2026-12-24: a worker that finishes an errand must be able to
+#      notify the Vár seat directly, so she learns of it without polling the panes). One line into her room through
+#      the one door (bin/agents/reply.sh --to-rodd) per terminal word; best-effort-but-loud, never holding back the
+#      wake below. YMIR_NOTIFY_VAR=off is the explicit off switch.
+_var_marker="$STATE/eindri-delivered/$AGENT.var-$TERMINAL"
+if [ -n "$TERMINAL" ] && [ "${YMIR_NOTIFY_VAR:-on}" != off ] && [ ! -e "$_var_marker" ] \
+   && [ -x "$SCRIPT_DIR/reply.sh" ]; then
+  _vtext="${LINE:-$detail}"
+  case "$TERMINAL" in
+    needs-decision) _vmsg="errand $AGENT asks: $_vtext" ;;
+    *)              _vmsg="errand $AGENT $TERMINAL: $_vtext" ;;
+  esac
+  _vorigin="agent $AGENT${HERDR_PANE_ID:+ · herdr pane $HERDR_PANE_ID} · $(hostname -s 2>/dev/null || uname -n)"
+  if _vout="$(YMIR_REPLY_ORIGIN="$_vorigin" bash "$SCRIPT_DIR/reply.sh" --to-rodd "$_vmsg" 2>&1)"; then
+    printf '%s\n' "$_vout"
+    mkdir -p "$STATE/eindri-delivered" 2>/dev/null && : >"$_var_marker"
+  else
+    printf 'WARNING: the Vár seat was NOT told directly: %s\nhelp: bin/agents/reply.sh --to-rodd "%s"\n' \
+      "$(printf '%s' "$_vout" | tail -n1)" "$_vmsg" >&2
+  fi
+  unset _vtext _vmsg _vout _vorigin
+fi
+unset _var_marker
+
 # 1b. The well remembers what the errand did (the Allfather, 2026-11-12: "when they are DONE
 #     they need to remember what they have done to the well"). The brief asks the worker for
 #     one episode before this act (bin/records/mimir.sh observe … --task <id>). Here a `done`
