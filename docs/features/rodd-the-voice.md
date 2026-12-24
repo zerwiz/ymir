@@ -324,7 +324,9 @@ wire cannot talk. It has that wire now, in two hands:
 (`bin/voice/rodd_wake.py`, served as `GET /wake`). A new line makes her read it and say it. The notice carries no
 words, and a turn it starts may only read: she acts after you answer. With no live session the window says a message
 is waiting. To write to her: `bin/voice/rodd-arm.sh tell --to rodd --from "<who>" "<line>"`, or from another machine
-`bin/fleet/arm-send.sh --to rodd <machine> "<line>"`.
+`bin/fleet/arm-send.sh --to rodd <machine> "<line>"`. A worker does it with one command —
+`bin/agents/reply.sh --to-rodd "<line>"` — when it is done or blocked; an answer to a line Vár sent a worker goes
+into her room the same way on the turn end, so a worker never has to call the arm holder to relay it.
 
 Both call **one door**, `bin/voice/rodd-arm.sh`, so a person, a script and the voice all take the
 same road.
@@ -562,3 +564,4 @@ and its two siblings of the same day.
 - **2026-12-14** — kvasir (errand rodd-is-his-voice): the yes-gate's limits, one yes per errand, and what `hear_from_arm` reads; from the reviews of #1204 and #1231.
 - **2026-12-14** — kvasir (errand rodd-is-his-voice): the voice answers to Vár, the Allfather's naming; the house's words are heard and spoken right (`bin/voice/house-names.tsv`).
 - **2026-12-15** — eindri (errand rodd-seat-wake): a line in an arm's room now wakes her; at the Allfather's word through Vár.
+- **2026-12-24** — the Allfather's word through Rödd: a worker's way back to this seat (`reply.sh --to-rodd`, and a reply to a line from her goes to her room directly through her own door).

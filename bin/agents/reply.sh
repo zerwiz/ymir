@@ -4,6 +4,7 @@
 #   reply.sh "<text>"                      answer the last stamped message that reached this pane
 #   reply.sh --to <stamp|pane|machine:pane> "<text>"   answer a named sender
 #   reply.sh --errand <id> "<text>"        send to whoever sent that errand (recorded by sender.sh at dispatch)
+#   reply.sh --to-rodd "<text>"            send one line straight to Vár, the Rödd voice seat (into her room; wakes her)
 #   reply.sh --ask [--errand <id>] "<q>"   file the question under eindri-questions AND send it to that sender;
 #                                          one the decisions ledger holds is answered or pointed at its id instead
 #                                          (bin/agents/decision.sh) · --new asks it all the same
@@ -19,7 +20,7 @@
 # A bare reply with no waiting message goes to the sender of this worker's errand ($YMIR_ERRAND_ID, $YMIR_SMITH or
 # the eindri/<id> branch).
 # Roads back, read from the stamp (bin/agents/msg-origin.sh): an arm holder ("arm <machine>": its wake queue) · a herdr pane (this machine: eindri-send.sh; another:
-# fleet-tell.sh machine:pane) · Rödd (rodd-room.sh, or relayed by the arm holder) · a terminal · Telegram · a Hermes
+# fleet-tell.sh machine:pane) · Rödd (her room: rodd-room.sh from the helm, else rodd-arm.sh tell --to rodd) · a terminal · Telegram · a Hermes
 # session. A script, or a person with no stamped road, has nothing to answer: it is said in words, nothing is sent.
 # A pane that cannot take the line is never silent: the arm holder of that machine gets it in the wake queue.
 # A turn the operator is in (a line of his, typed or stamped) answers HIM: the agents heard in it, steered lines and

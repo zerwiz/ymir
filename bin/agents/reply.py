@@ -309,7 +309,19 @@ def deliver(r: dict, answer: str) -> tuple[bool, str]:
                           env={"RODD_ROOM_FROM": origin, "RODD_ROOM_VIA_DOOR": "1"})
             if rc == 0:
                 return True, "Rödd's room"
-        return to_arm(r, line, "only the arm holder writes in Rödd's room — relay it there")
+            # Not the arm holder: a line FOR Rödd goes straight into her room through her own door,
+            # which wakes her window (the worker's way back to the voice seat, 2026-12-24).
+            rc, out = run(["bash", door("YMIR_REPLY_ARM", "voice/rodd-arm.sh"), "tell", "--to", "rodd",
+                           "--from", origin, body + (f" {checked}" if checked else "")])
+            if rc == 0:
+                return True, "Rödd's seat"
+            return False, f"Rödd's seat did not take it: {out}"
+        # another machine's voice seat: that machine's room, signed with the worker's own origin
+        rc, out = run(["bash", door("YMIR_REPLY_FLEET", "fleet/arm-send.sh"), "--to", "rodd", r["machine"],
+                       f"{origin}: {body}"], 120)
+        if rc == 0:
+            return True, "Rödd's seat"
+        return False, f"Rödd's seat on {r['machine']} did not take it: {out}"
     if kind == "terminal":
         if here:
             try:
@@ -668,6 +680,15 @@ def main(argv: list[str]) -> int:
     if argv[0] == "--sent-room":  # bin/voice/rodd-room.sh: the holder answered Rödd by hand
         mark_manual(road("Rödd (the voice)"))
         return 0
+    if argv[0] == "--to-rodd":  # a worker (or any agent) sends one line straight to Vár's seat
+        body = " ".join(argv[1:]).strip()
+        if not body:
+            print('reply: give the line for Vár: reply.sh --to-rodd "<text>"', file=sys.stderr)
+            return 2
+        r = {"road": "rodd", "address": "room", "machine": me(), "who": "Rödd (the voice)", "why": "", "him": True}
+        ok, why = deliver(r, body)
+        report([(r["road"], f"{r['machine']}:{r['address']}", ok, why)])
+        return 0 if ok else 1
     if argv[0] == "--owe":
         pane = os.environ.get("YMIR_REPLY_PANE")
         if pane:
