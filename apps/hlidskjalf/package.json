@@ -32,11 +32,11 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^6.2.4",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
     "electron": "43.8.9",
-    "playwright": "^1.66.0",
+    "playwright": "^1.66.1",
     "typescript": "^5.7.2",
     "vite": "^6.4.6"
   },
