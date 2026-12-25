@@ -8,7 +8,7 @@ Plan 451's code reached main in pieces (lease and routing, sessions and say door
 
 ## The fix
 
-`docs/features/rodd-voice-everywhere.md` and its line in `docs/features/README.md`. No behaviour changed.
+`docs/features/rodd-voice-everywhere.md` and its catalogue entry. No behaviour changed.
 
 ## Test
 
