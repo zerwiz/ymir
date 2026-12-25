@@ -58,7 +58,9 @@ bin/forge/utgard.sh box probe
 ```
 
 **Ask for a kernel of its own.** A container shares the host's kernel. With `/dev/kvm` and Kata or gVisor registered
-in Docker, a box or a sealed run can have its own; without them it is refused, never quietly a container:
+in Docker, a box or a sealed run can have its own; without them it is refused, never quietly a container. On a host
+with no `/dev/kvm`, Kata is refused and a registered gVisor (`runsc`) is used instead: the door says so, and the box
+records `isolation=gvisor`, never `microvm`:
 
 ```bash
 bin/forge/utgard.sh box new myrun --isolation microvm
@@ -106,6 +108,9 @@ bin/forge/utgard.sh box new myrun --isolation microvm
   verify), the isolation levels (container · microVM · gVisor · Docker Sandboxes), and what a build-host door must prove.
 - **2026-12-17 (later)** — keep the work: the delete-order law (branch → commit → push or pull → clean tree →
   delete; bundle fallback; never a global prune on a shared host; labels; named containers over `--rm`).
+- **2026-12-25** — forseti seat, errand ymir-462-frankfurt-utgard-canary (plan 462 P2, P3 and the heart guard): the APK
+  door `utgard-apk.sh`, the heavy-build guard in the PreToolUse seam, and gVisor named as the no-KVM wall. Source: plan
+  462 and its PR.
 
 ## Added 2026-11-06 — the factory inside, the budget, and the estate
 
@@ -165,7 +170,7 @@ docker network ls ; docker images ; ls /tmp
 |---|---|---|
 | container (`runc`) | shared kernel, namespaces | Docker/Podman — the default (`--isolation container`) |
 | **microVM** (`--isolation microvm`) | own kernel | `/dev/kvm` **and** Kata or gVisor registered as a Docker runtime; **refused without them**, never quietly a container |
-| **gVisor** (`runsc`) | userspace kernel, no hardware virt | only a registered `runsc` runtime — the no-KVM middle ground |
+| **gVisor** (`runsc`) | userspace kernel, no hardware virt | only a registered `runsc` runtime — the no-KVM middle ground; `--isolation microvm` on a no-KVM host gives this and names it (plan 462 P2) |
 | **Docker Sandboxes** (`sbx`, 2026) | one microVM per agent session: own kernel, private Docker daemon inside the VM, no path to the host daemon, workspace mounts, network allow/deny, credentials injected by a host-side proxy | Linux via **KVM**, or Docker-managed **cloud** sandboxes when a job outgrows the machine |
 
 **Measured on a plain rented VPS (2026-12-17):** no `/dev/kvm`, zero `vmx`/`svm` flags in `/proc/cpuinfo`, Docker with
@@ -183,6 +188,44 @@ the host from `$YMIR_HOME/hodd/data/fleet.json` and refuses unless `builds: true
 (`utgard.run=<name>`, `utgard.ttl=<ttl>`); removes the container on success (and the image with `--image-rm`); **keeps
 the container on failure** for inspection/copy-out and prints the `--rm` line; `--cleanup-check` exits 1 if anything
 of ours prints.
+
+### An Android APK on a build host (plan 462)
+
+`bin/forge/utgard-apk.sh` builds one APK in one box and brings it home:
+
+```sh
+bin/forge/utgard-apk.sh <build-host> --ssh <alias> --repo <owner/name> --ref <tag> --app <label> \
+    --prop <appUrl>=https://<app>.invalid/
+```
+
+- The host's fleet row must say `builds: true`. **One APK build at a time**: a running box labelled `utgard.kind=apk`
+  refuses a second.
+- The box is named `utgard-<run>` and labelled `utgard.run=<run>`, capped at 6 GB and 4 CPUs. Inside it: JDK 17 (the
+  `eclipse-temurin:17-jdk` image), the Android SDK downloaded into the box, an anonymous clone of the tag, and Gradle
+  with one worker and no daemon.
+- **Harvest before delete.** The APK, its sha256 and the build log are copied to `~/apk/<app>-<ref>/` here, and the
+  checksum is verified on both ends. Then the box, its temp folder and the image (only if this run pulled it) are
+  deleted by name. The cleanup proof (`--cleanup-check <run>`) must print nothing, or the run exits 4.
+- **No private value goes to a shared build host:** no signing key (the build signs with the Android debug key) and no
+  operator address. `--prop` travels over stdin into the box, never to the host's disk. On a shared host, give it a
+  neutral placeholder (`https://<app>.invalid/`). That APK proves the build; it is not the release. A release that bakes
+  in the real address is built where that address lives.
+- One ssh connection carries the whole run, retried three times when it drops. A hardened host's fail2ban counts
+  connections.
+
+### The heart does not build
+
+`bin/forge/heavy-build-guard.sh` sits in the PreToolUse seam (`bin/gates/checks/claude-pretool.sh`). A `gradlew` or
+`gradle` task, `tauri build` or `next build`, at the start of a command or under `bash -c`, `flock`, `timeout`, `npx`
+or `pnpm exec`, is:
+
+- **refused** on a machine whose fleet row says `builds: false`. The message names `utgard-apk.sh` and
+  `utgard-remote.sh`;
+- on a build host, **refused unless it runs in a lane** (`heavy-build-guard.sh run -- <cmd>` or
+  `bin/heavy-slot.sh run -- <cmd>`). `run` also refuses when less than `YMIR_BUILD_MIN_FREE_MB` (4096) is available;
+- **allowed** on a machine with no fleet row, and when the operator sets `YMIR_BUILD_GUARD=off`.
+
+A heredoc's body is data, not a command, and is not read. `gradlew --stop` and `--version` pass.
 
 ## 2026-12-17 (later) — keep the work: the delete-order law
 

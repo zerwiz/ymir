@@ -90,6 +90,17 @@ out="$("$BOX" new m1 --isolation microvm --seal none --model m --no-harness 2>&1
 [ "$rc" = 3 ] && ok "microvm with no microVM runtime is refused" || bad "microvm with no microVM runtime is refused (rc $rc)"
 has 'kata' "$out" "and the refusal names the missing runtime"
 
+# no KVM (a rented host, plan 462 P2): gVisor is the stronger wall it can give, and it is named so
+reset; rm "$TMP/kvm"; echo 'runc runsc kata-runtime' > "$STUB_DIR/runtimes"
+out="$("$BOX" new g1 --isolation microvm --seal none --model m --no-harness 2>&1)"; rc=$?
+[ "$rc" = 0 ] && ok "no KVM but runsc registered: the box starts" || bad "no KVM but runsc registered: the box starts (rc $rc)"
+has '--runtime runsc' "$(calls)" "and the runtime is gVisor, never kata"
+has 'ymir.utgard.isolation=gvisor' "$(calls)" "and the box records gvisor, not microvm"
+has 'gVisor' "$out" "and the door says the wall is gVisor"
+reset; rm "$TMP/kvm"; echo 'runc runsc kata-runtime' > "$STUB_DIR/runtimes"
+out="$(UTGARD_MICROVM_RUNTIME=kata-runtime "$BOX" new k1 --isolation microvm --seal none --model m --no-harness 2>&1)"; rc=$?
+[ "$rc" = 3 ] && ok "no KVM: kata asked by name is refused" || bad "no KVM: kata asked by name is refused (rc $rc)"
+
 reset; echo 'runc runsc kata-runtime' > "$STUB_DIR/runtimes"
 "$BOX" new m1 --isolation microvm --seal none --model m --no-harness >/dev/null 2>&1
 has '--runtime kata-runtime' "$(calls)" "kata is chosen when registered"
