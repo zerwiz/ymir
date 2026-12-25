@@ -93,17 +93,29 @@ esac
 
 safe_id() { printf '%s' "$1" | tr -c 'A-Za-z0-9_.-' '-' | tr 'A-Z' 'a-z'; }
 
-# The proof: every line empty, or the run is not clean.
+# The proof: every line empty, or the run is not clean. A failed remote call is NOT an empty proof.
 cleanup_proof() {  # <id> → prints what is left of the run on the host; nothing means clean
-    local id="$1"
-    remote "docker ps -a --filter label=utgard.run=$id --format '{{.Names}}'; docker volume ls --filter label=utgard.run=$id --format '{{.Name}}'; docker network ls --filter label=utgard.run=$id --format '{{.Name}}'; ls -d /tmp/utgard-$id 2>/dev/null; true"
+    local id="$1" out rc
+    out="$(remote "docker ps -a --filter label=utgard.run=$id --format '{{.Names}}'; docker volume ls --filter label=utgard.run=$id --format '{{.Name}}'; docker network ls --filter label=utgard.run=$id --format '{{.Name}}'; ls -d /tmp/utgard-$id 2>/dev/null || true")"
+    rc=$?
+    printf '%s' "$out"
+    return "$rc"
+}
+
+cleanup_left() {  # <context> → sets LEFT; a failed proof refuses instead of claiming clean
+    local why="$1" rc
+    LEFT="$(cleanup_proof "$ID")"; rc=$?
+    if [ "$rc" -ne 0 ]; then
+        say "utgard-apk: cleanup proof FAILED for $ID ($why): remote returned $rc — cannot prove the host is clean" >&2
+        exit 4
+    fi
 }
 
 if [ "${1:-}" = "--cleanup-check" ]; then
     ID="$(safe_id "${2:?--cleanup-check needs <run-id>}")"
-    left="$(cleanup_proof "$ID")"
-    [ -z "$left" ] && exit 0
-    say "$left"; exit 4
+    cleanup_left "cleanup-check"
+    [ -z "$LEFT" ] && exit 0
+    say "$LEFT"; exit 4
 fi
 
 REPO=""; REF=""; APP=""; OUT=""; SUBDIR="android"; TASK=":app:assembleRelease"
@@ -152,8 +164,8 @@ remote "docker image inspect $IMG >/dev/null 2>&1" && had_image=1
 [ "$had_image" = 1 ] || remote "docker pull -q $IMG >/dev/null" || die "could not pull $IMG on $HOST"
 
 cleanup() {
-    remote "docker rm -f $NAME >/dev/null 2>&1; rm -rf $TMPR; true"
-    [ "$had_image" = 1 ] || remote "docker rmi $IMG >/dev/null 2>&1; true"
+    remote "docker rm -f $NAME >/dev/null 2>&1; rm -rf $TMPR" || return 1
+    [ "$had_image" = 1 ] || remote "docker rmi $IMG >/dev/null 2>&1" || return 1
 }
 
 remote "mkdir -p $TMPR && docker run -d --name $NAME --label utgard.run=$ID --label utgard.kind=apk --label utgard.ttl=3h --label utgard.host=$HOST --memory $MEM --cpus $CPUS $IMG sleep infinity >/dev/null" \
@@ -206,8 +218,8 @@ if [ "$rc" -ne 0 ]; then
         say "  kept: $NAME on $HOST; remove with: ssh $SSH_HOST 'docker rm -f $NAME; rm -rf $TMPR'"
         exit 1
     fi
-    cleanup
-    left="$(cleanup_proof "$ID")"; [ -z "$left" ] || { say "cleanup NOT empty:"; say "$left"; exit 4; }
+    cleanup || true
+    cleanup_left "after failed build"; [ -z "$LEFT" ] || { say "cleanup NOT empty:"; say "$LEFT"; exit 4; }
     exit 1
 fi
 
@@ -220,8 +232,8 @@ near_sum="$(sha256sum "$OUT/$base" | cut -d' ' -f1)"
 printf '%s  %s\n' "$near_sum" "$base" > "$OUT/$base.sha256"
 say "utgard-apk: harvested $OUT/$base (sha256 $near_sum, verified on both ends)"
 
-cleanup
-left="$(cleanup_proof "$ID")"
-if [ -n "$left" ]; then say "utgard-apk: cleanup proof NOT empty for $ID:"; say "$left"; exit 4; fi
+cleanup || true
+cleanup_left "after build"
+if [ -n "$LEFT" ]; then say "utgard-apk: cleanup proof NOT empty for $ID:"; say "$LEFT"; exit 4; fi
 say "utgard-apk: cleanup proof for $ID is empty (container, volumes, networks, $TMPR)"
 exit 0

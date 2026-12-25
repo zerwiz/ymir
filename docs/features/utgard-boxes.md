@@ -98,21 +98,7 @@ bin/forge/utgard.sh box new myrun --isolation microvm
 - `refused: box X has no door` — it was made with `--seal none` or without a port. Make another with `--port 3000`.
 - The rail answers 401 — the vault holds no `LLAMA_SWAP_API_KEY`; `new` warned about this when it started the box.
 
-## CHANGE LOG
-
-- **2026-11-06** — Carved. The box, the door, the three seals, and the one firewall rule that is owed before a box can
-  reach the rail.
-- **2026-12-14** — plan 402: `rm` guards unpulled commits, the probe proves three more laws and exits 1 on a broken
-  one, and `--isolation microvm`.
-- **2026-12-17** — building elsewhere: the borrowed-host cycle (push → disposable container → build/test → delete →
-  verify), the isolation levels (container · microVM · gVisor · Docker Sandboxes), and what a build-host door must prove.
-- **2026-12-17 (later)** — keep the work: the delete-order law (branch → commit → push or pull → clean tree →
-  delete; bundle fallback; never a global prune on a shared host; labels; named containers over `--rm`).
-- **2026-12-25** — forseti seat, errand ymir-462-frankfurt-utgard-canary (plan 462 P2, P3 and the heart guard): the APK
-  door `utgard-apk.sh`, the heavy-build guard in the PreToolUse seam, and gVisor named as the no-KVM wall. Source: plan
-  462 and its PR.
-
-## Added 2026-11-06 — the factory inside, the budget, and the estate
+## The factory inside, the budget, and the estate
 
 Four things the first pass did not have, taken from the full transcript of the talk this feature answers:
 
@@ -130,7 +116,7 @@ Four things the first pass did not have, taken from the full transcript of the t
 
 Lanes — best of N — are their own page: [utgard-lanes.md](utgard-lanes.md).
 
-## Added 2026-11-06 (later) — the agents are in the box
+## The agents are in the box
 
 A box used to install `pi` and nothing to be: no agents, no skills, no commands. `utgard box new` now seats the harness
 with the box — the seat's own agent files, its skills and its commands, plus the project's skill shelf at
@@ -140,7 +126,7 @@ box on purpose.
 The copy travels as a tar extracted by the box's own user, so the agent owns its harness and can replace it — and it is
 never a mount, so nothing inside can write home.
 
-## 2026-12-17 — building elsewhere: a borrowed host, one run, nothing left
+## Building elsewhere: a borrowed host, one run, nothing left
 
 A box is still **one engine, one machine** — the estate is not yet spread across the fleet, and neither the phone
 (`hand`) nor the machine that holds the record (`heart`) is a build host (`builds: false`). A big build is sent to a
@@ -210,12 +196,11 @@ bin/forge/utgard-apk.sh <build-host> --ssh <alias> --repo <owner/name> --ref <ta
   operator address. `--prop` travels over stdin into the box, never to the host's disk. On a shared host, give it a
   neutral placeholder (`https://<app>.invalid/`). That APK proves the build; it is not the release. A release that bakes
   in the real address is built where that address lives.
-- One ssh connection carries the whole run, retried three times when it drops. A hardened host's fail2ban counts
-  connections.
+- Two ssh connections carry the run: one shared control-master for every other call (retried three times when it drops), and one separate connection for the stdin-fed build stream. A hardened host's fail2ban counts connections.
 
 ### The heart does not build
 
-`bin/forge/heavy-build-guard.sh` sits in the PreToolUse seam (`bin/gates/checks/claude-pretool.sh`). A `gradlew` or
+`bin/forge/heavy-build-guard.sh` sits in the PreToolUse seams: `bin/gates/checks/claude-pretool.sh`, `.pi/extensions/syn-turnend-guard.ts` and `.codex/hooks.json`. A `gradlew` or
 `gradle` task, `tauri build` or `next build`, at the start of a command or under `bash -c`, `flock`, `timeout`, `npx`
 or `pnpm exec`, is:
 
@@ -227,7 +212,7 @@ or `pnpm exec`, is:
 
 A heredoc's body is data, not a command, and is not read. `gradlew --stop` and `--version` pass.
 
-## 2026-12-17 (later) — keep the work: the delete-order law
+## Keep the work: the delete-order law
 
 A container's writable layer dies with the container; `--rm` also takes its anonymous volumes; a named volume
 outlives the container but belongs to whoever's host it is — and a box has its own vanishing point. **Work is only
@@ -256,5 +241,20 @@ docker volume rm <named-volume-of-ours>
 exactly yours and nobody else's. Prefer a **named container** for a real build: `--rm` hides the container when the
 build fails or the process exits, leaving nothing to inspect; a named one can be looked at, copied out from, and then
 removed. `docker rm -f` is a kill without a final breath — stop, copy out, then remove.
+
+## CHANGE LOG
+
+- **2026-11-06** — Carved. The box, the door, the three seals, and the one firewall rule that is owed before a box can
+  reach the rail.
+- **2026-12-14** — plan 402: `rm` guards unpulled commits, the probe proves three more laws and exits 1 on a broken
+  one, and `--isolation microvm`.
+- **2026-12-17** — building elsewhere: the borrowed-host cycle (push → disposable container → build/test → delete →
+  verify), the isolation levels (container · microVM · gVisor · Docker Sandboxes), and what a build-host door must prove.
+- **2026-12-17 (later)** — keep the work: the delete-order law (branch → commit → push or pull → clean tree →
+  delete; bundle fallback; never a global prune on a shared host; labels; named containers over `--rm`).
 - **2026-12-17 (later 2)** — the build-host door: `bin/forge/utgard-remote.sh` (run · status · rm · cleanup-check;
   keeps the container on failure, removes on success; refuses a host that is not `builds: true`).
+- **2026-12-25** — forseti seat, errand ymir-462-frankfurt-utgard-canary (plan 462 P2, P3 and the heart guard): the APK
+  door `utgard-apk.sh`, the heavy-build guard in the PreToolUse seam, and gVisor named as the no-KVM wall. Folded the
+  four dated sections after the change log into the body; corrected the ssh claim to two connections; wired the heart
+  guard into the Pi and Codex seams; cleanup proof now refuses on an unreachable host. Source: plan 462 and its PR.

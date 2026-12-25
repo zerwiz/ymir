@@ -19,6 +19,7 @@ cat >"$T/bin/ssh" <<'S'
 #!/usr/bin/env bash
 RN="${!#}"
 case " $* " in *" -O exit "*) exit 0 ;; esac
+[ "${UNREACHABLE:-0}" = 1 ] && exit 255
 printf '%s\n' "$RN" >>"$LOG"
 case "$RN" in
   *"docker ps --filter label=utgard.kind=apk"*) [ "${BUSY:-0}" = 1 ] && echo utgard-apk-other; exit 0 ;;
@@ -85,6 +86,8 @@ rc="$(LEFT=1 run builder --repo o/r --ref android-1.0.0 --app demo --out "$T/out
 [ "$rc" = 4 ] && good "a leftover in the proof exits 4" || bad "a leftover in the proof exits 4" "rc=$rc"
 rc="$(run builder --cleanup-check apk-demo-x)"
 [ "$rc" = 0 ] && [ ! -s "$T/stdout" ] && good "--cleanup-check prints nothing when clean" || bad "--cleanup-check prints nothing" "rc=$rc $(cat "$T/stdout")"
+rc="$(UNREACHABLE=1 run builder --cleanup-check apk-demo-x)"
+if [ "$rc" = 4 ] && grep -q 'cleanup proof FAILED' "$T/stdout" && ! grep -q 'proof for .* is empty' "$T/stdout"; then good "--cleanup-check refuses an unreachable host and never claims clean"; else bad "--cleanup-check refuses an unreachable host" "rc=$rc $(cat "$T/stdout")"; fi
 
 printf '\n%d ok, %d failed\n' "$ok" "$fail"
 [ "$fail" = 0 ]

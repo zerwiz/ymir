@@ -518,6 +518,12 @@ function runCdCheck(command: string): Promise<{ code: number; stderr: string }> 
   return runChecker("syn-cd-pretool-check.sh", command);
 }
 
+// Heavy-build seatbelt (bin/forge/heavy-build-guard.sh): a Gradle, Tauri or Next build is
+// refused on a machine that is not a build host, and on a build host must run in one lane.
+function runHeavyBuildCheck(command: string): Promise<{ code: number; stderr: string }> {
+  return runChecker("forge/heavy-build-guard.sh", command);
+}
+
 // Asset seatbelt (bin/gates/checks/syn-asset-pretool-check.sh): a governed path may not be
 // edited until its owning asset has been read this session. The read itself is
 // recorded through the same script, so the gate is self-contained.
@@ -653,6 +659,10 @@ export default function (pi: ExtensionAPI) {
     const cdResult = await runCdCheck(command);
     if (cdResult.code === 2) {
       return { block: true, reason: cdResult.stderr.trim() || "denied by the cd-guard PreToolUse seatbelt" };
+    }
+    const heavyResult = await runHeavyBuildCheck(command);
+    if (heavyResult.code === 2) {
+      return { block: true, reason: heavyResult.stderr.trim() || "denied by the heavy-build guard PreToolUse seatbelt" };
     }
     const result = await runPretoolCheck(command);
     if (result.code !== 2) return {};

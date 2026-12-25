@@ -80,5 +80,35 @@ payload='{"tool_name":"Bash","tool_input":{"command":"./gradlew assembleRelease"
 got="$(printf '%s' "$payload" | CLAUDE_PROJECT_DIR="$ROOT" YMIR_THIS_HOST=heart bash "$ROOT/bin/gates/checks/claude-pretool.sh" >/dev/null 2>&1; echo $?)"
 [ "$got" = 2 ] && good "claude-pretool.sh carries the guard's refusal" || bad "claude-pretool.sh carries the guard's refusal" "got $got"
 
+# the seam: Pi's tool_call extension carries the guard's refusal
+pi_out="$(BROKK_ROOT_OVERRIDE="$ROOT" BROKK_STATE_OVERRIDE="$T/pi-state" YMIR_FLEET_REGISTRY="$T/fleet.json" YMIR_MEMINFO="$T/mem.ok" YMIR_THIS_HOST=heart YMIR_BUILD_GUARD=on node --input-type=module - "$ROOT" <<'NODEEOF' 2>&1
+import { pathToFileURL } from "node:url";
+const root = process.argv[2];
+const mod = await import(pathToFileURL(`${root}/.pi/extensions/syn-turnend-guard.ts`).href);
+const handlers = {};
+mod.default({ on: (name, fn) => { handlers[name] = fn; } });
+const out = await handlers.tool_call({ type: "tool_call", toolName: "bash", input: { command: "./gradlew assembleRelease" } });
+if (!out.block || !String(out.reason || "").includes("refused")) { console.error(JSON.stringify(out)); process.exit(1); }
+NODEEOF
+)"
+[ "$?" = 0 ] && good "pi extension carries the heavy-build refusal" || bad "pi extension carries the heavy-build refusal" "$pi_out"
+
+# the seam: Codex's PreToolUse hook carries the guard's refusal
+codex_cmd="$(python3 - "$ROOT/.codex/hooks.json" <<'PYEOF'
+import json, sys
+d = json.load(open(sys.argv[1]))
+for h in d["hooks"]["PreToolUse"][0]["hooks"]:
+    if "heavy-build-guard.sh" in h.get("command", ""):
+        print(h["command"]); break
+PYEOF
+)"
+if [ -n "$codex_cmd" ]; then
+  codex_payload='{"tool_name":"Bash","tool_input":{"command":"./gradlew assembleRelease"}}'
+  got="$(cd "$ROOT" && printf '%s' "$codex_payload" | YMIR_FLEET_REGISTRY="$T/fleet.json" YMIR_MEMINFO="$T/mem.ok" YMIR_THIS_HOST=heart YMIR_BUILD_GUARD=on bash -lc "$codex_cmd" >/dev/null 2>"$T/err"; echo $?)"
+  if [ "$got" = 2 ] && grep -q 'refused' "$T/err"; then good "codex hook carries the heavy-build refusal"; else bad "codex hook carries the heavy-build refusal" "got $got $(cat "$T/err")"; fi
+else
+  bad "codex hook carries the heavy-build refusal" "no heavy-build hook in .codex/hooks.json"
+fi
+
 printf '\n%d ok, %d failed\n' "$ok" "$fail"
 [ "$fail" = 0 ]
