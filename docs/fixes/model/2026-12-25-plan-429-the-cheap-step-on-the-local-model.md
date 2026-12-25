@@ -19,3 +19,5 @@ task's answer is clamped to its labels, and a wake is never classed `voice` (P-0
 
 **Remains.** Wiring each existing caller (the wake drain, the report summariser, the canary) to call the door first
 is each caller owner's one-line change; the door and its ledger are what this adds.
+
+**Home contract.** `.agents/home-contract.yaml` gains the optional seeded row `config/cheap-steps.json` (template `cheap-steps.json.example`), so a seat's home can name its families.
