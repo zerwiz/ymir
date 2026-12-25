@@ -164,5 +164,23 @@ chmod 600 "$T/config/secretive/.env"
 out="$(preflight_named secretive)"
 want "the throwaway profile carries the app's real config secret" "ok||" "$out"
 
+# 8. a room's walls are checked before it is given work: bwrap refused -> unwalled + Needs-you verdict filed
+touch "$FAKE_BWRAP_FAIL"
+out="$(python3 "$ROOT/bin/apps/apps.py" walls --json 2>/dev/null | python3 -c 'import json,sys; r=json.load(sys.stdin)[0]; print(r["state"]+"|"+r["refusal"]+"|"+str(r["needs_you"]))')"
+want "a room that cannot be walled is unwalled and needs you" "unwalled|userns|True" "$out"
+grep -q '"state": "unwalled"' "$T/state/ymir/room-walls.json" \
+  && ok "the unwalled verdict is filed for the Needs-you page" || bad "room-walls.json missing the unwalled verdict"
+python3 "$ROOT/bin/apps/apps.py" walls >/dev/null 2>&1; [ $? = 1 ] \
+  && ok "walls exits 1 when a room cannot be walled" || bad "walls did not exit 1"
+mv "$T/apparmor.d/ymir-apps" "$T/ymir-apps.off"
+out="$(python3 "$ROOT/bin/apps/apps.py" walls --json 2>/dev/null | python3 -c 'import json,sys; r=json.load(sys.stdin)[0]; print(r["state"]+"|"+r["refusal"]+"|"+r.get("command","")[:20])')"
+want "an unwalled room with no profile names AppArmor and the command" "unwalled|AppArmor|bin/apps/apps.sh app" "$out"
+mv "$T/ymir-apps.off" "$T/apparmor.d/ymir-apps"
+rm -f "$FAKE_BWRAP_FAIL"
+out="$(python3 "$ROOT/bin/apps/apps.py" walls --json 2>/dev/null | python3 -c 'import json,sys; r=json.load(sys.stdin)[0]; print(r["state"]+"|"+r["refusal"]+"|"+str(r["needs_you"]))')"
+want "a wallable room reports walled" "walled||False" "$out"
+YMIR_BWRAP_BIN="$T/none" python3 "$ROOT/bin/apps/apps.py" walls --json 2>/dev/null | grep -q '"unwalled"' \
+  && ok "a missing bwrap is unwalled" || bad "a missing bwrap was not unwalled"
+
 printf '%s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]
