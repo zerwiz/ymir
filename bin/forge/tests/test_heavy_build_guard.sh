@@ -137,6 +137,8 @@ done
 
 got="$(printf '%s' '{"tool_input":{"command":"./gradlew assembleRelease"}}' | YMIR_THIS_HOST=heart bash "$G" hook >/dev/null 2>&1; echo $?)"
 [ "$got" = 2 ] && good "heavy-build-guard.sh hook reads the JSON payload and refuses" || bad "heavy-build-guard.sh hook reads the JSON payload and refuses" "got $got"
+got="$(printf '%s' '{"command":"./gradlew assembleRelease"}' | YMIR_THIS_HOST=heart bash "$G" hook >/dev/null 2>&1; echo $?)"
+[ "$got" = 2 ] && good "heavy-build-guard.sh hook reads a bare top-level command and refuses" || bad "heavy-build-guard.sh hook reads a bare top-level command and refuses" "got $got"
 
 printf '\n%d ok, %d failed\n' "$ok" "$fail"
 [ "$fail" = 0 ]

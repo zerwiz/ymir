@@ -199,8 +199,10 @@ except Exception:
     sys.exit(0)
 if not isinstance(d, dict):
     sys.exit(0)
-ti = d.get("tool_input") or d.get("input") or {}
-cmd = ti.get("command") if isinstance(ti, dict) else d.get("command")
+ti = d.get("tool_input") or d.get("input")
+cmd = ti.get("command") if isinstance(ti, dict) else None
+if not isinstance(cmd, str):
+    cmd = d.get("command")
 if isinstance(cmd, str):
     sys.stdout.write(cmd)' 2>/dev/null)"
     set -- check --command "$text"
