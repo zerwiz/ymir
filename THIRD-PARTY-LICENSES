@@ -110,3 +110,13 @@ carries their terms automatically.
   the upstream LICENSE and NOTICE), and corrected the Apache paragraph that still pointed at
   `apps/sessrumnir/`. Why: RULES/06 §1 forbids an `Appended <date>` body section and asks older ones
   be folded on the next touch. Source: the judge's items on PR #1029.
+
+---
+
+## WeSpeaker ResNet34 speaker network — CC-BY-4.0 weights
+
+The voice print of plan 450 (who is talking) is computed by the WeSpeaker `voxceleb_resnet34_LM` network, fetched
+at install time and never committed to this repository. The weights are licensed CC-BY-4.0
+(https://creativecommons.org/licenses/by/4.0/); the WeSpeaker code is Apache-2.0
+(https://github.com/wenet-e2e/wespeaker, Wang et al., "Wespeaker: A research and production oriented speaker
+embedding learning toolkit", ICASSP 2023). Trained on VoxCeleb.

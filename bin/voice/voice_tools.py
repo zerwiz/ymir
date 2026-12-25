@@ -1008,6 +1008,71 @@ TOOLS.append({
 })
 
 
+# ── who is talking, and the meeting (plan 450): the tools' words live in voice_identity_tools.py ─────────────
+TOOLS.extend([
+    {
+        "type": "function",
+        "name": "voice_identify",
+        "description": ("Who is speaking? Says whether the last voice heard is a person the house knows by voice, "
+                        "or an unknown one (called Speaker N). It never guesses a name from the words said."),
+        "parameters": {"type": "object", "properties": {
+            "which": {"type": "string", "description": "'last' (default), or a label/name heard in this room"}},
+            "additionalProperties": False},
+    },
+    {
+        "type": "function",
+        "name": "voice_remember_person",
+        "description": ("Learn the voice just heard as a named person, ONLY with that person's own yes. Call it first "
+                        "without confirm: it says what to ask them. Only after they say yes, call again with "
+                        "confirm=true. Also renames a known person (same person_id)."),
+        "parameters": {"type": "object", "properties": {
+            "name": {"type": "string", "description": "the person's name, as they say it"},
+            "who": {"type": "string", "description": "which anonymous speaker, e.g. 'Speaker 2' (default: the last one)"},
+            "how": {"type": "string", "description": "how they were introduced, in a few words"},
+            "person_id": {"type": "string", "description": "an existing person to add this voice to or rename"},
+            "confirm": {"type": "boolean"}},
+            "required": ["name"], "additionalProperties": False},
+    },
+    {
+        "type": "function",
+        "name": "voice_forget_person",
+        "description": ("Revoke a person's voice profile: from the next turn they are not named. The conversation is "
+                        "kept. Call first without confirm and ask; call again with confirm=true on their yes."),
+        "parameters": {"type": "object", "properties": {
+            "person": {"type": "string", "description": "the name or person id"},
+            "confirm": {"type": "boolean"}},
+            "required": ["person"], "additionalProperties": False},
+    },
+    {
+        "type": "function",
+        "name": "meeting_listen",
+        "description": "Start or stop recording the room as a meeting with speaker labels. Starting gives you the notice to say aloud.",
+        "parameters": {"type": "object", "properties": {
+            "action": {"type": "string", "description": "start (default) or stop"},
+            "title": {"type": "string"}},
+            "additionalProperties": False},
+    },
+    {
+        "type": "function",
+        "name": "meeting_transcript",
+        "description": "Who said what in the room so far, in order, with times.",
+        "parameters": {"type": "object", "properties": {"last": {"type": "integer", "description": "how many spans (default 12)"}},
+                       "additionalProperties": False},
+    },
+    {
+        "type": "function",
+        "name": "meeting_tell",
+        "description": ("A line said to you that names a person in the room: 'Vár, tell Ada …', 'answer Bram …', "
+                        "'what did Ada say?'. Pass the line as heard. It finds the person, and says whether to speak "
+                        "aloud to the room (their name first) or hold it privately. Pass your own words as `reply`."),
+        "parameters": {"type": "object", "properties": {
+            "line": {"type": "string", "description": "the sentence as it was said to you"},
+            "reply": {"type": "string", "description": "your words for that person"}},
+            "required": ["line"], "additionalProperties": False},
+    },
+])
+
+
 def _duplicate_tool_names(tools):
     seen, dupes = set(), []
     for tool in tools:
@@ -3124,6 +3189,80 @@ NEW_TOOLS["eindri_send"] = _tool_eindri_send
 NEW_TOOLS["calendar_write"] = _tool_calendar_write
 NEW_TOOLS["talk_to_arm"] = _tool_talk_to_arm
 NEW_TOOLS["hear_from_arm"] = _tool_hear_from_arm
+
+
+# ── who is talking, and the meeting (plan 450) ───────────────────────────────────────────────────────────────
+def _vit():
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import voice_identity_tools
+    return voice_identity_tools
+
+
+async def _tool_voice_identify(args):
+    return ToolResult(_vit().identify(args))
+
+
+async def _tool_voice_remember_person(args):
+    vit = _vit()
+    if not _yes(args.get("confirm")):
+        action, text = vit.remember_person_ask(args)
+        if action is None:
+            return ToolResult(text)
+        _pending_save("voice-person", **action)
+        _log("voice_person.awaiting_consent", person=action["person_id"])
+        return ToolResult("NOT LEARNED YET. " + text + " Only if they say yes, call voice_remember_person again "
+                          "with confirm=true and the same name.")
+    record, why = _pending_take("voice-person", {"person_name": str(args.get("name", "")).strip()})
+    if record is None:
+        return ToolResult(f"Do NOT learn it: nothing was asked yet — {why}")
+    _log("voice_person.consented", person=record.get("person_id"))
+    return ToolResult(vit.remember_person_do(record))
+
+
+async def _tool_voice_forget_person(args):
+    vit = _vit()
+    if not _yes(args.get("confirm")):
+        action, text = vit.forget_person_ask(args)
+        if action is None:
+            return ToolResult(text)
+        _pending_save("voice-forget", **action)
+        return ToolResult("NOT FORGOTTEN YET. " + text + " Only on their yes, call voice_forget_person again "
+                          "with confirm=true and the same person.")
+    given = {"person": str(args.get("person", "")).strip()}
+    rec = None
+    try:
+        rec = json.loads(_pending_path("voice-forget").read_text())
+    except Exception:
+        pass
+    if rec and given["person"].lower() in (rec.get("person_name", "").lower(), rec.get("person_id", "").lower()):
+        given = {"person_name": rec["person_name"]}
+    record, why = _pending_take("voice-forget", given)
+    if record is None:
+        return ToolResult(f"Do NOT forget anyone: nothing was asked yet — {why}")
+    _log("voice_person.forgotten", person=record.get("person_id"))
+    return ToolResult(vit.forget_person_do(record))
+
+
+async def _tool_meeting_listen(args):
+    return ToolResult(_vit().listen(args))
+
+
+async def _tool_meeting_transcript(args):
+    return ToolResult(_vit().transcript(args))
+
+
+async def _tool_meeting_tell(args):
+    return ToolResult(_vit().tell(args))
+
+
+NEW_TOOLS["voice_identify"] = _tool_voice_identify
+NEW_TOOLS["voice_remember_person"] = _tool_voice_remember_person
+NEW_TOOLS["voice_forget_person"] = _tool_voice_forget_person
+NEW_TOOLS["meeting_listen"] = _tool_meeting_listen
+NEW_TOOLS["meeting_transcript"] = _tool_meeting_transcript
+NEW_TOOLS["meeting_tell"] = _tool_meeting_tell
 NEW_TOOLS["cron_jobs"] = _tool_cron_jobs
 NEW_TOOLS["plans"] = _tool_plans
 NEW_TOOLS["research"] = _tool_research

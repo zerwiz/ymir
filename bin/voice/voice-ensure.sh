@@ -142,6 +142,11 @@ status() {
     "$ws" "$ps" "${p:-—}" "${v:-—}"
   printf 'vad[1]{state,file,means}:\n'
   printf '  "%s","%s","the turn boundary; fetched and checksummed, never committed"\n' "$vs" "$vp"
+  # the speaker network (plan 450) is optional: without it the house still hears, it only cannot tell voices apart
+  local sp ss="missing"; sp="$(ymir_speaker_model)"
+  ymir_speaker_verify "$sp" && ss="present"
+  printf 'speaker[1]{state,file,means}:\n'
+  printf '  "%s","%s","the voice print (who is talking); fetched and checksummed, never committed"\n' "$ss" "$sp"
   printf 'rodd[1]{face,means}:\n'
   printf '  "%s","the voice window; built by apps/rodd/setup.sh, never committed"\n' "$fs"
   [ "$ws" = "present" ] && [ "$ps" = "present" ] && [ "$fs" = "present" ] && [ "$vs" = "present" ]
@@ -199,6 +204,11 @@ install_vad() {
   return 0
 }
 
+# The speaker network (voice prints). Optional: a failure is said, and the house simply cannot name voices.
+install_speaker() {
+  ymir_speaker_fetch >/dev/null || { printf 'speaker: could not seat the speaker network — voices stay anonymous\n' >&2; return 1; }
+}
+
 install_all() {
   # whisper (STT) — one road: systems/snotra/services/ear/snotra-ensure.sh owns it.
   if [ -x "$SNOTRA_ENSURE" ] && ! whisper_status >/dev/null 2>&1; then
@@ -208,6 +218,7 @@ install_all() {
   if [ -z "$(find_piper || true)" ]; then install_piper || true; fi
   if [ -z "$(find_voice || true)" ]; then install_voice || true; fi
   install_vad || true
+  install_speaker || true
   # the face (the window): fetched at the pinned tag, built here so a fresh install and an
   # update both end with a window that opens
   ensure_face || true
