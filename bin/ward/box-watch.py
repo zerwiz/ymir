@@ -222,17 +222,55 @@ def fleet_name(address: str) -> str:
     return "a remote machine"
 
 
+def seat_for_machine(machine: str) -> str:
+    """The primary seat on a machine, from the home's seats roster; empty when unknown."""
+    try:
+        lines = open(os.path.join(home(), "hodd", "identity", "seats.yaml"), encoding="utf-8").read().splitlines()
+    except OSError:
+        return ""
+    in_seats = False
+    current = ""
+    for line in lines:
+        if line.startswith("seats:"):
+            in_seats = True
+            continue
+        if not in_seats:
+            continue
+        if line and not line.startswith(" "):
+            break
+        m = line.rstrip()
+        if m.startswith("  ") and not m.startswith("   ") and m.endswith(":"):
+            current = m.strip()[:-1].strip()
+            continue
+        if current == machine and m.lstrip().startswith("primary:"):
+            value = m.split("primary:", 1)[1].strip().strip("'\"")
+            return value
+    return ""
+
+
+def seat_for_process(pid: int) -> str:
+    """A seat name carried in the ssh session's own environment, if the caller exported one."""
+    raw = read(os.path.join(proc_root(), str(pid), "environ"))
+    for item in raw.split("\0"):
+        if item.startswith("YMIR_SEAT=") or item.startswith("YMIR_SEAT_NAME="):
+            value = item.split("=", 1)[1].strip()
+            if value:
+                return value
+    return ""
+
+
 def load_sender(before: dict, after: dict, span: float) -> str:
-    """Who sent the work that makes the load (P-0185): the busiest ssh origin and its cores, or niced builds.
+    """Who sent the work that makes the load (P-0185): the busiest ssh origin, its seat and cores, or niced builds.
 
     A line that only says `load 20` sent the helm after the machine when another seat had placed the work here over
-    ssh, past this machine's governor. It names the machine, how many cores of work were sent, and the busiest
-    program of the batch. SSH_CONNECTION carries the source address only, so a seat name cannot be recovered."""
+    ssh, past this machine's governor. It names the machine, the seat that sent it (from YMIR_SEAT on the session or
+    the primary seat in the home's seats roster), how many cores of work were sent, and the busiest program."""
     if span <= 0:
         return ""
     hz = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
     cores: dict[str, float] = {}
     top: dict[str, tuple[float, str]] = {}
+    seats: dict[str, str] = {}
     niced = 0.0
     total = 0.0
     for pid, now_p in after.items():
@@ -258,12 +296,17 @@ def load_sender(before: dict, after: dict, span: float) -> str:
             hop = parent
         if origin:
             cores[origin] = cores.get(origin, 0.0) + used
+            if not seats.get(origin):
+                seats[origin] = seat_for_process(hop)
             if used > top.get(origin, (0.0, ""))[0]:
                 top[origin] = (used, now_p["comm"])
     if cores:
         origin = max(cores, key=cores.get)
         if cores[origin] >= 1.0:
-            return (f"; {cores[origin]:.1f} cores were sent from {fleet_name(origin)} over ssh "
+            machine = fleet_name(origin)
+            seat = seats.get(origin) or (seat_for_machine(machine) if machine != "a remote machine" else "")
+            who = f"{machine} (seat {seat})" if seat else machine
+            return (f"; {cores[origin]:.1f} cores were sent from {who} over ssh "
                     f"(busiest: {top[origin][1]})")
     if total >= 1.0 and niced / total >= 0.5:
         return f"; {niced:.1f} of {total:.1f} busy cores are niced work (a build under build-nice)"

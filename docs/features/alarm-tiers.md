@@ -32,9 +32,9 @@ to the digest; an agent's own ask still wakes. The ask stays on the asks shelf (
 ## Load lines name who sent the work
 
 A load line from box-watch now says where the work came from: the fleet name of the machine that started it over
-ssh, how many cores of work were sent from that session, and the busiest program, or that most of it is niced
-build work. It never prints an address. A seat name cannot be recovered because SSH_CONNECTION carries only the
-source address, with no seat metadata; the line therefore names the machine, not a seat.
+ssh, the seat that sent it (from `YMIR_SEAT` on the session or the machine's primary seat in
+`hodd/identity/seats.yaml`), how many cores of work were sent from that session, and the busiest program, or that
+most of it is niced build work. It never prints an address.
 
 ## The digest
 

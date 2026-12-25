@@ -108,8 +108,9 @@ assert any(r["key"] == "disk-full-soon:/" for r in red), red
 PY
 
 # ── plan 430 (P-0185): a load line names the machine that sent the work, never its address ──
-mkdir -p "$TMP/home2/hodd/data"
+mkdir -p "$TMP/home2/hodd/data" "$TMP/home2/hodd/identity"
 printf '{"hosts":{"sender-box":{"lan":"192.0.2.7","tailnet":"198.51.100.3"}}}' >"$TMP/home2/hodd/data/fleet.json"
+printf 'seats:\n  sender-box:\n    primary: kvasir\n' >"$TMP/home2/hodd/identity/seats.yaml"
 python3 - "$ROOT" "$TMP" "$HZ" <<'PY' && ok "load: the sender is named by fleet name, the address is not printed, niced work is said" || bad "load sender"
 import sys, os, importlib.util
 root, tmp, hz = sys.argv[1], sys.argv[2], int(sys.argv[3])
@@ -128,7 +129,11 @@ def procs(t):
     return {p: {"pid": p, "comm": c, "ppid": pp, "start": 777, "ticks": t if p != 700 else 0}
             for p, c, pp in ((700, "bash", 1), (701, "cargo", 700), (702, "rustc", 700))}
 line = bw.load_sender(procs(0), procs(60 * hz * 9 // 10), 60)   # two processes at 0.9 core each
-assert "cores were sent from sender-box over ssh" in line and "busiest:" in line and "192.0.2.7" not in line, line
+assert "cores were sent from sender-box (seat kvasir) over ssh" in line and "busiest:" in line and "192.0.2.7" not in line, line
+# a seat exported by the ssh session itself wins over the roster default
+open(f"{P}/700/environ", "w").write("SSH_CONNECTION=192.0.2.7 22 192.0.2.1 22\0YMIR_SEAT=worker-seven\0")
+assert "sender-box (seat worker-seven)" in bw.load_sender(procs(0), procs(60 * hz * 9 // 10), 60)
+open(f"{P}/700/environ", "w").write("SSH_CONNECTION=192.0.2.7 22 192.0.2.1 22\0PATH=/bin\0")
 # an ssh address the fleet does not know is "a remote machine"
 open(f"{P}/700/environ", "w").write("SSH_CONNECTION=203.0.113.9 22 192.0.2.1 22\0")
 assert "a remote machine" in bw.load_sender(procs(0), procs(60 * hz * 9 // 10), 60)

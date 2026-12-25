@@ -13,3 +13,10 @@ The judge's PR #1315 review found four faults:
    0 failed.
 
 Source: judge review of PR #1315 at head dfb61aaf8d60, 2026-12-25.
+
+## Correction (2026-12-25)
+
+The earlier claim that a seat cannot be recovered was wrong: `load_sender` now names the
+seat from `YMIR_SEAT` on the ssh session or the machine's primary seat in the home's
+`seats.yaml`, and the tests prove it. The plan change log attribution is corrected there
+to the judge's review follow-up.

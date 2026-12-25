@@ -7,7 +7,7 @@ G="$ROOT/bin/notify/wake_gate.py"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 fail=0; pass=0
 ok()  { pass=$((pass+1)); printf '  ok   %s\n' "$1"; }
-bad() { fail=$((fail+1)); printf '  FAIL %s\n' "$1"; [ -n "${2:-}" ] && printf '        %s\n' "$2"; fail=1; }
+bad() { fail=$((fail+1)); printf '  FAIL %s\n' "$1"; [ -n "${2:-}" ] && printf '        %s\n' "$2"; }
 
 mkdir -p "$T/home/config" "$T/home/state"
 
