@@ -53,6 +53,13 @@ case "$1 $2" in
   "tab create") n=$(( $(wc -l <"$S/tabs" 2>/dev/null || echo 0) + 2 )); echo "wA:p$n" >>"$S/tabs"
                 echo "{\"result\":{\"tab\":{\"tab_id\":\"wA:t$n\"},\"root_pane\":{\"pane_id\":\"wA:p$n\"}}}" ;;
   "pane close") sed -i "/^$3\$/d" "$S/tabs" 2>/dev/null ;;
+  # the names (plan 460): a pane's label and its agent's name, each kept per pane
+  "pane rename") echo "$4" >"$S/label-$3" ;;
+  "agent rename") echo "$4" >"$S/name-$3" ;;
+  "agent list") printf '{"result":{"agents":['; sep=""
+                for f in "$S"/name-*; do [ -e "$f" ] || continue
+                  printf '%s{"pane_id":"%s","name":"%s"}' "$sep" "${f##*/name-}" "$(cat "$f")"; sep=","; done
+                printf ']}}\n' ;;
   "pane process-info")
     pane="$4"; [ "$3" = "--pane" ] || pane="$3"
     if [ "$pane" = "wA:g0" ]; then echo '{"error":{"code":"pane_not_found","message":"pane not found"}}'; exit 1; fi
@@ -187,11 +194,12 @@ t "unreadable registry: nothing written" [ ! -e "$U/ymir-arm.service" ]
 # ── 3 · seating ──────────────────────────────────────────────────────────────
 LOCK="$BROKK_MACHINE_STATE_DIR/brokk.lock"
 channel() { mkdir -p "$HOME/.pi/agent"; echo '{"profiles":{"default":{"botToken":"x","allowedUserId":1}}}' >"$HOME/.pi/agent/telegram.json"; }
-HELM_PANE="$YMIR_HOME/state/.pi-helm-pane"
+HELM_PANE="$YMIR_HOME/state/.pi-helm-pane"; ARM_PANE="$YMIR_HOME/state/.arm.pane"
+export YMIR_SEAT_FILE="$T/ymir-seat"; printf 'host=box\nprimary=forseti\n' >"$YMIR_SEAT_FILE"
 clear_seat() {
   systemctl --user stop ymir-seat-lock.service
   for f in "$T"/pids/*; do [ -e "$f" ] && kill "$(basename "$f")" 2>/dev/null; done
-  rm -rf "$T/pids"/* "$T/herdr"/* "$LOCK" "$LOCK.starttime" "$LOCK.child" "$HELM_PANE" "$HOME/.pi" "$T/deaf" "$T/has-lock-unit"
+  rm -rf "$T/pids"/* "$T/herdr"/* "$LOCK" "$LOCK.starttime" "$LOCK.child" "$HELM_PANE" "$ARM_PANE" "$HOME/.pi" "$T/deaf" "$T/has-lock-unit"
   : >"$T/calls"
 }
 # pi-launcher needs a seat tree (a worktree hides its own): the house under test is a stand-in
@@ -209,9 +217,22 @@ t "heart: the stand-in, started again, waits behind the arm" \
 has "channel connected to pid $PI" "heart: the channel is connected"
 t "heart: the lock holder is parked before pi and started again after" bash -c 'grep -nE "stop ymir-seat-lock|pane run|start --no-block ymir-seat-lock" "$0" | head -3 | tr "\n" " " | grep -q "stop ymir-seat-lock.*pane run.*start --no-block"' "$T/calls"
 t "heart: the pane runs the launcher of the house" grep -q "house/\.pi/extensions/one" "$XDG_CACHE_HOME/ymir/arm-launch.sh"
+# ONE ARM, ONE PANE, ONE NAME (plan 460): both pointers name the live pane, and the pane and its agent are arm:<seat>
+AP="$(cat "$T/herdr/pi-pane")"
+t "names: .arm.pane names the live arm pane" [ "$(cat "$ARM_PANE" 2>/dev/null)" = "$AP" ]
+t "names: .arm.pane and .pi-helm-pane name the same pane" [ "$(cat "$ARM_PANE" 2>/dev/null)" = "$(cat "$HELM_PANE" 2>/dev/null)" ]
+t "names: the arm's herdr agent is arm:forseti" [ "$(cat "$T/herdr/name-$AP" 2>/dev/null)" = "arm:forseti" ]
+t "names: the arm's pane label is the same name" [ "$(cat "$T/herdr/label-$AP" 2>/dev/null)" = "arm:forseti" ]
 OUT="$(bash "$ARM" status 2>&1)"; t "status: whole" [ $? -eq 0 ]
+has '"arm:forseti","arm:forseti","'"$AP"'","'"$AP"'","yes"' "status: the name and both pointers agree"
 : >"$T/calls"; OUT="$(bash "$ARM" ensure 2>&1)"; has "already seated" "a second run changes nothing"
 t "a second run types nothing and parks nothing" bash -c '! grep -qE "pane run|stop ymir-seat-lock" "$0"' "$T/calls"
+t "a second run renames nothing that is already named" bash -c '! grep -qE "pane rename|agent rename" "$0"' "$T/calls"
+# the measured fault: .arm.pane named w2:pB, a pane gone since a restore, while the helm pointer was right
+echo "w2:pB" >"$ARM_PANE"; rm -f "$T/herdr/name-$AP" "$T/herdr/label-$AP"
+OUT="$(bash "$ARM" ensure 2>&1)"; has "already seated" "stale pointer: the arm is still whole"
+t "stale pointer: .arm.pane is mended to the live pane" [ "$(cat "$ARM_PANE" 2>/dev/null)" = "$AP" ]
+t "stale pointer: a name lost to a restore is registered again" [ "$(cat "$T/herdr/name-$AP" 2>/dev/null)" = "arm:forseti" ]
 
 # ── 4 · the watch ────────────────────────────────────────────────────────────
 OUT="$(YMIR_ARM_CHECKS=3 bash "$ARM" run 2>&1)"; t "run: a whole arm is watched quietly" [ $? -eq 0 ]

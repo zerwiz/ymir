@@ -35,7 +35,7 @@ cat >"$T/bin/herdr" <<'S'
 case "${1:-} ${2:-}" in
   "agent --help"|"agent ") printf '  herdr agent prompt <t> <text>\n  herdr agent start --kind K --pane P\n  herdr agent wait --until S\n' ;;
   "agent get") printf '{"result":{"agent":{"agent":"claude","agent_status":"working","interactive_ready":true}}}\n' ;;
-  "agent prompt") case "$3" in w1:pS|w2:pZ) printf '%s\t%s\n' "$3" "$4" >>"$SENTLOG" ;; *) printf '%s\n' "$4" >"$BRIEFS/$3" ;; esac ;;
+  "agent prompt") case "$3" in w1:pS|w2:pZ) printf '%s\t%s\n' "$3" "$4" >>"$SENTLOG" ;; *) printf '%s\n' "$4" >"$BRIEFS/${3#eindri:}" ;; esac ;;   # an Eindri is targeted as eindri:<errand> (plan 460)
   "agent list") echo '{"result":{"agents":[{"agent":"claude","pane_id":"w1:pS","name":"boss"}]}}' ;;
   "pane list") echo '{"result":{"panes":[{"pane_id":"w1:pS"}]}}' ;;
   "pane process-info") [ "${4:-}" = w1:pS ] && [ -n "${SENDER_PID:-}" ] && printf '{"result":{"process_info":{"shell_pid":%s}}}\n' "$SENDER_PID" ;;

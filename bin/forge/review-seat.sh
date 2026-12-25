@@ -303,7 +303,7 @@ cmd_ensure() {
     mv "$clone/.pi/extensions" "$clone/.pi/extensions.seat-hidden" 2>/dev/null \
       && printf 'review-seat: the clone'"'"'s own extensions set aside (settings.json loads the primary'"'"'s)\n' >&2
   fi
-  # THIS SEAT RUNS PI (`herdr agent start reviewer --kind pi` below), so its model is judged by pi's
+  # THIS SEAT RUNS PI (`herdr agent start review:<repo> --kind pi` below), so its model is judged by pi's
   # catalogue on purpose: `--harness pi`. The forseti row may say `harness: claude` (RULES/08) —
   # that judge is seated per PR by bin/agents/eindri-review-spawn.sh, which reads the row's harness.
   # Asking here without `--harness pi` handed `pi --model` a Claude name (2026-11-21).
@@ -363,14 +363,18 @@ cmd_ensure() {
   # the keeper died with "herdr agent start failed for pane w17:p31" every five minutes — so the heart
   # had NO judge seat at all, and every open PR sat unjudged while review-watch asked a dead pane.
   # Probe the CLI, never the version string: a session that cannot answer is a session that is refused.
-  local start_err="" start_shape="legacy"
+  local start_err="" start_shape="legacy" seat_name
+  # THE SEAT'S NAME IS `review:<repo>` (plan 460): `reviewer` named no target and read like a role, so the
+  # arm's workspace showed it beside five other panes that all looked like arms (bin/seat/herdr-names.sh).
+  seat_name="$(bash "$ROOT/bin/seat/herdr-names.sh" make review "$(basename "$clone")" 2>/dev/null)"
+  [ -n "$seat_name" ] || seat_name="review:seat"
   if herdr agent start --help 2>&1 | grep -qE -- '--kind'; then start_shape="kind-pane"; fi
   if [ "$start_shape" = "kind-pane" ]; then
-    start_err="$(herdr agent start reviewer --kind pi --pane "$pane_out" -- --model "$model" \
+    start_err="$(herdr agent start "$seat_name" --kind pi --pane "$pane_out" -- --model "$model" \
         --append-system-prompt "$ROLE_FILE" --append-system-prompt "$charter" 2>&1 >/dev/null)" || {
       die "herdr agent start failed for pane $pane_out (model $model, shape $start_shape) — $(first_error_line "$start_err")"; }
   else
-    start_err="$(herdr agent start reviewer --cwd "$clone" --no-focus -- pi --model "$model" \
+    start_err="$(herdr agent start "$seat_name" --cwd "$clone" --no-focus -- pi --model "$model" \
         --append-system-prompt "$ROLE_FILE" --append-system-prompt "$charter" 2>&1 >/dev/null)" || {
       die "herdr agent start failed in $clone (model $model, shape $start_shape) — $(first_error_line "$start_err")"; }
     # 0.7.x makes its own pane; adopt it so every later check reads the seat that really exists.
@@ -379,10 +383,12 @@ cmd_ensure() {
 try: d=json.load(sys.stdin)
 except Exception: raise SystemExit(0)
 for a in (d.get("result") or {}).get("agents") or []:
-    if (a.get("name") or "")=="reviewer" and (a.get("cwd") or "")==sys.argv[1]:
-        print(a.get("pane_id") or ""); break' "$clone" 2>/dev/null || true)"
+    if (a.get("name") or "") in (sys.argv[2], "reviewer") and (a.get("cwd") or "")==sys.argv[1]:
+        print(a.get("pane_id") or ""); break' "$clone" "$seat_name" 2>/dev/null || true)"
     [ -n "$adopted" ] && pane_out="$adopted"
   fi
+  # the pane's label carries the same name as the agent (a herdr without the verb keeps the agent's)
+  herdr pane rename "$pane_out" "$seat_name" >/dev/null 2>&1 || true
   # Seating without verifying leaves an idle agent — the hard contract of the herdr skill.
   local tries=0 st=""
   while [ "$tries" -lt 20 ]; do

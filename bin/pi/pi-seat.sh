@@ -9,6 +9,7 @@
 #
 # Requires HERDR_ENV=1 (run inside a herdr pane). Splits a pane beside you,
 # starts pi with --model <provider>/<id>, and prints the pane + agent name.
+# The tab, the pane and the agent are all named eindri:<name> (bin/seat/herdr-names.sh, plan 460).
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -18,7 +19,7 @@ MODEL="${PI_LOCAL_MODEL:-}"
 NAME="pi-local"; TASK=""; WHERE="--current"; DIR="$PWD"; MAIN=0
 
 case "${1-}" in -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  -h|--help|"") sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+  -h|--help|"") sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -34,6 +35,11 @@ while [ $# -gt 0 ]; do
 done
 
 have() { command -v "$1" >/dev/null 2>&1; }
+
+# THE ONE NAME (plan 460): the tab label, the pane label and the herdr agent are all `eindri:<name>`
+# (bin/seat/herdr-names.sh); the bare name still keys the seat dir, the role file and the watch.
+. "$SCRIPT_DIR/../seat/herdr-names.sh"
+HNAME="$(herdr_name eindri "$NAME")" || exit 2
 
 # Resolve provider + model from the hoard (config/agents.yaml) when the env/flag
 # did not name them: the figure's own model first, else the default_model.
@@ -76,7 +82,7 @@ esac
 # killed supervision).
 SEAT_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/ymir/seats/$NAME"
 if [ "$WHERE" = "--tab" ]; then
-  PANE="$(herdr tab create --cwd "$DIR" --label "pi:$NAME" \
+  PANE="$(herdr tab create --cwd "$DIR" --label "$HNAME" \
     --env "BROKK_MACHINE_STATE_DIR=$SEAT_DIR" --env "BROKK_STATE_OVERRIDE=$SEAT_DIR" 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin)["result"]["root_pane"]["pane_id"])')"
 else
   PANE="$(herdr pane split --current --direction right --cwd "$DIR" \
@@ -95,21 +101,23 @@ for f in "$SCRIPT_DIR/../.agents/agents/$NAME.md" "$SCRIPT_DIR/../.agents/agents
 done
 PI_ARGS=(-- --model "$PROVIDER/$MODEL")
 [ -n "$ROLE_FILE" ] && PI_ARGS+=(--append-system-prompt "$ROLE_FILE")
-if ! herdr agent start "$NAME" --kind pi --pane "$PANE" "${PI_ARGS[@]}" >/dev/null 2>&1; then
+if ! herdr agent start "$HNAME" --kind pi --pane "$PANE" "${PI_ARGS[@]}" >/dev/null 2>&1; then
   printf 'error: could not start pi in %s\nhelp: the pane must sit at an interactive shell prompt\n' "$PANE" >&2; exit 1
 fi
+herdr_name_set "$PANE" "$HNAME" || true   # the pane's label too, not only the agent's name
 
 # 3. optional first task.
 [ -n "$TASK" ] && . "$SCRIPT_DIR/../agents/msg-origin.sh" 2>/dev/null && TASK="$(msg_stamp "$TASK")"   # the road back (plan 381)
-[ -n "$TASK" ] && herdr agent prompt "$NAME" "$TASK" >/dev/null 2>&1 || true
+[ -n "$TASK" ] && herdr agent prompt "$HNAME" "$TASK" >/dev/null 2>&1 || true
 
 # 4. arm the handoff (plan 42). A when-source beside the smith files his report
 # and wakes Brokk the moment he leaves `working`; without it a seat finishes
 # into silence.
-if [ -x "$SCRIPT_DIR/../agents/eindri-watch.sh" ]; then
+# PI_SEAT_NO_WATCH=1 skips it (tests: the watch is armed in the home's real state).
+if [ -x "$SCRIPT_DIR/../agents/eindri-watch.sh" ] && [ "${PI_SEAT_NO_WATCH:-0}" != 1 ]; then
   "$SCRIPT_DIR/../agents/eindri-watch.sh" arm "$NAME" "$DIR" >/dev/null 2>&1 \
     && printf 'pi-seat[1]{agent,armed}:\n  "%s","watch-%s"\n' "$NAME" "$NAME" >&2 \
     || printf 'pi-seat[1]{agent,armed}:\n  "%s","failed — wake Brokk by hand"\n' "$NAME" >&2
 fi
 
-printf 'pi-seat[1]{agent,pane,provider,model}:\n  "%s","%s","%s","%s"\n' "$NAME" "$PANE" "$PROVIDER" "$MODEL"
+printf 'pi-seat[1]{agent,pane,provider,model}:\n  "%s","%s","%s","%s"\n' "$HNAME" "$PANE" "$PROVIDER" "$MODEL"

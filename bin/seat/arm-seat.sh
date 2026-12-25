@@ -15,7 +15,9 @@
 # live session, take the session lock from a live holder, or kill anything.
 #
 # The arm is a pi pane in the herdr workspace labelled "arm", started by bin/seat/pi-launcher.sh. Its
-# pane is recorded as the helm's (<state>/.pi-helm-pane), which is what lets its pi take a free lock.
+# pane is recorded as the helm's (<state>/.pi-helm-pane), which is what lets its pi take a free lock,
+# and as the arm's (<state>/.arm.pane) in the same act; the pane and its herdr agent are named
+# `arm:<seat>` (bin/seat/herdr-names.sh), again on every pass and every watch check after a restore.
 # The seat-lock holder unit, where a machine has one (bin/seat/lock-hold.sh), is stopped while the arm's
 # pi takes the lock (a new pi, or a live one that stands without it) and started again afterwards: it
 # waits behind the arm and takes over if the arm ends.
@@ -34,7 +36,7 @@ set -u
 VERSION="1.0.0"
 case "${1-}" in
   -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
-  -h|--help|"") sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help|"") sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 esac
 SCRIPT_DIR="$(CDPATH='' cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(dirname "$(dirname "$SCRIPT_DIR")")"
@@ -116,10 +118,47 @@ helm_pane_file() {  # where gna-pi-watch reads the helm's pane: ${BROKK_STATE_OV
   printf '%s/.pi-helm-pane\n' "${BROKK_STATE_OVERRIDE:-$home/state}"
 }
 
-name_helm_pane() {  # <pane> — record the arm's pane as the helm's, so its pi takes a free lock
+# ONE ARM, ONE PANE, ONE NAME (plan 460, 2026-12-25). `.pi-helm-pane` named the live arm while
+# `.arm.pane` still named a pane gone since a restore: three doors (msg-origin, rodd-room, the wake
+# drain) aimed at a ghost. And the arm's pane wore its terminal title (`π - 2ca983f45b81`, which changes with
+# every release), so six panes in the `arm` workspace each looked like an arm. The seat that makes a pane the
+# arm now writes BOTH pointers, atomically, and names the pane and its agent `arm:<seat>` (bin/seat/herdr-names.sh).
+write_pointer() {  # <file> <pane> — atomic, and only when it changes
+  [ "$(head -1 "$1" 2>/dev/null)" = "$2" ] && return 0
+  mkdir -p "$(dirname "$1")" && printf '%s\n' "$2" >"$1.new" && mv -f "$1.new" "$1"
+}
+
+name_helm_pane() {  # <pane> — record the arm's pane as the helm's and the arm's, so its pi takes a free lock
   local f
   f="$(helm_pane_file)" || { say "WARNING: no home to record the arm's pane in"; return 1; }
-  mkdir -p "$(dirname "$f")" && printf '%s\n' "$1" >"$f"
+  write_pointer "$f" "$1" || return 1
+  write_pointer "$(dirname "$f")/.arm.pane" "$1"
+}
+
+arm_name() {  # the arm's herdr name on this seat (arm:<primary>), or `arm:<host>` when the seat is unnamed
+  local n
+  n="$(bash "$ROOT/bin/seat/herdr-names.sh" arm-seat 2>/dev/null)"
+  [ -n "$n" ] || n="$(bash "$ROOT/bin/seat/herdr-names.sh" make arm "${YMIR_HOST:-$(hostname -s 2>/dev/null)}" 2>/dev/null)"
+  printf '%s\n' "${n:-arm:unnamed}"
+}
+
+pane_agent_name() {  # <pane> — the name herdr's agent list holds for that pane, or nothing
+  herdr agent list 2>/dev/null | PANE="$1" python3 -c 'import json,os,sys
+for a in json.load(sys.stdin)["result"]["agents"]:
+    if a.get("pane_id")==os.environ["PANE"]: print(a.get("name") or ""); break' 2>/dev/null
+}
+
+# Re-registered on every pass and every watch check, not only at creation: a herdr or pi restore gives the
+# pane back with no name, and only the terminal title shows. Cheap when nothing changed: two reads.
+# Called ONLY while the arm's pi holds the lock: naming a pane the helm's invites its pi to take a free lock,
+# so a pane that stands beside another live holder is never named (the reuse ward in test_arm_autoboot.sh).
+keep_arm_named() {  # <pane>
+  local want
+  [ -n "$1" ] || return 0
+  want="$(arm_name)"
+  name_helm_pane "$1" >/dev/null 2>&1 || true
+  [ "$(pane_agent_name "$1")" = "$want" ] && return 0
+  bash "$ROOT/bin/seat/herdr-names.sh" set "$1" "$want" && say "the arm's pane $1 is named $want"
 }
 
 lock_file() {  # the session-lock path lock-hold.sh resolves
@@ -169,6 +208,7 @@ ensure() {
   fi
 
   if [ -n "$pid" ] && [ "$(lock_owner)" = "$pid" ] && { ! channel_configured || [ "$h" = "$pid" ]; }; then
+    keep_arm_named "$pane"
     say "already seated: pid $pid holds the lock$(channel_configured && printf ' and the channel')"; return 0
   fi
 
@@ -220,7 +260,7 @@ ensure() {
   fi
   say "pi is up (pid $pid, pane $pane); waiting for its start-up to finish"
   for _ in $(seq 36); do [ "$(lock_owner)" = "$pid" ] && break; nap 5; done
-  if [ "$(lock_owner)" = "$pid" ]; then say "the arm holds the lock"
+  if [ "$(lock_owner)" = "$pid" ]; then say "the arm holds the lock"; keep_arm_named "$pane"
   else say "WARNING: the arm did not take the lock (owner: $(lock_owner))"; fi
   restore_lock_unit
 
@@ -260,6 +300,7 @@ watch_arm() {
       continue
     fi
     gone=0
+    [ "$(lock_owner)" = "$pid" ] && keep_arm_named "$pane"
     if channel_configured; then
       h="$(holder)"
       if [ -z "$h" ]; then
@@ -294,6 +335,15 @@ status() {
   [ -n "$pid" ] && [ "$o" = "$pid" ] && { ! channel_configured || [ "$h" = "$pid" ]; } && ok=yes
   printf 'arm[1]{heart,pane,pi_pid,lock_owner,channel_holder,whole}:\n  "%s","%s","%s","%s","%s","%s"\n' \
     "$heart" "${pane:-none}" "${pid:-none}" "${o:-none}" "$channel" "$ok"
+  # the arm's name and its two pointers: one live pane, one name (plan 460). Read-only; `ensure` mends them.
+  local f hp="" ap="" nm="" agree=no
+  if f="$(helm_pane_file 2>/dev/null)"; then
+    hp="$(head -1 "$f" 2>/dev/null)"; ap="$(head -1 "$(dirname "$f")/.arm.pane" 2>/dev/null)"
+  fi
+  [ -n "$pane" ] && nm="$(pane_agent_name "$pane")"
+  [ -n "$pane" ] && [ "$hp" = "$pane" ] && [ "$ap" = "$pane" ] && [ "$nm" = "$(arm_name)" ] && agree=yes
+  printf 'arm_name[1]{want,herdr_name,helm_pane,arm_pane,agree}:\n  "%s","%s","%s","%s","%s"\n' \
+    "$(arm_name)" "${nm:-none}" "${hp:-none}" "${ap:-none}" "$agree"
   [ "$ok" = yes ]
 }
 
