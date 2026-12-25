@@ -25,6 +25,16 @@ printf 'working: busy\n' >"$T/state/old.status"; touch -d '-10 days' "$T/state/o
 W="$ROOT/bin/agents/eindri-watch.sh"
 run() { BROKK_ROOT_OVERRIDE="$T/root" YMIR_STATE_DIR="$T/state" RETIRED="$T/retired" bash "$W" "$@" 2>&1; }
 echo "test_eindri_watch_stale"
+mkdir -p "$T/bin"
+cat >"$T/bin/herdr" <<'H'
+#!/usr/bin/env bash
+if [ "${1:-}" = agent ] && [ "${2:-}" = list ]; then
+  printf '{"result":{"agents":[{"pane_id":"w9:p1","name":"eindri:probe-1","agent_status":"working"},{"pane_id":"w9:p2","name":"other","agent_status":"idle"}]}}\n'
+fi
+H
+chmod +x "$T/bin/herdr"
+out="$(PATH="$T/bin:$PATH" run arm probe-1)"
+printf '%s' "$out" | grep -q '"probe-1","working","when-probe-1"' && ok "the arm state probe parses the herdr status" || bad "arm state probe" "$out"
 out="$(run stale)"
 printf '%s' "$out" | grep -q '"when-ended","the errand ended (done)"' && printf '%s' "$out" | grep -q '"when-ended-silent","the errand ended (done)"' \
   && ok "a watcher whose errand is done is stale, its silence twin too" || bad "ended" "$out"
