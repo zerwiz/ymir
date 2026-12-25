@@ -8,6 +8,8 @@ pass=0; fail=0
 ok()  { pass=$((pass + 1)); printf '  ok   %s\n' "$1"; }
 bad() { fail=$((fail + 1)); printf '  FAIL %s\n' "$1"; [ -n "${2:-}" ] && printf '       %s\n' "$2"; return 0; }
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+# Out of any seat, so the default args below are exact even when the test runs inside a seat (plan 459, fix 4).
+export TMPDIR="$TMP" XDG_STATE_HOME="$TMP/state"; unset YMIR_PLAYWRIGHT_OUTPUT_DIR
 L="$ROOT/bin/seat/playwright-mcp-launch.sh"
 printf 'test_browser_door\n'
 
@@ -38,6 +40,18 @@ out=$(YMIR_PLAYWRIGHT_SHELL="$S" HOME="$TMP/home" YMIR_PLAYWRIGHT_PROFILE="$TMP/
 { [ "$rc" = 1 ] && case "$out" in *REFUSED*) true ;; *) false ;; esac; } && ok "the operator's own browser profile is refused" || bad "own-profile refusal" "rc=$rc $out"
 out=$(YMIR_PLAYWRIGHT_SHELL="$S" YMIR_PLAYWRIGHT_PROFILE="relative/dir" bash "$L" --print-args 2>&1); rc=$?
 [ "$rc" = 1 ] && ok "a relative profile path is refused" || bad "relative refusal" "rc=$rc $out"
+
+# launcher: the seat's own state dir is the output dir, and so an allowed root (plan 459, fix 4)
+SEATS="$TMP/state/ymir/seats"; mkdir -p "$SEATS/seat-a/tmp/claude-1000/s/1/scratchpad" "$SEATS/seat-b/tmp"
+out=$(TMPDIR="$SEATS/seat-a/tmp" YMIR_PLAYWRIGHT_SHELL="$S" bash "$L" --print-args)
+[ "$out" = "$(printf -- '--headless\n--isolated\n--output-dir\n%s' "$SEATS/seat-a")" ] \
+  && ok "in a seat, its own state dir (holding the scratchpad) is the output root" || bad "seat output dir" "$out"
+case "$out" in *seat-b*|*"--allow-unrestricted-file-access"*) bad "no sibling seat and no unrestricted access" "$out" ;;
+  *) ok "no sibling seat's dir and no unrestricted file access" ;; esac
+out=$(TMPDIR="$SEATS/../../../outside" YMIR_PLAYWRIGHT_SHELL="$S" bash "$L" --print-args)
+case "$out" in *--output-dir*) bad "a TMPDIR outside the seats adds no root" "$out" ;; *) ok "a TMPDIR outside the seats adds no root" ;; esac
+out=$(YMIR_PLAYWRIGHT_OUTPUT_DIR="$HOME" YMIR_PLAYWRIGHT_SHELL="$S" bash "$L" --print-args 2>&1); rc=$?
+[ "$rc" = 1 ] && ok "an output root as wide as \$HOME is refused" || bad "wide root refusal" "rc=$rc $out"
 
 # seat writer: raw a2abridge becomes the session wrapper; the browser door is in the set
 SRC="$TMP/adapter.json"

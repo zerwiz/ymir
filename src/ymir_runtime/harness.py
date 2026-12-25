@@ -328,6 +328,7 @@ def build_launch_command(
     runner: proc.Runner = proc.run,
     seat_cwd: str | Path | None = None,
     errand_id: str = "",
+    role: str = "",
 ) -> str:
     """The exact worker line — composed by the ONE generator, never here.
 
@@ -422,7 +423,9 @@ def build_launch_command(
         # list (any MCP tool) opened a permission dialog nobody answers. Under dontAsk it is denied
         # and the worker carries on; the deny list and every hook still apply. The profile is
         # widened by one allow per configured MCP server, written beside the brief.
-        profile = claude_worker_profile(launch_cwd)
+        # The profile is chosen by the errand's ROLE (RULES/08): a judge gets the judge profile on this road too.
+        # Until plan 459 this road passed no role, so every engine-seated judge ran the worker profile.
+        profile = claude_worker_profile(launch_cwd, role or None)
         try:
             from . import claude_seat  # type: ignore[import-not-found]
 

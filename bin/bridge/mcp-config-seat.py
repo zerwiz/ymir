@@ -77,6 +77,9 @@ REFERENCE = re.compile(r"^\s*(\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|\{env:[A-Za-z_][A-Z
 
 rows: list[tuple[str, str, str]] = []
 drift = 0
+# Servers that did not answer their health probe at this render (plan 459, fix 4): name → why. A seated name in
+# DOWN is taken out of every harness but pi, whose files are the source and keep the operator's spec whole.
+DOWN: dict[str, str] = {}
 # `--dry-run` (plan 317): print the diff of every JSON a seat would write, and write nothing.
 DRY_RUN = "--dry-run" in sys.argv
 
@@ -129,6 +132,58 @@ def is_direct_engram(name: str, spec) -> bool:
 def is_out(name: str, spec) -> bool:
     """Out of every harness: a direct engram, or a retired name."""
     return is_direct_engram(name, spec) or name in RETIRED
+
+
+# ── no dead doors in a seat (plan 459, fix 4) ─────────────────────────────────
+# Every seat listed the local Firecrawl while it was down (P-0149), so agents tried it first: 74 of 74 calls in
+# 30 days answered ECONNREFUSED. A stdio server whose env names a LOOPBACK service address (a key ending in
+# _URL) is probed with one TCP connect; one that refuses is left out of the seat and named in the rows. Only
+# loopback is probed (a remote address may be slow, not dead), and a server with no such address is never
+# probed. The record doors live on the gateway and are never dropped here. A seat rendered while a server is
+# down gets it back on the next `mcp-config.sh seat` once it answers. YMIR_MCP_HEALTH=off turns the probe off.
+LOOPBACK = {"localhost", "127.0.0.1", "::1", "[::1]"}
+
+
+def service_urls(spec) -> list[str]:
+    if not isinstance(spec, dict):
+        return []
+    env = spec.get("env") or {}
+    return [str(v) for k, v in env.items() if str(k).upper().endswith("_URL") and re.match(r"https?://", str(v))]
+
+
+def answers(url: str, timeout: float = 1.5) -> bool:
+    import socket  # noqa: PLC0415
+    from urllib.parse import urlsplit  # noqa: PLC0415
+    u = urlsplit(url)
+    host = u.hostname or ""
+    port = u.port or (443 if u.scheme == "https" else 80)
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def dead_doors(servers: dict) -> dict:
+    """name → reason for each server whose loopback service address refuses a connect."""
+    if os.environ.get("YMIR_MCP_HEALTH", "on") == "off":
+        return {}
+    from urllib.parse import urlsplit  # noqa: PLC0415
+    out = {}
+    for name, spec in servers.items():
+        if name in RECORD_DOORS:
+            continue
+        for url in service_urls(spec):
+            if (urlsplit(url).hostname or "") not in LOOPBACK:
+                continue
+            if not answers(url):
+                out[name] = f"{url} does not answer"
+                break
+    return out
+
+
+def without_down(want: dict) -> dict:
+    return {n: s for n, s in want.items() if n not in DOWN}
 
 
 def dropped_text(names: list[str], specs: dict) -> str:
@@ -367,7 +422,7 @@ def fmt_codex(name: str, spec: dict) -> str:
 # ── the seats ─────────────────────────────────────────────────────────────────
 
 def seat_json_map(harness: str, path: str, key: str, want: dict, fmt, check: bool,
-                  create: bool) -> None:
+                  create: bool, drop_down: bool = True) -> None:
     """A named merge into a JSON file's server map (pi, opencode, cursor)."""
     global drift
     if not os.path.exists(path) and not create:
@@ -381,7 +436,7 @@ def seat_json_map(harness: str, path: str, key: str, want: dict, fmt, check: boo
     doc = doc or {}
     cur = doc.get(key) if isinstance(doc.get(key), dict) else {}
     new = dict(cur)
-    stale = [n for n, s in cur.items() if is_out(n, s)]
+    stale = [n for n, s in cur.items() if is_out(n, s) or (drop_down and n in DOWN)]
     for n in stale:
         del new[n]
     for n, s in want.items():
@@ -440,7 +495,7 @@ def seat_pi(want: dict, check: bool, source: str) -> None:
         # operator put it); only the engram and the retired names are dropped and the
         # record doors re-pointed. `openUi` belongs only in the adapter's own file.
         fmt = quiet_ui if os.path.basename(p) == "mcp-adapter.json" else pi_native
-        seat_json_map("pi", p, "mcpServers", want, fmt, check, create=True)
+        seat_json_map("pi", p, "mcpServers", want, fmt, check, create=True, drop_down=False)
 
 
 def seat_opencode(want: dict, check: bool) -> None:
@@ -471,7 +526,7 @@ def seat_claude(want: dict, check: bool) -> None:
         return
     state = load_json(os.path.join(HOME, ".claude.json"), {})
     cur = state.get("mcpServers") or {}
-    stale = [n for n, s in cur.items() if is_out(n, s)]
+    stale = [n for n, s in cur.items() if is_out(n, s) or n in DOWN]
     pending = [n for n, s in want.items() if cur.get(n) != fmt_claude(s)]
     # Local (per-project) engram entries are the operator's file to mend; name them.
     local = sorted({n for p in (state.get("projects") or {}).values()
@@ -620,12 +675,16 @@ def main(argv: list[str]) -> int:
             return 2
         return 0
     check = "--check" in rest or DRY_RUN
+    if action in ("seat", "claude"):
+        DOWN.update(dead_doors(full))
+        for n, why in sorted(DOWN.items()):
+            say("health", "held", f"{n} left out of every harness but pi: {why} (raise it, then run mcp-config.sh seat)")
     if action == "claude":
         # The Claude half alone, for callers that name it (`harness-extensions-install.sh`,
         # migration `0018-the-home-pulls-first`). It is the SAME law as `seat`: the set with
         # no direct engram, seated through `claude mcp --scope user`.
         want, held = portable(full, with_ymir=True)
-        seat_claude(want, check)
+        seat_claude(without_down(want), check)
         for h, st, dt in rows:
             print(f'  "{h}","{st}","{dt}"')
         if held:
@@ -650,6 +709,7 @@ def main(argv: list[str]) -> int:
         print(f"error: unknown action {action}", file=sys.stderr)
         return 2
     want, held = portable(full, with_ymir=True)
+    want = without_down(want)
     seat_pi(full, check, source)
     seat_opencode(want, check)
     seat_claude(want, check)
