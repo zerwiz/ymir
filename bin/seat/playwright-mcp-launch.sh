@@ -18,6 +18,11 @@
 #                                 Off by default. It is the agent's own profile — never the operator's
 #                                 browser profile; the door refuses a path inside ~/.config or ~/.mozilla.
 #   YMIR_PLAYWRIGHT_HEADED=1      open a visible window (for the one sign-in a person does by hand)
+#   YMIR_PLAYWRIGHT_OUTPUT_DIR    the server's output dir, which is also one of its two allowed file roots
+#                                 (the other is the workspace). Default: the seat's OWN state dir when the
+#                                 harness runs in a seat (TMPDIR under <state>/ymir/seats/<id>/), so a
+#                                 screenshot into the seat's scratchpad is allowed (plan 459, fix 4); no
+#                                 seat, no flag. Never wider than that one seat: no sibling seat, no $HOME.
 #
 # Usage:
 #   playwright-mcp-launch.sh            exec the MCP server on stdio (what a harness calls)
@@ -81,11 +86,36 @@ fi
 HEAD_ARGS=(--headless)
 [ "${YMIR_PLAYWRIGHT_HEADED:-0}" = 1 ] && HEAD_ARGS=()
 
+# The seat's own state dir as the output dir (plan 459, fix 4). Playwright allows a file only inside its output
+# dir or the workspace; the seat's scratchpad (<state>/ymir/seats/<id>/tmp/…) was neither, and 14 of 43 screenshots
+# in 30 days were refused. The dir is derived from TMPDIR, which the seat sets to <state>/ymir/seats/<id>/tmp, and
+# it is that one seat's dir only (the council, 2026-12-25: widen to each seat's own state dir, nothing more).
+seat_output_dir() {
+  local seats="${XDG_STATE_HOME:-$HOME/.local/state}/ymir/seats" t="${TMPDIR:-}" id
+  case "$t" in "$seats"/*) ;; *) return 0 ;; esac
+  id="${t#"$seats"/}"; id="${id%%/*}"
+  case "$id" in ''|.|..) return 0 ;; esac
+  printf '%s/%s\n' "$seats" "$id"
+}
+OUT_ARGS=()
+out_dir="${YMIR_PLAYWRIGHT_OUTPUT_DIR:-$(seat_output_dir)}"
+if [ -n "$out_dir" ]; then
+  case "$out_dir" in
+    /*) ;;
+    *) printf '[playwright] REFUSED: YMIR_PLAYWRIGHT_OUTPUT_DIR must be an absolute path, not %s\n' "$out_dir" >&2; exit 1 ;;
+  esac
+  case "${out_dir%/}" in
+    "$HOME"|/|/home|/tmp) printf '[playwright] REFUSED: %s is too wide an output root — name one seat'"'"'s dir\n' "$out_dir" >&2; exit 1 ;;
+  esac
+  mkdir -p "$out_dir" 2>/dev/null || true
+  OUT_ARGS=(--output-dir "$out_dir")
+fi
+
 if [ "${1-}" = --print-args ]; then
-  printf '%s\n' "${HEAD_ARGS[@]}" "${PROFILE_ARGS[@]}"; exit 0
+  printf '%s\n' "${HEAD_ARGS[@]}" "${PROFILE_ARGS[@]}" "${OUT_ARGS[@]}"; exit 0
 fi
 
 exec npx -y "@playwright/mcp@$VERSION" \
-  "${HEAD_ARGS[@]}" "${PROFILE_ARGS[@]}" --browser chromium \
+  "${HEAD_ARGS[@]}" "${PROFILE_ARGS[@]}" "${OUT_ARGS[@]}" --browser chromium \
   --executable-path "$SHELL_BIN" \
   --viewport-size "$VIEWPORT"

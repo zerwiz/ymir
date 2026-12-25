@@ -1036,6 +1036,9 @@ if [ "$DRY" -eq 0 ] && [ "${YMIR_ENGINE:-auto}" != "off" ] && [ -x "$SCRIPT_DIR/
   fi
   if [ "$FORCE" -eq 1 ]; then engine_args+=(--force); fi
   if [ -n "$SENDER" ]; then engine_args+=(--sender "$SENDER"); fi
+  # The role travels to the engine (plan 459): without it the engine seated every judge with the WORKER profile,
+  # whose `Bash(*judge-merge.sh*)` deny refused a judge even a `grep` of the file it was judging.
+  if [ -n "${SEAT_ROLE:-}" ]; then engine_args+=(--role "$SEAT_ROLE"); fi
   engine_args+=(--compat)
   engine_rc=0
   BROKK_WT_ROOT="$WT_ROOT" "$SCRIPT_DIR/../engine/ymir-engine.sh" "${engine_args[@]}" || engine_rc=$?

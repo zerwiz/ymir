@@ -7,7 +7,10 @@ matched "gh … pr … merge". Those rules are gone; this guard reads the comman
 simple commands and judges each one's own arguments:
 
   refused   a push whose destination is main or master · `--all` · `--mirror` ·
-            `gh pr merge`, with its flags anywhere
+            `gh pr merge`, with its flags anywhere ·
+            a commit of files nobody named: `git add -A|--all|.|:/`, `git commit -a|--all`
+            (plan 459: the profile's prefix rules `Bash(git add -A:*)` and `Bash(git commit -a:*)`
+            do not match once an assignment such as `BROKK_STATE_OVERRIDE=… ` stands in front)
   allowed   everything else, the errand's own branch and its pull request included
 
 Text inside a quoted argument or a heredoc body is data. The text of `bash -c` (with or without a
@@ -53,6 +56,52 @@ _PROGRAMS = _SHELLS | frozenset({"git", "gh", "eval"})
 _GIT_VALUE_OPTIONS = frozenset({"-C", "-c", "--git-dir", "--work-tree", "--namespace"})
 _PUSH_VALUE_OPTIONS = frozenset({"-o", "--push-option", "--receive-pack", "--exec", "--repo"})
 _GH_VALUE_OPTIONS = frozenset({"-R", "--repo", "--hostname"})
+# `git commit`'s short options that take a value: in a cluster such as `-ma`, what follows is that value
+_COMMIT_VALUE_SHORT = frozenset("mFCctS")
+_UNNAMED_PATHSPECS = frozenset({".", "./", ":/", ":/.", "*", ":(top)"})
+_UNNAMED = "files nobody named — stage named files only (git add <path> …), never -A, . or commit -a"
+
+
+def _judge_add(args: list[str]) -> str:
+    after_dashes = False
+    for word in args:
+        if word == "--" and not after_dashes:
+            after_dashes = True
+            continue
+        if not after_dashes and word in ("-A", "--all", "--no-ignore-removal"):
+            return f"git add {word} would stage {_UNNAMED}"
+        if not after_dashes and word.startswith("-") and not word.startswith("--") and "A" in word[1:]:
+            return f"git add {word} would stage {_UNNAMED}"
+        if (after_dashes or not word.startswith("-")) and word in _UNNAMED_PATHSPECS:
+            return f"git add {word} would stage {_UNNAMED}"
+    return ""
+
+
+_COMMIT_VALUE_LONG = frozenset({"--message", "--file", "--author", "--date", "--template", "--reuse-message",
+                                "--reedit-message", "--fixup", "--squash", "--trailer", "--cleanup",
+                                "--pathspec-from-file"})
+
+
+def _judge_commit(args: list[str]) -> str:
+    skip = False
+    for word in args:
+        if skip:  # the value of the option before it (`-m "-a note"` is a message, not -a)
+            skip = False
+            continue
+        if word == "--":
+            return ""
+        if word == "--all":
+            return f"git commit --all would commit {_UNNAMED}"
+        if word in _COMMIT_VALUE_LONG:
+            skip = True
+        elif word.startswith("-") and not word.startswith("--"):
+            for k, ch in enumerate(word[1:], start=1):
+                if ch == "a":
+                    return f"git commit {word} would commit {_UNNAMED}"
+                if ch in _COMMIT_VALUE_SHORT:
+                    skip = k == len(word) - 1  # `-m` or `-am`: the value is the next word
+                    break
+    return ""
 
 
 def _strip_heredocs(command: str) -> str:
@@ -214,6 +263,10 @@ def _judge_program(argv: list[str], depth: int) -> str:
             i += 2 if rest[i] in _GIT_VALUE_OPTIONS else 1
         if rest[i : i + 1] == ["push"]:
             return _judge_push(rest[i + 1 :])
+        if rest[i : i + 1] == ["add"]:
+            return _judge_add(rest[i + 1 :])
+        if rest[i : i + 1] == ["commit"]:
+            return _judge_commit(rest[i + 1 :])
         return ""
     if program == "gh" or program.startswith("$"):
         words: list[str] = []

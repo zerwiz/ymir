@@ -718,7 +718,8 @@ def seat(
         )
     else:
         launch_cmd = harness.build_launch_command(
-            selection, str(prompt_path), launch_cwd=pins_root, runner=runner, seat_cwd=tree.path, errand_id=seat_id
+            selection, str(prompt_path), launch_cwd=pins_root, runner=runner, seat_cwd=tree.path, errand_id=seat_id,
+            role=errand.role,
         )
     script = _launch_script(
         roots, seat_id, tree.path, launch_cmd, lock=errand.lock, delivery=delivery,

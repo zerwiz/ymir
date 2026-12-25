@@ -428,6 +428,28 @@ WAKE_QUEUE="$SHARED_STATE/.wake-queue"
 TASK_BRIEF="$SHARED_DATA/$ID/brief.md"
 TASK_STATUS="$SHARED_STATE/$ID.status"
 
+# ── the judge writes its verdict once (plan 459, fix 3) ──────────────────────
+# The report shelf is named by the review id, which is the same for every head of a PR, so an earlier judge's
+# report (or the sweep's snapshot of it) is already there when the next judge sits. Claude Code refuses a Write
+# to a file it has not Read, so the judge's first Write was refused and it spent a turn on it: 130 refused Writes
+# to state/eindri-reports/pr-*-review.md in 30 days. The earlier report is set aside, not deleted, so the
+# verdict of the last head stays readable; the brief also tells the judge to Read a file it finds before writing it.
+# YMIR_REVIEW_KEEP_REPORT=1 keeps the old behaviour. A dry run moves nothing.
+set_aside_prior_report() {  # <report path> → prints the path it was moved to, or nothing
+  local rp="$1" dest stamp
+  [ -f "$rp" ] || return 0
+  [ "${YMIR_REVIEW_KEEP_REPORT:-0}" = 1 ] && return 0
+  [ "${DRY:-0}" -eq 1 ] && return 0
+  stamp="$(date -u -r "$rp" +%Y%m%dT%H%M%SZ 2>/dev/null || date -u +%Y%m%dT%H%M%SZ)"
+  dest="${rp%.md}.prior-$stamp.md"
+  [ -e "$dest" ] && dest="${rp%.md}.prior-$stamp-$$.md"
+  mv -f "$rp" "$dest" 2>/dev/null && printf '%s\n' "$dest"
+}
+_prior="$(set_aside_prior_report "$REPORT_PATH")"
+[ -n "$_prior" ] && printf 'review-spawn: an earlier report was set aside at %s, so the judge writes a fresh one\n' "$_prior" >&2
+unset _prior
+# ── end of the set-aside ─────────────────────────────────────────────────────
+
 # THE REQUEST IS FILED BEFORE THE JUDGE SITS (2026-12-10). "The request brief is missing" was the commonest rework
 # item of that day (#1021, #1023, #1032, #1033, #1035): each cost a round, and each time the heart then filed it by
 # hand from the PR body. When nothing was filed, the spine files the PR's own title and body as the request, says so
