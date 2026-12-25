@@ -490,15 +490,15 @@ function runGuard(): Promise<{ code: number; stderr: string }> {
 }
 
 // PreToolUse seatbelts (bin/gates/checks/syn-arm-pretool-check.sh, docs/arm-pretool-check.md;
-// bin/gates/checks/syn-cd-pretool-check.sh, docs/cd-guard.md). Both piggyback on this same
-// extension file rather than separate ones so no extra Pi -e flag is needed at
-// launch - the primary already loads this file for the turn-end guard, and
-// pi.on("tool_call", ...) can block (verified 2026-07-09 against pi 0.80.5:
+// bin/gates/checks/syn-cd-pretool-check.sh, docs/cd-guard.md; bin/forge/heavy-build-guard.sh).
+// They piggyback on this same extension file rather than separate ones so no extra Pi -e
+// flag is needed at launch - the primary already loads this file for the turn-end guard,
+// and pi.on("tool_call", ...) can block (verified 2026-07-09 against pi 0.80.5:
 // returning {block: true} prevents the bash command from running). Each owner
 // script owns its own decision and is inert outside the real primary checkout.
 function runChecker(script: string, command: string): Promise<{ code: number; stderr: string }> {
   return new Promise((resolveResult) => {
-    const child = spawn(`${root}/bin/${script}`, ["--command", command], {
+    const child = spawn(`${root}/bin/gates/checks/${script}`, ["--command", command], {
       stdio: ["ignore", "ignore", "pipe"],
     });
     let stderr = "";
@@ -516,6 +516,22 @@ function runPretoolCheck(command: string): Promise<{ code: number; stderr: strin
 
 function runCdCheck(command: string): Promise<{ code: number; stderr: string }> {
   return runChecker("syn-cd-pretool-check.sh", command);
+}
+
+// Heavy-build guard (plan 462): Gradle/Tauri/Next builds never run on a builds:false
+// machine and run only in a lane on a build host.
+function runHeavyBuildCheck(command: string): Promise<{ code: number; stderr: string }> {
+  return new Promise((resolveResult) => {
+    const child = spawn(`${root}/bin/forge/heavy-build-guard.sh`, ["--command", command], {
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    let stderr = "";
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk.toString();
+    });
+    child.on("error", () => resolveResult({ code: 0, stderr: "" }));
+    child.on("close", (code) => resolveResult({ code: code ?? 0, stderr }));
+  });
 }
 
 // Asset seatbelt (bin/gates/checks/syn-asset-pretool-check.sh): a governed path may not be
@@ -653,6 +669,10 @@ export default function (pi: ExtensionAPI) {
     const cdResult = await runCdCheck(command);
     if (cdResult.code === 2) {
       return { block: true, reason: cdResult.stderr.trim() || "denied by the cd-guard PreToolUse seatbelt" };
+    }
+    const heavyResult = await runHeavyBuildCheck(command);
+    if (heavyResult.code === 2) {
+      return { block: true, reason: heavyResult.stderr.trim() || "denied by the heavy-build PreToolUse seatbelt" };
     }
     const result = await runPretoolCheck(command);
     if (result.code !== 2) return {};

@@ -70,7 +70,14 @@ ACTION="${1:-}"; shift || true
 case "$ACTION" in
     --cleanup-check)
         say "cleanup check on $HOST (every line must be empty):"
-        out="$(remote 'docker ps -a --format "{{.Names}}" | grep -iE "^utgard-" ; docker volume ls --format "{{.Name}}" | grep -iE "^utgard-" ; docker network ls --format "{{.Name}}" | grep -iE "^utgard-" ; docker images --format "{{.Repository}}:{{.Tag}}" | grep -iE "^utgard-" ; ls /tmp 2>/dev/null | grep -iE "^utgard-" ' 2>/dev/null)"
+        out="$(remote 'rc=0
+for d in "ps -a --format {{.Names}}" "volume ls --format {{.Name}}" "network ls --format {{.Name}}" "images --format {{.Repository}}:{{.Tag}}"; do
+  o=$(docker $d) || { rc=$?; continue; }
+  printf "%s\n" "$o" | grep -iE "^utgard-" || true
+done
+ls /tmp 2>/dev/null | grep -iE "^utgard-" || true
+exit $rc' 2>/dev/null)"; prc=$?
+        if [ "$prc" -ne 0 ]; then say "  could not run the cleanup check on $HOST (remote exit $prc)"; exit "$prc"; fi
         if [ -z "$out" ]; then say "  clean"; exit 0; fi
         say "$out"; exit 1 ;;
     --status)

@@ -58,7 +58,9 @@ bin/forge/utgard.sh box probe
 ```
 
 **Ask for a kernel of its own.** A container shares the host's kernel. With `/dev/kvm` and Kata or gVisor registered
-in Docker, a box or a sealed run can have its own; without them it is refused, never quietly a container:
+in Docker, a box or a sealed run can have its own; without them it is refused, never quietly a container. On a host
+with no `/dev/kvm`, Kata is refused and a registered gVisor (`runsc`) is used instead: the door says so, and the box
+records `isolation=gvisor`, never `microvm`:
 
 ```bash
 bin/forge/utgard.sh box new myrun --isolation microvm
@@ -96,18 +98,7 @@ bin/forge/utgard.sh box new myrun --isolation microvm
 - `refused: box X has no door` — it was made with `--seal none` or without a port. Make another with `--port 3000`.
 - The rail answers 401 — the vault holds no `LLAMA_SWAP_API_KEY`; `new` warned about this when it started the box.
 
-## CHANGE LOG
-
-- **2026-11-06** — Carved. The box, the door, the three seals, and the one firewall rule that is owed before a box can
-  reach the rail.
-- **2026-12-14** — plan 402: `rm` guards unpulled commits, the probe proves three more laws and exits 1 on a broken
-  one, and `--isolation microvm`.
-- **2026-12-17** — building elsewhere: the borrowed-host cycle (push → disposable container → build/test → delete →
-  verify), the isolation levels (container · microVM · gVisor · Docker Sandboxes), and what a build-host door must prove.
-- **2026-12-17 (later)** — keep the work: the delete-order law (branch → commit → push or pull → clean tree →
-  delete; bundle fallback; never a global prune on a shared host; labels; named containers over `--rm`).
-
-## Added 2026-11-06 — the factory inside, the budget, and the estate
+## The factory inside, the budget, and the estate
 
 Four things the first pass did not have, taken from the full transcript of the talk this feature answers:
 
@@ -125,7 +116,7 @@ Four things the first pass did not have, taken from the full transcript of the t
 
 Lanes — best of N — are their own page: [utgard-lanes.md](utgard-lanes.md).
 
-## Added 2026-11-06 (later) — the agents are in the box
+## The agents are in the box
 
 A box used to install `pi` and nothing to be: no agents, no skills, no commands. `utgard box new` now seats the harness
 with the box — the seat's own agent files, its skills and its commands, plus the project's skill shelf at
@@ -135,7 +126,7 @@ box on purpose.
 The copy travels as a tar extracted by the box's own user, so the agent owns its harness and can replace it — and it is
 never a mount, so nothing inside can write home.
 
-## 2026-12-17 — building elsewhere: a borrowed host, one run, nothing left
+## Building elsewhere: a borrowed host, one run, nothing left
 
 A box is still **one engine, one machine** — the estate is not yet spread across the fleet, and neither the phone
 (`hand`) nor the machine that holds the record (`heart`) is a build host (`builds: false`). A big build is sent to a
@@ -165,7 +156,7 @@ docker network ls ; docker images ; ls /tmp
 |---|---|---|
 | container (`runc`) | shared kernel, namespaces | Docker/Podman — the default (`--isolation container`) |
 | **microVM** (`--isolation microvm`) | own kernel | `/dev/kvm` **and** Kata or gVisor registered as a Docker runtime; **refused without them**, never quietly a container |
-| **gVisor** (`runsc`) | userspace kernel, no hardware virt | only a registered `runsc` runtime — the no-KVM middle ground |
+| **gVisor** (`runsc`) | userspace kernel, no hardware virt | only a registered `runsc` runtime — the no-KVM middle ground; `--isolation microvm` on a no-KVM host gives this and names it (plan 462 P2) |
 | **Docker Sandboxes** (`sbx`, 2026) | one microVM per agent session: own kernel, private Docker daemon inside the VM, no path to the host daemon, workspace mounts, network allow/deny, credentials injected by a host-side proxy | Linux via **KVM**, or Docker-managed **cloud** sandboxes when a job outgrows the machine |
 
 **Measured on a plain rented VPS (2026-12-17):** no `/dev/kvm`, zero `vmx`/`svm` flags in `/proc/cpuinfo`, Docker with
@@ -184,7 +175,48 @@ the host from `$YMIR_HOME/hodd/data/fleet.json` and refuses unless `builds: true
 the container on failure** for inspection/copy-out and prints the `--rm` line; `--cleanup-check` exits 1 if anything
 of ours prints.
 
-## 2026-12-17 (later) — keep the work: the delete-order law
+## An Android APK on a build host
+
+`bin/forge/utgard-apk.sh` builds one APK in one box and brings it home:
+
+```sh
+bin/forge/utgard-apk.sh <build-host> --ssh <alias> --repo <owner/name> --ref <tag> --app <label> \
+    --prop <appUrl>=https://<app>.invalid/
+```
+
+- The host's fleet row must say `builds: true`. **One APK build at a time**: a running box labelled `utgard.kind=apk`
+  refuses a second.
+- The box is named `utgard-<run>` and labelled `utgard.run=<run>`, capped at 6 GB and 4 CPUs. Inside it: JDK 17 (the
+  `eclipse-temurin:17-jdk` image), the Android SDK downloaded into the box, an anonymous clone of the tag, and Gradle
+  with one worker and no daemon.
+- **Harvest before delete.** The APK, its sha256 and the build log are copied to `~/apk/<app>-<ref>/` here, and the
+  checksum is verified on both ends. Then the box, its temp folder and the image (only if this run pulled it) are
+  deleted by name. The cleanup proof (`--cleanup-check <run>`) must print nothing, or the run exits 4.
+- **No private value goes to a shared build host:** no signing key (the build signs with the Android debug key) and no
+  operator address. `--prop` travels over stdin into the box, never to the host's disk. On a shared host, give it a
+  neutral placeholder (`https://<app>.invalid/`). That APK proves the build; it is not the release. A release that bakes
+  in the real address is built where that address lives.
+- Two ssh connections carry the run: one shared master (`ControlMaster` socket) for the status, copy-out and
+  cleanup calls — retried up to three times when it drops — and one separate connection for the build stream, so a
+  stdin-fed session cannot hang the master. A hardened host's fail2ban counts connections.
+
+## The heart does not build
+
+`bin/forge/heavy-build-guard.sh` sits in every PreToolUse seam: Claude (`bin/gates/checks/claude-pretool.sh` and the
+worker/judge profiles under `.agents/harnesses/`), Pi (`.pi/extensions/syn-turnend-guard.ts`), Codex
+(`.codex/hooks.json`), OpenCode (`.agents/harness/opencode/plugins/syn-pretool-check.js`) and Cursor
+(`.cursor/hooks.json`). A `gradlew` or `gradle` task, `tauri build` or `next build`, at the start of a command or under
+`bash -c`, `flock`, `timeout`, `npx` or `pnpm exec`, is:
+
+- **refused** on a machine whose fleet row says `builds: false`. The message names `utgard-apk.sh` and
+  `utgard-remote.sh`;
+- on a build host, **refused unless it runs in a lane** (`heavy-build-guard.sh run -- <cmd>` or
+  `bin/heavy-slot.sh run -- <cmd>`). `run` also refuses when less than `YMIR_BUILD_MIN_FREE_MB` (4096) is available;
+- **allowed** on a machine with no fleet row, and when the operator sets `YMIR_BUILD_GUARD=off`.
+
+A heredoc's body is data, not a command, and is not read. `gradlew --stop` and `--version` pass.
+
+## Keep the work: the delete-order law
 
 A container's writable layer dies with the container; `--rm` also takes its anonymous volumes; a named volume
 outlives the container but belongs to whoever's host it is — and a box has its own vanishing point. **Work is only
@@ -213,5 +245,23 @@ docker volume rm <named-volume-of-ours>
 exactly yours and nobody else's. Prefer a **named container** for a real build: `--rm` hides the container when the
 build fails or the process exits, leaving nothing to inspect; a named one can be looked at, copied out from, and then
 removed. `docker rm -f` is a kill without a final breath — stop, copy out, then remove.
+
+## CHANGE LOG
+
+- **2026-11-06** — Carved. The box, the door, the three seals, and the one firewall rule that is owed before a box can
+  reach the rail.
+- **2026-12-14** — plan 402: `rm` guards unpulled commits, the probe proves three more laws and exits 1 on a broken
+  one, and `--isolation microvm`.
+- **2026-12-17** — building elsewhere: the borrowed-host cycle (push → disposable container → build/test → delete →
+  verify), the isolation levels (container · microVM · gVisor · Docker Sandboxes), and what a build-host door must prove.
+- **2026-12-17 (later)** — keep the work: the delete-order law (branch → commit → push or pull → clean tree →
+  delete; bundle fallback; never a global prune on a shared host; labels; named containers over `--rm`).
 - **2026-12-17 (later 2)** — the build-host door: `bin/forge/utgard-remote.sh` (run · status · rm · cleanup-check;
   keeps the container on failure, removes on success; refuses a host that is not `builds: true`).
+- **2026-12-25** — forseti seat, errand ymir-462-frankfurt-utgard-canary (plan 462 P2, P3 and the heart guard): the APK
+  door `utgard-apk.sh`, the heavy-build guard in the PreToolUse seam, and gVisor named as the no-KVM wall. Source: plan
+  462 and its PR.
+- **2026-12-25 (rework)** — forseti seat, errand rework-1319-59f4bd9: folded the four dated sections that sat after
+  this log into the body (RULES/06), moved the stray 2026-12-17 (later 2) entry into the log, corrected the ssh claim
+  to two connections (shared master plus the build stream), and named every PreToolUse seam that carries the
+  heavy-build guard. Source: judge rework items on PR #1319.

@@ -45,14 +45,16 @@ export default Plugin.define({
     if (!root) return;
 
     // One seatbelt per invariant family; the first denial blocks the command.
-    // The scripts live under bin/gates/checks — a `bin/<name>` path silently matched
-    // nothing and let every command through (found 2026-11-04 while porting to V2).
-    // `syn-cd-pretool-check.sh` is owned by its own plugin, so it is not listed here.
+    // The scripts live under bin/gates/checks, except the heavy-build guard under bin/forge —
+    // a `bin/<name>` path silently matched nothing and let every command through (found
+    // 2026-11-04 while porting to V2). `syn-cd-pretool-check.sh` is owned by its own plugin,
+    // so it is not listed here.
     const checks = [
-      ["syn-arm-pretool-check.sh", "the watcher-arm PreToolUse seatbelt"],
-      ["syn-guard-pretool-check.sh", "the runtime-invariant PreToolUse seatbelt"],
-      ["syn-spawn-pretool-check.sh", "the worker-spawn PreToolUse seatbelt"],
-      ["syn-asset-pretool-check.sh", "the asset-write PreToolUse seatbelt"],
+      ["bin/gates/checks/syn-arm-pretool-check.sh", "the watcher-arm PreToolUse seatbelt"],
+      ["bin/gates/checks/syn-guard-pretool-check.sh", "the runtime-invariant PreToolUse seatbelt"],
+      ["bin/gates/checks/syn-spawn-pretool-check.sh", "the worker-spawn PreToolUse seatbelt"],
+      ["bin/gates/checks/syn-asset-pretool-check.sh", "the asset-write PreToolUse seatbelt"],
+      ["bin/forge/heavy-build-guard.sh", "the heavy-build PreToolUse seatbelt"],
     ];
 
     await ctx.tool.hook("execute.before", async (event) => {
@@ -61,7 +63,7 @@ export default Plugin.define({
       if (!command || typeof command !== "string") return;
 
       for (const [script, fallback] of checks) {
-        const result = await runProcess(`${root}/bin/gates/checks/${script}`, ["--command", command]);
+        const result = await runProcess(`${root}/${script}`, ["--command", command]);
         if (result.code === 2) {
           throw new Error(result.stderr.trim() || `denied by ${fallback}`);
         }

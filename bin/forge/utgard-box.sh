@@ -427,7 +427,10 @@ help: utgard box new $name --model <alias>   (see bin/model/catalog.sh)"
   "$ENGINE" volume inspect "$v" >/dev/null 2>&1 || "$ENGINE" volume create "$v" >/dev/null \
     || die "new: could not create volume $v"
 
-  local -a run_extra=(--label "ymir.utgard.isolation=$isolation")
+  # the label names the wall the box really has: runsc is gVisor's user-space kernel, not a microVM (plan 462 P2)
+  local wall="$isolation"
+  case "$runtime" in runsc*) wall=gvisor ;; esac
+  local -a run_extra=(--label "ymir.utgard.isolation=$wall")
   [ -n "$runtime" ] && run_extra+=(--runtime "$runtime")
   [ -n "$src_label" ] && run_extra+=(--label "ymir.utgard.repo=$src_label")
 

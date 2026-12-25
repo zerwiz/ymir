@@ -93,6 +93,11 @@
             "type": "command",
             "command": "g=\"${YMIR_PUSH_GUARD:-$HOME/ymir-runtime/src/ymir_runtime/push_guard.py}\"; [ -f \"$g\" ] || g=\"$HOME/ymir/src/ymir_runtime/push_guard.py\"; [ -f \"$g\" ] || exit 0; exec python3 \"$g\" hook",
             "timeout": 20
+          },
+          {
+            "type": "command",
+            "command": "g=\"${YMIR_HEAVY_BUILD_GUARD:-$HOME/ymir-runtime/bin/forge/heavy-build-guard.sh}\"; [ -x \"$g\" ] || g=\"$HOME/ymir/bin/forge/heavy-build-guard.sh\"; [ -x \"$g\" ] || exit 0; exec \"$g\" hook",
+            "timeout": 10
           }
         ]
       }

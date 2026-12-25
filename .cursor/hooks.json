@@ -27,6 +27,12 @@
         "type": "command",
         "command": "\"$CURSOR_PROJECT_DIR\"/bin/gates/checks/syn-cd-pretool-check.sh --cursor",
         "timeout": 10
+      },
+      {
+        "matcher": "Shell",
+        "type": "command",
+        "command": "\"$CURSOR_PROJECT_DIR\"/bin/forge/heavy-build-guard.sh hook",
+        "timeout": 10
       }
     ]
   }
