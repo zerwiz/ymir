@@ -7,6 +7,8 @@ loopback HTTP:
 
     GET  /tools          the definitions the client registers with the Realtime session
     POST /tool           {"name": ..., "arguments": {...}} → {"output": ..., "create_response": bool}
+    GET  /identity/people · POST /meeting/{start,audio,tell,stop} · GET /meeting/<id>/transcript
+                         the phone's meeting ear, on the heart's one voice record (plan 450, voice_identity_hub.py)
     GET  /health         liveness
     GET  /wake[?ack=N]   notices of new lines in any arm's room, never their words (bin/voice/rodd_wake.py)
     GET  /sessions       the kept conversations, newest first; /sessions/<id>[?last=N] one with its turns (plan 451 part 5)
@@ -365,6 +367,18 @@ def _engine_start() -> dict:
 
 
 
+_HUB = None
+
+
+def _hub():
+    """One meeting hub per toolbox: its store is the heart's voice record, its embedder is loaded on first use."""
+    global _HUB
+    if _HUB is None:
+        import voice_identity_hub as vih
+        _HUB = vih.Hub()
+    return _HUB
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "rodd-toolbox/1.0"
 
@@ -385,6 +399,32 @@ class Handler(BaseHTTPRequestHandler):
         self._cors()
         self.end_headers()
         self.wfile.write(body)
+
+    def _hub(self, verb: str, payload: dict) -> None:
+        """The meeting routes. A missing speaker network is a 503 that says so; nothing here raises into the server."""
+        try:
+            import voice_identity_hub as vih
+            hub = _hub()
+            parts = urlsplit(self.path).path.strip("/").split("/")
+            if verb == "GET" and parts[:2] == ["identity", "people"]:
+                return self._json(200, {"people": hub.people()})
+            if verb == "GET" and len(parts) == 3 and parts[0] == "meeting" and parts[2] == "transcript":
+                return self._json(200, hub.transcript(parts[1]))
+            if verb == "POST" and parts == ["meeting", "start"]:
+                return self._json(200, hub.start(str(payload.get("title") or "meeting")))
+            if verb == "POST" and parts == ["meeting", "audio"]:
+                t0 = payload.get("t0")
+                return self._json(200, hub.audio(str(payload.get("id") or ""), str(payload.get("pcm16_b64") or ""),
+                                                 float(t0) if t0 is not None else None, str(payload.get("text") or "")))
+            if verb == "POST" and parts == ["meeting", "tell"]:
+                return self._json(200, hub.tell(str(payload.get("id") or ""), str(payload.get("line") or ""),
+                                                str(payload.get("reply") or "")))
+            if verb == "POST" and parts == ["meeting", "stop"]:
+                return self._json(200, hub.stop(str(payload.get("id") or "")))
+            return self._json(404, {"error": "unknown meeting path"})
+        except Exception as exc:
+            code = getattr(exc, "code", 500)
+            return self._json(code if isinstance(code, int) else 500, {"error": getattr(exc, "why", None) or str(exc)[:200]})
 
     def do_OPTIONS(self) -> None:  # noqa: N802
         self.send_response(204)
@@ -451,6 +491,9 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 pass
             return self._json(200, {"rows": rows})
+        if self.path.startswith("/identity/people") or self.path.startswith("/meeting/"):
+            # plan 450: the phone's meeting ear reads the heart's one voice record (voice_identity_hub.py)
+            return self._hub("GET", {})
         if self.path.startswith("/tools"):
             defs = []
             for t in voice_tools.TOOLS:
@@ -471,6 +514,9 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(raw)
         except Exception:
             payload = {}
+
+        if self.path.startswith("/meeting/"):
+            return self._hub("POST", payload if isinstance(payload, dict) else {})
 
         if self.path.startswith("/engine"):
             # the window's own button raises a stopped engine (2026-12-05); returns at once.
