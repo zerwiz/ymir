@@ -23,7 +23,7 @@ Plan 451 makes everything use that one engine instead of a second one per machin
 |---|---|
 | `bin/voice/say.sh "<words>" [--seat NAME] [--voice V] [--out FILE] [--room]` | A seat speaks. Prints the WAV's path; the engine used is in the output (`card`, a fallback seat, or `heart`) |
 | `bin/voice/hear.sh <audio>` | The engine turns a recording into words and prints them |
-| `curl localhost:8890/gate/status` | Shows whether the gate can serve, which engine, and whether it is a fallback |
+| `curl localhost:8890/gate/health` | Shows whether the gate can serve, which engine, and whether it is a fallback |
 
 Exit codes of `say.sh`: 0 spoken, 1 no engine could answer, 2 usage.
 
@@ -40,4 +40,4 @@ If the card is stopped on purpose, the next seat answers; if that is stopped too
 
 ## CHANGE LOG
 
-- **2026-12-25** — Hœnir (errand `plan451-build`): page written at plan 451's close. Source: the plan, the two fix notes of 2026-12-15 and the live say/hear proof of this date.
+- **2026-12-25** — Hœnir (errand `plan451-build`): page written in the plan 451 build. Source: the plan, the two fix notes of 2026-12-15 and the live say/hear proof of this date.
