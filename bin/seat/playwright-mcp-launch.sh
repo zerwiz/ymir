@@ -23,6 +23,9 @@
 #                                 harness runs in a seat (TMPDIR under <state>/ymir/seats/<id>/), so a
 #                                 screenshot into the seat's scratchpad is allowed (plan 459, fix 4); no
 #                                 seat, no flag. Never wider than that one seat: no sibling seat, no $HOME.
+#                                 Set, it may only NARROW the root to a dir inside this seat's own state
+#                                 dir, checked after every `..` and symlink is resolved; outside a seat,
+#                                 or anywhere else, it is refused.
 #
 # Usage:
 #   playwright-mcp-launch.sh            exec the MCP server on stdio (what a harness calls)
@@ -97,16 +100,37 @@ seat_output_dir() {
   case "$id" in ''|.|..) return 0 ;; esac
   printf '%s/%s\n' "$seats" "$id"
 }
+# A path made canonical with every `..` and symlink resolved (the leaf need not exist yet), so a check on it
+# cannot be walked out of (the judge's review of PR #1309, item 3: `$HOME/..` and `$HOME/.ssh` passed).
+canon() { realpath -m -- "$1" 2>/dev/null || readlink -m -- "$1" 2>/dev/null; }
 OUT_ARGS=()
-out_dir="${YMIR_PLAYWRIGHT_OUTPUT_DIR:-$(seat_output_dir)}"
-if [ -n "$out_dir" ]; then
-  case "$out_dir" in
+own_dir="$(seat_output_dir)"
+if [ -n "$own_dir" ]; then
+  seats_root="$(canon "${XDG_STATE_HOME:-$HOME/.local/state}/ymir/seats")"
+  own_dir="$(canon "$own_dir")"
+  # the seat's dir must still lie one level inside the seats root once its symlinks are resolved
+  case "$own_dir" in "$seats_root"/*/*|"$seats_root"/) own_dir="" ;; "$seats_root"/?*) ;; *) own_dir="" ;; esac
+fi
+out_dir="$own_dir"
+if [ -n "${YMIR_PLAYWRIGHT_OUTPUT_DIR:-}" ]; then
+  # The override may only narrow the root to a dir inside this seat's own state dir, never widen it: no sibling
+  # seat, no $HOME subtree, nothing outside the seat (the boundary of plan 459, fix 4).
+  case "$YMIR_PLAYWRIGHT_OUTPUT_DIR" in
     /*) ;;
-    *) printf '[playwright] REFUSED: YMIR_PLAYWRIGHT_OUTPUT_DIR must be an absolute path, not %s\n' "$out_dir" >&2; exit 1 ;;
+    *) printf '[playwright] REFUSED: YMIR_PLAYWRIGHT_OUTPUT_DIR must be an absolute path, not %s\n' "$YMIR_PLAYWRIGHT_OUTPUT_DIR" >&2; exit 1 ;;
   esac
-  case "${out_dir%/}" in
-    "$HOME"|/|/home|/tmp) printf '[playwright] REFUSED: %s is too wide an output root — name one seat'"'"'s dir\n' "$out_dir" >&2; exit 1 ;;
+  want="$(canon "$YMIR_PLAYWRIGHT_OUTPUT_DIR")"
+  if [ -z "$own_dir" ]; then
+    printf '[playwright] REFUSED: YMIR_PLAYWRIGHT_OUTPUT_DIR=%s, but this is not a seat (TMPDIR is not under a seat'"'"'s state dir), so no output root may be named\n' "$YMIR_PLAYWRIGHT_OUTPUT_DIR" >&2
+    exit 1
+  fi
+  case "$want" in
+    "$own_dir"|"$own_dir"/*) out_dir="$want" ;;
+    *) printf '[playwright] REFUSED: %s (resolved %s) lies outside this seat'"'"'s own state dir %s — name a dir inside it\n' \
+         "$YMIR_PLAYWRIGHT_OUTPUT_DIR" "$want" "$own_dir" >&2; exit 1 ;;
   esac
+fi
+if [ -n "$out_dir" ]; then
   mkdir -p "$out_dir" 2>/dev/null || true
   OUT_ARGS=(--output-dir "$out_dir")
 fi

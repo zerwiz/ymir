@@ -11,7 +11,10 @@
 #   3 · pi's own files are the source and keep the server's spec whole;
 #   4 · the same server is seated as before when its address answers;
 #   5 · YMIR_MCP_HEALTH=off seats it without a probe;
-#   6 · the record doors on the gateway are never probed or dropped.
+#   6 · the record doors on the gateway are never probed or dropped;
+#   7 · Hermes: its seat (src/ymir_runtime/hermes/seat.py) never seats a dead server, disables one Ymir owns
+#       (never deletes it), enables it again once it answers, and leaves the operator's entry alone; the
+#       bridge's own Hermes half disables a dead entry the ledger records as Ymir's.
 #
 #   bash bin/bridge/tests/test_mcp_dead_doors.sh
 set -uo pipefail
@@ -104,6 +107,81 @@ printf '{"mcpServers": {}}\n' >"$H/.claude.json"
 out="$(YMIR_MCP_HEALTH=off run claude)"
 grep -q '^mcp add-json --scope user firecrawl ' "$T/claude.log" && good "YMIR_MCP_HEALTH=off seats it with no probe" \
   || bad "YMIR_MCP_HEALTH=off seats it with no probe" "$out"
+
+# ── 7 · Hermes ──
+hermes_plan() {  # <firecrawl url> <case> — prints one verdict line
+  PYTHONPATH="$ROOT/src" python3 - "$1" "$2" <<'PY2' 2>&1
+import sys
+from pathlib import Path
+from ymir_runtime.hermes import seat as S
+url, case = sys.argv[1], sys.argv[2]
+spec = {"command": "npx", "args": ["-y", "firecrawl-mcp"], "env": {"FIRECRAWL_API_URL": url}}
+packets = {"firecrawl": spec, "well": {"url": "http://127.0.0.1:1/mcp/well"}}
+down = S.dead_doors(packets, {})
+entry = {**S.core(S.hermes_shape(spec)), "enabled": True}
+config, ledger = {}, {}
+if case in ("owned", "revive"):
+    config = {"mcp_servers": {"firecrawl": dict(entry, enabled=(case == "owned"))}}
+    ledger = {"mcp_servers": {"firecrawl": {"value": S.core(S.hermes_shape(spec)),
+                                            **({"state": S.HELD} if case == "revive" else {})}}}
+if case == "operator":
+    config = {"mcp_servers": {"firecrawl": dict(entry)}}
+p = S.plan(config, packets, ledger, Path(""), Path("/nonexistent"), down=down)
+st = {n: s for n, s, _ in p.rows}
+fc = p.config["mcp_servers"].get("firecrawl")
+print(f"down={sorted(down)} state={st.get('firecrawl')} present={fc is not None} "
+      f"enabled={None if fc is None else fc.get('enabled', True)} "
+      f"ledger={(p.ledger['mcp_servers'].get('firecrawl') or {}).get('state')} pending={[r[0] for r in p.pending]}")
+PY2
+}
+out="$(hermes_plan "http://127.0.0.1:$DEAD_PORT" fresh)"
+case "$out" in "down=['firecrawl'] state=held present=False"*) good "hermes: a dead server is held, never seated" ;;
+  *) bad "hermes: a dead server is held, never seated" "$out" ;; esac
+case "$out" in *"pending=['well'"*) good "hermes: the well door is never probed, still seated" ;;
+  *) bad "hermes: the well door is never probed, still seated" "$out" ;; esac
+out="$(hermes_plan "http://127.0.0.1:$LIVE_PORT" fresh)"
+case "$out" in "down=[] state=seated present=True enabled=True"*) good "hermes: a live server is seated as before" ;;
+  *) bad "hermes: a live server is seated as before" "$out" ;; esac
+out="$(hermes_plan "http://127.0.0.1:$DEAD_PORT" owned)"
+case "$out" in *"state=disabled present=True enabled=False ledger=held"*"'firecrawl'"*) good "hermes: a dead entry Ymir owns is disabled, never deleted (and --check names it)" ;;
+  *) bad "hermes: a dead entry Ymir owns is disabled, never deleted (and --check names it)" "$out" ;; esac
+out="$(hermes_plan "http://127.0.0.1:$LIVE_PORT" revive)"
+case "$out" in *"state=corrected present=True enabled=True ledger=None"*) good "hermes: a held entry is enabled again once it answers" ;;
+  *) bad "hermes: a held entry is enabled again once it answers" "$out" ;; esac
+out="$(hermes_plan "http://127.0.0.1:$DEAD_PORT" operator)"
+case "$out" in *"state=operator-owned present=True enabled=True"*) good "hermes: the operator's own dead entry is left alone" ;;
+  *) bad "hermes: the operator's own dead entry is left alone" "$out" ;; esac
+# the switch is read from the env the seat is given
+off="$(PYTHONPATH="$ROOT/src" python3 -c 'from ymir_runtime.hermes import seat as S
+print(S.dead_doors({"f": {"command": "x", "env": {"F_URL": "http://127.0.0.1:1"}}}, {"YMIR_MCP_HEALTH": "off"}))')"
+[ "$off" = "{}" ] && good "hermes: YMIR_MCP_HEALTH=off probes nothing" || bad "hermes: YMIR_MCP_HEALTH=off probes nothing" "$off"
+
+# the bridge's own Hermes half: a dead entry the ledger records as Ymir's is disabled and marked held
+seed "http://127.0.0.1:$DEAD_PORT"
+HH="$H/.hermes"; mkdir -p "$HH"
+cat >"$HH/config.yaml" <<YAML
+mcp_servers:
+  firecrawl:
+    command: npx
+    args: ["-y", "firecrawl-mcp"]
+    env: {FIRECRAWL_API_URL: "http://127.0.0.1:$DEAD_PORT"}
+    enabled: true
+  mine:
+    command: npx
+    env: {MINE_URL: "http://127.0.0.1:$DEAD_PORT"}
+    enabled: true
+YAML
+printf '{"mcp_servers": {"firecrawl": {"value": {}}}}\n' >"$HH/.ymir-owned.json"
+out="$(HOME="$H" PATH="$T/bin:/usr/bin:/bin" YMIR_HOME="$T/ymirhome" CLAUDE_LOG="$T/claude.log" YMIR_FIRECRAWL_URL= \
+  python3 "$DOOR" 1 "$PI/mcp-adapter.json" seat --check 2>&1)"
+case "$out" in *'"hermes","stale","would disable dead: firecrawl"'*) good "bridge hermes: --check names the dead owned entry" ;;
+  *) bad "bridge hermes: --check names the dead owned entry" "$out" ;; esac
+HOME="$H" PATH="$T/bin:/usr/bin:/bin" YMIR_HOME="$T/ymirhome" CLAUDE_LOG="$T/claude.log" YMIR_FIRECRAWL_URL= \
+  python3 "$DOOR" 1 "$PI/mcp-adapter.json" seat >/dev/null 2>&1
+v="$(python3 -c 'import json,sys,yaml; d=yaml.safe_load(open(sys.argv[1]))["mcp_servers"]; l=json.load(open(sys.argv[2]))["mcp_servers"]
+print(d["firecrawl"]["enabled"], d["mine"]["enabled"], l["firecrawl"].get("state"))' "$HH/config.yaml" "$HH/.ymir-owned.json" 2>&1)"
+[ "$v" = "False True held" ] && good "bridge hermes: the owned dead entry is disabled and held; the operator's is left alone" \
+  || bad "bridge hermes: the owned dead entry is disabled and held; the operator's is left alone" "$v"
 
 printf 'mcp-dead-doors: %d passed, %d failed\n' "$ok" "$fail"
 [ "$fail" = 0 ]

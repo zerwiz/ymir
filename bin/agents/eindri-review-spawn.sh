@@ -435,6 +435,9 @@ TASK_STATUS="$SHARED_STATE/$ID.status"
 # to state/eindri-reports/pr-*-review.md in 30 days. The earlier report is set aside, not deleted, so the
 # verdict of the last head stays readable; the brief also tells the judge to Read a file it finds before writing it.
 # YMIR_REVIEW_KEEP_REPORT=1 keeps the old behaviour. A dry run moves nothing.
+# The move is made only once every precondition has passed (the claim, the model, the dry run), right before the
+# judge is seated, and it is undone when the spawn fails: a run that seats no judge must leave the last verdict
+# where the verdict readers look (the judge's review of PR #1309, item 2).
 set_aside_prior_report() {  # <report path> → prints the path it was moved to, or nothing
   local rp="$1" dest stamp
   [ -f "$rp" ] || return 0
@@ -445,9 +448,12 @@ set_aside_prior_report() {  # <report path> → prints the path it was moved to,
   [ -e "$dest" ] && dest="${rp%.md}.prior-$stamp-$$.md"
   mv -f "$rp" "$dest" 2>/dev/null && printf '%s\n' "$dest"
 }
-_prior="$(set_aside_prior_report "$REPORT_PATH")"
-[ -n "$_prior" ] && printf 'review-spawn: an earlier report was set aside at %s, so the judge writes a fresh one\n' "$_prior" >&2
-unset _prior
+restore_prior_report() {  # <report path> <set-aside path> — put the earlier report back when no judge sat
+  local rp="$1" prior="${2:-}"
+  [ -n "$prior" ] && [ -f "$prior" ] && [ ! -e "$rp" ] || return 0
+  mv -f "$prior" "$rp" 2>/dev/null && printf 'review-spawn: no judge sat, so the earlier report is back at %s\n' "$rp" >&2
+}
+PRIOR_REPORT=""
 # ── end of the set-aside ─────────────────────────────────────────────────────
 
 # THE REQUEST IS FILED BEFORE THE JUDGE SITS (2026-12-10). "The request brief is missing" was the commonest rework
@@ -650,6 +656,10 @@ if [ "$DRY" -eq 1 ]; then
   exit 0
 fi
 
+# ── the earlier report is set aside now, every precondition passed (plan 459, fix 3) ──
+PRIOR_REPORT="$(set_aside_prior_report "$REPORT_PATH")"
+[ -n "$PRIOR_REPORT" ] && printf 'review-spawn: an earlier report was set aside at %s, so the judge writes a fresh one\n' "$PRIOR_REPORT" >&2
+
 # ── the judged record: which repo, PR and HEAD this judge was seated for ─────
 # bin/forge/judge-merge.sh reads it when the verdict lands: an APPROVE merges THIS head and no
 # other (RULES/08, 2026-11-21). It is written BEFORE the judge starts, so a report older than it
@@ -694,6 +704,7 @@ else
   _rc=$?
   release_claim
   rm -f "$JUDGED" 2>/dev/null || true
+  restore_prior_report "$REPORT_PATH" "$PRIOR_REPORT"
   [ -n "$PR_CLAIM_KEY" ] && "$CLAIM_SH" release "$PR_CLAIM_KEY" --role judge >/dev/null 2>&1
   printf 'error: the review spawn failed (exit %s) for %s — NO judge is seated; retry with bin/agents/eindri-review-spawn.sh %s --force\n' \
     "$_rc" "$ID" "$ID" >&2
