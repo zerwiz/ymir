@@ -76,3 +76,4 @@ The grammar lives in one file, `bin/seat/herdr-names.sh`. Its test is
 ## CHANGE LOG
 
 - **2026-12-25** — the page was written for the change that made it true (plan 460).
+- **2026-12-25** — review fix: an unnamed seat's arm stays `arm:unnamed`; no host name is invented (RULES/44). Source: judge review of PR #1318.
