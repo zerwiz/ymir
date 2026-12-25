@@ -31,12 +31,13 @@ One command, `bin/apps/apps.sh`, installs, updates, checks and rolls back every 
 | `bin/apps/apps.sh update <app>` (or `--all`) | Fetches, builds a new release, runs the app's own check, and switches to it only when the check is green |
 | `bin/apps/apps.sh check` | Runs each installed app's own check |
 | `bin/apps/apps.sh preflight [<app>|--all]` | Starts the app's real runtime in a throwaway profile and names the first refusal: `runtime download`, `AppArmor`, `userns` or `GPU flags`. `install` and `update` run it before flipping and refuse a release that fails it |
+| `bin/apps/apps.sh walls` | Asks whether a shadow room can be walled here (bwrap with a user namespace, in a throwaway profile). Files the verdict at `$XDG_STATE_HOME/ymir/room-walls.json` (`walled` or `unwalled`, the refusal, `needs_you`, and the one-time command for AppArmor) and exits 1 when unwalled. A room is checked before it is given work; an unwalled room is not run in shadow and its verdict is what the Needs-you page shows |
 | `bin/apps/apps.sh apparmor` | Renders the one AppArmor profile for Electron and bwrap (apps home, the pin's releases and `bwrap`); `--check` reports whether the seated profile covers all three |
 | `bin/apps/apps.sh rollback <app>` | Switches `current` and `previous` |
 | `bin/apps/apps.sh remove <app> --yes` | Removes the releases and the clone. Your app data and settings stay |
 | `bin/apps/app-path.sh <app>` | Prints where the app runs from. `--list` prints every app |
 
-Gróa's update (`/updateymir`) runs `apps.sh update --all` after Ymir's own update. Eir's `apps` surface runs `apps.sh check`, `apps.sh preflight --all` and `apps.sh apparmor --check` every night.
+Gróa's update (`/updateymir`) runs `apps.sh update --all` after Ymir's own update. Eir's `apps` surface runs `apps.sh check`, `apps.sh preflight --all` and `apps.sh apparmor --check` and `apps.sh walls` every night.
 
 To work on an app from your own checkout, set `YMIR_APP_<NAME>_DIR=/path/to/checkout` and every Ymir script will use it.
 
@@ -69,3 +70,4 @@ On Ubuntu an Electron window needs one root step, once for all apps and for bwra
 - **2026-11-19** — appended: an install or update moves a Ymir-written service onto the app's home.
 - **2026-12-14** — kvasir (errand rodd-desktop-app): added the hall window and the sandbox step.
 - **2026-12-15** — kvasir (errand fix-plan-446): added `preflight` and `apparmor`, install/update preflight refusal, and the profile covering the pin and bwrap.
+- **2026-12-25** — Hœnir (errand plan446-apps-start): added `walls`, the room-wall check and its Needs-you verdict, and Eir's nightly run of it (plan 446 item 3).

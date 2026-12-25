@@ -39,6 +39,7 @@ import sys
 import tarfile
 import io
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -481,6 +482,47 @@ def apparmor_status(check_only: bool = False) -> dict:
             "detail": "; ".join(problems) + f" — once: {step}"}
 
 
+def walls_file() -> Path:
+    base = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+    return base / "ymir" / "room-walls.json"
+
+
+def room_walls(write: bool = True) -> dict:
+    """Can a shadow room be walled here? Try bwrap with a user namespace the way a room will, in a throwaway
+    profile, and name the first refusal. The verdict is filed at room-walls.json so a room is checked before
+    it is given work and the Needs-you page can say so (plan 446, item 3; P-0102, P-0099, P-0100)."""
+    bw = Path(bwrap_bin())
+    row = {"app": "shadow-rooms", "state": "walled", "refusal": "", "detail": "bwrap walls a room with a user namespace",
+           "needs_you": False}
+    if not (bw.is_file() and os.access(bw, os.X_OK)):
+        row.update(state="unwalled", refusal="runtime download", needs_you=True,
+                   detail=f"bwrap is not installed at {bw} — install the bubblewrap package; a room is not run in shadow")
+    else:
+        tmp = Path(tempfile.mkdtemp(prefix="ymir-preflight-"))
+        try:
+            env = {**os.environ, "HOME": str(tmp), "XDG_CONFIG_HOME": str(tmp / "c"),
+                   "XDG_DATA_HOME": str(tmp / "d"), "XDG_STATE_HOME": str(tmp / "s"), "XDG_CACHE_HOME": str(tmp / "k")}
+            rc, out = _probe([str(bw), "--unshare-user", "--ro-bind", "/", "/", "--dev", "/dev", "--", "true"], env, 15)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        if rc != 0:
+            seat = apparmor_seat()
+            cfg = apparmor_config_path()
+            step = f"bin/apps/apps.sh apparmor && sudo cp {cfg} {seat} && sudo apparmor_parser -r {seat}"
+            refusal = "AppArmor" if userns_restricted() and apparmor_problems(seat) else classify_refusal(out)
+            row.update(state="unwalled", refusal=refusal, needs_you=True,
+                       detail=f"bwrap is refused a user namespace: {out.strip()[:200]} — a room is not run in shadow",
+                       **({"command": step} if refusal == "AppArmor" else {}))
+    if write:
+        f = walls_file()
+        try:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(json.dumps({**row, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}, indent=2) + "\n")
+        except OSError:
+            pass
+    return row
+
+
 def sandbox_step(app: dict) -> str:
     """The one root step an Electron window needs where the system refuses it a user namespace (Ubuntu), or "".
     One AppArmor profile covers every installed app, the pin and bwrap; the file is rendered here, a person installs it."""
@@ -787,6 +829,7 @@ USAGE = """usage: apps.sh <verb> [<app>|--all] [--check] [--yes] [--json]
   check   [<app>|--all]     each installed app's own --check
   preflight [<app>|--all]   start in a throwaway profile; name the first refusal (userns, AppArmor, GPU flags, runtime download)
   apparmor                  render the one AppArmor profile for Electron and bwrap (--check: status only)
+  walls                     can a shadow room be walled here? files room-walls.json for the Needs-you page
   rollback <app>            current <-> previous
   remove  <app> --yes       releases and clone; never state or config
   home                      where the apps home is"""
@@ -817,6 +860,9 @@ def main(argv: list[str]) -> int:
         elif verb == "apparmor":
             rows = [apparmor_status(check_only="--check" in flags)]
             code = 1 if rows[0]["state"] in ("red", "refused") else 0
+        elif verb == "walls":
+            rows = [room_walls()]
+            code = 1 if rows[0]["state"] == "unwalled" else 0
         elif verb in ("install", "update", "check", "rollback", "remove"):
             targets = registry() if ("--all" in flags or (verb == "check" and not rest)) else [find(n) for n in rest]
             if not targets:
