@@ -19,6 +19,7 @@ cat >"$T/bin/ssh" <<'S'
 # the last argument is the remote command line (the door passes it as one string)
 RN="${!#}"
 printf 'ssh %s\n' "$RN" >>"$LOG"
+[ "${UNREACHABLE:-0}" = 1 ] && exit 255
 case "$RN" in
   *"docker run"*) echo "container-id-fake" ;;
   *"docker exec"*) cmd="${RN#*sh -lc }"; eval "sh -c $cmd" ;;
@@ -47,5 +48,8 @@ bash "$DOOR" builder --run demo2 --image img -- 'exit 7' >/dev/null 2>&1; rc=$?
 grep -q -- 'docker rm -f utgard-demo2' "$LOG" && bad "failure KEEPS the container" || good "failure KEEPS the container"
 
 bash "$DOOR" builder --cleanup-check >/dev/null 2>&1 && good "cleanup-check passes when the fake ssh prints nothing" || bad "cleanup-check passes"
+out="$(UNREACHABLE=1 bash "$DOOR" builder --cleanup-check 2>&1)"; rc=$?
+[ "$rc" != 0 ] && ! grep -q '^  clean$' <<<"$out" && good "cleanup-check does not report clean on an unreachable host" \
+  || bad "cleanup-check does not report clean on an unreachable host" "rc=$rc $out"
 printf 'ok=%s fail=%s\n' "$ok" "$fail"
 [ "$fail" = 0 ]

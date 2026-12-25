@@ -32,7 +32,7 @@
 #   · the cleanup proof prints NOTHING: no container, no volume, no temp dir for the run id.
 #
 # Exit: 0 built, harvested, verified and clean · 1 build or harvest failed · 2 usage ·
-#       3 refused (not a build host, or another APK build is running) · 4 cleanup proof not empty.
+#       3 refused (not a build host, or another APK build is running) · 4 cleanup proof not empty or could not run.
 # card:
 #   id: utgard-apk
 #   name: Utgård's APK forge
@@ -59,9 +59,11 @@ if [ "${1:-}" = "--ssh" ]; then SSH_HOST="${2:?--ssh needs an ssh alias}"; shift
 _HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$_HERE/../vault/hoard-lib.sh"
 ymir_home_root YMIR_HOME_DIR
-# ONE ssh connection for the whole run: a build opens a dozen sessions, and a hardened host's
-# fail2ban timed out the second build of the night when each opened its own (2026-12-25).
-# the socket lives in a SHORT folder: a Unix socket path over 108 bytes makes ssh fail with 255
+# TWO ssh connections: one shared master (ControlMaster) for status, copy and cleanup calls,
+# retried on a drop, plus one dedicated build stream below so a stdin-fed session cannot hang
+# the master. A build opening a dozen sessions timed out the second build of the night under a
+# hardened host's fail2ban (2026-12-25). The socket lives in a SHORT folder: a Unix socket path
+# over 108 bytes makes ssh fail with 255.
 CM_DIR="$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/uapk.XXXXXX")"
 SSH_BASE=(-o BatchMode=yes -o ConnectTimeout=15)
 SSH_OPTS=("${SSH_BASE[@]}" -o ControlMaster=auto -o "ControlPath=$CM_DIR/cm" -o ControlPersist=120)
@@ -93,16 +95,22 @@ esac
 
 safe_id() { printf '%s' "$1" | tr -c 'A-Za-z0-9_.-' '-' | tr 'A-Z' 'a-z'; }
 
-# The proof: every line empty, or the run is not clean. A failed remote call is NOT an empty proof.
-cleanup_proof() {  # <id> → prints what is left of the run on the host; nothing means clean
+# The proof: every line empty, or the run is not clean. A failed remote call is never clean:
+# the proof's own rc (ssh 255 unreachable, or a docker query failed) is returned to the caller.
+cleanup_proof() {  # <id> → prints what is left of the run on the host; nothing means clean; rc != 0 means the proof failed
     local id="$1" out rc
-    out="$(remote "docker ps -a --filter label=utgard.run=$id --format '{{.Names}}'; docker volume ls --filter label=utgard.run=$id --format '{{.Name}}'; docker network ls --filter label=utgard.run=$id --format '{{.Name}}'; ls -d /tmp/utgard-$id 2>/dev/null || true")"
+    out="$(remote "rc=0
+docker ps -a --filter label=utgard.run=$id --format '{{.Names}}' || rc=\$?
+docker volume ls --filter label=utgard.run=$id --format '{{.Name}}' || rc=\$?
+docker network ls --filter label=utgard.run=$id --format '{{.Name}}' || rc=\$?
+[ -d /tmp/utgard-$id ] && printf '%s\n' /tmp/utgard-$id
+exit \$rc")"
     rc=$?
-    printf '%s' "$out"
+    [ -n "$out" ] && printf '%s\n' "$out"
     return "$rc"
 }
 
-cleanup_left() {  # <context> → sets LEFT; a failed proof refuses instead of claiming clean
+cleanup_left() {  # <why> → sets LEFT; a failed proof refuses instead of claiming clean
     local why="$1" rc
     LEFT="$(cleanup_proof "$ID")"; rc=$?
     if [ "$rc" -ne 0 ]; then
@@ -219,7 +227,8 @@ if [ "$rc" -ne 0 ]; then
         exit 1
     fi
     cleanup || true
-    cleanup_left "after failed build"; [ -z "$LEFT" ] || { say "cleanup NOT empty:"; say "$LEFT"; exit 4; }
+    cleanup_left "after failed build"
+    [ -z "$LEFT" ] || { say "cleanup NOT empty:"; say "$LEFT"; exit 4; }
     exit 1
 fi
 

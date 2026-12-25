@@ -175,7 +175,7 @@ the host from `$YMIR_HOME/hodd/data/fleet.json` and refuses unless `builds: true
 the container on failure** for inspection/copy-out and prints the `--rm` line; `--cleanup-check` exits 1 if anything
 of ours prints.
 
-### An Android APK on a build host (plan 462)
+## An Android APK on a build host
 
 `bin/forge/utgard-apk.sh` builds one APK in one box and brings it home:
 
@@ -196,13 +196,17 @@ bin/forge/utgard-apk.sh <build-host> --ssh <alias> --repo <owner/name> --ref <ta
   operator address. `--prop` travels over stdin into the box, never to the host's disk. On a shared host, give it a
   neutral placeholder (`https://<app>.invalid/`). That APK proves the build; it is not the release. A release that bakes
   in the real address is built where that address lives.
-- Two ssh connections carry the run: one shared control-master for every other call (retried three times when it drops), and one separate connection for the stdin-fed build stream. A hardened host's fail2ban counts connections.
+- Two ssh connections carry the run: one shared master (`ControlMaster` socket) for the status, copy-out and
+  cleanup calls — retried up to three times when it drops — and one separate connection for the build stream, so a
+  stdin-fed session cannot hang the master. A hardened host's fail2ban counts connections.
 
-### The heart does not build
+## The heart does not build
 
-`bin/forge/heavy-build-guard.sh` sits in the PreToolUse seams: `bin/gates/checks/claude-pretool.sh`, `.pi/extensions/syn-turnend-guard.ts` and `.codex/hooks.json`. A `gradlew` or
-`gradle` task, `tauri build` or `next build`, at the start of a command or under `bash -c`, `flock`, `timeout`, `npx`
-or `pnpm exec`, is:
+`bin/forge/heavy-build-guard.sh` sits in every PreToolUse seam: Claude (`bin/gates/checks/claude-pretool.sh` and the
+worker/judge profiles under `.agents/harnesses/`), Pi (`.pi/extensions/syn-turnend-guard.ts`), Codex
+(`.codex/hooks.json`), OpenCode (`.agents/harness/opencode/plugins/syn-pretool-check.js`) and Cursor
+(`.cursor/hooks.json`). A `gradlew` or `gradle` task, `tauri build` or `next build`, at the start of a command or under
+`bash -c`, `flock`, `timeout`, `npx` or `pnpm exec`, is:
 
 - **refused** on a machine whose fleet row says `builds: false`. The message names `utgard-apk.sh` and
   `utgard-remote.sh`;
@@ -255,6 +259,9 @@ removed. `docker rm -f` is a kill without a final breath — stop, copy out, the
 - **2026-12-17 (later 2)** — the build-host door: `bin/forge/utgard-remote.sh` (run · status · rm · cleanup-check;
   keeps the container on failure, removes on success; refuses a host that is not `builds: true`).
 - **2026-12-25** — forseti seat, errand ymir-462-frankfurt-utgard-canary (plan 462 P2, P3 and the heart guard): the APK
-  door `utgard-apk.sh`, the heavy-build guard in the PreToolUse seam, and gVisor named as the no-KVM wall. Folded the
-  four dated sections after the change log into the body; corrected the ssh claim to two connections; wired the heart
-  guard into the Pi and Codex seams; cleanup proof now refuses on an unreachable host. Source: plan 462 and its PR.
+  door `utgard-apk.sh`, the heavy-build guard in the PreToolUse seam, and gVisor named as the no-KVM wall. Source: plan
+  462 and its PR.
+- **2026-12-25 (rework)** — forseti seat, errand rework-1319-59f4bd9: folded the four dated sections that sat after
+  this log into the body (RULES/06), moved the stray 2026-12-17 (later 2) entry into the log, corrected the ssh claim
+  to two connections (shared master plus the build stream), and named every PreToolUse seam that carries the
+  heavy-build guard. Source: judge rework items on PR #1319.

@@ -14,7 +14,8 @@ cat >"$T/fakehome/hodd/data/fleet.json" <<'J'
 J
 export YMIR_HOME="$T/fakehome" LOG="$T/ssh.log" STDIN_LOG="$T/stdin.log" UTGARD_APK_RETRY_SLEEP=0
 export FAKE_SUM; FAKE_SUM="$(printf 'APK\n' | sha256sum | cut -d' ' -f1)"
-# the fake host: BUSY=1 → another APK build runs; BUILD_RC → the build's exit; LEFT=1 → the proof finds a leftover
+# the fake host: BUSY=1 → another APK build runs; BUILD_RC → the build's exit; LEFT=1 → the proof finds a leftover;
+# UNREACHABLE=1 → every ssh call fails 255; PROOF_FAIL=1 → only the cleanup proof's ssh fails 255
 cat >"$T/bin/ssh" <<'S'
 #!/usr/bin/env bash
 RN="${!#}"
@@ -26,7 +27,10 @@ case "$RN" in
   *"docker image inspect"*) exit "${NO_IMAGE:-0}" ;;
   *"docker exec -i"*) cat >"$STDIN_LOG"; exit "${BUILD_RC:-0}" ;;
   *"sha256sum -c"*) echo "$FAKE_SUM" ;;
-  *"docker ps -a --filter label=utgard.run="*) [ "${LEFT:-0}" = 1 ] && echo utgard-leftover; exit 0 ;;
+  *"docker ps -a --filter label=utgard.run="*)
+    [ "${PROOF_FAIL:-0}" = 1 ] && exit 255
+    [ "${LEFT:-0}" = 1 ] && echo utgard-leftover
+    exit 0 ;;
 esac
 exit 0
 S
@@ -86,8 +90,14 @@ rc="$(LEFT=1 run builder --repo o/r --ref android-1.0.0 --app demo --out "$T/out
 [ "$rc" = 4 ] && good "a leftover in the proof exits 4" || bad "a leftover in the proof exits 4" "rc=$rc"
 rc="$(run builder --cleanup-check apk-demo-x)"
 [ "$rc" = 0 ] && [ ! -s "$T/stdout" ] && good "--cleanup-check prints nothing when clean" || bad "--cleanup-check prints nothing" "rc=$rc $(cat "$T/stdout")"
+
+# a proof that could not run is never clean: unreachable host and dropped proof both exit 4
 rc="$(UNREACHABLE=1 run builder --cleanup-check apk-demo-x)"
-if [ "$rc" = 4 ] && grep -q 'cleanup proof FAILED' "$T/stdout" && ! grep -q 'proof for .* is empty' "$T/stdout"; then good "--cleanup-check refuses an unreachable host and never claims clean"; else bad "--cleanup-check refuses an unreachable host" "rc=$rc $(cat "$T/stdout")"; fi
+[ "$rc" = 4 ] && good "--cleanup-check on an unreachable host exits 4" || bad "--cleanup-check on an unreachable host exits 4" "rc=$rc $(cat "$T/stdout")"
+grep -q 'cleanup proof FAILED' "$T/stdout" && good "--cleanup-check names the failed remote" || bad "--cleanup-check names the failed remote" "$(cat "$T/stdout")"
+grep -q 'proof for .* is empty' "$T/stdout" && bad "--cleanup-check does not claim clean when unreachable" "$(cat "$T/stdout")" || good "--cleanup-check does not claim clean when unreachable"
+rc="$(PROOF_FAIL=1 run builder --repo o/r --ref android-1.0.0 --app demo --out "$T/out/prooffail")"
+[ "$rc" = 4 ] && good "a cleanup proof that loses its remote exits 4" || bad "a cleanup proof that loses its remote exits 4" "rc=$rc $(cat "$T/stdout")"
 
 printf '\n%d ok, %d failed\n' "$ok" "$fail"
 [ "$fail" = 0 ]

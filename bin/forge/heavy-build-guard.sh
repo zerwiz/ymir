@@ -7,6 +7,7 @@
 # fleet row says builds: false, and nothing read it before a Gradle daemon started.
 #
 #   heavy-build-guard.sh check --command "<bash command>"   PreToolUse form: exit 2 refuses, reason on stderr
+#   heavy-build-guard.sh hook                              PreToolUse form reading a JSON payload (tool_input.command) on stdin
 #   heavy-build-guard.sh run [--name LABEL] -- <command…>   the allowed road on a build host: headroom, then one lane
 #   heavy-build-guard.sh host                               this machine's verdict, one line
 #   heavy-build-guard.sh --version | --help
@@ -41,7 +42,7 @@
 #   test: bin/forge/tests/test_heavy_build_guard.sh
 #   reason: heavy-slot counts lanes but does not know which machines may build or what a heavy build is; build-nice lowers priority but still builds on the heart
 # end card
-if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac; fi
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then case "${1-}" in -h|--help) sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac; fi
 set -uo pipefail
 VERSION="1.0.0"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -188,7 +189,22 @@ refuse_text() {  # <kind> <builds>
     fi
 }
 
-# the house's pre-tool seams call every check as `<check> --command <text>`
+# the house's pre-tool seams call every check as `<check> --command <text>`, or `hook` with a
+# JSON payload (tool_input.command) on stdin (Codex, Cursor)
+if [ "${1-}" = "hook" ]; then
+    text="$(python3 -I -c 'import json, sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    sys.exit(0)
+if not isinstance(d, dict):
+    sys.exit(0)
+ti = d.get("tool_input") or d.get("input") or {}
+cmd = ti.get("command") if isinstance(ti, dict) else d.get("command")
+if isinstance(cmd, str):
+    sys.stdout.write(cmd)' 2>/dev/null)"
+    set -- check --command "$text"
+fi
 [ "${1-}" = "--command" ] && set -- check "$@"
 case "${1-}" in
     --version) echo "heavy-build-guard $VERSION"; exit 0 ;;

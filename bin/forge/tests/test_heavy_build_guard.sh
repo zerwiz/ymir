@@ -75,40 +75,68 @@ if [ "$got" = 3 ] && grep -q 'MiB available' "$T/err"; then good "run without he
 got="$(YMIR_THIS_HOST=builder YMIR_HEAVY_SLOTS=1 YMIR_HEAVY_SLOT="$T/slot.lock" bash "$G" run --name t -- sh -c 'exit 7' >/dev/null 2>&1; echo $?)"
 [ "$got" = 7 ] && good "run on a build host runs the command and passes its exit" || bad "run on a build host passes its exit" "got $got"
 
-# the seam: Claude's PreToolUse adapter carries the refusal
+# the seams: every harness pre-tool seam carries the refusal
 payload='{"tool_name":"Bash","tool_input":{"command":"./gradlew assembleRelease"}}'
 got="$(printf '%s' "$payload" | CLAUDE_PROJECT_DIR="$ROOT" YMIR_THIS_HOST=heart bash "$ROOT/bin/gates/checks/claude-pretool.sh" >/dev/null 2>&1; echo $?)"
 [ "$got" = 2 ] && good "claude-pretool.sh carries the guard's refusal" || bad "claude-pretool.sh carries the guard's refusal" "got $got"
 
-# the seam: Pi's tool_call extension carries the guard's refusal
-pi_out="$(BROKK_ROOT_OVERRIDE="$ROOT" BROKK_STATE_OVERRIDE="$T/pi-state" YMIR_FLEET_REGISTRY="$T/fleet.json" YMIR_MEMINFO="$T/mem.ok" YMIR_THIS_HOST=heart YMIR_BUILD_GUARD=on node --input-type=module - "$ROOT" <<'NODEEOF' 2>&1
-import { pathToFileURL } from "node:url";
-const root = process.argv[2];
-const mod = await import(pathToFileURL(`${root}/.pi/extensions/syn-turnend-guard.ts`).href);
-const handlers = {};
-mod.default({ on: (name, fn) => { handlers[name] = fn; } });
-const out = await handlers.tool_call({ type: "tool_call", toolName: "bash", input: { command: "./gradlew assembleRelease" } });
-if (!out.block || !String(out.reason || "").includes("refused")) { console.error(JSON.stringify(out)); process.exit(1); }
-NODEEOF
-)"
-[ "$?" = 0 ] && good "pi extension carries the heavy-build refusal" || bad "pi extension carries the heavy-build refusal" "$pi_out"
-
-# the seam: Codex's PreToolUse hook carries the guard's refusal
-codex_cmd="$(python3 - "$ROOT/.codex/hooks.json" <<'PYEOF'
+codex_cmd="$(python3 - "$ROOT/.codex/hooks.json" <<'PY'
 import json, sys
-d = json.load(open(sys.argv[1]))
-for h in d["hooks"]["PreToolUse"][0]["hooks"]:
-    if "heavy-build-guard.sh" in h.get("command", ""):
-        print(h["command"]); break
-PYEOF
+try:
+    d = json.load(open(sys.argv[1]))
+except Exception:
+    sys.exit(0)
+for group in (d.get("hooks") or {}).get("PreToolUse") or []:
+    for hook in group.get("hooks") or []:
+        command = hook.get("command", "")
+        if isinstance(command, str) and "heavy-build-guard.sh" in command:
+            print(command)
+            raise SystemExit
+PY
 )"
 if [ -n "$codex_cmd" ]; then
-  codex_payload='{"tool_name":"Bash","tool_input":{"command":"./gradlew assembleRelease"}}'
-  got="$(cd "$ROOT" && printf '%s' "$codex_payload" | YMIR_FLEET_REGISTRY="$T/fleet.json" YMIR_MEMINFO="$T/mem.ok" YMIR_THIS_HOST=heart YMIR_BUILD_GUARD=on bash -lc "$codex_cmd" >/dev/null 2>"$T/err"; echo $?)"
-  if [ "$got" = 2 ] && grep -q 'refused' "$T/err"; then good "codex hook carries the heavy-build refusal"; else bad "codex hook carries the heavy-build refusal" "got $got $(cat "$T/err")"; fi
+    good ".codex/hooks.json registers the heavy-build guard in PreToolUse"
+    got="$(printf '%s' "$payload" | (cd "$ROOT" && YMIR_THIS_HOST=heart bash -c "$codex_cmd") >/dev/null 2>"$T/err"; echo $?)"
+    [ "$got" = 2 ] && good "the codex hook carries the guard's refusal" || bad "the codex hook carries the guard's refusal" "got $got $(cat "$T/err")"
 else
-  bad "codex hook carries the heavy-build refusal" "no heavy-build hook in .codex/hooks.json"
+    bad ".codex/hooks.json registers the heavy-build guard in PreToolUse"
 fi
+
+# Pi's tool_call seam: load the extension and ask it to block a Gradle build
+pi_ext="$ROOT/.pi/extensions/syn-turnend-guard.ts"
+if [ ! -f "$pi_ext" ] && git -C "$ROOT" sparse-checkout list 2>/dev/null | grep -qxF '!/.pi/extensions/'; then
+    mkdir -p "$T/sparse"
+    git -C "$ROOT" archive HEAD .pi/extensions | tar -x -C "$T/sparse"
+    pi_ext="$T/sparse/.pi/extensions/syn-turnend-guard.ts"
+fi
+if command -v node >/dev/null 2>&1 && [ -f "$pi_ext" ]; then
+    mkdir -p "$T/pistate"
+    got="$(BROKK_ROOT_OVERRIDE="$ROOT" BROKK_STATE_OVERRIDE="$T/pistate" YMIR_THIS_HOST=heart node --no-warnings --input-type=module -e '
+const ext = (await import(process.argv[1])).default;
+const handlers = {};
+ext({ on(name, fn) { handlers[name] = fn; }, sendMessage() {}, sendUserMessage() {} });
+const res = await handlers.tool_call({ type: "tool_call", toolName: "bash", input: { command: "./gradlew assembleRelease" } });
+if (!res || res.block !== true || !String(res.reason || "").includes("utgard-apk.sh")) process.exit(1);
+' "$pi_ext" >/dev/null 2>"$T/pi.err"; echo $?)"
+    [ "$got" = 0 ] && good "Pi's tool_call seam carries the guard's refusal" || bad "Pi's tool_call seam carries the guard's refusal" "$(cat "$T/pi.err")"
+else
+    bad "Pi's tool_call seam carries the guard's refusal" "node or $pi_ext missing"
+fi
+
+grep -q 'bin/forge/heavy-build-guard.sh' "$ROOT/.agents/harness/opencode/plugins/syn-pretool-check.js" \
+    && good "OpenCode's pre-tool plugin lists the heavy-build guard" \
+    || bad "OpenCode's pre-tool plugin lists the heavy-build guard"
+
+for seam in .agents/harnesses/claude-worker.settings.json .agents/harnesses/claude-judge.settings.json .cursor/hooks.json; do
+    if grep -q 'heavy-build-guard.sh' "$ROOT/$seam"; then
+        good "$seam carries the heavy-build guard"
+    else
+        bad "$seam carries the heavy-build guard"
+    fi
+done
+
+got="$(printf '%s' '{"tool_input":{"command":"./gradlew assembleRelease"}}' | YMIR_THIS_HOST=heart bash "$G" hook >/dev/null 2>&1; echo $?)"
+[ "$got" = 2 ] && good "heavy-build-guard.sh hook reads the JSON payload and refuses" || bad "heavy-build-guard.sh hook reads the JSON payload and refuses" "got $got"
 
 printf '\n%d ok, %d failed\n' "$ok" "$fail"
 [ "$fail" = 0 ]
