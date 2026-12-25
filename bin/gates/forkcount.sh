@@ -9,10 +9,14 @@
 #   bin/gates/forkcount.sh                 # all rows
 #   bin/gates/forkcount.sh --row <name>    # one row
 #   bin/gates/forkcount.sh --list          # rows only
+#   bin/gates/forkcount.sh --check         # the default verb, named for the gates that call it
 #   bin/gates/forkcount.sh --config FILE   # another budget file (tests)
+#   bin/gates/forkcount.sh --require       # a row that cannot be measured is a failure, not a SKIP
+#                                          # (FORKCOUNT_REQUIRE=1 does the same; a seat that proves a candidate sets it)
 #
-# Exit: 0 all rows pass (or strace is unavailable and the row says SKIP)
-#       1 a row failed or its fixture failed · 2 usage.
+# Env: FORKCOUNT_STRACE=<path> names the strace to use (a test points it at nothing to prove the missing case).
+# Exit: 0 all rows pass (or a row could not be measured and says SKIP — loudly, with the NOT MEASURED line)
+#       1 a row failed or its fixture failed · 2 usage · 3 --require and a row could not be measured.
 # card:
 #   id: forkcount
 #   does: measure a tool's process count at N and 10N items under strace and fail when forks grow with N
@@ -39,11 +43,12 @@ args = sys.argv[2:]
 CONFIG = ROOT / "config" / "fork-budget.yaml"
 ROW = ""
 LIST = False
+REQUIRE = os.environ.get("FORKCOUNT_REQUIRE", "") not in ("", "0")
 i = 0
 while i < len(args):
     a = args[i]
     if a in ("-h", "--help"):
-        print("forkcount.sh [--row NAME] [--list] [--config FILE]")
+        print("forkcount.sh [--check] [--row NAME] [--list] [--require] [--config FILE]")
         raise SystemExit(0)
     if a == "--config":
         CONFIG = Path(args[i + 1])
@@ -55,6 +60,13 @@ while i < len(args):
         continue
     if a == "--list":
         LIST = True
+        i += 1
+        continue
+    if a == "--check":
+        i += 1
+        continue
+    if a == "--require":
+        REQUIRE = True
         i += 1
         continue
     print(f"forkcount: unknown flag {a}", file=sys.stderr)
@@ -104,7 +116,12 @@ if LIST:
         print(f"{name}\tfixture={row.get('fixture', '')}\trun={row.get('run', '')}\tn={row.get('n', '')}\tbudget={row.get('budget', '')}\tslack={row.get('slack', '5')}")
     raise SystemExit(0)
 
-STRACE = shutil.which("strace")
+STRACE = os.environ.get("FORKCOUNT_STRACE")
+if STRACE is None:
+    STRACE = shutil.which("strace")
+elif not (STRACE and os.access(STRACE, os.X_OK)):
+    STRACE = None
+SKIPPED = []
 TRACE_RE = re.compile(r"^\s*\d+\s+(clone3?|fork|vfork)\(")
 UNAVAILABLE = ""
 
@@ -146,6 +163,7 @@ for name, row in rows.items():
     if not STRACE:
         print(f'  "{name}","SKIP","0","0","{budget}","{slack}"')
         print("forkcount: strace is not installed — the budget cannot be measured here", file=sys.stderr)
+        SKIPPED.append(name)
         continue
     roots = []
     try:
@@ -167,6 +185,7 @@ for name, row in rows.items():
                 print(f'  "{name}","SKIP","0","0","{budget}","{slack}"')
                 print("forkcount: ptrace is refused here — the budget cannot be measured", file=sys.stderr)
                 UNAVAILABLE = "ptrace"
+                SKIPPED.append(name)
                 ok = False
                 break
             if crc != 0:
@@ -194,7 +213,12 @@ for name, row in rows.items():
     finally:
         for root in roots:
             shutil.rmtree(root, ignore_errors=True)
-if UNAVAILABLE:
-    raise SystemExit(0)
+if SKIPPED:
+    print(f"forkcount: NOT MEASURED on this machine: {', '.join(SKIPPED)} — "
+          f"install strace (or allow ptrace) so the budget is proven here; a green here proves nothing for these rows",
+          file=sys.stderr)
+    if REQUIRE:
+        print("forkcount: --require: a row that cannot be measured is a failure", file=sys.stderr)
+        raise SystemExit(3)
 raise SystemExit(1 if failed else 0)
 PY

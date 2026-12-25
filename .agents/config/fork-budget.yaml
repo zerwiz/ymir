@@ -41,3 +41,9 @@ tools:
     n: 4
     budget: 120
     slack: 8
+  claim-guard:
+    fixture: "bash bin/gates/tests/forkcount/fixtures/claim_list.sh {root} {n}"
+    run: "bash bin/gates/tests/forkcount/claim_guard_probe.sh {root}"
+    n: 4
+    budget: 80
+    slack: 8
