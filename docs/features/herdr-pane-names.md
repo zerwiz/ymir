@@ -72,3 +72,7 @@ arm_name[1]{want,herdr_name,helm_pane,arm_pane,agree}:
 The grammar lives in one file, `bin/seat/herdr-names.sh`. Its test is
 `bin/seat/tests/test_herdr_names.sh`. The arm's pointers are proved in
 `bin/seat/tests/test_arm_autoboot.sh`, and a pi seat's names in `bin/pi/tests/test_pi_seat_names.sh`.
+
+## CHANGE LOG
+
+- **2026-12-25** — the page was written for the change that made it true (plan 460).
