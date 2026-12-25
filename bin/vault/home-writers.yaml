@@ -6,7 +6,7 @@
 # the first match wins.
 writers:
   - glob: "hodd/saves/assistant/**"
-    owner: "retired by plan 442 — identity snapshots belong in state/saves/ (bin/vault/retire-runtime.sh)"
+    owner: "retired by plan 442 — identity snapshots belong in state/saves/ (bin/agents/eir-doctor.sh fix hoard archives the shelf to state/retired)"
     retired: true
   - glob: "hodd/memory/rodd/.lock"
     owner: "retired by plan 442 — runtime locks belong in state/ (bin/records/nanna-memory.sh)"
