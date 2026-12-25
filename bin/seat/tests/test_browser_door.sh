@@ -52,6 +52,23 @@ out=$(TMPDIR="$SEATS/../../../outside" YMIR_PLAYWRIGHT_SHELL="$S" bash "$L" --pr
 case "$out" in *--output-dir*) bad "a TMPDIR outside the seats adds no root" "$out" ;; *) ok "a TMPDIR outside the seats adds no root" ;; esac
 out=$(YMIR_PLAYWRIGHT_OUTPUT_DIR="$HOME" YMIR_PLAYWRIGHT_SHELL="$S" bash "$L" --print-args 2>&1); rc=$?
 [ "$rc" = 1 ] && ok "an output root as wide as \$HOME is refused" || bad "wide root refusal" "rc=$rc $out"
+# the override may only narrow, inside the seat's own dir, after `..` and symlinks resolve (review of PR #1309, item 3)
+FH="$TMP/fakehome"; mkdir -p "$FH/.ssh"
+refuse_out() {  # <label> <override> [TMPDIR]
+  local o r
+  o=$(HOME="$FH" TMPDIR="${3:-$SEATS/seat-a/tmp}" YMIR_PLAYWRIGHT_OUTPUT_DIR="$2" YMIR_PLAYWRIGHT_SHELL="$S" bash "$L" --print-args 2>&1); r=$?
+  { [ "$r" = 1 ] && case "$o" in *REFUSED*) true ;; *) false ;; esac; } && ok "$1" || bad "$1" "rc=$r $o"
+}
+refuse_out "an output root of \$HOME/.ssh is refused" "$FH/.ssh"
+refuse_out "an output root of \$HOME/.. is refused" "$FH/.."
+refuse_out "a sibling seat's dir is refused" "$SEATS/seat-b"
+refuse_out "a sibling seat reached by .. from this seat is refused" "$SEATS/seat-a/../seat-b/tmp"
+ln -s "$FH/.ssh" "$SEATS/seat-a/tmp/to-ssh"
+refuse_out "a symlink in this seat that points at \$HOME/.ssh is refused" "$SEATS/seat-a/tmp/to-ssh"
+refuse_out "outside a seat, no output root may be named" "$SEATS/seat-a/tmp" "$TMP/not-a-seat"
+out=$(TMPDIR="$SEATS/seat-a/tmp" YMIR_PLAYWRIGHT_OUTPUT_DIR="$SEATS/seat-a/tmp/shots/./" YMIR_PLAYWRIGHT_SHELL="$S" bash "$L" --print-args 2>&1); rc=$?
+[ "$rc" = 0 ] && [ "$out" = "$(printf -- '--headless\n--isolated\n--output-dir\n%s' "$SEATS/seat-a/tmp/shots")" ] \
+  && ok "a dir inside this seat's own state dir is allowed, named canonically" || bad "a dir inside this seat's own state dir is allowed" "rc=$rc $out"
 
 # seat writer: raw a2abridge becomes the session wrapper; the browser door is in the set
 SRC="$TMP/adapter.json"

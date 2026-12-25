@@ -616,7 +616,20 @@ def seat_codex(want: dict, check: bool) -> None:
         + (f" · yours kept: {', '.join(kept)}" if kept else ""))
 
 
+def hermes_ledger_path() -> str:
+    """The Hermes seat's side ledger of what Ymir owns (src/ymir_runtime/hermes/common.py owned_ledger)."""
+    if os.environ.get("YMIR_HERMES_LEDGER"):
+        return os.environ["YMIR_HERMES_LEDGER"]
+    return os.path.join(os.environ.get("HERMES_HOME") or os.path.join(HOME, ".hermes"), ".ymir-owned.json")
+
+
 def seat_hermes(check: bool) -> None:
+    """Drop direct engram and retired names, and disable a DOWN server Ymir owns (plan 459, fix 4).
+
+    The adds are `bin/seat/hermes-seat.sh`'s (it probes the same way and never seats a DOWN server). A dead
+    entry the side ledger records as Ymir's is disabled, never deleted, and marked `held` there, so the Hermes
+    seat enables it again once it answers; an entry the operator owns is left alone.
+    """
     global drift
     path = os.environ.get("HERMES_CONFIG") or os.path.join(HOME, ".hermes", "config.yaml")
     if not have("hermes") and not os.path.exists(path):
@@ -633,21 +646,35 @@ def seat_hermes(check: bool) -> None:
     doc = yaml.safe_load(open(path)) or {}
     srv = doc.get("mcp_servers") or {}
     stale = [n for n, s in srv.items() if is_out(n, s)]
-    if not stale:
-        say("hermes", "current", "engram-free (adds: bin/seat/hermes-seat.sh, from the same pi source)")
+    led_path = hermes_ledger_path()
+    ledger = load_json(led_path, {}) if DOWN else {}
+    owned = (ledger.get("mcp_servers") or {}) if isinstance(ledger, dict) else {}
+    dead = sorted(n for n in DOWN if n in owned and isinstance(srv.get(n), dict) and n not in stale
+                  and srv[n].get("enabled", True))
+    if not stale and not dead:
+        say("hermes", "current", "engram-free, no dead server enabled (adds: bin/seat/hermes-seat.sh, from the same pi source)")
         return
+    what = "; ".join(([f"drop {dropped_text(stale, srv)}"] if stale else [])
+                     + ([f"disable dead: {', '.join(dead)}"] if dead else []))
     if check:
         drift += 1
-        say("hermes", "stale", f"would drop {dropped_text(stale, srv)}")
+        say("hermes", "stale", f"would {what}")
         return
     backup(path)
     for n in stale:
         del srv[n]
+    for n in dead:
+        srv[n]["enabled"] = False
     tmp = path + ".seat.tmp"
     with open(tmp, "w") as fh:
         yaml.safe_dump(doc, fh, sort_keys=False)
     os.replace(tmp, path)
-    say("hermes", "seated", f"dropped {dropped_text(stale, srv)}")
+    if dead:
+        for n in dead:
+            owned[n]["state"] = "held"
+        backup(led_path)
+        write_json(led_path, ledger)
+    say("hermes", "seated", what.replace("drop ", "dropped ", 1).replace("disable dead", "disabled dead"))
 
 
 def main(argv: list[str]) -> int:

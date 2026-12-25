@@ -53,10 +53,18 @@ LEDGER_VERSION = 1
 
 SEATED, CORRECTED, CURRENT, OPERATOR, ADOPTED, RETIRED, STALE, RED = (
     "seated", "corrected", "current", "operator-owned", "adopted", "retired", "stale", "red")
+# A listed server whose loopback service address refuses a connect (plan 459, fix 4): never seated, and an
+# entry Ymir owns is disabled (never deleted) until it answers again. HELD is the steady state; DISABLED
+# is the write that takes a live entry down.
+HELD, DISABLED = "held", "disabled"
 # States that mean a write is pending — a `--check` that meets one exits 1.
-PENDING = {SEATED, CORRECTED, ADOPTED, RETIRED, STALE, RED}
+PENDING = {SEATED, CORRECTED, ADOPTED, RETIRED, STALE, RED, DISABLED}
 # What a pending state is called when nothing was written (`--check`).
-CHECK_WORDS = {SEATED: "missing", CORRECTED: "drift", ADOPTED: "unrecorded", RETIRED: "would-retire"}
+CHECK_WORDS = {SEATED: "missing", CORRECTED: "drift", ADOPTED: "unrecorded", RETIRED: "would-retire",
+               DISABLED: "would-disable"}
+# The probe is the same rule as `bin/bridge/mcp-config-seat.py` (dead_doors): only a stdio server whose env names
+# a LOOPBACK service address (a key ending in _URL) is probed, with one TCP connect; Ymir's own doors never are.
+LOOPBACK = {"localhost", "127.0.0.1", "::1", "[::1]"}
 
 
 @dataclass
@@ -165,10 +173,52 @@ def workers_script(pin: Path) -> str:
     )
 
 
+# ── dead doors (plan 459, fix 4) ───────────────────────────────────────────────────────────────
+
+def _answers(url: str, timeout: float = 1.5) -> bool:
+    import socket  # noqa: PLC0415
+    from urllib.parse import urlsplit  # noqa: PLC0415
+    u = urlsplit(url)
+    try:
+        port = u.port or (443 if u.scheme == "https" else 80)
+        with socket.create_connection((u.hostname or "", port), timeout=timeout):
+            return True
+    except (OSError, ValueError):
+        return False
+
+
+def dead_doors(packets: Mapping[str, Mapping], env: Mapping[str, str] | None = None) -> dict[str, str]:
+    """name -> why, for each listed server whose loopback service address refuses a connect.
+
+    YMIR_MCP_HEALTH=off turns the probe off (the same switch as the bridge seat).
+    """
+    env = os.environ if env is None else env
+    if env.get("YMIR_MCP_HEALTH", "on") == "off":
+        return {}
+    import re  # noqa: PLC0415
+    from urllib.parse import urlsplit  # noqa: PLC0415
+    out: dict[str, str] = {}
+    for name, spec in (packets or {}).items():
+        if name in YMIR_DOORS or not isinstance(spec, Mapping):
+            continue
+        for key, val in (spec.get("env") or {}).items():
+            url = str(val)
+            if not str(key).upper().endswith("_URL") or not re.match(r"https?://", url):
+                continue
+            if (urlsplit(url).hostname or "") not in LOOPBACK:
+                continue
+            if not _answers(url):
+                out[name] = f"{url} does not answer"
+                break
+    return out
+
+
 # ── the plan: what a seat would do, computed without touching anything ─────────────────────────
 
 def plan(config: dict, packets: Mapping[str, Mapping], ledger: dict, pin: Path,
-         scripts_dir: Path) -> Plan:
+         scripts_dir: Path, down: Mapping[str, str] | None = None) -> Plan:
+    """`down` (name -> why) names listed servers that did not answer their probe (`dead_doors`)."""
+    down = down or {}
     cfg = copy.deepcopy(config or {})
     led = copy.deepcopy(ledger or {})
     led.setdefault("version", LEDGER_VERSION)
@@ -193,6 +243,20 @@ def plan(config: dict, packets: Mapping[str, Mapping], ledger: dict, pin: Path,
     for name, spec in packets.items():
         want = core(hermes_shape(door_on_pin(spec, pin)))
         cur = servers.get(name)
+        if name in down:
+            why = down[name]
+            if cur is None:
+                p.say(name, HELD, f"not seated: {why} (raise it, then re-run the seat)")
+                continue
+            if isinstance(cur, dict) and name in owned:
+                live = cur.get("enabled", True)
+                if live:
+                    cur["enabled"] = False
+                owned[name]["state"] = HELD
+                p.say(name, DISABLED if live else HELD,
+                      f"disabled: {why} — enabled again by the seat once it answers")
+                continue
+            # the operator's entry: left alone, as every operator entry is (it falls through to that row)
         if cur is None:
             servers[name] = {**copy.deepcopy(want), "enabled": True}
             owned[name] = {"value": want, "seated_at": C.now_iso()}
@@ -202,7 +266,7 @@ def plan(config: dict, packets: Mapping[str, Mapping], ledger: dict, pin: Path,
             p.say(name, OPERATOR, "not a map — left alone")
             continue
         mine = name in owned
-        revived = mine and owned[name].get("state") == RETIRED
+        revived = mine and owned[name].get("state") in (RETIRED, HELD)
         if revived:
             cur["enabled"] = True     # back in the list: Ymir's entry again, enabled again
         if not mine and name in YMIR_DOORS and (core(cur) == want or (name == "ymir" and is_ymir_door(cur))):
@@ -409,7 +473,7 @@ def seat(env: Mapping[str, str] | None = None, *, check: bool = False, dry_run: 
         raise C.HermesError("hermes is not installed on this seat", "install Hermes, then re-run the seat")
     cfg_path, text, config, packets, ledger = read_inputs(env)
     pin = C.pin_link(env)
-    p = plan(config, packets, ledger, pin, C.hermes_scripts(env))
+    p = plan(config, packets, ledger, pin, C.hermes_scripts(env), down=dead_doors(packets, env))
     ops = config_ops(config or {}, p.config)
     led_path = C.owned_ledger(env)
     new_ledger = json.dumps(p.ledger, indent=2, sort_keys=True) + "\n"

@@ -74,7 +74,7 @@ def descriptor_row(env: Mapping[str, str], root: Path) -> Row:
 
 def seat_rows(env: Mapping[str, str]) -> tuple[list[Row], dict, dict]:
     cfg_path, _text, config, packets, ledger = S.read_inputs(env)
-    p = S.plan(config, packets, ledger, C.pin_link(env), C.hermes_scripts(env))
+    p = S.plan(config, packets, ledger, C.pin_link(env), C.hermes_scripts(env), down=S.dead_doors(packets, env))
     pending = p.pending
     r = Row("seat", configured=_yn(bool(ledger)), answering=_yn(not pending))
     r.detail = ("every owned entry matches the release" if not pending
