@@ -121,6 +121,17 @@ t "<machine>:<who> is refused by name until plan 340.5 (exit 64)" [ "$rc" -eq 64
 "$TELL" --dry-run arm "$(printf 'a\nb')" >/dev/null 2>&1; rc=$?
 t "tell.sh refuses a two-line message (exit 64)" [ "$rc" -eq 64 ]
 
+mkdir -p "$T/fakebin"
+cat >"$T/fakebin/herdr" <<'H'
+#!/usr/bin/env bash
+if [ "${1:-}" = agent ] && [ "${2:-}" = list ]; then
+  printf '{"result":{"agents":[{"pane_id":"w9:p7","name":"eindri:my-errand","agent":"claude","agent_status":"working","terminal_title_stripped":"worker"}]}}\n'
+fi
+H
+chmod +x "$T/fakebin/herdr"
+out="$(PATH="$T/fakebin:$PATH" "$TELL" --dry-run my-errand "hello" 2>&1)"; rc=$?
+t "a bare errand id finds its herdr pane (eindri:<id>)" bash -c 'grep -q "road herdr → pane w9:p7" <<<"$1" && [ "$2" -eq 0 ]' _ "$out" "$rc"
+
 echo "the gimle road (the desk drawer)"
 G="$T/gimle"; mkdir -p "$G"
 export GIMLE_PI_HOME="$G"

@@ -135,10 +135,9 @@ name_helm_pane() {  # <pane> — record the arm's pane as the helm's and the arm
   write_pointer "$(dirname "$f")/.arm.pane" "$1"
 }
 
-arm_name() {  # the arm's herdr name on this seat (arm:<primary>), or `arm:<host>` when the seat is unnamed
+arm_name() {  # the arm's herdr name on this seat (arm:<primary>); an unnamed seat is arm:unnamed, never invented
   local n
   n="$(bash "$ROOT/bin/seat/herdr-names.sh" arm-seat 2>/dev/null)"
-  [ -n "$n" ] || n="$(bash "$ROOT/bin/seat/herdr-names.sh" make arm "${YMIR_HOST:-$(hostname -s 2>/dev/null)}" 2>/dev/null)"
   printf '%s\n' "${n:-arm:unnamed}"
 }
 

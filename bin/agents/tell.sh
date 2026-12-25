@@ -54,9 +54,13 @@ for a in (d.get("result") or {}).get("agents") or []:
                      a.get("agent_status",""), (a.get("terminal_title_stripped") or "")[:50]]))'
 }
 
-herdr_pane_for() {  # <pane-id|name> -> pane id, or nothing
+herdr_pane_for() {  # <pane-id|name> -> pane id, or nothing; a bare errand id finds eindri:<id>, arm:<id>, review:<id>, nornir:<id>
   local want="$1"
-  herdr_rows | awk -F'\t' -v w="$want" '$1==w {print $1; exit} $2==w {print $1; exit}'
+  herdr_rows | awk -F'\t' -v w="$want" '
+    function bare(n) { sub(/^(arm|eindri|review|nornir):/, "", n); return n }
+    $1==w {print $1; exit}
+    $2==w {print $1; exit}
+    bare($2)==w {print $1; exit}'
 }
 
 list() {
