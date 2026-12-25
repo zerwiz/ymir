@@ -57,6 +57,11 @@ rules:
   # ── a stale runtime-candidate marker (plan 434): a machine left on a candidate nobody judged ──
   - {name: candidate-stale, tier: page, source: '^runtime-candidate$', key: '^runtime-candidate-stale', window_hours: 24}
 
+  # ── what a script writes to the arm's queue itself, asked of this table through bin/notify/wake_gate.py ──
+  - {name: lock-ask-watch, tier: digest, source: '^lock-ask$', key: '^lock-ask:review-watch'}   # one ask per new PR head (P-0188)
+  - {name: lock-ask-agent, tier: page, source: '^lock-ask$'}                                      # an agent that waits on the owner
+  - {name: receipt-reminder, tier: digest, source: '^veil-receipt$'}                              # the first send woke the arm; a reminder waits
+
   # ── verdicts are a record, not a wake ──
   - {name: review-verdict, tier: digest, source: '^review$'}
 

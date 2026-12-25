@@ -22,6 +22,8 @@ EOF
 done
 export VEIL_STATE="$T/veil" VEIL_TELL_DOOR="$T/doors/arm" VEIL_PANE_DOOR="$T/doors/pane" VEIL_REPLY_DOOR="$T/doors/reply"
 V="$root/bin/agents/veil.sh"
+# the arm road is tested as it is; the alarm table's gate (plan 430) is tested at the end with a stand-in door
+export VEIL_WAKE_GATE=/nonexistent
 echo "test_veil"
 
 out="$("$V" send --from "agent x" --reply-to "herdr:w1:p1" "built the door; proof: test green" 2>&1)"; rc=$?
@@ -136,5 +138,20 @@ mkdir -p "$T/seat" "$T/helm"
 "$V" send --from "agent old" --queued "an old report nobody answered" >/dev/null 2>&1
 out="$(VEIL_STALE_S=0 VEIL_RECEIPT_S=0 "$V" sweep --dry-run 2>&1)"
 printf '%s' "$out" | grep -qE '^  0,[0-9]+,0,[1-9]' && ok "a report past the age limit is neither resent nor alarmed" || bad "stale: $out"
+# PLAN 430: a receipt reminder that would go to the arm's queue is asked of the alarm table; a digest answer (exit 10)
+# means the arm is not woken and the item counts as resent; a page answer wakes as before
+export VEIL_STATE="$T/veil-gate"; : >"$T/arm.log"
+printf 'import sys\nsys.exit(10)\n' >"$T/doors/gate-digest"; printf 'import sys\nsys.exit(0)\n' >"$T/doors/gate-page"; chmod +x "$T/doors/gate-"*
+"$V" send --from "agent w" --queued "gated" >/dev/null 2>&1
+idg="$("$V" pending 2>/dev/null | grep -o 'veil-[0-9]*-[0-9a-f]*' | head -1)"
+: >"$T/arm.log"; touch "$T/arm.refuse"; rm -f "$T/arm.refuse"
+for _ in 1 2 3; do VEIL_WAKE_GATE="$T/doors/gate-digest" VEIL_PANE_DOOR="$T/doors/pane-lies" VEIL_RECEIPT_S=0 VEIL_RED_S=99999 "$V" sweep >/dev/null 2>&1; done
+VEIL_WAKE_GATE="$T/doors/gate-digest" VEIL_PANE_DOOR="$T/doors/pane-lies" VEIL_RECEIPT_S=0 VEIL_RED_S=99999 "$V" sweep >/dev/null 2>&1
+[ ! -s "$T/arm.log" ] && ok "a reminder the table digests never reaches the arm's queue" || bad "digested reminder woke the arm: $(cat "$T/arm.log")"
+"$V" status "$idg" 2>/dev/null | grep -q 'yes' && ok "and it counts as resent, once" || bad "not counted: $("$V" status "$idg" 2>&1)"
+export VEIL_STATE="$T/veil-gate2"
+"$V" send --from "agent w2" --queued "gated page" >/dev/null 2>&1
+for _ in 1 2 3 4; do VEIL_WAKE_GATE="$T/doors/gate-page" VEIL_PANE_DOOR="$T/doors/pane-lies" VEIL_RECEIPT_S=0 VEIL_RED_S=99999 "$V" sweep >/dev/null 2>&1; done
+grep -q 'gated page' "$T/arm.log" && ok "a reminder the table pages still wakes the arm" || bad "paged reminder lost: $(cat "$T/arm.log")"
 echo "test_veil: $pass passed, $fail failed"
 [ "$fail" = 0 ]

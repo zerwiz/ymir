@@ -82,6 +82,18 @@ p_ask_lands() {
   grep -h '"kind": "ask"' "$D"/state/asks/ask-*.jsonl | grep -q '"from": "forseti"'
 }
 
+# PLAN 430: review-watch asks once per new PR head; the table files that in the digest, the ask stays on the shelf
+p_watch_ask_is_digest() {
+  local before after
+  before="$(grep -c 'from=review-watch' "$D/state/.wake-queue" 2>/dev/null || true)"
+  YMIR_ALARM_HOME="$D" YMIR_ALARM_TIERS="$root/.agents/config/alarm-tiers.yaml.example" \
+    bash "$DOOR" ask 'may I judge PR 9' --task pr-9 --as review-watch >/dev/null || return 1
+  after="$(grep -c 'from=review-watch' "$D/state/.wake-queue" 2>/dev/null || true)"
+  [ "${before:-0}" = "${after:-0}" ] || return 1                       # the arm was not woken
+  grep -h '"kind": "ask"' "$D"/state/asks/ask-*.jsonl | grep -q '"from": "review-watch"' || return 1   # the ask is kept
+  grep -q '"source": "lock-ask"' "$D"/state/alarms/digest-*.jsonl      # and the digest carries it
+}
+
 p_owner_answers() {
   local id; id="$(ask_id forseti)"
   [ -n "$id" ] || return 1
@@ -141,6 +153,7 @@ p_disagree_refused() {
 t "who reports the lock, the arm and that they agree" p_who
 t "who reads the holder's role from the lease line" p_who_reports_role
 t "an ask lands in the owner's queue with an id, and the asker is on the record" p_ask_lands
+t "a review-watch ask is kept on the shelf and in the digest, and does not wake the arm" p_watch_ask_is_digest
 t "the owner answers, and the asker reads it" p_owner_answers
 t "a second answer to the same ask is REFUSED by name" p_second_answer_refused
 t "a process outside the owner's tree cannot answer" p_stranger_refused

@@ -107,5 +107,37 @@ red, _ = bw.reading(dict(bw.DEFAULTS, BOX_SAMPLE_SECONDS="0"), {"disks": {"/": [
 assert any(r["key"] == "disk-full-soon:/" for r in red), red
 PY
 
+# ── plan 430 (P-0185): a load line names the machine that sent the work, never its address ──
+mkdir -p "$TMP/home2/hodd/data"
+printf '{"hosts":{"sender-box":{"lan":"192.0.2.7","tailnet":"198.51.100.3"}}}' >"$TMP/home2/hodd/data/fleet.json"
+python3 - "$ROOT" "$TMP" "$HZ" <<'PY' && ok "load: the sender is named by fleet name, the address is not printed, niced work is said" || bad "load sender"
+import sys, os, importlib.util
+root, tmp, hz = sys.argv[1], sys.argv[2], int(sys.argv[3])
+spec = importlib.util.spec_from_file_location("bw", root + "/bin/ward/box-watch.py")
+bw = importlib.util.module_from_spec(spec); spec.loader.exec_module(bw)
+P = tmp + "/proc_sender"
+os.environ.update(BOX_PROC_ROOT=P, YMIR_HOME=tmp + "/home2")
+def mk(pid, comm, ppid, nice, ssh=None):
+    os.makedirs(f"{P}/{pid}", exist_ok=True)
+    open(f"{P}/{pid}/stat", "w").write(f"{pid} ({comm}) S {ppid} {pid} 0 0 -1 0 0 0 0 0 0 0 0 0 20 {nice} 1 0 777 0 0\n")
+    open(f"{P}/{pid}/environ", "w").write(f"SSH_CONNECTION={ssh} 22 192.0.2.1 22\0PATH=/bin\0" if ssh else "PATH=/bin\0")
+mk(700, "bash", 1, 0, "192.0.2.7")
+mk(701, "cargo", 700, 0)          # child of an ssh shell: sent from sender-box
+mk(702, "rustc", 700, 0)
+def procs(t):
+    return {p: {"pid": p, "comm": c, "ppid": pp, "start": 777, "ticks": t if p != 700 else 0}
+            for p, c, pp in ((700, "bash", 1), (701, "cargo", 700), (702, "rustc", 700))}
+line = bw.load_sender(procs(0), procs(60 * hz * 9 // 10), 60)   # two processes at 0.9 core each
+assert "sent from sender-box over ssh" in line and "192.0.2.7" not in line, line
+# an ssh address the fleet does not know is "a remote machine"
+open(f"{P}/700/environ", "w").write("SSH_CONNECTION=203.0.113.9 22 192.0.2.1 22\0")
+assert "a remote machine" in bw.load_sender(procs(0), procs(60 * hz * 9 // 10), 60)
+# niced work, no ssh: said as a build under build-nice
+for p in (700, 701, 702): mk(p, {700: "bash", 701: "cargo", 702: "rustc"}[p], {700: 1, 701: 700, 702: 700}[p], 10 if p != 700 else 0)
+msg = bw.load_sender(procs(0), procs(60 * hz * 9 // 10), 60)
+assert "niced work" in msg and "build-nice" in msg, msg
+assert bw.load_sender(procs(0), procs(0), 60) == ""
+PY
+
 grep -nE 'os\.kill|killpg|"kill",|signal\.SIG' "$W" >/dev/null && bad "the watch can kill" || ok "nothing in the watch kills"
 exit "$fail"

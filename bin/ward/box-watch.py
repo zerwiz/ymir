@@ -199,6 +199,76 @@ def stop_command(pid: int) -> str:
     return stop_for_cgroup(cgroup_of(pid), pid)
 
 
+def ssh_origin(pid: int) -> str:
+    """The remote address of the ssh session that started this process, read from its own environment ("" if none)."""
+    raw = read(os.path.join(proc_root(), str(pid), "environ"))
+    for item in raw.split("\0"):
+        if item.startswith("SSH_CONNECTION="):
+            return item.split("=", 1)[1].split(" ")[0]
+    return ""
+
+
+def fleet_name(address: str) -> str:
+    """The fleet's name for a machine, from its registry; an address that is not in it is 'a remote machine'.
+    The address itself is never printed (it is not for a message)."""
+    try:
+        import json
+        hosts = (json.load(open(os.path.join(home(), "hodd", "data", "fleet.json"), encoding="utf-8")).get("hosts") or {})
+        for name, row in hosts.items():
+            if address and address in (row.get("lan"), row.get("tailnet")):
+                return name
+    except (OSError, ValueError, AttributeError):
+        pass
+    return "a remote machine"
+
+
+def load_sender(before: dict, after: dict, span: float) -> str:
+    """Who sent the work that makes the load (P-0185): the busiest ssh origin and its cores, or niced builds.
+
+    A line that only says `load 20` sent the helm after the machine when another seat had placed the work here over
+    ssh, past this machine's governor. It names the machine, the cores and the busiest program of the batch."""
+    if span <= 0:
+        return ""
+    hz = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
+    cores: dict[str, float] = {}
+    top: dict[str, tuple[float, str]] = {}
+    niced = 0.0
+    total = 0.0
+    for pid, now_p in after.items():
+        was = before.get(pid)
+        if not was or was.get("start") != now_p["start"]:
+            continue
+        used = (now_p["ticks"] - was["ticks"]) / hz / span
+        if used <= 0:
+            continue
+        total += used
+        stat = read(os.path.join(proc_root(), str(pid), "stat"))
+        try:
+            if int(stat[stat.rfind(")") + 2:].split()[16]) > 0:
+                niced += used
+        except (IndexError, ValueError):
+            pass
+        origin, hop = "", pid
+        for _ in range(8):  # the shell that ssh started is a few parents up
+            origin = ssh_origin(hop)
+            parent = after.get(hop, {}).get("ppid", 0)
+            if origin or parent <= 1:
+                break
+            hop = parent
+        if origin:
+            cores[origin] = cores.get(origin, 0.0) + used
+            if used > top.get(origin, (0.0, ""))[0]:
+                top[origin] = (used, now_p["comm"])
+    if cores:
+        origin = max(cores, key=cores.get)
+        if cores[origin] >= 1.0:
+            return (f"; {cores[origin]:.1f} cores were sent from {fleet_name(origin)} over ssh "
+                    f"(busiest: {top[origin][1]})")
+    if total >= 1.0 and niced / total >= 0.5:
+        return f"; {niced:.1f} of {total:.1f} busy cores are niced work (a build under build-nice)"
+    return ""
+
+
 def cgroup_usage() -> dict[str, int]:
     """usage_usec of every LEAF cgroup (cgroup v2 keeps processes only in leaves; a parent only sums them)."""
     out = {}
@@ -348,7 +418,8 @@ def reading(cfg: dict, state: dict) -> tuple[list[dict], dict]:
     if load:
         cpus = cpu_count()
         if float(load[0]) >= float(cfg["BOX_LOAD_PER_CPU"]) * cpus:
-            red.append({"key": "load", "line": f"load {load[0]} on {cpus} CPUs (line {float(cfg['BOX_LOAD_PER_CPU']) * cpus:.0f})"})
+            sender = load_sender(before, after, span) if span > 0 else ""
+            red.append({"key": "load", "line": f"load {load[0]} on {cpus} CPUs (line {float(cfg['BOX_LOAD_PER_CPU']) * cpus:.0f})" + sender})
     mem = meminfo()
     used = mem.get("SwapTotal", 0) - mem.get("SwapFree", 0)
     if used >= float(cfg["BOX_SWAP_GIB"]) * GIB:
