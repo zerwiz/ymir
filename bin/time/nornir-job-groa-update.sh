@@ -181,18 +181,36 @@ elif [ "$no_agent" = 0 ] && command -v pi >/dev/null 2>&1; then
     } > "$runner"
     chmod +x "$runner"
     pane=""
-    tab_out="$(timeout 60 herdr tab create --cwd "$ROOT" --label "nornir:auto-update" 2>/dev/null || true)"
+    # ONE PANE PER JOB, NAMED BY THE GRAMMAR (plan 460). Each run opened a new tab, unnamed past its label, in
+    # whatever workspace was active — the arm's, mostly — and none was ever closed: the arm's workspace filled
+    # with `nornir-update` shells that looked like arms. The last run's tab is recorded and closed before the next
+    # opens, unless pi still stands in it (that run is not over). A finished pane keeps its name until then.
+    seat_name="$(bash "$ROOT/bin/seat/herdr-names.sh" make nornir groa-update 2>/dev/null)"; seat_name="${seat_name:-nornir:groa-update}"
+    tab_file="$STATE_DIR/groa-update.tab"
+    if [ -s "$tab_file" ]; then
+      read -r old_tab old_pane <"$tab_file" || true
+      if [ -n "${old_pane:-}" ] && ! timeout 15 herdr pane process-info --pane "$old_pane" 2>/dev/null | grep -q '"name": *"pi"'; then
+        [ -n "${old_tab:-}" ] && timeout 15 herdr tab close "$old_tab" >/dev/null 2>&1 || true
+      fi
+      rm -f "$tab_file"
+    fi
+    tab_out="$(timeout 60 herdr tab create --cwd "$ROOT" --label "$seat_name" 2>/dev/null || true)"
     pane="$(printf '%s' "$tab_out" | python3 -c 'import json,sys
 try: d=json.load(sys.stdin)
 except Exception: sys.exit(0)
 r=d.get("result") or d
 print((r.get("root_pane") or {}).get("pane_id") or "")' 2>/dev/null)"
+    new_tab="$(printf '%s' "$tab_out" | python3 -c 'import json,sys
+try: d=json.load(sys.stdin)
+except Exception: sys.exit(0)
+r=d.get("result") or d
+print((r.get("tab") or {}).get("tab_id") or "")' 2>/dev/null)"
+    [ -n "$pane" ] && printf '%s %s\n' "${new_tab:-}" "$pane" >"$tab_file" 2>/dev/null
     if [ -n "$pane" ]; then
       # A REAL PI AGENT, SEATED AND NAMED — not a print-mode one-shot wearing a pane (measured 2026-11-08:
       # the Allfather watched the pane answer yet saw no agent, because `pi -p` prints and leaves). This is
       # herdr's own shape: start the agent in a shell pane, then PROMPT it — the same road
       # `bin/agents/domain.sh` uses to seat a keeper.
-      seat_name="nornir-update"
       # A REAL PI AGENT IN THE PANE — in PRINT MODE, on purpose (measured 2026-11-08, twice):
       # an interactive pi in a scheduled pane stops dead on the MCP trust dialog ("Allow project MCP
       # server 'engram'?"), because the pi-mcp-adapter asks a HUMAN and a 03:41 job is nobody. Print mode
@@ -207,7 +225,7 @@ print((r.get("root_pane") or {}).get("pane_id") or "")' 2>/dev/null)"
       } > "$runner"
       chmod +x "$runner"
       timeout 30 herdr pane run "$pane" "bash $runner" >/dev/null 2>&1 || true
-      timeout 30 herdr agent rename "$pane" "$seat_name" >/dev/null 2>&1 || true
+      bash "$ROOT/bin/seat/herdr-names.sh" set "$pane" "$seat_name" >/dev/null 2>&1 || true
       printf 'nornir-groa[1]{road,pane,seat,state}:\n  "herdr","%s","%s","a pi agent is seated — it reports its own line"\n' "$pane" "$seat_name"
       exit 0
     fi

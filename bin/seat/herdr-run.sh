@@ -77,6 +77,18 @@ HDR_SESSION="${HERDR_SESSION:-}"
 HDR_BIN="${HDR:-$(command -v herdr || command -v hdr || printf 'herdr')}"
 hdr() { if [ -n "$HDR_SESSION" ]; then "$HDR_BIN" --session "$HDR_SESSION" "$@"; else "$HDR_BIN" "$@"; fi; }
 
+# THE ONE NAME (plan 460): an Eindri's pane label, tab label and herdr agent name are all `eindri:<errand>`
+# (bin/seat/herdr-names.sh). A caller that already passes a name in the grammar (review:<pr>, nornir:<job>)
+# keeps it. The errand id itself ($NAME) is unchanged everywhere else: files, env, meta, the watch.
+. "$SCRIPT_DIR/herdr-names.sh"
+seat_hname() {  # <errand> -> its herdr name
+  if herdr_name_ok "$1"; then printf '%s\n' "$1"; else herdr_name eindri "$1"; fi
+}
+name_seat() {  # <pane> — pane label and agent name, both; a herdr without a verb keeps the other
+  hdr pane rename "$1" "$HNAME" >/dev/null 2>&1 || true
+  hdr agent rename "$1" "$HNAME" >/dev/null 2>&1 || true
+}
+
 # The agent's own state and readiness come from the shared lib, so the launcher and its test read
 # herdr the same way (plan 291 row 5).
 [ -r "$SCRIPT_DIR/agent-state-lib.sh" ] && . "$SCRIPT_DIR/agent-state-lib.sh"
@@ -271,17 +283,17 @@ pin_env_args() {
 
 # A WORKER NEVER READS THE MACHINE'S TELEGRAM BOT: Claude's telegram plugin is pointed at an empty
 # state dir, so a worker's session cannot take the arm holder's poller (bin/notify/telegram-reader.sh).
-seat_tab() {  # <name> <cwd> -> prints "<tab_id> <pane_id>"
-  local name=$1 cwd=$2 ws out env_arg
+seat_tab() {  # <name> <cwd> [<label>] -> prints "<tab_id> <pane_id>"
+  local name=$1 cwd=$2 label=${3:-$1} ws out env_arg
   env_arg="$(seat_state_dir "$name")"
   mkdir -p "$env_arg" 2>/dev/null || true   # the seat dir exists before the pane reads it (nornir seat guard)
   ws="$(home_workspace)"
   if [ -n "$ws" ]; then
-    out="$(hdr tab create --workspace "$ws" --cwd "$cwd" --label "$name" \
+    out="$(hdr tab create --workspace "$ws" --cwd "$cwd" --label "$label" \
       --env "BROKK_MACHINE_STATE_DIR=$env_arg" --env "BROKK_STATE_OVERRIDE=$env_arg" --env "TELEGRAM_STATE_DIR=$env_arg/no-telegram" $(pin_env_args) \
       --env "YMIR_ERRAND_ID=$name" --env "YMIR_SMITH=$name" --env "YMIR_DELIVERY_MODE=${DELIVERY:-branch}" --env "PATH=$ROOT/bin/forge/smith-bin:$PATH" 2>/dev/null)"
   else
-    out="$(hdr tab create --cwd "$cwd" --label "$name" \
+    out="$(hdr tab create --cwd "$cwd" --label "$label" \
       --env "BROKK_MACHINE_STATE_DIR=$env_arg" --env "BROKK_STATE_OVERRIDE=$env_arg" --env "TELEGRAM_STATE_DIR=$env_arg/no-telegram" $(pin_env_args) \
       --env "YMIR_ERRAND_ID=$name" --env "YMIR_SMITH=$name" --env "YMIR_DELIVERY_MODE=${DELIVERY:-branch}" --env "PATH=$ROOT/bin/forge/smith-bin:$PATH" 2>/dev/null)"
   fi
@@ -539,6 +551,7 @@ $_coretext"
       ROLE="$("$SCRIPT_DIR/../agents/eindri-role.sh" choose "$PROMPT" 2>/dev/null | sed -n '2p' | sed -E 's/^ *"([^"]+)".*/\1/')"
     fi
     [ -n "$NAME" ] || NAME="${ROLE:-eindri}"
+    HNAME="$(seat_hname "$NAME")" || HNAME="$NAME"
 
     # THE ROAD BACK (plan 381): who sent this worker is recorded with the errand, stamped first on the brief (so
     # the worker's turn end answers them) and named in the brief with the command that answers them.
@@ -778,13 +791,13 @@ $PROMPT" ;;
       fi
     fi
     if [ -z "${tab:-}" ]; then
-      read -r tab pane <<<"$(seat_tab "$NAME" "$SEAT_CWD")"
+      read -r tab pane <<<"$(seat_tab "$NAME" "$SEAT_CWD" "$HNAME")"
       [ -n "$tab" ] && printf '%s\t%s\n' "$tab" "$NAME" >>"$TAB_LOG" 2>/dev/null || true
     fi
     [ -n "$tab" ] || { printf 'error: could not seat the Eindri\n' >&2; exit 1; }
     [ -n "$pane" ] || { printf 'error: the tab has no pane\n' >&2; exit 1; }
 
-    AGENT_REF="$NAME"
+    AGENT_REF="$HNAME"
     injected=no
     if [ "$ADAPTER" = sdk-tui ]; then
       # THE sdk-tui ADAPTER: the launcher writes the brief as a one-run template that runs at start (the program takes
@@ -811,8 +824,8 @@ $PROMPT" ;;
         printf 'error: %s did not come up in %s — no agent stands there, so this is not a seat\n%s\nhelp: read the pane: herdr pane read %s\n' "$KIND" "$pane" "$proved" "$pane" >&2
         exit 1
       fi
-      hdr agent rename "$pane" "$NAME" >/dev/null 2>&1 || true
-      AGENT_REF="$NAME"; hdr agent get "$NAME" >/dev/null 2>&1 || AGENT_REF="$pane"
+      name_seat "$pane"
+      AGENT_REF="$HNAME"; hdr agent get "$HNAME" >/dev/null 2>&1 || AGENT_REF="$pane"
       injected="brief-in-launch"; _try=0
     elif [ "$KIND" = opencode ]; then
       # OpenCode v2's TUI refuses --model and `hdr agent start` carries no environment, so the
@@ -842,8 +855,8 @@ $PROMPT" ;;
         printf 'error: opencode did not come up in %s — no agent stands there, so this is not a seat\n%s\nhelp: read the pane: herdr pane read %s\n' "$pane" "$proved" "$pane" >&2
         exit 1
       fi
-      hdr agent rename "$pane" "$NAME" >/dev/null 2>&1 || true
-      AGENT_REF="$NAME"; hdr agent get "$NAME" >/dev/null 2>&1 || AGENT_REF="$pane"
+      name_seat "$pane"
+      AGENT_REF="$HNAME"; hdr agent get "$HNAME" >/dev/null 2>&1 || AGENT_REF="$pane"
       injected="brief-in-launch"; _try=0
     else
       # WHICH herdr IS THIS? (2026-11-18, measured on the heart — plan 001's wake). herdr 0.7.4
@@ -889,8 +902,9 @@ $PROMPT" ;;
       HAS_PROMPT=0; case "$AGENT_VERBS" in *"agent prompt"*) HAS_PROMPT=1 ;; esac
       HAS_KIND=0;   case "$AGENT_VERBS" in *"--kind"*)       HAS_KIND=1 ;; esac
       if [ "$HAS_KIND" = 1 ] \
-         && hdr agent start "$NAME" --kind "$KIND" --pane "$pane" ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} >/dev/null 2>&1; then
+         && hdr agent start "$HNAME" --kind "$KIND" --pane "$pane" ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} >/dev/null 2>&1; then
         seat_form="0.8 --kind/--pane"
+        hdr pane rename "$pane" "$HNAME" >/dev/null 2>&1 || true
       else
         # the 0.7.4 road: the harness is LAUNCHED IN THE PANE. Measured 2026-11-18: `agent start
         # <name> --tab <id> -- <argv>` seats the pane at the WRONG cwd (the tab's, not the
@@ -913,8 +927,8 @@ $PROMPT" ;;
         if hdr pane run "$pane" "$launch" >/dev/null 2>&1; then
           seat_form="0.7 pane-run"
           injected="brief-in-launch"     # the brief is the first turn; nothing is typed after it
-          hdr agent rename "$pane" "$NAME" >/dev/null 2>&1 || true
-          AGENT_REF="$NAME"; hdr agent get "$NAME" >/dev/null 2>&1 || AGENT_REF="$pane"
+          name_seat "$pane"
+          AGENT_REF="$HNAME"; hdr agent get "$HNAME" >/dev/null 2>&1 || AGENT_REF="$pane"
         else
           printf 'error: could not start a %s Eindri in %s (herdr refused both roads)\nhelp: read the pane: herdr pane read %s\n' "$KIND" "$pane" "$pane" >&2
           exit 1
@@ -940,7 +954,7 @@ $PROMPT" ;;
       if [ "$injected" != brief-in-launch ]; then
         for _try in 1 2 3 4 5 6 7 8 9 10; do
           if [ "$HAS_PROMPT" = 1 ]; then
-            hdr agent prompt "$NAME" "$PROMPT" >/dev/null 2>&1 && { injected=yes; break; }
+            hdr agent prompt "$AGENT_REF" "$PROMPT" >/dev/null 2>&1 && { injected=yes; break; }
           else
             hdr agent send "$AGENT_REF" "$PROMPT" >/dev/null 2>&1 && { injected=yes; break; }
           fi
@@ -959,7 +973,7 @@ $PROMPT" ;;
           *)
             # the measured fault: ready, but the prompt left no trace — send it once more
             if [ "$HAS_PROMPT" = 1 ]; then
-              hdr agent prompt "$NAME" "$PROMPT" >/dev/null 2>&1 && retried=yes
+              hdr agent prompt "$AGENT_REF" "$PROMPT" >/dev/null 2>&1 && retried=yes
             else
               hdr agent send "$AGENT_REF" "$PROMPT" >/dev/null 2>&1 && retried=yes
             fi

@@ -23,7 +23,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 python3 - "$ROOT" "$@" <<'PY'
-import json, os, subprocess, sys
+import json, os, re, subprocess, sys
 
 root = sys.argv[1]
 args = sys.argv[2:]
@@ -126,7 +126,9 @@ if args[0] == "--me":
 
 # resolve ONE name (or a pane id) to exactly one pane
 want = args[0]
-hits = [r for r in rows if want in (r["name"], r["pane"])]
+# a bare id finds its grammar name too: `audit-459` -> eindri:audit-459 (bin/seat/herdr-names.sh, plan 460)
+bare = lambda n: re.sub(r"^(arm|eindri|review|nornir):", "", n or "")
+hits = [r for r in rows if want in (r["name"], r["pane"]) or bare(r["name"]) == want]
 if not hits:
     hits = [r for r in rows if r["name"].startswith(want)]
 if len(hits) == 1:

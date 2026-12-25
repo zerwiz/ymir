@@ -7,7 +7,7 @@ ROOT="$(cd -- "$HERE/../.." && pwd)"
 export ROSTER_MODE="${1:-list}"
 export ROSTER_ROOT="$ROOT"
 exec python3 - <<'PY'
-import json, os, subprocess, sys
+import json, os, re, subprocess, sys
 from collections import Counter
 root = os.environ["ROSTER_ROOT"]
 mode = os.environ.get("ROSTER_MODE", "list")
@@ -47,7 +47,8 @@ for a in agents:
         "state": a.get("agent_status") or a.get("state") or "unknown",
         "worktree": a.get("cwd") or a.get("foreground_cwd") or "",
         "branch": "",
-        "errand": a.get("name") or "",
+        # the id inside a grammar name (bin/seat/herdr-names.sh, plan 460): eindri:<id> -> <id>
+        "errand": re.sub(r"^(arm|eindri|review|nornir):", "", a.get("name") or ""),
         "age": "",
     })
 for s in seats:
