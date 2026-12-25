@@ -303,7 +303,16 @@ def _export(repo: Path, sha: str, dest: Path) -> None:
         tar.extractall(dest, filter="data")
 
 
-def update(app: dict, check: bool = False, sweeping: bool = False) -> dict:
+def _origin_has(repo: Path, branch: str) -> bool:
+    """True while `branch` is still on origin (a merged candidate branch is deleted there)."""
+    out = sh(["git", "-C", str(repo), "ls-remote", "--exit-code", "--heads", "origin", branch])
+    return out.returncode == 0
+
+
+def update(app: dict, check: bool = False, sweeping: bool = False, ref: str = "") -> dict:
+    """Fetch, build, check and flip. `ref` (RULES/59, plan 429) installs a candidate branch or commit instead of the
+    app's default branch, and marks the app as ON that candidate so a plain update or the sweep leaves it standing
+    until the branch has left origin (merged), when the next update follows the default branch again."""
     if app.get("status") == "archived":
         return {"app": app["id"], "state": "archived", "detail": "never updated"}
     if app["contract"] < 1:
@@ -319,12 +328,30 @@ def update(app: dict, check: bool = False, sweeping: bool = False) -> dict:
             return {"app": app["id"], "state": "not installed", "detail": f"by choice — apps.sh install {app['id']}"}
         return install(app, check=check)
     branch = (app.get("git") or {}).get("default_branch", "main")
-    out = sh(["git", "-C", str(repo), "fetch", "-q", "origin", branch])
-    if out.returncode != 0:
-        raise Refusal(f"fetch of {app['id']} failed", out.stderr.strip()[-400:])
-    sha = sh(["git", "-C", str(repo), "rev-parse", "--short=12", f"origin/{branch}"]).stdout.strip()
+    marker = home / "candidate-ref"
+    if not ref and marker.is_file():
+        held = marker.read_text().strip()
+        if _origin_has(repo, held):
+            return {"app": app["id"], "state": "on candidate",
+                    "detail": f"{held} — a plain update leaves it standing until that branch is merged and gone; "
+                              f"apps.sh update {app['id']} --ref <other> moves it"}
+        marker.unlink(missing_ok=True)
+    if ref:
+        if not re.fullmatch(r"[A-Za-z0-9._/@+-]{1,200}", ref) or ref.startswith(("-", "/")) or ".." in ref:
+            raise Refusal(f"{ref!r} is not a branch or commit name", "a name or a hex commit, no spaces or dots-dots")
+        out = sh(["git", "-C", str(repo), "fetch", "-q", "origin", ref])
+        if out.returncode != 0:
+            raise Refusal(f"fetch of {app['id']} at {ref} failed", out.stderr.strip()[-400:])
+        sha = sh(["git", "-C", str(repo), "rev-parse", "--short=12", "FETCH_HEAD"]).stdout.strip()
+    else:
+        out = sh(["git", "-C", str(repo), "fetch", "-q", "origin", branch])
+        if out.returncode != 0:
+            raise Refusal(f"fetch of {app['id']} failed", out.stderr.strip()[-400:])
+        sha = sh(["git", "-C", str(repo), "rev-parse", "--short=12", f"origin/{branch}"]).stdout.strip()
     if sha == current_sha(home):
         step = sandbox_step(app)
+        if ref:
+            marker.write_text(ref + "\n")
         return {"app": app["id"], "state": "current", "detail": sha + (f" · {step}" if step else "")}
     if check:
         return {"app": app["id"], "state": "behind", "detail": f"{current_sha(home) or 'none'} -> {sha}"}
@@ -357,6 +384,8 @@ def update(app: dict, check: bool = False, sweeping: bool = False) -> dict:
         flip(home / "previous", Path(os.readlink(home / "current")))
     flip(home / "current", Path("releases") / sha)
     (home / "pending-flip").unlink(missing_ok=True)
+    if ref:
+        marker.write_text(ref + "\n")
     activated = activate(app, home)
     seated = seat_units(app, home)
     restarted = restart(app, home)
@@ -783,6 +812,7 @@ def rollback(app: dict) -> dict:
     was = os.readlink(home / "current")
     flip(home / "current", Path(os.readlink(prev)))
     flip(prev, Path(was))
+    (home / "candidate-ref").unlink(missing_ok=True)   # a rolled-back app is no longer on its candidate
     activate(app, home)
     return {"app": app["id"], "state": "rolled back", "detail": f"current {current_sha(home)} · previous {was.rsplit('/', 1)[-1]}"
             + (f" · restarted {restart(app, home)}" if units_of(home / 'current') else "")}
@@ -826,6 +856,7 @@ USAGE = """usage: apps.sh <verb> [<app>|--all] [--check] [--yes] [--json]
   list                      every app: kind, contract, road, current, previous
   install <app>|--all       clone into its own home and build its first release
   update  <app>|--all       fetch, build a release, check it, flip on green (desk law)
+  update  <app> --ref <b>   the same at a candidate branch or commit (RULES/59); the app stays on it until it is merged
   check   [<app>|--all]     each installed app's own --check
   preflight [<app>|--all]   start in a throwaway profile; name the first refusal (userns, AppArmor, GPU flags, runtime download)
   apparmor                  render the one AppArmor profile for Electron and bwrap (--check: status only)
@@ -836,9 +867,21 @@ USAGE = """usage: apps.sh <verb> [<app>|--all] [--check] [--yes] [--json]
 
 
 def main(argv: list[str]) -> int:
+    argv = list(argv)
+    ref = ""
+    if "--ref" in argv:
+        i = argv.index("--ref")
+        ref = argv[i + 1] if i + 1 < len(argv) else ""
+        del argv[i:i + 2]
+        if not ref or ref.startswith("--"):
+            print("apps.sh: --ref needs a branch or commit", file=sys.stderr)
+            return 2
     as_json = "--json" in argv
     flags = {a for a in argv if a.startswith("--")}
     args = [a for a in argv if not a.startswith("--")]
+    if ref and ("--all" in flags or args[:1] != ["update"]):
+        print("apps.sh: --ref goes with `update <app>` only — one app, one candidate", file=sys.stderr)
+        return 2
     if not args or args[0] in ("-h", "help"):
         print(USAGE)
         return 0 if args else 2
@@ -869,7 +912,7 @@ def main(argv: list[str]) -> int:
                 raise Refusal(f"{verb} which app?", "name one, or --all")
             sweeping = "--all" in flags
             fn = {"install": lambda a: install(a, "--check" in flags),
-                  "update": lambda a: update(a, "--check" in flags, sweeping=sweeping),
+                  "update": lambda a: update(a, "--check" in flags, sweeping=sweeping, ref=ref),
                   "check": check, "rollback": rollback, "remove": lambda a: remove(a, "--yes" in flags)}[verb]
             rows = []
             for a in targets:
