@@ -35,3 +35,7 @@ the fleet, over that machine's own connection.
 Only Ymir's own candidate is followed this way. An app's own candidate still waits on `apps.sh update --ref`.
 
 See `docs/runbooks/runtime.md`, section *The candidate marker*, for the commands.
+
+## CHANGE LOG
+
+- **2026-12-25** — written with the feature (plan 434 step 7, errand plan434-build).
