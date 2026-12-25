@@ -33,6 +33,8 @@ TELL = os.environ.get("VEIL_TELL_DOOR", "")
 PANE = os.environ.get("VEIL_PANE_DOOR", "")
 REPLY = os.environ.get("VEIL_REPLY_DOOR", "")
 HERMES = os.environ.get("VEIL_HERMES_CLI", "hermes")
+# the alarm table's door for a writer that wakes the arm itself (plan 430): a reminder is a digest line, not a wake
+WAKE_GATE = os.environ.get("VEIL_WAKE_GATE", str(Path(__file__).resolve().parent.parent / "notify" / "wake_gate.py"))
 ANSWERS = {"received": "RECEIVED", "accepted": "ACCEPTED", "rework": "REWORK"}
 # what a road says when the one it was to reach no longer exists: trying again cannot change the answer
 GONE = re.compile(r"no herdr pane is named or numbered|no agent answers to")
@@ -547,6 +549,12 @@ def to_arm(it: dict, why: str) -> tuple[bool, str]:
     """The arm's own queue (bin/voice/rodd-arm.sh tell): the road every holder drains, a pi arm included."""
     if not TELL or not os.access(TELL, os.X_OK):
         return False, "no arm door"
+    # PLAN 430: a receipt REMINDER (the first send already woke the arm) is asked of the alarm table, which files it
+    # in the morning digest unless the home's table says page. A refused or missing gate wakes as it always did.
+    if os.path.isfile(WAKE_GATE):
+        grc, gout = run([sys.executable, WAKE_GATE, "veil-receipt", f"veil-receipt:{it['id']}", line_for(it) + f" ({why})"], 20)
+        if grc == 10:
+            return True, "digest: " + (gout.splitlines() or [""])[-1][:100]
     rc, out = run([TELL, "tell", "--from", it.get("from") or "script veil", "--class", "report",
                    line_for(it) + f" ({why})"], 60)
     return rc == 0, (out.splitlines() or [""])[-1][:160]

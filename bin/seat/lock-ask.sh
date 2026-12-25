@@ -226,9 +226,18 @@ with open(f, "a") as fh:
                          "task": task or None, "text": text}) + "\n")
 PY
 
-  # The wake: the arm drains this into the owner's session between turns.
-  { printf 'lock-ask %s from=%s at=%s q=%s\n' "$id" "$me" "$ts" "$text"; } >>"$queue" \
-    || die "the queue write to $queue failed — nothing was asked, and nothing claims it was"
+  # The wake: the arm drains this into the owner's session between turns. PLAN 430: a machine's own asker
+  # (review-watch, one ask per new PR head) goes through the alarm table, which files it in the morning digest;
+  # the ask itself is already on the asks shelf, so `lock-ask.sh list` shows it and nothing is lost. An agent's ask
+  # wakes as before. No gate door, or a refusal of it, wakes: a question never falls silent.
+  local gate="${YMIR_WAKE_GATE:-$ROOT/bin/notify/wake_gate.py}" woken=1
+  if [ -r "$gate" ]; then
+    python3 "$gate" lock-ask "lock-ask:$me" "$me asks the lock owner: $text" >/dev/null 2>&1; [ $? -eq 10 ] && woken=0
+  fi
+  if [ "$woken" = 1 ]; then
+    { printf 'lock-ask %s from=%s at=%s q=%s\n' "$id" "$me" "$ts" "$text"; } >>"$queue" \
+      || die "the queue write to $queue failed — nothing was asked, and nothing claims it was"
+  fi
 
   room_line "$me" "asks the lock owner (pid $pid): $text  [ask $id]"
   if [ "$json" = 1 ]; then
