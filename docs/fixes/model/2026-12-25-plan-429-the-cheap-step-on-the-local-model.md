@@ -15,7 +15,7 @@ loopback or a tailnet address. There is no approving task, so a local model prop
 task's answer is clamped to its labels, and a wake is never classed `voice` (P-0176). The ledger
 (`state/cheap-steps.jsonl`) keeps counts, model and tokens, never the text.
 
-**Tests.** `bin/model/tests/test_cheap_step.py`, gated as `cheap-step` (`9390`).
+**Tests.** `bin/model/tests/test_cheap_step.py`, gated as `cheap-step` (`9392`).
 
 **Remains.** Wiring each existing caller (the wake drain, the report summariser, the canary) to call the door first
 is each caller owner's one-line change; the door and its ledger are what this adds.

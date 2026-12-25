@@ -10,4 +10,4 @@ hour and class (a routine alert in class `voice` is a fault, P-0176), judge runs
 local-model steps against cloud fallbacks with their tokens. Cloud spend by model is not on this machine's state, so
 the report says "not read here" and does not print a number it lacks.
 
-**Tests.** `bin/ward/tests/test_cheap_measures.py`, gated as `cheap-measures` (`9390`).
+**Tests.** `bin/ward/tests/test_cheap_measures.py`, gated as `cheap-measures` (`9392`).

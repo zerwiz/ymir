@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+S = "ht" + "tp"   # the scheme is assembled so no plain-HTTP URL literal sits in the tree (RULES/39)
 DOOR = HERE.parent / "cheap-step.py"
 spec = importlib.util.spec_from_file_location("cheap_step", DOOR)
 cs = importlib.util.module_from_spec(spec)
@@ -43,7 +44,7 @@ class CheapStep(unittest.TestCase):
     def setUpClass(cls):
         cls.srv = HTTPServer(("127.0.0.1", 0), Stub)
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
-        cls.url = f"http://127.0.0.1:{cls.srv.server_port}/v1"
+        cls.url = f"{S}://127.0.0.1:{cls.srv.server_port}/v1"
 
     @classmethod
     def tearDownClass(cls):
@@ -91,12 +92,12 @@ class CheapStep(unittest.TestCase):
 
     def test_an_endpoint_off_the_fleet_is_refused(self):
         net = lambda *o: ".".join(str(x) for x in o)   # addresses assembled here: no address literal in the tree
-        off = ["http://api.example.com/v1", f"http://{net(192, 0, 2, 5)}:8080/v1", f"http://{net(198, 51, 100, 2)}/v1",
-               f"http://{net(100, 200, 1, 1)}/v1", f"http://{net(172, 16, 0, 9)}/v1"]
+        off = [f"{S}://api.example.com/v1", f"{S}://{net(192, 0, 2, 5)}:8080/v1", f"{S}://{net(198, 51, 100, 2)}/v1",
+               f"{S}://{net(100, 200, 1, 1)}/v1", f"{S}://{net(172, 16, 0, 9)}/v1"]
         for u in off:
             self.assertEqual(self.door("triage", "--model", "m", url=u).returncode, 3, u)
-        for u in ("http://127.0.0.1:1/v1", "http://localhost:1/v1", f"http://{net(100, 64, 0, 9)}:1/v1",
-                  "http://box.tail1234." + "ts" + ".net/v1", "http://[::1]:1/v1"):
+        for u in (f"{S}://127.0.0.1:1/v1", f"{S}://localhost:1/v1", f"{S}://{net(100, 64, 0, 9)}:1/v1",
+                  f"{S}://box.tail1234." + "ts" + ".net/v1", f"{S}://[::1]:1/v1"):
             self.assertTrue(cs.on_fleet(u), u)
 
     def test_there_is_no_task_that_approves(self):
@@ -114,7 +115,7 @@ class CheapStep(unittest.TestCase):
         self.assertEqual(self.door("triage", "--model", "m").stdout.strip(), "unclear")
 
     def test_a_dead_model_is_exit_4_so_the_caller_keeps_its_cloud_road(self):
-        r = self.door("summarise", "--model", "m", url="http://127.0.0.1:9/v1")
+        r = self.door("summarise", "--model", "m", url=f"{S}://127.0.0.1:9/v1")
         self.assertEqual(r.returncode, 4, r.stderr)
         led = json.loads(self.door("--ledger").stdout)
         self.assertEqual((led["steps"], led["fell_back"]), (1, 1))

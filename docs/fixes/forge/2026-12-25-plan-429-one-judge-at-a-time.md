@@ -16,7 +16,7 @@ the slot first. A dead judge frees it when its record ages out (`YMIR_JUDGE_MAX_
 app) and exits 1 while a machine has no row, is unreachable, answered for another head, or has a blank or red cell.
 
 **Tests.** `bin/forge/tests/test_judge_place.sh` (the cap, the default, in-flight, warming; the older placement
-proofs run with the cap off) · `bin/forge/tests/test_candidate_table.py`. Both are gated (`9329`, `9390`).
+proofs run with the cap off) · `bin/forge/tests/test_candidate_table.py`. Both are gated (`9329`, `9392`).
 
 **Not changed.** The judge's model row (`forseti`) is the operator's, in his home's `config/agents.yaml`; this
 change names no model. A T2 or security change still goes to the Allfather's seal (`merge-tier.py`).
