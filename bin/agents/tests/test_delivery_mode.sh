@@ -2,6 +2,9 @@
 # test_delivery_mode.sh — plan 441 (P-0175): the errand record's delivery mode refuses a report-only may-not-push
 # and a branch-only pull request, and the outward remote must be claimed by the operator's project registry.
 set -u
+# Hermetic: a worker seat exports its own errand's mode and id, and they would override every fixture below.
+# The gate runs from worker seats too (pre-push, eindri-acclaim), so the test sets its own world.
+unset YMIR_DELIVERY_MODE YMIR_ERRAND_ID YMIR_SMITH YMIR_SMITH_PR BROKK_STATE_OVERRIDE BROKK_MACHINE_STATE_DIR
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 D="$ROOT/bin/agents/delivery-mode.sh"
 T="$(mktemp -d /tmp/delivery-mode.XXXXXX)"; trap 'rm -rf "$T"' EXIT
@@ -100,6 +103,11 @@ done
 o="$(printf 'refs/heads/e1 %s refs/heads/e1 0000000000000000000000000000000000000000\n' "$(git -C "$T/repo" rev-parse HEAD)" | env YMIR_HOME="$T/home" YMIR_STATE_DIR="$T/state" YMIR_ERRAND_ID=e1 YMIR_DELIVERY_MODE=report bash "$ROOT/bin/gates/worker-hooks/pre-push" origin https://github.com/o/r.git 2>&1)"; rc=$?
 [ "$rc" != 0 ] && grep -q 'mode is report' <<<"$o" && ok "worker-hooks/pre-push refuses a report-only push" || bad "worker pre-push rc=$rc: $o"
 grep -q 'delivery-mode.sh check-push-hook' "$ROOT/.githooks/pre-push" && ok "Ymir's pre-push asks the delivery guard" || bad "Ymir pre-push lacks the delivery guard"
+
+# 7. the guard reads the record of the errand it is asked about, even from inside another worker's seat
+meta report
+o="$(env YMIR_DELIVERY_MODE=push YMIR_ERRAND_ID=other bash -c "unset YMIR_DELIVERY_MODE YMIR_ERRAND_ID; YMIR_HOME='$T/home' YMIR_STATE_DIR='$T/state' bash '$D' get --id e1")"
+[ "$o" = report ] && ok "the test's own world ignores a seat's inherited mode" || bad "inherited seat env leaked: $o"
 
 [ "$fail" = 0 ] && echo "test_delivery_mode: PASS" || echo "test_delivery_mode: FAIL"
 exit "$fail"
