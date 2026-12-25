@@ -60,6 +60,9 @@ eq "set: a herdr without pane rename still names the agent" "$?" "0"
 printf 'host=box\nprimary=forseti\nrole=ledger\n' >"$T/seat"
 eq "arm-seat: from the seat file" "$(YMIR_SEAT_FILE="$T/seat" bash "$N" arm-seat)" "arm:forseti"
 YMIR_SEAT_FILE="$T/none" bash "$N" arm-seat >/dev/null 2>&1; eq "arm-seat: an unnamed seat invents no name" "$?" "1"
+out="$(PATH="$T/bin:$PATH" HOME="$T/home" YMIR_SEAT_FILE="$T/none" bash "$ROOT/bin/seat/arm-seat.sh" status 2>&1 || true)"
+case "$out" in *'"arm:unnamed"'*) ok "arm-seat: an unnamed seat's arm name stays arm:unnamed" ;;
+  *) bad "arm-seat: an unnamed seat's arm name stays arm:unnamed" "$out" ;; esac
 
 # ── 5. readers ───────────────────────────────────────────────────────────────
 cat >"$T/agents.json" <<'J'

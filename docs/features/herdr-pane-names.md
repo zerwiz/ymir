@@ -24,8 +24,8 @@ live pane: `.arm.pane` and `.pi-helm-pane`.
 
 - herdr. Both `pane rename` and `agent rename` are used. A herdr that lacks one verb still gets the
   other.
-- A named seat (`primary=` in `~/.pi/agent/extensions/.ymir-seat`). An unnamed seat's arm is named
-  after the host. No name is invented.
+- A named seat (`primary=` in `~/.pi/agent/extensions/.ymir-seat`). An unnamed seat's arm stays
+  `arm:unnamed`; no name is invented (RULES/44).
 
 ## Do it
 
@@ -76,3 +76,4 @@ The grammar lives in one file, `bin/seat/herdr-names.sh`. Its test is
 ## CHANGE LOG
 
 - **2026-12-25** — the page was written for the change that made it true (plan 460).
+- **2026-12-25** — forseti (helm): review fix: an unnamed seat's arm stays `arm:unnamed`; no host name is invented (RULES/44). Source: judge review of PR #1318.

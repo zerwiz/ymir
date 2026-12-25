@@ -126,7 +126,9 @@ import json,sys
 try:
     d=json.load(sys.stdin)
     for a in d['result']['agents']:
-        if (a.get('name') or '') in (sys.argv[1], 'eindri:'+sys.argv[1]):  # bare or eindri:<id> (plan 460) print(a.get('agent_status','unknown'))
+        # bare or eindri:<id> (plan 460)
+        if (a.get('name') or '') in (sys.argv[1], 'eindri:'+sys.argv[1]):
+            print(a.get('agent_status','unknown'))
 except Exception: pass
 " "$name" 2>/dev/null)
     printf 'eindri-watch[1]{agent,state,source}:\n  "%s","%s","when-%s"\n' "$name" "${state:-unknown}" "$name"
