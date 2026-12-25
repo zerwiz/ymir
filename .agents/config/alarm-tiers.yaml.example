@@ -56,6 +56,8 @@ rules:
 
   # ── a stale runtime-candidate marker (plan 434): a machine left on a candidate nobody judged ──
   - {name: candidate-stale, tier: page, source: '^runtime-candidate$', key: '^runtime-candidate-stale', window_hours: 24}
+  # a machine that has not answered the candidate within the hour, and a fold that failed (plan 434, step 7)
+  - {name: candidate-silent, tier: page, source: '^runtime-candidate$', key: '^runtime-candidate-(silent|fold)', window_hours: 24}
 
   # ── verdicts are a record, not a wake ──
   - {name: review-verdict, tier: digest, source: '^review$'}

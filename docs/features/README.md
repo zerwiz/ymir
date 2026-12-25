@@ -12,6 +12,7 @@ its page here in the same change (see `AGENTS.md` → *Feature how-tos*).
 | Feature | Page |
 |---|---|
 | Loop breakers: a loop that repeats itself or spends too much stops | [loop-breakers.md](loop-breakers.md) |
+| A new candidate reaches every machine without anyone doing it by hand | [candidate-reaches-every-machine.md](candidate-reaches-every-machine.md) |
 | Unlock the vault (Hnitbjörg) with your phone | [unlock-the-vault-with-your-phone.md](unlock-the-vault-with-your-phone.md) |
 | The TUI frame check (`pi` renders inside the terminal) | [the-tui-frame-check.md](the-tui-frame-check.md) |
 | The outbound gate (nothing leaves until you have read it) | [the-outbound-gate.md](the-outbound-gate.md) |

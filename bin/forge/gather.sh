@@ -31,8 +31,8 @@
 #   --dry-run        say what would be merged, merge nothing, push nothing
 #   --no-pr          gather, gate and stop: no push, no PR (the helm ships by hand)
 #   --candidate      the RULES/59 round (plan 434): gather, gate and push the branch with NO pull request, mark
-#                    this machine to stay on it (bin/engine/runtime-candidate.sh), and print the line each other
-#                    machine runs; --plan N names the plan in the marker
+#                    this machine to stay on it (bin/engine/runtime-candidate.sh) and every other machine over its
+#                    own road (bin/engine/candidate-follow.sh enrol-fleet); --plan N names the plan in the marker
 #   --house/--fleet  the PR signature (RULES/44); also GATHER_HOUSE / GATHER_FLEET. Never invented.
 #
 # Env: GATHER_STATE (default the home's state, bin/vault/hoard-lib.sh; then <main checkout>/state) · GATHER_REMOTE (origin) · GATHER_BASE (main)
@@ -452,7 +452,14 @@ if [ "$CANDIDATE" = 1 ]; then
   bash "$WTP/bin/engine/runtime-candidate.sh" enrol "$BRANCH" --head "$HEAD_SHA" ${PLAN:+--plan "$PLAN"} \
     || printf 'warning: this machine was not marked — run: bin/engine/runtime-candidate.sh enrol %s\n' "$BRANCH" >&2
   printf 'gather[1]{batch,candidate,head,pr}:\n  "%s","%s","%s","none yet"\n' "$BATCH" "$BRANCH" "${HEAD_SHA:0:12}"
-  printf 'help: each other machine runs: bash ~/ymir-runtime/bin/engine/runtime-candidate.sh enrol %s%s && bash ~/ymir-runtime/bin/engine/runtime-deploy.sh\n' "$BRANCH" "${PLAN:+ --plan $PLAN}"
+  # step 7: cutting the candidate marks every other machine over its own road; each one's loop builds, flips, checks and
+  # answers by itself. A machine that cannot be marked is told the by-hand line by its arm holder and paged if it stays silent.
+  if [ -r "$WTP/bin/engine/candidate-follow.sh" ]; then
+    bash "$WTP/bin/engine/candidate-follow.sh" enrol-fleet "$BRANCH" --head "$HEAD_SHA" ${PLAN:+--plan "$PLAN"} \
+      || printf 'warning: the fleet was not marked — run: bin/engine/candidate-follow.sh enrol-fleet %s\n' "$BRANCH" >&2
+  else
+    printf 'help: each other machine runs: bash ~/ymir-runtime/bin/engine/runtime-candidate.sh enrol %s%s && bash ~/ymir-runtime/bin/engine/runtime-deploy.sh\n' "$BRANCH" "${PLAN:+ --plan $PLAN}"
+  fi
   exit 0
 fi
 

@@ -36,7 +36,19 @@ bin/forge/gather.sh <errands> --candidate --plan <n>     # push the candidate, n
 bin/engine/runtime-candidate.sh enrol <branch>           # mark another machine, then run runtime-deploy.sh
 bin/engine/runtime-candidate.sh show                     # what the pin follows, and why
 bin/engine/runtime-candidate.sh clear                    # leave the candidate by hand
+bin/engine/candidate-follow.sh enrol-fleet <branch>      # mark every other machine over its road (gather.sh --candidate does it)
+bin/engine/candidate-follow.sh tick                      # this machine's own loop: build, flip, check, send the row
+bin/engine/candidate-follow.sh watch                     # page a machine that has been silent for an hour
+bin/engine/candidate-follow.sh fold [--dry-run]          # fold finished branches that waited two hours into the next candidate
 ```
+
+**Enrolment is automatic.** Cutting the candidate marks every machine in the fleet registry over its own road. Each
+machine's Nornir loop (`@every:5 bin/engine/candidate-follow.sh tick`) sees its marker, builds and flips a release,
+runs Eir, the contracts and the apps' checks, and sends its row to the machine that cut the candidate, which keeps
+them in `state/runtime-candidate.fleet`. A call on the desk defers the move. A head that fails is tried three times,
+reported, and left alone until the head moves. A machine with no row an hour after it was marked pages
+(`runtime-candidate-silent`) with the by-hand command. The heart's `@heart @every:15 ... fold` row gathers finished
+branches that waited two hours outside the candidate into the next one.
 
 The marker is `state/runtime-candidate` in the home, one per machine and never committed. The merge clears it. If no
 merge door told a machine, its next update finds the merge and clears it. A marker older than 7 days, or whose branch
@@ -73,3 +85,5 @@ untrusted code*; version discipline is a checkout problem. See `RULES/02` §7 an
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
 - **2026-12-15** — plan 434 (errand candidate marker): added *The candidate marker*. Why: scheduled updates moved
   machines off the RULES/59 candidate. Source: plan 434.
+- **2026-12-25** — plan 434 step 7 (errand plan434-build): *The candidate marker* now covers automatic enrolment, the
+  5-minute loop, the silent-machine page and the fold. Why: enrolment by hand left the heart out. Source: plan 434.
