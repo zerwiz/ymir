@@ -5,11 +5,14 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 G="$ROOT/bin/notify/wake_gate.py"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
-fail=0
-ok()  { printf '  ok   %s\n' "$1"; }
-bad() { printf '  FAIL %s\n' "$1"; [ -n "${2:-}" ] && printf '        %s\n' "$2"; fail=1; }
+fail=0; pass=0
+ok()  { pass=$((pass+1)); printf '  ok   %s\n' "$1"; }
+bad() { fail=$((fail+1)); printf '  FAIL %s\n' "$1"; [ -n "${2:-}" ] && printf '        %s\n' "$2"; fail=1; }
 
 mkdir -p "$T/home/config" "$T/home/state"
+
+out="$(python3 "$G" --help 2>&1)"; rc=$?
+[ "$rc" = 0 ] && grep -q 'wake_gate.py' <<<"$out" && ok "wake_gate.py answers --help" || bad "--help: rc=$rc $out"
 cp "$ROOT/.agents/config/alarm-tiers.yaml.example" "$T/home/config/alarm-tiers.yaml"
 export YMIR_HOME="$T/home" YMIR_ALARM_HOME="$T/home"
 unset YMIR_ALARM_TIERS
@@ -42,4 +45,5 @@ if [ -x "$ROOT/bin/seat/tests/test_lock_ask.sh" ]; then
   if bash "$ROOT/bin/seat/tests/test_lock_ask.sh" >"$T/lock.out" 2>&1; then ok "the lock-ask suite still passes with the gate in"; else bad "lock-ask suite" "$(tail -5 "$T/lock.out")"; fi
 fi
 if bash "$ROOT/bin/agents/tests/test_veil.sh" >"$T/veil.out" 2>&1; then ok "the veil suite still passes with the gate in"; else bad "veil suite" "$(tail -5 "$T/veil.out")"; fi
-exit "$fail"
+printf 'test_wake_gate: %s passed, %s failed\n' "$pass" "$fail"
+[ "$fail" = 0 ]

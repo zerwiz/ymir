@@ -226,7 +226,8 @@ def load_sender(before: dict, after: dict, span: float) -> str:
     """Who sent the work that makes the load (P-0185): the busiest ssh origin and its cores, or niced builds.
 
     A line that only says `load 20` sent the helm after the machine when another seat had placed the work here over
-    ssh, past this machine's governor. It names the machine, the cores and the busiest program of the batch."""
+    ssh, past this machine's governor. It names the machine, how many cores of work were sent, and the busiest
+    program of the batch. SSH_CONNECTION carries the source address only, so a seat name cannot be recovered."""
     if span <= 0:
         return ""
     hz = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100

@@ -128,7 +128,7 @@ def procs(t):
     return {p: {"pid": p, "comm": c, "ppid": pp, "start": 777, "ticks": t if p != 700 else 0}
             for p, c, pp in ((700, "bash", 1), (701, "cargo", 700), (702, "rustc", 700))}
 line = bw.load_sender(procs(0), procs(60 * hz * 9 // 10), 60)   # two processes at 0.9 core each
-assert "sent from sender-box over ssh" in line and "192.0.2.7" not in line, line
+assert "cores were sent from sender-box over ssh" in line and "busiest:" in line and "192.0.2.7" not in line, line
 # an ssh address the fleet does not know is "a remote machine"
 open(f"{P}/700/environ", "w").write("SSH_CONNECTION=203.0.113.9 22 192.0.2.1 22\0")
 assert "a remote machine" in bw.load_sender(procs(0), procs(60 * hz * 9 // 10), 60)
