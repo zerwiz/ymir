@@ -1,0 +1,4 @@
+{
+  "_comment": "Plan 429 measure 3. The model families (name prefixes) a machine prefers for cheap local steps, first match wins among the models its rail serves. Copy to $YMIR_HOME/config/cheap-steps.json and name the families this fleet runs; with none served, bin/model/cheap-step.py answers exit 4 and the caller keeps its cloud road.",
+  "families": ["family-one-", "family-two-"]
+}

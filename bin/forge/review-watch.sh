@@ -385,7 +385,7 @@ PY
   make_plan() {
     local out
     PLANNED=1
-    if out="$(python3 "$PLACER" plan --me "$ME" $([ "$seat_here" = 1 ] || echo --no-local))"; then
+    if out="$(python3 "$PLACER" plan --me "$ME" --inflight "$inflight" $([ "$seat_here" = 1 ] || echo --no-local))"; then
       [ -z "$out" ] || mapfile -t PLAN <<<"$out"
       printf 'review-watch[place]{judges,seats}:\n  "%s","%s"\n' "${#PLAN[@]}" "$(printf '%s\n' "${PLAN[@]}" | sort | uniq -c | awk 'NF==2{printf "%s%s×%s", s, $2, $1; s=" "}')"
     else

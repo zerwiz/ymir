@@ -25,6 +25,7 @@ ME="$(hostname -s)"
 mkdir -p "$T/home/state/.reviewed" "$T/home/hodd/data" "$T/home/hodd/identity" "$T/home/config" "$T/bin" "$T/far/state/.reviewed" "$T/far/state/eindri-reports"
 export YMIR_HOME="$T/home" YMIR_STATE_DIR="$T/home/state" YMIR_FLEET_REGISTRY="$T/fleet.json" YMIR_ROOM_FIXTURE="$T/room.json"
 export XDG_STATE_HOME="$T/xdg"
+export YMIR_JUDGE_CAP=0   # plan 429 caps the fleet at ONE judge; these proofs are of the governor's placement, so the cap is off until its own section
 
 cat >"$T/fleet.json" <<EOF
 {"hosts":{
@@ -66,6 +67,16 @@ room_doc 1 24000 1
 : >"$T/home/state/.reviewed/a.judged"; : >"$T/home/state/.reviewed/b.judged"
 [ "$(plan | grep -cx "$ME")" -lt "$n_me" ] && ok "judges just seated are counted before the load shows them" || bad "warming judges" "$(plan)"
 rm -f "$T/home/state/.reviewed/"*.judged
+
+echo "the cap (plan 429): one judge at a time"
+room_doc 1 24000 1
+[ "$(YMIR_JUDGE_CAP=1 plan | wc -l)" = 1 ] && ok "cap 1 → one judge planned though two seats have room" || bad "cap 1 plans one" "$(YMIR_JUDGE_CAP=1 plan)"
+[ "$(env -u YMIR_JUDGE_CAP python3 "$ROOT/bin/forge/judge_place.py" plan --me "$ME" 2>&1 | wc -l)" = 1 ] && ok "no setting → the default cap is ONE" || bad "default cap is one"
+[ -z "$(YMIR_JUDGE_CAP=1 plan --inflight 1)" ] && ok "a judge already in flight → no second judge planned" || bad "in-flight judge takes the slot" "$(YMIR_JUDGE_CAP=1 plan --inflight 1)"
+[ "$(YMIR_JUDGE_CAP=3 plan --inflight 1 | wc -l)" = 2 ] && ok "cap 3 with one in flight → two more" || bad "cap 3 minus in-flight" "$(YMIR_JUDGE_CAP=3 plan --inflight 1)"
+: >"$T/home/state/.reviewed/w.judged"
+[ -z "$(YMIR_JUDGE_CAP=1 plan)" ] && ok "a judge seated this minute (on any seat) takes the slot" || bad "warming judge takes the slot" "$(YMIR_JUDGE_CAP=1 plan)"
+rm -f "$T/home/state/.reviewed/w.judged"
 
 # ── the keeper's pass, the queue, and the far seat ───────────────────────────
 HEADS=(); for i in 1 2 3 4; do HEADS[i]=$(printf '%040d' "$i"); done

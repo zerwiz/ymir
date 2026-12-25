@@ -196,6 +196,65 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual(self.state("update")["state"], "updated")
         self.assertIn("2", self.current())
 
+    def update_ref(self, ref):
+        return apps.update(apps.find("toy"), ref=ref)
+
+    def test_update_at_a_candidate_ref_installs_it_and_stays_on_it(self):
+        """RULES/59 (plan 429): the candidate is installed with --ref; main is not touched until it is merged."""
+        self.state("install")
+        self.git("checkout", "-q", "-b", "candidate")
+        (self.repo / "VERSION").write_text("cand\n")
+        self.commit("candidate")
+        self.git("checkout", "-q", "main")
+        r = self.update_ref("candidate")
+        self.assertEqual(r["state"], "updated", r)
+        self.assertIn("cand", self.current())
+        self.assertEqual((self.home / "toy" / "candidate-ref").read_text().strip(), "candidate")
+        # a plain update (or the sweep) does not undo a candidate under test
+        (self.repo / "VERSION").write_text("2\n")
+        self.commit("main moves")
+        r = self.state("update")
+        self.assertEqual(r["state"], "on candidate", r)
+        self.assertIn("cand", self.current())
+        # the candidate merges and its branch is deleted: the app follows main again
+        self.git("branch", "-q", "-D", "candidate")
+        r = self.state("update")
+        self.assertEqual(r["state"], "updated", r)
+        self.assertIn("2", self.current())
+        self.assertFalse((self.home / "toy" / "candidate-ref").exists())
+
+    def test_a_red_candidate_never_flips_and_leaves_no_marker(self):
+        self.state("install")
+        self.git("checkout", "-q", "-b", "candidate")
+        (self.repo / "FAIL").write_text("x")
+        (self.repo / "VERSION").write_text("cand\n")
+        self.commit("broken candidate")
+        self.git("checkout", "-q", "main")
+        self.assertEqual(self.update_ref("candidate")["state"], "red")
+        self.assertIn("1", self.current())
+        self.assertFalse((self.home / "toy" / "candidate-ref").exists())
+
+    def test_a_ref_is_a_name_never_an_option(self):
+        self.state("install")
+        for bad in ("--upload-pack=x", "a b", "../x", "/abs"):
+            with self.assertRaises(apps.Refusal):
+                self.update_ref(bad)
+
+    def test_ref_goes_with_one_app_update_only(self):
+        self.assertEqual(apps.main(["update", "--all", "--ref", "candidate"]), 2)
+        self.assertEqual(apps.main(["check", "toy", "--ref", "candidate"]), 2)
+        self.assertEqual(apps.main(["update", "toy", "--ref"]), 2)
+
+    def test_rollback_leaves_the_candidate(self):
+        self.state("install")
+        self.git("checkout", "-q", "-b", "candidate")
+        (self.repo / "VERSION").write_text("cand\n")
+        self.commit("candidate")
+        self.git("checkout", "-q", "main")
+        self.update_ref("candidate")
+        self.assertEqual(self.state("rollback")["state"], "rolled back")
+        self.assertFalse((self.home / "toy" / "candidate-ref").exists())
+
     def test_prune_keeps_three(self):
         self.state("install")
         for v in range(2, 7):

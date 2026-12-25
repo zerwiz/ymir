@@ -13,9 +13,11 @@
 
 Called by bin/forge/review-watch.sh (the keeper, on the heart).
 
-  plan   --me H [--no-local]         one line per judge that may be seated NOW, in order: <host>. No static slot
-                                     count: a seat gets another judge while the governor says it has room and its
-                                     measured free cores and memory still carry one more.
+  plan   --me H [--no-local]         one line per judge that may be seated NOW, in order: <host>. A seat gets another
+                                     judge while the governor says it has room and its measured free cores and
+                                     memory still carry one more — but never more than the cap (plan 429): ONE judge
+                                     at a time across the fleet, so a night of PRs is read in turn and not by a
+                                     judge each. YMIR_JUDGE_CAP=<n> sets it; 0 leaves the governor alone to decide.
   seat   --me H --host S --url U [--head SHA]   (the heart) seat the judge of U on seat S over its road and record it here
   pull   --me H                      (the heart) fetch the finished reports of judges seated on other seats, and record
                                      each one's tripwire answer (`wire=<code> <words>`) while its tree still stands
@@ -329,8 +331,19 @@ def warming(state, me):
     return out
 
 
-def plan(doc, hosts, me, warm, no_local=False, most=200):
-    """→ the hosts for the next judges, in order: always the seat with the most headroom left."""
+def judge_cap():
+    """The most judges the fleet seats at once (plan 429, law 2): one by default; 0 means only the governor's room limits."""
+    n = env_int("YMIR_JUDGE_CAP", 1)
+    return 200 if n <= 0 else n
+
+
+def plan(doc, hosts, me, warm, no_local=False, most=None, inflight=0):
+    """→ the hosts for the next judges, in order: always the seat with the most headroom left, never above the cap.
+
+    A judge already sitting takes a cap slot first: `inflight` (judges the keeper counts as in flight here, which
+    a dead judge leaves after YMIR_JUDGE_MAX_AGE) or `warm` (judges seated lately on any seat), whichever is more."""
+    most = judge_cap() if most is None else most
+    most = max(0, most - max(int(inflight or 0), sum(warm.values())))
     seats = []
     for c in doc.get("machines") or []:
         h, row = c["host"], hosts.get(c["host"]) or {}
@@ -620,6 +633,7 @@ def main(argv):
     ap.add_argument("--review")
     ap.add_argument("--task")
     ap.add_argument("--no-local", action="store_true")
+    ap.add_argument("--inflight", type=int, default=0, help="plan: judges already in flight (counted against the cap)")
     ap.add_argument("--repo", help="record/show: owner/name")
     ap.add_argument("--pr", help="record/show: pull request number")
     ap.add_argument("--report", help="record: the judge's report path")
@@ -633,7 +647,7 @@ def main(argv):
         if not any(c.get("reachable") for c in doc.get("machines") or []):
             print("judge-place: no machine could be measured", file=sys.stderr)
             return 1
-        for h in plan(doc, room.registry(home), args.me, warming(state, args.me), args.no_local):
+        for h in plan(doc, room.registry(home), args.me, warming(state, args.me), args.no_local, inflight=args.inflight):
             print(h)
         return 0
     if args.verb == "seat" and args.host and args.url:

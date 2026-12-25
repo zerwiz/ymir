@@ -154,6 +154,12 @@ contract:
     door: bin/engine/home-seed.sh
     required: false
     why: "the machine's pressure lines the box watch reads (bin/ward/box-watch.py, 2026-12-03); absent, its documented defaults are used"
+  - path: config/cheap-steps.json
+    kind: seeded
+    template: .agents/config/cheap-steps.json.example
+    door: bin/engine/home-seed.sh
+    required: false
+    why: "the local model families the cheap steps prefer (bin/model/cheap-step.py, plan 429); absent, no local model is chosen and the cloud road stays"
   - path: config/watch.env
     kind: seeded
     template: .agents/config/watch.env.example
