@@ -18,6 +18,7 @@ its page here in the same change (see `AGENTS.md` → *Feature how-tos*).
 | The never-say guard (what must never leave, stopped precisely; not yet wired) | [the-never-say-guard.md](the-never-say-guard.md) |
 | Borrow a mailbox grant (a letter leaves when the grant is on another seat) | [borrow-a-mailbox-grant.md](borrow-a-mailbox-grant.md) |
 | The collaboration doors (who is with us, and how far) | [the-collaboration-doors.md](the-collaboration-doors.md) |
+| Rödd's voice everywhere: one engine for every seat, a phone that speaks Kokoro, conversations that continue | [rodd-voice-everywhere.md](rodd-voice-everywhere.md) |
 
 **Built 2026-12-15:**
 
@@ -148,3 +149,4 @@ A capped model lane holds the errand instead of killing it: [capped-lanes-hold-t
 - **2026-11-12** — this document gained a CHANGE LOG section so it carries its history (RULES/06). Its earlier history is its git log; entries are appended below, never rewritten.
 - **2026-12-12** — an Eindri: added *Local CI* under *Built 2026-12-12*.
 - **2026-12-14** — an Eindri (`sindri-finish-the-governor-powe-44e56cf7`): added *The power-cap door* under *Built 2026-12-14*.
+- **2026-12-25** — Hœnir (errand `plan451-build`): added the Rödd voice-everywhere page to the table.
