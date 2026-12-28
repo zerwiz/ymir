@@ -242,15 +242,33 @@ if [ "$fail" = 0 ]; then printf 'gather.test.sh: all passed\n'; else printf 'gat
 # ── the candidate round: pushed, this machine marked, no PR, no errand called shipped (plan 434) ──
 mkdir -p "$REPO/bin/engine"
 printf '#!/usr/bin/env bash\necho "$@" >> "%s/enrol.log"\n' "$TMP" >"$REPO/bin/engine/runtime-candidate.sh"
+printf '#!/usr/bin/env bash\necho "$@" >> "%s/enrol-fleet.log"\n' "$TMP" >"$REPO/bin/engine/candidate-follow.sh"
 git -C "$REPO" add bin/engine >/dev/null; git -C "$REPO" commit -qm door; git -C "$REPO" push -q origin main
 branch eindri/gamma docs/gamma.md "gamma"
 printf 'done: committed on eindri/gamma (not pushed): gamma page\n' > "$STATE/gamma.status"
 : > "$GATHER_TEST_PRLOG"
-out="$(GATHER_HOUSE= GATHER_FLEET= bash "$G" gamma --candidate --plan 434 2>&1)"; rc=$?
+out="$(GATHER_HOUSE= GATHER_FLEET= YMIR_CANDIDATE_ME=scratch bash "$G" gamma --candidate --plan 434 2>&1)"; rc=$?
 cb="$(git -C "$ORIGIN" for-each-ref --format='%(refname:short)' 'refs/heads/yggdrasil/gather-*' | tail -1)"
 [ "$rc" = 0 ] && [ -n "$cb" ] && ok "--candidate pushes the batch branch without a PR signature" || bad "--candidate rc=$rc: $out"
 [ ! -s "$GATHER_TEST_PRLOG" ] && ok "--candidate opens no pull request" || bad "--candidate opened a PR"
-grep -q 'enrol yggdrasil/gather-.* --head .* --plan 434' "$TMP/enrol.log" 2>/dev/null && ok "this machine is marked" || bad "no enrol: $out"
+grep -q 'enrol yggdrasil/gather-.* --head .* --from scratch .*--plan 434' "$TMP/enrol.log" 2>/dev/null && ok "this machine is marked with its cutter address" || bad "no enrol: $out"
+grep -q 'enrol-fleet yggdrasil/gather-.* --head .* --plan 434' "$TMP/enrol-fleet.log" 2>/dev/null && ok "the fleet is marked from the same cut" || bad "no enrol-fleet: $out"
 grep -q 'shipped' "$STATE/gamma.status" && bad "a candidate errand was called shipped" || ok "no errand is called shipped"
+
+# ── an app's candidate: gather.sh names the app so the tick updates it with --ref (plan 434 step 7) ──
+APPORIGIN="$TMP/app-origin.git"; APPREPO="$TMP/app-repo"
+git init -q --bare -b main "$APPORIGIN"; git init -q -b main "$APPREPO"
+git -C "$APPREPO" config user.email t@t; git -C "$APPREPO" config user.name t
+git -C "$APPREPO" remote add origin "$APPORIGIN"
+printf '.yggdrasil/\n' >"$APPREPO/.gitignore"; git -C "$APPREPO" add .gitignore; git -C "$APPREPO" commit -qm base; git -C "$APPREPO" push -q origin main
+git -C "$APPREPO" checkout -q -b eindri/ta; echo a >"$APPREPO/a.txt"; git -C "$APPREPO" add a.txt; git -C "$APPREPO" commit -qm ta; git -C "$APPREPO" checkout -q main
+want="$(git -C "$APPREPO" remote get-url origin | sed -e 's/\.git$//' -e 's#.*[:/]\([^/]*/[^/]*\)$#\1#')"
+mkdir -p "$REPO/config"
+printf -- '- id: toy\n  git: { host: local, owner: %s, repo: %s, default_branch: main }\n' "${want%/*}" "${want#*/}" >"$REPO/config/app-repos.yaml"
+: >"$TMP/enrol.log"; : >"$TMP/enrol-fleet.log"
+out="$(GATHER_REPO="$APPREPO" GATHER_HOUSE= GATHER_FLEET= YMIR_CANDIDATE_ME=scratch YMIR_APP_REGISTRY="$REPO/config/app-repos.yaml" bash "$G" ta --candidate --plan 434 2>&1)"; rc=$?
+[ "$rc" = 0 ] && ok "an app candidate cuts and pushes without a PR" || bad "app candidate rc=$rc: $out"
+grep -q 'enrol yggdrasil/gather-.* --head .* --from scratch --app toy --plan 434' "$TMP/enrol.log" 2>/dev/null && ok "the app candidate marker names the app" || bad "no app enrol: $(cat "$TMP/enrol.log" 2>/dev/null) $out"
+grep -q 'enrol-fleet yggdrasil/gather-.* --head .* --app toy --plan 434' "$TMP/enrol-fleet.log" 2>/dev/null && ok "the fleet is marked for the app candidate" || bad "no app enrol-fleet: $(cat "$TMP/enrol-fleet.log" 2>/dev/null) $out"
 
 exit "$fail"

@@ -7,21 +7,34 @@ hours for someone to cut round 2. `gather.sh --candidate` marked this machine on
 **The repair.** `bin/engine/candidate-follow.sh` is new.
 
 - `enrol-fleet` (called by `gather.sh --candidate`) marks every other machine in the fleet registry over its own road,
-  with `--from <the cutter>`. A machine that cannot be marked is written down as `not-enrolled` and its arm holder is
-  handed the by-hand line.
+  with `--from <the cutter>` (the cutter marks itself with the same `--from`), so its own tick records and sends its
+  row too. A machine that cannot be marked is written down as `not-enrolled` and its arm holder is handed the by-hand
+  line.
 - `tick` is each machine's own loop (`@every:5` in the cron example): with a new marker head it builds and flips
   (`runtime-deploy.sh`), runs Eir, the contracts and the apps' checks, and sends its row back. It does nothing
   without a marker or when the head was already applied. A head is tried three times, then left alone. A call on the
   desk defers it.
-- `row-in` and the ledger `state/runtime-candidate.fleet` keep each machine's newest standing on the cutter.
-- `watch` pages a machine with no row an hour after it was marked (`runtime-candidate-silent`, new `candidate-silent`
-  rule in `alarm-tiers.yaml.example`).
-- `fold` gathers finished errand branches that waited two hours outside the candidate into the next candidate; the same
-  set that failed is not retried for six hours, and a failed fold pages.
-- `runtime-candidate.sh` gained `enrol --from` and `set`; Saga's head line now carries "fleet rows: N of M ok".
+- **App candidates enrol too.** `gather.sh --candidate` run against an app clone in the app registry writes the app id
+  into the marker. Each machine's tick then installs that candidate with `apps.sh update <app> --ref <branch>` (or
+  records `n/a` where the app is not installed), runs the checks, and puts the app's result in the row's `apps` map.
+  The Ymir pin ignores an app-candidate marker and stays on main.
+- `row-in` stores each machine's row in `candidate-table.py`'s JSON format under
+  `state/runtime-candidate.rows/<branch>/<machine>.json`, and keeps the standing in `state/runtime-candidate.fleet`.
+- `watch` pages a machine with no row an hour after it was marked (`runtime-candidate-silent`, `candidate-silent` rule
+  in `alarm-tiers.yaml.example`). `page` returns its sender's status: a failed page leaves the machine unmarked, says
+  `page-not-delivered`, and the next watch tries again.
+- `fold` fetches the finished branches and the candidate into the pin before checking whether they are already in the
+  candidate; the same set that failed is not retried for six hours, and a failed fold pages.
+- `runtime-candidate.sh` gained `enrol --from`, `enrol --app` and `set`; Saga's head line now carries "fleet rows: N of M ok".
 
-**Not covered.** An app's own candidate: `apps.sh update` has no `--ref` yet, so only Ymir's candidate is followed.
-
-**Test.** `bin/engine/tests/test_candidate_follow.sh` (three fake machines, a fake origin and fake roads, 38 checks),
+**Tests.** `bin/engine/tests/test_candidate_follow.sh` (three fake machines, a fake origin and fake roads, 47 checks:
+the cutter's row, real fetch on fold, failed-page retry, JSON rows and an app candidate),
 `bin/notify/tests/test_alarm_tiers.sh` (the two new page keys), `.agents/tests/gather.test.sh` and
 `bin/engine/tests/test_runtime_candidate.sh` still pass.
+
+## CHANGE LOG
+
+- **2026-12-25** — written with the change (plan 434 step 7, errand plan434-build).
+- **2026-12-28** — rework of PR #1324: corrected the false claim that `apps.sh update` lacked `--ref`; wired app
+  candidates and `apps.sh update --ref`; JSON rows; cutter `--from`; fold fetch; page retry. Source: judge report on
+  head d877b8cc7f75.

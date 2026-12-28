@@ -39,9 +39,14 @@ host="\$1"; rel="\$2"; shift 2
 exec env HOME="$T/\$host/home" YMIR_HOME="$T/\$host/home" YMIR_RUNTIME_DIR="$T/\$host/pin" YMIR_FLEET_REGISTRY="$T/\$host/home/hodd/data/fleet.json" \\
   YMIR_CANDIDATE_REMOTE="$T/bin/road" YMIR_CANDIDATE_NOTIFY="$T/bin/notify" YMIR_CANDIDATE_ARM_SEND="$T/bin/arm-send" \\
   YMIR_CANDIDATE_DEPLOY="$T/bin/deploy" YMIR_CANDIDATE_CHECK="$T/bin/check" YMIR_CANDIDATE_INCALL="$T/bin/incall" \\
+  YMIR_APP_REGISTRY="$T/app-repos.yaml" YMIR_APPS_HOME="$T/\$host/home/apps" YMIR_CANDIDATE_APP_UPDATE="$T/bin/app-update" \\
   YMIR_FAKE_HOST="\$host" YMIR_CANDIDATE_ME="\$host" bash "$REPO/\$rel" "\$@"
 S
-printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s"\n' "$T/paged" >"$T/bin/notify"
+cat >"$T/bin/notify" <<S
+#!/usr/bin/env bash
+[ ! -e "$T/notify-fails" ] || exit 1
+printf '%s\n' "\$*" >> "$T/paged"
+S
 printf '#!/usr/bin/env bash\nprintf "%%s | %%s\\n" "$1" "$2" >> "%s"\n' "$T/told" >"$T/bin/arm-send"
 # deploy: moves this machine's pin to origin's candidate branch, counts, and can be made to fail
 cat >"$T/bin/deploy" <<S
@@ -52,7 +57,17 @@ git -C "\$YMIR_RUNTIME_DIR" fetch -q origin && git -C "\$YMIR_RUNTIME_DIR" reset
 S
 printf '#!/usr/bin/env bash\necho checked\nexit 0\n' >"$T/bin/check"
 printf '#!/usr/bin/env bash\n[ -e "%s" ] && echo "a call"\nexit 0\n' "$T/in-call" >"$T/bin/incall"
-chmod +x "$T/bin/"*; : >"$T/deploys"
+cat >"$T/bin/app-update" <<S
+#!/usr/bin/env bash
+echo "\$YMIR_FAKE_HOST \$1 \$2" >> "$T/app-updates"
+[ ! -e "$T/app-update-fails-\$YMIR_FAKE_HOST" ] || { echo "app build failed"; exit 1; }
+echo "updated \$1 at \$2"
+S
+cat >"$T/app-repos.yaml" <<'YAML'
+- id: toy
+  git: { host: github.com, owner: zerwiz, repo: toy, remote: origin, default_branch: main }
+YAML
+chmod +x "$T/bin/"*; : >"$T/deploys"; : >"$T/app-updates"
 
 # run a verb as a machine
 as() { local m="$1"; shift; "$T/bin/road" "$m" "$1" "${@:2}" 2>&1; }
@@ -76,6 +91,13 @@ out=$(as b $CF tick); rc=$?
 [ "$rc" = 0 ] && [ "$(deploys b)" = 1 ] && has "b builds, flips and checks once" "$out" "ok	cand at " || bad "b tick rc=$rc $out"
 has "and sends its row" "$out" "row	sent to heart"
 grep -q "	b	row-ok	" "$ledger" && ok "the cutter's ledger holds b's row" || bad "no row: $(cat "$ledger")"
+python3 - "$T/heart/home/state/runtime-candidate.rows/cand/b.json" <<'PY' && ok "the row is candidate-table JSON" || bad "row JSON shape"
+import json, sys
+r = json.load(open(sys.argv[1]))
+assert r["machine"] == "b" and r["state"] == "ok" and r["head"] and r["release"]
+for k in ("units", "eir", "contracts", "tests", "apps"):
+    assert k in r, k
+PY
 [ "$(git -C "$T/b/pin" rev-parse HEAD)" = "$(g rev-parse cand)" ] && ok "b's pin stands on the candidate" || bad "b pin"
 out=$(as b $CF tick); [ "$(deploys b)" = 1 ] && has "a second tick builds nothing" "$out" "row sent" || bad "second tick built: $out"
 out=$(as heart $CF tick)
@@ -107,6 +129,10 @@ rm -f "$T/in-call"; as b $CF tick >/dev/null; [ "$(deploys b)" = $((before + 1))
 : >"$T/paged"
 out=$(as heart $CF watch); [ ! -s "$T/paged" ] && ok "inside the hour nobody is paged" || bad "paged early: $(cat "$T/paged")"
 sed -i 's/^[^	]*	\(cand	c	not-enrolled\)/2000-01-01T00:00:00Z	\1/' "$ledger"
+: >"$T/notify-fails"
+out=$(as heart $CF watch); has "a failed page is reported, not swallowed" "$out" "page-not-delivered"
+grep -q "	c	silent	" "$ledger" && bad "a failed page marked the machine silent" || ok "a failed page does not mark the machine silent"
+rm -f "$T/notify-fails"
 as heart $CF watch >/dev/null
 [ "$(grep -c 'c has not answered the candidate cand' "$T/paged")" = 1 ] && grep -q 'runtime-candidate-silent:c:cand' "$T/paged" && ok "a machine silent for an hour pages with its key" || bad "paged: $(cat "$T/paged")"
 grep -q 'candidate-follow.sh tick' "$T/paged" && grep -q 'enrol cand --plan 434 --from heart' "$T/paged" && ok "the page carries the one command" || bad "no command"
@@ -138,7 +164,9 @@ grep -qx 'fa fb --candidate --plan 434' "$T/gathered" && ok "one waited three ho
 : >"$T/gather-fails"; : >"$T/gathered"; : >"$T/paged"; rm -f "$T/heart/home/state/runtime-candidate.fold"
 as heart $CF fold >/dev/null; [ "$(wc -l <"$T/gathered")" = 1 ] && grep -q 'runtime-candidate-fold' "$T/paged" && ok "a failed fold pages" || bad "fail: $(cat "$T/paged")"
 out=$(as heart $CF fold); [ "$(wc -l <"$T/gathered")" = 1 ] && has "and the same set is not retried for six hours" "$out" "not tried again" || bad "retried: $out"
-g branch -q eindri/fa cand; git -C "$T/heart/pin" fetch -q origin; g branch -q eindri/fb cand; git -C "$T/heart/pin" fetch -q origin
+g branch -q eindri/fa cand; g branch -q eindri/fb cand
+! git -C "$T/heart/pin" show-ref --verify --quiet refs/remotes/origin/eindri/fa \
+  && ok "the pin does not carry the finished ref before fold" || bad "test pre-fetched the ref"
 rm -f "$T/heart/home/state/runtime-candidate.fold" "$T/gather-fails"; : >"$T/gathered"
 out=$(as heart $CF fold); [ ! -s "$T/gathered" ] && ok "branches already in the candidate are not folded again" || bad "refolded: $out"
 unset YMIR_CANDIDATE_GATHER GATHER_STATE
@@ -150,6 +178,32 @@ as b $CF tick >/dev/null; as heart $CF tick >/dev/null
 before=$(deploys b); out=$(as b $CF tick); [ "$(deploys b)" = "$before" ] && has "and with no marker the tick returns at once" "$out" "no candidate marker" || bad "built after merge"
 : >"$T/paged"; sed -i 's/^[^	]*	/2000-01-01T00:00:00Z	/' "$ledger"; as heart $CF watch >/dev/null
 [ ! -s "$T/paged" ] && ok "a finished candidate's ledger pages nobody" || bad "paged after merge"
+
+# 8 · an app candidate enrols the fleet and each tick updates that app with --ref
+git init -q -b main "$T/app-origin"
+git -C "$T/app-origin" -c user.email=t@t -c user.name=t commit -q --allow-empty -m app-main
+git -C "$T/app-origin" checkout -qb appcand
+printf 'app\n' >"$T/app-origin/toy.txt"; git -C "$T/app-origin" add toy.txt
+git -C "$T/app-origin" -c user.email=t@t -c user.name=t commit -qm app-cand
+git -C "$T/app-origin" checkout -q main
+for m in b c; do
+  mkdir -p "$T/$m/home/apps/toy"
+  git clone -q "$T/app-origin" "$T/$m/home/apps/toy/repo"
+done
+head=$(g rev-parse cand)
+as heart $RC enrol appcand --app toy --head "$head" --plan 434 --by tester --from heart >/dev/null
+[ -e "$(mark heart)" ] && grep -qx 'app=toy' "$(mark heart)" && ok "the cutter marks its app candidate" || bad "heart app marker"
+out=$(as heart $CF enrol-fleet appcand --app toy --head "$head" --plan 434)
+[ -e "$(mark b)" ] && grep -qx 'app=toy' "$(mark b)" && grep -qx 'from=heart' "$(mark b)" && ok "an app candidate is marked over the road with its app" || bad "app b: $out"
+: >"$T/app-updates"
+out=$(as b $CF tick); rc=$?
+[ "$rc" = 0 ] && grep -qx 'b toy appcand' "$T/app-updates" && has "b updates the app at the candidate ref" "$out" "ok	appcand at " || bad "app tick rc=$rc $out: $(cat "$T/app-updates")"
+python3 - "$T/heart/home/state/runtime-candidate.rows/appcand/b.json" <<'PY' && ok "the app row carries the app column" || bad "app row JSON"
+import json, sys
+r = json.load(open(sys.argv[1]))
+assert r["machine"] == "b" and r["apps"].get("toy") == "pass" and r["app"] == "toy"
+PY
+[ "$(cat "$T/heart/home/state/runtime-candidate.fleet" | grep -c "	appcand	b	row-ok	")" = 1 ] && ok "the app row reaches the cutter" || bad "no app row"
 
 printf '%s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

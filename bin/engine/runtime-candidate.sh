@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # runtime-candidate.sh — the candidate marker: keeps this machine's pin on the RULES/59 candidate until it merges.
 #
-#   runtime-candidate.sh enrol <branch> [--plan N] [--pr N] [--by <who>] [--head <sha>] [--from <machine>]
+#   runtime-candidate.sh enrol <branch> [--plan N] [--pr N] [--by <who>] [--head <sha>] [--from <machine>] [--app <id>]
 #   runtime-candidate.sh show                  the marker and the branch the pin follows
 #   runtime-candidate.sh head                  one line for Saga's head; silent when there is no marker
 #   runtime-candidate.sh sync [<checkout>]     ask origin: merged → cleared; gone → marked stale (Gróa runs this)
@@ -11,6 +11,7 @@
 #   runtime-candidate.sh set <key> <value>     the follower's own fields: applied tried tries rowsent (candidate-follow.sh)
 #
 # Env: YMIR_CANDIDATE_ME (the machine name, default the short hostname) · YMIR_RUNTIME_DIR (~/ymir-runtime) · YMIR_CANDIDATE_STALE_DAYS (7) · YMIR_CANDIDATE_ARM_SEND,
+#      YMIR_APPS_HOME / YMIR_APP_REGISTRY (where an app candidate is installed and registered),
 #      YMIR_CANDIDATE_NOTIFY (test seams; default bin/fleet/arm-send.sh and bin/notify/send.sh).
 # Exit: 0 done · 1 a fault or a stale marker · 2 usage.
 
@@ -57,27 +58,80 @@ forget_cleared() {
 }
 repo_of() { git -C "$1" remote get-url origin 2>/dev/null | sed -e 's/\.git$//' -e 's#.*[:/]\([^/]*/[^/]*\)$#\1#'; }
 
+app_field() {  # <app> <key> — one value from the app registry (repo -> owner/repo, home, default_branch)
+  local reg="${YMIR_APP_REGISTRY:-$ROOT/config/app-repos.yaml}"
+  [ -r "$reg" ] || reg="$ROOT/.agents/config/app-repos.yaml"
+  [ -r "$reg" ] || return 1
+  python3 - "$reg" "$1" "$2" <<'PY' 2>/dev/null
+import re, sys
+reg, want, key = sys.argv[1:]
+cur = None
+for line in open(reg):
+    if line.startswith("- id:"):
+        cur = line.split(":", 1)[1].strip()
+    elif cur == want and re.match(r"^  [a-z_]+:", line):
+        k, v = line.strip().split(":", 1)
+        v = re.sub(r"\s+#.*$", "", v).strip()
+        if k == "git":
+            g = dict(re.findall(r"([a-z_]+):\s*([^,}\s]+)", v))
+            if key == "repo":
+                print(f"{g.get('owner')}/{g.get('repo')}")
+                break
+            if key in g:
+                print(g[key])
+                break
+        elif k == key:
+            print(v)
+            break
+PY
+}
+app_repo_dir() {  # <app> — the installed app's clone path
+  local home=""; home="$(app_field "$1" home || true)"; [ -n "$home" ] || home="$1"
+  printf '%s' "${YMIR_APPS_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/ymir-apps}/$home/repo"
+}
+
 enrol() {
-  local branch="${1:-}" plan="" pr="" by="" head="" from="" rc=0
+  local branch="${1:-}" plan="" pr="" by="" head="" from="" app="" rc=0 repo="" afetch=""
   [ -n "$branch" ] || die "enrol needs a branch" 2
   shift
   while [ $# -gt 0 ]; do
     [ $# -ge 2 ] || die "$1 needs a value" 2
-    case "$1" in --plan) plan="$2" ;; --pr) pr="$2" ;; --by) by="$2" ;; --head) head="$2" ;; --from) from="$2" ;; *) die "unknown flag $1" 2 ;; esac
+    case "$1" in --plan) plan="$2" ;; --pr) pr="$2" ;; --by) by="$2" ;; --head) head="$2" ;; --from) from="$2" ;; --app) app="$2" ;; *) die "unknown flag $1" 2 ;; esac
     shift 2
   done
   [ "$branch" != main ] || die "main is not a candidate" 2
   git check-ref-format --branch "$branch" >/dev/null 2>&1 || die "not a branch name: $branch" 2
-  [ -d "$PIN/.git" ] || die "no pinned checkout at $PIN"
-  candidate_on_origin "$PIN" "$branch" || rc=$?
-  case "$rc" in 0) ;; 2) die "origin has no branch $branch — push the candidate first" ;; *) die "origin did not answer — nothing was written" ;; esac
-  git -C "$PIN" fetch -q origin "+refs/heads/$branch:refs/remotes/origin/$branch" "+refs/heads/main:refs/remotes/origin/main" \
-    || die "could not fetch $branch and main"
-  [ -n "$head" ] || head="$(git -C "$PIN" rev-parse "origin/$branch")"
-  git -C "$PIN" merge-base --is-ancestor "origin/$branch" origin/main && die "$branch holds nothing that main lacks — nothing to enrol"
+  if [ -n "$app" ]; then
+    repo="$(app_field "$app" repo || true)"
+    [ -n "$repo" ] || die "app $app is not in the app registry"
+    afetch="$(app_repo_dir "$app")"
+    if [ -d "$afetch/.git" ]; then
+      candidate_on_origin "$afetch" "$branch" || rc=$?
+      case "$rc" in
+        0) git -C "$afetch" fetch -q origin "+refs/heads/$branch:refs/remotes/origin/$branch" \
+             || die "could not fetch $branch from $repo"
+           [ -n "$head" ] || head="$(git -C "$afetch" rev-parse "origin/$branch")" ;;
+        2) [ -n "$head" ] || die "origin has no branch $branch — push the candidate first" ;;
+        *) die "origin did not answer — nothing was written" ;;
+      esac
+    elif [ -z "$head" ]; then
+      die "app $app is not cloned on this machine and no --head was given"
+    fi
+    [ -n "$head" ] || die "no head for app candidate $branch"
+  else
+    [ -d "$PIN/.git" ] || die "no pinned checkout at $PIN"
+    candidate_on_origin "$PIN" "$branch" || rc=$?
+    case "$rc" in 0) ;; 2) die "origin has no branch $branch — push the candidate first" ;; *) die "origin did not answer — nothing was written" ;; esac
+    git -C "$PIN" fetch -q origin "+refs/heads/$branch:refs/remotes/origin/$branch" "+refs/heads/main:refs/remotes/origin/main" \
+      || die "could not fetch $branch and main"
+    [ -n "$head" ] || head="$(git -C "$PIN" rev-parse "origin/$branch")"
+    git -C "$PIN" merge-base --is-ancestor "origin/$branch" origin/main && die "$branch holds nothing that main lacks — nothing to enrol"
+    repo="$(repo_of "$PIN")"
+  fi
   [ -n "$by" ] || by="$(sed -n 's/^primary=//p' "$HOME/.pi/agent/extensions/.ymir-seat" 2>/dev/null | head -1)"
-  printf 'branch=%s\nhead=%s\nby=%s\nat=%s\nplan=%s\npr=%s\nrepo=%s\nfrom=%s\n' \
-    "$branch" "$head" "${by:-$ME}" "$(now)" "$plan" "$pr" "$(repo_of "$PIN")" "$from" | write_mark || die "could not write $MARK"
+  [ -n "$from" ] || from="$ME"
+  printf 'branch=%s\nhead=%s\nby=%s\nat=%s\nplan=%s\npr=%s\nrepo=%s\nfrom=%s\napp=%s\n' \
+    "$branch" "$head" "${by:-$ME}" "$(now)" "$plan" "$pr" "$repo" "$from" "$app" | write_mark || die "could not write $MARK"
   forget_cleared "$branch"
   printf 'enrolled\t%s\t%s\t%s\n' "$branch" "${head:0:12}" "$MARK"
 }
@@ -105,7 +159,8 @@ clear_mark() {  # [<branch>] [<why>]
   [ "$marked" != "$branch" ] || rm -f "$MARK"
   forget_cleared "$branch"
   mkdir -p "$STATE" && printf '%s\t%s\t%s\n' "$branch" "$(now)" "$why" >>"$CLEARED"
-  strip_env_lines "$branch"
+  local _app=""; candidate_field _app app
+  [ -n "$_app" ] || strip_env_lines "$branch"
   printf 'cleared\t%s\t%s\n' "$branch" "$why"
 }
 
@@ -135,9 +190,15 @@ check() {
 }
 
 sync_mark() {  # <checkout> — the authoritative reading; offline changes nothing
-  local dir="${1:-$PIN}" branch="" head="" rc=0 main_ref=refs/remotes/origin/main tip=""
+  local dir="${1:-$PIN}" branch="" head="" rc=0 main_ref=refs/remotes/origin/main tip="" app=""
   candidate_field branch branch
   [ -n "$branch" ] && [ -d "$dir/.git" ] || return 0
+  candidate_field app app
+  if [ -n "$app" ]; then
+    local aclone=""; aclone="$(app_repo_dir "$app")"
+    [ -d "$aclone/.git" ] || return 0
+    dir="$aclone"
+  fi
   candidate_field head head
   candidate_on_origin "$dir" "$branch" || rc=$?
   case "$rc" in 0|2) ;; *) printf 'candidate\tkept\torigin did not answer\n'; return 0 ;; esac
@@ -180,15 +241,22 @@ case "${1:-show}" in
   enrol) shift; enrol "$@" ;;
   show)
     b=""; w=""; candidate_branch b; candidate_words w "$b"
-    printf 'pin follows\t%s\t%s\n' "$b" "$w"
+    app=""; candidate_field app app
+    if [ -n "$app" ]; then
+      mb=""; candidate_field mb branch
+      printf 'pin follows\t%s\t%s\n' "$b" "$w"
+      printf 'app candidate\t%s\t%s\n' "$app" "$mb"
+    else
+      printf 'pin follows\t%s\t%s\n' "$b" "$w"
+    fi
     [ ! -r "$MARK" ] || cat "$MARK" ;;
   branch) b=""; candidate_branch b; printf '%s\n' "$b" ;;
   head)
     b=""; candidate_field b branch; [ -n "$b" ] || exit 0
-    at=""; plan=""; candidate_field at at; candidate_field plan plan
+    at=""; plan=""; app=""; candidate_field at at; candidate_field plan plan; candidate_field app app
     s="$(stale_reason)" || s=""
     f="$(bash "$HERE/candidate-follow.sh" summary 2>/dev/null)"
-    printf 'candidate: on candidate %s since %s%s%s%s\n' "$b" "$at" "${plan:+ (plan $plan)}" "${f:+ · $f}" "${s:+ · STALE: $s — bin/engine/runtime-candidate.sh clear}" ;;
+    printf 'candidate: on %scandidate %s since %s%s%s%s\n' "${app:+app $app }" "$b" "$at" "${plan:+ (plan $plan)}" "${f:+ · $f}" "${s:+ · STALE: $s — bin/engine/runtime-candidate.sh clear}" ;;
   sync) sync_mark "${2:-}" ;;
   clear)
     b=""

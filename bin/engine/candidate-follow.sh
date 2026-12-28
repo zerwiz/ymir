@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # candidate-follow.sh — a RULES/59 candidate reaches every machine by itself (plan 434, step 7).
 #
-#   candidate-follow.sh enrol-fleet <branch> [--plan N] [--head <sha>]   cutting the candidate: mark every other machine
+#   candidate-follow.sh enrol-fleet <branch> [--plan N] [--head <sha>] [--app <id>]   cutting the candidate: mark every other machine
 #   candidate-follow.sh tick                 each machine's own 5-minute loop (Nornir): a new marker → build, flip, check, report
-#   candidate-follow.sh row-in <branch> <machine> <head> <ok|FAIL> [detail…]   a machine's row arrives (over its road)
+#   candidate-follow.sh row-in <branch> <row-base64>   a machine's candidate-table JSON row arrives (over its road)
 #   candidate-follow.sh watch                a machine that has not answered within an hour pages (plan 430)
 #   candidate-follow.sh fold [--dry-run]     finished branches waiting over 2 hours are folded into the next candidate
 #   candidate-follow.sh summary              one line: how many rows are in (Saga's head)
@@ -19,9 +19,10 @@
 # reported once as FAIL and left alone until the head moves or the machine is enrolled again. A call on the desk
 # (bin/desk/in-call.sh holder) defers the move: units are not restarted under a call.
 #
-# THE LEDGER. The cutter keeps state/runtime-candidate.fleet, append-only: at<TAB>branch<TAB>machine<TAB>status<TAB>head<TAB>detail.
+# THE LEDGER. The cutter keeps state/runtime-candidate.fleet, append-only: at<TAB>branch<TAB>machine<TAB>status<TAB>head<TAB>detail,
+# and each machine's newest row as candidate-table.py JSON at state/runtime-candidate.rows/<branch>/<machine>.json.
 # The newest line per machine and branch is its standing. watch pages `silent` for a machine still at enrolled or
-# not-enrolled an hour after it, once, with the command that mends it.
+# not-enrolled an hour after it, once, with the command that mends it; a page that fails to send is tried again.
 #
 # THE FOLD. A finished errand (gather.sh --list-finished) whose branch is not in the current candidate within 2 hours
 # is gathered, with every other finished branch, into a new candidate (gather.sh --finished --candidate), which enrols the
@@ -56,6 +57,8 @@ STATE=""; candidate_state_dir STATE
 [ -n "$STATE" ] || { printf 'error: no home, so no state to keep the ledger in\n' >&2; exit 1; }
 LEDGER="$STATE/runtime-candidate.fleet"
 FOLDLAST="$STATE/runtime-candidate.fold"
+ROWS="$STATE/runtime-candidate.rows"
+ROW_LOCAL="$STATE/runtime-candidate.row"
 MARKER_DOOR="$HERE/runtime-candidate.sh"
 REG="${YMIR_FLEET_REGISTRY:-$home/hodd/data/fleet.json}"
 ME="${YMIR_CANDIDATE_ME:-$(hostname -s 2>/dev/null | tr "A-Z" "a-z")}"
@@ -66,6 +69,12 @@ epoch_of() { date -u -d "$1" +%s 2>/dev/null || date -j -u -f %FT%TZ "$1" +%s 2>
 die() { printf 'error: %s\n' "$1" >&2; exit "${2:-1}"; }
 field() { local v=""; candidate_field v "$1"; printf '%s' "$v"; }
 oneline() { tr '\n\t' '  ' | sed 's/  */ /g; s/^ //; s/ $//' | cut -c1-"${1:-240}"; }
+marker_branch() { local b=""; candidate_field b branch; [ -n "$(field gone)" ] || printf '%s' "$b"; }
+safe_name() { printf '%s' "$1" | tr -c 'A-Za-z0-9._-' '_'; }
+safe_branch() { printf '%s' "$1" | tr '/ ' '__'; }
+apps_root() { printf '%s' "${YMIR_APPS_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/ymir-apps}"; }
+app_installed() { local d; d="$(apps_root)/$1"; [ -L "$d/current" ] || [ -d "$d/repo/.git" ]; }
+app_release() { local d; d="$(apps_root)/$1"; [ -L "$d/current" ] && basename "$(readlink "$d/current")" || true; }
 
 ledger() {  # <branch> <machine> <status> <head> <detail…>
   local b="$1" m="$2" s="$3" h="$4"; shift 4
@@ -107,35 +116,37 @@ tell_arm() {  # <machine> <line> — hand that machine's arm holder one line
   [ -f "$send" ] || return 1
   timeout 200 bash "$send" "$1" "$2" >/dev/null 2>&1
 }
-page() {  # <key> <message> — plan 430's page tier
-  local send="${YMIR_CANDIDATE_NOTIFY:-$ROOT/bin/notify/send.sh}" tier=()
+page() {  # <key> <message> — plan 430's page tier; returns the sender's status so a caller knows whether it landed
+  local send="${YMIR_CANDIDATE_NOTIFY:-$ROOT/bin/notify/send.sh}" tier=() rc=0
   printf 'PAGE\t%s\n' "$2"
-  [ -f "$send" ] || return 0
-  grep -q -- '--tier)' "$send" && tier=(--tier page)
-  bash "$send" --source runtime-candidate --severity HIGH --key "$1" --message "$2" ${tier[@]+"${tier[@]}"} >/dev/null 2>&1 || true
+  if [ -f "$send" ]; then
+    grep -q -- '--tier)' "$send" && tier=(--tier page)
+    bash "$send" --source runtime-candidate --severity HIGH --key "$1" --message "$2" ${tier[@]+"${tier[@]}"} >/dev/null 2>&1 || rc=$?
+  fi
+  return "$rc"
 }
-byhand() { printf 'bash ~/ymir-runtime/bin/engine/runtime-candidate.sh enrol %s%s --from %s' "$1" "${2:+ --plan $2}" "$ME"; }
+byhand() { printf 'bash ~/ymir-runtime/bin/engine/runtime-candidate.sh enrol %s%s%s --from %s' "$1" "${3:+ --app $3}" "${2:+ --plan $2}" "$ME"; }
 
 # ── enrol-fleet ──────────────────────────────────────────────────────────────
 enrol_fleet() {
-  local branch="${1:-}" plan="" head="" h out rc by n_ok=0 n_no=0
+  local branch="${1:-}" plan="" head="" app="" h out rc by n_ok=0 n_no=0
   [ -n "$branch" ] || die "enrol-fleet needs a branch" 2
   shift
   while [ $# -gt 0 ]; do
     [ $# -ge 2 ] || die "$1 needs a value" 2
-    case "$1" in --plan) plan="$2" ;; --head) head="$2" ;; *) die "unknown flag $1" 2 ;; esac
+    case "$1" in --plan) plan="$2" ;; --head) head="$2" ;; --app) app="$2" ;; *) die "unknown flag $1" 2 ;; esac
     shift 2
   done
   by="$(sed -n 's/^primary=//p' "$HOME/.pi/agent/extensions/.ymir-seat" 2>/dev/null | head -1)"
   for h in $(fleet_hosts); do
-    out="$(remote "$h" bin/engine/runtime-candidate.sh enrol "$branch" ${plan:+--plan "$plan"} ${head:+--head "$head"} --from "$ME" --by "${by:-$ME}" 2>&1)"; rc=$?
+    out="$(remote "$h" bin/engine/runtime-candidate.sh enrol "$branch" ${plan:+--plan "$plan"} ${head:+--head "$head"} ${app:+--app "$app"} --from "$ME" --by "${by:-$ME}" 2>&1)"; rc=$?
     if [ "$rc" = 0 ]; then
-      ledger "$branch" "$h" enrolled "$head" "marked over its road"
+      ledger "$branch" "$h" enrolled "$head" "marked over its road${app:+ for app $app}"
       printf 'enrolled\t%s\n' "$h"; n_ok=$((n_ok + 1))
     else
       ledger "$branch" "$h" not-enrolled "$head" "$(printf '%s' "$out" | tail -1)"
       printf 'not-enrolled\t%s\t%s\n' "$h" "$(printf '%s' "$out" | tail -1 | oneline 120)"
-      tell_arm "$h" "candidate $branch: your machine could not be marked over its road — mark it: $(byhand "$branch" "$plan") && bash ~/ymir-runtime/bin/engine/candidate-follow.sh tick" \
+      tell_arm "$h" "candidate $branch: your machine could not be marked over its road — mark it: $(byhand "$branch" "$plan" "$app") && bash ~/ymir-runtime/bin/engine/candidate-follow.sh tick" \
         && printf 'told\t%s\tthe by-hand line\n' "$h"
       n_no=$((n_no + 1))
     fi
@@ -156,12 +167,31 @@ in_call() {
   local c="${YMIR_CANDIDATE_INCALL:-$ROOT/bin/desk/in-call.sh}"
   [ -f "$c" ] && [ -n "$(timeout 10 bash "$c" holder 2>/dev/null)" ]
 }
-send_row() {  # <branch> <head> <ok|FAIL> <detail> — to the machine that cut the candidate
-  local branch="$1" head="$2" verdict="$3" detail="$4" from rc
-  from="$(field from)"
-  [ -n "$from" ] || { bash "$MARKER_DOOR" set rowsent "$head" >/dev/null; return 0; }  # marked by hand: nobody waits for a row
-  if [ "$from" = "$ME" ]; then bash "$HERE/candidate-follow.sh" row-in "$branch" "$ME" "$head" "$verdict" "$detail"; rc=$?
-  else remote "$from" bin/engine/candidate-follow.sh row-in "$branch" "$ME" "$head" "$verdict" "$detail" >/dev/null 2>&1; rc=$?
+make_row() {  # <head> <app> <verdict> <detail> <release> <units> <eir> <contracts> <tests> <apps_json>
+  python3 - "$ME" "$@" <<'PY'
+import json, sys
+me, head, app, verdict, detail, release, units, eir, contracts, tests, apps_json = sys.argv[1:12]
+try:
+    apps = json.loads(apps_json or "{}")
+except Exception:
+    apps = {}
+row = {"machine": me, "head": head, "release": release or "n/a",
+       "units": units or "n/a", "eir": eir or "n/a", "contracts": contracts or "n/a",
+       "tests": tests or "n/a", "apps": apps, "commands": {},
+       "state": "ok" if verdict == "ok" else "FAIL", "why": detail or ""}
+if app:
+    row["app"] = app
+print(json.dumps(row, sort_keys=True))
+PY
+}
+default_release() { if [ -n "${1:-}" ]; then app_release "$1"; else git -C "$PIN" rev-parse --short=12 HEAD 2>/dev/null || true; fi; }
+send_row() {  # <branch> <head> <row-file> <verdict> <detail> — to the machine that cut the candidate
+  local branch="$1" head="$2" rowfile="$3" verdict="$4" detail="$5" from rc b64
+  [ -s "$rowfile" ] || die "send_row: no row file $rowfile"
+  b64="$(base64 < "$rowfile" | tr -d '\n')"
+  from="$(field from)"; [ -n "$from" ] || from="$ME"
+  if [ "$from" = "$ME" ]; then bash "$HERE/candidate-follow.sh" row-in "$branch" "$b64"; rc=$?
+  else remote "$from" bin/engine/candidate-follow.sh row-in "$branch" "$b64" >/dev/null 2>&1; rc=$?
   fi
   if [ "$rc" = 0 ]; then bash "$MARKER_DOOR" set rowsent "$head" >/dev/null; printf 'row\tsent to %s\t%s\n' "$from" "$verdict"
   else printf 'row\tnot yet sent to %s — the next tick sends it again\n' "$from"; return 1; fi
@@ -180,13 +210,14 @@ run_checks() {  # RULES/59 §3: Eir, the contracts, and each installed app's own
   return $rc
 }
 tick() {
-  local branch head applied tried tries rowsent deploy check out rc detail verdict
-  branch=""; candidate_marked branch
+  local branch head applied tried tries rowsent app deploy out rc detail verdict
+  local build_rc row_release row_units eir contracts tests apps_json app_status arun
+  branch="$(marker_branch)"
   [ -n "$branch" ] || { printf 'tick\tno candidate marker\n'; return 0; }
   take_lock || { printf 'tick\tanother tick is running\n'; return 0; }
-  [ -d "$PIN/.git" ] || { printf 'tick\tno pinned checkout at %s\n' "$PIN"; return 1; }
+  app="$(field app)"
   bash "$MARKER_DOOR" sync "$PIN" || true           # a merged candidate clears itself; the head follows origin
-  candidate_marked branch
+  branch="$(marker_branch)"
   [ -n "$branch" ] || { printf 'tick\tthe candidate is gone or merged — nothing to follow\n'; return 0; }
   head="$(field head)"; applied="$(field applied)"; tried="$(field tried)"; tries="$(field tries)"; rowsent="$(field rowsent)"
   if [ "$applied" = "$head" ] && [ "$rowsent" = "$head" ]; then printf 'tick\ton %s at %s, row sent\n' "$branch" "${head:0:12}"; return 0; fi
@@ -197,48 +228,119 @@ tick() {
       in_call && { printf 'tick\tdeferred: a call holds the desk\n'; return 0; }
       [ "$tried" = "$head" ] || tries=0
       bash "$MARKER_DOOR" set tried "$head" >/dev/null; bash "$MARKER_DOOR" set tries "$(( ${tries:-0} + 1 ))" >/dev/null
-      deploy="${YMIR_CANDIDATE_DEPLOY:-bash $ROOT/bin/engine/runtime-deploy.sh}"
-      [ -z "${YMIR_CANDIDATE_DEPLOY:-}" ] && [ -x "$ROOT/bin/agents/build-nice.sh" ] && deploy="bash $ROOT/bin/agents/build-nice.sh -- $deploy"
-      out="$($deploy 2>&1)"; rc=$?
-      if [ "$rc" != 0 ]; then
-        verdict=FAIL; detail="the build or flip did not prove (rc $rc): $(printf '%s' "$out" | tail -2 | oneline 160)"
+      build_rc=0; detail=""; app_status=""
+      if [ -n "$app" ]; then
+        if ! app_installed "$app"; then
+          app_status="n/a"; detail="app $app is not installed on $ME — nothing to update"
+        else
+          if [ -n "${YMIR_CANDIDATE_APP_UPDATE:-}" ]; then
+            out="$("$YMIR_CANDIDATE_APP_UPDATE" "$app" "$branch" 2>&1)"; build_rc=$?
+          else
+            arun="bash $ROOT/bin/apps/apps.sh update $app --ref $branch"
+            [ -x "$ROOT/bin/agents/build-nice.sh" ] && arun="bash $ROOT/bin/agents/build-nice.sh -- $arun"
+            out="$($arun 2>&1)"; build_rc=$?
+          fi
+          if [ "$build_rc" = 0 ]; then app_status="pass"; detail="app $app updated at the candidate"
+          else app_status="FAIL: $(printf '%s' "$out" | tail -2 | oneline 120)"; detail="app $app update failed (rc $build_rc): $(printf '%s' "$out" | tail -2 | oneline 160)"; fi
+        fi
       else
-        out="$(run_checks 2>&1)"; rc=$?
-        if [ "$rc" = 0 ]; then verdict=ok; detail="built, flipped and checked"; bash "$MARKER_DOOR" set applied "$head" >/dev/null
-        else verdict=FAIL; detail="flipped, but the checks are red (rc $rc): $(printf '%s' "$out" | tail -2 | oneline 160)"; fi
+        deploy="${YMIR_CANDIDATE_DEPLOY:-bash $ROOT/bin/engine/runtime-deploy.sh}"
+        [ -z "${YMIR_CANDIDATE_DEPLOY:-}" ] && [ -x "$ROOT/bin/agents/build-nice.sh" ] && deploy="bash $ROOT/bin/agents/build-nice.sh -- $deploy"
+        out="$($deploy 2>&1)"; build_rc=$?
+        [ "$build_rc" = 0 ] || detail="the build or flip did not prove (rc $build_rc): $(printf '%s' "$out" | tail -2 | oneline 160)"
       fi
+      eir="n/a"; contracts="n/a"; tests="n/a"; apps_json="{}"
+      if [ "$build_rc" = 0 ]; then
+        out="$(run_checks 2>&1)"; rc=$?
+        if [ "$rc" = 0 ]; then verdict=ok; detail="${detail:-built, flipped and checked}"; bash "$MARKER_DOOR" set applied "$head" >/dev/null
+        else verdict=FAIL; detail="flipped, but the checks are red (rc $rc): $(printf '%s' "$out" | tail -2 | oneline 160)"; fi
+      else
+        rc=$build_rc; verdict=FAIL
+      fi
+      if [ -n "${YMIR_CANDIDATE_CHECK:-}" ]; then
+        if [ "$rc" = 0 ]; then eir="pass"; contracts="pass"; tests="pass"
+        else eir="FAIL: candidate checks"; contracts="pass"; tests="pass"; fi
+      else
+        eir="$(printf '%s\n' "$out" | awk -F'\t' '$2 ~ /eir-doctor/ { print ($1 == "pass" ? "pass" : "FAIL: " $3) }' | head -1)"
+        contracts="$(printf '%s\n' "$out" | awk -F'\t' '$2 ~ /contracts\.sh/ { print ($1 == "pass" ? "pass" : "FAIL: " $3) }' | head -1)"
+        [ -n "$eir" ] || eir="n/a"; [ -n "$contracts" ] || contracts="n/a"
+      fi
+      if [ -n "$app" ]; then
+        row_release="$(app_release "$app")"; row_units="n/a"
+        apps_json="$(python3 -c 'import json,sys; print(json.dumps({sys.argv[1]: sys.argv[2]}))' "$app" "${app_status:-n/a}")"
+      else
+        row_release="$(git -C "$PIN" rev-parse --short=12 HEAD 2>/dev/null || true)"
+        row_units="$([ "$build_rc" = 0 ] && printf '0 failed' || printf 'FAIL: %s' "$(printf '%s' "$detail" | oneline 80)")"
+      fi
+      make_row "$head" "$app" "$verdict" "$detail" "$row_release" "$row_units" "$eir" "$contracts" "$tests" "$apps_json" > "$ROW_LOCAL"
       printf 'tick\t%s\t%s at %s — %s\n' "$verdict" "$branch" "${head:0:12}" "$detail"
       bash "$MARKER_DOOR" set rowsent "" >/dev/null
-      send_row "$branch" "$head" "$verdict" "$detail"; [ "$verdict" = ok ]; return
+      send_row "$branch" "$head" "$ROW_LOCAL" "$verdict" "$detail"; [ "$verdict" = ok ]; return
     fi
   fi
   # applied (or given up) but the row has not arrived: send it again, never rebuild
-  if [ "$applied" = "$head" ]; then send_row "$branch" "$head" ok "built, flipped and checked"
-  else send_row "$branch" "$head" FAIL "failed three times; the last tries are in this machine's groa faults"; return 1; fi
+  if [ "$applied" = "$head" ]; then
+    [ -s "$ROW_LOCAL" ] || make_row "$head" "$app" ok "built, flipped and checked" "$(default_release "$app")" "0 failed" "pass" "pass" "n/a" "{}" > "$ROW_LOCAL"
+    send_row "$branch" "$head" "$ROW_LOCAL" ok "built, flipped and checked"
+  else
+    [ -s "$ROW_LOCAL" ] || make_row "$head" "$app" FAIL "failed three times; the last tries are in this machine's groa faults" "$(default_release "$app")" "FAIL: three tries" "n/a" "n/a" "n/a" "{}" > "$ROW_LOCAL"
+    printf 'tick\t%s failed three times at %s — left alone until the head moves\n' "$branch" "${head:0:12}"
+    send_row "$branch" "$head" "$ROW_LOCAL" FAIL "failed three times; the last tries are in this machine's groa faults"; return 1
+  fi
 }
 
 # ── row-in ───────────────────────────────────────────────────────────────────
 row_in() {
-  local branch="${1:-}" machine="${2:-}" head="${3:-}" verdict="${4:-}"
-  [ -n "$branch" ] && [ -n "$machine" ] && [ -n "$verdict" ] || die "row-in <branch> <machine> <head> <ok|FAIL> [detail]" 2
-  shift 4
-  case "$verdict" in ok) ledger "$branch" "$machine" row-ok "$head" "$*" ;; *) ledger "$branch" "$machine" row-FAIL "$head" "$*" ;; esac
-  printf 'row\t%s\t%s\t%s\n' "$machine" "${head:0:12}" "$verdict"
+  local branch="${1:-}" data="${2:-}" json machine head state why safe
+  [ -n "$branch" ] || die "row-in <branch> <row-base64|json>" 2
+  if [ $# -ge 4 ]; then
+    local m="$2" h="$3" v="$4"; shift 4
+    data="$(python3 - "$m" "$h" "$v" "$*" <<'PY'
+import json, sys
+m, h, v, why = sys.argv[1:]
+print(json.dumps({"machine": m, "head": h, "release": "n/a", "units": "n/a", "eir": "n/a",
+                  "contracts": "n/a", "tests": "n/a", "apps": {}, "commands": {},
+                  "state": "ok" if v == "ok" else "FAIL", "why": why}, sort_keys=True))
+PY
+)"
+  else
+    [ -n "$data" ] || die "row-in: no row data" 2
+  fi
+  json="$(printf '%s' "$data" | python3 -c 'import base64,json,sys
+s=sys.stdin.read().strip()
+try:
+    s=base64.b64decode(s, validate=True).decode()
+except Exception:
+    pass
+json.loads(s)
+print(s)')" || die "row-in: not a JSON row" 2
+  IFS=$'\t' read -r machine head state why < <(printf '%s' "$json" | python3 -c 'import json,sys
+r=json.load(sys.stdin)
+print("\t".join(str(r.get(k,"") or "") for k in ("machine","head","state","why")))')
+  [ -n "$machine" ] && [ -n "$head" ] || die "row-in: JSON row lacks machine or head" 2
+  safe="$(safe_branch "$branch")"; mkdir -p "$ROWS/$safe"
+  printf '%s\n' "$json" > "$ROWS/$safe/$(safe_name "$machine").json"
+  case "$state" in ok|pass|green) ledger "$branch" "$machine" row-ok "$head" "$why" ;; *) ledger "$branch" "$machine" row-FAIL "$head" "$why" ;; esac
+  printf 'row\t%s\t%s\t%s\n' "$machine" "${head:0:12}" "${state:-FAIL}"
 }
 
 # ── watch ────────────────────────────────────────────────────────────────────
 watch() {
-  local branch at m status line age rc=0 plan
-  branch=""; candidate_marked branch
+  local branch at m status head detail age rc=0 plan app
+  branch="$(marker_branch)"
   [ -n "$branch" ] && [ -r "$LEDGER" ] || return 0
-  plan="$(field plan)"
-  standing "$branch" | while IFS=$'\t' read -r at m status head detail; do
+  plan="$(field plan)"; app="$(field app)"
+  while IFS=$'\t' read -r at m status head detail; do
     case "$status" in enrolled|not-enrolled) ;; *) continue ;; esac
     age=$(( ( $(date -u +%s) - $(epoch_of "$at" || echo 0) ) / 60 ))
     [ "$age" -ge "$SILENT_MIN" ] || continue
-    page "runtime-candidate-silent:$m:$branch" "$m has not answered the candidate $branch in ${age} minutes (since ${at}) — on $m: $(byhand "$branch" "$plan") && bash ~/ymir-runtime/bin/engine/candidate-follow.sh tick"
-    ledger "$branch" "$m" silent "$head" "paged after $age minutes"
-  done
+    if page "runtime-candidate-silent:$m:$branch" "$m has not answered the candidate $branch in ${age} minutes (since ${at}) — on $m: $(byhand "$branch" "$plan" "$app") && bash ~/ymir-runtime/bin/engine/candidate-follow.sh tick"; then
+      ledger "$branch" "$m" silent "$head" "paged after $age minutes"
+    else
+      printf 'page-not-delivered\truntime-candidate-silent:%s:%s\twill retry\n' "$m" "$branch"
+      rc=1
+    fi
+  done < <(standing "$branch")
   return $rc
 }
 
@@ -248,14 +350,18 @@ fold() {
   [ "${1:-}" = --dry-run ] && dry=1
   gather="${YMIR_CANDIDATE_GATHER:-$ROOT/bin/forge/gather.sh}"
   [ -f "$gather" ] || { printf 'fold\tno gather door here\n'; return 0; }
-  cur=""; candidate_marked cur
+  [ -z "$(field app)" ] || { printf 'fold\tan app candidate is active — the pin candidate is not folded now\n'; return 0; }
+  cur="$(marker_branch)"
   # `finished[n]{...}:` then one `  "id","eindri/id","acclaim"` row each
   ids="$(bash "$gather" --list-finished 2>/dev/null | sed -n 's/^  "\([^"]*\)","[^"]*".*$/\1/p')"
   [ -n "$ids" ] || { printf 'fold\tno finished branch waits\n'; return 0; }
+  [ -n "$cur" ] && git -C "$PIN" fetch -q origin "+refs/heads/$cur:refs/remotes/origin/$cur" "+refs/heads/main:refs/remotes/origin/main" 2>/dev/null || true
   local gstate="${GATHER_STATE:-$STATE}"
   for id in $ids; do
     n=$((n + 1))
     f="$gstate/$id.status"; age=$(( ( $(date -u +%s) - $(stat -c %Y "$f" 2>/dev/null || stat -f %m "$f" 2>/dev/null || date -u +%s) ) / 60 ))
+    # the pin's refs are fetched here: a release clone does not carry every finished branch
+    git -C "$PIN" fetch -q origin "+refs/heads/eindri/$id:refs/remotes/origin/eindri/$id" 2>/dev/null || true
     # in the candidate already?
     if [ -n "$cur" ] && git -C "$PIN" merge-base --is-ancestor "origin/eindri/$id" "origin/$cur" 2>/dev/null; then continue; fi
     [ "$age" -ge "$FOLD_MIN" ] && any_old=1
@@ -280,13 +386,16 @@ fold() {
   line="$($run 2>&1)"; rc=$?
   printf '%s\t%s\t%s\n' "$(now)" "$sethash" "$rc" >>"$FOLDLAST"
   printf '%s\n' "$line" | tail -5
-  [ "$rc" = 0 ] || page "runtime-candidate-fold" "folding the finished branches ($set) into the next candidate failed (rc $rc) — run: bin/forge/gather.sh --finished --candidate"
+  if [ "$rc" != 0 ]; then
+    page "runtime-candidate-fold" "folding the finished branches ($set) into the next candidate failed (rc $rc) — run: bin/forge/gather.sh --finished --candidate" \
+      || printf 'page-not-delivered\truntime-candidate-fold\n' >&2
+  fi
   return "$rc"
 }
 
 summary() {
   local branch ok=0 total=0 bad=0 at m status head detail
-  branch=""; candidate_marked branch
+  branch="$(marker_branch)"
   [ -n "$branch" ] && [ -r "$LEDGER" ] || return 0
   while IFS=$'\t' read -r at m status head detail; do
     total=$((total + 1))

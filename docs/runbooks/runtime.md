@@ -36,19 +36,25 @@ bin/forge/gather.sh <errands> --candidate --plan <n>     # push the candidate, n
 bin/engine/runtime-candidate.sh enrol <branch>           # mark another machine, then run runtime-deploy.sh
 bin/engine/runtime-candidate.sh show                     # what the pin follows, and why
 bin/engine/runtime-candidate.sh clear                    # leave the candidate by hand
-bin/engine/candidate-follow.sh enrol-fleet <branch>      # mark every other machine over its road (gather.sh --candidate does it)
-bin/engine/candidate-follow.sh tick                      # this machine's own loop: build, flip, check, send the row
+bin/engine/candidate-follow.sh enrol-fleet <branch> [--app <id>]  # mark every other machine over its road (gather.sh --candidate does it)
+bin/engine/candidate-follow.sh tick                      # this machine's own loop: build, flip or update the app, check, send the row
 bin/engine/candidate-follow.sh watch                     # page a machine that has been silent for an hour
 bin/engine/candidate-follow.sh fold [--dry-run]          # fold finished branches that waited two hours into the next candidate
+bin/forge/candidate-table.py --head <sha> --expect m1,m2 rows/*.json  # the per-machine table from the JSON rows
 ```
 
 **Enrolment is automatic.** Cutting the candidate marks every machine in the fleet registry over its own road. Each
 machine's Nornir loop (`@every:5 bin/engine/candidate-follow.sh tick`) sees its marker, builds and flips a release,
-runs Eir, the contracts and the apps' checks, and sends its row to the machine that cut the candidate, which keeps
-them in `state/runtime-candidate.fleet`. A call on the desk defers the move. A head that fails is tried three times,
+runs Eir, the contracts and the apps' checks, and sends its candidate-table JSON row to the machine that cut the
+candidate, which keeps the rows in `state/runtime-candidate.rows/<branch>/<machine>.json` and their standing in
+`state/runtime-candidate.fleet`. A call on the desk defers the move. A head that fails is tried three times,
 reported, and left alone until the head moves. A machine with no row an hour after it was marked pages
 (`runtime-candidate-silent`) with the by-hand command. The heart's `@heart @every:15 ... fold` row gathers finished
 branches that waited two hours outside the candidate into the next one.
+
+An app candidate is cut by running `gather.sh --candidate` with `GATHER_REPO` at the app's clone. The marker names the
+app, each machine's tick runs `apps.sh update <app> --ref <branch>` (or records `n/a` where the app is not installed),
+and the JSON row carries the app column. The Ymir pin ignores an app-candidate marker.
 
 The marker is `state/runtime-candidate` in the home, one per machine and never committed. The merge clears it. If no
 merge door told a machine, its next update finds the merge and clears it. A marker older than 7 days, or whose branch
@@ -87,3 +93,6 @@ untrusted code*; version discipline is a checkout problem. See `RULES/02` §7 an
   machines off the RULES/59 candidate. Source: plan 434.
 - **2026-12-25** — plan 434 step 7 (errand plan434-build): *The candidate marker* now covers automatic enrolment, the
   5-minute loop, the silent-machine page and the fold. Why: enrolment by hand left the heart out. Source: plan 434.
+- **2026-12-28** — rework of PR #1324: app candidates (`enrol --app`, `apps.sh update --ref`), candidate-table JSON
+  rows and the per-machine table command, retried failed pages, fold fetch in the pin. Source: judge report on head
+  d877b8cc7f75.

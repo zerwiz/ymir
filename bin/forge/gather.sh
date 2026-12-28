@@ -32,7 +32,9 @@
 #   --no-pr          gather, gate and stop: no push, no PR (the helm ships by hand)
 #   --candidate      the RULES/59 round (plan 434): gather, gate and push the branch with NO pull request, mark
 #                    this machine to stay on it (bin/engine/runtime-candidate.sh) and every other machine over its
-#                    own road (bin/engine/candidate-follow.sh enrol-fleet); --plan N names the plan in the marker
+#                    own road (bin/engine/candidate-follow.sh enrol-fleet); --plan N names the plan in the marker.
+#                    Run with GATHER_REPO at an app clone: the marker names that app (--app) and each tick updates it
+#                    with apps.sh update <app> --ref <candidate>.
 #   --house/--fleet  the PR signature (RULES/44); also GATHER_HOUSE / GATHER_FLEET. Never invented.
 #
 # Env: GATHER_STATE (default the home's state, bin/vault/hoard-lib.sh; then <main checkout>/state) · GATHER_REMOTE (origin) · GATHER_BASE (main)
@@ -115,6 +117,25 @@ done
 
 err() { printf 'error: %s\n' "$1" >&2; [ -n "${2:-}" ] && printf 'help: %s\n' "$2" >&2; exit "${3:-1}"; }
 g() { git -C "$MAIN_ROOT" "$@"; }
+CUTTER="${YMIR_CANDIDATE_ME:-$(hostname -s 2>/dev/null | tr 'A-Z' 'a-z')}"
+app_id_for_repo() {  # <owner/repo> — the app registry id, empty when it is not an app repository
+  local reg="${YMIR_APP_REGISTRY:-$HERE_ROOT/config/app-repos.yaml}"
+  [ -r "$reg" ] || reg="$HERE_ROOT/.agents/config/app-repos.yaml"
+  [ -r "$reg" ] || return 0
+  python3 - "$reg" "$1" <<'PY' 2>/dev/null
+import re, sys
+reg, want = sys.argv[1], sys.argv[2].lower()
+cur = None
+for line in open(reg):
+    if line.startswith("- id:"):
+        cur = line.split(":", 1)[1].strip()
+    elif cur and re.match(r"^  git:", line):
+        g = dict(re.findall(r"([a-z_]+):\s*([^,}\s]+)", line))
+        if f"{g.get('owner')}/{g.get('repo')}".lower() == want:
+            print(cur)
+            break
+PY
+}
 
 # GENERATED REGISTERS ARE BUILT, NEVER COMMITTED (plan 443). They are a function of the tree, so
 # a merge that stops on them is mended by regenerating and re-reading — never by leaving the helm
@@ -448,17 +469,26 @@ git -C "$WTP" push -q --no-verify -u "$REMOTE" "$BRANCH" || err "push of $BRANCH
 
 # ── the candidate round (plan 434): pushed, no PR, this machine marked. No errand is "shipped" yet ──
 if [ "$CANDIDATE" = 1 ]; then
+  # an app's candidate is cut from the app clone; the marker names the app so each tick runs apps.sh update --ref
+  APP=""
+  if [ "$GATHER_REPO_NAME" != "$(warden_repo_of "$HERE_ROOT" 2>/dev/null)" ]; then
+    APP="$(app_id_for_repo "$GATHER_REPO_NAME")"
+    [ -n "$APP" ] || err "$GATHER_REPO_NAME is not an app repository in the app registry" "run from a clone of zerwiz/ymir or an app listed in config/app-repos.yaml"
+  fi
+  RC_DOOR="$WTP/bin/engine/runtime-candidate.sh"; [ -r "$RC_DOOR" ] || RC_DOOR="$HERE_ROOT/bin/engine/runtime-candidate.sh"
+  CF_DOOR="$WTP/bin/engine/candidate-follow.sh"; [ -r "$CF_DOOR" ] || CF_DOOR="$HERE_ROOT/bin/engine/candidate-follow.sh"
   warden_runes gathered "pushed candidate $BRANCH to $GATHER_REPO_NAME, no pull request (RULES/59) — gates passed once on ${HEAD_SHA:0:12}" >/dev/null || true
-  bash "$WTP/bin/engine/runtime-candidate.sh" enrol "$BRANCH" --head "$HEAD_SHA" ${PLAN:+--plan "$PLAN"} \
-    || printf 'warning: this machine was not marked — run: bin/engine/runtime-candidate.sh enrol %s\n' "$BRANCH" >&2
-  printf 'gather[1]{batch,candidate,head,pr}:\n  "%s","%s","%s","none yet"\n' "$BATCH" "$BRANCH" "${HEAD_SHA:0:12}"
-  # step 7: cutting the candidate marks every other machine over its own road; each one's loop builds, flips, checks and
-  # answers by itself. A machine that cannot be marked is told the by-hand line by its arm holder and paged if it stays silent.
-  if [ -r "$WTP/bin/engine/candidate-follow.sh" ]; then
-    bash "$WTP/bin/engine/candidate-follow.sh" enrol-fleet "$BRANCH" --head "$HEAD_SHA" ${PLAN:+--plan "$PLAN"} \
-      || printf 'warning: the fleet was not marked — run: bin/engine/candidate-follow.sh enrol-fleet %s\n' "$BRANCH" >&2
+  bash "$RC_DOOR" enrol "$BRANCH" --head "$HEAD_SHA" --from "$CUTTER" ${APP:+--app "$APP"} ${PLAN:+--plan "$PLAN"} \
+    || printf 'warning: this machine was not marked — run: bin/engine/runtime-candidate.sh enrol %s --from %s %s\n' "$BRANCH" "$CUTTER" "${APP:+--app $APP }" >&2
+  printf 'gather[1]{batch,candidate,head,app,pr}:\n  "%s","%s","%s","%s","none yet"\n' "$BATCH" "$BRANCH" "${HEAD_SHA:0:12}" "${APP:-core}"
+  # step 7: cutting the candidate marks every other machine over its own road; each one's loop builds, flips,
+  # updates the app (or touched apps) and checks, and answers by itself. A machine that cannot be marked is told
+  # the by-hand line by its arm holder and paged if it stays silent.
+  if [ -r "$CF_DOOR" ]; then
+    bash "$CF_DOOR" enrol-fleet "$BRANCH" --head "$HEAD_SHA" ${APP:+--app "$APP"} ${PLAN:+--plan "$PLAN"} \
+      || printf 'warning: the fleet was not marked — run: bin/engine/candidate-follow.sh enrol-fleet %s%s\n' "$BRANCH" "${APP:+ --app $APP}" >&2
   else
-    printf 'help: each other machine runs: bash ~/ymir-runtime/bin/engine/runtime-candidate.sh enrol %s%s && bash ~/ymir-runtime/bin/engine/runtime-deploy.sh\n' "$BRANCH" "${PLAN:+ --plan $PLAN}"
+    printf 'help: each other machine runs: bash ~/ymir-runtime/bin/engine/runtime-candidate.sh enrol %s%s%s --from %s && bash ~/ymir-runtime/bin/engine/runtime-deploy.sh\n' "$BRANCH" "${APP:+ --app $APP}" "${PLAN:+ --plan $PLAN}" "$CUTTER"
   fi
   exit 0
 fi
