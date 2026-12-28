@@ -27,10 +27,11 @@ hours for someone to cut round 2. `gather.sh --candidate` marked this machine on
   candidate; the same set that failed is not retried for six hours, and a failed fold pages.
 - `runtime-candidate.sh` gained `enrol --from`, `enrol --app` and `set`; Saga's head line now carries "fleet rows: N of M ok".
 
-**Tests.** `bin/engine/tests/test_candidate_follow.sh` (three fake machines, a fake origin and fake roads, 47 checks:
-the cutter's row, real fetch on fold, failed-page retry, JSON rows and an app candidate),
-`bin/notify/tests/test_alarm_tiers.sh` (the two new page keys), `.agents/tests/gather.test.sh` and
-`bin/engine/tests/test_runtime_candidate.sh` still pass.
+**Tests.** `bin/engine/tests/test_candidate_follow.sh` (three fake machines, a fake origin and fake roads, 53 checks:
+the cutter's row, real fetch on fold, failed-page retry, JSON rows, an app candidate, the app marker's repo and a
+failed checks row), `bin/forge/tests/test_candidate_table.py` (9 passed, including a `FAIL` state row with green
+cells), `bin/notify/tests/test_alarm_tiers.sh` (50 passed), `.agents/tests/gather.test.sh` and
+`bin/engine/tests/test_runtime_candidate.sh` (26 passed) still pass.
 
 ## CHANGE LOG
 
@@ -38,3 +39,6 @@ the cutter's row, real fetch on fold, failed-page retry, JSON rows and an app ca
 - **2026-12-28** — rework of PR #1324: corrected the false claim that `apps.sh update` lacked `--ref`; wired app
   candidates and `apps.sh update --ref`; JSON rows; cutter `--from`; fold fetch; page retry. Source: judge report on
   head d877b8cc7f75.
+- **2026-12-28** — gather-20261228-120815 (rework attempt 3): the body's test count now shows the current suite
+  (53 candidate-follow checks, 9 candidate-table tests) instead of the first 47, so the body is current and the
+  history stays here (RULES/06). Source: judge report at 09bafdae3.

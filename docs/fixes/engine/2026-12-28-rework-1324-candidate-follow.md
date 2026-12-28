@@ -40,3 +40,7 @@ changed file).
   counts (53 candidate-follow, 9 candidate-table), and removed the duplicate note
   `docs/fixes/engine/2026-12-28-rework-1324-app-repo-and-fail-state.md`. Why: RULES/06 lessons-guard and the
   judge's rework item. Source: PR #1324 judge report at 09bafdae3; earlier history is git log.
+- **2026-12-28** — gather-20261228-120815 (rework attempt 3): verified lessons-guard clean at ff229c5b1 (no
+  appended dated section, no duplicate fix note), made the original fix note's body carry the current 53/9 counts,
+  and refreshed the PR body proof and RULES/59 table to this head. No code changed. Source: judge report at
+  09bafdae3.
