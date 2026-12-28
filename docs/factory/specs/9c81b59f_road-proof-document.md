@@ -43,7 +43,7 @@ the errand fixes both, and a later gate will look for `road_test.py` by name. Bu
 | `docs/factory/proof/test_road.py` | discovery shim, so the errand's fixed command actually collects `road_test.py` |
 | `docs/fixes/smidja/unversioned-<YYYY-MM-DD>-the-proof-names-the-road.md` | one fix note, required by the delivery contract |
 
-No existing file changes. The directory `docs/factory/proof/` does not exist yet; `mkdir -p` it.
+The proof files are new; `bin/gates/guards/fixes-guard.sh` is also modified so paths under `docs/factory/*` map to the `smidja` component. The directory `docs/factory/proof/` does not exist yet; `mkdir -p` it.
 
 ## `docs/factory/proof/road.md`
 

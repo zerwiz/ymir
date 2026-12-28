@@ -12,6 +12,7 @@ The same review asked for the spec's CHANGE LOG rule to match RULES/06 and for a
   by a `smidja` fix note.
 - `docs/factory/specs/9c81b59f_road-proof-document.md` — requires the `## CHANGE LOG` section RULES/06 requires.
 - `docs/factory/notes/9c81b59f_road-proof-document.md` — the stale insertion count is dropped.
+- `bin/gates/tests/test_fixes_regate.sh` — case 5 proves a `smidja` note covers `docs/factory/*`.
 
 ## CHANGE LOG
 
