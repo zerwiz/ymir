@@ -1456,6 +1456,11 @@ is behind (Rule 45).
 *Appended 2026-11-12 (plan 262):* main's one OpenCode door, `bin/seat/opencode-launcher.sh`, prints `env OPENCODE_CONFIG_CONTENT=… opencode run [--model M] --auto "<brief>"` (OpenCode v2's interactive screen refuses `--model`). The herdr road runs that line with `hdr pane run` and counts the seat only once `seat-prove.sh` finds the agent; an explicit `--kind` wins over `agents.yaml`; the tmux fallback runs the same line; an exact `provider/model` is verified with `opencode-launcher.sh has` (OpenCode's own list, because pi's catalog lacks the `opencode/` provider). Guards: `bin/gates/tests/test_opencode_launcher.sh` and Eir's `opencode` surface. Fix note `docs/fixes/agents/2026-11-12-an-opencode-worker-actually-starts.md`.
 - **2026-12-14** — an Eindri (errand rework-1177-08ec079), PR #1177 rework item 2. §11: added
   `BROKK_PI_ARM_SLOW_TIMEOUT_MS`. Source: PR #1177.
+- **2026-12-28** — an Eindri (errand saga-head-budget; rework-1322-ff4e021), for the Allfather. The Sága
+  reference now names the 2-line well cap and the 3-decision cap the head asks for (the daily digest still carries
+  the top five). Was: "the well keeps at most three lines in the head" and `decision.sh head 5`. Why: align with
+  the 2026-12-28 head caps that keep a busy head inside its 60-line / 8 KiB budget. Source: PR #1322; fix note
+  `docs/fixes/agents/2026-12-28-the-galdr-reference-names-the-new-head-caps.md`.
 
 ## The pinned runtime — what restarts, and who writes the units (plan 269, 2026-11-12)
 
