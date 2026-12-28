@@ -73,3 +73,7 @@ If the blank run exits `0`, the shim is not collecting the test.
 
 The proof is not wired into a gate, a schedule or the session store. It is one document and one test that reads it.
 Nothing user-facing changed, so there is no `docs/features/` page.
+
+## CHANGE LOG
+
+- **2026-12-10** — factory run 9c81b59f: the run notes for the road proof document were added.
