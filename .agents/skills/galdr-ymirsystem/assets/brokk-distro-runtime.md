@@ -129,8 +129,8 @@ commits that existed on no remote at all. So the digest gained a **LANDING** sec
 is named with its age, and a local branch holding commits on no remote is named before it can be
 lost. It is read-only, time-bounded, and offline is a clean sentence rather than a hang. In the
 head it appears where it is now part of the shape — between `FLEET` and `CONTEXT DIGEST` — as a
-compact count line that points at `--section landing` for every row; the well keeps at most three
-lines in the head, so the head stays inside the 60-line / 8 KiB budget (measured 54 lines, 7,740 bytes).
+compact count line that points at `--section landing` for every row; the well keeps at most two
+lines in the head, so the head stays inside the 60-line / 8 KiB budget (measured 56 lines, 7,657 bytes with the 2026-12-28 caps in force).
 
 | Mode | What it does | Side effects |
 |---|---|---|
@@ -149,10 +149,10 @@ A `state/.seal-hold` that is in force is named there too, with its reason, owner
 an expired hold says so and no longer stops a merge (one reader: `bin/forge/seal-hold-lib.sh`;
 listed by `bin/agents/pr-seal.sh hold`).
 
-The decisions block calls `bin/agents/decision.sh head 5`: at most five open decisions across the
+The decisions block calls `bin/agents/decision.sh head 3`: at most three open decisions across the
 fleet, ranked by blocks a worker, security, money, then age, each with its recommendation and
 default-on date. Plan 447: one daily Telegram digest (`bin/time/nornir-job-decision-digest.sh`)
-carries the same five with buttons; the rest wait in the ledger without waking anyone.
+carries the top five with buttons; the rest wait in the ledger without waking anyone.
 
 ### 3.0 The fixed core, and what is news
 
