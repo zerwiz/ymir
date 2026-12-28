@@ -3,7 +3,8 @@
 # YMIR_RUNTIME_BRANCH, then main (plan 434). One resolver, sourced by every reader of the pin's branch.
 #
 # The marker is <state>/runtime-candidate, key=value lines, machine-local (state/ is not tracked):
-#   branch= head= by= at= plan= pr= repo=   and gone=<when> once its branch has left origin.
+#   branch= head= by= at= plan= pr= repo= from= app=   and gone=<when> once its branch has left origin.
+# An app candidate (app=<id>) is followed by candidate-follow.sh for that app; the Ymir pin ignores it and stays on main.
 # A branch that was cleared (merged) is listed in <state>/runtime-candidate.cleared, so a long-lived
 # process that still carries the old YMIR_RUNTIME_BRANCH in its environment is not led back onto it.
 #
@@ -32,11 +33,12 @@ candidate_field() {  # <var> <key> — one field of the marker, empty when there
   printf -v "$1" '%s' "$_cf_val"
 }
 
-candidate_marked() {  # <var> — the branch of a marker that still counts (not gone), else empty
-  local _cm_b="" _cm_g=""
+candidate_marked() {  # <var> — the branch of a Ymir candidate marker that still counts (not gone, not an app candidate), else empty
+  local _cm_b="" _cm_g="" _cm_a=""
   candidate_field _cm_b branch
   candidate_field _cm_g gone
-  [ -z "$_cm_g" ] || _cm_b=""
+  candidate_field _cm_a app
+  [ -z "$_cm_g" ] && [ -z "$_cm_a" ] || _cm_b=""
   printf -v "$1" '%s' "$_cm_b"
 }
 
