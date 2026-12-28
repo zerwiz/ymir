@@ -81,5 +81,21 @@ else
   bad "an apps note did not cover the app registry (rc=$rc): $out"
 fi
 
+
+# 5 — a factory-docs note covers docs/factory/* (2026-12-28, PR 1325)
+git checkout -q main
+git checkout -q -b eindri/factory-docs
+mkdir -p docs/factory docs/fixes/smidja
+printf '# A factory document\n' > docs/factory/proof.md
+printf '## smidja · 2026-12-28 — the factory docs\n\nA real sentence.\n' > docs/fixes/smidja/2026-12-28-the-factory-docs.md
+git add docs/factory/proof.md docs/fixes/smidja/2026-12-28-the-factory-docs.md
+git commit -qm "docs/factory: a factory document, with its smidja note"
+out="$(J)"; rc=$?
+if [ "$rc" = 0 ] && printf '%s' "$out" | grep -q 'speaks to the change'; then
+  ok "a smidja note covers docs/factory/*"
+else
+  bad "a smidja note did not cover docs/factory/* (rc=$rc): $out"
+fi
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

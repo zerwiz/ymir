@@ -44,6 +44,26 @@ out="$(SAGA_STATE_DIR="$S1" YMIR_SAGA_HEAD_LINES=5 bash "$DOOR" --check 2>&1)"; 
 [ "$rc" = 1 ] && ok "--check FAILS (exit 1) when the head is over budget" || bad "--check FAILS (exit 1) when the head is over budget" "rc=$rc $out"
 printf '%s' "$out" | grep -q 'over budget' && ok "the failure names the budget it broke" || bad "the failure names the budget it broke" "$out"
 
+# The head fits with MARGIN when the house is busy: many live errands, open decisions,
+# questions and wakes. The variable blocks are capped (3 decisions, 4 live rows, 2 well
+# lines), so a full house cannot push the head over 60 lines / 8 KiB.
+B="$TMP/busy"; mkdir -p "$B/eindri-questions"
+for i in 1 2 3 4 5 6 7 8 9 10; do
+  printf 'backend=herdr\nwindow=w9:p%s\nlaunched=%s\n' "$i" "$(( $(date +%s) - 3600 * i ))" >"$B/busy-$i.meta"
+  printf 'working: busy errand %s\n' "$i" >"$B/busy-$i.status"
+done
+for i in 1 2 3 4 5 6 7 8; do
+  printf '{"event":"asked","at":"2026-12-01T00:00:00Z","question":"question %s at length","recommend":"answer %s","why":"because","blocks":[],"default_on":"2026-12-08","reversible":false}\n' "$i" "$i" >"$B/D-000$i.decision"
+done
+for i in 1 2 3; do printf 'q%s\n' "$i" >"$B/eindri-questions/q$i.md"; done
+for i in 1 2 3 4 5; do printf 'wake\t%s\tbusy\n' "$i" >>"$B/.wake-queue"; done
+out="$(SAGA_STATE_DIR="$B" bash "$DOOR" --check 2>&1)"; rc=$?
+[ "$rc" = 0 ] && ok "--check passes on a BUSY head (the caps hold)" || bad "--check passes on a BUSY head (the caps hold)" "$out"
+printf '%s' "$out" | grep -q 'PASS: the head fits' && ok "the busy head reports PASS with its measured numbers" || bad "the busy head reports PASS with its measured numbers" "$out"
+grep -q 'decision.sh" head 3 2>/dev/null' "$DOOR" && ok "the head caps the decision rows at 3" || bad "the head caps the decision rows at 3"
+grep -q 'saga_head_errand_block "$STATE" 4 3' "$DOOR" && ok "the head caps the live errand rows at 4" || bad "the head caps the live errand rows at 4"
+grep -q -- '--head 2>/dev/null | head -2' "$DOOR" && ok "the head caps the well brief at 2 lines" || bad "the head caps the well brief at 2 lines"
+
 # ══ 2 · every section answers by name ═════════════════════════════════════════
 sections="$(SAGA_STATE_DIR="$S1" bash "$DOOR" --list 2>/dev/null | sed -n 's/^  "\([a-z]*\)",.*/\1/p')"
 n_sections="$(printf '%s\n' "$sections" | grep -c .)"
