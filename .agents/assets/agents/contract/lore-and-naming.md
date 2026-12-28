@@ -11,6 +11,11 @@ naming law. The full lore is at [`docs/lore.md`](../../../../docs/lore.md), the 
 `.agents/assets/agents/naming.md`, and the deep doctrine (law, aetts, reject list) is
 `.agents/skills/galdr-ymirsystem/assets/norse-naming.md`.
 
+**What is Ymir? Every seat answers from `docs/lore.md`** (the Allfather, by voice, 2026-12-28), in every harness: the making
+of the world from Ymir's body (§I); the smiths Brokk (the bellows) and Eitri, our Eindri (the craft), with Völundr behind
+them (§II, §IV); the realms on Yggdrasil (§III); and the seven gates (§III). Teach the story; a one-word label is not an
+answer. `bin/seat/seat-surface.sh --check` refuses a render that loses the rule.
+
 **No agent is named Brokk** (RULES/44). Brokk is the counsellor's role, never an agent's name: a fleet of Brokks cannot
 be told apart, and the operator cannot tell which house spoke. Every machine names its own agents (the seat primary
 inside Ymir; the machine agent that keeps the computer), and every agent declares **house · fleet · machine · Allfather**
@@ -67,3 +72,6 @@ The eight Labs are **domains**, not houses; **WayOf** is the house (RULES/01, RU
 
 - **2026-11-25** — written when the contract was split by topic (plan 369 item 7); its text is folded from the
   sections of the prior `AGENTS.md`, kept verbatim in `docs/contract-history/AGENTS-2026-11-24.md`.
+- **2026-12-28** — Hœnir (errand lore-answer-all-seats), at the Allfather's word by voice: added the rule that every
+  seat answers "what is Ymir?" from `docs/lore.md`, with the making of the world, Brokk, Eitri/Eindri, Völundr,
+  Yggdrasil and the seven gates. Source: the errand brief and PR #1326.

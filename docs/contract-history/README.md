@@ -22,6 +22,7 @@ sections intact. Nothing is lost; it is only no longer loaded at the start of ev
 | `AGENTS-2026-11-26.md` | 2026-11-26 | plan 381: an answer goes back the way it came; main's core at `d0d5e2cca` and the replaced `workers-and-dispatch.md` mandate |
 | `AGENTS-2026-12-10.md` | 2026-12-10 | the stale provider and harness text replaced in `models.md` and `home-and-private-data.md` |
 | `AGENTS-2026-12-14.md` | 2026-12-14 | item 3 of *Who you are*: Rödd and Nanna named as his voice |
+| `AGENTS-2026-12-28.md` | 2026-12-28 | *How you speak*: every seat answers "what is Ymir?" from `docs/lore.md` |
 
 ## CHANGE LOG
 
@@ -30,3 +31,5 @@ sections intact. Nothing is lost; it is only no longer loaded at the start of ev
 - **2026-11-26** — appended the row for `AGENTS-2026-11-26.md` (plan 381).
 - **2026-12-10** — added the row for `AGENTS-2026-12-10.md`.
 - **2026-12-14** — added the row for `AGENTS-2026-12-14.md`.
+- **2026-12-28** — added the row for `AGENTS-2026-12-28.md` (*How you speak*: every seat answers "what is Ymir?"
+  from `docs/lore.md`). Source: the errand brief and PR #1326.
