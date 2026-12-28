@@ -129,8 +129,8 @@ commits that existed on no remote at all. So the digest gained a **LANDING** sec
 is named with its age, and a local branch holding commits on no remote is named before it can be
 lost. It is read-only, time-bounded, and offline is a clean sentence rather than a hang. In the
 head it appears where it is now part of the shape — between `FLEET` and `CONTEXT DIGEST` — as a
-compact count line that points at `--section landing` for every row; the well keeps at most three
-lines in the head, so the head stays inside the 60-line / 8 KiB budget (measured 54 lines, 7,740 bytes).
+compact count line that points at `--section landing` for every row; the well keeps at most two
+lines in the head, so the head stays inside the 60-line / 8 KiB budget (measured 56 lines, 7,657 bytes with the 2026-12-28 caps in force).
 
 | Mode | What it does | Side effects |
 |---|---|---|
@@ -149,10 +149,10 @@ A `state/.seal-hold` that is in force is named there too, with its reason, owner
 an expired hold says so and no longer stops a merge (one reader: `bin/forge/seal-hold-lib.sh`;
 listed by `bin/agents/pr-seal.sh hold`).
 
-The decisions block calls `bin/agents/decision.sh head 5`: at most five open decisions across the
+The decisions block calls `bin/agents/decision.sh head 3`: at most three open decisions across the
 fleet, ranked by blocks a worker, security, money, then age, each with its recommendation and
 default-on date. Plan 447: one daily Telegram digest (`bin/time/nornir-job-decision-digest.sh`)
-carries the same five with buttons; the rest wait in the ledger without waking anyone.
+carries the top five with buttons; the rest wait in the ledger without waking anyone.
 
 ### 3.0 The fixed core, and what is news
 
@@ -1456,6 +1456,11 @@ is behind (Rule 45).
 *Appended 2026-11-12 (plan 262):* main's one OpenCode door, `bin/seat/opencode-launcher.sh`, prints `env OPENCODE_CONFIG_CONTENT=… opencode run [--model M] --auto "<brief>"` (OpenCode v2's interactive screen refuses `--model`). The herdr road runs that line with `hdr pane run` and counts the seat only once `seat-prove.sh` finds the agent; an explicit `--kind` wins over `agents.yaml`; the tmux fallback runs the same line; an exact `provider/model` is verified with `opencode-launcher.sh has` (OpenCode's own list, because pi's catalog lacks the `opencode/` provider). Guards: `bin/gates/tests/test_opencode_launcher.sh` and Eir's `opencode` surface. Fix note `docs/fixes/agents/2026-11-12-an-opencode-worker-actually-starts.md`.
 - **2026-12-14** — an Eindri (errand rework-1177-08ec079), PR #1177 rework item 2. §11: added
   `BROKK_PI_ARM_SLOW_TIMEOUT_MS`. Source: PR #1177.
+- **2026-12-28** — an Eindri (errand saga-head-budget; rework-1322-ff4e021), for the Allfather. The Sága
+  reference now names the 2-line well cap and the 3-decision cap the head asks for (the daily digest still carries
+  the top five). Was: "the well keeps at most three lines in the head" and `decision.sh head 5`. Why: align with
+  the 2026-12-28 head caps that keep a busy head inside its 60-line / 8 KiB budget. Source: PR #1322; fix note
+  `docs/fixes/agents/2026-12-28-the-galdr-reference-names-the-new-head-caps.md`.
 
 ## The pinned runtime — what restarts, and who writes the units (plan 269, 2026-11-12)
 
