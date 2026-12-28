@@ -553,7 +553,7 @@ if items:
       END { for (p in open) printf "  problems %s: %d open, %d with no owner\n", p, open[p], free[p] }' \
     "$YMIR_HOME"/hodd/reports/problems/*.md 2>/dev/null
   # plan 388: an open decision is shown with its recommendation, not only as a count
-  DECISION_STATE="$STATE" timeout 4 bash "$SCRIPT_DIR/../agents/decision.sh" head 5 2>/dev/null
+  DECISION_STATE="$STATE" timeout 4 bash "$SCRIPT_DIR/../agents/decision.sh" head 3 2>/dev/null
   [ "$questions" -gt 0 ] 2>/dev/null && printf '  questions filed for the helm: %s — %s\n' "$questions" "$(ls "$STATE/eindri-questions" 2>/dev/null | head -3 | tr '\n' ' ')"
   return 0
 }
@@ -588,15 +588,15 @@ print_head() {
   # plan 405, F11: a seat whose checkout or home is behind origin says so here, loudly (silent when current)
   [ -x "$SCRIPT_DIR/seat-currency.sh" ] && timeout 20 bash "$SCRIPT_DIR/seat-currency.sh" --head 2>/dev/null
   # plan 350 E: the well is read at every session start, unasked — the day's topic, then this
-  # machine's and this project's open work (bin/records/well-brief.sh --head; at most 3 lines in the head)
+  # machine's and this project's open work (bin/records/well-brief.sh --head; at most 2 lines in the head)
   section "THE WELL (drink before you act)"
   if [ -x "$SCRIPT_DIR/../records/well-brief.sh" ]; then
-    timeout 20 "$SCRIPT_DIR/../records/well-brief.sh" --head 2>/dev/null | head -3 || printf 'the well did not answer\n'
+    timeout 20 "$SCRIPT_DIR/../records/well-brief.sh" --head 2>/dev/null | head -2 || printf 'the well did not answer\n'
   else
     printf 'bin/records/well-brief.sh absent — the well was not asked\n'
   fi
   section "LIVE ERRANDS"
-  saga_head_errand_block "$STATE" 6 3
+  saga_head_errand_block "$STATE" 4 3
   section "LANDING"
   head_landing
   section "NEXT STEP"
