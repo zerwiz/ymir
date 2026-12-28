@@ -55,7 +55,12 @@ echo "\$YMIR_FAKE_HOST" >> "$T/deploys"
 [ ! -e "$T/deploy-fails-\$YMIR_FAKE_HOST" ] || { echo "release did not prove"; exit 1; }
 git -C "\$YMIR_RUNTIME_DIR" fetch -q origin && git -C "\$YMIR_RUNTIME_DIR" reset -q --hard origin/cand; echo deployed
 S
-printf '#!/usr/bin/env bash\necho checked\nexit 0\n' >"$T/bin/check"
+cat >"$T/bin/check" <<S
+#!/usr/bin/env bash
+echo checked
+[ ! -e "$T/check-fails" ] || { echo "token checks red"; exit 1; }
+exit 0
+S
 printf '#!/usr/bin/env bash\n[ -e "%s" ] && echo "a call"\nexit 0\n' "$T/in-call" >"$T/bin/incall"
 cat >"$T/bin/app-update" <<S
 #!/usr/bin/env bash
@@ -65,7 +70,13 @@ echo "updated \$1 at \$2"
 S
 cat >"$T/app-repos.yaml" <<'YAML'
 - id: toy
-  git: { host: github.com, owner: zerwiz, repo: toy, remote: origin, default_branch: main }
+  name: Toy
+  repo: apps/toy-factory
+  posture: direct-PR
+  git: { host: github.com, owner: zerwiz, repo: toy, remote: origin, default_branch: main, auth: gh }
+  home: toy
+  kind: electron
+  contract: 1
 YAML
 chmod +x "$T/bin/"*; : >"$T/deploys"; : >"$T/app-updates"
 
@@ -95,7 +106,7 @@ python3 - "$T/heart/home/state/runtime-candidate.rows/cand/b.json" <<'PY' && ok 
 import json, sys
 r = json.load(open(sys.argv[1]))
 assert r["machine"] == "b" and r["state"] == "ok" and r["head"] and r["release"]
-for k in ("units", "eir", "contracts", "tests", "apps"):
+for k in ("units", "eir", "contracts", "tests", "apps_check", "apps"):
     assert k in r, k
 PY
 [ "$(git -C "$T/b/pin" rev-parse HEAD)" = "$(g rev-parse cand)" ] && ok "b's pin stands on the candidate" || bad "b pin"
@@ -118,6 +129,26 @@ grep -q "	b	row-FAIL	" "$ledger" && ok "its FAIL row reached the cutter" || bad 
 rm -f "$T/deploy-fails-b"
 g checkout -q cand; printf 'f\n' >"$T/origin/f.txt"; g add -A; g commit -qm fixed; g checkout -q main
 as b $CF tick >/dev/null; grep -q "	b	row-ok	" "$ledger" && [ "$(deploys b)" = 6 ] && ok "a head that moves is tried afresh" || bad "no recovery"
+
+# 3b · red checks: the row has state FAIL and a red check cell the table reads
+: >"$T/check-fails"
+g checkout -q cand; printf 'h\n' >"$T/origin/h.txt"; g add -A; g commit -qm redchecks; g checkout -q main
+for i in 1 2 3 4 5; do out=$(as b $CF tick); done
+has "a red check fails the tick" "$out" "failed three times"
+python3 - "$T/heart/home/state/runtime-candidate.rows/cand/b.json" <<'PY' && ok "the failed row carries FAIL state and a red check cell" || bad "failed checks row still green/n-a"
+import json, sys
+r = json.load(open(sys.argv[1]))
+assert r["state"] == "FAIL", r
+assert str(r.get("tests", "")).startswith("FAIL"), r
+assert str(r.get("apps_check", "")).startswith("FAIL"), r
+assert str(r.get("eir", "")).startswith("FAIL"), r
+PY
+python3 "$REPO/bin/forge/candidate-table.py" --head "$(g rev-parse cand)" --expect b \
+  "$T/heart/home/state/runtime-candidate.rows/cand/b.json" >"$T/table.out"; rc=$?
+[ "$rc" = 1 ] && grep -q 'state is `FAIL`' "$T/table.out" && ok "candidate-table refuses that failed row" || bad "table rc=$rc: $(cat "$T/table.out")"
+rm -f "$T/check-fails"
+g checkout -q cand; printf 'i\n' >"$T/origin/i.txt"; g add -A; g commit -qm greenagain; g checkout -q main
+as b $CF tick >/dev/null; grep -q "	b	row-ok	" "$ledger" && ok "the next green head recovers" || bad "no recovery after red checks"
 
 # 4 · a call on the desk
 g checkout -q cand; printf 'g\n' >"$T/origin/g.txt"; g add -A; g commit -qm call; g checkout -q main
@@ -192,9 +223,11 @@ for m in b c; do
 done
 head=$(g rev-parse cand)
 as heart $RC enrol appcand --app toy --head "$head" --plan 434 --by tester --from heart >/dev/null
-[ -e "$(mark heart)" ] && grep -qx 'app=toy' "$(mark heart)" && ok "the cutter marks its app candidate" || bad "heart app marker"
+[ -e "$(mark heart)" ] && grep -qx 'app=toy' "$(mark heart)" && grep -qx 'repo=zerwiz/toy' "$(mark heart)" \
+  && ok "the cutter marks its app candidate with repo=owner/repo" || bad "heart app marker: $(cat "$(mark heart)" 2>/dev/null)"
 out=$(as heart $CF enrol-fleet appcand --app toy --head "$head" --plan 434)
-[ -e "$(mark b)" ] && grep -qx 'app=toy' "$(mark b)" && grep -qx 'from=heart' "$(mark b)" && ok "an app candidate is marked over the road with its app" || bad "app b: $out"
+[ -e "$(mark b)" ] && grep -qx 'app=toy' "$(mark b)" && grep -qx 'from=heart' "$(mark b)" \
+  && grep -qx 'repo=zerwiz/toy' "$(mark b)" && ok "an app candidate is marked over the road with its app and repo" || bad "app b: $out $(cat "$(mark b)" 2>/dev/null)"
 : >"$T/app-updates"
 out=$(as b $CF tick); rc=$?
 [ "$rc" = 0 ] && grep -qx 'b toy appcand' "$T/app-updates" && has "b updates the app at the candidate ref" "$out" "ok	appcand at " || bad "app tick rc=$rc $out: $(cat "$T/app-updates")"
@@ -204,6 +237,11 @@ r = json.load(open(sys.argv[1]))
 assert r["machine"] == "b" and r["apps"].get("toy") == "pass" and r["app"] == "toy"
 PY
 [ "$(cat "$T/heart/home/state/runtime-candidate.fleet" | grep -c "	appcand	b	row-ok	")" = 1 ] && ok "the app row reaches the cutter" || bad "no app row"
+# the merge door clears an app marker only for the repo its registry names
+as heart $RC landed appcand --repo apps/toy-factory >/dev/null
+[ -e "$(mark heart)" ] && ok "a landed notice for the folder path does not clear the app marker" || bad "landed with apps/<dir> cleared it"
+as heart $RC landed appcand --repo zerwiz/toy >/dev/null
+[ ! -e "$(mark heart)" ] && ok "the merge door for owner/repo clears the app marker" || bad "landed for owner/repo left the marker"
 
 printf '%s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

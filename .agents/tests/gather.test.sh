@@ -264,7 +264,7 @@ printf '.yggdrasil/\n' >"$APPREPO/.gitignore"; git -C "$APPREPO" add .gitignore;
 git -C "$APPREPO" checkout -q -b eindri/ta; echo a >"$APPREPO/a.txt"; git -C "$APPREPO" add a.txt; git -C "$APPREPO" commit -qm ta; git -C "$APPREPO" checkout -q main
 want="$(git -C "$APPREPO" remote get-url origin | sed -e 's/\.git$//' -e 's#.*[:/]\([^/]*/[^/]*\)$#\1#')"
 mkdir -p "$REPO/config"
-printf -- '- id: toy\n  git: { host: local, owner: %s, repo: %s, default_branch: main }\n' "${want%/*}" "${want#*/}" >"$REPO/config/app-repos.yaml"
+printf -- '- id: toy\n  name: Toy\n  repo: apps/toy-factory\n  posture: direct-PR\n  git: { host: local, owner: %s, repo: %s, remote: origin, default_branch: main, auth: gh }\n  home: toy\n  kind: electron\n  contract: 1\n' "${want%/*}" "${want#*/}" >"$REPO/config/app-repos.yaml"
 : >"$TMP/enrol.log"; : >"$TMP/enrol-fleet.log"
 out="$(GATHER_REPO="$APPREPO" GATHER_HOUSE= GATHER_FLEET= YMIR_CANDIDATE_ME=scratch YMIR_APP_REGISTRY="$REPO/config/app-repos.yaml" bash "$G" ta --candidate --plan 434 2>&1)"; rc=$?
 [ "$rc" = 0 ] && ok "an app candidate cuts and pushes without a PR" || bad "app candidate rc=$rc: $out"

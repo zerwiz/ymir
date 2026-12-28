@@ -167,17 +167,17 @@ in_call() {
   local c="${YMIR_CANDIDATE_INCALL:-$ROOT/bin/desk/in-call.sh}"
   [ -f "$c" ] && [ -n "$(timeout 10 bash "$c" holder 2>/dev/null)" ]
 }
-make_row() {  # <head> <app> <verdict> <detail> <release> <units> <eir> <contracts> <tests> <apps_json>
+make_row() {  # <head> <app> <verdict> <detail> <release> <units> <eir> <contracts> <tests> <apps_check> <apps_json>
   python3 - "$ME" "$@" <<'PY'
 import json, sys
-me, head, app, verdict, detail, release, units, eir, contracts, tests, apps_json = sys.argv[1:12]
+me, head, app, verdict, detail, release, units, eir, contracts, tests, apps_check, apps_json = sys.argv[1:13]
 try:
     apps = json.loads(apps_json or "{}")
 except Exception:
     apps = {}
 row = {"machine": me, "head": head, "release": release or "n/a",
        "units": units or "n/a", "eir": eir or "n/a", "contracts": contracts or "n/a",
-       "tests": tests or "n/a", "apps": apps, "commands": {},
+       "tests": tests or "n/a", "apps_check": apps_check or "n/a", "apps": apps, "commands": {},
        "state": "ok" if verdict == "ok" else "FAIL", "why": detail or ""}
 if app:
     row["app"] = app
@@ -211,7 +211,7 @@ run_checks() {  # RULES/59 §3: Eir, the contracts, and each installed app's own
 }
 tick() {
   local branch head applied tried tries rowsent app deploy out rc detail verdict
-  local build_rc row_release row_units eir contracts tests apps_json app_status arun
+  local build_rc row_release row_units eir contracts tests apps_check apps_json app_status arun
   branch="$(marker_branch)"
   [ -n "$branch" ] || { printf 'tick\tno candidate marker\n'; return 0; }
   take_lock || { printf 'tick\tanother tick is running\n'; return 0; }
@@ -249,7 +249,7 @@ tick() {
         out="$($deploy 2>&1)"; build_rc=$?
         [ "$build_rc" = 0 ] || detail="the build or flip did not prove (rc $build_rc): $(printf '%s' "$out" | tail -2 | oneline 160)"
       fi
-      eir="n/a"; contracts="n/a"; tests="n/a"; apps_json="{}"
+      eir="n/a"; contracts="n/a"; tests="n/a"; apps_check="n/a"; apps_json="{}"
       if [ "$build_rc" = 0 ]; then
         out="$(run_checks 2>&1)"; rc=$?
         if [ "$rc" = 0 ]; then verdict=ok; detail="${detail:-built, flipped and checked}"; bash "$MARKER_DOOR" set applied "$head" >/dev/null
@@ -258,12 +258,17 @@ tick() {
         rc=$build_rc; verdict=FAIL
       fi
       if [ -n "${YMIR_CANDIDATE_CHECK:-}" ]; then
-        if [ "$rc" = 0 ]; then eir="pass"; contracts="pass"; tests="pass"
-        else eir="FAIL: candidate checks"; contracts="pass"; tests="pass"; fi
+        if [ "$rc" = 0 ]; then eir="pass"; contracts="pass"; tests="pass"; apps_check="pass"
+        else eir="FAIL: candidate checks"; contracts="FAIL: candidate checks"; tests="FAIL: candidate checks"; apps_check="FAIL: candidate checks"; fi
       else
         eir="$(printf '%s\n' "$out" | awk -F'\t' '$2 ~ /eir-doctor/ { print ($1 == "pass" ? "pass" : "FAIL: " $3) }' | head -1)"
         contracts="$(printf '%s\n' "$out" | awk -F'\t' '$2 ~ /contracts\.sh/ { print ($1 == "pass" ? "pass" : "FAIL: " $3) }' | head -1)"
-        [ -n "$eir" ] || eir="n/a"; [ -n "$contracts" ] || contracts="n/a"
+        apps_check="$(printf '%s\n' "$out" | awk -F'\t' '$2 ~ /apps\.sh check/ { print ($1 == "pass" ? "pass" : "FAIL: " $3) }' | head -1)"
+        [ -n "$eir" ] || eir="n/a"; [ -n "$contracts" ] || contracts="n/a"; [ -n "$apps_check" ] || apps_check="n/a"
+        if [ "$build_rc" = 0 ] && [ "$rc" != 0 ] \
+           && ! printf '%s\n%s\n%s\n' "$eir" "$contracts" "$apps_check" | grep -q '^FAIL'; then
+          apps_check="FAIL: checks exited $rc"
+        fi
       fi
       if [ -n "$app" ]; then
         row_release="$(app_release "$app")"; row_units="n/a"
@@ -272,7 +277,7 @@ tick() {
         row_release="$(git -C "$PIN" rev-parse --short=12 HEAD 2>/dev/null || true)"
         row_units="$([ "$build_rc" = 0 ] && printf '0 failed' || printf 'FAIL: %s' "$(printf '%s' "$detail" | oneline 80)")"
       fi
-      make_row "$head" "$app" "$verdict" "$detail" "$row_release" "$row_units" "$eir" "$contracts" "$tests" "$apps_json" > "$ROW_LOCAL"
+      make_row "$head" "$app" "$verdict" "$detail" "$row_release" "$row_units" "$eir" "$contracts" "$tests" "$apps_check" "$apps_json" > "$ROW_LOCAL"
       printf 'tick\t%s\t%s at %s — %s\n' "$verdict" "$branch" "${head:0:12}" "$detail"
       bash "$MARKER_DOOR" set rowsent "" >/dev/null
       send_row "$branch" "$head" "$ROW_LOCAL" "$verdict" "$detail"; [ "$verdict" = ok ]; return
@@ -280,10 +285,10 @@ tick() {
   fi
   # applied (or given up) but the row has not arrived: send it again, never rebuild
   if [ "$applied" = "$head" ]; then
-    [ -s "$ROW_LOCAL" ] || make_row "$head" "$app" ok "built, flipped and checked" "$(default_release "$app")" "0 failed" "pass" "pass" "n/a" "{}" > "$ROW_LOCAL"
+    [ -s "$ROW_LOCAL" ] || make_row "$head" "$app" ok "built, flipped and checked" "$(default_release "$app")" "0 failed" "pass" "pass" "n/a" "pass" "{}" > "$ROW_LOCAL"
     send_row "$branch" "$head" "$ROW_LOCAL" ok "built, flipped and checked"
   else
-    [ -s "$ROW_LOCAL" ] || make_row "$head" "$app" FAIL "failed three times; the last tries are in this machine's groa faults" "$(default_release "$app")" "FAIL: three tries" "n/a" "n/a" "n/a" "{}" > "$ROW_LOCAL"
+    [ -s "$ROW_LOCAL" ] || make_row "$head" "$app" FAIL "failed three times; the last tries are in this machine's groa faults" "$(default_release "$app")" "FAIL: three tries" "n/a" "n/a" "n/a" "n/a" "{}" > "$ROW_LOCAL"
     printf 'tick\t%s failed three times at %s — left alone until the head moves\n' "$branch" "${head:0:12}"
     send_row "$branch" "$head" "$ROW_LOCAL" FAIL "failed three times; the last tries are in this machine's groa faults"; return 1
   fi
@@ -299,7 +304,7 @@ row_in() {
 import json, sys
 m, h, v, why = sys.argv[1:]
 print(json.dumps({"machine": m, "head": h, "release": "n/a", "units": "n/a", "eir": "n/a",
-                  "contracts": "n/a", "tests": "n/a", "apps": {}, "commands": {},
+                  "contracts": "n/a", "tests": "n/a", "apps_check": "n/a", "apps": {}, "commands": {},
                   "state": "ok" if v == "ok" else "FAIL", "why": why}, sort_keys=True))
 PY
 )"

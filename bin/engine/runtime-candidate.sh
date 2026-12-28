@@ -75,12 +75,14 @@ for line in open(reg):
         if k == "git":
             g = dict(re.findall(r"([a-z_]+):\s*([^,}\s]+)", v))
             if key == "repo":
-                print(f"{g.get('owner')}/{g.get('repo')}")
+                if g.get("owner") and g.get("repo"):
+                    print(f"{g.get('owner')}/{g.get('repo')}")
                 break
             if key in g:
                 print(g[key])
                 break
-        elif k == key:
+        elif k == key and key != "repo":
+            # top-level `repo:` is the app's folder in Ymir's tree (apps/<dir>), never its owner/repo identity
             print(v)
             break
 PY
@@ -156,10 +158,10 @@ clear_mark() {  # [<branch>] [<why>]
   candidate_field marked branch
   [ -n "$branch" ] || branch="$marked"
   [ -n "$branch" ] && [ "$branch" != main ] || { printf 'clear\tno candidate marker on this machine\n'; return 0; }
+  local _app=""; candidate_field _app app
   [ "$marked" != "$branch" ] || rm -f "$MARK"
   forget_cleared "$branch"
   mkdir -p "$STATE" && printf '%s\t%s\t%s\n' "$branch" "$(now)" "$why" >>"$CLEARED"
-  local _app=""; candidate_field _app app
   [ -n "$_app" ] || strip_env_lines "$branch"
   printf 'cleared\t%s\t%s\n' "$branch" "$why"
 }
