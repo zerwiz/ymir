@@ -31,3 +31,5 @@ sections intact. Nothing is lost; it is only no longer loaded at the start of ev
 - **2026-11-26** — appended the row for `AGENTS-2026-11-26.md` (plan 381).
 - **2026-12-10** — added the row for `AGENTS-2026-12-10.md`.
 - **2026-12-14** — added the row for `AGENTS-2026-12-14.md`.
+- **2026-12-28** — added the row for `AGENTS-2026-12-28.md` (*How you speak*: every seat answers "what is Ymir?"
+  from `docs/lore.md`). Source: the errand brief and PR #1326.

@@ -263,8 +263,22 @@ case "${1:-}" in
     done < <(surfaces)
     if [ -f "$HOME/.hermes/SOUL.md" ]; then
       grep -q 'ymir-seat:begin' "$HOME/.hermes/SOUL.md" 2>/dev/null && printf 'seat-surface: SOUL.md carries the house identity ✓\n' || { printf 'seat-surface: SOUL.md lacks the ymir-seat block\n'; bad=1; }
+      if grep -qF "$LORE_KEY" "$HOME/.hermes/SOUL.md" 2>/dev/null; then
+        printf 'seat-surface: SOUL.md tells every seat to answer "what is Ymir" from docs/lore.md ✓\n'
+      else
+        printf 'seat-surface: SOUL.md LOST the lore law — "%s" is not in it\n' "$LORE_KEY"; bad=1
+      fi
     fi
-    [ -f "$ROOT/.hermes.md" ] && printf 'seat-surface: .hermes.md is written ✓\n' || { printf 'seat-surface: .hermes.md is missing (Hermes reads it first)\n'; bad=1; }
+    if [ -f "$ROOT/.hermes.md" ]; then
+      if grep -qF "$LORE_KEY" "$ROOT/.hermes.md" 2>/dev/null; then
+        printf 'seat-surface: .hermes.md tells every seat to answer "what is Ymir" from docs/lore.md ✓\n'
+      else
+        printf 'seat-surface: .hermes.md LOST the lore law — "%s" is not in it\n' "$LORE_KEY"; bad=1
+      fi
+      printf 'seat-surface: .hermes.md is written ✓\n'
+    else
+      printf 'seat-surface: .hermes.md is missing (Hermes reads it first)\n'; bad=1
+    fi
     [ "$bad" -eq 0 ] && printf 'seat-surface: every harness reads %s on %s\n' "$NAME" "$HOST"
     exit "$bad" ;;
   --surfaces)

@@ -72,3 +72,6 @@ The eight Labs are **domains**, not houses; **WayOf** is the house (RULES/01, RU
 
 - **2026-11-25** — written when the contract was split by topic (plan 369 item 7); its text is folded from the
   sections of the prior `AGENTS.md`, kept verbatim in `docs/contract-history/AGENTS-2026-11-24.md`.
+- **2026-12-28** — Hœnir (errand lore-answer-all-seats), at the Allfather's word by voice: added the rule that every
+  seat answers "what is Ymir?" from `docs/lore.md`, with the making of the world, Brokk, Eitri/Eindri, Völundr,
+  Yggdrasil and the seven gates. Source: the errand brief and PR #1326.
