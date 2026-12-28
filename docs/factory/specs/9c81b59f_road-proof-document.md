@@ -41,7 +41,7 @@ the errand fixes both, and a later gate will look for `road_test.py` by name. Bu
 | `docs/factory/proof/road.md` | the paragraph the errand asks for |
 | `docs/factory/proof/road_test.py` | the unittest the errand asks for, under the exact name |
 | `docs/factory/proof/test_road.py` | discovery shim, so the errand's fixed command actually collects `road_test.py` |
-| `docs/fixes/factory/unversioned-<YYYY-MM-DD>-the-proof-names-the-road.md` | one fix note, required by the delivery contract |
+| `docs/fixes/smidja/unversioned-<YYYY-MM-DD>-the-proof-names-the-road.md` | one fix note, required by the delivery contract |
 
 No existing file changes. The directory `docs/factory/proof/` does not exist yet; `mkdir -p` it.
 
@@ -100,8 +100,8 @@ imports the modules it finds there. No `__init__.py` is needed and none should b
 
 ## Fix note
 
-Follow the shape of the notes already in `docs/fixes/factory/`: first line
-`## factory · unversioned · <date> — the proof names the road`, then `### Why`, `### Files` (all three added paths),
+Follow the shape of the notes already in `docs/fixes/smidja/`: first line
+`## smidja · unversioned · <date> — the proof names the road`, then `### Why`, `### Files` (all three added paths),
 and `### What was built`. Record in `### Why` the discovery-pattern fact from the top of this plan — that is the only
 decision in the change that a reader could otherwise think was arbitrary. No AI attribution anywhere.
 
@@ -144,7 +144,7 @@ and leave the merge to the operator. Stage named paths only:
 
 ```bash
 git add docs/factory/proof/road.md docs/factory/proof/road_test.py docs/factory/proof/test_road.py \
-        docs/fixes/factory/<the-fix-note>.md docs/factory/specs/9c81b59f_road-proof-document.md
+        docs/fixes/smidja/<the-fix-note>.md docs/factory/specs/9c81b59f_road-proof-document.md
 ```
 
 No `docs/features/` page: nothing user-facing changed, and no existing behaviour moved.

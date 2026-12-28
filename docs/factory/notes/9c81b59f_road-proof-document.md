@@ -27,7 +27,7 @@ collect it. That is the only decision in the change a reader might otherwise thi
 | `docs/factory/proof/road_test.py` | `RoadDocumentTest.test_road_document_is_not_empty` — asserts `road.md` exists and its stripped text is truthy |
 | `docs/factory/proof/test_road.py` | discovery shim: imports `RoadDocumentTest` so the `test*.py` default pattern collects it |
 | `docs/factory/specs/9c81b59f_road-proof-document.md` | the plan for the errand, including the discovery-pattern finding |
-| `docs/fixes/factory/unversioned-2026-12-10-the-proof-names-the-road.md` | the fix note the delivery contract requires |
+| `docs/fixes/smidja/unversioned-2026-12-10-the-proof-names-the-road.md` | the fix note the delivery contract requires |
 
 No existing file was modified and the change adds lines only.
 

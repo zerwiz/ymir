@@ -1,4 +1,4 @@
-## factory · unversioned · 2026-12-10 — the proof names the road, and discovery finds its test
+## smidja · unversioned · 2026-12-10 — the proof names the road, and discovery finds its test
 
 ### Why
 
