@@ -13,7 +13,8 @@ HEAD = "c888ad2b11fd0000"
 
 def row(machine, **kw):
     base = {"machine": machine, "head": HEAD, "release": "c888ad2b11fd", "units": "0 failed", "eir": "pass",
-            "contracts": "0 red", "tests": "pass", "apps": {"smidja": "pass", "rodd": "n/a"}}
+            "contracts": "0 red", "tests": "pass", "apps_check": "pass",
+            "apps": {"smidja": "pass", "rodd": "n/a"}}
     base.update(kw)
     return base
 
@@ -37,7 +38,7 @@ class Table(unittest.TestCase):
     def test_every_machine_green_is_proven_and_one_column_per_app(self):
         r = self.run_door([row("a"), row("b")])
         self.assertEqual(r.returncode, 0, r.stdout)
-        self.assertIn("| machine | head | release | units | eir | contracts | tests | smidja | rodd |", r.stdout)
+        self.assertIn("| machine | head | release | units | eir | contracts | tests | apps_check | smidja | rodd |", r.stdout)
         self.assertIn("Proven on every machine", r.stdout)
 
     def test_a_machine_with_no_row_blocks_and_is_named(self):
@@ -49,6 +50,14 @@ class Table(unittest.TestCase):
         r = self.run_door([row("a"), {"machine": "b", "state": "unreachable", "why": "ssh timed out"}])
         self.assertEqual(r.returncode, 1)
         self.assertIn("b: unreachable — ssh timed out", r.stdout)
+
+    def test_a_failed_state_blocks_even_when_every_cell_is_green_or_n_a(self):
+        # the cand-follow row a judge reproduced: state FAIL, every cell pass or n/a (tests n/a, apps n/a)
+        r = self.run_door([row("a"), row("b", state="FAIL", why="flipped, but the checks are red (rc 1)",
+                                      tests="n/a", apps={"smidja": "n/a", "rodd": "n/a"})])
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("b: state is `FAIL` — flipped, but the checks are red (rc 1)", r.stdout)
+        self.assertNotIn("Proven on every machine", r.stdout)
 
     def test_a_red_app_or_contract_blocks(self):
         r = self.run_door([row("a"), row("b", apps={"smidja": "FAIL: preflight", "rodd": "n/a"}, contracts="2 red")])

@@ -13,8 +13,10 @@
 
 Each machine sends one JSON row (RULES/59 step 4):
   {"machine": "heimdall", "head": "<sha>", "release": "<sha>", "units": "0 failed", "eir": "pass",
-   "contracts": "0 red", "tests": "pass", "apps": {"smidja": "pass", "rodd": "pass", "bilskirnir": "n/a"},
-   "commands": {"contracts": "bin/ward/contracts.sh check", ...}, "state": "ok|unreachable", "why": "<for unreachable>"}
+   "contracts": "0 red", "tests": "pass", "apps_check": "pass",
+   "apps": {"smidja": "pass", "rodd": "pass", "bilskirnir": "n/a"},
+   "commands": {"contracts": "bin/ward/contracts.sh check", ...}, "state": "ok|FAIL|unreachable",
+   "why": "<for unreachable or FAIL>"}
 
   candidate-table.py --head <sha> --expect m1,m2,... [--apps a,b,...] <row.json>...   → markdown table on stdout
 Exit: 0 every expected machine answered at this head and every cell passes (an app a machine does not carry is
@@ -32,8 +34,9 @@ import sys
 from pathlib import Path
 
 PASS = {"pass", "ok", "green", "0 red", "0 failed", "n/a", "updated", "current"}
-FIELDS = ["release", "units", "eir", "contracts", "tests"]
+FIELDS = ["release", "units", "eir", "contracts", "tests", "apps_check"]
 INFO = {"release"}   # a commit, not a verdict: it must be there, it is not pass or fail
+OK_STATE = {"ok", "pass", "green", ""}
 
 
 def cell_ok(v):
@@ -66,6 +69,10 @@ def build(head, expect, apps_wanted, rows):
             continue
         if not head_ok(r):
             problems.append(f"{m}: its row is for {str(r.get('head', ''))[:12] or 'no head'}, not the candidate {head[:12]} — stale")
+        state = str(r.get("state", "ok")).strip()
+        if state.lower() not in OK_STATE:
+            why = str(r.get("why", "") or "").strip()
+            problems.append(f"{m}: state is `{state}`" + (f" — {why}" if why else ""))
         cells = []
         for f in FIELDS:
             v = r.get(f)
