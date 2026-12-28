@@ -21,6 +21,10 @@
 
 Env: YMIR_STATE_DIR (default: the home's state). Exit: 0 read · 2 usage.
 """
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print('cheap-measures.py — card: id: cheap-measures name: The measures of the cheap updates does: read the three numbers plan 429 can measure on this machine — wakes…')
+    raise SystemExit(0)
 import json
 import os
 import re

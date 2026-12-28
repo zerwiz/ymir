@@ -6,7 +6,7 @@
 #   when: a step needs a few lines of reading and no judgement; save cloud tokens; route a wake, a report or a canary to the local model
 #   run: printf '%s' "<text>" | bin/model/cheap-step.py summarise
 #   effect: read, network
-#   test: bin/model/tests/test_cheap_step.sh
+#   test: bin/model/tests/test_cheap_step.py
 #   reason: plan 429 measure 3 — most of the night's cloud spend was ordinary reading that the local llama-swap models do at no token cost
 # end card
 """cheap-step.py — one small step on the fleet's own local model (plan 429, measure 3).

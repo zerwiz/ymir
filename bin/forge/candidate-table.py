@@ -23,6 +23,10 @@ Exit: 0 every expected machine answered at this head and every cell passes (an a
 A machine nobody could reach is a named row (`unreachable`), never a skipped one — and it still blocks, because
 nothing lands that was not built, flipped and tested on the real machines. A row for another head is stale.
 """
+# --help is answered before anything runs (bin/gates/help-line.py)
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print("candidate-table.py — card: id: candidate-table name: The candidate's per-machine table does: gather each machine's RULES/59 row into the one table a pull reque…")
+    raise SystemExit(0)
 import json
 import sys
 from pathlib import Path
