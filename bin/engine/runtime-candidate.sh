@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # runtime-candidate.sh — the candidate marker: keeps this machine's pin on the RULES/59 candidate until it merges.
 #
-#   runtime-candidate.sh enrol <branch> [--plan N] [--pr N] [--by <who>] [--head <sha>]
+#   runtime-candidate.sh enrol <branch> [--plan N] [--pr N] [--by <who>] [--head <sha>] [--from <machine>]
 #   runtime-candidate.sh show                  the marker and the branch the pin follows
 #   runtime-candidate.sh head                  one line for Saga's head; silent when there is no marker
 #   runtime-candidate.sh sync [<checkout>]     ask origin: merged → cleared; gone → marked stale (Gróa runs this)
 #   runtime-candidate.sh clear [--branch <b>]  remove the marker and the interim YMIR_RUNTIME_BRANCH lines
 #   runtime-candidate.sh landed <branch> [--repo <owner/repo>]   the merge door: clear here, tell every arm holder
 #   runtime-candidate.sh check                 page when the marker is older than 7 days or its branch is gone
+#   runtime-candidate.sh set <key> <value>     the follower's own fields: applied tried tries rowsent (candidate-follow.sh)
 #
-# Env: YMIR_RUNTIME_DIR (~/ymir-runtime) · YMIR_CANDIDATE_STALE_DAYS (7) · YMIR_CANDIDATE_ARM_SEND,
+# Env: YMIR_CANDIDATE_ME (the machine name, default the short hostname) · YMIR_RUNTIME_DIR (~/ymir-runtime) · YMIR_CANDIDATE_STALE_DAYS (7) · YMIR_CANDIDATE_ARM_SEND,
 #      YMIR_CANDIDATE_NOTIFY (test seams; default bin/fleet/arm-send.sh and bin/notify/send.sh).
 # Exit: 0 done · 1 a fault or a stale marker · 2 usage.
 
@@ -38,7 +39,7 @@ STATE=""; candidate_state_dir STATE
 MARK="$STATE/runtime-candidate"; CLEARED="$STATE/runtime-candidate.cleared"
 ENVD="${XDG_CONFIG_HOME:-$HOME/.config}/environment.d"
 STALE_DAYS="${YMIR_CANDIDATE_STALE_DAYS:-7}"
-ME="$(hostname -s 2>/dev/null | tr 'A-Z' 'a-z')"
+ME="${YMIR_CANDIDATE_ME:-$(hostname -s 2>/dev/null | tr "A-Z" "a-z")}"
 now() { date -u +%FT%TZ; }
 die() { printf 'error: %s\n' "$1" >&2; exit "${2:-1}"; }
 
@@ -57,12 +58,12 @@ forget_cleared() {
 repo_of() { git -C "$1" remote get-url origin 2>/dev/null | sed -e 's/\.git$//' -e 's#.*[:/]\([^/]*/[^/]*\)$#\1#'; }
 
 enrol() {
-  local branch="${1:-}" plan="" pr="" by="" head="" rc=0
+  local branch="${1:-}" plan="" pr="" by="" head="" from="" rc=0
   [ -n "$branch" ] || die "enrol needs a branch" 2
   shift
   while [ $# -gt 0 ]; do
     [ $# -ge 2 ] || die "$1 needs a value" 2
-    case "$1" in --plan) plan="$2" ;; --pr) pr="$2" ;; --by) by="$2" ;; --head) head="$2" ;; *) die "unknown flag $1" 2 ;; esac
+    case "$1" in --plan) plan="$2" ;; --pr) pr="$2" ;; --by) by="$2" ;; --head) head="$2" ;; --from) from="$2" ;; *) die "unknown flag $1" 2 ;; esac
     shift 2
   done
   [ "$branch" != main ] || die "main is not a candidate" 2
@@ -75,8 +76,8 @@ enrol() {
   [ -n "$head" ] || head="$(git -C "$PIN" rev-parse "origin/$branch")"
   git -C "$PIN" merge-base --is-ancestor "origin/$branch" origin/main && die "$branch holds nothing that main lacks — nothing to enrol"
   [ -n "$by" ] || by="$(sed -n 's/^primary=//p' "$HOME/.pi/agent/extensions/.ymir-seat" 2>/dev/null | head -1)"
-  printf 'branch=%s\nhead=%s\nby=%s\nat=%s\nplan=%s\npr=%s\nrepo=%s\n' \
-    "$branch" "$head" "${by:-$ME}" "$(now)" "$plan" "$pr" "$(repo_of "$PIN")" | write_mark || die "could not write $MARK"
+  printf 'branch=%s\nhead=%s\nby=%s\nat=%s\nplan=%s\npr=%s\nrepo=%s\nfrom=%s\n' \
+    "$branch" "$head" "${by:-$ME}" "$(now)" "$plan" "$pr" "$(repo_of "$PIN")" "$from" | write_mark || die "could not write $MARK"
   forget_cleared "$branch"
   printf 'enrolled\t%s\t%s\t%s\n' "$branch" "${head:0:12}" "$MARK"
 }
@@ -186,7 +187,8 @@ case "${1:-show}" in
     b=""; candidate_field b branch; [ -n "$b" ] || exit 0
     at=""; plan=""; candidate_field at at; candidate_field plan plan
     s="$(stale_reason)" || s=""
-    printf 'candidate: on candidate %s since %s%s%s\n' "$b" "$at" "${plan:+ (plan $plan)}" "${s:+ · STALE: $s — bin/engine/runtime-candidate.sh clear}" ;;
+    f="$(bash "$HERE/candidate-follow.sh" summary 2>/dev/null)"
+    printf 'candidate: on candidate %s since %s%s%s%s\n' "$b" "$at" "${plan:+ (plan $plan)}" "${f:+ · $f}" "${s:+ · STALE: $s — bin/engine/runtime-candidate.sh clear}" ;;
   sync) sync_mark "${2:-}" ;;
   clear)
     b=""
@@ -194,6 +196,10 @@ case "${1:-show}" in
     clear_mark "$b" ;;
   landed) shift; landed "$@" ;;
   check) check ;;
-  -h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
-  *) die "unknown action $1 (enrol|show|head|sync|clear|landed|check)" 2 ;;
+  set)
+    case "${2:-}" in applied|tried|tries|rowsent) ;; *) die "set takes applied|tried|tries|rowsent" 2 ;; esac
+    [ -r "$MARK" ] || die "no candidate marker on this machine" 
+    set_field "$2" "${3:-}" ;;
+  -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) die "unknown action $1 (enrol|show|head|sync|clear|landed|check|set)" 2 ;;
 esac

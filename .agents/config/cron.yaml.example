@@ -47,6 +47,11 @@
 # The fleet's shared work (plan 386): each machine re-measures what it can run, and a stalled piece of a shared job is
 # said once. Any role: every machine owns its own record.
 @every:15 bin/time/nornir-job-fleet-jobs.sh
+# THE CANDIDATE (plan 434 step 7): a RULES/59 candidate marks every machine; each one's own loop sees its marker, builds, flips,
+# checks and sends its row back, and pages a machine that stayed silent for an hour. No marker: the tick returns at once.
+# Any role: every machine follows. The fold gathers finished branches that waited two hours outside the candidate (the heart cuts it).
+@every:5 bin/engine/candidate-follow.sh tick
+@heart @every:15 bin/engine/candidate-follow.sh fold
 # THE DAILY LINE (documentation design, 2026-11-01): what moved, what is blocked, what is owed, written
 # from the handoffs and the cards rather than from memory. The briefing above is the morning read; this is
 # the day's close, and it is the half that was missing for six days.
